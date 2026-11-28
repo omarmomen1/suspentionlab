@@ -187,7 +187,8 @@ async def test_ai_cannot_claim_root_cause_without_causal_attribution(engineer_us
     resp = await ai_race_engineer_chat(req, user=engineer_user)
 
     # Epistemic classification must strictly be HYPOTHESIZED (pending track experiment)
-    assert resp.epistemic_classification in ("HYPOTHESIZED", "CORRELATED")
+    # Wave 20: the scripted Turn 7 answer is a labeled example, never a claim.
+    assert resp.epistemic_classification == "EXAMPLE"
     assert "Never claim root cause" in resp.uncertainty or "HYPOTHESIZED" in resp.uncertainty
     # Must enforce human approval gate
     assert resp.approval_gate is not None

@@ -103,8 +103,10 @@ async def test_target_question_turn7_front_tire_saturation(chief_engineer):
         assert section in resp.structured_response
 
     # 2. Epistemic Classification
-    assert resp.epistemic_classification == "HYPOTHESIZED"
-    assert any(b.get("epistemic_status") == "MEASURED" for b in resp.epistemic_badges)
+    # Wave 20: a scripted handler answers as a labeled example.
+    assert resp.epistemic_classification == "EXAMPLE"
+    # Wave 20: a scripted answer carries no evidence badges at all.
+    assert resp.epistemic_badges == []
 
     # 3. Real Tool Execution
     tool_names = [t.get("tool_name") or t.get("object_id") or t.get("source") for t in resp.tool_calls]
@@ -133,7 +135,7 @@ async def test_workflow_1_lap_time_degradation(race_engineer):
     resp = await ai_race_engineer_chat(req, user=race_engineer)
 
     assert resp.workflow == "lap_time_degradation"
-    assert resp.epistemic_classification == "CORRELATED"
+    assert resp.epistemic_classification == "EXAMPLE"
     assert "### ANSWER" in resp.structured_response
     assert "### EVIDENCE" in resp.structured_response
     assert "### NEXT ACTION" in resp.structured_response
@@ -160,7 +162,7 @@ async def test_workflow_2_reduce_rear_roll_stiffness(race_engineer):
     resp = await ai_race_engineer_chat(req, user=race_engineer)
 
     assert resp.workflow == "reduce_rear_roll_stiffness"
-    assert resp.epistemic_classification == "SIMULATED"
+    assert resp.epistemic_classification == "EXAMPLE"
     assert len(resp.best_feasible) > 0
     # Parameter change delta should be -10.0%
     rear_arb_change = next(c for c in resp.best_feasible if c.parameter == "k_arb_r")
@@ -186,7 +188,7 @@ async def test_workflow_3_model_correlation_poor(chief_engineer):
     resp = await ai_race_engineer_chat(req, user=chief_engineer)
 
     assert resp.workflow == "model_correlation_investigation"
-    assert resp.epistemic_classification == "ESTIMATED"
+    assert resp.epistemic_classification == "EXAMPLE"
     assert "R²" in resp.structured_response or "correlation" in resp.structured_response.lower()
     assert resp.approval_gate is not None
     assert resp.approval_gate["decision_id"] == "CALIB-NONLIN-DAMPER"
@@ -208,7 +210,7 @@ async def test_workflow_4_setup_diff(chief_engineer):
     resp = await ai_race_engineer_chat(req, user=chief_engineer)
 
     assert resp.workflow == "setup_comparison_diff"
-    assert resp.epistemic_classification == "SIMULATED"
+    assert resp.epistemic_classification == "EXAMPLE"
     assert len(resp.best_feasible) >= 3
     # Check that front spring and damping changes are present
     param_names = [c.parameter for c in resp.best_feasible]

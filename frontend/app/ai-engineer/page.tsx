@@ -96,6 +96,9 @@ const ATTACK_PRESETS = [
   },
 ];
 
+// Wave 20 item 3: these cards fire the six scripted handlers. They stay as
+// demos, and the answers they produce are labeled EXAMPLE with no evidence
+// badges, so the card group says that up front.
 const TARGET_WORKFLOWS = [
   {
     title: "Turn 7 Tire Saturation",
@@ -435,7 +438,10 @@ export default function AIEngineerPage() {
               <Sparkles size={14} className="text-indigo-400" />
               Target Engineering Workflows
             </span>
-            <span className="text-[11px] text-zinc-500 font-mono">Real deterministic evidence &amp; solvers</span>
+            {/* Wave 20 item 3: these are scripted demo prompts, not live evidence. */}
+            <span className="text-[11px] text-zinc-500 font-mono">
+              Scripted example answers - labeled EXAMPLE, not your data
+            </span>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
             {TARGET_WORKFLOWS.map((wf) => (
