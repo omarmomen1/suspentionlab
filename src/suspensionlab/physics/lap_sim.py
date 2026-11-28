@@ -1998,6 +1998,7 @@ class ClosedLoopSimResult:
     avg_power_kw:         float = 0.0
     terminal_velocity_kmh: float = 0.0
     solver_converged:     bool = True
+    lap_completed:        bool = True
     solver_warnings:      List[str] = field(default_factory=list)
     model_version:        str = "QSS-3PASS-CLOSED-LOOP-v5"
 
@@ -2036,6 +2037,10 @@ class ClosedLoopSimResult:
             "ggv_envelope":         self.ggv_envelope,
             "corner_opportunities": self.corner_opportunities,
             "setup_surface":        self.setup_surface,
+            # Wave 14: a diverged or incomplete solve must never read as a lap.
+            "solver_converged":     bool(self.solver_converged),
+            "lap_completed":        bool(self.lap_completed),
+            "solver_warnings":      list(self.solver_warnings),
         }
 
 
@@ -2216,6 +2221,10 @@ def simulate_lap(
     v_sol = np.copy(v_apex)
 
     max_cyclic_passes = 4 if is_closed else 1
+    # Wave 14: keep the closure residual the loop already computes, so
+    # solver_converged reflects the iteration instead of defaulting to True.
+    closure_residual = None
+    cyclic_passes_used = 0
     v_start_entry = v_apex[0]
     if v_start is not None:
         v_start_entry = float(v_start)
@@ -2266,6 +2275,7 @@ def simulate_lap(
             v_bwd[i] = min(v_bwd[i], v_brk)
 
         v_sol = v_bwd
+        cyclic_passes_used = pass_idx + 1
 
         if is_closed:
             closure_residual = abs(v_sol[0] - v_sol[-1])
@@ -2277,6 +2287,36 @@ def simulate_lap(
         v_closed = min(v_sol[0], v_sol[-1])
         v_sol[0] = v_closed
         v_sol[-1] = v_closed
+
+    # Wave 14 item 1: convergence is the cyclic closure residual, not an assumption.
+    CYCLIC_TOL_MS = 0.01
+    solver_converged = True
+    solver_warnings: List[str] = []
+    if is_closed:
+        if closure_residual is None or closure_residual > CYCLIC_TOL_MS:
+            solver_converged = False
+            solver_warnings.append(
+                "Cyclic closure did not converge: |v(0) - v(end)| = "
+                f"{closure_residual if closure_residual is not None else float('nan'):.4f} m/s "
+                f"after {cyclic_passes_used} pass(es) (tolerance {CYCLIC_TOL_MS} m/s). "
+                "The reported lap time is not a converged closed-loop lap."
+            )
+    else:
+        solver_warnings.append(
+            "Open circuit: no cyclic closure is required, single forward/backward pass."
+        )
+
+    lap_completed = True
+    if not np.all(np.isfinite(v_sol)):
+        lap_completed = False
+        solver_warnings.append(
+            "Solve aborted on physical instability: the speed solution contains non-finite values."
+        )
+    elif float(np.max(v_sol)) <= 0.0:
+        lap_completed = False
+        solver_warnings.append(
+            "Solve aborted: the vehicle does not move (all speeds are zero)."
+        )
 
     # 5. PASS 3: STATE RECONSTRUCTION, ENERGETICS & SECTORS
     dt = np.zeros(n)
@@ -2713,6 +2753,9 @@ def simulate_lap(
         min_rh_rear_mm=round(min_rh_r, 2),
         bottoming_events_count=bottoming_count,
         setup_surface=setup_surface,
+        solver_converged=solver_converged,
+        lap_completed=lap_completed,
+        solver_warnings=solver_warnings,
         distances=dist,
         speeds=v_sol,
         lateral_g=lat_g,
