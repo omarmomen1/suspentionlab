@@ -247,6 +247,12 @@ def _get_track_coordinates(distances, curvatures) -> Dict[str, Any]:
         return {"x": [], "y": [], "heading_rad": [], "is_closed": False, "closure_error_m": 0.0}
 
 
+def _as_list(values):
+    """numpy array or plain list -> list, without assuming either."""
+    tolist = getattr(values, "tolist", None)
+    return tolist() if callable(tolist) else list(values or [])
+
+
 def _result_to_dict(result) -> Dict:
     """Serialise LapSimResult to JSON-safe dict."""
     # Dynamic 14-DOF results carry their own honest serialiser: always expose
@@ -261,9 +267,42 @@ def _result_to_dict(result) -> Dict:
             d["total_time_s"] = None
             d["status"] = "terminated"
         return d
+    # Wave 14 item 1: never let a non-converged or incomplete closed-loop solve
+    # read as a lap time. lap_completed / solver_converged come from the solver.
+    if not getattr(result, "lap_completed", True) or not getattr(result, "solver_converged", True):
+        d = {
+            "status": "terminated" if not getattr(result, "lap_completed", True) else "not_converged",
+            "model_version": result.model_version,
+            "lap_completed": bool(getattr(result, "lap_completed", True)),
+            # An aborted run is not a converged run, whatever the iteration said.
+            "solver_converged": bool(
+                getattr(result, "solver_converged", True) and getattr(result, "lap_completed", True)
+            ),
+            "solver_warnings": list(getattr(result, "solver_warnings", []) or []),
+            "lap_time_s": None,
+            "total_time_s": None,
+            "sector_times_s": [0.0, 0.0, 0.0],
+            "sector_times": [0.0, 0.0, 0.0],
+            "max_speed_kmh": result.max_speed_kmh,
+            "avg_speed_kmh": result.avg_speed_kmh,
+            "telemetry": {
+                # Aborted runs still expose their trace, but never a lap time.
+                "distances": _as_list(result.distances),
+                "speeds_ms": _as_list(result.speeds),
+                "speeds_kmh": [float(v) * 3.6 for v in _as_list(result.speeds)],
+                "lateral_g": _as_list(result.lateral_g),
+                "longitudinal_g": _as_list(result.longitudinal_g),
+                "curvatures": _as_list(result.curvatures),
+            },
+            "ggv": {},
+            "track_coordinates": _get_track_coordinates(result.distances, result.curvatures),
+        }
+        return d
+
     d = {
         "status": "success",
         "model_version": result.model_version,
+        "lap_completed": bool(getattr(result, "lap_completed", True)),
         # Scalars
         "total_time_s":           result.total_time,
         "sector_times_s":         result.sector_times,

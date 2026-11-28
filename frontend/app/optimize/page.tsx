@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useRouter } from "next/navigation";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
 import Link from "next/link";
 import {
   Sparkles,
@@ -37,8 +38,11 @@ import {
 
 function OptimizeContent() {
   const router = useRouter();
+  const { vehicle } = useWorkspace();
 
-  // Parameter grid ranges (wide feasible space for multi-point NSGA-II Pareto frontier)
+  // Wave 16 item 1: this is a grid sweep (itertools.product over ksSteps x cSteps),
+  // ranked by Pareto dominance. It is not NSGA-II and must not be called that.
+  // Parameter grid ranges (wide feasible space for the grid-search Pareto sweep)
   const [ksMin, setKsMin] = useState<number>(15000);
   const [ksMax, setKsMax] = useState<number>(55000);
   const [ksSteps, setKsSteps] = useState<number>(6);
@@ -60,21 +64,24 @@ function OptimizeContent() {
   const [error, setError] = useState<string | null>(null);
 
   const runBatchOptimization = async (userTriggered = false) => {
+    // Wave 16 item 2: no selected vehicle, no run. No hardcoded car.
+    if (!vehicle) {
+      setError("Select a vehicle in the workspace first - the sweep has to optimize your car, not a default.");
+      return;
+    }
     setIsRunning(true);
     setError(null);
-    setCurrentStep(1); // Generation
+    // Wave 16 item 4: progress reflects the request, not a timer.
+    setCurrentStep(1); // submitted
 
     try {
-      setTimeout(() => setCurrentStep(2), 300); // ODE Simulation
-      setTimeout(() => setCurrentStep(3), 600); // Constraint Check
-      setTimeout(() => setCurrentStep(4), 900); // Non-dominated Ranking
-
+      setCurrentStep(2); // awaiting the solver
       const res = await ExperimentApi.batchOptimize({
         base_params: {
-          m_s: 320,
-          m_u: 45,
-          k_t: 220000,
-          MR: 0.85,
+          m_s: vehicle.mass_kg ?? 320,
+          m_u: (vehicle as any).unsprung_mass_kg ?? 45,
+          k_t: (vehicle as any).tire_rate_n_m ?? 220000,
+          MR: (vehicle as any).motion_ratio ?? 0.85,
         },
         param_ranges: {
           k_s: [ksMin, ksMax, ksSteps],
@@ -105,9 +112,14 @@ function OptimizeContent() {
     }
   };
 
+  // Wave 16 item 2: nothing runs until a vehicle is selected. The old mount-time
+  // call swept a hardcoded car before the user asked for anything.
   useEffect(() => {
-    runBatchOptimization(false);
-  }, []);
+    if (vehicle) {
+      runBatchOptimization(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [vehicle?.id]);
 
   // Filtered candidate list
   const displayedCandidates = useMemo(() => {
@@ -209,9 +221,20 @@ function OptimizeContent() {
               className="px-4 py-2 rounded-lg bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
             >
               <Play size={13} className={isRunning ? "animate-spin" : "fill-current"} />
-              <span>{isRunning ? "Evaluating Candidates..." : "Run Batch Candidate Optimization"}</span>
+              <span>{isRunning ? "Evaluating Candidates..." : `Run grid-search sweep (${ksSteps * cSteps} points)`}</span>
             </button>
+            <span className="text-xs font-mono text-zinc-400" data-testid="optimize-vehicle">
+              {vehicle ? `Vehicle: ${vehicle.name ?? vehicle.id}` : "No vehicle selected - pick one in the workspace"}
+            </span>
           </div>
+        </div>
+
+        {/* Wave 16 item 5: the stronger optimizers, named honestly as API endpoints. */}
+        <div className="bg-[#0e0e12] border border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-400 space-y-0.5">
+          <div className="text-zinc-300">Stronger optimizers (API, not wired into this page yet):</div>
+          <div>POST /api/v1/intelligence/pareto - MMM-based Pareto search</div>
+          <div>POST /api/v1/intelligence/constrained - constrained optimum</div>
+          <div>POST /api/v1/optimize - quarter-car optimizer</div>
         </div>
 
         {/* Error Alert */}
@@ -246,37 +269,26 @@ function OptimizeContent() {
           </div>
         )}
 
-        {/* BATCH ITERATION TRACKER */}
+        {/* Wave 16 item 4: real request state. The backend returns the whole grid
+            at once and does not stream progress, so this is an indeterminate
+            spinner with the candidate count - not four animated stages. */}
         {isRunning && (
-          <div className="bg-[#0e0e12] border border-purple-500/30 rounded-xl p-4 space-y-3 animate-in fade-in duration-200">
+          <div
+            className="bg-[#0e0e12] border border-purple-500/30 rounded-xl p-4 space-y-2 animate-in fade-in duration-200"
+            data-testid="optimize-progress"
+          >
             <div className="flex items-center justify-between text-xs">
               <span className="font-semibold text-white flex items-center gap-2">
                 <RotateCcw size={13} className="animate-spin text-purple-400" />
-                Batch Optimization Pipeline in Progress
+                Sweep running - waiting for the solver
               </span>
               <span className="font-mono text-purple-300 text-xs">
-                Stage {currentStep} of 4
+                {ksSteps * cSteps} candidates
               </span>
             </div>
-
-            <div className="grid grid-cols-4 gap-2 text-center text-xs">
-              <div className={`p-2 rounded border ${currentStep >= 1 ? "bg-purple-950/60 border-purple-500 text-white" : "bg-white/[0.02] border-white/5 text-zinc-400"}`}>
-                <div className="text-xs uppercase font-mono">1. Generation</div>
-                <div className="font-bold text-xs mt-0.5">{ksSteps * cSteps} Candidates</div>
-              </div>
-              <div className={`p-2 rounded border ${currentStep >= 2 ? "bg-purple-950/60 border-purple-500 text-white" : "bg-white/[0.02] border-white/5 text-zinc-400"}`}>
-                <div className="text-xs uppercase font-mono">2. ODE Simulation</div>
-                <div className="font-bold text-xs mt-0.5">Vectorized solve_ivp</div>
-              </div>
-              <div className={`p-2 rounded border ${currentStep >= 3 ? "bg-purple-950/60 border-purple-500 text-white" : "bg-white/[0.02] border-white/5 text-zinc-400"}`}>
-                <div className="text-xs uppercase font-mono">3. Constraints</div>
-                <div className="font-bold text-xs mt-0.5">Travel &lt; 150mm</div>
-              </div>
-              <div className={`p-2 rounded border ${currentStep >= 4 ? "bg-purple-950/60 border-purple-500 text-white" : "bg-white/[0.02] border-white/5 text-zinc-400"}`}>
-                <div className="text-xs uppercase font-mono">4. Pareto Rank</div>
-                <div className="font-bold text-xs mt-0.5">Non-Dominated Sort</div>
-              </div>
-            </div>
+            <p className="text-xs text-zinc-400 font-mono">
+              No per-stage progress is streamed by the backend, so none is shown.
+            </p>
           </div>
         )}
 
@@ -285,7 +297,7 @@ function OptimizeContent() {
           <div className="flex items-center justify-between pb-2 border-b border-white/10">
             <span className="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
               <Sliders size={13} className="text-purple-400" />
-              Batch Candidate Grid Parameters
+              Grid-search Pareto sweep ({ksSteps * cSteps} points)
             </span>
             <span className="text-xs text-zinc-400 font-mono">
               Total Grid Size: {ksSteps * cSteps} setups

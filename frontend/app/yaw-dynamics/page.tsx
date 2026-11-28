@@ -14,6 +14,13 @@ import Plot from "../../components/sim/Plot";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
+// Wave 13: the generic defaults. They are not tire data, and they drive every
+// number on this page until someone replaces them.
+const GENERIC_C_ALPHA_FRONT = 120_000.0;
+const GENERIC_C_ALPHA_REAR = 140_000.0;
+const GENERIC_C_ALPHA_WARNING =
+  "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
+
 const PLOTLY_BASE = {
   paper_bgcolor: "transparent",
   plot_bgcolor:  "transparent",
@@ -147,11 +154,33 @@ export default function YawDynamicsPage() {
 
   const [metrics,   setMetrics]   = useState<StabilityMetrics | null>(null);
   const [mmmResult, setMmmResult] = useState<MMMResult | null>(null);
+  // Wave 13 item 3: the badge comes from the backend, not from a local guess.
+  const [cAlphaSource, setCAlphaSource] = useState<{
+    front?: string;
+    rear?: string;
+    warning?: string | null;
+  } | null>(null);
   const [transient, setTransient] = useState<TransientResult | null>(null);
   const [loading,   setLoading]   = useState(false);
   const [error,     setError]     = useState<string | null>(null);
 
   const setP = (key: string) => (v: number) => setParams(prev => ({ ...prev, [key]: v }));
+
+  // Wave 13 item 1: the warning clears the moment either stiffness is edited.
+  const frontIsGeneric = Math.abs(params.C_alpha_front - GENERIC_C_ALPHA_FRONT) < 1e-6;
+  const rearIsGeneric = Math.abs(params.C_alpha_rear - GENERIC_C_ALPHA_REAR) < 1e-6;
+  const genericCAlpha = frontIsGeneric || rearIsGeneric;
+
+  const sourceLabel = (axle: "front" | "rear") => {
+    const fromBackend = cAlphaSource?.[axle];
+    if (fromBackend === "generic_default") return "source: generic default";
+    if (fromBackend === "tire_model") return "source: tire model";
+    if (fromBackend === "user") return "source: user input";
+    if (fromBackend === "configured") return "source: configured";
+    return (axle === "front" ? frontIsGeneric : rearIsGeneric)
+      ? "source: generic default"
+      : "source: user input";
+  };
 
   const runAnalysis = useCallback(async () => {
     setLoading(true);
@@ -180,6 +209,11 @@ export default function YawDynamicsPage() {
 
       setMetrics(yawData.stability_metrics);
       setMmmResult(yawData.mmm);
+      setCAlphaSource({
+        front: yawData.c_alpha_source?.front,
+        rear: yawData.c_alpha_source?.rear,
+        warning: yawData.generic_c_alpha_warning ?? null,
+      });
       setTransient(transData);
     } catch (e: any) {
       setError(formatApiError(e, "Yaw-dynamics request failed"));
@@ -308,9 +342,25 @@ export default function YawDynamicsPage() {
                 <ParamInput label="CoG to front"    value={params.cog_dist_front} onChange={setP("cog_dist_front")} unit="m"     step={0.05} />
                 <ParamInput label="Cα front (axle)" value={params.C_alpha_front / 1000}
                   onChange={v => setP("C_alpha_front")(v * 1000)} unit="kN/rad" step={5} />
+                <div className="text-xs text-gray-500 -mt-1.5 mb-1.5 text-right font-mono" data-testid="c-alpha-front-source">
+                  {sourceLabel("front")}
+                </div>
                 <ParamInput label="Cα rear (axle)"  value={params.C_alpha_rear / 1000}
                   onChange={v => setP("C_alpha_rear")(v * 1000)} unit="kN/rad" step={5} />
+                <div className="text-xs text-gray-500 -mt-1.5 text-right font-mono" data-testid="c-alpha-rear-source">
+                  {sourceLabel("rear")}
+                </div>
               </div>
+              {/* Wave 13 item 1: flagged while either value is still the generic default. */}
+              {genericCAlpha && (
+                <div
+                  className="mt-3 flex items-start gap-1.5 rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1.5 text-xs leading-snug text-amber-400"
+                  data-testid="generic-c-alpha-warning"
+                >
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <span>{GENERIC_C_ALPHA_WARNING}</span>
+                </div>
+              )}
             </Card>
 
             <Card>
@@ -417,6 +467,16 @@ export default function YawDynamicsPage() {
                 <div className="h-80 flex flex-col items-center justify-center gap-2 text-zinc-300">
                   <BarChart3 size={24} />
                   <span className="text-xs">Click &quot;Compute MMM&quot; to run analysis</span>
+                </div>
+              )}
+              {/* Wave 13 item 1: the diagram itself says what drives it. */}
+              {genericCAlpha && (
+                <div
+                  className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-amber-400/90"
+                  data-testid="generic-c-alpha-diagram-note"
+                >
+                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <span>{GENERIC_C_ALPHA_WARNING}</span>
                 </div>
               )}
             </Card>

@@ -56,6 +56,10 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ai", tags=["ai-engineer"])
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+# Wave 20 item 4: every rules-only answer carries this prefix.
+RULES_ONLY_NOTE = (
+    "Rules-only mode (no LLM configured): this is a keyword classification, not an analysis."
+)
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
 
 
@@ -485,25 +489,71 @@ async def execute_ai_tool(
 # Specialized Engineering Copilot Workflow Handlers & Epistemic Badging
 # ─────────────────────────────────────────────────────────────────────────────
 
+ILLUSTRATIVE_PREFIX = "Illustrative example - not your data."
+
+
+def _label_rules_only(response):
+    """Wave 20 item 4: without an LLM, say that this is a keyword classification."""
+    if GEMINI_API_KEY:
+        return response
+    try:
+        for field_name in ("diagnosis", "answer", "structured_response"):
+            text = getattr(response, field_name, None)
+            if isinstance(text, str) and text and RULES_ONLY_NOTE not in text:
+                setattr(response, field_name, f"{RULES_ONLY_NOTE} {text}")
+    except Exception:
+        pass
+    return response
+
+
+def _as_illustrative_example(response):
+    """Wave 20 item 1: a scripted handler's fixed prose is a demo, not an analysis.
+
+    It keeps working as a demo, but it says so, and it carries no evidence
+    badges that would imply measurement.
+    """
+    try:
+        response.epistemic_classification = "EXAMPLE"
+        response.epistemic_badges = []
+        for field_name in ("answer", "structured_response", "engineering_interpretation"):
+            text = getattr(response, field_name, None)
+            if isinstance(text, str) and text and not text.startswith(ILLUSTRATIVE_PREFIX):
+                setattr(response, field_name, f"{ILLUSTRATIVE_PREFIX} {text}")
+    except Exception:  # never let labeling break the response
+        pass
+    return response
+
+
 def _build_badges_for_tools(tools_executed: list[dict]) -> list[dict]:
     badges = []
     for t in tools_executed:
         source = t.get("source", "SIMULATION")
         run_id = t.get("object_id") or t.get("run_id") or t.get("tool", "TOOL")
         model_version = t.get("model_version", "v1.0")
-        epistemic = (
-            "MEASURED" if source in ("MEASURED", "TELEMETRY")
-            else "SIMULATED" if source in ("SIMULATED", "SIMULATION")
-            else "ESTIMATED" if source == "ESTIMATED"
-            else "CORRELATED" if "corr" in str(run_id).lower() or source == "CORRELATED"
-            else "INFERRED"
-        )
+        # Wave 20 item 2: a synthetic trace can never be MEASURED.
+        if source in ("SYNTHETIC_EXAMPLE", "SYNTHETIC", "GENERATED"):
+            epistemic = "EXAMPLE"
+        elif source in ("MEASURED", "TELEMETRY"):
+            epistemic = "MEASURED"
+        elif source in ("SIMULATED", "SIMULATION"):
+            epistemic = "SIMULATED"
+        elif source == "ESTIMATED":
+            epistemic = "ESTIMATED"
+        elif "corr" in str(run_id).lower() or source == "CORRELATED":
+            epistemic = "CORRELATED"
+        else:
+            epistemic = "INFERRED"
         badges.append({
             "source_type": source,
             "epistemic_status": epistemic,
             "solver_id": model_version,
             "run_id": str(run_id),
-            "evidence_weight": 0.95 if epistemic == "MEASURED" else (0.85 if epistemic == "SIMULATED" else 0.70),
+            "evidence_weight": (
+                0.0 if epistemic == "EXAMPLE"
+                else 0.95 if epistemic == "MEASURED"
+                else 0.85 if epistemic == "SIMULATED"
+                else 0.70
+            ),
         })
     return badges
 
@@ -1836,23 +1886,37 @@ async def ai_race_engineer_chat(
     # ── Step 1.5: Specialized Copilot Workflows Dispatch ───────────────────
     p_lower = req.problem.lower()
 
+    # Wave 20 item 1: these six return fixed prose with fixed numbers. They stay
+    # available as demos, labeled EXAMPLE, with the prefix and no evidence badges.
     if _is_understeer_ride_height_query(p_lower):
-        return await _handle_understeer_and_ride_height(req.problem, base_params, user)
+        return _as_illustrative_example(
+            await _handle_understeer_and_ride_height(req.problem, base_params, user)
+        )
 
     if _is_turn7_query(p_lower):
-        return await _handle_turn7_tire_saturation(req.problem, base_params, user)
+        return _as_illustrative_example(
+            await _handle_turn7_tire_saturation(req.problem, base_params, user)
+        )
 
     if _is_lap_time_query(p_lower):
-        return await _handle_lap_time_worse(req.problem, base_params, user)
+        return _as_illustrative_example(
+            await _handle_lap_time_worse(req.problem, base_params, user)
+        )
 
     if _is_rear_roll_query(p_lower):
-        return await _handle_reduce_rear_roll(req.problem, base_params, user)
+        return _as_illustrative_example(
+            await _handle_reduce_rear_roll(req.problem, base_params, user)
+        )
 
     if _is_correlation_query(p_lower):
-        return await _handle_model_correlation_poor(req.problem, base_params, user)
+        return _as_illustrative_example(
+            await _handle_model_correlation_poor(req.problem, base_params, user)
+        )
 
     if _is_setup_diff_query(p_lower):
-        return await _handle_setup_diff(req.problem, base_params, user)
+        return _as_illustrative_example(
+            await _handle_setup_diff(req.problem, base_params, user)
+        )
 
     # ── Step 2: Physics-Grounded AI Race Engineer Service ─────────────────
     from suspensionlab.backend.services.ai_race_engineer_service import AIRaceEngineerService
@@ -1941,7 +2005,8 @@ Respond with ONLY JSON:
     )
 
     try:
-        return AIChatResponse(**physics_result)
+        # Wave 20 item 4: label the no-LLM path on the way out.
+        return _label_rules_only(AIChatResponse(**physics_result))
     except Exception as exc:
         logger.exception("AIChatResponse construction failed; returning minimal valid response: %s", exc)
         return AIChatResponse(

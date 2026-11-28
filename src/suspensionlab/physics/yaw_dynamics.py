@@ -41,6 +41,91 @@ import numpy as np
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+# Cornering-stiffness provenance (Wave 13)
+# ─────────────────────────────────────────────────────────────────────────────
+# These two numbers are the generic defaults. They are not measured tire data,
+# yet they drive the entire MMM diagram, the understeer gradient and the
+# step-steer answer. Every result built on them has to say so.
+GENERIC_C_ALPHA_FRONT = 120_000.0   # N/rad
+GENERIC_C_ALPHA_REAR = 140_000.0    # N/rad
+
+GENERIC_C_ALPHA_WARNING = (
+    "Generic cornering stiffness - enter your tire data. "
+    "These two numbers drive the entire result."
+)
+
+C_ALPHA_SOURCE_GENERIC = "generic_default"
+C_ALPHA_SOURCE_TIRE_MODEL = "tire_model"
+C_ALPHA_SOURCE_USER = "user"
+C_ALPHA_SOURCE_CONFIGURED = "configured"
+
+
+def c_alpha_provenance(
+    c_alpha_front: float,
+    c_alpha_rear: float,
+    *,
+    front_supplied: bool = False,
+    rear_supplied: bool = False,
+    tire_model_label: Optional[str] = None,
+    axle_load_front_n: Optional[float] = None,
+    axle_load_rear_n: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Say where each axle's cornering stiffness came from.
+
+    Sources
+    -------
+    ``user``            the caller supplied the value
+    ``tire_model``      derived from a tire model (``tire_model_label`` says which)
+    ``generic_default`` the built-in generic number - flagged, never silent
+    ``configured``      a non-generic value that arrived from stored configuration
+
+    This only labels; it never changes a stiffness or a result.
+    """
+    def _one(value: float, default: float, supplied: bool, load_n: Optional[float]) -> Dict[str, Any]:
+        value_f = float(value)
+        is_generic = abs(value_f - float(default)) < 1e-9
+        if supplied:
+            source = C_ALPHA_SOURCE_USER
+        elif tire_model_label and not is_generic:
+            source = C_ALPHA_SOURCE_TIRE_MODEL
+        elif is_generic:
+            source = C_ALPHA_SOURCE_GENERIC
+        else:
+            source = C_ALPHA_SOURCE_CONFIGURED
+
+        if source == C_ALPHA_SOURCE_GENERIC:
+            label = "generic default"
+        elif source == C_ALPHA_SOURCE_USER:
+            label = "user input"
+        elif source == C_ALPHA_SOURCE_TIRE_MODEL:
+            label = (
+                f"Derived from {tire_model_label} at {load_n:.0f} N"
+                if load_n is not None
+                else f"Derived from {tire_model_label}"
+            )
+        else:
+            label = "configured value"
+
+        return {
+            "value": value_f,
+            "source": source,
+            "label": label,
+            "is_generic": is_generic,
+        }
+
+    front = _one(c_alpha_front, GENERIC_C_ALPHA_FRONT, front_supplied, axle_load_front_n)
+    rear = _one(c_alpha_rear, GENERIC_C_ALPHA_REAR, rear_supplied, axle_load_rear_n)
+    is_generic = bool(front["is_generic"] or rear["is_generic"])
+    return {
+        "front": front,
+        "rear": rear,
+        "is_generic": is_generic,
+        "warning": GENERIC_C_ALPHA_WARNING if is_generic else None,
+        "generic_values": {"front": GENERIC_C_ALPHA_FRONT, "rear": GENERIC_C_ALPHA_REAR},
+    }
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 # BicycleModelParams
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -64,8 +149,8 @@ class BicycleModelParams:
     Iz:             float = 1200.0      # kg·m²
     wheelbase:      float = 2.70        # m
     cog_dist_front: float = 1.35        # a [m]
-    C_alpha_front:  float = 120_000.0   # N/rad
-    C_alpha_rear:   float = 140_000.0   # N/rad
+    C_alpha_front:  float = GENERIC_C_ALPHA_FRONT   # N/rad
+    C_alpha_rear:   float = GENERIC_C_ALPHA_REAR    # N/rad
 
     @property
     def b(self) -> float:
