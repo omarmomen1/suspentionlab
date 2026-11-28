@@ -49,13 +49,16 @@ async def yaw_analysis(
     """
     from suspensionlab.physics.yaw_dynamics import (
         BicycleModelParams, YawMomentAnalyzer, TransientYawSolver,
-        compute_stability_metrics,
+        compute_stability_metrics, c_alpha_provenance,
     )
 
     raw = request_data.get("params", {})
     a = float(raw.get("a", raw.get("cog_dist_front", 1.35)))
     b = float(raw.get("b", 1.35))
     wheelbase = float(raw.get("wheelbase", a + b))
+    # Wave 13: remember whether the caller actually supplied each stiffness.
+    front_supplied = ("C_f" in raw) or ("C_alpha_front" in raw)
+    rear_supplied = ("C_r" in raw) or ("C_alpha_rear" in raw)
     p = BicycleModelParams(
         mass=float(raw.get("m", raw.get("mass", 800.0))),
         Iz=float(raw.get("I_z", raw.get("Iz", 1200.0))),
@@ -63,6 +66,12 @@ async def yaw_analysis(
         cog_dist_front=a,
         C_alpha_front=float(raw.get("C_f", raw.get("C_alpha_front", 120_000.0))),
         C_alpha_rear=float(raw.get("C_r", raw.get("C_alpha_rear", 140_000.0))),
+    )
+    provenance = c_alpha_provenance(
+        p.C_alpha_front,
+        p.C_alpha_rear,
+        front_supplied=front_supplied,
+        rear_supplied=rear_supplied,
     )
 
     v          = float(request_data.get("v_ms", 50.0))
@@ -103,6 +112,12 @@ async def yaw_analysis(
 
     return {
         "stability_metrics": metrics,
+        "c_alpha_source": {
+            "front": provenance["front"]["source"],
+            "rear": provenance["rear"]["source"],
+        },
+        "c_alpha": provenance,
+        "generic_c_alpha_warning": provenance["warning"],
         "mmm": {
             "beta_deg":   mmm.beta_deg.tolist(),
             "delta_deg":  mmm.delta_deg.tolist(),
@@ -135,12 +150,16 @@ async def yaw_transient(
     t_total_s : float  simulation duration [s] (default 3.0)
     dt_s      : float  time step [s] (default 0.005)
     """
-    from suspensionlab.physics.yaw_dynamics import BicycleModelParams, TransientYawSolver
+    from suspensionlab.physics.yaw_dynamics import (
+        BicycleModelParams, TransientYawSolver, c_alpha_provenance,
+    )
 
     raw = request_data.get("params", {})
     a = float(raw.get("a", raw.get("cog_dist_front", 1.35)))
     b = float(raw.get("b", 1.35))
     wheelbase = float(raw.get("wheelbase", a + b))
+    front_supplied = ("C_f" in raw) or ("C_alpha_front" in raw)
+    rear_supplied = ("C_r" in raw) or ("C_alpha_rear" in raw)
     p = BicycleModelParams(
         mass=float(raw.get("m", raw.get("mass", 800.0))),
         Iz=float(raw.get("I_z", raw.get("Iz", 1200.0))),
@@ -148,6 +167,12 @@ async def yaw_transient(
         cog_dist_front=a,
         C_alpha_front=float(raw.get("C_f", raw.get("C_alpha_front", 120_000.0))),
         C_alpha_rear=float(raw.get("C_r", raw.get("C_alpha_rear", 140_000.0))),
+    )
+    provenance = c_alpha_provenance(
+        p.C_alpha_front,
+        p.C_alpha_rear,
+        front_supplied=front_supplied,
+        rear_supplied=rear_supplied,
     )
 
     v        = float(request_data.get("v_ms",      50.0))
@@ -166,7 +191,15 @@ async def yaw_transient(
     except Exception as e:
         raise HTTPException(500, f"Transient yaw simulation failed: {e}")
 
-    return result
+    # Wave 13: the step-steer answer carries the same provenance as the MMM diagram.
+    payload = dict(result) if isinstance(result, dict) else {"result": result}
+    payload["c_alpha_source"] = {
+        "front": provenance["front"]["source"],
+        "rear": provenance["rear"]["source"],
+    }
+    payload["c_alpha"] = provenance
+    payload["generic_c_alpha_warning"] = provenance["warning"]
+    return payload
 
 
 # ─────────────────────────────────────────────────────────────────────────────

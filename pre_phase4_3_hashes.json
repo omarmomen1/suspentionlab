@@ -80,7 +80,7 @@
     "src/suspensionlab/physics/validity.py": "64b66a018641bac9e80413588854cdef3b7247bb3385fcf7adb6a62c4d757512",
     "src/suspensionlab/physics/vehicle_knowledge_base.py": "b7875006030ca685708ca7fb8b2ee6589ce2e91463b6729f0e1c41dde08ccf61",
     "src/suspensionlab/physics/wheel_dynamics.py": "7b18dc638b0bcaddf42add726134102171a7bcb75dab1a9f80bbbdb23200cf42",
-    "src/suspensionlab/physics/yaw_dynamics.py": "3b21e67bfacc04b67a55abe567c8adbafb95edb6f11706e674eb8b6d5021cf0f"
+    "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
   },
   "manifests": {
     "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
