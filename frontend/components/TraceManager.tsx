@@ -1,6 +1,7 @@
 "use client";
 import { useState } from "react";
 import { SplitSquareHorizontal, X, Eye, EyeOff, Trash2 } from "lucide-react";
+import { alertModal } from "./sim/ModalHost";
 
 export interface Trace {
   id: string;
@@ -133,7 +134,7 @@ export default function TraceManager({ currentResult, currentParams, traces, set
       URL.revokeObjectURL(url);
     } catch (err) {
       console.error("Failed to export traces", err);
-      alert("Failed to export traces as JSON.");
+      void alertModal("Failed to export traces as JSON.");
     }
   };
 

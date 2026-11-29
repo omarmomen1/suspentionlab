@@ -23,6 +23,7 @@ import {
   HelpCircle,
   Eye,
 } from "lucide-react";
+import { alertModal } from "../sim/ModalHost";
 
 interface KinematicsOptimizerPanelProps {
   hardpoints: Record<string, [number, number, number]>;
@@ -160,7 +161,7 @@ export default function KinematicsOptimizerPanel({
       });
       setExperimentResult(res);
     } catch (err: any) {
-      alert(`Error transferring to experiment: ${err?.message || err}`);
+      void alertModal(`Error transferring to experiment: ${err?.message || err}`);
     } finally {
       setTransferring(false);
     }

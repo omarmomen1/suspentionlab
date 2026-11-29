@@ -15,6 +15,7 @@ import TrustBadge from "../../components/TrustBadge";
 import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { alertModal } from "../../components/sim/ModalHost";
 
 const DARK_PLOT_BASE = {
   paper_bgcolor: "transparent",
@@ -197,7 +198,7 @@ function ReportContent() {
       setShareModalOpen(true);
     } catch (err) {
       console.error("Failed to share report:", err);
-      alert("Failed to generate share token. Ensure report is persisted.");
+      void alertModal("Failed to generate share token. Ensure report is persisted.");
     } finally {
       setSharing(false);
     }
@@ -239,7 +240,7 @@ function ReportContent() {
       }));
       setApprovalModalOpen(false);
     } catch (err: any) {
-      alert(`Approval operation failed: ${err.message || "Unauthorized"}`);
+      void alertModal(`Approval operation failed: ${err.message || "Unauthorized"}`);
     } finally {
       setSubmittingApproval(false);
     }
