@@ -7,7 +7,8 @@ from suspensionlab.backend.api.main import app
 
 
 @pytest.mark.asyncio
-async def test_api_reference_pdf_is_cached_per_schema():
+async def test_api_reference_pdf_is_cached_per_schema(monkeypatch):
+    monkeypatch.setenv("ENVIRONMENT", "DEV")  # PROD/TRIAL hide /docs by design; CI sets another value
     docs._PDF_CACHE.clear()
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://t") as c:
         a = await c.get("/docs/api-reference.pdf")
