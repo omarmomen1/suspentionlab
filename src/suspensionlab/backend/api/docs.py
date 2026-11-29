@@ -1,4 +1,8 @@
-from fastapi import APIRouter, Response, Request
+import hashlib
+import json
+
+from fastapi import APIRouter, Depends, Response, Request
+from suspensionlab.backend.security.rate_limit import RateLimiter
 from io import BytesIO
 from reportlab.lib.pagesizes import letter
 from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer, Table, TableStyle, PageBreak
@@ -7,9 +11,22 @@ from reportlab.lib import colors
 
 router = APIRouter()
 
-@router.get("/docs/api-reference.pdf")
+# The PDF is a pure function of the OpenAPI schema. Render once per schema and serve the
+# cached bytes (rendering ~800 operations is CPU-heavy and the route is unauthenticated).
+_PDF_CACHE: dict[str, bytes] = {}
+
+
+@router.get("/docs/api-reference.pdf", dependencies=[Depends(RateLimiter("rate_limit_login"))])
 async def get_api_reference_pdf(request: Request):
     openapi_data = request.app.openapi()
+    schema_key = hashlib.sha256(json.dumps(openapi_data, sort_keys=True, default=str).encode()).hexdigest()
+    cached = _PDF_CACHE.get(schema_key)
+    if cached is not None:
+        return Response(
+            content=cached,
+            media_type="application/pdf",
+            headers={"Content-Disposition": "attachment; filename=api-reference.pdf"},
+        )
     
     buffer = BytesIO()
     doc = SimpleDocTemplate(
@@ -201,6 +218,8 @@ async def get_api_reference_pdf(request: Request):
             
     doc.build(story)
     pdf_content = buffer.getvalue()
+    _PDF_CACHE.clear()
+    _PDF_CACHE[schema_key] = pdf_content
     
     return Response(
         content=pdf_content,

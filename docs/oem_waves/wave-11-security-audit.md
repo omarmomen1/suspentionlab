@@ -40,3 +40,10 @@ IDOR/tenant scoping per resource route with two throwaway tenants (needs DB fixt
 16. **Guard added:** `tests/test_wave12_route_sweep.py` calls every parametrised GET route in the OpenAPI schema with an id that belongs to nobody. It fails on any 5xx or any 200 carrying data.
 
 Not yet done from the original list: auth rate-limit review on SAML/SCIM/trial endpoints, audit-log integrity review, FMU upload size/type checks beyond the existing allowlist. Frontend note: `frontend/lib/api_client.ts` consumers of `/decisions/reconstruct` now see 404 for unknown ids (frontend not compiled here).
+
+## Wave 14 additions
+17. SAML, SSO and SCIM routers had no rate limit (IdP callback / token brute force). Now `rate_limit_login` (SAML, SSO) and `rate_limit_auth` (SCIM, bulk-friendly), per IP. Test: `tests/test_wave14_sso_rate_limit.py`.
+18. Solver-import file upload buffered the whole body before the 25 MB cap was checked. The read is now bounded (cap+1) and returns 413. (There is no FMU upload endpoint; FMU is export-only.)
+19. `/docs/api-reference.pdf` rendered ~800 operations per anonymous request. Now cached per OpenAPI hash and rate limited. Test: `tests/test_wave14_upload_pdf.py`.
+Open: telemetry CSV NaN/inf channel (parser file is frozen; route-level screen not yet written); audit-log integrity review.
+Pre-existing: 11 failures in the phase7 / saml / scim suites are identical with and without these changes.

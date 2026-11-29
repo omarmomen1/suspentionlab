@@ -49,7 +49,9 @@ from suspensionlab.backend.security.auth import verify_api_key
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/scim/v2", tags=["SCIM 2.0"])
+from suspensionlab.backend.security.rate_limit import RateLimiter  # noqa: E402
+
+router = APIRouter(prefix="/scim/v2", tags=["SCIM 2.0"], dependencies=[Depends(RateLimiter("rate_limit_auth"))])
 
 SCIM_USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User"
 SCIM_GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group"
