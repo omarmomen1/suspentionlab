@@ -391,7 +391,7 @@ def flat_skidpad(radius_m: float = 40.0, ds: float = 1.0) -> Track3D:
     )
 
 
-def elevation_circuit(ds: float = 2.0, elevation_amplitude_m: float = 30.0, elevation_cycles: int = 2) -> Track3D:
+def elevation_circuit(ds: float = 2.0, elevation_amplitude_m: float = 10.0, elevation_cycles: int = 2) -> Track3D:
     """A closed oval circuit with a real elevation profile.
 
     Plan view: two 400 m straights and two 180 deg corners of 90 m radius, so the
@@ -452,7 +452,7 @@ def elevation_circuit(ds: float = 2.0, elevation_amplitude_m: float = 30.0, elev
         provenance=Provenance.DERIVED,
         source_ref=(
             "synthetic reference circuit defined analytically: 400 m straights, 90 m radius "
-            "corners, z = A sin(2 pi k s / L) with A = 30 m and k = 2. Geometry, not measured data."
+            f"corners, z = A sin(2 pi k s / L) with A = {elevation_amplitude_m:g} m and k = {elevation_cycles}. Geometry, not measured data."
         ),
     )
 

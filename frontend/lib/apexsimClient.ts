@@ -1,0 +1,485 @@
+import { apiJson } from "./api";
+
+export type ProvenanceTag = "MEASURED" | "DERIVED" | "PUBLISHED_REF" | "ASSUMED_DEFAULT";
+export type ConfidenceTier = "CERTIFIED_MEASURED" | "PUBLISHED_REFERENCE" | "MIXED_ASSUMED" | "MOSTLY_ASSUMED";
+
+export interface QuantityIn {
+  value: number;
+  unit: string;
+  provenance: ProvenanceTag | string;
+  source_ref?: string | null;
+  uncertainty_abs?: number | null;
+  uncertainty_rel?: number | null;
+}
+
+export interface VehicleTruthManifest {
+  vehicle_id: string;
+  label: string;
+  tire_front_id: string;
+  tire_rear_id: string;
+  references: Record<string, string>;
+  quantities: Record<string, QuantityIn>;
+}
+
+export interface ManifestValidation {
+  run_hash: string;
+  confidence_tier: ConfidenceTier | string;
+  epistemic_warnings: string[];
+  missing_quantities: string[];
+  assumed_defaults: string[];
+  unsourced_quantities: string[];
+  checked_quantities: number;
+  provenance_counts: Record<string, number>;
+}
+
+export interface VehicleIn {
+  preset_id?: string | null;
+  manifest?: VehicleTruthManifest | null;
+}
+
+export interface TrackIn {
+  preset_id?: string | null;
+  name?: string | null;
+  s_m?: number[] | null;
+  x_m?: number[] | null;
+  y_m?: number[] | null;
+  z_m?: number[] | null;
+  grade?: number[] | null;
+  kappa_horiz?: number[] | null;
+  kappa_vert?: number[] | null;
+  banking_rad?: number[] | null;
+}
+
+export interface TireIn {
+  preset_id?: string | null;
+  tir_text?: string | null;
+  label?: string | null;
+}
+
+export interface TireSummary {
+  tire_id: string;
+  label: string;
+  mf_version: string;
+  provenance: string;
+  source_ref: string;
+  nominal_load_n: number;
+  coefficients: Record<string, number>;
+  assumed_coefficients: string[];
+  assumptions: string[];
+  not_modelled: string[];
+}
+
+export interface TrackSummary {
+  name: string;
+  provenance: string;
+  source_ref: string;
+  closed: boolean;
+  node_count: number;
+  length_m: number;
+  ds_m: number;
+  max_compression_kappa_vert: number;
+  max_crest_kappa_vert: number;
+  max_grade: number;
+  profile: {
+    s_m: number[];
+    x_m: number[];
+    y_m: number[];
+    z_m: number[];
+    kappa_horiz: number[];
+    kappa_vert: number[];
+  };
+}
+
+export interface PresetsVehicleEntry {
+  vehicle_id: string;
+  label: string;
+  validation: ManifestValidation;
+  manifest: VehicleTruthManifest;
+}
+
+export interface PresetsResponse {
+  vehicles: PresetsVehicleEntry[];
+  tires: TireSummary[];
+  tracks: TrackSummary[];
+}
+
+export type CornerKey = "FL" | "FR" | "RL" | "RR";
+
+export interface LapRunNodes {
+  index: number[];
+  speed_ms: number[];
+  lat_g: number[];
+  long_g: number[];
+  corner_loads_n: Record<CornerKey, number[]>;
+  ride_heights_m: Record<CornerKey, number[]>;
+  bumpstop_margin_m: Record<CornerKey, number[]>;
+}
+
+export interface LapRunContract {
+  lap_time_s: number | null;
+  solver_converged: boolean;
+  closure_residual_ms: number;
+  lap_completed: boolean;
+  solver_warnings: string[];
+  passes_used: number;
+  run_hash: string;
+  confidence_tier: ConfidenceTier | string;
+  epistemic_warnings: string[];
+  sector_times_s: number[];
+  sector_edges_s: number[];
+  track_length_m: number;
+  understeer_gradient_deg_per_g: number;
+  aero_balance_front: number;
+  peak_lat_g: number;
+  peak_long_g: number;
+  min_ground_clearance_m: number;
+  min_bumpstop_margin_m: number;
+  lltd_used: number;
+  nodes: LapRunNodes;
+}
+
+export interface CornerDamperLoop {
+  velocity_m_per_s: number[];
+  force_n: number[];
+  work_j: number;
+  bump_work_j: number;
+  rebound_work_j: number;
+  peak_velocity_m_per_s: number;
+  peak_force_n: number;
+}
+
+export interface DamperWorkLoopPayload {
+  available: boolean;
+  reason?: string;
+  corners?: Record<CornerKey, CornerDamperLoop>;
+}
+
+export interface ConservationBudgetPayload {
+  regime: string;
+  tolerance: number;
+  delta_kinetic_j: number;
+  delta_potential_j: number;
+  delta_spring_j: number;
+  damper_work_j: number;
+  damper_work_bump_j: number;
+  damper_work_rebound_j: number;
+  drivetrain_work_j: number;
+  brake_work_j: number;
+  aero_work_j: number;
+  tire_work_j: number;
+  residual_j: number;
+  epsilon: number;
+  verdict: "CONSERVED" | "UNCONSERVED" | string;
+  scope: "TIME_DOMAIN_DAMPER_PULSE_CHECK" | string;
+  sprung_mass_kg: number;
+  corner_mass_kg: Record<CornerKey, number>;
+  per_corner: Record<
+    string,
+    {
+      spring_energy_change_j: number;
+      damper_work_j: number;
+      damper_work_bump_j: number;
+      damper_work_rebound_j: number;
+      peak_damper_force_n: number;
+      peak_damper_velocity_m_per_s: number;
+    }
+  >;
+  hysteresis: Record<
+    string,
+    {
+      velocity_m_per_s: number[];
+      force_n: number[];
+    }
+  >;
+}
+
+export interface SimulateRequest {
+  vehicle: VehicleIn;
+  track?: TrackIn;
+  tire_front?: TireIn;
+  tire_rear?: TireIn;
+  max_passes?: number | null;
+}
+
+export interface SimulateResponse {
+  run: LapRunContract;
+  truth_manifest: {
+    vehicle: VehicleTruthManifest;
+    validation: ManifestValidation;
+  };
+  track: {
+    name: string;
+    provenance: string;
+    source_ref: string;
+    length_m: number;
+  };
+  tires: {
+    front: TireSummary;
+    rear: TireSummary;
+  };
+  damper_work_loop: DamperWorkLoopPayload;
+  conservation: ConservationBudgetPayload | null;
+  conservation_note: string;
+}
+
+export interface CompareRequest {
+  vehicle: VehicleIn;
+  track?: TrackIn;
+  tire_front?: TireIn;
+  tire_rear?: TireIn;
+  setup_a: Record<string, number>;
+  setup_b: Record<string, number>;
+}
+
+export interface WhyChainNode {
+  channel: string;
+  changed_quantities: Record<string, { from: number; to: number }>;
+  delta_lap_s: number;
+  cumulative_delta_s: number;
+  sector_deltas_s: number[];
+  note: string;
+}
+
+export interface CompareResponse {
+  setup_a_id: string;
+  setup_b_id: string;
+  lap_time_a_s: number | null;
+  lap_time_b_s: number | null;
+  total_delta_s: number | null;
+  sector_deltas_s: Array<number | null>;
+  chain: WhyChainNode[];
+  attribution_sum_s: number | null;
+  closure_residual_s: number | null;
+  attribution_closed: boolean;
+  identical: boolean;
+  channel_order: string[];
+  per_corner: Record<
+    string,
+    {
+      mean_load_n: number;
+      peak_load_n: number;
+      min_load_n: number;
+      mean_bumpstop_margin_m: number;
+    }
+  >;
+  run_hash_a: string;
+  run_hash_b: string;
+  converged_a: boolean;
+  converged_b: boolean;
+  warnings: string[];
+}
+
+export interface ConstraintsIn {
+  min_ground_clearance_m: number;
+  min_bumpstop_headroom_m: number;
+  min_understeer_deg_per_g: number;
+}
+
+export interface SensitivityRequest {
+  vehicle: VehicleIn;
+  track?: TrackIn;
+  tire_front?: TireIn;
+  tire_rear?: TireIn;
+  constraints: ConstraintsIn;
+  candidate?: Record<string, number>;
+}
+
+export interface ConstraintReport {
+  satisfied: boolean;
+  violations: string[];
+  measured: Record<string, number>;
+}
+
+export interface ParameterSensitivity {
+  parameter: string;
+  note: string;
+  baseline_value: number;
+  step: number;
+  d_lap_s: number;
+  d_understeer_deg_per_g: number;
+  d_min_clearance_m: number;
+  forward_slope_s: number;
+  backward_slope_s: number;
+  truncation_band_s: number;
+  lap_time_neutral: boolean;
+}
+
+export interface SetupCardEntry {
+  parameter: string;
+  note: string;
+  direction: string;
+  current_value: number;
+  proposed_value: number;
+  predicted_delta_lap_s: number;
+  uncertainty_band_s: number;
+  allowed: boolean;
+  blocked_by: string[];
+  constraint_report: ConstraintReport;
+}
+
+export interface CandidateVerdict {
+  label: string;
+  overrides: Record<string, number>;
+  lap_time_s: number | null;
+  delta_lap_s: number | null;
+  constraint_report: ConstraintReport;
+  allowed: boolean;
+}
+
+export interface SensitivityResponse {
+  baseline_run_hash: string;
+  baseline_lap_s: number | null;
+  baseline_understeer_deg_per_g: number;
+  baseline_min_clearance_m: number;
+  baseline_bumpstop_headroom_m: number;
+  baseline_constraints: ConstraintReport;
+  jacobian: ParameterSensitivity[];
+  setup_card: SetupCardEntry[];
+  constraints: ConstraintsIn;
+  warnings: string[];
+  candidate: CandidateVerdict | null;
+}
+
+export interface TireParseRequest {
+  tir_text: string;
+  label?: string | null;
+}
+
+export interface TireCurveAtLoad {
+  fz_n: number;
+  alpha_rad: number[];
+  fy_n: number[];
+  cornering_stiffness_n_per_rad: number;
+  load_sensitivity_per_n: number;
+  friction_ellipse_n: [number, number] | number[];
+}
+
+export interface TireParseResponse {
+  tire: TireSummary;
+  curves: TireCurveAtLoad[];
+  peak_lateral_n_by_load: Record<string, number>;
+}
+
+export interface DiagnoseRequest {
+  vehicle: VehicleIn;
+  track?: TrackIn;
+  tire_front?: TireIn;
+  tire_rear?: TireIn;
+  telemetry_csv: string;
+  synthetic?: boolean;
+  synthetic_source?: string | null;
+  offset_m?: number | null;
+}
+
+export interface SectorResidual {
+  sector: number;
+  start_s_m: number;
+  end_s_m: number;
+  rmse_speed_ms: number;
+  peak_abs_error_ms: number;
+  bias_speed_ms: number;
+  rmse_lat_g: number;
+  rmse_long_g: number;
+}
+
+export interface CalibrationSuggestion {
+  parameter: string;
+  current_assumption: string;
+  suggested_delta: number;
+  unit: string;
+  bounded_to: number;
+  reason: string;
+}
+
+export interface DiagnoseResponse {
+  verdict: string;
+  correlation_claimed: boolean;
+  r_squared: number | null;
+  sample_count: number;
+  alignment_offset_m: number;
+  sectors: SectorResidual[];
+  overall_rmse_speed_ms: number;
+  overall_peak_abs_error_ms: number;
+  dominant_hypothesis: string | null;
+  hypothesis_scores: Record<string, number>;
+  suggestions: CalibrationSuggestion[];
+  warnings: string[];
+  trace: {
+    source: string;
+    sample_count: number;
+    distance_range_m: [number, number];
+    synthetic: boolean;
+    synthetic_source: string | null;
+    column_map: Record<string, string>;
+  };
+}
+
+export const APEXSIM_MAX_CSV_BYTES = 4 * 1024 * 1024;
+const APEXSIM_PREFIX = "/api/v2/apexsim";
+
+/**
+ * Returns a new VehicleTruthManifest with edited quantities applied, preserving
+ * units and provenance (marking user-adjusted fields transparently).
+ */
+export function applySetupOverridesToManifest(
+  base: VehicleTruthManifest,
+  overrides: Record<string, number>
+): VehicleTruthManifest {
+  const entries = Object.entries(overrides);
+  if (entries.length === 0) return base;
+  const quantities: Record<string, QuantityIn> = { ...base.quantities };
+  for (const [key, val] of entries) {
+    const existing = quantities[key];
+    if (!existing || !Number.isFinite(val)) continue;
+    quantities[key] = {
+      ...existing,
+      value: val,
+    };
+  }
+  return { ...base, quantities };
+}
+
+export async function getApexSimPresets(): Promise<PresetsResponse> {
+  return apiJson<PresetsResponse>(`${APEXSIM_PREFIX}/presets`, { method: "GET" });
+}
+
+export async function postApexSimSimulate(payload: SimulateRequest): Promise<SimulateResponse> {
+  return apiJson<SimulateResponse>(`${APEXSIM_PREFIX}/simulate`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function postApexSimCompare(payload: CompareRequest): Promise<CompareResponse> {
+  return apiJson<CompareResponse>(`${APEXSIM_PREFIX}/compare`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function postApexSimSensitivity(payload: SensitivityRequest): Promise<SensitivityResponse> {
+  return apiJson<SensitivityResponse>(`${APEXSIM_PREFIX}/sensitivity`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function postApexSimTireParse(payload: TireParseRequest): Promise<TireParseResponse> {
+  return apiJson<TireParseResponse>(`${APEXSIM_PREFIX}/tire/parse`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
+
+export async function postApexSimTelemetryDiagnose(payload: DiagnoseRequest): Promise<DiagnoseResponse> {
+  const bytes = new TextEncoder().encode(payload.telemetry_csv).length;
+  if (bytes > APEXSIM_MAX_CSV_BYTES) {
+    throw new Error(
+      `Telemetry CSV (${(bytes / (1024 * 1024)).toFixed(2)} MB) exceeds the 4.00 MB limit.`
+    );
+  }
+  return apiJson<DiagnoseResponse>(`${APEXSIM_PREFIX}/telemetry/diagnose`, {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+}
