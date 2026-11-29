@@ -219,6 +219,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "3D lap solver, Pacejka .tir, DamperScope & Trackside Setup Card",
         badge: "NEW",
       },
+      {
+        href: "/prerace",
+        label: "Pre-race brief",
+        desc: "Setup sheet, session comparison and ranked changes with stated confidence",
+        badge: "NEW",
+      },
     ],
   },
 ];
