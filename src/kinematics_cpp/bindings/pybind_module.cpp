@@ -41,6 +41,23 @@ std::map<std::string, Eigen::Vector3d> convert_hardpoints_dict(const py::dict& h
     return hardpoints;
 }
 
+// Static spindle alignment (deg). It is an explicit scalar input, not derivable from the 12
+// hardpoints, and the Python reference adds it to the rotation-induced camber/toe at every
+// step. convert_hardpoints_dict() only reads 3-vectors, so these scalars used to be dropped,
+// which shifted native camber by the static camber (about +1.2 deg on the GT3 hardpoints).
+struct StaticAlignment { double camber_deg = 0.0; double toe_deg = 0.0; };
+
+StaticAlignment extract_static_alignment(const py::dict& hardpoints_dict) {
+    StaticAlignment sa;
+    if (hardpoints_dict.contains("static_camber_deg")) {
+        sa.camber_deg = py::cast<double>(hardpoints_dict["static_camber_deg"]);
+    }
+    if (hardpoints_dict.contains("static_toe_deg")) {
+        sa.toe_deg = py::cast<double>(hardpoints_dict["static_toe_deg"]);
+    }
+    return sa;
+}
+
 std::unique_ptr<ISuspensionTopology> create_topology(
     const std::string& topology_type,
     const std::map<std::string, Eigen::Vector3d>& hardpoints)
@@ -100,6 +117,7 @@ py::dict py_solve_single_corner(
     double drive_bias = 1.00)
 {
     std::map<std::string, Eigen::Vector3d> hardpoints = convert_hardpoints_dict(hardpoints_dict);
+    const StaticAlignment static_align = extract_static_alignment(hardpoints_dict);
     std::unique_ptr<ISuspensionTopology> topology = create_topology(topology_type, hardpoints);
 
     Eigen::Vector3d wc_init = hardpoints.at("wheel_center");
@@ -158,6 +176,8 @@ py::dict py_solve_single_corner(
 
     std::map<std::string, double> kin = topology->calculate_kinematics(
         result.state, tire_radius, spring_len_nom, 0.0, cg_height_mm, wheelbase_mm, brake_bias, drive_bias);
+    kin["camber"] += static_align.camber_deg;
+    kin["toe"]    += static_align.toe_deg;
     kin["motion_ratio"] = mr;
 
     // Apply elastokinematic compliance if enabled
@@ -217,6 +237,7 @@ py::dict generate_kinematic_lut(
     double drive_bias = 1.00)
 {
     std::map<std::string, Eigen::Vector3d> hardpoints = convert_hardpoints_dict(hardpoints_dict);
+    const StaticAlignment static_align = extract_static_alignment(hardpoints_dict);
 
     auto heave_buf = heave_range.request();
     double* heave_ptr = static_cast<double*>(heave_buf.ptr);
@@ -327,6 +348,8 @@ py::dict generate_kinematic_lut(
             double dz_step = (i > 0) ? (heave_ptr[i] - heave_ptr[i-1]) : 0.0;
             std::map<std::string, double> kin = topology->calculate_kinematics(
                 state, tire_radius, prev_spring, dz_step, cg_height_mm, wheelbase_mm, brake_bias, drive_bias);
+            kin["camber"] += static_align.camber_deg;
+            kin["toe"]    += static_align.toe_deg;
 
             // Apply compliance offsets if enabled
             if (compliance_mode) {
