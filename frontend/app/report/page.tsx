@@ -515,7 +515,7 @@ function ReportContent() {
           <div className="print-card space-y-6">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
               <Sparkles size={16} className="text-amber-400 print:text-amber-800" />
-              1. Executive Decision Summary & Performance Metrics (Real Engineering Output)
+              1. Executive Decision Summary & Performance Metrics
             </h2>
 
             {/* KPI Ribbon */}
