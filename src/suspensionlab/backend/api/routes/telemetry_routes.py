@@ -637,7 +637,7 @@ async def stop_telemetry_replay(
 
 
 @router.get("/replay/status")
-async def get_replay_status(session_id: str = "sess-live"):
+async def get_replay_status(session_id: str = "sess-live", _user: UserContext = Depends(verify_api_key)):
     """Get status of active telemetry replay."""
     st = global_replay_engine.get_status(session_id)
     source = _replay_source_for(session_id)
@@ -779,7 +779,7 @@ async def get_telemetry_session(
 
 
 @router.get("/stats")
-async def get_telemetry_stats(session_id: str = "sess-live"):
+async def get_telemetry_stats(session_id: str = "sess-live", _user: UserContext = Depends(verify_api_key)):
     """Get streaming hub and ingestion gateway statistics (incl. structured rejection counts)."""
     return {
         "hub": global_telemetry_hub.get_stats(),
