@@ -224,3 +224,95 @@ def build_brief(req: PreRaceBriefRequest) -> Dict[str, Any]:
             "reason_empty": None if recs else "no sensitivities supplied; none are invented",
         },
     }
+
+
+# ── Weekend plan (ApexSim spec section 7 output shape) ───────────────────────
+
+OBJECTIVES = ("quali", "race", "wet")
+
+
+class SetupOutcome(BaseModel):
+    """Lap-time evidence for one named setup under one objective."""
+    model_config = ConfigDict(allow_inf_nan=False)
+    setup: str = Field(min_length=1, max_length=80)
+    objective: str
+    lap_s: float = Field(gt=0)            # representative lap (quali) or mean race-pace lap
+    n_laps: int = Field(ge=0, le=100000)
+    source: str = "PREDICTION"
+
+    @field_validator("objective")
+    @classmethod
+    def _obj(cls, v):
+        v = v.lower()
+        if v not in OBJECTIVES:
+            raise ValueError(f"objective must be one of {OBJECTIVES}")
+        return v
+
+    @field_validator("source")
+    @classmethod
+    def _src(cls, v):
+        v = v.upper()
+        if v not in ("LOGGED", "PREDICTION"):
+            raise ValueError("source must be LOGGED or PREDICTION")
+        return v
+
+
+class ChangeCost(BaseModel):
+    """A concrete change with its expected gain and the garage time it costs."""
+    model_config = ConfigDict(allow_inf_nan=False)
+    change: str = Field(min_length=1, max_length=160)
+    delta_lap_s: float
+    minutes: float = Field(gt=0, le=600)
+    confidence: str = "LOW"
+
+    @field_validator("confidence")
+    @classmethod
+    def _c(cls, v):
+        v = v.upper()
+        if v not in ("HIGH", "MEDIUM", "LOW", "INSUFFICIENT_DATA"):
+            raise ValueError("bad confidence")
+        return v
+
+
+class WeekendPlanRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
+    outcomes: List[SetupOutcome] = Field(max_length=300)
+    changes: List[ChangeCost] = Field(default_factory=list, max_length=100)
+
+
+def build_weekend_plan(req: WeekendPlanRequest) -> Dict[str, Any]:
+    plan: Dict[str, Any] = {}
+    for obj in OBJECTIVES:
+        rows = [o for o in req.outcomes if o.objective == obj]
+        if not rows:
+            plan[obj] = {"status": "NO_DATA", "setups": []}
+            continue
+        best = min(rows, key=lambda o: o.lap_s)
+        plan[obj] = {
+            "status": "OK",
+            "pick": best.setup,
+            "pick_label": "LOGGED" if best.source == "LOGGED" else "PREDICTION",
+            "setups": [
+                {"setup": o.setup, "lap_s": o.lap_s, "trade_vs_pick_s": o.lap_s - best.lap_s,
+                 "n_laps": o.n_laps, "label": "LOGGED" if o.source == "LOGGED" else "PREDICTION"}
+                for o in sorted(rows, key=lambda o: o.lap_s)
+            ],
+        }
+    # Trade between objectives for the same setup, only where both are supplied.
+    names = sorted({o.setup for o in req.outcomes})
+    cross = []
+    for n in names:
+        by = {o.objective: o for o in req.outcomes if o.setup == n}
+        if "quali" in by and "race" in by:
+            cross.append({"setup": n, "quali_lap_s": by["quali"].lap_s, "race_lap_s": by["race"].lap_s})
+    useful = [c for c in req.changes if c.delta_lap_s < 0]
+    useful.sort(key=lambda c: c.delta_lap_s / c.minutes)  # most seconds gained per garage minute first
+    best_per_minute = [
+        {"change": c.change, "delta_lap_s": c.delta_lap_s, "minutes": c.minutes,
+         "gain_s_per_garage_minute": -c.delta_lap_s / c.minutes, "confidence": c.confidence}
+        for c in useful[:2]
+    ]
+    return {
+        "plan": plan, "same_setup_quali_vs_race": cross, "two_changes_per_garage_minute": best_per_minute,
+        "note": "Only supplied evidence is ranked; objectives with no outcomes report NO_DATA.",
+    }
