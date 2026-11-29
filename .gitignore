@@ -76,3 +76,6 @@ _audit_export/
 
 # Root-level FMU build artifacts
 /*.fmu
+
+# Local ApexSim 2.0 import bundles & logs
+apexsim 2.0/

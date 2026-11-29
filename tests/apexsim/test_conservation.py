@@ -1,0 +1,98 @@
+"""Conservation budget proofs: closed-form damper work, closure, and a broken trace that must fail."""
+
+import math
+
+import numpy as np
+import pytest
+
+from suspensionlab.apexsim.conservation import (
+    ConservationEngine,
+    CornerTrace,
+    TOLERANCE_TIME_DOMAIN,
+    TraceSamples,
+)
+
+
+def _trace(time, speed, spring, damper_force, damper_velocity, mass=300.0):
+    n = time.size
+    zeros = np.zeros(n)
+    return TraceSamples(
+        time_s=time,
+        speed_ms=speed,
+        height_m=np.zeros(n),
+        mass_kg=mass,
+        corners={
+            "FL": CornerTrace(
+                spring_deflection_m=spring,
+                spring_rate_n_per_m=30000.0,
+                damper_force_n=damper_force,
+                damper_velocity_m_per_s=damper_velocity,
+            )
+        },
+        tire_slip_power_w=zeros,
+        aero_drag_force_n=zeros,
+        drive_force_n=zeros,
+        brake_force_n=zeros,
+    )
+
+
+def test_undamped_oscillator_closes_the_budget():
+    mass, k, periods = 300.0, 30000.0, 3
+    omega = math.sqrt(k / mass)
+    time = np.linspace(0.0, periods * 2 * math.pi / omega, 20001)
+    x = 0.01 * np.cos(omega * time)
+    v = -0.01 * omega * np.sin(omega * time)
+    zeros = np.zeros_like(time)
+    budget = ConservationEngine().evaluate(_trace(time, v, x, zeros, zeros, mass=mass))
+    assert budget.verdict == "CONSERVED"
+    assert budget.epsilon < 1e-6
+
+
+def test_damper_work_matches_the_closed_form_integral():
+    c = 2500.0
+    v0, omega = 0.4, 20.0
+    periods = 2
+    time = np.linspace(0.0, periods * 2 * math.pi / omega, 20001)
+    v = v0 * np.sin(omega * time)
+    force = -c * v
+    budget = ConservationEngine().evaluate(_trace(time, v, np.zeros_like(time), force, v))
+    expected = -c * v0 ** 2 * (periods * 2 * math.pi / omega) / 2.0
+    assert budget.damper_work_j == pytest.approx(expected, rel=1e-4)
+    assert budget.damper_work_bump_j + budget.damper_work_rebound_j == pytest.approx(
+        budget.damper_work_j, rel=1e-9
+    )
+
+
+def test_damped_oscillator_closes_inside_the_time_domain_tolerance():
+    mass, k, c = 300.0, 30000.0, 1800.0
+    omega = math.sqrt(k / mass)
+    zeta = c / (2 * math.sqrt(k * mass))
+    omega_d = omega * math.sqrt(1 - zeta ** 2)
+    time = np.linspace(0.0, 1.0, 40001)
+    x = 0.01 * np.exp(-zeta * omega * time) * np.cos(omega_d * time)
+    v = np.gradient(x, time)
+    force = -c * v
+    budget = ConservationEngine().evaluate(_trace(time, v, x, force, v, mass=mass))
+    assert budget.verdict == "CONSERVED"
+    assert budget.epsilon < TOLERANCE_TIME_DOMAIN
+
+
+def test_a_broken_trace_is_declared_unconserved():
+    mass, k, c = 300.0, 30000.0, 1800.0
+    omega = math.sqrt(k / mass)
+    zeta = c / (2 * math.sqrt(k * mass))
+    omega_d = omega * math.sqrt(1 - zeta ** 2)
+    time = np.linspace(0.0, 1.0, 20001)
+    x = 0.01 * np.exp(-zeta * omega * time) * np.cos(omega_d * time)
+    v = np.gradient(x, time)
+    broken_force = -1.5 * c * v  # 50 % too much damping: the books cannot balance
+    budget = ConservationEngine().evaluate(_trace(time, v, x, broken_force, v, mass=mass))
+    assert budget.verdict == "UNCONSERVED"
+    assert budget.epsilon > TOLERANCE_TIME_DOMAIN
+
+
+def test_trace_validation_rejects_bad_input():
+    time = np.array([0.0, 2.0, 1.0])
+    bad = _trace(time, np.array([1.0, 1.0, 1.0]), np.zeros(3), np.zeros(3), np.zeros(3))
+    with pytest.raises(Exception):
+        bad.validate()
