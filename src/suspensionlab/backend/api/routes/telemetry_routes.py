@@ -224,7 +224,13 @@ async def _save_session_record_db(
         summary = record.get("summary") or {}
         uploaded_at_val = _parse_datetime(record.get("uploaded_at")) or datetime.now(timezone.utc)
 
-        stmt = select(TelemetrySessionRecord).where(TelemetrySessionRecord.session_id == session_id_str)
+        lookup_conditions = [TelemetrySessionRecord.session_id == session_id_str]
+        if org_uuid:
+            lookup_conditions.append(TelemetrySessionRecord.organization_id == org_uuid)
+        elif user_uuid:
+            lookup_conditions.append(TelemetrySessionRecord.user_id == user_uuid)
+
+        stmt = select(TelemetrySessionRecord).where(*lookup_conditions)
         result = await db.execute(stmt)
         existing = result.scalars().first()
         if existing:
@@ -242,10 +248,11 @@ async def _save_session_record_db(
             if user_uuid:
                 existing.user_id = user_uuid
         else:
+            unique_code = f"ts-{uuid.uuid4().hex[:16]}"
             new_record = TelemetrySessionRecord(
                 id=uuid.uuid4(),
                 session_id=session_id_str,
-                session_code=session_id_str[:32],
+                session_code=unique_code,
                 organization_id=org_uuid,
                 user_id=user_uuid,
                 name=(record.get("name") or "session")[:255],
@@ -262,7 +269,7 @@ async def _save_session_record_db(
         await db.commit()
         return True
     except Exception as exc:
-        logger.warning("Could not persist telemetry session to database: %s", exc)
+        logger.exception("Could not persist telemetry session %s to database: %s", session_id_str, exc)
         try:
             await db.rollback()
         except Exception:

@@ -75,12 +75,17 @@ def upgrade() -> None:
             op.add_column("telemetry_sessions", sa.Column("uploaded_at", sa.DateTime(timezone=True), nullable=True))
 
         if not is_sqlite:
-            for col_name in ["session_number", "session_code", "track_name", "vehicle_id", "setup_id", "channels", "summary_metrics", "artifact_hash"]:
-                if col_name in existing_cols:
-                    try:
-                        op.alter_column("telemetry_sessions", col_name, nullable=True)
-                    except Exception:
-                        pass
+            for col_info in inspector.get_columns("telemetry_sessions"):
+                col_name = col_info["name"]
+                if col_name in ["session_number", "session_code", "track_name", "vehicle_id", "setup_id", "channels", "summary_metrics", "artifact_hash"]:
+                    if not col_info.get("nullable", True):
+                        try:
+                            op.alter_column("telemetry_sessions", col_name, nullable=True, existing_type=col_info["type"])
+                        except Exception:
+                            try:
+                                op.alter_column("telemetry_sessions", col_name, nullable=True)
+                            except Exception:
+                                pass
 
         existing_indexes = {i["name"] for i in inspector.get_indexes("telemetry_sessions")}
         if "ix_telemsess_session_id" not in existing_indexes:
