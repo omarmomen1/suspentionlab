@@ -8,7 +8,8 @@ from suspensionlab.backend.database.core import get_db_dependency
 from tests.test_tenant_isolation import _make_tenant
 
 POSTS = ["/api/v1/prerace/brief", "/api/v1/prerace/weekend-plan", "/api/v1/runs/budget", "/api/v1/runs/seal",
-         "/api/v1/runs/verify", "/api/v1/runs/records", "/api/v1/runs/budgets", "/api/v1/runs/correlation-verdict"]
+         "/api/v1/runs/verify", "/api/v1/runs/records", "/api/v1/runs/budgets", "/api/v1/runs/correlation-verdict",
+         "/api/v1/apexsim/aero-map/evaluate", "/api/v1/apexsim/tire-load-sensitivity"]
 HOSTILE = [
     {}, [], "x", None, {"a": {"b": {"c": [1] * 10}}},
     {"baseline": {"label": "x" * 100000, "laps_s": [1.0] * 100000}, "candidate": {"label": "y"}},
