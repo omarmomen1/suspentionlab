@@ -486,6 +486,11 @@ jobs:
           npm ci
           npm run build
 
+      - name: Install Playwright test runner
+        # playwright.config.ts and the specs live at the repo root, which has no package.json,
+        # so the runner is not resolvable. Install it without touching any lockfile.
+        run: npm install --no-save --no-package-lock @playwright/test@1.49.1
+
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 
@@ -571,6 +576,11 @@ jobs:
         run: |
           npm ci
           npm run build
+
+      - name: Install Playwright test runner
+        # playwright.config.ts and the specs live at the repo root, which has no package.json,
+        # so the runner is not resolvable. Install it without touching any lockfile.
+        run: npm install --no-save --no-package-lock @playwright/test@1.49.1
 
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium

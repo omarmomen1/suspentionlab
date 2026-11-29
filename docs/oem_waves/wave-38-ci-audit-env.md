@@ -15,4 +15,4 @@ Verified locally with those settings: governance 100/100, canary harness 100/100
 
 Not fixed (real findings, same on master): with the native solver present, scientific validation scores 84.2 (3 fails) and the hostile re-audit 91.2 (3 fails): camber gain rate sign and size (native -0.055 vs expected +0.056 deg/mm), calibration residual reduction, and the corrupted-data confidence rejection. The camber one sits in the same area as the wave 29 native camber finding. The audit job will therefore still go red until those are decided.
 
-Playwright E2E: `@playwright/test` is not in `frontend/package.json` and there is no Playwright config or tests directory, so `npx playwright test` cannot run. Not fixed here; see the PR text.
+Playwright E2E and Smoke Gate: `playwright.config.ts` and the specs are at the repo root, which has no `package.json`, so `@playwright/test` cannot be resolved ("Cannot find module '@playwright/test'"). The workflow now installs `@playwright/test@1.49.1` with `--no-save --no-package-lock`. Whether the specs then pass is not known; the logs also show a demo-user seeding FK warning (`fk_teams_owner_id`) that I have not chased.
