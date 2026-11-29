@@ -106,6 +106,14 @@ jobs:
             --cov-fail-under=70 \
             -v
 
+      - name: Release manifest + SBOM drift (SL-12 / SL-13 / SL-21)
+        run: |
+          python scripts/generate_release_manifest.py --check
+          python scripts/check_sbom_drift.py
+
+      - name: Published quality gate (SL-21)
+        run: python scripts/quality_gate.py
+
       - name: Upload coverage report
         uses: codecov/codecov-action@b9fd7d16f6d7d1b5d2bec1a2887e65ceed900238 # v4
         with:

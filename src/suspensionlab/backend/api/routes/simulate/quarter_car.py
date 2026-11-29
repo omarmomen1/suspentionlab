@@ -5,6 +5,7 @@ import logging
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, UserContext
 from suspensionlab.backend.security.permissions import Permission
+from suspensionlab.backend.core.compute_timeout import run_with_timeout
 from suspensionlab.backend.services.simulation_service import SimulationService
 from suspensionlab.shared.models import SimulateRequest
 from pydantic import BaseModel
@@ -29,13 +30,16 @@ async def simulate(
         # Pass B: record usage (Redis primary, DB fallback) so the meter reflects actual runs.
         from suspensionlab.backend.core.compute_governance import meter_simulation
         await meter_simulation(db, str(user.user_id), str(getattr(user, "plan", "FREE")))
-        job_res = await SimulationService.execute_or_enqueue(
-            user_id=user.user_id,
-            plan=user.plan,
-            job_type="SIMULATE_QUARTER",
-            payload=payload.model_dump(),
-            db=db,
-            team_id=getattr(user, "team_id", None),
+        job_res = await run_with_timeout(
+            "apexsim.simulate",
+            SimulationService.execute_or_enqueue(
+                user_id=user.user_id,
+                plan=user.plan,
+                job_type="SIMULATE_QUARTER",
+                payload=payload.model_dump(),
+                db=db,
+                team_id=getattr(user, "team_id", None),
+            ),
         )
         if job_res.get("status") == "PENDING":
             response.status_code = status.HTTP_202_ACCEPTED

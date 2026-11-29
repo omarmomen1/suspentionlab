@@ -1,0 +1,3 @@
+# SL-22: only the container/Docker worker installs these.
+rq>=1.15.0
+redis>=5.0.0
