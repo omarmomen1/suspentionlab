@@ -19,7 +19,14 @@ from suspensionlab.backend.security.jwt_utils import decode_access_token
 from suspensionlab.shared.models import PlanTier
 
 # Plan tiers ordered by privilege level
-PLAN_LEVELS = {PlanTier.FREE: 0, PlanTier.PRO: 1, PlanTier.ENTERPRISE: 2, PlanTier.TRIAL: 1}
+# SL-04: the $499/yr Team Pass is its own tier at ENTERPRISE privilege.
+PLAN_LEVELS = {
+    PlanTier.FREE: 0,
+    PlanTier.PRO: 1,
+    PlanTier.TRIAL: 1,
+    PlanTier.TEAM: 2,
+    PlanTier.ENTERPRISE: 2,
+}
 
 
 from typing import Any
@@ -103,6 +110,12 @@ class UserContext(BaseModel):
                 perms.update([p.value for p in Permission])
             if not self.team_id and not self.organization_id:
                 perms.update(get_role_permissions("solo"))
+            # SL-04: the audit ledger is sold with the Team and Enterprise tiers.
+            # A Team Pass holder who has not created their team row yet has no
+            # role-derived permissions, so they were locked out of the ledger
+            # they paid for. Grant the capability from the plan itself.
+            if str(self.plan or "").upper() in ("TEAM", "ENTERPRISE") and not self.is_trial:
+                perms.add(Permission.AUDIT_READ.value)
             object.__setattr__(self, "permissions", sorted(list(perms)))
 
     def can(self, permission: Permission | str) -> bool:

@@ -1,5 +1,6 @@
 "use client";
 
+import { describeTrackLike } from "../../lib/runLabels";
 import { useState, useRef, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -367,6 +368,7 @@ function ReportContent() {
             )}
 
             <PDFExport
+              runLabel={report.run_id}
               fileName={`SuspensionLab-PRO-Decision-Report-${report.run_id}`}
               title="Engineering Decision & Compliance Report"
               docId={report.doc_id || "DOC-2026-SL-0001"}
@@ -769,6 +771,7 @@ function ReportContent() {
             <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 font-mono text-xs text-gray-300 print:text-gray-800 space-y-2.5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <p><strong className="text-zinc-400 print:text-gray-600">RUN_ID:</strong> {report.run_id}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">{describeTrackLike(report.track_ref).kind.toUpperCase().replace(" ", "_")}:</strong> {describeTrackLike(report.track_ref).value}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">DOC_ID:</strong> {report.doc_id}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">VALIDATION_STATUS:</strong> {report.validation_status}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">MODEL_VALIDITY_SCORE:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "N/A"}</p>

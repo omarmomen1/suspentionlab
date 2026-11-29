@@ -171,7 +171,9 @@ def test_export_api_endpoints_enterprise_access():
         assert "sys = ss(A, B, C, D);" in resp_sim.text
 
         # 5. Test /export/fmu
-        resp_fmu = client.post("/export/fmu")
+        # SL-16: the FMU export takes an explicit body contract; an empty body
+        # is a 422, not a 500.
+        resp_fmu = client.post("/export/fmu", json={"model": "quarter_car"})
         assert resp_fmu.status_code == 200
         assert len(resp_fmu.content) > 10000  # Valid ZIP archive
         assert resp_fmu.content[:4] == b"PK\x03\x04"  # ZIP magic header

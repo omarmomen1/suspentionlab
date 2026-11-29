@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
+import { describeTrackLike } from "../lib/runLabels";
 import {
   Wrench,
   Car,
@@ -95,11 +96,16 @@ export default function WorkspaceStatusBar() {
 
           <span className="text-white/20 hidden xl:inline shrink-0">|</span>
 
-          {/* Active Track (xl+) */}
-          <div className="hidden xl:flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Track: ${track.name}`}>
+          {/* Active track or road profile (xl+) - SL-11: same classifier as the report */}
+          <div
+            className="hidden xl:flex items-center gap-1.5 text-gray-300 min-w-0"
+            title={`Active ${describeTrackLike(track.name).kind}: ${track.name}`}
+          >
             <Flag size={12} className="text-cyan-400 shrink-0" />
-            <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Track:</span>
-            <span className="font-medium text-gray-200 truncate max-w-[130px]">{track.name}</span>
+            <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">
+              {describeTrackLike(track.name).kind}:
+            </span>
+            <span className="font-medium text-gray-200 truncate max-w-[130px]" title={track.name}>{track.name}</span>
           </div>
         </div>
 

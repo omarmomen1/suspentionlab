@@ -30,6 +30,8 @@ export interface PinnedLedgerRow {
 interface PDFExportProps {
   /** Rows pinned from the V2 Ledger. When present they print on an appendix page. */
   pinnedRows?: PinnedLedgerRow[];
+  /** Stored run label; when present the PDF is rendered server-side (SL-07). */
+  runLabel?: string;
   captureId?: string;
   fileName?: string;
   title?: string;
@@ -82,6 +84,7 @@ async function computeWebCryptoSha256(data: unknown): Promise<string> {
 export default function PDFExport({
   pinnedRows,
   captureId,
+  runLabel,
   fileName = "SuspensionLab-PRO-Engineering-Report",
 
   title = "Engineering Decision & Compliance Report",
@@ -106,10 +109,19 @@ export default function PDFExport({
   approval,
 }: PDFExportProps) {
   const [exporting, setExporting] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExport = useCallback(async () => {
     setExporting(true);
+    setExportError(null);
     try {
+      // SL-07: a stored run is exported by the backend so the PDF carries the
+      // authentic hashes and approval state instead of a browser-side mock.
+      if (runLabel) {
+        const { downloadDecisionReport } = await import("../lib/reportExport");
+        await downloadDecisionReport(runLabel);
+        return;
+      }
       // jsPDF throws on undefined/null text args - coerce provenance strings once.
       const S = (v: unknown): string => (typeof v === "string" && v.trim() ? v : "\u2014");
       const vehicleRef_ = S(vehicleRef), setupRef_ = S(setupRef), tireRef_ = S(tireRef),
@@ -839,7 +851,7 @@ export default function PDFExport({
       pdf.save(`${fileName}-${docId}.pdf`);
     } catch (err) {
       console.error("Vector PDF export failed:", err);
-      alert("PDF export failed. Check browser console.");
+      setExportError(err instanceof Error ? err.message : String(err));
     } finally {
       setExporting(false);
     }
@@ -861,6 +873,11 @@ export default function PDFExport({
           ? <><Loader2 size={13} className="animate-spin text-signal" /> Generating 3-Page Vector PDF…</>
           : <><FileDown size={13} className="text-signal" /> Export 3-Page Vector PDF</>}
       </button>
+      {exportError && (
+        <span role="alert" className="text-[11px] text-rose-400 font-mono max-w-[240px] truncate" title={exportError}>
+          Export failed: {exportError}
+        </span>
+      )}
     </PlanGate>
   );
 }
