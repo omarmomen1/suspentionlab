@@ -258,3 +258,4 @@ from suspensionlab.backend.database.models.cosim_contract import (
 )
 
 
+from suspensionlab.backend.database.models.run_registry import ApexRunRecord, ApexBudgetRecord  # noqa: F401

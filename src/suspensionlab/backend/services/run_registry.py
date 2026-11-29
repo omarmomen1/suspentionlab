@@ -106,3 +106,7 @@ def seal_run(req: RunRecordRequest) -> Dict[str, Any]:
 
 def verify_sealed(record: Dict[str, Any], sha256: str) -> bool:
     return hashlib.sha256(_canonical(record)).hexdigest() == sha256
+
+
+def seal_budget(budget: Dict[str, Any]) -> Dict[str, Any]:
+    return {"budget": budget, "sha256": hashlib.sha256(_canonical(budget)).hexdigest()}
