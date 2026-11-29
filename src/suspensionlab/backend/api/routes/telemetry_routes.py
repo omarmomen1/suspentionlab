@@ -8,8 +8,11 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect, UploadFile, File,
 from fastapi.responses import JSONResponse
 from typing import Dict, Any, Optional
 from pydantic import BaseModel
+from datetime import datetime, timezone
+from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 from suspensionlab.backend.database.core import get_db_dependency
+from suspensionlab.backend.database.models.decision_loop import TelemetrySessionRecord
 
 from suspensionlab.physics.magic_formula import TireCoeffs
 from suspensionlab.physics.lap_sim import LapSimVehicle
@@ -179,6 +182,173 @@ def _list_session_records(org_id: Any) -> list:
             })
     rows.sort(key=lambda r: str(r.get("uploaded_at") or ""), reverse=True)
     return rows
+
+
+def _to_uuid(val: Any) -> Optional[uuid.UUID]:
+    if not val:
+        return None
+    if isinstance(val, uuid.UUID):
+        return val
+    try:
+        return uuid.UUID(str(val))
+    except (ValueError, TypeError, AttributeError):
+        try:
+            return uuid.uuid5(uuid.NAMESPACE_DNS, str(val))
+        except Exception:
+            return None
+
+
+def _parse_datetime(dt_str: Any) -> Optional[datetime]:
+    if not dt_str:
+        return None
+    if isinstance(dt_str, datetime):
+        return dt_str
+    try:
+        return datetime.fromisoformat(str(dt_str).replace("Z", "+00:00"))
+    except Exception:
+        return None
+
+
+async def _save_session_record_db(
+    db: Optional[AsyncSession],
+    org_id: Any,
+    user_id: Any,
+    record: Dict[str, Any],
+) -> bool:
+    if db is None:
+        return False
+    try:
+        org_uuid = _to_uuid(org_id)
+        user_uuid = _to_uuid(user_id)
+        session_id_str = str(record.get("session_id") or "")
+        summary = record.get("summary") or {}
+        uploaded_at_val = _parse_datetime(record.get("uploaded_at")) or datetime.now(timezone.utc)
+
+        stmt = select(TelemetrySessionRecord).where(TelemetrySessionRecord.session_id == session_id_str)
+        result = await db.execute(stmt)
+        existing = result.scalars().first()
+        if existing:
+            existing.name = (record.get("name") or existing.name or "session")[:255]
+            existing.filename = (record.get("filename") or existing.filename or "")[:255]
+            existing.pipeline_status = record.get("pipeline_status") or existing.pipeline_status
+            existing.record = record
+            existing.channels = record.get("channels_preview")
+            existing.summary_metrics = summary
+            existing.sample_count = int(summary.get("n_samples") or 0)
+            existing.duration_s = float(summary.get("duration_s") or 0.0)
+            existing.uploaded_at = uploaded_at_val
+            if org_uuid:
+                existing.organization_id = org_uuid
+            if user_uuid:
+                existing.user_id = user_uuid
+        else:
+            new_record = TelemetrySessionRecord(
+                id=uuid.uuid4(),
+                session_id=session_id_str,
+                session_code=session_id_str[:32],
+                organization_id=org_uuid,
+                user_id=user_uuid,
+                name=(record.get("name") or "session")[:255],
+                filename=(record.get("filename") or "")[:255],
+                pipeline_status=record.get("pipeline_status"),
+                record=record,
+                channels=record.get("channels_preview"),
+                summary_metrics=summary,
+                sample_count=int(summary.get("n_samples") or 0),
+                duration_s=float(summary.get("duration_s") or 0.0),
+                uploaded_at=uploaded_at_val,
+            )
+            db.add(new_record)
+        await db.commit()
+        return True
+    except Exception as exc:
+        logger.warning("Could not persist telemetry session to database: %s", exc)
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+        return False
+
+
+async def _load_session_record_db(
+    db: Optional[AsyncSession],
+    org_id: Any,
+    user_id: Any,
+    session_id: str,
+) -> Optional[Dict[str, Any]]:
+    if db is None:
+        return None
+    try:
+        org_uuid = _to_uuid(org_id)
+        user_uuid = _to_uuid(user_id)
+        conditions = [TelemetrySessionRecord.session_id == str(session_id)]
+        org_or_user = []
+        if org_uuid:
+            org_or_user.append(TelemetrySessionRecord.organization_id == org_uuid)
+        if user_uuid:
+            org_or_user.append(TelemetrySessionRecord.user_id == user_uuid)
+        if org_or_user:
+            conditions.append(or_(*org_or_user))
+
+        stmt = select(TelemetrySessionRecord).where(*conditions)
+        result = await db.execute(stmt)
+        row = result.scalars().first()
+        if row and row.record:
+            return row.record
+    except Exception as exc:
+        logger.warning("Error reading telemetry session %s from database: %s", session_id, exc)
+    return None
+
+
+async def _list_session_records_db(
+    db: Optional[AsyncSession],
+    org_id: Any,
+    user_id: Any,
+) -> list:
+    if db is None:
+        return []
+    try:
+        org_uuid = _to_uuid(org_id)
+        user_uuid = _to_uuid(user_id)
+        conditions = []
+        org_or_user = []
+        if org_uuid:
+            org_or_user.append(TelemetrySessionRecord.organization_id == org_uuid)
+        if user_uuid:
+            org_or_user.append(TelemetrySessionRecord.user_id == user_uuid)
+        if org_or_user:
+            conditions.append(or_(*org_or_user))
+
+        stmt = select(TelemetrySessionRecord)
+        if conditions:
+            stmt = stmt.where(*conditions)
+        stmt = stmt.order_by(TelemetrySessionRecord.created_at.desc())
+
+        result = await db.execute(stmt)
+        rows = []
+        for item in result.scalars().all():
+            rec = item.record or {}
+            summary = rec.get("summary") or item.summary_metrics or {}
+            health = rec.get("health") or {}
+            uploaded_at_str = item.uploaded_at.isoformat() if item.uploaded_at else str(rec.get("uploaded_at") or "")
+            rows.append({
+                "session_id": item.session_id or rec.get("session_id"),
+                "name": item.name or rec.get("name"),
+                "filename": item.filename or rec.get("filename"),
+                "uploaded_at": uploaded_at_str,
+                "pipeline_status": item.pipeline_status or rec.get("pipeline_status"),
+                "n_samples": summary.get("n_samples", item.sample_count),
+                "duration_s": summary.get("duration_s", item.duration_s),
+                "sample_rate_hz": summary.get("sample_rate_hz"),
+                "n_channels": len(rec.get("channel_map") or item.channels or {}),
+                "n_segments": len(rec.get("segments") or []),
+                "health_status": health.get("pipeline_status"),
+                "blocking_reasons": health.get("blocking_reasons") or [],
+            })
+        return rows
+    except Exception as exc:
+        logger.warning("Error listing telemetry sessions from database: %s", exc)
+        return []
 
 
 @router.websocket("/live")
@@ -554,11 +724,29 @@ async def poll_live_telemetry(
     "/sessions",
     dependencies=[Depends(require_permission(Permission.TELEMETRY_READ))],
 )
-async def list_telemetry_sessions(user: UserContext = Depends(verify_api_key)):
+async def list_telemetry_sessions(
+    user: UserContext = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
+):
     """List the uploaded telemetry sessions kept for this organization (Wave 15 item 3)."""
     org_id = user.organization_id or user.user_id
-    rows = _list_session_records(org_id)
-    return {"count": len(rows), "sessions": rows}
+    db_rows = await _list_session_records_db(db, user.organization_id, user.user_id)
+    file_rows = _list_session_records(org_id)
+
+    seen_ids = set()
+    combined = []
+    for r in db_rows:
+        sid = r.get("session_id")
+        if sid and sid not in seen_ids:
+            seen_ids.add(sid)
+            combined.append(r)
+    for r in file_rows:
+        sid = r.get("session_id")
+        if sid and sid not in seen_ids:
+            seen_ids.add(sid)
+            combined.append(r)
+    combined.sort(key=lambda r: str(r.get("uploaded_at") or ""), reverse=True)
+    return {"count": len(combined), "sessions": combined}
 
 
 @router.get(
@@ -568,10 +756,13 @@ async def list_telemetry_sessions(user: UserContext = Depends(verify_api_key)):
 async def get_telemetry_session(
     session_id: str,
     user: UserContext = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
 ):
     """Full stored /analyse output for one uploaded session (Wave 15 item 3)."""
     org_id = user.organization_id or user.user_id
-    record = _load_session_record(org_id, session_id)
+    record = await _load_session_record_db(db, user.organization_id, user.user_id, session_id)
+    if record is None:
+        record = _load_session_record(org_id, session_id)
     if record is None:
         raise HTTPException(
             status_code=404,
@@ -718,6 +909,7 @@ async def analyse_telemetry(
     model_params: Optional[str] = Form(None, description="JSON string of quarter-car model parameters"),
     session_name: Optional[str] = Form(None, description="Label for the stored session"),
     user: UserContext = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
 ):
     """
     Analyse an uploaded telemetry CSV session.
@@ -871,12 +1063,15 @@ async def analyse_telemetry(
     record["uploaded_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     record["org_id"] = str(org_id)
 
-    stored_ok = True
+    db_stored = await _save_session_record_db(db, user.organization_id, user.user_id, record)
+    file_stored = True
     try:
         _save_session_record(org_id, record)
     except (OSError, TypeError, ValueError) as exc:
-        stored_ok = False
-        logger.warning("Could not persist telemetry session %s: %s", session_id, exc)
+        file_stored = False
+        logger.warning("Could not persist telemetry session %s to file: %s", session_id, exc)
+
+    stored_ok = db_stored or file_stored
 
     payload["session_id"] = session_id
     payload["session_name"] = record["name"]

@@ -143,6 +143,20 @@ class TelemetryCorrelationService:
         }
 
     @staticmethod
+    def is_synthetic_telemetry(data: Any) -> bool:
+        if not data or not isinstance(data, dict):
+            return False
+        if data.get("is_synthetic") or data.get("model_derived") or data.get("is_model_derived"):
+            return True
+        source = str(data.get("source") or data.get("reference_source") or "").lower()
+        if any(s in source for s in ("synthetic", "lap_sim", "sample_replay", "model_derived")):
+            return True
+        name = str(data.get("name") or data.get("filename") or "").lower()
+        if any(s in name for s in ("lap_sim_sample", "model_derived", "synthetic_sample", "motec_spa_session")):
+            return True
+        return False
+
+    @staticmethod
     def get_correlation_cockpit(
         session_id: str = "SESS-LIVE-001",
         model_params: Optional[Dict[str, float]] = None,
@@ -161,9 +175,10 @@ class TelemetryCorrelationService:
             p_dict.update({k: float(v) for k, v in model_params.items() if isinstance(v, (int, float))})
 
         # Load or generate telemetry trace
+        is_synthetic = TelemetryCorrelationService.is_synthetic_telemetry(telemetry_data)
         if telemetry_data and "time" in telemetry_data and "vert_g" in telemetry_data:
             telem = {k: np.asarray(v, dtype=float) for k, v in telemetry_data.items() if isinstance(v, (list, tuple, np.ndarray))}
-            reference_source = "uploaded"
+            reference_source = "synthetic_lap_sim" if is_synthetic else "uploaded"
         else:
             # Wave 19 item 1: no silent substitution - the response says which trace this is.
             telem = TelemetryCorrelationService.generate_canonical_telemetry_trace()
@@ -806,9 +821,10 @@ class TelemetryCorrelationService:
         """
         # 1. Resolve telemetry data
         # Wave 19 item 1: the response declares which reference it correlated against.
+        is_synthetic = TelemetryCorrelationService.is_synthetic_telemetry(telemetry_data)
         if telemetry_data and "time" in telemetry_data and len(telemetry_data["time"]) > 1:
             telem = {k: np.asarray(v, dtype=float) for k, v in telemetry_data.items() if isinstance(v, (list, np.ndarray))}
-            reference_source = "uploaded"
+            reference_source = "synthetic_lap_sim" if is_synthetic else "uploaded"
         else:
             telem = TelemetryCorrelationService.generate_canonical_telemetry_trace()
             reference_source = "synthetic_canonical"
@@ -894,11 +910,12 @@ class TelemetryCorrelationService:
             # Subsample for JSON output
             step = max(1, n_pts // 500)
             res_full = meas - sim
+            eff_epistemic = "NO_VERDICT" if reference_source != "uploaded" and epistemic == "CORRELATED" else epistemic
             res_dict = {
                 "channel_key": key,
                 "name": name,
                 "unit": unit,
-                "epistemic_label": epistemic,
+                "epistemic_label": eff_epistemic,
                 "time": [round(float(x), 3) for x in t_full[::step]],
                 "measured": [round(float(x), 3) for x in meas[::step]],
                 "simulated": [round(float(x), 3) for x in sim[::step]],

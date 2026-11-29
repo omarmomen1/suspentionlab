@@ -78,9 +78,9 @@ function OptimizeContent() {
       const res = await ExperimentApi.batchOptimize({
         base_params: {
           m_s: vehicle.mass_kg ?? 320,
-          m_u: (vehicle as any).unsprung_mass_kg ?? 45,
-          k_t: (vehicle as any).tire_rate_n_m ?? 220000,
-          MR: (vehicle as any).motion_ratio ?? 0.85,
+          m_u: (vehicle as any).unsprung_mass_kg,
+          k_t: (vehicle as any).tire_rate_n_m,
+          MR: (vehicle as any).motion_ratio,
         },
         param_ranges: {
           k_s: [ksMin, ksMax, ksSteps],
@@ -235,6 +235,19 @@ function OptimizeContent() {
           <div>POST /api/v1/intelligence/constrained - constrained optimum</div>
           <div>POST /api/v1/optimize - quarter-car optimizer</div>
         </div>
+
+        {/* Wave 16: parameter provenance and fallback warnings */}
+        {(frontierData as any)?.fallback_warnings && (frontierData as any).fallback_warnings.length > 0 && (
+          <div className="bg-amber-950/20 border border-amber-500/30 rounded-xl px-4 py-2.5 text-xs text-amber-300 space-y-1" data-testid="fallback-warnings">
+            <div className="font-semibold text-amber-200">Vehicle Parameter Provenance / Fallbacks:</div>
+            {(frontierData as any).fallback_warnings.map((w: string, idx: number) => (
+              <div key={idx} className="flex items-center gap-2">
+                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400" />
+                <span>{w}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Error Alert */}
         {error && (

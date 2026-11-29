@@ -772,6 +772,27 @@ class ExperimentService:
         p_dict = dict(DEFAULT_BASELINE_PARAMS)
         p_dict.update(base_params)
 
+        # Track per-field provenance and fallbacks (Wave 16)
+        m_u_in_base = "m_u" in base_params and base_params["m_u"] is not None
+        k_t_in_base = "k_t" in base_params and base_params["k_t"] is not None
+        mr_in_base = ("MR" in base_params and base_params["MR"] is not None) or ("motion_ratio" in base_params and base_params["motion_ratio"] is not None)
+
+        parameter_provenance = {
+            "m_s": "supplied" if ("m_s" in base_params and base_params["m_s"] is not None) else "default_fallback",
+            "k_s": "supplied" if ("k_s" in base_params and base_params["k_s"] is not None) else "default_fallback",
+            "c": "supplied" if ("c" in base_params and base_params["c"] is not None) else "default_fallback",
+            "m_u": "supplied" if m_u_in_base else "default_fallback",
+            "k_t": "supplied" if k_t_in_base else "default_fallback",
+            "MR": "supplied" if mr_in_base else "default_fallback",
+        }
+        fallback_warnings = []
+        if not m_u_in_base:
+            fallback_warnings.append("Unsprung mass (m_u) was omitted in vehicle setup; using default fallback 45.0 kg.")
+        if not k_t_in_base:
+            fallback_warnings.append("Tire rate (k_t) was omitted in vehicle setup; using default fallback 220000.0 N/m.")
+        if not mr_in_base:
+            fallback_warnings.append("Motion ratio (MR) was omitted in vehicle setup; using default fallback 0.85.")
+
         qc_params = QuarterCarParams(
             m_s=float(p_dict.get("m_s", 320.0)),
             m_u=float(p_dict.get("m_u", 45.0)),
@@ -868,6 +889,8 @@ class ExperimentService:
             "reference": {
                 "source": "simulated_base",
                 "params_source": params_source,
+                "parameter_provenance": parameter_provenance,
+                "fallback_warnings": fallback_warnings,
                 "params": {
                     "m_s": qc_params.m_s,
                     "m_u": qc_params.m_u,
@@ -884,6 +907,8 @@ class ExperimentService:
                     else "Deltas are relative to the default baseline car - no vehicle was supplied"
                 ),
             },
+            "parameter_provenance": parameter_provenance,
+            "fallback_warnings": fallback_warnings,
             "method": "grid_search",
             "method_label": "Grid-search Pareto sweep",
             "total_evaluated": frontier_dict.get("n_total", 0),
