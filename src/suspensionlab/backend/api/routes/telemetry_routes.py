@@ -1224,7 +1224,8 @@ async def calibrate_forward_model_endpoint(
         logger.exception("Parameter calibration failed: %s", exc)
         raise HTTPException(status_code=422, detail="Parameter calibration failed.")
 
-    return report.to_dict()
+    from suspensionlab.backend.services.calibration_notice import annotate_calibration_report
+    return annotate_calibration_report(report.to_dict())
 
 
 @router.post(
