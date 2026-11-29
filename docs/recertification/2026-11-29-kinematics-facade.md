@@ -1,6 +1,6 @@
 # Baseline re-certification: kinematics_facade.py
 
-Date: 2026-11-29. Approved by: Omar Momen (owner), after reviewing the diff.
+Date: 2026-11-29. Approval: owner Omar Momen, WhatsApp message wamid...3EB02A61AA7A59FCA53351 (2026-11-29 07:56 EET), confirming the b3521dc diff matches his intent and signing off this re-certification PR.
 
 ## What changed in pre_phase4_3_hashes.json
 Exactly one entry:
