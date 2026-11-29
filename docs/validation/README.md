@@ -24,6 +24,16 @@ Anything derived from the Stanford data and shared carries CC BY-SA 4.0 and cred
 - `scripts/validation/labels.py`: the fixed scope, source and share-alike wording.
 - `tests/test_validation_metrics.py`: metric values and the fetch script's refusals.
 
+## Wave 45: first comparison (method, not product)
+
+`scripts/validation/bicycle_holdout.py` fits a steady-state bicycle model with an understeer gradient on one Thunderhill file and tests it on a different file it has not seen. Inputs are measured channels only (yaw rate, forward speed, road wheel angle, lateral acceleration). Wheelbase and understeer gradient are fitted, so no vehicle parameter is assumed. Samples are limited to the linear range (|ay| < 4 m/s^2, quasi-steady, speed above 10 m/s).
+
+Why this one: the data has no tyre-force channel, so a tyre-model test is not possible. A vehicle-level yaw response is the cleanest check the data supports, and it tests the method (fit, hold out, report error against a do-nothing baseline) before any repository model is compared.
+
+Downloaded outside the repo into `data/validation/stanford_thunderhill/` (git-ignored): `Nov2023/2023-11.csv` and `Nov2023/2023-11_1.csv`, 2 of the 22 files. Both MD5 values matched the repository record's checksums (2006d1e0... and 3728156e...). Results are printed, not committed, because they are derived from share-alike data. The synthetic-data test in `tests/test_validation_metrics.py` shows the fit recovers known parameters.
+
+It does not test this repository's solver, and says nothing about GT3 cars.
+
 ## What does not exist yet
 
-The comparison itself. The dataset has vehicle states, control inputs, actuator states and tyre temperature, with no direct tyre-force measurement, so the first comparison has to be a vehicle-level one (for example predicted against measured lateral acceleration from steering and speed). Which channels exist is only known after the first download, so that step waits for the data and for a decision on which model output to compare. No physics file is touched by any of this.
+A comparison against this repository's own handling model. The dataset has vehicle states, control inputs, actuator states and tyre temperature, with no direct tyre-force measurement, so the first comparison has to be a vehicle-level one (for example predicted against measured lateral acceleration from steering and speed). Which channels exist is only known after the first download, so that step waits for the data and for a decision on which model output to compare. No physics file is touched by any of this.

@@ -44,3 +44,23 @@ def test_fetch_refuses_http_and_in_repo_destinations(tmp_path):
     repo = FETCH.resolve().parents[2]
     p = subprocess.run([sys.executable, str(FETCH), "--accept-cc-by-sa", "--file-url", "https://example.invalid/x.csv", "--dest", str(repo / "docs")], capture_output=True, text=True)
     assert p.returncode == 2 and "inside the repository" in p.stderr
+
+
+def test_bicycle_fit_recovers_known_parameters_from_synthetic_data(tmp_path):
+    """Synthetic data only (generated here, not from the Stanford set): the fit must recover L and K."""
+    import numpy as np
+    import bicycle_holdout as bh
+
+    L, K = 2.7, 0.004
+    rng = np.random.default_rng(1)
+    t = np.linspace(0, 60, 3000)
+    vx = 20 + 8 * np.sin(t / 7.0)
+    delta = 0.03 * np.sin(t / 3.0) + 0.01 * np.sin(t / 1.1)
+    r = vx * delta / (L + K * vx ** 2)
+    d = {"t_s": t, "Vx_mps": vx, "yawRate_radps": r, "roadWheelAngle_rad": delta, "ayCG_mps2": vx * r}
+    m = bh.select(d)
+    assert m.sum() > 200
+    L_fit, K_fit = bh.fit(d, m)
+    assert L_fit == pytest.approx(L, rel=1e-6)
+    assert K_fit == pytest.approx(K, rel=1e-6)
+    assert rmse(r[m], bh.predict(d, m, L_fit, K_fit)) < 1e-9
