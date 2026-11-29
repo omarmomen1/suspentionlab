@@ -855,7 +855,8 @@ async def cross_validate_lap_sim(
             "cross_validation": cross_val.to_dict(),
         }
     except Exception as e:
-        raise HTTPException(500, f"Cross-validation simulation failed: {e}")
+        logging.getLogger(__name__).exception("Cross-validation simulation failed")
+        raise HTTPException(500, "Cross-validation simulation failed. See server logs with the request id.")
 
 
 @router.post("/lapsim/maneuver")
@@ -898,7 +899,8 @@ async def run_handling_maneuver(
         )
         return res.to_dict()
     except Exception as e:
-        raise HTTPException(500, f"Maneuver simulation failed: {e}")
+        logging.getLogger(__name__).exception("Maneuver simulation failed")
+        raise HTTPException(500, "Maneuver simulation failed. See server logs with the request id.")
 
 
 @router.post("/lapsim/maneuver/compare")
@@ -939,7 +941,8 @@ async def compare_handling_maneuver_endpoint(
         )
         return res
     except Exception as e:
-        raise HTTPException(500, f"Maneuver comparison failed: {e}")
+        logging.getLogger(__name__).exception("Maneuver comparison failed")
+        raise HTTPException(500, "Maneuver comparison failed. See server logs with the request id.")
 
 
 @router.post("/lapsim/upload_gpx")
@@ -1011,7 +1014,8 @@ async def get_ggv_envelope(
         n_speeds = min(max(n_speeds, 10), 80)
         await loop.run_in_executor(None, lambda: vehicle.build_ggv(n_speeds=n_speeds))
     except Exception as e:
-        raise HTTPException(500, f"GGV computation failed: {e}")
+        logging.getLogger(__name__).exception("GGV computation failed")
+        raise HTTPException(500, "GGV computation failed. See server logs with the request id.")
 
     return {
         "speeds_ms":          vehicle._ggv_speeds.tolist(),
@@ -1332,7 +1336,8 @@ async def sweep_setup(
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
-        raise HTTPException(500, f"Parameter sweep failed: {str(e)}")
+        logging.getLogger(__name__).exception("Parameter sweep failed")
+        raise HTTPException(500, "Parameter sweep failed. See server logs with the request id.")
 
 
 @router.post("/lapsim/correlate")
@@ -1400,7 +1405,8 @@ async def correlate_telemetry(
     except ValueError as e:
         raise HTTPException(400, str(e))
     except Exception as e:
-        raise HTTPException(500, f"Telemetry correlation failed: {str(e)}")
+        logging.getLogger(__name__).exception("Telemetry correlation failed")
+        raise HTTPException(500, "Telemetry correlation failed. See server logs with the request id.")
 
 
 @router.post("/lapsim/decision")
@@ -1462,6 +1468,7 @@ async def race_engineer_decision_endpoint(
         )
         return decision.to_dict()
     except Exception as e:
-        raise HTTPException(500, f"Race engineer decision synthesis failed: {str(e)}")
+        logging.getLogger(__name__).exception("Race engineer decision synthesis failed")
+        raise HTTPException(500, "Race engineer decision synthesis failed. See server logs with the request id.")
 
 

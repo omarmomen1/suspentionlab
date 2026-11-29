@@ -12,6 +12,7 @@ POST /intelligence/pareto       Multi-objective Pareto frontier optimization
 POST /intelligence/constrained  Constraint-driven lap time optimization
 """
 
+import logging
 from fastapi import APIRouter, Depends, HTTPException
 from typing import Any, Dict, List, Optional
 
@@ -92,7 +93,8 @@ async def yaw_analysis(
             None, lambda: analyzer.compute_mmm(v, beta_range, delta_range, n_beta, n_delta)
         )
     except Exception as e:
-        raise HTTPException(500, f"Yaw analysis failed: {e}")
+        logging.getLogger(__name__).exception("Yaw analysis failed")
+        raise HTTPException(500, "Yaw analysis failed. See server logs with the request id.")
 
     # Wave 5A fix: sanitize non-finite values (inf / NaN) so oversteer setups
     # (K_us <= 0) serialize to valid JSON instead of crashing with HTTP 500.
@@ -193,7 +195,8 @@ async def yaw_transient(
             None, lambda: solver.simulate_corner(v, radius, t_total, dt)
         )
     except Exception as e:
-        raise HTTPException(500, f"Transient yaw simulation failed: {e}")
+        logging.getLogger(__name__).exception("Transient yaw simulation failed")
+        raise HTTPException(500, "Transient yaw simulation failed. See server logs with the request id.")
 
     payload = dict(result) if isinstance(result, dict) else {"result": result}
     payload["ay_required_g"] = ay_required_g
@@ -275,7 +278,8 @@ async def tire_warmup(
             ),
         )
     except Exception as e:
-        raise HTTPException(500, f"Tire warmup simulation failed: {e}")
+        logging.getLogger(__name__).exception("Tire warmup simulation failed")
+        raise HTTPException(500, "Tire warmup simulation failed. See server logs with the request id.")
 
     # Remove final_state object (not JSON serializable)
     result.pop("final_state", None)
@@ -344,7 +348,8 @@ async def ers_analysis(
             None, lambda: analyzer.analyze(distances, speeds_ms, ax_arr, curvatures)
         )
     except Exception as e:
-        raise HTTPException(500, f"ERS analysis failed: {e}")
+        logging.getLogger(__name__).exception("ERS analysis failed")
+        raise HTTPException(500, "ERS analysis failed. See server logs with the request id.")
 
     return result
 
@@ -464,7 +469,8 @@ async def pareto_optimization(
             None, lambda: opt.optimize(base_params, profile, objectives, constraints, param_ranges)
         )
     except Exception as e:
-        raise HTTPException(500, f"Pareto optimization failed: {e}")
+        logging.getLogger(__name__).exception("Pareto optimization failed")
+        raise HTTPException(500, "Pareto optimization failed. See server logs with the request id.")
 
     return frontier.to_dict()
 
@@ -557,7 +563,8 @@ async def constrained_optimization(
             lambda: optimizer.optimize(vehicle, segments, constraints, param_ranges, n_samples, strategy),
         )
     except Exception as e:
-        raise HTTPException(500, f"Constrained optimization failed: {e}")
+        logging.getLogger(__name__).exception("Constrained optimization failed")
+        raise HTTPException(500, "Constrained optimization failed. See server logs with the request id.")
 
     # Generate engineer report
     if result["best_solution"]:
