@@ -374,9 +374,9 @@ app.include_router(setup_engineering_router, dependencies=protected)
 from suspensionlab.backend.api.routes.prerace_routes import router as prerace_router
 app.include_router(prerace_router, prefix="/api/v1", dependencies=protected)
 app.include_router(prerace_router, dependencies=protected)
-from suspensionlab.backend.api.routes.apexsim_maps_routes import router as apexsim_maps_router
-app.include_router(apexsim_maps_router, prefix="/api/v1", dependencies=protected)
-app.include_router(apexsim_maps_router, dependencies=protected)
+from suspensionlab.backend.api.routes.engineering_maps_routes import router as maps_router
+app.include_router(maps_router, prefix="/api/v1", dependencies=protected)
+app.include_router(maps_router, dependencies=protected)
 from suspensionlab.backend.api.routes.stint_routes import router as stint_router
 app.include_router(stint_router, prefix="/api/v1", dependencies=protected)
 app.include_router(stint_router, dependencies=protected)
