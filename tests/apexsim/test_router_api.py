@@ -67,8 +67,13 @@ def test_simulate_route_returns_a_full_contract(client):
     assert validation["epistemic_warnings"]
     assert run["confidence_tier"] == validation["confidence_tier"]
     assert run["nodes"]["speed_ms"]
-    assert body["conservation"] is None
-    assert "no energy budget is claimed" in body["conservation_note"]
+    assert body["conservation"] is not None
+    assert body["conservation"]["scope"] == "TIME_DOMAIN_DAMPER_PULSE_CHECK"
+    assert body["conservation"]["verdict"] == "CONSERVED"
+    assert body["conservation"]["epsilon"] < 1e-4
+    assert body["conservation"]["damper_work_bump_j"] < 0.0
+    assert body["conservation"]["damper_work_rebound_j"] < 0.0
+    assert "TIME_DOMAIN_DAMPER_PULSE_CHECK" in body["conservation_note"]
     assert body["damper_work_loop"]
 
 
@@ -157,3 +162,81 @@ def test_mount_is_the_only_v1_change():
     assert len(lines) == 2, lines
     assert lines[0] == "from suspensionlab.apexsim.router import router as apexsim_router"
     assert lines[1] == 'app.include_router(apexsim_router, prefix="/api/v2/apexsim")'
+
+
+def test_lap_config_headroom_and_presets_clear_circuits(client):
+    from suspensionlab.apexsim.lap_engine import LapConfig
+
+    cfg = LapConfig()
+    assert cfg.max_passes == 24
+    assert cfg.closure_tolerance_ms == 0.01
+
+    for preset_id in ("preset-fsae-300kg", "preset-gt3-1300kg"):
+        for track_id in ("ref-flat-skidpad-40m", "ref-elevation-circuit"):
+            resp = client.post(
+                f"{PREFIX}/simulate",
+                json={"vehicle": {"preset_id": preset_id}, "track": {"preset_id": track_id}},
+            )
+            assert resp.status_code == 200, resp.text
+            run = resp.json()["run"]
+            assert run["solver_converged"] is True
+            assert run["closure_residual_ms"] <= 0.01
+            assert run["min_ground_clearance_m"] > 0.010
+            assert run["min_bumpstop_margin_m"] > 0.0
+
+
+def test_telemetry_diagnose_rejects_oversized_csv_with_413(client):
+    oversized_csv = "distance_m,speed_ms,lat_g,long_g\n" + ("0.0,20.0,0.5,0.0\n" * 250_000)
+    assert len(oversized_csv.encode("utf-8")) > 4 * 1024 * 1024
+    resp = client.post(
+        f"{PREFIX}/telemetry/diagnose",
+        json={
+            "vehicle": VEHICLE,
+            "track": SKIDPAD,
+            "telemetry_csv": oversized_csv,
+        },
+    )
+    assert resp.status_code == 413
+    assert "4 MB" in resp.json()["detail"]
+
+
+def test_cookie_authenticated_post_succeeds_and_unauthenticated_fails():
+    import uuid
+
+    app.dependency_overrides.pop(verify_api_key, None)
+    with TestClient(app, base_url="https://testserver") as test_client:
+        # GET /presets remains public
+        assert test_client.get(f"{PREFIX}/presets").status_code == 200
+
+        # Unauthenticated POST is rejected
+        tir = (
+            "[MDI_HEADER]\nFILE_TYPE = 'tir'\n[UNITS]\nLENGTH = 'meter'\n"
+            "[MODEL]\nFITTYP = 62\n[VERTICAL]\nFNOMIN = 1500\n"
+            "[LATERAL_COEFFICIENTS]\nPCY1 = 1.6\nPDY1 = 1.5\nPDY2 = -0.12\nPKY1 = -18.0\n"
+            "[LONGITUDINAL_COEFFICIENTS]\nPCX1 = 1.6\nPDX1 = 1.45\nPKX1 = -20.0\n"
+        )
+        unauth = test_client.post(f"{PREFIX}/tire/parse", json={"tir_text": tir})
+        assert unauth.status_code == 401
+
+        # Register + login to obtain sl_token & csrf_token cookies
+        email = f"apexsim_cookie_{uuid.uuid4().hex[:8]}@suspensionlab.io"
+        reg = test_client.post(
+            "/api/v1/auth/register",
+            json={"email": email, "password": "Testpassword1!", "name": "ApexSim Cookie"},
+        )
+        assert reg.status_code == 201, reg.text
+        login = test_client.post(
+            "/api/v1/auth/login",
+            json={"email": email, "password": "Testpassword1!"},
+        )
+        assert login.status_code == 200, login.text
+        assert "sl_token" in test_client.cookies
+
+        # Cookie-authenticated POST succeeds (no Authorization or X-API-Key header)
+        authed = test_client.post(
+            f"{PREFIX}/tire/parse",
+            json={"tir_text": tir, "label": "cookie slick"},
+            headers={"X-CSRF-Token": test_client.cookies.get("csrf_token", "")},
+        )
+        assert authed.status_code == 200, authed.text
+        assert authed.json()["tire"]["label"] == "cookie slick"

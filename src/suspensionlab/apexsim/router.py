@@ -28,6 +28,7 @@ import numpy as np
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict, Field
 
+from suspensionlab.apexsim.conservation import run_vehicle_damper_pulse_check
 from suspensionlab.apexsim.lap_engine import ApexLapEngine, LapConfig, LapResult
 from suspensionlab.apexsim.presets import vehicle_presets
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics, reference_front_kinematics
@@ -40,12 +41,22 @@ from suspensionlab.apexsim.tire_model import TireModel, reference_tires
 from suspensionlab.apexsim.track_3d import Track3D, reference_tracks
 from suspensionlab.apexsim.truth_registry import Quantity, VehicleTruthManifest
 from suspensionlab.apexsim.why_chain import WhyChainError, compare_setups
-from suspensionlab.backend.security.auth import verify_api_key
+from suspensionlab.backend.security.auth import UserContext, verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
 
 router = APIRouter(tags=["ApexSim 2.0"])
 
-_COMPUTE_DEPENDENCIES = [Depends(verify_api_key), Depends(RateLimiter("rate_limit_simulate"))]
+_MAX_TELEMETRY_CSV_BYTES = 4 * 1024 * 1024
+
+
+async def verify_session_or_api_key(
+    user: UserContext = Depends(verify_api_key),
+) -> UserContext:
+    """Accept browser cookie/JWT session auth (sl_token + CSRF), Bearer JWT, or X-API-Key."""
+    return user
+
+
+_COMPUTE_DEPENDENCIES = [Depends(verify_session_or_api_key), Depends(RateLimiter("rate_limit_simulate"))]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -341,10 +352,10 @@ def simulate(payload: SimulateRequest) -> dict:
         raise HTTPException(status_code=422, detail=f"simulation failed: {exc}") from None
     payload_out = _run_payload(result, manifest, track, tire_front, tire_rear)
     payload_out["damper_work_loop"] = _damper_work_loop(result, manifest, track)
-    payload_out["conservation"] = None
+    payload_out["conservation"] = run_vehicle_damper_pulse_check(manifest)
     payload_out["conservation_note"] = (
-        "the quasi-steady lap solver produces no time-domain trace, so no energy budget is "
-        "claimed for this run; the conservation budget engine needs a time-domain trace"
+        "time-domain heave/damper impulse check parameterized by the active vehicle's corner "
+        "mass, spring rates, and damper coefficients (scope: TIME_DOMAIN_DAMPER_PULSE_CHECK)"
     )
     return payload_out
 
@@ -473,6 +484,15 @@ def tire_parse(payload: TireParseRequest) -> dict:
 
 @router.post("/telemetry/diagnose", dependencies=_COMPUTE_DEPENDENCIES)
 def telemetry_diagnose(payload: DiagnoseRequest) -> dict:
+    csv_bytes = len(payload.telemetry_csv.encode("utf-8"))
+    if csv_bytes > _MAX_TELEMETRY_CSV_BYTES:
+        raise HTTPException(
+            status_code=413,
+            detail=(
+                f"telemetry CSV payload ({csv_bytes} bytes) exceeds the 4 MB "
+                f"({_MAX_TELEMETRY_CSV_BYTES} bytes) serverless body limit"
+            ),
+        )
     manifest = _resolve_vehicle(payload.vehicle)
     track = _resolve_track(payload.track)
     tire_front = _resolve_tire(payload.tire_front, manifest.tire_front_id)

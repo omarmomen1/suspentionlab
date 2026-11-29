@@ -279,3 +279,84 @@ class ConservationEngine:
             per_corner=per_corner,
             hysteresis=hysteresis,
         )
+
+
+def run_vehicle_damper_pulse_check(
+    manifest: "VehicleTruthManifest",
+    *,
+    initial_velocity_ms: float = 0.25,
+    duration_s: float = 0.8,
+    steps: int = 4000,
+) -> dict:
+    """Run ConservationEngine on a deterministic heave/damper impulse trace.
+
+    Parameterizes a pure-heave sprung-mass impulse using the active vehicle's
+    corner mass distribution, front/rear spring rates, and asymmetric
+    bump/rebound damper coefficients, then audits the resulting time-domain
+    trace with :class:`ConservationEngine`.
+    """
+    mass_total = float(manifest.value("mass_kg"))
+    unsprung = float(manifest.value("unsprung_mass_kg"))
+    sprung_mass = max(1.0, mass_total - unsprung)
+    weight_front = float(manifest.value("weight_dist_front"))
+    corner_masses = {
+        "FL": 0.5 * weight_front * sprung_mass,
+        "FR": 0.5 * weight_front * sprung_mass,
+        "RL": 0.5 * (1.0 - weight_front) * sprung_mass,
+        "RR": 0.5 * (1.0 - weight_front) * sprung_mass,
+    }
+    k_f = float(manifest.value("spring_rate_front_n_per_m"))
+    k_r = float(manifest.value("spring_rate_rear_n_per_m"))
+    c_bf = float(manifest.value("damper_bump_front_n_s_per_m"))
+    c_rf = float(manifest.value("damper_rebound_front_n_s_per_m"))
+    c_br = float(manifest.value("damper_bump_rear_n_s_per_m"))
+    c_rr = float(manifest.value("damper_rebound_rear_n_s_per_m"))
+
+    k_total = 2.0 * k_f + 2.0 * k_r
+    n = steps + 1
+    dt = duration_s / steps
+    time = np.linspace(0.0, duration_s, n)
+    z = np.zeros(n, dtype=float)
+    v = np.zeros(n, dtype=float)
+    v[0] = float(initial_velocity_ms)
+
+    def _accel(pos: float, vel: float) -> float:
+        c_total = 2.0 * (c_bf + c_br) if vel >= 0.0 else 2.0 * (c_rf + c_rr)
+        return -(k_total * pos + c_total * vel) / sprung_mass
+
+    for i in range(steps):
+        z0, v0 = z[i], v[i]
+        k1_z, k1_v = v0, _accel(z0, v0)
+        k2_z, k2_v = v0 + 0.5 * dt * k1_v, _accel(z0 + 0.5 * dt * k1_z, v0 + 0.5 * dt * k1_v)
+        k3_z, k3_v = v0 + 0.5 * dt * k2_v, _accel(z0 + 0.5 * dt * k2_z, v0 + 0.5 * dt * k2_v)
+        k4_z, k4_v = v0 + dt * k3_v, _accel(z0 + dt * k3_z, v0 + dt * k3_v)
+        z[i + 1] = z0 + (dt / 6.0) * (k1_z + 2.0 * k2_z + 2.0 * k3_z + k4_z)
+        v[i + 1] = v0 + (dt / 6.0) * (k1_v + 2.0 * k2_v + 2.0 * k3_v + k4_v)
+
+    def _corner_force(vel: np.ndarray, c_bump: float, c_rebound: float) -> np.ndarray:
+        return np.where(vel >= 0.0, -c_bump * vel, -c_rebound * vel)
+
+    corners = {
+        "FL": CornerTrace(z, k_f, _corner_force(v, c_bf, c_rf), v),
+        "FR": CornerTrace(z, k_f, _corner_force(v, c_bf, c_rf), v),
+        "RL": CornerTrace(z, k_r, _corner_force(v, c_br, c_rr), v),
+        "RR": CornerTrace(z, k_r, _corner_force(v, c_br, c_rr), v),
+    }
+    zeros = np.zeros(n, dtype=float)
+    trace = TraceSamples(
+        time_s=time,
+        speed_ms=v,
+        height_m=zeros,
+        mass_kg=sprung_mass,
+        corners=corners,
+        tire_slip_power_w=zeros,
+        aero_drag_force_n=zeros,
+        drive_force_n=zeros,
+        brake_force_n=zeros,
+    )
+    budget = ConservationEngine().evaluate(trace, regime="time_domain")
+    out = budget.to_dict()
+    out["scope"] = "TIME_DOMAIN_DAMPER_PULSE_CHECK"
+    out["sprung_mass_kg"] = sprung_mass
+    out["corner_mass_kg"] = corner_masses
+    return out

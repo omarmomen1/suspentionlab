@@ -63,7 +63,7 @@ class LapConfig:
     """Solver controls. Nothing here changes the physics, only the iteration."""
 
     rho: float = AIR_DENSITY
-    max_passes: int = 12
+    max_passes: int = 24
     closure_tolerance_ms: float = 0.01
     sectors: int = 4
     max_lateral_g: float = 6.0
