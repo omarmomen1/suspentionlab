@@ -110,3 +110,62 @@ def verify_sealed(record: Dict[str, Any], sha256: str) -> bool:
 
 def seal_budget(budget: Dict[str, Any]) -> Dict[str, Any]:
     return {"budget": budget, "sha256": hashlib.sha256(_canonical(budget)).hexdigest()}
+
+
+# ── Correlation gate (spec section 5 step 6 and section 13) ──────────────────
+
+DEFAULT_LAP_TOL_S = 0.5
+DEFAULT_SPEED_RMSE_KPH = 2.0
+SPEED_UNIT_TO_KPH = {"km/h": 1.0, "kph": 1.0, "kmh": 1.0, "m/s": 3.6, "ms": 3.6}
+
+
+class CorrelationGateRequest(BaseModel):
+    """Evidence for the gate. `correlation_report` is the dict returned by /lap-sim/correlate."""
+    model_config = ConfigDict(allow_inf_nan=False)
+    run_id: str = Field(min_length=1, max_length=80)
+    logged_lap_id: str = Field(min_length=1, max_length=80)
+    sim_lap_time_s: float = Field(gt=0)
+    logged_lap_time_s: float = Field(gt=0)
+    correlation_report: Dict[str, Any]
+    lap_tolerance_s: float = Field(default=DEFAULT_LAP_TOL_S, gt=0, le=5.0)
+    speed_rmse_tolerance_kph: float = Field(default=DEFAULT_SPEED_RMSE_KPH, gt=0, le=50.0)
+    n_logged_laps: int = Field(default=1, ge=1, le=10000)
+
+
+def correlation_gate(req: CorrelationGateRequest) -> Dict[str, Any]:
+    reasons: List[str] = []
+    achieved = abs(req.sim_lap_time_s - req.logged_lap_time_s)
+    lap_ok = achieved <= req.lap_tolerance_s
+    if not lap_ok:
+        reasons.append(f"lap time differs by {achieved:.3f} s, tolerance {req.lap_tolerance_s} s")
+
+    speed = (req.correlation_report.get("channels") or {}).get("speed")
+    speed_rmse_kph: Optional[float] = None
+    speed_ok = False
+    if not isinstance(speed, dict) or speed.get("rmse") is None:
+        reasons.append("no speed channel RMSE in the correlation report; cannot grade")
+    else:
+        unit = str(speed.get("unit", "")).strip().lower()
+        factor = SPEED_UNIT_TO_KPH.get(unit)
+        if factor is None:
+            reasons.append(f"speed unit '{speed.get('unit')}' not recognised; cannot convert to km/h")
+        else:
+            speed_rmse_kph = float(speed["rmse"]) * factor
+            speed_ok = speed_rmse_kph <= req.speed_rmse_tolerance_kph
+            if not speed_ok:
+                reasons.append(f"speed RMSE {speed_rmse_kph:.2f} km/h exceeds {req.speed_rmse_tolerance_kph} km/h")
+
+    correlated = lap_ok and speed_ok
+    return {
+        "run_id": req.run_id,
+        "label": "CORRELATED" if correlated else "PREDICTION",
+        "reasons": reasons,
+        "achieved_s": achieved,
+        "tolerance_s": req.lap_tolerance_s,
+        "speed_rmse_kph": speed_rmse_kph,
+        "speed_rmse_tolerance_kph": req.speed_rmse_tolerance_kph,
+        "scope": f"{req.n_logged_laps} logged lap(s), one circuit/car",
+        "caveat": req.correlation_report.get("model_disclaimer")
+        or "A single correlated lap is necessary but not sufficient.",
+        "correlation": {"logged_lap_id": req.logged_lap_id, "tolerance_s": req.lap_tolerance_s, "achieved_s": achieved},
+    }

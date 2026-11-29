@@ -12,7 +12,8 @@ from suspensionlab.backend.security.auth import UserContext, verify_api_key
 
 from suspensionlab.backend.security.auth import require_plan
 from suspensionlab.backend.services.run_registry import (
-    BudgetRequest, RunRecordRequest, build_budget, seal_run, seal_budget, verify_sealed)
+    BudgetRequest, CorrelationGateRequest, RunRecordRequest, build_budget, correlation_gate, seal_run,
+    seal_budget, verify_sealed)
 from suspensionlab.shared.models import PlanTier
 
 router = APIRouter(prefix="/runs", tags=["Run registry"], dependencies=[Depends(require_plan(PlanTier.PRO))])
@@ -123,3 +124,10 @@ async def get_budgets(run_id: str, user: UserContext = Depends(verify_api_key),
         raise HTTPException(status_code=404, detail="Budget not found.")
     return {"budgets": [{"budget": r.budget, "sha256": r.sha256,
                          "intact": verify_sealed(r.budget, r.sha256)} for r in rows]}
+
+
+@router.post("/correlation-verdict")
+async def correlation_verdict(req: CorrelationGateRequest):
+    """PREDICTION vs CORRELATED from a /lap-sim/correlate report plus the two lap times.
+    Feed the returned `correlation` object into /runs/seal or /runs/records."""
+    return correlation_gate(req)
