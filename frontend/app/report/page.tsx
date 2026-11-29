@@ -437,7 +437,7 @@ function ReportContent() {
               telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
               solverVersion={report.solver_version || "RK45 / BDF Adaptive Stiff"}
               physicsVersion={report.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "BUILD-REL-2026.1"}
+              softwareBuild={report.software_build || "UNSET"}
               inputHash={report.input_hash}
               resultHash={report.result_hash}
               artifactHash={report.artifact_hash}
