@@ -1,3 +1,4 @@
+import math
 import logging
 logger = logging.getLogger(__name__)
 from fastapi import APIRouter, HTTPException, UploadFile, File, Depends
@@ -20,6 +21,9 @@ async def parse_tir_endpoint(
         content = await file.read()
         text = content.decode('utf-8', errors='ignore')
         coeffs = parse_tir_file(text)
+        bad = [k for k, v in coeffs.__dict__.items() if isinstance(v, float) and not math.isfinite(v)]
+        if bad:
+            raise ValueError(f"non-finite tyre coefficients: {bad}")
         return TireCoeffsSchema(**coeffs.__dict__)
     except Exception as e:
         logger.exception("parse endpoint failed: %s", e)

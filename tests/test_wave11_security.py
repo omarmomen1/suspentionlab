@@ -53,3 +53,30 @@ def test_no_unlisted_route_answers_anonymous_gets_200():
             if c.get(path).status_code == 200 and _norm(path) not in PUBLIC_BY_DESIGN:
                 leaks.append(path)
     assert not leaks, f"anonymous 200 on routes not marked public by design: {leaks}"
+
+
+def test_chunked_upload_cannot_bypass_the_body_cap():
+    """No Content-Length (chunked) used to skip the 10 MB check entirely."""
+    def body():
+        for _ in range(12):
+            yield b"x" * (1024 * 1024)
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.post("/api/v1/simulate", content=body(), headers={"content-type": "application/json"})
+        assert r.status_code == 413, r.status_code
+
+
+def test_small_chunked_upload_still_reaches_the_app():
+    def body():
+        yield b"{}"
+
+    with TestClient(app, raise_server_exceptions=False) as c:
+        r = c.post("/api/v1/simulate", content=body(), headers={"content-type": "application/json"})
+        assert r.status_code != 413
+
+
+@pytest.mark.asyncio
+async def test_tir_with_non_finite_coefficients_is_rejected(authenticated_client):
+    tir = b"[LATERAL_COEFFICIENTS]\nPCY1=nan\nPDY1=inf\n"
+    r = await authenticated_client.post("/api/v1/parse-tir", files={"file": ("x.tir", tir)})
+    assert r.status_code == 400, (r.status_code, r.text[:200])

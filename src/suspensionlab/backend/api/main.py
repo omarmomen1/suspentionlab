@@ -116,6 +116,7 @@ from suspensionlab.backend.api.middleware import (
     prometheus_middleware,
     security_headers_middleware,
     payload_size_limit_middleware,
+    BodySizeLimitASGI,
 )
 
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -160,6 +161,7 @@ app.add_middleware(IdempotencyMiddleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=logging_middleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers_middleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=payload_size_limit_middleware)
+app.add_middleware(BodySizeLimitASGI)
 app.add_middleware(BaseHTTPMiddleware, dispatch=request_id_middleware)
 
 

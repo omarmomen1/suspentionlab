@@ -87,3 +87,52 @@ async def payload_size_limit_middleware(request: Request, call_next, max_size_by
         except ValueError:
             pass
     return await call_next(request)
+
+
+
+class BodySizeLimitASGI:
+    """Hard request-body cap that also covers chunked uploads (Wave 11).
+
+    The Content-Length check above only sees honest clients. A request sent with
+    Transfer-Encoding: chunked has no Content-Length and used to reach the app
+    unbounded. This counts the bytes actually received and answers 413 as soon as
+    the cap is crossed, before the handler sees the rest.
+    """
+
+    def __init__(self, app, max_size_bytes: int = 10 * 1024 * 1024):
+        self.app = app
+        self.max_size_bytes = max_size_bytes
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        received = 0
+        too_big = False
+        started = False
+
+        async def limited_receive():
+            nonlocal received, too_big
+            message = await receive()
+            if message["type"] == "http.request":
+                received += len(message.get("body", b""))
+                if received > self.max_size_bytes:
+                    too_big = True
+                    return {"type": "http.request", "body": b"", "more_body": False}
+            return message
+
+        async def guarded_send(message):
+            nonlocal started
+            if too_big and not started:
+                started = True
+                body = b'{"error":"payload_too_large","detail":"Request body exceeds the size limit."}'
+                await send({"type": "http.response.start", "status": 413,
+                            "headers": [(b"content-type", b"application/json"),
+                                        (b"content-length", str(len(body)).encode())]})
+                await send({"type": "http.response.body", "body": body})
+                return
+            if too_big:
+                return
+            await send(message)
+
+        await self.app(scope, limited_receive, guarded_send)

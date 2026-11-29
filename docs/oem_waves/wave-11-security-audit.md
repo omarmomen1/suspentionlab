@@ -15,6 +15,12 @@ Method: in-process black-box scan of every OpenAPI route with no credentials (80
 | 7 | Info | Production serverless install (`backend_vercel/requirements.txt`) uses unpinned `>=` ranges, so deploys pick the newest releases (good for advisories, no reproducibility) | file review | OPEN: needs the real deploy Python to produce a tested pin set |
 | 8 | High/decision | Frontend `npm audit --omit=dev`: 11 vulnerabilities (3 critical: next <=16.3 range, plotly.js 2.35-4.1, maplibre-gl; 5 high: @vercel/og, postcss, sharp, probe-image-size, source-map-js). Fixes for `next` are major bumps (16.x). The user decided to keep Next 14.2 | npm audit | OPEN: not changed; needs his call and a compiled frontend |
 
+| 9 | Medium | Body cap bypass: `payload_size_limit_middleware` trusted `Content-Length` only. A chunked upload (no length header) of 15 MB reached the app past the 10 MB cap (memory pressure / DoS) | in-process chunked POST returned 422 from the handler, not 413 | FIXED: pure-ASGI `BodySizeLimitASGI` counts real bytes and answers 413; tests pin both the over-cap and small-chunked cases |
+| 10 | Medium | `/parse-tir` accepted `nan` and `inf` tyre coefficients (parser is frozen physics, so fixed at the route): non-finite coefficients flow into simulation as silent bad numbers | parser returned pCy1=nan, pDy1=inf | FIXED at route (400), test added |
+| 11 | Low/decision | Telemetry CSV parser accepts `nan` in channels (speed=nan). Real logs have dropouts, so rejecting may be wrong; downstream use must handle NaN | parser output | OPEN: report, no change |
+
+Parser timing (hostile inputs, in-process): 5 MB single-line .tir 0.01 s, 500k-key .tir 0.29 s, 200k-row CSV 0.59 s, 10k-column CSV 0.04 s, 1e308 values and CSV formula cells parse without error (formula cells are stored as text, not executed; exporters must still escape them when writing CSV back out).
+
 ## Checked and fine
 - 748 of ~800 route/method pairs return 401 with no credentials; all 200 answers are on the public-by-design list pinned by `test_no_unlisted_route_answers_anonymous_gets_200`.
 - Hostile CORS preflight (Origin evil.example) is rejected with no Access-Control-Allow-Origin.
