@@ -50,6 +50,7 @@ export default function SetupEngineeringPage() {
   const [activeTab, setActiveTab] = useState<string>("workflow");
   const [selectedFailure, setSelectedFailure] = useState<string>("unidentifiable_parameter_selected");
   const [failureDiagnostic, setFailureDiagnostic] = useState<any>(null);
+  const [diagnoseError, setDiagnoseError] = useState<string | null>(null);
 
   const fetchManifest = () => {
     setLoading(true);
@@ -75,6 +76,7 @@ export default function SetupEngineeringPage() {
 
   const handleDiagnose = (failureType: string) => {
     setSelectedFailure(failureType);
+    setDiagnoseError(null);
     apiFetch("/api/v1/setup-engineering/diagnose-failure", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -85,7 +87,11 @@ export default function SetupEngineeringPage() {
         return res.json();
       })
       .then((data: any) => setFailureDiagnostic(data))
-      .catch((err: any) => console.error("Diagnosis error:", err));
+      .catch((err: any) => {
+        console.error("Diagnosis error:", err);
+        setFailureDiagnostic(null);
+        setDiagnoseError("The diagnosis could not be loaded. Select the failure again to retry.");
+      });
   };
 
   return (
@@ -621,6 +627,10 @@ export default function SetupEngineeringPage() {
                   </button>
                 ))}
               </div>
+
+              {diagnoseError && (
+                <p role="alert" className="mt-6 text-xs text-rose-400">{diagnoseError}</p>
+              )}
 
               {failureDiagnostic && (
                 <div className="mt-6 border border-rose-500/30 bg-rose-950/10 p-5 rounded-lg space-y-4 text-xs">

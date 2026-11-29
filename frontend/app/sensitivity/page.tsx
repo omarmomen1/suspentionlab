@@ -108,7 +108,8 @@ function SensitivitySweepDashboard() {
         setIsRunning(false);
       }
     } catch (err) {
-      setResults({ error: true, message: String(err) });
+      console.error(err);
+      setResults({ error: true, message: "The sweep request failed. Check your connection and try again." });
       setIsRunning(false);
     }
   };
@@ -192,7 +193,7 @@ function SensitivitySweepDashboard() {
           )}
 
           {results?.error && (
-            <div className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
+            <div role="alert" className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
               <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Sweep Error</p>
               <pre className="text-xs text-red-600/70 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{results.message as string}</pre>
             </div>
