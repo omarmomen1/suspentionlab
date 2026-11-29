@@ -24,16 +24,6 @@ def _native_kinematics_present() -> bool:
         return False
 
 
-@pytest.mark.xfail(
-    condition=_native_kinematics_present(),
-    strict=True,
-    reason=(
-        "KNOWN FINDING (wave 29, docs/oem_waves/wave-29-native-camber-finding.md): the native "
-        "kinematics_core backend returns 0.00 deg camber at zero travel for the GT3 hardpoints "
-        "while the Python reference returns -1.20 deg, so BENCH-03 fails on native. Frozen "
-        "physics, not changed; needs the user's sign-off. strict: this flips red when fixed."
-    ),
-)
 @pytest.mark.asyncio
 async def test_item3_gt3_default_preset_passes_physical_benchmarks(authenticated_client):
     """Frontend DEFAULT_HP matches GT3 Touring baseline and passes physical benchmarks with zero warnings."""
