@@ -212,4 +212,6 @@ async def test_hydrate_engineering_report_zero_delta_fabrication():
         # Zero fabricated deltas
         metrics = hydrated.get("metrics", {})
         assert metrics.get("Telemetry Correlation") == "UNVALIDATED (No empirical dataset)"
-        assert metrics.get("Simulated Lap Delta") == "+0.000 s"  # Not -0.087 s
+        # A baseline has no comparison, so the honest label replaces the old fabricated "+0.000 s".
+        assert metrics.get("Simulated Lap Delta") == "Baseline run (no comparison)"
+        assert metrics.get("Simulated Lap Delta") not in ("+0.000 s", "-0.087 s")

@@ -827,6 +827,7 @@ async def test_wph_01_api_cosim_capabilities_and_fmu_audit(seeded_p75_users):
 
 @pytest.mark.asyncio
 async def test_wph_02_api_contract_lifecycle_and_coupled_execution(seeded_p75_users):
+    pytest.importorskip("fmpy", reason="FMPy runtime not installed (not in the CI extras); coupled execution needs it")
     """
     Tests complete end-to-end API journey:
     1. POST /cosim/contracts (Create contract)

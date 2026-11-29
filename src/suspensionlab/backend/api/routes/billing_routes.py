@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from suspensionlab.backend.security.config_sources import first_configured
 import os
 import logging
 from typing import Any
@@ -22,7 +23,7 @@ from suspensionlab.backend.config import settings
 
 def _stripe_webhook_secret() -> str | None:
     """Lazy read (Pass B): never bind secrets/price IDs at import time."""
-    return os.getenv("STRIPE_WEBHOOK_SECRET") or settings.stripe_webhook_secret
+    return first_configured(os.getenv("STRIPE_WEBHOOK_SECRET"), settings.stripe_webhook_secret)
 
 
 def _stripe_pro_price_id() -> str | None:

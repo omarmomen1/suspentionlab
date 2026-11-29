@@ -237,7 +237,9 @@ def test_saml_assertion_audience_mismatch():
 
 
 @pytest.mark.asyncio
-async def test_saml_acs_endpoint_flow_and_jit_provisioning():
+async def test_saml_acs_endpoint_flow_and_jit_provisioning(monkeypatch):
+    # SAML routes are fail-closed (503) until explicitly enabled; this test exercises the enabled path.
+    monkeypatch.setenv("ENABLE_SAML_SSO", "true")
     """End-to-end test of POST /api/v1/auth/saml/acs with JIT user provisioning."""
     async with SessionLocal() as db:
         org_id = uuid.uuid4()

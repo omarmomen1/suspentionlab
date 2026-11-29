@@ -37,6 +37,11 @@ except ImportError:
     fmpy = None
     FMU2Slave = None
 
+
+def _is_fmu2_slave(obj) -> bool:
+    """False when FMPy is not installed, instead of isinstance(obj, None) raising TypeError."""
+    return FMU2Slave is not None and isinstance(obj, FMU2Slave)
+
 from suspensionlab.interop.cosim.components.road_generator import RoadProfileGenerator
 from suspensionlab.interop.cosim.contract import (
     CoSimulationCouplingContract,
@@ -184,7 +189,7 @@ class CoSimulationMasterOrchestrator:
                     rollback_capabilities[m_id] = audit.rollback_supported
 
                     # Extract FMU to unique directory
-                    unzip_dir = pathlib.Path(tempfile.mkdtemp(prefix=f"fmu_{m_id}_", dir=str(self.workspace_base)))
+                    unzip_dir = pathlib.Path(tempfile.mkdtemp(prefix=f"fmu_{m_id}_", dir=str(self.workspace_base))).resolve()  # absolute: fmpy builds a file:// URI from it
                     temp_extract_dirs.append(unzip_dir)
                     fmpy.extract(str(staged_fmu_path), unzipdir=str(unzip_dir))
 
@@ -256,7 +261,7 @@ class CoSimulationMasterOrchestrator:
             for m_id, s in slaves.items():
                 if isinstance(s, RoadProfileGenerator):
                     current_outputs[m_id] = s.get_outputs()
-                elif isinstance(s, FMU2Slave):
+                elif _is_fmu2_slave(s):
                     m_spec = self.contract.participants[m_id]
                     refs_map = val_refs[m_id]
                     out_vars = [v["name"] for v in m_spec.variables if v.get("causality") == "output"]
@@ -285,7 +290,7 @@ class CoSimulationMasterOrchestrator:
                         # 2. Set inputs on slave
                         if isinstance(s, RoadProfileGenerator):
                             s.set_inputs(m_inputs)
-                        elif isinstance(s, FMU2Slave):
+                        elif _is_fmu2_slave(s):
                             refs_map = val_refs[m_id]
                             in_refs = []
                             in_vals = []
@@ -300,7 +305,7 @@ class CoSimulationMasterOrchestrator:
                         try:
                             if isinstance(s, RoadProfileGenerator):
                                 s.do_step(current_t, H_c)
-                            elif isinstance(s, FMU2Slave):
+                            elif _is_fmu2_slave(s):
                                 status = s.doStep(currentCommunicationPoint=current_t, communicationStepSize=H_c)
                                 if status is not None and status != 0:
                                     raise RuntimeError(f"Slave '{m_id}' returned non-OK status {status} in doStep.")
@@ -317,7 +322,7 @@ class CoSimulationMasterOrchestrator:
                         # 4. Read updated outputs from this model immediately for subsequent models in the chain
                         if isinstance(s, RoadProfileGenerator):
                             current_outputs[m_id] = s.get_outputs()
-                        elif isinstance(s, FMU2Slave):
+                        elif _is_fmu2_slave(s):
                             m_spec = self.contract.participants[m_id]
                             refs_map = val_refs[m_id]
                             out_vars = [v["name"] for v in m_spec.variables if v.get("causality") == "output"]
@@ -344,7 +349,7 @@ class CoSimulationMasterOrchestrator:
                         m_inputs = inputs_to_set.get(m_id, {})
                         if isinstance(s, RoadProfileGenerator):
                             s.set_inputs(m_inputs)
-                        elif isinstance(s, FMU2Slave):
+                        elif _is_fmu2_slave(s):
                             refs_map = val_refs[m_id]
                             in_refs = []
                             in_vals = []
@@ -360,7 +365,7 @@ class CoSimulationMasterOrchestrator:
                         try:
                             if isinstance(s, RoadProfileGenerator):
                                 s.do_step(current_t, H_c)
-                            elif isinstance(s, FMU2Slave):
+                            elif _is_fmu2_slave(s):
                                 status = s.doStep(currentCommunicationPoint=current_t, communicationStepSize=H_c)
                                 if status is not None and status != 0:
                                     raise RuntimeError(f"Slave '{m_id}' returned non-OK status {status} in doStep.")
@@ -378,7 +383,7 @@ class CoSimulationMasterOrchestrator:
                     for m_id, s in slaves.items():
                         if isinstance(s, RoadProfileGenerator):
                             current_outputs[m_id] = s.get_outputs()
-                        elif isinstance(s, FMU2Slave):
+                        elif _is_fmu2_slave(s):
                             m_spec = self.contract.participants[m_id]
                             refs_map = val_refs[m_id]
                             out_vars = [v["name"] for v in m_spec.variables if v.get("causality") == "output"]
@@ -509,7 +514,7 @@ class CoSimulationMasterOrchestrator:
         finally:
             # Clean up all slaves and extracted temp directories
             for s in slaves.values():
-                if isinstance(s, FMU2Slave):
+                if _is_fmu2_slave(s):
                     try:
                         s.terminate()
                     except Exception:

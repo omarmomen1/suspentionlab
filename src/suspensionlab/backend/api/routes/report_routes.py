@@ -832,7 +832,7 @@ async def verify_decision_report_signature_endpoint(
                 if not veh_ver:
                     veh_ver = run.vehicle_ref or "NOT SET"
                 if not rep_ver:
-                    rep_ver = run.git_build_id or os.getenv("BUILD_ID") or os.getenv("GIT_COMMIT") or "UNSET"
+                    rep_ver = run.git_build_id or os.getenv("GIT_COMMIT", "BUILD-REL-2026.1")  # same chain as signing
                 if not val_state and run.model_validity:
                     mv = run.model_validity if isinstance(run.model_validity, dict) else {}
                     val_state = mv.get("status") or mv.get("validation_state")
@@ -841,7 +841,7 @@ async def verify_decision_report_signature_endpoint(
 
     org = org or "NO_ORG"
     team = team or "NO_TEAM"
-    rep_ver = rep_ver or os.getenv("BUILD_ID") or os.getenv("GIT_COMMIT") or "UNSET"
+    rep_ver = rep_ver or os.getenv("GIT_COMMIT", "BUILD-REL-2026.1")  # same chain as signing
     setup_ver = setup_ver or "NOT SET"
     veh_ver = veh_ver or "NOT SET"
     val_state = val_state or os.getenv("VALIDATION_STATE") or "UNSET"
