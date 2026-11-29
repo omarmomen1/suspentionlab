@@ -2000,7 +2000,7 @@ export default function LapSimPage() {
               className="w-full py-2 rounded-xl text-xs font-mono font-bold bg-[#141A25] hover:bg-[#1D2535] text-amber-300 border border-amber-500/35 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 shadow-sm"
             >
               <Pin size={11} />
-              {pinnedBaseline ? `Setup A Pinned (${pinnedBaseline.lap.lap_time_s.toFixed(3)}s)` : "Pin as Baseline (Setup A)"}
+              {pinnedBaseline ? `Setup A Pinned (${typeof pinnedBaseline.lap.lap_time_s === "number" && Number.isFinite(pinnedBaseline.lap.lap_time_s) ? `${pinnedBaseline.lap.lap_time_s.toFixed(3)}s` : "Pinned"})` : "Pin as Baseline (Setup A)"}
             </button>
           </div>
 
