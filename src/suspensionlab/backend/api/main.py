@@ -374,6 +374,9 @@ app.include_router(setup_engineering_router, dependencies=protected)
 from suspensionlab.backend.api.routes.prerace_routes import router as prerace_router
 app.include_router(prerace_router, prefix="/api/v1", dependencies=protected)
 app.include_router(prerace_router, dependencies=protected)
+from suspensionlab.backend.api.routes.run_registry_routes import router as run_registry_router
+app.include_router(run_registry_router, prefix="/api/v1", dependencies=protected)
+app.include_router(run_registry_router, dependencies=protected)
 
 from suspensionlab.backend.api.routes.evidence_graph_routes import router as evidence_graph_router
 app.include_router(evidence_graph_router, prefix="/api/v1", dependencies=protected)
