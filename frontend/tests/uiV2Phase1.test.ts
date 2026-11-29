@@ -206,12 +206,12 @@ describe("benchmark-status.json", () => {
       }
     }
   });
-  it("B-01 documents the uncoupled value as an approximation, B-03 Calspan as pending", () => {
+  it("B-01 documents the uncoupled value as an approximation, B-03 measured tire fit as pending", () => {
     const b01 = status.benchmarks[0].checks[0];
     expect(b01.measured.uncoupled_sqrt_kw_over_ms_hz).toBeCloseTo(1.235, 2);
     expect(b01.reference).toMatch(/approximation/i);
     expect(b01.reference).not.toMatch(/exact closed-form 2-DOF/i);
-    expect(status.benchmarks[2].pending.calspan_ttc_fit).toBe("IN_PROGRESS");
+    expect(status.benchmarks[2].pending.measured_tire_fit).toBe("NOT_RUN");
   });
   it("makes no real-vehicle validation claim", () => {
     expect(status.scope_note).toMatch(/not a validation against measured/i);

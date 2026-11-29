@@ -4,7 +4,7 @@ Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 p
 
 ## 0. Locked decisions (Omar, Nov 28 2026)
 
-1. **Tire data:** start with FSAE TTC / published data. Label the source on every run until paying teams bring their own data.
+1. **Tire data:** start with published reference tires (PUBLISHED_REFERENCE). Label the source on every run until paying teams bring their own data.
 2. **Correlation car:** Omar recruits one team for a logged Spa lap right after Sprint 2 ships. The correlation pilot is gated on that lap.
 3. **Product shell:** ApexSim stays **inside the main SuspensionLab app and subscription** as the flagship feature. No separate domain, no separate billing shell, no separate SKU for now. (This overrides the dossier's standalone-shell chapter; the $200/mo tier discussion is parked.)
 
@@ -82,7 +82,7 @@ Rules:
 - If the conservation check fails, the page shows an **error, not a budget**.
 - A run that fails correlation step 6 is labeled PREDICTION and **cannot be exported as a result**.
 - If no tire data exists for a tire, ApexSim says so and **refuses to grade the run**.
-- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "FSAE TTC"` shown on the run, the report and the API.
+- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "PUBLISHED_REFERENCE"` shown on the run, the report and the API.
 
 ## 3. Kernels
 
@@ -242,7 +242,7 @@ The honest definition of "100%": the lap matches the car inside a stated toleran
 
 ## 14. Top risks (from the dossier register)
 
-- **Tire data access (High):** mitigated by decision 0.1 (FSAE TTC / published, labeled per run).
+- **Tire data access (High):** mitigated by decision 0.1 (published reference tires, labeled per run).
 - **No correlation car (High):** mitigated by decision 0.2; without one logged Spa lap the 0.35 s target cannot be proven.
 - **Solver speed (Medium):** 14-DOF at 500 Hz may not hit 0.5 s/lap on Vercel CPU → vectorize, cache the track, worker with a warm pool.
 - **Claim discipline (High):** provenance registry plus a review checklist on every visible string.
