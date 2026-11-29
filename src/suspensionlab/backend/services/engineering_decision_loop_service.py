@@ -1436,6 +1436,9 @@ class EngineeringDecisionLoopService:
     async def reconstruct_complete_lineage(
         db: AsyncSession,
         identifier: str,
+        caller_user_id: Optional[str] = None,
+        caller_team_id: Optional[str] = None,
+        enforce_scope: bool = False,
     ) -> Dict[str, Any]:
         """
         Reconstructs the full 11-step engineering lineage generically from any identifier
@@ -1588,6 +1591,18 @@ class EngineeringDecisionLoopService:
 
         team_id = getattr(root_obj, "team_id", None) if root_obj else None
         user_id = getattr(root_obj, "user_id", None) if root_obj else None
+
+        if enforce_scope:
+            # Wave 12: an unknown identifier is a 404, never a fabricated "verified"
+            # lineage, and a root owned by another tenant is indistinguishable from unknown.
+            if root_obj is None:
+                raise LookupError("No engineering record found for this identifier.")
+            owners_team = str(team_id) if team_id else None
+            owners_user = str(user_id) if user_id else None
+            same_team = bool(owners_team and caller_team_id and owners_team == str(caller_team_id))
+            same_user = bool(owners_user and caller_user_id and owners_user == str(caller_user_id))
+            if not (same_team or same_user):
+                raise LookupError("No engineering record found for this identifier.")
 
         # 2. Ensure tenant scope is backfilled in the Evidence Graph idempotently
         await EvidenceGraphBackfillService.backfill_scope(

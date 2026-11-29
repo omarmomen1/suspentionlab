@@ -284,6 +284,8 @@ async def reconstruct_decision_memory_endpoint(
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         logger.exception("Failed to reconstruct institutional memory: %s", exc)
         raise HTTPException(status_code=500, detail="Failed to reconstruct institutional memory.")

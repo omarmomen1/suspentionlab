@@ -30,3 +30,13 @@ Parser timing (hostile inputs, in-process): 5 MB single-line .tir 0.01 s, 500k-k
 
 ## Not yet done (next pass)
 IDOR/tenant scoping per resource route with two throwaway tenants (needs DB fixtures locally), .tir / telemetry CSV / FMU parser fuzzing, SSRF review of webhook and URL-taking routes, cookie flags and session fixation, rate limit coverage on auth routes, dependency CVEs (pip-audit / npm audit), audit-log hash chain integrity, error-leak review of 500 paths.
+
+## Wave 12 follow-up (two-tenant, SSRF, id sweep)
+
+12. **High, fixed: SCIM cross-organization access.** PUT/PATCH/DELETE of a user by id, group PATCH/DELETE by id, and group-member add looked users and groups up by id with no organization filter. A per-organization SCIM token could read or deprovision another organization's users if it knew the UUID. All lookups now go through `_org_scoped_user_query` / `_org_scoped_group_query` (global token keeps global scope; a context with no organization fails closed).
+13. **High (truthfulness), fixed: fabricated approved decision.** `GET /decisions/reconstruct/{identifier}` returned a canned APPROVED Silverstone record with an invented approver, R2 0.941 and HMAC signature for any unknown identifier. Unknown or foreign ids are now 404. For real decisions, missing fields no longer fall back to invented values (R2, evidence score, governance gate, vehicle, model version, approver role).
+14. **Medium, fixed: lineage reconstruct was unscoped.** `GET /decision-loop/reconstruct/{identifier}` resolved roots across all tenants and answered 200 `provenance_verified: true` for unknown ids. It now requires the caller to own the root (team or user), and unknown/foreign ids are 404. `/decision-loop/phase3k1/reconstruct/...` returns 404 instead of 500 when its case artifact is absent.
+15. **SSRF review, no change needed:** outbound webhooks validate scheme, block loopback/private/link-local/metadata, pin the resolved IP, and refuse redirects; the SSRF bypass flag is refused in PROD. OIDC discovery/JWKS/token URLs derive from the admin-configured issuer, not request input. The Gemini calls use fixed hosts.
+16. **Guard added:** `tests/test_wave12_route_sweep.py` calls every parametrised GET route in the OpenAPI schema with an id that belongs to nobody. It fails on any 5xx or any 200 carrying data.
+
+Not yet done from the original list: auth rate-limit review on SAML/SCIM/trial endpoints, audit-log integrity review, FMU upload size/type checks beyond the existing allowlist. Frontend note: `frontend/lib/api_client.ts` consumers of `/decisions/reconstruct` now see 404 for unknown ids (frontend not compiled here).
