@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import Link from "next/link";
-import { useWorkspace } from "../contexts/WorkspaceContext";
+import { useWorkspace, DEFAULT_VEHICLE_ID, DEFAULT_SETUP_ID, DEFAULT_TRACK_ID } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
 import { describeTrackLike } from "../lib/runLabels";
 import TruncatedLabel from "./TruncatedLabel";
@@ -23,9 +23,9 @@ export default function WorkspaceStatusBar() {
   const {
     mode,
     setMode,
-    vehicle,
-    setup,
-    track,
+    vehicle: vehicleRaw,
+    setup: setupRaw,
+    track: trackRaw,
     tire,
     simulation,
     validation,
@@ -34,6 +34,19 @@ export default function WorkspaceStatusBar() {
     modelVersion,
     resetToDefaults,
   } = useWorkspace();
+
+  // No invented defaults: until a real profile is loaded, say so. The numbers in the
+  // detail cards are the studios' starting values, labelled as such.
+  const vehicle =
+    vehicleRaw.id === DEFAULT_VEHICLE_ID
+      ? { ...vehicleRaw, name: "No vehicle selected", version: "starting values" }
+      : vehicleRaw;
+  const setup =
+    setupRaw.id === DEFAULT_SETUP_ID
+      ? { ...setupRaw, name: "No setup selected", version: "starting values" }
+      : setupRaw;
+  const track =
+    trackRaw.id === DEFAULT_TRACK_ID ? { ...trackRaw, name: "No track selected" } : trackRaw;
 
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);

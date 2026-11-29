@@ -154,6 +154,10 @@ export interface WorkspaceContextType {
   resetToDefaults: () => void;
 }
 
+export const DEFAULT_VEHICLE_ID = "gt3-spec-baseline";
+export const DEFAULT_SETUP_ID = "setup-spa-v28";
+export const DEFAULT_TRACK_ID = "spa-francorchamps";
+
 const DEFAULT_VEHICLE: VehicleState = {
   id: "gt3-spec-baseline",
   name: "GT3 Spec Baseline",
@@ -250,6 +254,8 @@ const DEFAULT_VALIDATION: ValidationWorkspaceState = {
 const WorkspaceContext = createContext<WorkspaceContextType | null>(null);
 
 const STORAGE_KEY = "suspensionlab_workspace_state_v1";
+const DEFAULT_SESSION_NAME = "Spa FP2 Engineering Investigation";
+const DEFAULT_MODEL_VERSION = "VehicleModel-7DOF-v12.4";
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<WorkspaceMode>("PRODUCTION");
@@ -261,8 +267,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [simulation, setSimulationState] = useState<SimulationWorkspaceState>(DEFAULT_SIMULATION);
   const [optimization, setOptimizationState] = useState<OptimizationWorkspaceState>(DEFAULT_OPTIMIZATION);
   const [validation, setValidationState] = useState<ValidationWorkspaceState>(DEFAULT_VALIDATION);
-  const [sessionName, setSessionNameState] = useState<string>("Spa FP2 Engineering Investigation");
-  const [modelVersion, setModelVersionState] = useState<string>("VehicleModel-7DOF-v12.4");
+  const [sessionName, setSessionNameState] = useState<string>(DEFAULT_SESSION_NAME);
+  const [modelVersion, setModelVersionState] = useState<string>(DEFAULT_MODEL_VERSION);
   const [digitalTwinId, setDigitalTwinIdState] = useState<string>("active");
 
   // Workflow continuity IDs
@@ -427,15 +433,23 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
+  // Honest labels: until the user loads a real profile, the built-in starting values
+  // are NOT shown as if they were the user's vehicle, setup or session. The numeric
+  // defaults still seed the studios; only the displayed/recorded context is neutral.
+  const vehicleIsDefault = vehicle.id === DEFAULT_VEHICLE.id;
+  const setupIsDefault = setup.id === DEFAULT_SETUP.id;
+  const trackIsDefault = track.id === DEFAULT_TRACK.id;
+  const sessionIsDefault = sessionName === DEFAULT_SESSION_NAME;
+  const modelIsDefault = modelVersion === DEFAULT_MODEL_VERSION;
   const activeVehicleContext: ActiveVehicleContext = {
-    vehicle: vehicle.name,
-    vehicleVersion: vehicle.version,
-    setup: setup.name,
-    setupVersion: setup.version,
-    track: track.name,
-    session: sessionName,
-    modelVersion: modelVersion,
-    telemetrySession: telemetry.sessionId || "sess-live",
+    vehicle: vehicleIsDefault ? "No vehicle selected" : vehicle.name,
+    vehicleVersion: vehicleIsDefault ? "" : vehicle.version,
+    setup: setupIsDefault ? "No setup selected" : setup.name,
+    setupVersion: setupIsDefault ? "" : setup.version,
+    track: trackIsDefault ? "No track selected" : track.name,
+    session: sessionIsDefault ? "No session" : sessionName,
+    modelVersion: modelIsDefault ? "" : modelVersion,
+    telemetrySession: telemetry.sessionId || "No telemetry session",
   };
 
   const resetToDefaults = useCallback(() => {

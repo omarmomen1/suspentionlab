@@ -121,7 +121,7 @@ async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier]:
     """Verify a Gumroad license against configured product_id / product_permalink and team product_id."""
     candidates = _build_gumroad_verify_candidates(license_key)
     if not candidates:
-        raise HTTPException(status_code=500, detail="Gumroad configuration is missing.")
+        raise HTTPException(status_code=503, detail="Gumroad configuration is missing.")
 
     url = "https://api.gumroad.com/v2/licenses/verify"
     team_id = (settings.gumroad_team_product_id or "").strip()
@@ -165,7 +165,7 @@ async def verify_gumroad_license(
             verified = verify_license_key(license_key)
         except LicenseConfigError as exc:
             logger.error("License signing key misconfigured: %s", exc)
-            raise HTTPException(status_code=500, detail="License verification is not configured.")
+            raise HTTPException(status_code=503, detail="License verification is not configured.")
         except LicenseExpiredError:
             raise HTTPException(status_code=400, detail="This license key has expired.")
         except LicenseInvalidError:
@@ -213,7 +213,7 @@ async def gumroad_ping(
     seller_id = (settings.gumroad_seller_id or "").strip()
     if not seller_id:
         logger.error("GUMROAD_SELLER_ID is not configured; refusing Gumroad ping.")
-        raise HTTPException(status_code=500, detail="Gumroad ping is not configured.")
+        raise HTTPException(status_code=503, detail="Gumroad ping is not configured.")
 
     form = await request.form()
     if str(form.get("seller_id", "")).strip() != seller_id:

@@ -87,7 +87,7 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db_dep
     webhook_secret = _stripe_webhook_secret()
     if not webhook_secret or not webhook_secret.strip():
         logger.error("STRIPE_WEBHOOK_SECRET is not configured.")
-        raise HTTPException(status_code=500, detail="Stripe webhook secret is not configured.")
+        raise HTTPException(status_code=503, detail="Stripe webhook secret is not configured.")
 
     payload = await request.body()
     sig_header = request.headers.get("stripe-signature")
