@@ -39,7 +39,7 @@ from suspensionlab.apexsim.sensitivity import (
 from suspensionlab.apexsim.telemetry_diagnosis import TelemetryError, diagnose, parse_csv
 from suspensionlab.apexsim.tire_model import TireModel, reference_tires
 from suspensionlab.apexsim.track_3d import Track3D, reference_tracks
-from suspensionlab.apexsim.truth_registry import Quantity, VehicleTruthManifest
+from suspensionlab.apexsim.truth_registry import AeroMapSpec, Quantity, VehicleTruthManifest
 from suspensionlab.apexsim.why_chain import WhyChainError, compare_setups
 from suspensionlab.backend.security.auth import UserContext, require_plan, verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
@@ -90,6 +90,8 @@ class VehicleIn(BaseModel):
 
     preset_id: Optional[str] = None
     manifest: Optional[Dict] = None
+    # optional caller-supplied ride-height aero map (wave 27); ApexSim ships none
+    aero_map: Optional[Dict] = None
 
 
 class TrackIn(BaseModel):
@@ -181,6 +183,21 @@ class DiagnoseRequest(BaseModel):
 
 
 def _resolve_vehicle(payload: VehicleIn) -> VehicleTruthManifest:
+    manifest = _resolve_base_vehicle(payload)
+    if payload.aero_map is not None:
+        if manifest.aero_map is not None:
+            raise HTTPException(
+                status_code=422, detail="supply the aero map once: vehicle.aero_map or inside vehicle.manifest"
+            )
+        try:
+            spec = AeroMapSpec.model_validate(payload.aero_map)
+        except Exception as exc:
+            raise HTTPException(status_code=422, detail=f"invalid aero map: {exc}") from None
+        manifest = manifest.model_copy(update={"aero_map": spec})
+    return manifest
+
+
+def _resolve_base_vehicle(payload: VehicleIn) -> VehicleTruthManifest:
     if payload.preset_id:
         presets = vehicle_presets()
         if payload.preset_id not in presets:
