@@ -80,7 +80,7 @@ export default function VerdictRail({
           onClick={action.onClick}
           disabled={action.disabled || action.loading}
           data-testid="verdict-action"
-          className="rounded border border-signal bg-signal px-4 py-2.5 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e] disabled:cursor-not-allowed disabled:border-hairline disabled:bg-transparent disabled:text-zinc-400"
+          className="rounded border border-signal bg-signal px-4 py-2.5 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e] disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800/90 disabled:text-zinc-400"
         >
           {action.loading ? "Solving..." : action.label}
         </button>

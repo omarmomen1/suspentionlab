@@ -101,10 +101,25 @@ class LapResult:
     min_bumpstop_margin_m: float
     lltd_used: float
     track_length_m: float
+    wheel_travel: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
+    camber_deg: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
+    slip_utilization_pct: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
+    bottleneck_regime: List[str] = field(default_factory=list)
+    track_s_m: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=float))
 
     def to_contract_dict(self, max_nodes: int = 400) -> dict:
         stride = max(1, int(math.ceil(self.speed_profile.size / max_nodes)))
         idx = np.arange(0, self.speed_profile.size, stride)
+        n = self.speed_profile.size
+        has_travel = self.wheel_travel.shape == (4, n)
+        has_camber = self.camber_deg.shape == (4, n)
+        has_util = self.slip_utilization_pct.shape == (4, n)
+        has_s = self.track_s_m.size == n
+        regimes = (
+            [self.bottleneck_regime[int(i)] for i in idx]
+            if len(self.bottleneck_regime) == n
+            else ["POWER" for _ in idx]
+        )
         return {
             "lap_time_s": self.lap_time_s,
             "solver_converged": self.solver_converged,
@@ -127,9 +142,11 @@ class LapResult:
             "lltd_used": self.lltd_used,
             "nodes": {
                 "index": idx.tolist(),
+                "s_m": self.track_s_m[idx].tolist() if has_s else idx.tolist(),
                 "speed_ms": self.speed_profile[idx].tolist(),
                 "lat_g": self.lat_g[idx].tolist(),
                 "long_g": self.long_g[idx].tolist(),
+                "bottleneck_regime": regimes,
                 "corner_loads_n": {
                     corner: self.corner_loads[k][idx].tolist()
                     for k, corner in enumerate(CORNERS)
@@ -140,6 +157,18 @@ class LapResult:
                 },
                 "bumpstop_margin_m": {
                     corner: self.bumpstop_margin[k][idx].tolist()
+                    for k, corner in enumerate(CORNERS)
+                },
+                "wheel_travel_m": {
+                    corner: (self.wheel_travel[k][idx].tolist() if has_travel else [0.0] * idx.size)
+                    for k, corner in enumerate(CORNERS)
+                },
+                "camber_deg": {
+                    corner: (self.camber_deg[k][idx].tolist() if has_camber else [0.0] * idx.size)
+                    for k, corner in enumerate(CORNERS)
+                },
+                "slip_utilization_pct": {
+                    corner: (self.slip_utilization_pct[k][idx].tolist() if has_util else [0.0] * idx.size)
                     for k, corner in enumerate(CORNERS)
                 },
             },
@@ -575,6 +604,51 @@ class ApexLapEngine:
         downforce_total = c["cla_f"] + c["cla_r"]
         aero_balance = c["cla_f"] / downforce_total if downforce_total > 0.0 else 0.0
 
+        # Per-node slip utilization (%) and active bottleneck regime
+        camber_deg_arr = np.degrees(camber_final)
+        slip_util = np.zeros((4, n), dtype=float)
+        regimes: List[str] = []
+        for node in range(n):
+            a_y = float(lat_g[node] * self.config.gravity)
+            a_x = float(long_g[node] * self.config.gravity)
+            loads_node = corner_loads[:, node]
+            cap_f, cap_r = self._capacity(
+                c, (float(loads_node[0]), float(loads_node[1]), float(loads_node[2]), float(loads_node[3])),
+                camber_final[:, node],
+            )
+            front_lat_demand = c["mass"] * abs(a_y) * c["wdf"]
+            rear_lat_demand = c["mass"] * abs(a_y) * (1.0 - c["wdf"])
+            front_util = front_lat_demand / max(cap_f, 1.0)
+            rear_util = rear_lat_demand / max(cap_r, 1.0)
+            for k in range(4):
+                fz = float(loads_node[k])
+                if fz <= 1.0:
+                    slip_util[k, node] = 100.0
+                    continue
+                tire = self.tire_front if k < 2 else self.tire_rear
+                scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
+                fy_cap = max(tire.mu_y(fz, float(camber_final[k, node])) * fz * scale, 1.0)
+                fx_cap = max(tire.mu_x(fz, float(camber_final[k, node])) * fz * scale, 1.0)
+                fy_dem = c["mass"] * abs(a_y) * (0.5 * c["wdf"] if k < 2 else 0.5 * (1.0 - c["wdf"]))
+                fx_dem = c["mass"] * abs(a_x) * (
+                    (c["brake_balance"] * 0.5 if a_x < 0.0 else 0.25)
+                    if k < 2
+                    else ((1.0 - c["brake_balance"]) * 0.5 if a_x < 0.0 else 0.25)
+                )
+                slip_util[k, node] = min(100.0, 100.0 * math.hypot(fy_dem / fy_cap, fx_dem / fx_cap))
+
+            if np.any(bump_margin[:, node] < 0.0):
+                regimes.append("BUMPSTOP_LIMITED")
+            elif abs(float(lat_g[node])) >= 0.35 or v_lat[node] <= speed[node] + 0.5:
+                if front_util >= rear_util:
+                    regimes.append("CORNER_UNDERSTEER")
+                else:
+                    regimes.append("CORNER_OVERSTEER")
+            elif float(long_g[node]) < -0.15:
+                regimes.append("BRAKING")
+            else:
+                regimes.append("POWER")
+
         return LapResult(
             lap_time_s=lap_time,
             speed_profile=speed,
@@ -601,4 +675,90 @@ class ApexLapEngine:
             min_bumpstop_margin_m=float(np.min(bump_margin)),
             lltd_used=float(base_lltd),
             track_length_m=float(self.track.length_m),
+            wheel_travel=travel,
+            camber_deg=camber_deg_arr,
+            slip_utilization_pct=slip_util,
+            bottleneck_regime=regimes,
+            track_s_m=self.track.s.copy(),
         )
+
+    def compute_ggv_envelope(self, manifest: VehicleTruthManifest, num_slices: int = 7) -> dict:
+        """Coupled speed-indexed GGV envelope from 15 m/s to v_max."""
+        c = self._constants(manifest)
+        v_cap = self._top_speed(c)
+        v_min = min(15.0, 0.5 * v_cap)
+        speeds = np.linspace(v_min, v_cap, max(2, num_slices))
+        base_lltd = self._base_lltd(c)
+        camber = np.array(
+            [c["camber_f"], c["camber_f"], c["camber_r"], c["camber_r"]],
+            dtype=float,
+        )
+        mass = c["mass"]
+        g = self.config.gravity
+
+        def _flat_loads(speed_ms: float, a_y: float) -> Tuple[float, float, float, float]:
+            vertical = mass * g
+            aero = 0.5 * self.config.rho * speed_ms * speed_ms
+            n_front = vertical * c["wdf"] + aero * c["cla_f"]
+            n_rear = vertical * (1.0 - c["wdf"]) + aero * c["cla_r"]
+            lat_f = mass * a_y * c["h"] * base_lltd / c["track_f"]
+            lat_r = mass * a_y * c["h"] * (1.0 - base_lltd) / c["track_r"]
+            return (
+                0.5 * n_front - 0.5 * lat_f,
+                0.5 * n_front + 0.5 * lat_f,
+                0.5 * n_rear - 0.5 * lat_r,
+                0.5 * n_rear + 0.5 * lat_r,
+            )
+
+        max_lat_g: List[float] = []
+        max_accel_g: List[float] = []
+        max_brake_g: List[float] = []
+
+        for v in speeds:
+            v_f = float(v)
+            hi = self.config.max_lateral_g * g
+
+            def _res(a_y: float) -> float:
+                loads = _flat_loads(v_f, a_y)
+                cf, cr = self._capacity(c, loads, camber)
+                return (cf + cr) - mass * a_y
+
+            if _res(0.0) <= 0.0:
+                ay_max = 0.0
+            elif _res(hi) > 0.0:
+                ay_max = hi
+            else:
+                lo, r_hi = 0.0, hi
+                for _ in range(self.config.bisection_iterations):
+                    mid = 0.5 * (lo + r_hi)
+                    if _res(mid) > 0.0:
+                        lo = mid
+                    else:
+                        r_hi = mid
+                ay_max = 0.5 * (lo + r_hi)
+
+            loads0 = _flat_loads(v_f, 0.0)
+            grip_x = 0.0
+            for k in range(4):
+                fz = float(loads0[k])
+                if fz <= 1.0:
+                    continue
+                tire = self.tire_front if k < 2 else self.tire_rear
+                scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
+                grip_x += tire.mu_x(fz, float(camber[k])) * fz * scale
+
+            drag = 0.5 * self.config.rho * v_f * v_f * c["cda"]
+            power_force = c["power"] / max(v_f, 1.0)
+            drive_net = max(0.0, min(grip_x, c["drive_max"], power_force) - drag)
+            brake_net = max(0.0, min(grip_x, c["brake_max"]) + drag)
+
+            max_lat_g.append(float(ay_max / g))
+            max_accel_g.append(float(drive_net / (mass * g)))
+            max_brake_g.append(float(brake_net / (mass * g)))
+
+        return {
+            "speed_ms": [float(s) for s in speeds],
+            "max_lat_g": max_lat_g,
+            "max_accel_g": max_accel_g,
+            "max_brake_g": max_brake_g,
+        }

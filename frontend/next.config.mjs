@@ -15,13 +15,18 @@ const nextConfig = {
     ];
   },
 
-  // Rewrites: /api/* +' backend (avoids CORS issues in same-origin deployments)
+  // Rewrites: /api/* -> backend (avoids CORS issues in same-origin deployments)
   async rewrites() {
-    const apiBase = process.env.BACKEND_URL ?? "http://127.0.0.1:8000";
+    const rawBase = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+    const apiOrigin = rawBase.replace(/\/api(?:\/v\d+)?$/, "");
     return [
       {
+        source: "/api/v2/:path*",
+        destination: `${apiOrigin}/api/v2/:path*`,
+      },
+      {
         source: "/api/:path*",
-        destination: `${apiBase}/api/:path*`,
+        destination: `${apiOrigin}/api/:path*`,
       },
     ];
   },

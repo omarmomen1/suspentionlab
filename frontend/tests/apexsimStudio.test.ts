@@ -21,13 +21,25 @@ vi.mock("next/dynamic", () => ({
   default: () => () => null,
 }));
 
+vi.mock("../contexts/WorkspaceContext", () => ({
+  useWorkspace: () => ({
+    vehicle: { id: "v1", name: "Test FSAE", version: "v1", mass_kg: 300, wheelbase_m: 1.55, track_width_m: 1.2, cg_height_m: 0.3 },
+    setup: { id: "s1", name: "Baseline", version: "REV-01", k_spring_front: 135000, k_spring_rear: 150000, c_damper_front: 2500, c_damper_rear: 2700, k_arb_front: 450, k_arb_rear: 380, ride_height_front_mm: 43, ride_height_rear_mm: 45, camber_front_deg: -2.0, toe_front_deg: 0 },
+  }),
+}));
+
 import { AuthContext, type AuthUser } from "../contexts/AuthContext";
 import * as apiModule from "../lib/api";
 import {
   APEXSIM_MAX_CSV_BYTES,
   applySetupOverridesToManifest,
   getApexSimPresets,
+  mapWorkspaceToApexSimOverrides,
+  postApexSimCompare,
+  postApexSimSensitivity,
+  postApexSimSimulate,
   postApexSimTelemetryDiagnose,
+  postApexSimTireParse,
   type SimulateResponse,
 } from "../lib/apexsimClient";
 import { NAV_V2 } from "../lib/navigation";
@@ -72,13 +84,20 @@ describe("ApexSim 2.0 Client & Contracts", () => {
     vi.restoreAllMocks();
   });
 
-  it("uses apiJson (no raw fetch) and enforces the 4 MB telemetry CSV guard", async () => {
+  it("uses apiJson (no raw fetch), never emits /api/v1/api/v2, and enforces the 4 MB telemetry CSV guard", async () => {
     const clientSrc = fs.readFileSync(
       path.join(FRONTEND_ROOT, "lib", "apexsimClient.ts"),
       "utf8"
     );
     expect(clientSrc).toContain('from "./api"');
     expect(clientSrc).not.toMatch(/\bfetch\(/);
+
+    expect(
+      apiModule.normalizeApiUrl("/api/v2/apexsim/presets", "https://api.suspensionlab.com/api/v1")
+    ).toBe("https://api.suspensionlab.com/api/v2/apexsim/presets");
+    expect(
+      apiModule.normalizeApiUrl("/api/v1/auth/login", "https://api.suspensionlab.com/api/v1")
+    ).toBe("https://api.suspensionlab.com/api/v1/auth/login");
 
     const apiJsonSpy = vi.spyOn(apiModule, "apiJson").mockResolvedValue({
       vehicles: [],
@@ -87,7 +106,32 @@ describe("ApexSim 2.0 Client & Contracts", () => {
     } as any);
 
     await getApexSimPresets();
-    expect(apiJsonSpy).toHaveBeenCalledWith("/api/v2/apexsim/presets", { method: "GET" });
+    await postApexSimSimulate({ vehicle: { preset_id: "preset-gt3-1300kg" } });
+    await postApexSimCompare({
+      vehicle: { preset_id: "preset-gt3-1300kg" },
+      setup_a: {},
+      setup_b: {},
+    });
+    await postApexSimSensitivity({
+      vehicle: { preset_id: "preset-gt3-1300kg" },
+      constraints: {
+        min_ground_clearance_m: 0.01,
+        min_bumpstop_headroom_m: 0.0,
+        min_understeer_deg_per_g: -3.0,
+      },
+    });
+    await postApexSimTireParse({ tir_text: "[MODEL]\nFITTYP = 62" });
+    await postApexSimTelemetryDiagnose({
+      vehicle: { preset_id: "preset-gt3-1300kg" },
+      telemetry_csv: "distance_m,speed_ms\n0,10\n",
+    });
+
+    for (const [calledUrl] of apiJsonSpy.mock.calls) {
+      expect(calledUrl).toMatch(/^\/api\/v2\/apexsim\//);
+      const resolved = apiModule.normalizeApiUrl(calledUrl, "https://api.suspensionlab.com/api/v1");
+      expect(resolved).toMatch(/^https:\/\/api\.suspensionlab\.com\/api\/v2\/apexsim\//);
+      expect(resolved).not.toContain("/api/v1/api/v2");
+    }
 
     const oversized = "distance_m,speed_ms\n" + "0.0,20.0\n".repeat(480_000);
     expect(new TextEncoder().encode(oversized).length).toBeGreaterThan(APEXSIM_MAX_CSV_BYTES);
@@ -99,7 +143,7 @@ describe("ApexSim 2.0 Client & Contracts", () => {
     ).rejects.toThrow(/4\.00 MB/);
   });
 
-  it("applies overrides immutably while preserving units and provenance", () => {
+  it("applies overrides immutably as USER_INPUT and maps Workspace vehicle/setup cleanly", () => {
     const base: any = {
       vehicle_id: "preset-fsae-300kg",
       label: "FSAE",
@@ -107,6 +151,7 @@ describe("ApexSim 2.0 Client & Contracts", () => {
       tire_rear_id: "ref-fsae-10in-slick",
       references: {},
       quantities: {
+        mass_kg: { value: 300, unit: "kg", provenance: "PUBLISHED_REF" },
         ride_height_front_m: {
           value: 0.043,
           unit: "m",
@@ -115,9 +160,16 @@ describe("ApexSim 2.0 Client & Contracts", () => {
         },
       },
     };
-    const next = applySetupOverridesToManifest(base, { ride_height_front_m: 0.046 });
-    expect(next.quantities.ride_height_front_m.value).toBe(0.046);
-    expect(next.quantities.ride_height_front_m.provenance).toBe("ASSUMED_DEFAULT");
+    const mapped = mapWorkspaceToApexSimOverrides(
+      { name: "Team Car", mass_kg: 285 },
+      { name: "Qualy", ride_height_front_mm: 39 }
+    );
+    expect(mapped.mass_kg).toBe(285);
+    expect(mapped.ride_height_front_m).toBeCloseTo(0.039);
+
+    const next = applySetupOverridesToManifest(base, mapped, "Workspace Vehicle");
+    expect(next.quantities.ride_height_front_m.value).toBeCloseTo(0.039);
+    expect(next.quantities.ride_height_front_m.provenance).toBe("USER_INPUT");
     expect(base.quantities.ride_height_front_m.value).toBe(0.043);
   });
 });
@@ -128,6 +180,9 @@ describe("ApexSim 2.0 Studio UI Tokens, Provenance & Plan Gating", () => {
       "app/apexsim/page.tsx",
       "components/apexsim/ApexSimHeader.tsx",
       "components/apexsim/SetupControlRail.tsx",
+      "components/apexsim/CircuitMapPanel.tsx",
+      "components/apexsim/TelemetryStripPanel.tsx",
+      "components/apexsim/GgvEnvelopePanel.tsx",
       "components/apexsim/BlueprintScrubber.tsx",
       "components/apexsim/DamperScopePanel.tsx",
       "components/apexsim/CompareWhyChainPanel.tsx",
