@@ -29,6 +29,9 @@ ARTIFACT_CLASSES = (FROZEN_JSON, RELEASE_GENERATED, EXTERNAL_DATASET, BINARY_RUN
 _ARTIFACT_REASON = re.compile(
     r"(must exist"
     r"|Missing (?:required )?(?:deliverable|file|audit file|manifest|ledger|counterfactuals)"
+    r"|Missing (?:historical case file: |blind validation \w+: )?\S*data/"
+    r"|Artifact missing"
+    r"|manifest missing"
     r"|FileNotFoundError"
     r"|No such file or directory"
     r"|dataset not found"

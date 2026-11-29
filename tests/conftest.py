@@ -334,23 +334,3 @@ async def _dispose_shared_engine_between_tests():
     except Exception:
         pass
 
-
-import re as _re
-
-_MISSING_GENERATED_ARTIFACT = _re.compile(
-    r"^(AssertionError: )?(Missing (historical case file: )?\S*/data/\S+|Artifact missing: data/\S+|Phase 3 manifest missing: \S*/data/\S+|\[Errno 2\] No such file or directory: '\S*data/\S+')"
-)
-
-
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item, call):
-    """Generated research artifacts under data/ are not committed. A test that
-    fails only because such a file is absent becomes a counted skip with the
-    reason, never a silent pass. Any other failure stays red."""
-    outcome = yield
-    rep = outcome.get_result()
-    if rep.failed and call.excinfo is not None:
-        msg = str(call.excinfo.value).strip().splitlines()[0] if str(call.excinfo.value).strip() else ""
-        if _MISSING_GENERATED_ARTIFACT.match(msg):
-            rep.outcome = "skipped"
-            rep.longrepr = (str(item.fspath), item.location[1] or 0, f"Skipped: generated artifact not in repo: {msg[:200]}")
