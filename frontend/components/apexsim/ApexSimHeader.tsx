@@ -1,0 +1,213 @@
+"use client";
+
+import React, { useState } from "react";
+import StatusPill from "../v2/StatusPill";
+import type {
+  ManifestValidation,
+  SimulateResponse,
+} from "../../lib/apexsimClient";
+
+export interface ApexSimHeaderProps {
+  simResult: SimulateResponse | null;
+  activeValidation: ManifestValidation | null;
+  isRunning: boolean;
+}
+
+function mapApexSimStatus(simResult: SimulateResponse | null, isRunning: boolean): {
+  status: string;
+  label: string;
+  detail: string;
+} {
+  if (isRunning) {
+    return { status: "RUNNING", label: "Solving", detail: "Coupled multi-pass solver running" };
+  }
+  if (!simResult) {
+    return { status: "NOT_RUN", label: "Not run", detail: "Select a preset and run simulation" };
+  }
+  const run = simResult.run;
+  if (!run.lap_completed || !run.solver_converged) {
+    return {
+      status: "FAILED",
+      label: "Unconverged",
+      detail: `Closure ${run.closure_residual_ms.toFixed(4)} m/s in ${run.passes_used} passes`,
+    };
+  }
+  if (run.epistemic_warnings.length > 0 || run.confidence_tier === "MIXED_ASSUMED") {
+    return {
+      status: "WARNING",
+      label: "Converged · Assumed",
+      detail: `${run.confidence_tier} (${run.epistemic_warnings.length} epistemic warnings)`,
+    };
+  }
+  return {
+    status: "VERIFIED",
+    label: "Converged",
+    detail: `${run.confidence_tier} · ${run.passes_used} passes`,
+  };
+}
+
+export default function ApexSimHeader({
+  simResult,
+  activeValidation,
+  isRunning,
+}: ApexSimHeaderProps) {
+  const [warningsOpen, setWarningsOpen] = useState(false);
+
+  const validation = simResult?.truth_manifest.validation ?? activeValidation;
+  const run = simResult?.run ?? null;
+  const conservation = simResult?.conservation ?? null;
+  const pill = mapApexSimStatus(simResult, isRunning);
+
+  const runHash = run?.run_hash ?? validation?.run_hash ?? null;
+  const tier = run?.confidence_tier ?? validation?.confidence_tier ?? null;
+  const assumedDefaults = validation?.assumed_defaults ?? [];
+  const epistemicWarnings = run?.epistemic_warnings ?? validation?.epistemic_warnings ?? [];
+  const solverWarnings = run?.solver_warnings ?? [];
+
+  return (
+    <header className="rounded border border-hairline bg-panel p-4">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-xs font-semibold uppercase tracking-[0.18em] text-signal">
+              ApexSim 2.0
+            </span>
+            <StatusPill status={pill.status} label={pill.label} detail={pill.detail} />
+            {tier && (
+              <span
+                data-testid="confidence-tier-pill"
+                className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wider ${
+                  tier === "CERTIFIED_MEASURED"
+                    ? "border-verified/40 bg-verified/10 text-verified"
+                    : tier === "PUBLISHED_REFERENCE"
+                      ? "border-measured/40 bg-measured/10 text-measured"
+                      : "border-warning/40 bg-warning/10 text-warning"
+                }`}
+              >
+                {tier}
+              </span>
+            )}
+          </div>
+          <h1 className="font-[var(--font-display)] text-2xl font-bold tracking-tight text-white">
+            Coupled 3D Lap, Kinematics &amp; Conservation Studio
+          </h1>
+          <p className="text-xs text-gray-400">
+            Quasi-steady 4-corner load transfer, Pacejka Magic Formula, rack kinematics, and time-domain conservation audit.
+          </p>
+        </div>
+
+        {/* Truth & Solver Telemetry Strip */}
+        <div className="flex flex-wrap items-center gap-2">
+          {runHash && (
+            <div
+              data-testid="run-hash-pill"
+              title={`Run SHA-256: ${runHash}`}
+              className="rounded border border-hairline bg-carbon px-2.5 py-1.5 text-xs font-mono text-gray-300"
+            >
+              <span className="text-gray-500">HASH </span>
+              <span className="text-white">{runHash.slice(0, 12)}</span>
+            </div>
+          )}
+
+          {run && (
+            <div
+              data-testid="convergence-pill"
+              className={`rounded border px-2.5 py-1.5 text-xs font-mono ${
+                run.solver_converged
+                  ? "border-verified/40 bg-verified/10 text-verified"
+                  : "border-fault/40 bg-fault/10 text-fault"
+              }`}
+            >
+              {run.solver_converged ? "CONVERGED" : "UNCONVERGED"} · {run.passes_used}p ·{" "}
+              {run.closure_residual_ms.toFixed(4)} m/s
+            </div>
+          )}
+
+          {conservation && (
+            <div
+              data-testid="conservation-pill"
+              title={simResult?.conservation_note}
+              className={`rounded border px-2.5 py-1.5 text-xs font-mono ${
+                conservation.verdict === "CONSERVED"
+                  ? "border-verified/40 bg-verified/10 text-verified"
+                  : "border-fault/40 bg-fault/10 text-fault"
+              }`}
+            >
+              {conservation.verdict} · ε={conservation.epsilon.toExponential(2)} ·{" "}
+              <span className="text-gray-300">{conservation.scope}</span>
+            </div>
+          )}
+
+          <button
+            type="button"
+            data-testid="epistemic-drawer-toggle"
+            onClick={() => setWarningsOpen((v) => !v)}
+            className="rounded border border-hairline bg-carbon px-3 py-1.5 text-xs font-semibold text-gray-200 transition-colors hover:border-signal/60 hover:text-signal"
+          >
+            {warningsOpen ? "Hide" : "Show"} Provenance &amp; Warnings (
+            {epistemicWarnings.length + solverWarnings.length})
+          </button>
+        </div>
+      </div>
+
+      {/* Expandable Epistemic Warnings & ASSUMED_DEFAULT Drawer */}
+      {warningsOpen && (
+        <div
+          data-testid="epistemic-warnings-drawer"
+          className="mt-4 space-y-3 border-t border-hairline pt-4"
+        >
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+            <div className="rounded border border-hairline bg-carbon p-3">
+              <div className="flex items-center justify-between">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-warning">
+                  ASSUMED_DEFAULT Quantities ({assumedDefaults.length})
+                </h2>
+                {validation && (
+                  <span className="text-xs font-mono text-gray-400">
+                    {validation.checked_quantities} checked
+                  </span>
+                )}
+              </div>
+              {assumedDefaults.length === 0 ? (
+                <p className="mt-2 text-xs text-gray-400">No ASSUMED_DEFAULT quantities.</p>
+              ) : (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {assumedDefaults.map((name) => (
+                    <span
+                      key={name}
+                      className="rounded border border-warning/30 bg-warning/10 px-2 py-0.5 text-xs font-mono text-warning"
+                    >
+                      {name}
+                    </span>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded border border-hairline bg-carbon p-3">
+              <h2 className="text-xs font-semibold uppercase tracking-wider text-gray-300">
+                Epistemic &amp; Solver Warnings
+              </h2>
+              {epistemicWarnings.length === 0 && solverWarnings.length === 0 ? (
+                <p className="mt-2 text-xs text-gray-400">No warnings emitted.</p>
+              ) : (
+                <ul className="mt-2 max-h-40 space-y-1 overflow-y-auto pr-1 text-xs font-mono text-gray-300">
+                  {solverWarnings.map((w, i) => (
+                    <li key={`s-${i}`} className="text-fault">
+                      [SOLVER] {w}
+                    </li>
+                  ))}
+                  {epistemicWarnings.map((w, i) => (
+                    <li key={`e-${i}`} className="text-gray-300">
+                      {w}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </header>
+  );
+}

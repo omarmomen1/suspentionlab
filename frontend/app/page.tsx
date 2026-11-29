@@ -74,7 +74,10 @@ export default function HomePage() {
               simulations. Every result carries its solver build, run ID and input hash.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link href="/lap-sim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
+              <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
+                Open ApexSim 2.0 Studio -&gt;
+              </Link>
+              <Link href="/lap-sim" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
                 Launch ApexSim Lap Studio -&gt;
               </Link>
               <Link href="/kinematics" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
@@ -107,6 +110,7 @@ export default function HomePage() {
                 </summary>
                 <ul className="mt-3 space-y-2.5 text-xs">
                   {[
+                    ["ApexSim 2.0 Studio", "3D elevation lap solver, Pacejka .tir, DamperScope & Why Chain"],
                     ["3D double-wishbone kinematics", "Camber gain, bump steer, roll center from hardpoints"],
                     ["Quarter-car, half-car and 7-DOF full-car", "Modal frequencies, Bode plots, ISO 2631 comfort"],
                     ["ApexSim lap studio", "Closed-loop multi-pass solver with bottoming detection"],
@@ -126,6 +130,7 @@ export default function HomePage() {
               <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">What runs today</p>
               <ul className="mt-3 space-y-3 text-sm">
                 {[
+                  ["ApexSim 2.0 Studio", "3D elevation lap solver, Pacejka .tir, DamperScope & Why Chain"],
                   ["3D double-wishbone kinematics", "Camber gain, bump steer, roll center from hardpoints"],
                   ["Quarter-car, half-car and 7-DOF full-car", "Modal frequencies, Bode plots, ISO 2631 comfort"],
                   ["ApexSim lap studio", "Closed-loop multi-pass solver with bottoming detection"],

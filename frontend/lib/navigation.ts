@@ -220,6 +220,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
     dropdownAlign: "right",
     routes: [
       {
+        href: "/apexsim",
+        label: "ApexSim 2.0 Studio",
+        desc: "3D lap solver, Pacejka .tir, DamperScope & Trackside Setup Card",
+        badge: "NEW",
+      },
+      {
         href: "/lap-sim",
         label: "Lap Time & Track Sim",
         desc: "Quasi-static track solver, bottleneck mapping & delta analysis",
@@ -292,6 +298,7 @@ export const FULL_MOBILE_SECTIONS: MobileNavSection[] = [
   {
     title: "Analysis",
     links: [
+      { href: "/apexsim", label: "ApexSim 2.0 Studio" },
       { href: "/kinematics", label: "Kinematics" },
       { href: "/lap-sim", label: "Lap Sim" },
       { href: "/setup-sensitivity", label: "Setup Sensitivity" },
@@ -365,6 +372,12 @@ export const NAV_V2: StudioToolGroup[] = [
     icon: "apexsim",
     dropdownAlign: "left",
     routes: [
+      {
+        href: "/apexsim",
+        label: "ApexSim 2.0 Studio",
+        desc: "3D lap solver, Pacejka .tir, DamperScope & Trackside Setup Card",
+        badge: "NEW",
+      },
       { href: "/lap-sim", label: "ApexSim Lap Studio", desc: "Quasi-static track solver, bottleneck map, delta analysis", badge: "PRO" },
     ],
   },
