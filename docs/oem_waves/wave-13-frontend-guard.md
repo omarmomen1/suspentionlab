@@ -23,3 +23,14 @@ Per-page titles for login, register, forgot, status; `app/icon.svg` favicon.
 ## Webhooks
 Stripe webhook, Gumroad redeem/license verification and Gumroad ping return 503 (not 500) when
 their secret/config is unset. Retryable persistence failures remain 500.
+
+## Verified (production build, `next build` + `next start`, 2026-11-29)
+`middleware-manifest.json` now registers the middleware. Measured with cookies via HTTP:
+
+| Case | JWT_SECRET unset | JWT_SECRET set |
+|---|---|---|
+| anon /quarter-car | 200 (warning logged) | 307 -> /auth/login?redirect=%2Fquarter-car |
+| anon /pricing, /auth/login | 200 | 200 |
+| valid token /quarter-car | 200 | 200 |
+| token signed with wrong key | 200 | 200 (never bounced) |
+| valid token on /auth/login | 200 | 307 -> /quarter-car |
