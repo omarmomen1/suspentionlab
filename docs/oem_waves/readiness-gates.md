@@ -1,4 +1,4 @@
-# Readiness gates self-check (updated at the wave 29 tip, Nov 29 2026, 8:40 PM)
+# Readiness gates self-check (updated at the wave 45 tip, Nov 30 2026, 11:40 PM; table below was written at wave 29, addendum after it)
 
 Verdicts: MET, PARTLY, NOT MET. Evidence is in the repo or in CI on integration PR #27 (head wave 29). Gate wording is Main's, from the user's scope, plus the user's own item 8.
 
@@ -12,6 +12,12 @@ Verdicts: MET, PARTLY, NOT MET. Evidence is in the repo or in CI on integration 
 | 6 | Plan gates and pricing consistent (Free, Pro, Team, Enterprise), exports on right tiers | PARTLY | Wave 7 export tier alignment and tests. All new routes need PRO. Pricing page honest about checkout. | I did not re-audit the Team vs Enterprise naming across every page. Checkout needs your real Gumroad/Stripe config. |
 | 7 | UI v2: dark, single lime accent, no orange, simple, bug-free | PARTLY | Contrast and focus fixes, status bar fix, honest header, `/prerace` screenshot. | No full-app pass for stray orange or visual bugs in this stack. Authenticated pages were not live-tested (no throwaway account). |
 | 8 | Enterprise level, the number one app an engineer opens before a race | NOT MET | The pre-race workflow exists. | Needs real data in, speed and reliability under real use, saved sessions in the UI, and a team using it. |
+
+## Addendum, waves 30 to 45 (Nov 29 to 30 2026)
+- Gate 3 (CI): integration PR #30 (waves 1-31) ran in CI. Passed: Python unit, golden, physics benchmark drift gate, performance, lint, Helm, frontend. Failed for environment reasons: wheel build (pybind11/Eigen missing), both Playwright jobs (runner not installed), living audit (native not built, no Ed25519 key, short API key). Fixes are in #37 and are not proven until CI runs on the new integration PR #45. The living audit also had 3 wrong harness expectations (camber sign, calibration bands), fixed in #39 with an independent hand calculation. One check fails on purpose: damping recovery is about 4312 against 2200 true (KNOWN WEAKNESS, `parameter_identification.py` untouched). Gate 3 stays PARTLY, and that job is expected to stay red until damping calibration is fixed.
+- Gate 7 (UI): waves 36 to 43 added stint, aero, tyre load, weekend plan, runs registry and pre-race charts, frontend only, sample data labelled, screenshots in each PR. Authenticated live pages were still NOT tested on production: both audit logins were rejected by the site on Nov 29 11:37 PM. Stays PARTLY.
+- Gate 1 (credibility): wave 45 (#44) is method validation on a road car (Stanford Thunderhill, CC BY-SA, data outside the repo). It is NOT GT3 validation and does not test the repo solver. Claims ledger still shows measured-vehicle validation as NOT RUN.
+- Open decisions for the user: native camber fix, real aero map, mailbox domain, Next 14.2 CVE, placeholder build string, audit-log immutability, `tire_fitting.py` and `dump_schema.py`, damping calibration.
 
 ## Cannot be proven by me alone
 - Measured-vehicle validation (one logged car; spec gate G1 correlation 0.5 s or better).
