@@ -508,7 +508,9 @@ async def test_phase3l_fastapi_rest_endpoints():
         assert "WHAT_FAILED" in diag_data
         assert "Numerical Solver Divergence" in diag_data["WHAT_FAILED"]
 
-        # 3. Setup Simulation endpoint
+        # 3. Setup Simulation endpoint (needs the licensed external dataset)
+        if not (Path(__file__).resolve().parents[1] / "data/external/stanford_vw_golf_thunderhill_2023_11.csv").exists():
+            pytest.skip("External Stanford CSV dataset not present in clean clone")
         resp_sim = client.post(
             "/api/v1/setup-engineering/simulate",
             json={

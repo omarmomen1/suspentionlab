@@ -282,6 +282,8 @@ def pytest_make_collect_report(collector):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
+    if report.skipped and "dataset not present in clean clone" in str(report.longrepr):
+        _ARTIFACT_SKIPS.append((item.nodeid, "external_dataset"))
     if report.failed:
         kind = _classify_artifact(str(report.longrepr))
         if kind:
