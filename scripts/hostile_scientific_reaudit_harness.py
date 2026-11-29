@@ -84,6 +84,7 @@ from suspensionlab.physics.quarter_car import (
 from suspensionlab.physics.magic_formula import PacejkaMF52TireModel
 from suspensionlab.physics.kinematics_facade import CppKinematicsBackend, PythonReferenceBackend
 from suspensionlab.physics.full_car import FullCarParams, _compute_full_car_forces_fast
+from _hand_kinematics import hand_camber_deg
 from suspensionlab.physics.parameter_identification import (
     identify_suspension_parameters,
     simulate_quarter_car_response,
@@ -105,6 +106,19 @@ from suspensionlab.physics.optimization_engine import (
 
 def run_hostile_scientific_audit() -> dict:
     results = []
+
+    def _bound(domain: str, reference: str, test: str, bound: float, actual: float, unit: str, floor: bool):
+        short = (bound - actual) if floor else (actual - bound)
+        verdict = "PASS" if short <= 0 else "FAIL"
+        results.append({"domain": domain, "reference": reference, "test": test, "expected": bound, "actual": actual,
+                        "error": max(0.0, short), "tolerance": 0.0, "unit": unit, "verdict": verdict})
+        return verdict == "PASS"
+
+    def record_min(domain, reference, test, bound, actual, unit=""):
+        return _bound(domain, reference, test, bound, actual, unit, True)
+
+    def record_max(domain, reference, test, bound, actual, unit=""):
+        return _bound(domain, reference, test, bound, actual, unit, False)
 
     def record(domain: str, reference: str, test: str, expected: float, actual: float, tol: float, unit: str = ""):
         err = abs(actual - expected)
@@ -297,7 +311,10 @@ def run_hostile_scientific_audit() -> dict:
 
     # Camber Rate dgamma / dz
     camber_rate_cpp = (pt_bump.camber_deg - pt_droop.camber_deg) / 50.0
-    record("Kinematics", "Newton-Raphson Continuation (C++)", "Camber Gain Rate over 50mm travel", 0.056, camber_rate_cpp, 0.015, "deg/mm")
+    # Expected value is an independent hand calculation (stdlib, scripts/_hand_kinematics.py). It was
+    # 0.056, the right size with the opposite sign; a short upper arm gives negative camber in bump.
+    hand_rate = (hand_camber_deg(hp, 25.0) - hand_camber_deg(hp, -25.0)) / 50.0
+    record("Kinematics", "Newton-Raphson Continuation (C++)", "Camber Gain Rate over 50mm travel", hand_rate, camber_rate_cpp, 0.002, "deg/mm")
 
     # Cross-backend Parity: C++ vs Python reference backend
     pt_0_py = backend_py.solve_single(hp, dz_mm=0.0)
@@ -412,12 +429,19 @@ def run_hostile_scientific_audit() -> dict:
     fitted_c = next(p.calibrated_value for p in report_calib.calibrated_parameters if p.parameter_name == "c")
 
     record("Calibration", "Forward Model Inverse Optimization", "Recovered Spring Rate k_s (True: 32kN)", true_ks, fitted_ks, 2500.0, "N/m")
-    record("Calibration", "Forward ODE Optimization", "Calibration Residual Reduction", 10.0, float(report_calib.residual_reduction_pct), 15.0, "%")
+    # One-sided floor instead of the old 10 +/- 15 band, which failed a much better fit (about 73 %).
+    # The 50 % floor is a judgement call, not a standard.
+    record_min("Calibration", "Forward ODE Optimization", "Calibration Residual Reduction (floor 50 %)", 50.0, float(report_calib.residual_reduction_pct), "%")
+    # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
+    record("Calibration", "Forward Model Inverse Optimization", "KNOWN WEAKNESS: Recovered Damping c (True: 2200)", true_c, fitted_c, 500.0, "Ns/m")
 
     # Corrupted holdout confidence rejection (anti-tautology gate)
     corrupted_telem = {"vert_g": (ddz_s_true / 9.81) + 2.5 * np.cos(2 * np.pi * 8.0 * t), "time": t}
     report_mismatched = identify_suspension_parameters(corrupted_telem, nominal_params=perturbed_initial)
-    record("Calibration", "Anti-Tautology Verification", "Corrupted Telemetry Confidence Rejection", 0.50, float(report_mismatched.overall_confidence), 0.45, "score")
+    # Rejection means LOW confidence (correct answer is 0.0, UNIDENTIFIABLE). Ceiling 0.30 is a judgement
+    # call; the clean-data floor stops the gate passing by always returning zero.
+    record_max("Calibration", "Anti-Tautology Verification", "Corrupted Telemetry Confidence Rejection (ceiling 0.30)", 0.30, float(report_mismatched.overall_confidence), "score")
+    record_min("Calibration", "Anti-Tautology Verification", "Clean Telemetry Confidence (floor 0.70)", 0.70, float(report_calib.overall_confidence), "score")
 
     # ═════════════════════════════════════════════════════════════════════════
     # 8. DIGITAL TWIN: PHYSICAL STATE PERSISTENCE & LINEAGE

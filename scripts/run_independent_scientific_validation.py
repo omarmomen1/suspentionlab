@@ -53,6 +53,7 @@ from suspensionlab.physics.quarter_car import (
 )
 from suspensionlab.physics.magic_formula import PacejkaMF52TireModel
 from suspensionlab.physics.kinematics_facade import CppKinematicsBackend, PythonReferenceBackend
+from _hand_kinematics import hand_camber_deg
 from suspensionlab.physics.parameter_identification import (
     identify_suspension_parameters,
     simulate_quarter_car_response,
@@ -76,6 +77,19 @@ def run_scientific_validation() -> dict:
             "verdict": verdict,
         })
         return verdict == "PASS"
+
+    def _bound(reference: str, test: str, bound: float, actual: float, unit: str, floor: bool):
+        short = (bound - actual) if floor else (actual - bound)
+        verdict = "PASS" if short <= 0 else "FAIL"
+        results.append({"reference": reference, "test": test, "expected": bound, "actual": actual,
+                        "error": max(0.0, short), "tolerance": 0.0, "unit": unit, "verdict": verdict})
+        return verdict == "PASS"
+
+    def record_min(reference, test, bound, actual, unit=""):
+        return _bound(reference, test, bound, actual, unit, True)
+
+    def record_max(reference, test, bound, actual, unit=""):
+        return _bound(reference, test, bound, actual, unit, False)
 
     print("=" * 80)
     print("SUSPENSIONLAB PRO — INDEPENDENT SCIENTIFIC VALIDATION HARNESS")
@@ -162,7 +176,12 @@ def run_scientific_validation() -> dict:
     record("Instant Center Projection", "Static Roll Center Height", 122.7, float(pt_0.roll_center_height_mm), 10.0, "mm")
 
     camber_rate = (pt_bump.camber_deg - pt_droop.camber_deg) / 40.0
-    record("Numerical Derivative dy/dz", "Camber Gain Rate", 0.056, camber_rate, 0.015, "deg/mm")
+    # Expected value is an independent hand calculation of the same geometry (stdlib only, see
+    # scripts/_hand_kinematics.py), not a backend. It was 0.056 before: the right size with the
+    # opposite sign. A short upper arm gives negative camber in bump (top leans inboard), which
+    # both backends and the hand calculation agree on (about -0.0547 deg/mm).
+    hand_rate = (hand_camber_deg(hp, 20.0) - hand_camber_deg(hp, -20.0)) / 40.0
+    record("Numerical Derivative dy/dz", "Camber Gain Rate", hand_rate, camber_rate, 0.002, "deg/mm")
 
     # ─────────────────────────────────────────────────────────────────────────
     # 6. Tires: Pacejka Magic Formula Pure & Combined Slip
@@ -204,16 +223,26 @@ def run_scientific_validation() -> dict:
     nominal_perturbed = {"k_s": 22000.0, "c": 1600.0, "MR": 1.0}
     report_calib = identify_suspension_parameters(telem, nominal_params=nominal_perturbed)
 
-    record("Forward ODE Optimization", "Calibration Residual Reduction", 10.0, float(report_calib.residual_reduction_pct), 15.0, "%")
+    # One-sided: a fit that cuts the residual by more than the floor passes. This was a two-sided
+    # band of 10 +/- 15, which failed a much better fit (about 73 %). The 50 % floor is a
+    # judgement call, not a standard.
+    record_min("Forward ODE Optimization", "Calibration Residual Reduction (floor 50 %)", 50.0, float(report_calib.residual_reduction_pct), "%")
     fitted_ks = next(p.calibrated_value for p in report_calib.calibrated_parameters if p.parameter_name == "k_s")
     record("Parameter Recovery (32kN true)", "Calibrated Spring Rate Recovery", true_ks, fitted_ks, 2500.0, "N/m")
+    # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
+    fitted_c = next(p.calibrated_value for p in report_calib.calibrated_parameters if p.parameter_name == "c")
+    record("Parameter Recovery (2200 true)", "KNOWN WEAKNESS: Calibrated Damping Recovery", true_c, fitted_c, 500.0, "Ns/m")
 
     # ─────────────────────────────────────────────────────────────────────────
     # 8. Anti-Tautology: Corrupted Holdout Rejection
     # ─────────────────────────────────────────────────────────────────────────
     corrupted_telem = {"vert_g": (ddz_s_true / 9.81) + 2.0 * np.cos(2 * np.pi * 8.0 * t), "time": t}
     report_mismatched = identify_suspension_parameters(corrupted_telem, nominal_params=nominal_perturbed)
-    record("Anti-Tautology Gate", "Corrupted Holdout Confidence Rejection", 0.50, float(report_mismatched.overall_confidence), 0.45, "score")
+    # Rejection means LOW confidence. This was a two-sided band of 0.50 +/- 0.45, which failed the
+    # correct answer (0.0, UNIDENTIFIABLE, nominal parameters returned). The ceiling of 0.30 is a
+    # judgement call. The clean-data floor keeps the gate from passing by always returning zero.
+    record_max("Anti-Tautology Gate", "Corrupted Holdout Confidence Rejection (ceiling 0.30)", 0.30, float(report_mismatched.overall_confidence), "score")
+    record_min("Anti-Tautology Gate", "Clean Data Confidence (floor 0.70)", 0.70, float(report_calib.overall_confidence), "score")
 
     # ─────────────────────────────────────────────────────────────────────────
     # Print Structured Table
