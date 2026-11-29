@@ -203,11 +203,10 @@ async def set_session_tenant_context(
             text("SELECT set_config('app.is_super_admin', :val, true)"),
             {"val": str(admin_flag)},
         )
-    else:
-        # In non-Postgres (e.g. SQLite test environment), attach to session info dictionary for verification
-        session.info["tenant_context"] = {
-            "organization_id": org_id,
-            "team_id": t_id,
-            "user_id": u_id,
-            "is_super_admin": admin_flag == "true",
-        }
+    # Always mirror the context on the session (inspectable in tests on any dialect)
+    session.info["tenant_context"] = {
+        "organization_id": org_id,
+        "team_id": t_id,
+        "user_id": u_id,
+        "is_super_admin": admin_flag == "true",
+    }

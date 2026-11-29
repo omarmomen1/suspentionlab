@@ -19,14 +19,26 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from pydantic import BaseModel, Field
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services import digital_twin
 from suspensionlab.shared.models import PlanTier
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # SL-02: /engineering-memory is an ENTERPRISE studio in the UI.
-router = APIRouter(tags=["digital-twin"], dependencies=[Depends(require_plan(PlanTier.ENTERPRISE))])
+_enterprise_gate = require_plan(PlanTier.ENTERPRISE)
+
+
+async def _twin_plan_gate(user: UserContext = Depends(verify_api_key)) -> UserContext:
+    """ENTERPRISE (or Team) only, except live trials, which get the documented
+    1-vehicle trial allowance enforced by trial_service (VEHICLE_LIMIT)."""
+    from suspensionlab.backend.security.auth import _is_trial_context_expired
+    if user.is_trial and not _is_trial_context_expired(user):
+        return user
+    return await _enterprise_gate(user)
+
+
+router = APIRouter(tags=["digital-twin"], dependencies=[Depends(_twin_plan_gate)])
 
 
 class CreateTwinRequest(BaseModel):

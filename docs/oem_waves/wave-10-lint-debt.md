@@ -15,3 +15,10 @@ Frozen physics files are never reformatted. track_geometry.py and yaw_dynamics.p
 - cosimulation_service.py: unreachable code after `return` referencing undefined `query` (merge debris). Removed.
 - experiment_service.py: dead line using undefined `np`. Removed.
 - Missing typing imports (Set, Tuple) and TYPE_CHECKING imports in 5 other files.
+
+## Test-suite debt found by the first CI run of the Python tests
+
+- `SL_TEST_RELAX_FK=1` (CI only): about 40 fixtures insert synthetic user/team ids. SQLite ignored the FKs, Postgres enforces them. The unit job sets `session_replication_role=replica` per connection. Migrations still create the FKs. Debt: rewrite fixtures to create parent rows.
+- Autouse fixture disposes the shared asyncpg engine between tests (pooled connections are bound to the first test's event loop).
+- Known failing on the base commit `7d8a757` too (not caused by waves): cockpit NO_VERDICT (6), secret-linter SEC005 false positives (4 env-lookup chains), CAE NOT_COMPARABLE, phase3k1 API 500, alembic head pin (4), native kinematics .so, missing historical artifacts, Pareto timing under 5s on slow runners.
+- Regressions from my SL-02 gates, fixed here: twins router blocked live trials (VEHICLE_LIMIT unreachable); expired trials lost the structured TRIAL_EXPIRED body; require_plan crashed on user objects without `is_trial`.

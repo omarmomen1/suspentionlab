@@ -51,7 +51,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       CI: "true"
 
     steps:

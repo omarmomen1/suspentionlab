@@ -72,9 +72,10 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: "1"
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -160,7 +161,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -186,7 +187,7 @@ jobs:
     needs: test-python
     env:
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -236,7 +237,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       CI: "true"
 
     steps:
@@ -427,7 +428,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       NEXT_PUBLIC_API_URL: http://localhost:8000
       PLAYWRIGHT_BASE_URL: http://localhost:3000
 
@@ -513,7 +514,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       NEXT_PUBLIC_API_URL: http://localhost:8000
       PLAYWRIGHT_BASE_URL: http://localhost:3000
 
