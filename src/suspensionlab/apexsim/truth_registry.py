@@ -27,7 +27,7 @@ import math
 from enum import Enum
 from typing import Dict, List, Mapping, Optional, Tuple
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 
 class Provenance(str, Enum):
@@ -258,6 +258,58 @@ class ManifestValidation(BaseModel):
         }
 
 
+class AeroMapSpec(BaseModel):
+    """Optional front/rear ride-height aero map, supplied by the caller with its source.
+
+    Axes are ride heights in metres. Grids are indexed [front ride][rear ride] and hold
+    CLA front and CLA rear in m^2. Drag area stays the manifest's single CdA (not mapped). ApexSim never ships a map: this
+    exists so a team can supply CFD or wind-tunnel data and have the run say so.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    provenance: Provenance
+    source_ref: str = Field(min_length=3, max_length=300)
+    ride_front_m: List[float] = Field(min_length=2, max_length=25)
+    ride_rear_m: List[float] = Field(min_length=2, max_length=25)
+    cla_front_m2: List[List[float]]
+    cla_rear_m2: List[List[float]]
+
+    @field_validator("ride_front_m", "ride_rear_m")
+    @classmethod
+    def _axis(cls, v: List[float]) -> List[float]:
+        if any((not math.isfinite(x)) or x <= 0.0 for x in v):
+            raise ValueError("ride-height axes must be finite and positive (metres)")
+        if any(b <= a for a, b in zip(v, v[1:])):
+            raise ValueError("ride-height axes must be strictly increasing")
+        return v
+
+    @model_validator(mode="after")
+    def _grids(self) -> "AeroMapSpec":
+        shape = (len(self.ride_front_m), len(self.ride_rear_m))
+        for name in ("cla_front_m2", "cla_rear_m2"):
+            grid = getattr(self, name)
+            if grid is None:
+                continue
+            if len(grid) != shape[0] or any(len(r) != shape[1] for r in grid):
+                raise ValueError(f"{name} must be {shape[0]} rows (front ride) x {shape[1]} columns (rear ride)")
+            for row in grid:
+                for x in row:
+                    if not math.isfinite(x) or x < 0.0:
+                        raise ValueError(f"{name} must be finite and non-negative")
+        return self
+
+    def canonical(self) -> dict:
+        return {
+            "provenance": self.provenance.value,
+            "source_ref": self.source_ref,
+            "ride_front_m": [repr(float(x)) for x in self.ride_front_m],
+            "ride_rear_m": [repr(float(x)) for x in self.ride_rear_m],
+            "cla_front_m2": [[repr(float(x)) for x in r] for r in self.cla_front_m2],
+            "cla_rear_m2": [[repr(float(x)) for x in r] for r in self.cla_rear_m2],
+        }
+
+
 class VehicleTruthManifest(BaseModel):
     """A vehicle described entirely as quantities with provenance."""
 
@@ -269,6 +321,7 @@ class VehicleTruthManifest(BaseModel):
     tire_rear_id: str
     quantities: Dict[str, Quantity] = Field(default_factory=dict)
     references: Dict[str, str] = Field(default_factory=dict)
+    aero_map: Optional[AeroMapSpec] = None
 
     # ── reads ────────────────────────────────────────────────────────────
     def require(self, name: str) -> Quantity:
@@ -339,6 +392,17 @@ class VehicleTruthManifest(BaseModel):
                     f"UNSOURCED:{name} claims {quantity.provenance.value} but names no source"
                 )
 
+        if self.aero_map is not None:
+            amap = self.aero_map
+            counts[amap.provenance.value] += 1
+            warnings.append(
+                f"AERO_MAP:{amap.provenance.value} source={amap.source_ref} "
+                "(ride-height map supplied by the caller; ApexSim does not ship one)"
+            )
+            if amap.provenance is Provenance.ASSUMED_DEFAULT:
+                assumed.append("aero_map")
+                warnings.append("ASSUMED_DEFAULT:aero_map")
+
         tier = self._tier(missing, assumed, unsourced, counts)
         return ManifestValidation(
             run_hash=self.run_hash(),
@@ -389,6 +453,9 @@ class VehicleTruthManifest(BaseModel):
                 for name in sorted(self.quantities)
             },
         }
+        if self.aero_map is not None:
+            # only present when a map is supplied, so every map-less hash is unchanged
+            payload["aero_map"] = self.aero_map.canonical()
         blob = json.dumps(payload, sort_keys=True, separators=(",", ":"), default=str)
         return hashlib.sha256(blob.encode("utf-8")).hexdigest()
 
@@ -400,4 +467,5 @@ class VehicleTruthManifest(BaseModel):
             "tire_rear_id": self.tire_rear_id,
             "references": dict(self.references),
             "quantities": {k: v.to_dict() for k, v in self.quantities.items()},
+            **({"aero_map": self.aero_map.canonical()} if self.aero_map is not None else {}),
         }

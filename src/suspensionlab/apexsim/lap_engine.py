@@ -43,6 +43,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+from suspensionlab.apexsim.aero_map import AeroMapEvaluator, AeroMapRangeError
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
 from suspensionlab.apexsim.tire_model import TireModel
 from suspensionlab.apexsim.track_3d import AIR_DENSITY, GRAVITY, Track3D
@@ -237,7 +238,7 @@ class ApexLapEngine:
         k_roll_r = manifest.value("roll_stiffness_rear_nm_per_rad")
         if k_roll_f < 0.0 or k_roll_r < 0.0 or (k_roll_f + k_roll_r) <= 0.0:
             raise LapEngineError("roll stiffness must be non-negative and not both zero")
-        return {
+        consts = {
             "mass": mass,
             "wdf": wdf,
             "h": manifest.value("cg_height_m"),
@@ -267,6 +268,17 @@ class ApexLapEngine:
             "k_roll_f": k_roll_f,
             "k_roll_r": k_roll_r,
         }
+        if manifest.aero_map is not None:
+            # a supplied map replaces the constant coefficients; at the static ride
+            # height here, per node from the carried travel inside solve()
+            evaluator = AeroMapEvaluator(manifest.aero_map)
+            try:
+                cla_f0, cla_r0 = evaluator.cla(consts["ride_f"], consts["ride_r"])
+            except AeroMapRangeError as exc:
+                raise LapEngineError(f"aero map refused at the static ride height: {exc}") from exc
+            consts["cla_f"], consts["cla_r"] = cla_f0, cla_r0
+            consts["_aero_eval"] = evaluator
+        return consts
 
     def _static_corner_loads(self, c: dict) -> np.ndarray:
         weight = c["mass"] * self.config.gravity
@@ -313,8 +325,12 @@ class ApexLapEngine:
         vertical = c["mass"] * self._az_at(node, speed)
         aero = 0.5 * self.config.rho * speed * speed
         long_transfer = c["mass"] * a_x * c["h"] / c["wheelbase"]
-        n_front = vertical * c["wdf"] + aero * c["cla_f"] - long_transfer
-        n_rear = vertical * (1.0 - c["wdf"]) + aero * c["cla_r"] + long_transfer
+        cla_f, cla_r = c["cla_f"], c["cla_r"]
+        nodal = c.get("_cla_nodes")
+        if nodal is not None:
+            cla_f, cla_r = float(nodal[0][node]), float(nodal[1][node])
+        n_front = vertical * c["wdf"] + aero * cla_f - long_transfer
+        n_rear = vertical * (1.0 - c["wdf"]) + aero * cla_r + long_transfer
         lat_f = c["mass"] * a_y * c["h"] * lltd / c["track_f"]
         lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / c["track_r"]
         return (
@@ -399,6 +415,20 @@ class ApexLapEngine:
         power_limit = c["power"] / max(speed, 1.0)
         return max(0.0, min(grip, c["drive_max"], power_limit)) / mass
 
+    def _refresh_aero_nodes(self, c: dict, travel: np.ndarray) -> None:
+        """Per-node CLA from the carried travel (previous pass). No-op without a map."""
+        evaluator = c.get("_aero_eval")
+        if evaluator is None:
+            return
+        n = travel.shape[1]
+        cla_f = np.empty(n, dtype=float)
+        cla_r = np.empty(n, dtype=float)
+        for node in range(n):
+            rf = c["ride_f"] - 0.5 * (float(travel[0, node]) + float(travel[1, node]))
+            rr = c["ride_r"] - 0.5 * (float(travel[2, node]) + float(travel[3, node]))
+            cla_f[node], cla_r[node] = evaluator.cla(rf, rr, clamp=True)
+        c["_cla_nodes"] = (cla_f, cla_r)
+
     # ── solver ───────────────────────────────────────────────────────────
     def solve(self, manifest: VehicleTruthManifest) -> LapResult:
         c = self._constants(manifest)
@@ -417,6 +447,7 @@ class ApexLapEngine:
         # travel / camber / engagement state, carried between passes
         travel = np.zeros((4, n), dtype=float)
         lltd_node = np.full(n, base_lltd, dtype=float)
+        self._refresh_aero_nodes(c, travel)
 
         v_lat = np.full(n, np.inf, dtype=float)
         v_crest = np.full(n, np.inf, dtype=float)
@@ -520,6 +551,8 @@ class ApexLapEngine:
                     (c["k_roll_f"] + bump_roll_f) / total if total > 0.0 else base_lltd
                 )
 
+            self._refresh_aero_nodes(c, travel)
+
             if (
                 pass_index > 0
                 and closure <= self.config.closure_tolerance_ms
@@ -601,8 +634,22 @@ class ApexLapEngine:
             raise LapEngineError("axle cornering stiffness is non-positive; check the tire models")
         understeer = (weight_f / ca_f - weight_r / ca_r) * self.config.gravity * (180.0 / math.pi)
 
-        downforce_total = c["cla_f"] + c["cla_r"]
-        aero_balance = c["cla_f"] / downforce_total if downforce_total > 0.0 else 0.0
+        cla_f_used, cla_r_used = c["cla_f"], c["cla_r"]
+        if c.get("_aero_eval") is not None:
+            rf = c["ride_f"] - 0.5 * (travel[0] + travel[1])
+            rr = c["ride_r"] - 0.5 * (travel[2] + travel[3])
+            try:
+                c["_aero_eval"].check_inside(rf, rr)
+            except AeroMapRangeError as exc:
+                raise LapEngineError(f"aero map refused: {exc}") from exc
+            cla_f_used = float(np.mean(c["_cla_nodes"][0]))
+            cla_r_used = float(np.mean(c["_cla_nodes"][1]))
+            warnings.append(
+                "AERO_MAP: downforce follows the supplied ride-height map (%s); balance is the lap mean"
+                % manifest.aero_map.source_ref
+            )
+        downforce_total = cla_f_used + cla_r_used
+        aero_balance = cla_f_used / downforce_total if downforce_total > 0.0 else 0.0
 
         # Per-node slip utilization (%) and active bottleneck regime
         camber_deg_arr = np.degrees(camber_final)
