@@ -106,6 +106,12 @@ jobs:
             --cov-fail-under=70 \
             -v
 
+      - name: Frozen physics hash gate on Linux (Wave 9)
+        run: |
+          pytest -q --no-cov tests/test_phase3p_preregistration.py::test_14_production_physics_hashes_unaltered \
+            tests/test_phase4_3_historical_backfill.py::test_28_production_physics_unchanged \
+            tests/test_wave9_audit_gate.py
+
       - name: Release manifest + SBOM drift (SL-12 / SL-13 / SL-21)
         run: |
           python scripts/generate_release_manifest.py --check
@@ -384,7 +390,8 @@ jobs:
             --set ui.image.tag=sha-abc1234 \
             --set workers.image.repository=123456789.dkr.ecr.us-east-1.amazonaws.com/suspensionlab/backend \
             --set workers.image.tag=sha-abc1234 \
-            > /dev/null
+            --set redis.authoritativeAddress=example-redis.invalid:6379 \
+            > /dev/null  # placeholder address: template validation only, real value comes from the deploy environment
 
   # ── 7. End-to-End (E2E) Browser Tests (Playwright) ───────────────────────────
   e2e-playwright:
