@@ -313,7 +313,7 @@ def _has_groq_key() -> Optional[str]:
 
 async def _call_llm_with_failover(
     prompt: str,
-    max_tokens: int = 1024,
+    max_tokens: int = 4096,
     use_deep: bool = False,
 ) -> tuple[str, str]:
     """
@@ -374,9 +374,13 @@ async def _call_llm_with_failover(
         for model in gemini_chain:
             try:
                 url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+                gen_config: Dict[str, Any] = {"maxOutputTokens": max_tokens}
+                # Do not force temperature/top_p/top_k overrides on gemini-4-* models; leave thinking untouched
+                if not model.startswith("gemini-4"):
+                    gen_config["temperature"] = 0.1
                 payload = {
                     "contents": [{"parts": [{"text": prompt}]}],
-                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": max_tokens},
+                    "generationConfig": gen_config,
                 }
                 async with httpx.AsyncClient(timeout=5.0) as client:
                     resp = await client.post(url, json=payload)
@@ -422,7 +426,7 @@ async def _call_llm_with_failover(
     return _fallback(), "rules-only"
 
 
-async def _call_gemini(prompt: str, max_tokens: int = 1024) -> str:
+async def _call_gemini(prompt: str, max_tokens: int = 4096) -> str:
     text, _ = await _call_llm_with_failover(prompt, max_tokens=max_tokens)
     return text
 
@@ -2076,7 +2080,7 @@ Respond with ONLY JSON:
   "root_cause": "technical explanation citing physical causality",
   "setup_summary": "2-3 sentence summary of the change and its expected outcome"
 }}"""
-            text, model_answering = await _call_llm_with_failover(explain_prompt, max_tokens=512)
+            text, model_answering = await _call_llm_with_failover(explain_prompt, max_tokens=4096)
             explanation = _extract_json(text)
             if explanation.get("diagnosis"):
                 physics_result["diagnosis"] = str(explanation["diagnosis"])[:600]
