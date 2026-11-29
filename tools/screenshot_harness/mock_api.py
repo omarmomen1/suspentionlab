@@ -8,6 +8,8 @@ from suspensionlab.backend.services.stint_plan import StintRequest, build_stint_
 ROUTES = {
     "/api/v1/apexsim/stint-plan": lambda b: build_stint_plan(StintRequest(**b)),
 }
+from suspensionlab.backend.services.prerace_brief import WeekendPlanRequest, build_weekend_plan
+ROUTES["/api/v1/prerace/weekend-plan"] = lambda b: build_weekend_plan(WeekendPlanRequest(**b))
 try:
     from suspensionlab.backend.services.apexsim_maps import AeroMapRequest, evaluate_aero_map, TireLoadRequest, evaluate_tire_load_sensitivity
     ROUTES["/api/v1/apexsim/aero-map/evaluate"] = lambda b: evaluate_aero_map(AeroMapRequest(**b))

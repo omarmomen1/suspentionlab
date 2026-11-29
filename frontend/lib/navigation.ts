@@ -243,6 +243,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "How much axle grip a load transfer costs, from your own tyre curve",
         badge: "NEW",
       },
+      {
+        href: "/weekend",
+        label: "Weekend plan",
+        desc: "Setup picks for quali, race and wet, and the best changes per garage minute",
+        badge: "NEW",
+      },
     ],
   },
 ];
