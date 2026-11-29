@@ -237,6 +237,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "Your ride-height aero map as a surface, with slopes at the points you pick",
         badge: "NEW",
       },
+      {
+        href: "/tire-load",
+        label: "Tyre load sensitivity",
+        desc: "How much axle grip a load transfer costs, from your own tyre curve",
+        badge: "NEW",
+      },
     ],
   },
 ];
