@@ -285,6 +285,11 @@ from suspensionlab.backend.api.routes.vnv_routes import router as vnv_router
 app.include_router(vnv_router, prefix="/api/v1")
 app.include_router(vnv_router)
 
+# SL-20: solver labels come from the physics registry, not from UI strings.
+from suspensionlab.backend.api.routes.solver_info_routes import router as solver_info_router
+app.include_router(solver_info_router, prefix="/api/v1")
+app.include_router(solver_info_router)
+
 # ── Monetization Tier A ───────────────────────────────────────────────────────
 from suspensionlab.backend.api.routes.usage_routes import router as usage_router
 app.include_router(usage_router, prefix="/api/v1", dependencies=protected)

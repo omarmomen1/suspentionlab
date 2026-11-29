@@ -94,7 +94,8 @@ export default function PDFExport({
   trackRef = "SPA-FRANCORCHAMPS",
   tireRef = "TIRE-MF52-COMPOUND-SOFT",
   telemetryRef = "TELEMETRY-SYNC-Q2",
-  solverVersion = "RK45 / BDF Adaptive Stiff",
+  // SL-20: matches SOLVER_CONTRACTS["quarter_car"] (RK45 primary, BDF fallback).
+  solverVersion = "RK45 (BDF fallback)",
   physicsVersion = "quarter-car-v2",
   softwareBuild = "BUILD-REL-2026.1",
   inputHash,

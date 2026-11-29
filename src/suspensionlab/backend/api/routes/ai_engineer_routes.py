@@ -33,7 +33,7 @@ import math
 from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, HTTPException, Depends, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 import httpx
 
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
@@ -128,6 +128,27 @@ class AIChatResponse(BaseModel):
     simulated: bool
     # ── Enterprise Grounding & Attack Defense Extensions ──
     tool_calls: list[dict] = Field(default_factory=list)
+    # SL-14: every number in the narrative is traced to the deterministic
+    # result, or explicitly flagged UNVERIFIED.
+    claim_provenance: Optional[dict] = None
+
+    @model_validator(mode="after")
+    def _annotate_claims(self):
+        if self.claim_provenance is not None:
+            return self
+        from suspensionlab.backend.services.claim_provenance import annotate_numeric_claims
+
+        self.claim_provenance = annotate_numeric_claims(
+            [self.diagnosis, self.root_cause, self.setup_summary],
+            {
+                "best_feasible": [c.model_dump() for c in self.best_feasible],
+                "predicted_effects": [e.model_dump() for e in self.predicted_effects],
+                "model_validity": self.model_validity,
+                "confidence": self.confidence,
+                "tested_setups": self.tested_setups,
+            },
+        )
+        return self
     citations: list[dict] = Field(default_factory=list)
     rbac_context: Optional[dict] = None
     attack_defense: Optional[dict] = None
@@ -2069,6 +2090,10 @@ async def ai_race_engineer_chat(
     if _has_gemini_key() or _has_groq_key():
         try:
             explain_prompt = f"""You are an expert vehicle dynamics race engineer explaining a completed physics analysis.
+
+HARD RULE (SL-14): every number you write must appear in the analysis result below.
+Do not introduce spring rates, lap times, frequencies or percentages that are not in it.
+If the result does not contain a value the user asks about, say it was not computed.
 An engineer reported: "{req.problem}"
 Physical diagnosis: {physics_result["diagnosis"]}
 Calculated setup recommendations: {json.dumps(physics_result["best_feasible"])}
