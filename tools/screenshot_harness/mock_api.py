@@ -10,6 +10,19 @@ ROUTES = {
 }
 from suspensionlab.backend.services.prerace_brief import WeekendPlanRequest, build_weekend_plan
 ROUTES["/api/v1/prerace/weekend-plan"] = lambda b: build_weekend_plan(WeekendPlanRequest(**b))
+from suspensionlab.backend.services import run_registry as _rr
+def _http(fn):
+    def w(b):
+        out = fn(b)
+        if isinstance(out, dict) and out.get("ok") is False:
+            raise _Refuse(out)
+        return out
+    return w
+class _Refuse(Exception):
+    def __init__(self, d): self.d = d
+ROUTES["/api/v1/runs/budget"] = _http(lambda b: _rr.build_budget(_rr.BudgetRequest(**b)))
+ROUTES["/api/v1/runs/seal"] = _http(lambda b: _rr.seal_run(_rr.RunRecordRequest(**b)))
+ROUTES["/api/v1/runs/verify"] = lambda b: {"intact": _rr.verify_sealed(b["record"], b["sha256"])}
 try:
     from suspensionlab.backend.services.apexsim_maps import AeroMapRequest, evaluate_aero_map, TireLoadRequest, evaluate_tire_load_sensitivity
     ROUTES["/api/v1/apexsim/aero-map/evaluate"] = lambda b: evaluate_aero_map(AeroMapRequest(**b))
@@ -26,6 +39,8 @@ class H(BaseHTTPRequestHandler):
             self.send_response(404); self.end_headers(); self.wfile.write(b'{"detail":"no mock"}'); return
         try:
             out = json.dumps(fn(body)).encode(); code = 200
+        except _Refuse as e:
+            out = json.dumps({"detail": e.d}).encode(); code = 422
         except Exception as e:
             out = json.dumps({"detail": str(e)}).encode(); code = 422
         self.send_response(code); self.send_header("content-type", "application/json"); self.end_headers(); self.wfile.write(out)

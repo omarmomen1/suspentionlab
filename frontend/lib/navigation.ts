@@ -249,6 +249,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "Setup picks for quali, race and wet, and the best changes per garage minute",
         badge: "NEW",
       },
+      {
+        href: "/runs",
+        label: "Run registry",
+        desc: "Seal a run, check a lap-time budget, verify a record has not changed",
+        badge: "NEW",
+      },
     ],
   },
 ];
