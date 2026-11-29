@@ -1,0 +1,51 @@
+"""Wave 8: a clean clone must be green in CI, with its skips stated and counted."""
+from __future__ import annotations
+
+import pathlib
+import subprocess
+import sys
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+
+def test_artifact_discovery_finds_the_phase_manifests():
+    from tests.artifacts import discover
+
+    artifacts = discover()
+    assert len(artifacts) >= 50, f"only {len(artifacts)} artifacts discovered"
+    names = {a.path for a in artifacts}
+    assert any("phase3h" in n for n in names)
+    assert any(n.startswith("data/external/") for n in names)
+
+
+def test_classifier_never_hides_a_behavioural_failure():
+    from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, FROZEN_JSON, classify
+
+    assert classify("AssertionError: assert 3 == 4") is None
+    assert classify("KeyError: 'v1.optimize'") is None
+    assert classify("AssertionError: phase3g1_regime_audit.json must exist") == FROZEN_JSON
+    assert classify("FileNotFoundError: [Errno 2] No such file or directory: 'data/phase3p_results.json'") == FROZEN_JSON
+    assert classify("FileNotFoundError: Authentic telemetry dataset not found at data/external/x.csv") == EXTERNAL_DATASET
+    assert classify("RuntimeUnavailableError: FMPy execution binary not detected") == BINARY_RUNTIME
+
+
+def test_conftest_registers_the_gate():
+    conftest = (ROOT / "tests" / "conftest.py").read_text(encoding="utf-8")
+    assert "pytest_make_collect_report" in conftest
+    assert "pytest_runtest_makereport" in conftest
+    assert "clean-clone artifact gate" in conftest
+
+
+def test_fixture_report_runs_and_names_producers():
+    result = subprocess.run(
+        [sys.executable, "scripts/ci_generate_fixtures.py", "--report"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr[-400:]
+    assert "declared" in result.stdout and "missing" in result.stdout
+
+
+def test_artifact_doc_records_the_hybrid_decision():
+    doc = (ROOT / "tests" / "ARTIFACTS.md").read_text(encoding="utf-8")
+    assert "ci_generate_fixtures.py" in doc
+    assert "binary" in doc.lower()

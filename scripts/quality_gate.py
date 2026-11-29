@@ -11,6 +11,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 STEPS = [
     ("release manifest", [sys.executable, "scripts/generate_release_manifest.py", "--check"]),
     ("sbom drift", [sys.executable, "scripts/check_sbom_drift.py"]),
+    ("clean-clone fixtures", [sys.executable, "scripts/ci_generate_fixtures.py", "--report"]),
     ("required tenant-isolation suite", [sys.executable, "-c",
         "import pathlib,sys; p=pathlib.Path('tests/test_tenant_isolation.py'); "
         "sys.exit(0 if p.exists() else 1)"]),
