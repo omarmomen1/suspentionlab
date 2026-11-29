@@ -121,7 +121,7 @@ def test_e2e_flow():
         
         # 3. Billing checkout (properly verified with mocked Stripe session)
         with patch("stripe.checkout.Session.create") as mock_stripe_create, \
-             patch("suspensionlab.backend.api.routes.billing_routes.STRIPE_PRO_PRICE_ID", "price_test_pro_123"):
+             patch("suspensionlab.backend.api.routes.billing_routes._stripe_pro_price_id", return_value="price_test_pro_123"):
             mock_stripe_create.return_value = MagicMock(url="https://checkout.stripe.com/c/pay/cs_test_mock")
             checkout_resp = client.post(
                 "/api/v1/billing/checkout",
