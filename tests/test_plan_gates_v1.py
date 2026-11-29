@@ -19,7 +19,8 @@ GATED = {
     "/api/v1/optimize": ("post", "PRO"),
     "/api/v1/kinematics/optimize": ("post", "PRO"),
     "/api/v1/kinematics/export": ("post", "PRO"),
-    "/api/v1/export/simulink": ("post", "PRO"),
+    "/api/v1/export/simulink": ("post", "ENTERPRISE"),
+    "/api/v1/export/adams": ("post", "ENTERPRISE"),
     "/api/v1/twins": ("post", "ENTERPRISE"),
 }
 

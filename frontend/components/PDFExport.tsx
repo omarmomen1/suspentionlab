@@ -875,7 +875,7 @@ export default function PDFExport({
           : <><FileDown size={13} className="text-signal" /> Export 3-Page Vector PDF</>}
       </button>
       {exportError && (
-        <span role="alert" className="text-[11px] text-rose-400 font-mono max-w-[240px] truncate" title={exportError}>
+        <span role="alert" className="text-xs text-rose-400 font-mono max-w-[240px] truncate" title={exportError}>
           Export failed: {exportError}
         </span>
       )}

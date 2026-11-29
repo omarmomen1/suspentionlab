@@ -511,9 +511,9 @@ function QuarterCarDashboard() {
                   <tbody>
                     {aiProposal.changes.map((c) => (
                       <tr key={c.key}>
-                        <td className="py-0.5 pr-2 text-gray-500">{c.key}</td>
+                        <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
                         <td className="py-0.5 pr-2 line-through text-red-300">{c.from}</td>
-                        <td className="py-0.5 pr-2 text-gray-500">&rarr;</td>
+                        <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
                         <td className="py-0.5 text-emerald-300">{c.to}</td>
                       </tr>
                     ))}

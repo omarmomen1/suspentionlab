@@ -132,7 +132,7 @@ export default function CompareWhyChainPanel({
           <button
             type="submit"
             disabled={compareLoading || !canRunSolver || !activeManifest}
-            className="w-full rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:cursor-not-allowed disabled:border-hairline disabled:bg-panel disabled:text-gray-500"
+            className="w-full rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800/90 disabled:text-zinc-400"
           >
             {compareLoading ? "Comparing..." : "Run A vs B"}
           </button>
