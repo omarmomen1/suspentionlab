@@ -459,7 +459,7 @@ export default function SettingsPage() {
                       <p className="text-sm font-semibold text-amber-400">Password reset</p>
                       <p className="text-xs text-gray-400 max-w-sm">
                         To reset password or manage cryptographic credentials, contact{" "}
-                        <a href="mailto:support@suspensionlab.io" className="text-signal hover:underline">support@suspensionlab.io</a>.
+                        <a href="mailto:support@suspensionlab.pro" className="text-signal hover:underline">support@suspensionlab.pro</a>.
                       </p>
                     </div>
                   </div>
@@ -591,7 +591,7 @@ export default function SettingsPage() {
                         Automated user lifecycle management via SCIM 2.0 and SAML/SSO authentication requires the Enterprise plan.
                       </p>
                       <a
-                        href="mailto:enterprise@suspensionlab.io?subject=Enterprise%20Inquiry"
+                        href="mailto:enterprise@suspensionlab.pro?subject=Enterprise%20Inquiry"
                         className="px-4 py-2 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 inline-block"
                       >
                         Contact Sales

@@ -206,7 +206,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
   });
 
   it("strictly gates testuser@ email addresses as FREE without hardcoded bypass", () => {
-    const testUser = makeUser({ email: "testuser@suspensionlab.com", plan: "FREE" });
+    const testUser = makeUser({ email: "testuser@suspensionlab.pro", plan: "FREE" });
     expect(getUserPlanLevel(testUser)).toBe(0);
     expect(renderWithAuth(testUser, React.createElement(HookProbe, { required: "PRO" }))).toContain("BLOCKED");
     expect(renderWithAuth(testUser, React.createElement(HookProbe, { required: "FREE" }))).toContain("ALLOWED");

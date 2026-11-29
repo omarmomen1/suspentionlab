@@ -111,6 +111,11 @@ export default function PricingPage() {
           <p className="text-zinc-400 text-lg max-w-xl mx-auto">
             Every tier includes the core physics engine. Upgrade for full-car dynamics, damper LUTs, telemetry correlation, and team collaboration.
           </p>
+          <p className="text-xs text-zinc-300 max-w-2xl mx-auto mt-4 leading-relaxed">
+            Prices above are the published list prices. Checkout shows the exact amount and billing cadence before you pay —
+            if it differs from this page, the checkout figure is the one that applies. Teams can request an invoice or PO
+            instead of paying online.
+          </p>
         </div>
 
         {/* Plans grid */}
@@ -218,6 +223,29 @@ export default function PricingPage() {
                       Activate License Key →
                     </Link>
                   </div>
+                ) : plan.planKey !== "FREE" && !isCurrentPlan && !isEnterpriseUser ? (
+                  // SL-03: a paid tier never dead-ends on a self-link. If the
+                  // Gumroad URL is not configured, the customer gets a real
+                  // invoice/PO request path instead of a button that only
+                  // points back into Settings.
+                  <div className="space-y-2.5">
+                    <a
+                      href={`mailto:enterprise@suspensionlab.pro?subject=${encodeURIComponent(
+                        `${plan.name} purchase / invoice request`
+                      )}&body=${encodeURIComponent(
+                        `Plan: ${plan.name} (${plan.price} ${plan.billing}). Legal entity: \nBilling contact: \nPO number (if any): \nSeats needed: \n`
+                      )}`}
+                      className={`w-full py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 ${plan.ctaStyle}`}
+                    >
+                      Request invoice / PO ({plan.price}) <ArrowRight size={14} />
+                    </a>
+                    <Link
+                      href="/settings#billing"
+                      className="w-full py-2.5 rounded-xl text-xs font-semibold text-gray-300 bg-[#161618] border border-[#2a2a2e] hover:text-white hover:border-[#3c3c42] transition-all flex items-center justify-center gap-1.5"
+                    >
+                      I already have a license key →
+                    </Link>
+                  </div>
                 ) : (
                   <Link
                     href={ctaHref}
@@ -254,7 +282,7 @@ export default function PricingPage() {
         <div className="mt-20 text-center bg-[#0d0d0f] border border-[#1e1e1e] rounded-2xl p-12">
           <h2 className="text-3xl font-semibold text-white mb-3">Still have questions?</h2>
           <p className="text-zinc-400 mb-8">Our team of engineers is happy to walk you through the right plan for your use case.</p>
-          <Link href="mailto:support@suspensionlab.io"
+          <Link href="mailto:support@suspensionlab.pro"
             className="inline-flex items-center gap-2 px-6 py-3 bg-signal text-carbon border border-signal font-bold rounded-xl
               hover:bg-[#d6f56e] transition-colors">
             Talk to an Engineer <ArrowRight size={16} />

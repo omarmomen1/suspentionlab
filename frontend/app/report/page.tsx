@@ -41,6 +41,17 @@ function ReportContent() {
   const [activeTab, setActiveTab] = useState<"all" | "executive" | "lap" | "kinematics" | "nvh" | "digital_twin">("all");
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
+  // SL-18: bounded hydration. After 12 s we stop implying the report is about
+  // to arrive and offer an explicit retry instead of an endless spinner.
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setLoadTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => setLoadTimedOut(true), 12000);
+    return () => clearTimeout(timer);
+  }, [loading]);
   const [error, setError] = useState<string | null>(null);
 
   const [runsList, setRunsList] = useState<any[]>([]);
@@ -237,11 +248,57 @@ function ReportContent() {
   const showAll = activeTab === "all";
 
   if (loading) {
+    // SL-18: section skeletons that match the real report layout, so the page
+    // keeps its shape while it hydrates instead of blocking on a spinner.
+    const SkeletonBlock = ({ h = "h-4", w = "w-full" }: { h?: string; w?: string }) => (
+      <div className={`${h} ${w} rounded bg-white/[0.06] animate-pulse`} />
+    );
     return (
-      <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white flex flex-col items-center justify-center p-8">
-        <Loader2 className="animate-spin text-signal mb-4" size={32} />
-        <h1 className="text-lg font-bold">Hydrating Engineering Report…</h1>
-        <p className="text-xs text-gray-400 mt-1 font-sans leading-relaxed">Retrieving real vehicle, setup, tire, track, solver, and telemetry facets</p>
+      <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white p-6 sm:p-8">
+        <div className="max-w-6xl mx-auto space-y-6" role="status" aria-live="polite" aria-busy="true">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-2">
+              <SkeletonBlock h="h-3" w="w-40" />
+              <SkeletonBlock h="h-7" w="w-72" />
+            </div>
+            <div className="flex gap-2">
+              <SkeletonBlock h="h-9" w="w-28" />
+              <SkeletonBlock h="h-9" w="w-28" />
+            </div>
+          </div>
+          <span className="sr-only">Hydrating engineering report</span>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 space-y-3">
+                <SkeletonBlock h="h-3" w="w-24" />
+                <SkeletonBlock h="h-6" w="w-20" />
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 space-y-3">
+                <SkeletonBlock h="h-3" w="w-32" />
+                <SkeletonBlock h="h-40" w="w-full" />
+                <SkeletonBlock h="h-3" w="w-3/4" />
+              </div>
+            ))}
+          </div>
+          {loadTimedOut && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-amber-200 leading-relaxed">
+                The report is taking longer than 12 s to hydrate. Nothing was lost — reload to retry the same run.
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-2 rounded-lg bg-signal text-carbon text-xs font-bold hover:bg-[#d6f56e] transition-colors flex items-center gap-2"
+              >
+                <RefreshCw size={13} /> Retry
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }

@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 export default function PrivacyPage() {
   const EFFECTIVE_DATE = "June 12, 2025";
   const COMPANY = "SuspensionLab";
-  const EMAIL = "privacy@suspensionlab.io";
+  const EMAIL = "privacy@suspensionlab.pro";
 
   return (
     <div className="min-h-full bg-black pt-[44px]">
