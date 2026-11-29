@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.services.build_id import resolve_build_id
 from suspensionlab.shared.models import SimulateRequest, PlanTier
 from suspensionlab.backend.security.auth import require_permission, UserContext, verify_api_key
 from suspensionlab.backend.security.permissions import Permission
@@ -98,7 +99,7 @@ async def generate_iso_report(
         "rms_susp_travel": res.rms_susp_travel,
         "peak_susp_travel": res.peak_susp_travel,
     })
-    software_build = os.getenv("GIT_COMMIT", "BUILD-REL-2026.1")
+    software_build = resolve_build_id()
     solver_version = "rk4-bdf-2.1"
     physics_version = "quarter-car-v2"
 
@@ -270,7 +271,7 @@ async def generate_engineering_decision_report(
         vehicle_model_ver = html.escape(run.physics_version or "7-DOF Full Car / 2-DOF Quarter Car Suite")
         tire_model_ver = "Pacejka MF 5.2 / Similarity"
         solver_ver = html.escape(run.solver_version or "RK45 / BDF Adaptive Stiff")
-        software_build = html.escape(run.git_build_id or os.getenv("GIT_COMMIT", "BUILD-REL-2026.1"))
+        software_build = html.escape(run.git_build_id or resolve_build_id())
         input_hash = run.params_hash
         result_hash = run.result_hash
         mv = run.model_validity if isinstance(run.model_validity, dict) else {}
@@ -832,7 +833,7 @@ async def verify_decision_report_signature_endpoint(
                 if not veh_ver:
                     veh_ver = run.vehicle_ref or "NOT SET"
                 if not rep_ver:
-                    rep_ver = run.git_build_id or os.getenv("GIT_COMMIT", "BUILD-REL-2026.1")  # same chain as signing
+                    rep_ver = run.git_build_id or resolve_build_id()  # same chain as signing
                 if not val_state and run.model_validity:
                     mv = run.model_validity if isinstance(run.model_validity, dict) else {}
                     val_state = mv.get("status") or mv.get("validation_state")
@@ -841,7 +842,7 @@ async def verify_decision_report_signature_endpoint(
 
     org = org or "NO_ORG"
     team = team or "NO_TEAM"
-    rep_ver = rep_ver or os.getenv("GIT_COMMIT", "BUILD-REL-2026.1")  # same chain as signing
+    rep_ver = rep_ver or resolve_build_id()  # same chain as signing
     setup_ver = setup_ver or "NOT SET"
     veh_ver = veh_ver or "NOT SET"
     val_state = val_state or os.getenv("VALIDATION_STATE") or "UNSET"
