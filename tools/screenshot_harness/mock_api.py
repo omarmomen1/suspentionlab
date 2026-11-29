@@ -8,7 +8,9 @@ from suspensionlab.backend.services.stint_plan import StintRequest, build_stint_
 ROUTES = {
     "/api/v1/apexsim/stint-plan": lambda b: build_stint_plan(StintRequest(**b)),
 }
-from suspensionlab.backend.services.prerace_brief import WeekendPlanRequest, build_weekend_plan
+from suspensionlab.backend.services.prerace_brief import WeekendPlanRequest, build_weekend_plan, PreRaceBriefRequest, build_brief
+ROUTES_BRIEF = True
+ROUTES["/api/v1/prerace/brief"] = lambda b: build_brief(PreRaceBriefRequest(**b))
 ROUTES["/api/v1/prerace/weekend-plan"] = lambda b: build_weekend_plan(WeekendPlanRequest(**b))
 from suspensionlab.backend.services import run_registry as _rr
 def _http(fn):
