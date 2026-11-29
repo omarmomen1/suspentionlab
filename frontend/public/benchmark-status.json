@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "generated_by": "scripts/generate_benchmark_status.py",
-  "git_sha": "0a7116e70cf57d2601c2ad96dcf12be4fb472cd8",
-  "generated_at": "2026-11-28T16:17:18+00:00",
+  "git_sha": "d102eb9fbe16b220ac27e337a2442122869bb41f",
+  "generated_at": "2026-11-29T23:38:58+00:00",
   "pytest_exit_code": 0,
   "scope_note": "Solver self-consistency benchmarks against exact analytical references. Not a validation against measured vehicle data.",
   "benchmarks": [
@@ -68,7 +68,7 @@
     {
       "id": "B-03",
       "name": "Tire cornering sign",
-      "description": "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. Calspan TTC fit is IN_PROGRESS.",
+      "description": "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. A fit against measured tire data is NOT_RUN; the tire models are published-reference baselines.",
       "verdict": "PASS",
       "checks": [
         {
@@ -90,8 +90,8 @@
         }
       ],
       "pending": {
-        "calspan_ttc_fit": "IN_PROGRESS",
-        "reason": "Needs a licensed Calspan TTC dataset; not in this repository."
+        "measured_tire_fit": "NOT_RUN",
+        "reason": "No measured tire data in this repository; tire models are published-reference class baselines."
       }
     },
     {

@@ -4,7 +4,7 @@ Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 p
 
 ## 0. Locked decisions (Omar, Nov 28 2026)
 
-1. **Tire data:** start with FSAE TTC / published data. Label the source on every run until paying teams bring their own data.
+1. **Tire data:** start with published reference tires (PUBLISHED_REFERENCE). Label the source on every run until paying teams bring their own data.
 2. **Correlation car:** Omar recruits one team for a logged Spa lap right after Sprint 2 ships. The correlation pilot is gated on that lap.
 3. **Product shell:** ApexSim stays **inside the main SuspensionLab app and subscription** as the flagship feature. No separate domain, no separate billing shell, no separate SKU for now. (This overrides the dossier's standalone-shell chapter; the $200/mo tier discussion is parked.)
 
@@ -13,7 +13,7 @@ Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 p
 MEASURED on the live app (production, 27 Nov 2026, signed in):
 
 - Spa with elevation: **2:11.043** (S1 38.2 / S2 47.9 / S3 45.0). Flat: 2:10.527. Both uncorrelated, 4-5 s optimistic vs a real GT3 (audit).
-- 15 input sliders (7 vehicle, 8 suspension). No tire curve, no aero map, no diff, no fuel.
+- 15 input sliders (7 vehicle, 8 suspension). Written 27 Nov 2026 against the live app: it listed no tire curve, no aero map, no diff, no fuel. UPDATE (Nov 30, wave 49): the repo now has a Magic Formula tire (`apexsim/tire_model.py`, two `PUBLISHED_REF` reference tires, not validated) and an optional ride-height aero map; see sections 3.2 and 3.3.
 - 4 circuits (Spa 7,004 m, Silverstone, Monza, FSAE) + custom track architect + CSV/GPS reconstruction.
 - Elevation: 19 stations, one every 368 m; the UI itself says this cannot resolve Eau Rouge (~200 m, 13% actual grade, 6.2% resolved).
 - Setup surface: 2 parameters, 21-51 s per run; optimum lands on the grid edge (25 setups, 1 non-dominated point — a boundary artifact).
@@ -82,7 +82,7 @@ Rules:
 - If the conservation check fails, the page shows an **error, not a budget**.
 - A run that fails correlation step 6 is labeled PREDICTION and **cannot be exported as a result**.
 - If no tire data exists for a tire, ApexSim says so and **refuses to grade the run**.
-- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "FSAE TTC"` shown on the run, the report and the API.
+- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "PUBLISHED_REFERENCE"` shown on the run, the report and the API.
 
 ## 3. Kernels
 
@@ -93,9 +93,11 @@ Rules:
 - Expected shift before calibration: +1.5 to +3.0 s at Spa.
 
 ### 3.2 Tire — Magic Formula 5.2 (TARGET)
-- Today: single mu = 1.38, a circle, same at every load and temperature.
+- Today (corrected, wave 49): `apexsim/tire_model.py` is a Magic Formula tire (.tir parser; MF 5.2, 6.1, 6.2) with load-sensitive mu and cornering stiffness and a friction ellipse. `lap_engine._corner_loads` already feeds per-corner Fz through it. The old line "single mu = 1.38, a circle" described the live app on 27 Nov and is outdated.
+- Single source of truth: the tire library in `tire_model.py` (the two reference tires, or a team's own .tir upload). Docs, API and UI must quote it and carry its provenance label. The two shipped tires are `PUBLISHED_REF` class baselines, NOT a fit to measured data, so nothing in the tire path is validated yet (claims ledger: "Tire model fit against ... data: NOT RUN").
+- Not modelled yet (listed in `TireModel.to_dict` as `not_modelled`): pressure and temperature scaling, wear.
 - Build: MF 5.2 with B, C, D, E per tire; load-sensitive D and E; pressure scaling; thermal window 70-110 °C; wear state; combined-slip weighting.
-- Data source (decision 0.1): .tir import, **FSAE TTC dataset**, manufacturer curves; source labeled on every run.
+- Data source (decision 0.1, amended wave 49): .tir import and manufacturer curves; source labeled on every run. The FSAE TTC dataset is NOT used (licence); only licence-clean sources (see `docs/validation/README.md`) may be used for method validation.
 - Where the time is (ESTIMATE): 0.3-0.8 s corner-exit combined slip; 0.2-0.5 s load sensitivity; 0.4 s/stint thermal degradation.
 
 ### 3.3 Aero — ride-height map (TARGET)
@@ -240,7 +242,7 @@ The honest definition of "100%": the lap matches the car inside a stated toleran
 
 ## 14. Top risks (from the dossier register)
 
-- **Tire data access (High):** mitigated by decision 0.1 (FSAE TTC / published, labeled per run).
+- **Tire data access (High):** mitigated by decision 0.1 (published reference tires, labeled per run).
 - **No correlation car (High):** mitigated by decision 0.2; without one logged Spa lap the 0.35 s target cannot be proven.
 - **Solver speed (Medium):** 14-DOF at 500 Hz may not hit 0.5 s/lap on Vercel CPU → vectorize, cache the track, worker with a warm pool.
 - **Claim discipline (High):** provenance registry plus a review checklist on every visible string.
