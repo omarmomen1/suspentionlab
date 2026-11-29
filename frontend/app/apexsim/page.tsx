@@ -27,16 +27,26 @@ import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
+import CircuitMapPanel from "../../components/apexsim/CircuitMapPanel";
+import TelemetryStripPanel from "../../components/apexsim/TelemetryStripPanel";
 import BlueprintScrubber from "../../components/apexsim/BlueprintScrubber";
+import GgvEnvelopePanel from "../../components/apexsim/GgvEnvelopePanel";
 import DamperScopePanel from "../../components/apexsim/DamperScopePanel";
 import CompareWhyChainPanel from "../../components/apexsim/CompareWhyChainPanel";
 import SensitivitySetupCardPanel from "../../components/apexsim/SensitivitySetupCardPanel";
 import TelemetryDiagnosisPanel from "../../components/apexsim/TelemetryDiagnosisPanel";
 
-type CenterTab = "blueprint" | "damperscope" | "compare" | "sensitivity" | "telemetry";
+type CenterTab =
+  | "blueprint"
+  | "ggv"
+  | "damperscope"
+  | "compare"
+  | "sensitivity"
+  | "telemetry";
 
 const TABS: Array<{ id: CenterTab; label: string; proBadge?: boolean }> = [
-  { id: "blueprint", label: "Blueprint & Lap" },
+  { id: "blueprint", label: "Pit-Wall Telemetry & Map" },
+  { id: "ggv", label: "GGV & Balance" },
   { id: "damperscope", label: "DamperScope" },
   { id: "compare", label: "Compare & Why Chain" },
   { id: "sensitivity", label: "Sensitivity & Setup Card", proBadge: true },
@@ -51,10 +61,12 @@ export default function ApexSimStudioPage() {
 
   const [presets, setPresets] = useState<PresetsResponse | null>(null);
   const [presetsError, setPresetsError] = useState<unknown>(null);
-  const [selectedVehicleId, setSelectedVehicleId] = useState<string>("preset-fsae-300kg");
-  const [selectedTrackId, setSelectedTrackId] = useState<string>("ref-elevation-circuit");
+  const [selectedVehicleId, setSelectedVehicleId] = useState<string>("preset-gt3-1300kg");
+  const [selectedTrackId, setSelectedTrackId] = useState<string>("ref-spa-francorchamps");
   const [overrides, setOverrides] = useState<Record<string, number>>({});
+  const [overrideSource, setOverrideSource] = useState<string>("studio setup adjustment");
   const [activeTab, setActiveTab] = useState<CenterTab>("blueprint");
+  const [activeNodeIndex, setActiveNodeIndex] = useState<number>(0);
 
   // Tire .tir state
   const [tirText, setTirText] = useState<string>("");
@@ -86,7 +98,10 @@ export default function ApexSimStudioPage() {
       .then((data) => {
         if (cancelled) return;
         setPresets(data);
-        if (data.vehicles.length > 0 && !data.vehicles.some((v) => v.vehicle_id === selectedVehicleId)) {
+        if (
+          data.vehicles.length > 0 &&
+          !data.vehicles.some((v) => v.vehicle_id === selectedVehicleId)
+        ) {
           setSelectedVehicleId(data.vehicles[0].vehicle_id);
         }
       })
@@ -100,23 +115,27 @@ export default function ApexSimStudioPage() {
 
   const selectedVehicleEntry = useMemo(() => {
     if (!presets) return null;
-    return presets.vehicles.find((v) => v.vehicle_id === selectedVehicleId) ?? presets.vehicles[0] ?? null;
+    return (
+      presets.vehicles.find((v) => v.vehicle_id === selectedVehicleId) ??
+      presets.vehicles[0] ??
+      null
+    );
   }, [presets, selectedVehicleId]);
 
   const activeManifest = useMemo(() => {
     if (!selectedVehicleEntry) return null;
-    return applySetupOverridesToManifest(selectedVehicleEntry.manifest, overrides);
-  }, [selectedVehicleEntry, overrides]);
+    return applySetupOverridesToManifest(
+      selectedVehicleEntry.manifest,
+      overrides,
+      overrideSource
+    );
+  }, [selectedVehicleEntry, overrides, overrideSource]);
 
   const selectedTrack = useMemo(() => {
     if (!presets) return null;
-    const matchName =
-      selectedTrackId === "ref-flat-skidpad-40m" ? "flat skidpad" : "elevation circuit";
-    return (
-      presets.tracks.find((t) => t.name.toLowerCase().includes(matchName)) ??
-      presets.tracks[0] ??
-      null
-    );
+    const byId = presets.tracks.find((t) => t.track_id === selectedTrackId);
+    if (byId) return byId;
+    return presets.tracks[0] ?? null;
   }, [presets, selectedTrackId]);
 
   const vehiclePayload = useMemo(() => {
@@ -137,6 +156,7 @@ export default function ApexSimStudioPage() {
     setCompareResult(null);
     setSensitivityResult(null);
     setDiagnoseResult(null);
+    setActiveNodeIndex(0);
   };
 
   const handleSelectTrack = (id: string) => {
@@ -145,6 +165,7 @@ export default function ApexSimStudioPage() {
     setCompareResult(null);
     setSensitivityResult(null);
     setDiagnoseResult(null);
+    setActiveNodeIndex(0);
   };
 
   const handleParseTir = async () => {
@@ -174,6 +195,7 @@ export default function ApexSimStudioPage() {
         tire_rear: tirePayload,
       });
       setSimResult(res);
+      setActiveNodeIndex(0);
     } catch (err) {
       setSimError(err);
     } finally {
@@ -253,13 +275,55 @@ export default function ApexSimStudioPage() {
     }
   };
 
+  const handleExportManifestJson = () => {
+    if (!simResult) return;
+    const blob = new Blob([JSON.stringify(simResult, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `apexsim-${simResult.run.run_hash.slice(0, 10)}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const handleExportTraceCsv = () => {
+    if (!simResult) return;
+    const n = simResult.run.nodes;
+    const rows = ["s_m,speed_ms,lat_g,long_g,regime,fz_fl_n,fz_fr_n,fz_rl_n,fz_rr_n,rh_fl_m,rh_fr_m,rh_rl_m,rh_rr_m"];
+    for (let i = 0; i < n.speed_ms.length; i++) {
+      rows.push(
+        [
+          n.s_m?.[i] ?? n.index[i],
+          n.speed_ms[i],
+          n.lat_g[i],
+          n.long_g[i],
+          n.bottleneck_regime?.[i] ?? "POWER",
+          n.corner_loads_n.FL[i],
+          n.corner_loads_n.FR[i],
+          n.corner_loads_n.RL[i],
+          n.corner_loads_n.RR[i],
+          n.ride_heights_m.FL[i],
+          n.ride_heights_m.FR[i],
+          n.ride_heights_m.RL[i],
+          n.ride_heights_m.RR[i],
+        ].join(",")
+      );
+    }
+    const blob = new Blob([rows.join("\n")], { type: "text/csv" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `apexsim-trace-${simResult.run.run_hash.slice(0, 10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   const run = simResult?.run ?? null;
   const verdictStatus = simLoading ? "RUNNING" : run ? mapResultToV2(run) : "NOT_RUN";
 
   return (
-    <div className="min-h-full w-full bg-carbon px-4 py-5 text-white sm:px-6">
-      <div className="mx-auto flex max-w-[1520px] flex-col gap-4">
-        {/* Read-only preview notice for FREE or signed-out users */}
+    <div className="min-h-full w-full bg-carbon px-4 pb-8 pt-8 text-white sm:px-6 sm:pt-10">
+      <div className="mx-auto flex max-w-[1560px] flex-col gap-4">
         {!hasPro && (
           <div
             data-testid="apexsim-preview-banner"
@@ -268,7 +332,7 @@ export default function ApexSimStudioPage() {
             <span className="text-gray-200">
               {user
                 ? "Read-only / Baseline Preview (FREE plan): explore published vehicle presets and baseline runs. Upgrade to PRO for custom .tir parsing, Trackside Setup Card sensitivity, and Telemetry Diagnosis."
-                : "Public Preset Preview: explore published FSAE & GT3 manifests and 3D tracks. Sign in to run live simulations."}
+                : "Public Preset Preview: explore published FSAE & GT3 manifests and 3D reference circuits. Sign in to run live simulations."}
             </span>
             <Link
               href={user ? "/pricing" : "/auth/login"}
@@ -304,8 +368,18 @@ export default function ApexSimStudioPage() {
               canRunSolver={canRunSolver}
               onSelectVehicle={handleSelectVehicle}
               onSelectTrack={handleSelectTrack}
-              onChangeOverride={(k, v) => setOverrides((prev) => ({ ...prev, [k]: v }))}
-              onResetOverrides={() => setOverrides({})}
+              onChangeOverride={(k, v) => {
+                setOverrideSource("studio setup adjustment");
+                setOverrides((prev) => ({ ...prev, [k]: v }));
+              }}
+              onApplyBatchOverrides={(batch, sourceLabel) => {
+                if (sourceLabel) setOverrideSource(sourceLabel);
+                setOverrides((prev) => ({ ...prev, ...batch }));
+              }}
+              onResetOverrides={() => {
+                setOverrides({});
+                setOverrideSource("studio setup adjustment");
+              }}
               onTirTextChange={setTirText}
               onParseTir={handleParseTir}
               onClearCustomTir={() => {
@@ -317,45 +391,78 @@ export default function ApexSimStudioPage() {
           </ShellLeft>
 
           <ShellCenter className="gap-3">
-            {/* Workspace Tab Bar */}
-            <nav
-              aria-label="ApexSim Studio Tabs"
-              className="flex flex-wrap gap-1 rounded border border-hairline bg-panel p-1"
-            >
-              {TABS.map((tab) => {
-                const active = activeTab === tab.id;
-                return (
+            {/* Workspace Tab Bar + Export Toolbar */}
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-panel p-1.5">
+              <nav aria-label="ApexSim Studio Tabs" className="flex flex-wrap gap-1">
+                {TABS.map((tab) => {
+                  const active = activeTab === tab.id;
+                  return (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      data-testid={`apexsim-tab-${tab.id}`}
+                      onClick={() => setActiveTab(tab.id)}
+                      className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                        active
+                          ? "bg-signal text-carbon"
+                          : "text-gray-300 hover:bg-carbon hover:text-white"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      {tab.proBadge && (
+                        <span
+                          className={`rounded px-1.5 py-0.5 text-xs font-mono ${
+                            active ? "bg-carbon/20 text-carbon" : "bg-warning/15 text-warning"
+                          }`}
+                        >
+                          PRO
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+
+              {simResult && (
+                <div className="flex items-center gap-1.5">
                   <button
-                    key={tab.id}
                     type="button"
-                    data-testid={`apexsim-tab-${tab.id}`}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
-                      active
-                        ? "bg-signal text-carbon"
-                        : "text-gray-300 hover:bg-carbon hover:text-white"
-                    }`}
+                    onClick={handleExportManifestJson}
+                    className="rounded border border-hairline bg-carbon px-2.5 py-1 text-xs font-mono text-gray-200 hover:border-signal hover:text-signal"
                   >
-                    <span>{tab.label}</span>
-                    {tab.proBadge && (
-                      <span
-                        className={`rounded px-1.5 py-0.5 text-xs font-mono ${
-                          active ? "bg-carbon/20 text-carbon" : "bg-warning/15 text-warning"
-                        }`}
-                      >
-                        PRO
-                      </span>
-                    )}
+                    Export JSON
                   </button>
-                );
-              })}
-            </nav>
+                  <button
+                    type="button"
+                    onClick={handleExportTraceCsv}
+                    className="rounded border border-hairline bg-carbon px-2.5 py-1 text-xs font-mono text-gray-200 hover:border-signal hover:text-signal"
+                  >
+                    Export CSV
+                  </button>
+                </div>
+              )}
+            </div>
 
             {activeTab === "blueprint" && (
               <div className="space-y-4">
-                <BlueprintScrubber simResult={simResult} selectedTrack={selectedTrack} />
+                <CircuitMapPanel
+                  simResult={simResult}
+                  selectedTrack={selectedTrack}
+                  activeNodeIndex={activeNodeIndex}
+                  onSelectNodeIndex={setActiveNodeIndex}
+                />
+                <TelemetryStripPanel
+                  simResult={simResult}
+                  activeNodeIndex={activeNodeIndex}
+                  onSelectNodeIndex={setActiveNodeIndex}
+                />
+                <BlueprintScrubber
+                  simResult={simResult}
+                  selectedTrack={selectedTrack}
+                  activeNodeIndex={activeNodeIndex}
+                  onSelectNodeIndex={setActiveNodeIndex}
+                />
 
-                {/* Sector Splits & Track Metadata */}
                 {run && (
                   <section className="rounded border border-hairline bg-panel p-4">
                     <h3 className="font-[var(--font-display)] text-sm font-bold uppercase tracking-wider text-white">
@@ -363,7 +470,10 @@ export default function ApexSimStudioPage() {
                     </h3>
                     <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
                       {run.sector_times_s.map((st, idx) => (
-                        <div key={idx} className="rounded border border-hairline bg-carbon p-3 text-xs font-mono">
+                        <div
+                          key={idx}
+                          className="rounded border border-hairline bg-carbon p-3 text-xs font-mono tabular-nums"
+                        >
                           <div className="text-gray-400">
                             SECTOR {idx + 1} (s={run.sector_edges_s[idx]?.toFixed(0) ?? 0} m)
                           </div>
@@ -376,6 +486,10 @@ export default function ApexSimStudioPage() {
                   </section>
                 )}
               </div>
+            )}
+
+            {activeTab === "ggv" && (
+              <GgvEnvelopePanel simResult={simResult} activeNodeIndex={activeNodeIndex} />
             )}
 
             {activeTab === "damperscope" && <DamperScopePanel simResult={simResult} />}

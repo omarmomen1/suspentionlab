@@ -122,12 +122,6 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         label: "Handling Dynamics",
         desc: "Bicycle model, slip angles & transient yaw response",
       },
-      {
-        href: "/lap-sim",
-        label: "Lap Simulator",
-        desc: "Quasi-static track solver, bottleneck mapping & delta analysis",
-        badge: "PRO",
-      },
     ],
   },
   {
@@ -214,9 +208,9 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
   },
   {
     id: "lap-sim",
-    label: "Lap Time & Track Sim",
-    href: "/lap-sim",
-    icon: "full_car",
+    label: "ApexSim 2.0 Studio",
+    href: "/apexsim",
+    icon: "apexsim",
     dropdownAlign: "right",
     routes: [
       {
@@ -225,25 +219,21 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "3D lap solver, Pacejka .tir, DamperScope & Trackside Setup Card",
         badge: "NEW",
       },
-      {
-        href: "/lap-sim",
-        label: "Lap Time & Track Sim",
-        desc: "Quasi-static track solver, bottleneck mapping & delta analysis",
-      },
     ],
   },
 ];
 
 /**
  * Contextual "Next Step" workflow chain across the core studio pages:
- * 3D Kinematics -> Quarter-Car -> Full-Car / Lap Sim -> Investigate -> Memory & PDF.
+ * 3D Kinematics -> Quarter-Car -> Full-Car / ApexSim 2.0 -> Investigate -> Memory & PDF.
  * Consumed by components/NextStepLink.tsx on each core studio page.
  */
 export const STUDIO_WORKFLOW_CHAIN: { href: string; label: string; next?: { href: string; label: string } }[] = [
   { href: "/kinematics", label: "3D Kinematics", next: { href: "/quarter-car", label: "Quarter-Car & Damper Studio" } },
-  { href: "/quarter-car", label: "Quarter-Car", next: { href: "/full-car", label: "Full-Car / Lap Sim" } },
-  { href: "/full-car", label: "Full-Car", next: { href: "/lap-sim", label: "Lap Simulator" } },
-  { href: "/lap-sim", label: "Lap Sim", next: { href: "/investigate", label: "Investigation Room" } },
+  { href: "/quarter-car", label: "Quarter-Car", next: { href: "/full-car", label: "Full-Car / ApexSim 2.0" } },
+  { href: "/full-car", label: "Full-Car", next: { href: "/apexsim", label: "ApexSim 2.0 Studio" } },
+  { href: "/apexsim", label: "ApexSim 2.0", next: { href: "/investigate", label: "Investigation Room" } },
+  { href: "/lap-sim", label: "Lap Sim (v1)", next: { href: "/apexsim", label: "ApexSim 2.0 Studio" } },
   { href: "/investigate", label: "Investigate", next: { href: "/engineering-memory", label: "Memory & PDF" } },
 ];
 
@@ -259,7 +249,7 @@ export const ALL_SOLVER_ITEMS: NavDropdownItem[] = [
   { href: "/active",      label: "Active Suspension",   desc: "Skyhook / groundhook & LQR control systems" },
   { href: "/handling",    label: "Handling Dynamics",   desc: "Bicycle model, slip angles & transient yaw response" },
   { href: "/kinematics",  label: "Kinematics & Geometry", desc: "Roll centers, camber gain & bump steer curves" },
-  { href: "/lap-sim",     label: "Lap Time Simulation", desc: "Quasi-static track solver & GG friction limits" },
+  { href: "/apexsim",     label: "ApexSim 2.0 Studio",    desc: "Coupled 3D lap solver, Pacejka .tir & Why Chain" },
   { href: "/yaw-dynamics",label: "Yaw Dynamics & MMM",  desc: "Milliken Moment Diagram & aerodynamic balance" },
   { href: "/nvh",         label: "NVH & Acoustics",     desc: "FFT frequency spectrum & cabin resonance isolation" },
 ];
@@ -300,7 +290,6 @@ export const FULL_MOBILE_SECTIONS: MobileNavSection[] = [
     links: [
       { href: "/apexsim", label: "ApexSim 2.0 Studio" },
       { href: "/kinematics", label: "Kinematics" },
-      { href: "/lap-sim", label: "Lap Sim" },
       { href: "/setup-sensitivity", label: "Setup Sensitivity" },
       { href: "/yaw-dynamics", label: "Yaw / MMM" },
       { href: "/digital-twin", label: "Digital Twin" },
@@ -367,8 +356,8 @@ export const NAV_V2: StudioToolGroup[] = [
   },
   {
     id: "apexsim",
-    label: "ApexSim",
-    href: "/lap-sim",
+    label: "ApexSim 2.0",
+    href: "/apexsim",
     icon: "apexsim",
     dropdownAlign: "left",
     routes: [
@@ -378,7 +367,6 @@ export const NAV_V2: StudioToolGroup[] = [
         desc: "3D lap solver, Pacejka .tir, DamperScope & Trackside Setup Card",
         badge: "NEW",
       },
-      { href: "/lap-sim", label: "ApexSim Lap Studio", desc: "Quasi-static track solver, bottleneck map, delta analysis", badge: "PRO" },
     ],
   },
   {

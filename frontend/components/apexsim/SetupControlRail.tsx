@@ -1,11 +1,13 @@
 "use client";
 
 import React, { useState } from "react";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PlanGate from "../PlanGate";
-import type {
-  PresetsResponse,
-  TireParseResponse,
-  VehicleTruthManifest,
+import {
+  mapWorkspaceToApexSimOverrides,
+  type PresetsResponse,
+  type TireParseResponse,
+  type VehicleTruthManifest,
 } from "../../lib/apexsimClient";
 
 export interface SetupControlRailProps {
@@ -23,6 +25,7 @@ export interface SetupControlRailProps {
   onSelectVehicle: (id: string) => void;
   onSelectTrack: (id: string) => void;
   onChangeOverride: (key: string, value: number) => void;
+  onApplyBatchOverrides: (batch: Record<string, number>, sourceLabel?: string) => void;
   onResetOverrides: () => void;
   onTirTextChange: (text: string) => void;
   onParseTir: () => void;
@@ -37,7 +40,6 @@ interface EditableField {
   step: number;
   min: number;
   max: number;
-  scaleToDisplay?: number;
 }
 
 const EDITABLE_FIELDS: EditableField[] = [
@@ -51,6 +53,15 @@ const EDITABLE_FIELDS: EditableField[] = [
   { key: "camber_rear_rad", label: "Static Camber Rear", unit: "rad", step: 0.005, min: -0.10, max: 0.02 },
   { key: "aero_cla_front_m2", label: "Front Aero ClA", unit: "m²", step: 0.05, min: 0.0, max: 6.0 },
   { key: "aero_cla_rear_m2", label: "Rear Aero ClA", unit: "m²", step: 0.05, min: 0.0, max: 6.0 },
+];
+
+const FALLBACK_TRACK_OPTIONS = [
+  { id: "ref-spa-francorchamps", label: "Spa-Francorchamps GP (7004 m)" },
+  { id: "ref-silverstone-gp", label: "Silverstone GP (5891 m)" },
+  { id: "ref-monza-gp", label: "Monza GP (5793 m)" },
+  { id: "ref-fsae-endurance", label: "FSAE Endurance Technical Loop (1450 m)" },
+  { id: "ref-elevation-circuit", label: "Reference Elevation Circuit (1366 m)" },
+  { id: "ref-flat-skidpad-40m", label: "Flat Skidpad R=40 m (251 m)" },
 ];
 
 export default function SetupControlRail({
@@ -68,13 +79,23 @@ export default function SetupControlRail({
   onSelectVehicle,
   onSelectTrack,
   onChangeOverride,
+  onApplyBatchOverrides,
   onResetOverrides,
   onTirTextChange,
   onParseTir,
   onClearCustomTir,
   onRunSimulation,
 }: SetupControlRailProps) {
+  const { vehicle: wsVehicle, setup: wsSetup } = useWorkspace();
   const [tirOpen, setTirOpen] = useState(false);
+
+  const handleLoadWorkspaceVehicle = () => {
+    const mapped = mapWorkspaceToApexSimOverrides(wsVehicle, wsSetup);
+    onApplyBatchOverrides(
+      mapped,
+      `Workspace Vehicle: ${wsVehicle?.name || "Active"} / ${wsSetup?.name || "Setup"}`
+    );
+  };
 
   const handleTirFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -82,6 +103,14 @@ export default function SetupControlRail({
     const text = await file.text();
     onTirTextChange(text);
   };
+
+  const trackOptions =
+    presets?.tracks && presets.tracks.length > 0
+      ? presets.tracks.map((t, idx) => ({
+          id: t.track_id ?? FALLBACK_TRACK_OPTIONS[idx]?.id ?? t.name,
+          label: `${t.name} (${t.length_m.toFixed(0)} m)`,
+        }))
+      : FALLBACK_TRACK_OPTIONS;
 
   return (
     <aside
@@ -103,7 +132,7 @@ export default function SetupControlRail({
         )}
       </div>
 
-      {/* Vehicle Preset & 3D Track Selectors */}
+      {/* Vehicle Preset & Workspace Import */}
       <div className="space-y-2.5">
         <div>
           <label htmlFor="apexsim-vehicle-select" className="block text-xs font-semibold text-gray-300">
@@ -123,9 +152,18 @@ export default function SetupControlRail({
           </select>
         </div>
 
+        <button
+          type="button"
+          data-testid="load-workspace-vehicle-btn"
+          onClick={handleLoadWorkspaceVehicle}
+          className="w-full rounded border border-measured/50 bg-measured/10 px-3 py-1.5 text-xs font-semibold text-measured transition-colors hover:bg-measured/20"
+        >
+          Load Active Workspace Vehicle
+        </button>
+
         <div>
           <label htmlFor="apexsim-track-select" className="block text-xs font-semibold text-gray-300">
-            3D Track Profile
+            3D Reference Circuit
           </label>
           <select
             id="apexsim-track-select"
@@ -133,8 +171,11 @@ export default function SetupControlRail({
             onChange={(e) => onSelectTrack(e.target.value)}
             className="mt-1 w-full rounded border border-hairline bg-carbon px-2.5 py-2 text-xs text-white focus:border-signal focus:outline-none"
           >
-            <option value="ref-flat-skidpad-40m">Flat Skidpad R=40 m (251.3 m)</option>
-            <option value="ref-elevation-circuit">Elevation Circuit 3D (1365.5 m)</option>
+            {trackOptions.map((opt) => (
+              <option key={opt.id} value={opt.id}>
+                {opt.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -144,8 +185,8 @@ export default function SetupControlRail({
         type="button"
         data-testid="run-apexsim-btn"
         onClick={onRunSimulation}
-        disabled={simLoading || !activeManifest}
-        className="w-full rounded border border-signal bg-signal px-4 py-2.5 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e] disabled:cursor-not-allowed disabled:border-hairline disabled:bg-carbon disabled:text-gray-500"
+        disabled={simLoading || !activeManifest || !canRunSolver}
+        className="w-full rounded border border-signal bg-signal px-4 py-2.5 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e] disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800/90 disabled:text-zinc-400"
       >
         {simLoading
           ? "Solving Lap..."
@@ -164,13 +205,19 @@ export default function SetupControlRail({
             const q = activeManifest?.quantities[field.key];
             const currentVal = overrides[field.key] ?? q?.value ?? 0;
             const provenance = q?.provenance ?? "ASSUMED_DEFAULT";
+            const badgeCls =
+              provenance === "USER_INPUT"
+                ? "text-measured"
+                : provenance === "PUBLISHED_REF" || provenance === "MEASURED"
+                  ? "text-verified"
+                  : "text-warning";
             return (
               <div key={field.key} className="rounded border border-hairline bg-carbon p-2">
                 <div className="flex items-center justify-between gap-1">
                   <label htmlFor={`param-${field.key}`} className="text-xs font-medium text-gray-200">
                     {field.label}
                   </label>
-                  <span className="text-xs font-mono text-warning" title={`Provenance: ${provenance}`}>
+                  <span className={`text-xs font-mono ${badgeCls}`} title={`Provenance: ${provenance}`}>
                     {provenance === "ASSUMED_DEFAULT" ? "ASSUMED" : provenance}
                   </span>
                 </div>
@@ -186,7 +233,7 @@ export default function SetupControlRail({
                       const next = parseFloat(e.target.value);
                       if (Number.isFinite(next)) onChangeOverride(field.key, next);
                     }}
-                    className="w-full rounded border border-hairline bg-panel px-2 py-1 text-xs font-mono text-white focus:border-signal focus:outline-none"
+                    className="w-full rounded border border-hairline bg-panel px-2 py-1 text-xs font-mono tabular-nums text-white focus:border-signal focus:outline-none"
                   />
                   <span className="shrink-0 text-xs font-mono text-gray-400">{field.unit}</span>
                 </div>
@@ -249,7 +296,6 @@ export default function SetupControlRail({
                 </div>
                 {tirError && <p className="text-xs text-fault">{tirError}</p>}
 
-                {/* Live C_alpha(F_z) & Friction Ellipse Visualization */}
                 {tireParseResult && (
                   <div data-testid="tir-curve-preview" className="space-y-2 border-t border-hairline pt-2">
                     <div className="text-xs font-mono text-verified">

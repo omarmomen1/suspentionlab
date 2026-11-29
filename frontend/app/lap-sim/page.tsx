@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
+import Link from "next/link";
 import {
   Timer,
   Play,
@@ -1799,7 +1800,22 @@ export default function LapSimPage() {
 
   return (
     <PlanGate required="PRO" feature="Lap Time & Track Sim">
-      <div className="flex h-[calc(100vh-44px)] bg-[#07090E] text-white overflow-hidden">
+      <div className="flex flex-col h-[calc(100vh-44px)] bg-[#07090E] text-white overflow-hidden">
+        <div
+          data-testid="legacy-lap-sim-banner"
+          className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-[#13181D] px-4 py-2 text-xs shrink-0"
+        >
+          <span className="font-mono text-amber-300">
+            Legacy QSS Lap Sim (v1) — Superseded by ApexSim 2.0
+          </span>
+          <Link
+            href="/apexsim"
+            className="rounded border border-[#C8F04B] bg-[#C8F04B] px-3 py-1 font-bold text-[#0C0F12] hover:bg-[#d6f56e]"
+          >
+            Open ApexSim 2.0 Studio -&gt;
+          </Link>
+        </div>
+        <div className="flex flex-1 min-h-0 overflow-hidden">
         {/* ── LEFT SIDEBAR: Setup Controls ──────────────────────────────────── */}
         <aside
           aria-label="Vehicle Setup Controls"
@@ -2724,6 +2740,7 @@ export default function LapSimPage() {
             )}
           </div>
         </main>
+        </div>
       </div>
     </PlanGate>
   );

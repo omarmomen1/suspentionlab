@@ -27,26 +27,23 @@ export function getAuthToken(): string {
 
 export const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
-export function normalizeApiUrl(url: string): string {
+export function normalizeApiUrl(url: string, apiBase: string = API_BASE): string {
   if (url.startsWith("http://") || url.startsWith("https://")) {
     return url;
   }
   const cleanUrl = url.startsWith("/") ? url : `/${url}`;
-  if (!API_BASE) {
+  const trimmedBase = apiBase.replace(/\/+$/, "");
+  if (!trimmedBase) {
     return cleanUrl;
   }
-  if (cleanUrl === API_BASE || cleanUrl.startsWith(`${API_BASE}/`)) {
+  if (cleanUrl === trimmedBase || cleanUrl.startsWith(`${trimmedBase}/`)) {
     return cleanUrl;
   }
-  if (API_BASE.endsWith("/api/v1") && cleanUrl.startsWith("/api/v1")) {
-    const basePrefix = API_BASE.slice(0, -"/api/v1".length);
-    return `${basePrefix}${cleanUrl}`;
+  if (cleanUrl.startsWith("/api/")) {
+    const apiRoot = trimmedBase.replace(/\/api(?:\/v\d+)?$/, "");
+    return `${apiRoot}${cleanUrl}`;
   }
-  if (API_BASE.endsWith("/api") && cleanUrl.startsWith("/api/")) {
-    const basePrefix = API_BASE.slice(0, -"/api".length);
-    return `${basePrefix}${cleanUrl}`;
-  }
-  return `${API_BASE}${cleanUrl}`;
+  return `${trimmedBase}${cleanUrl}`;
 }
 
 /** Window event fired when a 401 could not be refreshed; AuthContext listens. */

@@ -297,6 +297,7 @@ def _run_payload(
     tire_rear: TireModel,
 ) -> dict:
     validation = manifest.validate_manifest()
+    track_dict = track.to_dict(max_profile_nodes=400)
     return {
         "run": result.to_contract_dict(),
         "truth_manifest": {
@@ -306,8 +307,16 @@ def _run_payload(
         "track": {
             "name": track.name,
             "provenance": track.provenance.value,
+            "survey_status": track.survey_status,
             "source_ref": track.source_ref,
             "length_m": track.length_m,
+            "sector_splits": track_dict["sector_splits"],
+            "corner_labels": track_dict["corner_labels"],
+            "s_m": track_dict["profile"]["s_m"],
+            "x_m": track_dict["profile"]["x_m"],
+            "y_m": track_dict["profile"]["y_m"],
+            "z_m": track_dict["profile"]["z_m"],
+            "kappa_vert": track_dict["profile"]["kappa_vert"],
         },
         "tires": {"front": tire_front.to_dict(), "rear": tire_rear.to_dict()},
     }
@@ -335,7 +344,10 @@ def get_presets() -> dict:
             for manifest in vehicles.values()
         ],
         "tires": [tire.to_dict() for tire in tires.values()],
-        "tracks": [track.to_dict(max_profile_nodes=120) for track in tracks.values()],
+        "tracks": [
+            {**track.to_dict(max_profile_nodes=400), "track_id": tid}
+            for tid, track in tracks.items()
+        ],
     }
 
 
@@ -351,6 +363,7 @@ def simulate(payload: SimulateRequest) -> dict:
     except Exception as exc:
         raise HTTPException(status_code=422, detail=f"simulation failed: {exc}") from None
     payload_out = _run_payload(result, manifest, track, tire_front, tire_rear)
+    payload_out["ggv_envelope"] = engine.compute_ggv_envelope(manifest)
     payload_out["damper_work_loop"] = _damper_work_loop(result, manifest, track)
     payload_out["conservation"] = run_vehicle_damper_pulse_check(manifest)
     payload_out["conservation_note"] = (

@@ -1,6 +1,11 @@
 import { apiJson } from "./api";
 
-export type ProvenanceTag = "MEASURED" | "DERIVED" | "PUBLISHED_REF" | "ASSUMED_DEFAULT";
+export type ProvenanceTag =
+  | "MEASURED"
+  | "DERIVED"
+  | "PUBLISHED_REF"
+  | "USER_INPUT"
+  | "ASSUMED_DEFAULT";
 export type ConfidenceTier = "CERTIFIED_MEASURED" | "PUBLISHED_REFERENCE" | "MIXED_ASSUMED" | "MOSTLY_ASSUMED";
 
 export interface QuantityIn {
@@ -69,9 +74,19 @@ export interface TireSummary {
   not_modelled: string[];
 }
 
+export interface TrackCornerMarker {
+  label: string;
+  name: string;
+  s_m: number;
+  x_m: number;
+  y_m: number;
+}
+
 export interface TrackSummary {
+  track_id?: string;
   name: string;
   provenance: string;
+  survey_status?: string;
   source_ref: string;
   closed: boolean;
   node_count: number;
@@ -80,6 +95,8 @@ export interface TrackSummary {
   max_compression_kappa_vert: number;
   max_crest_kappa_vert: number;
   max_grade: number;
+  sector_splits?: number[];
+  corner_labels?: TrackCornerMarker[];
   profile: {
     s_m: number[];
     x_m: number[];
@@ -105,14 +122,33 @@ export interface PresetsResponse {
 
 export type CornerKey = "FL" | "FR" | "RL" | "RR";
 
+export type BottleneckRegime =
+  | "POWER"
+  | "BRAKING"
+  | "CORNER_UNDERSTEER"
+  | "CORNER_OVERSTEER"
+  | "BUMPSTOP_LIMITED";
+
 export interface LapRunNodes {
   index: number[];
+  s_m?: number[];
   speed_ms: number[];
   lat_g: number[];
   long_g: number[];
+  bottleneck_regime?: Array<BottleneckRegime | string>;
   corner_loads_n: Record<CornerKey, number[]>;
   ride_heights_m: Record<CornerKey, number[]>;
   bumpstop_margin_m: Record<CornerKey, number[]>;
+  wheel_travel_m?: Record<CornerKey, number[]>;
+  camber_deg?: Record<CornerKey, number[]>;
+  slip_utilization_pct?: Record<CornerKey, number[]>;
+}
+
+export interface GgvEnvelopePayload {
+  speed_ms: number[];
+  max_lat_g: number[];
+  max_accel_g: number[];
+  max_brake_g: number[];
 }
 
 export interface LapRunContract {
@@ -210,13 +246,22 @@ export interface SimulateResponse {
   track: {
     name: string;
     provenance: string;
+    survey_status?: string;
     source_ref: string;
     length_m: number;
+    sector_splits?: number[];
+    corner_labels?: TrackCornerMarker[];
+    s_m?: number[];
+    x_m?: number[];
+    y_m?: number[];
+    z_m?: number[];
+    kappa_vert?: number[];
   };
   tires: {
     front: TireSummary;
     rear: TireSummary;
   };
+  ggv_envelope?: GgvEnvelopePayload;
   damper_work_loop: DamperWorkLoopPayload;
   conservation: ConservationBudgetPayload | null;
   conservation_note: string;
@@ -423,7 +468,8 @@ const APEXSIM_PREFIX = "/api/v2/apexsim";
  */
 export function applySetupOverridesToManifest(
   base: VehicleTruthManifest,
-  overrides: Record<string, number>
+  overrides: Record<string, number>,
+  sourceRef: string = "studio setup adjustment"
 ): VehicleTruthManifest {
   const entries = Object.entries(overrides);
   if (entries.length === 0) return base;
@@ -434,9 +480,84 @@ export function applySetupOverridesToManifest(
     quantities[key] = {
       ...existing,
       value: val,
+      provenance: "USER_INPUT",
+      source_ref: sourceRef,
     };
   }
   return { ...base, quantities };
+}
+
+export interface WorkspaceVehicleLike {
+  name?: string;
+  mass_kg?: number;
+  wheelbase_m?: number;
+  track_width_m?: number;
+  cg_height_m?: number;
+}
+
+export interface WorkspaceSetupLike {
+  name?: string;
+  k_spring_front?: number;
+  k_spring_rear?: number;
+  c_damper_front?: number;
+  c_damper_rear?: number;
+  k_arb_front?: number;
+  k_arb_rear?: number;
+  ride_height_front_mm?: number;
+  ride_height_rear_mm?: number;
+  camber_front_deg?: number;
+}
+
+/**
+ * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
+ * Mapped fields carry USER_INPUT provenance; unmapped fields retain ASSUMED_DEFAULT.
+ */
+export function mapWorkspaceToApexSimOverrides(
+  vehicle: WorkspaceVehicleLike | null | undefined,
+  setup: WorkspaceSetupLike | null | undefined
+): Record<string, number> {
+  const out: Record<string, number> = {};
+  if (vehicle) {
+    if (typeof vehicle.mass_kg === "number" && vehicle.mass_kg > 50) out.mass_kg = vehicle.mass_kg;
+    if (typeof vehicle.wheelbase_m === "number" && vehicle.wheelbase_m > 0.5) out.wheelbase_m = vehicle.wheelbase_m;
+    if (typeof vehicle.track_width_m === "number" && vehicle.track_width_m > 0.5) {
+      out.track_width_front_m = vehicle.track_width_m;
+      out.track_width_rear_m = vehicle.track_width_m;
+    }
+    if (typeof vehicle.cg_height_m === "number" && vehicle.cg_height_m > 0.05) out.cg_height_m = vehicle.cg_height_m;
+  }
+  if (setup) {
+    if (typeof setup.k_spring_front === "number" && setup.k_spring_front > 0) {
+      out.spring_rate_front_n_per_m = setup.k_spring_front;
+    }
+    if (typeof setup.k_spring_rear === "number" && setup.k_spring_rear > 0) {
+      out.spring_rate_rear_n_per_m = setup.k_spring_rear;
+    }
+    if (typeof setup.c_damper_front === "number" && setup.c_damper_front > 0) {
+      out.damper_bump_front_n_s_per_m = setup.c_damper_front;
+      out.damper_rebound_front_n_s_per_m = Math.round(setup.c_damper_front * 1.35);
+    }
+    if (typeof setup.c_damper_rear === "number" && setup.c_damper_rear > 0) {
+      out.damper_bump_rear_n_s_per_m = setup.c_damper_rear;
+      out.damper_rebound_rear_n_s_per_m = Math.round(setup.c_damper_rear * 1.35);
+    }
+    if (typeof setup.k_arb_front === "number" && setup.k_arb_front > 0) {
+      out.roll_stiffness_front_nm_per_rad = setup.k_arb_front;
+    }
+    if (typeof setup.k_arb_rear === "number" && setup.k_arb_rear > 0) {
+      out.roll_stiffness_rear_nm_per_rad = setup.k_arb_rear;
+    }
+    if (typeof setup.ride_height_front_mm === "number" && setup.ride_height_front_mm > 5) {
+      out.ride_height_front_m = setup.ride_height_front_mm / 1000.0;
+    }
+    if (typeof setup.ride_height_rear_mm === "number" && setup.ride_height_rear_mm > 5) {
+      out.ride_height_rear_m = setup.ride_height_rear_mm / 1000.0;
+    }
+    if (typeof setup.camber_front_deg === "number" && Number.isFinite(setup.camber_front_deg)) {
+      out.camber_front_rad = (setup.camber_front_deg * Math.PI) / 180.0;
+    }
+  }
+  return out;
 }
 
 export async function getApexSimPresets(): Promise<PresetsResponse> {
