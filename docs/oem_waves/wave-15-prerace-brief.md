@@ -12,4 +12,4 @@ Rules, all echoed in the response:
 - Nothing is invented: no sensitivities in, no recommendations out. Label is PREDICTION unless both sessions are LOGGED.
 - Unit mismatches and one-sided parameters are flagged, never silently diffed.
 
-Not done yet: frontend page, PDF/print setup sheet, auto-fill of sensitivities from the lap-sim sweep (next, rank-1 registry wrapper).
+Frontend: `frontend/app/prerace` (typechecked; not yet browser-tested, not in the navbar). Not done yet: PDF/print setup sheet, auto-fill of sensitivities from the lap-sim sweep (next, rank-1 registry wrapper).
