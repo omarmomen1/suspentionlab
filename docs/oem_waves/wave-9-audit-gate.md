@@ -8,7 +8,7 @@ Base: wave 8 (bfe6344). No frozen physics file and no pre_phase4_3_hashes.json c
 | Hardcoded `d:/project` root removed (derived from `__file__`) | DONE | phase3o/phase3p_case_service.py, tests/test_phase3p_preregistration.py | tests/test_wave9_audit_gate.py |
 | "missing" vs "modified" physics hash status | DONE | phase3p_case_service.py (`physics_hash_status`), test_phase3p test_14 | test_physics_hash_status_separates_missing_from_modified |
 | Classifier: "Missing required deliverable", native kinematics_core unavailable -> binary_runtime | DONE | tests/artifacts.py | test_classifier_widened_but_still_strict |
-| Frozen-hash gate runs on Linux CI as its own step | DONE | .github/workflows/ci.yml | workflow step "Frozen physics hash gate on Linux" |
+| Frozen-hash gate runs on Linux CI as its own step | PARTIAL | patch ci-hash-gate-step.patch (not in this PR) | The push token has no `workflow` scope, so a maintainer applies the patch. The full `pytest tests/` step already runs test_14 and test_28 on ubuntu-latest. |
 
 ## Change-control finding (logged honestly)
 `src/suspensionlab/physics/kinematics_facade.py` differs from the frozen manifest
