@@ -48,6 +48,7 @@ dev = [
     "httpx>=0.24.0",
     "ruff>=0.1.0",
     "mypy>=1.8.0",
+    "hypothesis>=6.0.0",
     "locust>=2.15.0",
 ]
 
