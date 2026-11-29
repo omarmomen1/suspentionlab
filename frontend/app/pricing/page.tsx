@@ -62,7 +62,7 @@ const PLANS = [
       "Up to 10 team seats",
       "Engineering Memory",
       "Shared Reports",
-      "FMI Co-Sim (FMU / Simulink / ADAMS)",
+      "FMI Co-Sim, MSC Adams & MATLAB/Simulink export",
       "Audit logs & REST API access",
       "Direct team invoicing & SLA support",
     ],

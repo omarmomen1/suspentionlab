@@ -34,6 +34,7 @@ import {
   CaeSolverComparisonResult,
   CaeExportResponse,
 } from "../../lib/api_client";
+import PlanGate from "../../components/PlanGate";
 
 const SAMPLE_ADAMS_CSV = `time,ddz_s,susp_travel,tire_load
 0.00,0.000,0.0000,4120.2
@@ -87,6 +88,7 @@ export default function CaeInteroperabilityPage() {
 
   // Export State
   const [exportFormat, setExportFormat] = useState<"adams_adm" | "adams_cmd" | "adams_py" | "matlab_m">("adams_adm");
+  const [exportError, setExportError] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
   const [exportedDeck, setExportedDeck] = useState<CaeExportResponse | null>(null);
   const [exportCopied, setExportCopied] = useState(false);
@@ -143,11 +145,13 @@ export default function CaeInteroperabilityPage() {
   const handleExport = async (format: "adams_adm" | "adams_cmd" | "adams_py" | "matlab_m") => {
     setExportFormat(format);
     setExporting(true);
+    setExportError(null);
     try {
       const res = await CaeApi.exportDeck(format, params);
       setExportedDeck(res);
     } catch (err: any) {
-      console.error("Export failed:", err);
+      // A plan refusal (403) or a render failure must be visible, not swallowed.
+      setExportError(err?.message || "Export failed. The server did not return a deck.");
     } finally {
       setExporting(false);
     }
@@ -636,6 +640,7 @@ export default function CaeInteroperabilityPage() {
 
         {/* TAB 3: DECK EXPORTER */}
         {activeTab === "export" && (
+          <PlanGate required="ENTERPRISE" feature="MSC Adams / MATLAB-Simulink export">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
             {/* Left Options (4 cols) */}
             <div className="lg:col-span-4 space-y-4">
@@ -666,6 +671,12 @@ export default function CaeInteroperabilityPage() {
                     </button>
                   ))}
                 </div>
+
+                {exportError && (
+                  <div role="alert" className="p-3 rounded-xl border border-rose-500/40 bg-rose-950/30 text-xs text-rose-200 leading-relaxed">
+                    {exportError}
+                  </div>
+                )}
 
                 {/* Setup Parameters Snapshot */}
                 <div className="pt-2 border-t border-zinc-800 space-y-2">
@@ -726,6 +737,7 @@ export default function CaeInteroperabilityPage() {
               )}
             </div>
           </div>
+          </PlanGate>
         )}
       </div>
     </div>
