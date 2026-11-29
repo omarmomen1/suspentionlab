@@ -225,6 +225,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "Setup sheet, session comparison and ranked changes with stated confidence",
         badge: "NEW",
       },
+      {
+        href: "/stint",
+        label: "Stint and fuel",
+        desc: "Lap time by lap from your fuel and wear rates, and whether one stop pays",
+        badge: "NEW",
+      },
     ],
   },
 ];
