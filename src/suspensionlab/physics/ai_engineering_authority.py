@@ -775,9 +775,10 @@ Eigenfrequency and damping ratio verify within recommended vehicle dynamics oper
 
         corner_analysis = None
         if is_turn_7:
-            # Turn 7 parameters derived from real DAQ trace
+            # Wave 20 item 2: these are illustrative numbers, not a DAQ trace.
             corner_analysis = {
                 "corner": "Turn 7 (Mid-Speed Apex)",
+                "epistemic": "EXAMPLE",
                 "entry_speed_kmh": 138.4,
                 "apex_speed_kmh": 124.2,
                 "exit_speed_kmh": 142.1,
@@ -793,6 +794,7 @@ Eigenfrequency and damping ratio verify within recommended vehicle dynamics oper
                 "tire_normal_load_fr_n": 1280.0,
                 "contact_patch_utilization_pct": 96.4,
                 "observation": (
+                    "Illustrative example - not your data. "
                     "Turn 7 apex exhibits front tire saturation ratio of 0.94 and slip angle (8.2°) "
                     "exceeding linear peak friction threshold (7.5°). High front roll distribution "
                     "transfers excessive lateral load to outer front wheel, while body roll induces "
@@ -822,6 +824,12 @@ Eigenfrequency and damping ratio verify within recommended vehicle dynamics oper
             }
 
         data = {
+            # Wave 20 item 2: there is no real session behind this.
+            "synthetic": True,
+            "source_note": (
+                "No real telemetry session is connected. This is the canonical synthetic "
+                "trace plus an illustrative Turn 7 table; nothing here is measured from a car."
+            ),
             "session_id": session_id,
             "sample_count": n_samples,
             "duration_s": round(float(t[-1]), 2),
@@ -832,7 +840,8 @@ Eigenfrequency and damping ratio verify within recommended vehicle dynamics oper
             "lap_comparison": lap_comparison,
         }
         return make_tool_envelope(
-            source="MEASURED",
+            # Wave 20 item 2: never MEASURED for a generated trace.
+            source="SYNTHETIC_EXAMPLE",
             object_id=session_id,
             model_version="TelemetryEngine-v2.6",
             parameters={"session_id": session_id, "corner": corner, "lap": lap},

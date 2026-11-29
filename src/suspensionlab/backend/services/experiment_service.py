@@ -806,6 +806,15 @@ class ExperimentService:
         }
         ranges_tuple = {k: (float(v[0]), float(v[1]), int(v[2])) for k, v in ranges.items()}
 
+        # Wave 16 item 3: the reference is this vehicle's own simulated base run,
+        # not hardcoded 1.8 m/s2 / 420 N constants.
+        base_res = run_quarter_car_analysis(qc_params, prof)
+        base_ride = float(getattr(base_res, "rms_body_accel", 0.0) or 0.0)
+        base_grip = float(
+            getattr(base_res, "rms_tire_load", getattr(base_res, "rms_tire_load_var", 0.0)) or 0.0
+        )
+        params_source = "supplied" if base_params else "default_baseline"
+
         frontier = opt.optimize(qc_params, prof, objectives, constraints, ranges_tuple)
         frontier_dict = frontier.to_dict()
 
@@ -817,9 +826,11 @@ class ExperimentService:
             cand_obj = pt.get("objectives", {})
             cand_con = pt.get("constraints", {})
 
-            # Compute delta vs base
-            delta_ride = ((cand_obj.get("rms_body_accel", 1.8) - 1.8) / 1.8) * 100.0
-            delta_grip = ((cand_obj.get("tire_load_variation", 420.0) - 420.0) / 420.0) * 100.0
+            # Compute delta against the simulated base of THIS car (Wave 16 item 3)
+            cand_ride = float(cand_obj.get("rms_body_accel", base_ride) or 0.0)
+            cand_grip = float(cand_obj.get("tire_load_variation", base_grip) or 0.0)
+            delta_ride = ((cand_ride - base_ride) / base_ride) * 100.0 if base_ride else 0.0
+            delta_grip = ((cand_grip - base_grip) / base_grip) * 100.0 if base_grip else 0.0
 
             candidates.append({
                 "candidate_id": f"CAND-{idx + 1:02d}",
@@ -853,6 +864,28 @@ class ExperimentService:
         ) if best else "No feasible compromise point found within given constraints."
 
         return {
+            # Wave 16: the plot legend and every delta point at this reference.
+            "reference": {
+                "source": "simulated_base",
+                "params_source": params_source,
+                "params": {
+                    "m_s": qc_params.m_s,
+                    "m_u": qc_params.m_u,
+                    "k_s": qc_params.k_s,
+                    "c": qc_params.c,
+                    "k_t": qc_params.k_t,
+                    "MR": qc_params.MR,
+                },
+                "rms_body_accel": round(base_ride, 4),
+                "tire_load_variation": round(base_grip, 4),
+                "label": (
+                    "Deltas are relative to this simulated base run of the same vehicle"
+                    if params_source == "supplied"
+                    else "Deltas are relative to the default baseline car - no vehicle was supplied"
+                ),
+            },
+            "method": "grid_search",
+            "method_label": "Grid-search Pareto sweep",
             "total_evaluated": frontier_dict.get("n_total", 0),
             "feasible_count": frontier_dict.get("n_feasible", 0),
             "pareto_optimal_count": frontier_dict.get("n_pareto_optimal", 0),
@@ -862,7 +895,8 @@ class ExperimentService:
             "best_compromise": best,
             "best_compromise_explanation": best_explanation,
             "validation_state": "UNVALIDATED",
-            "solver": "scipy.integrate.solve_ivp(RK45, rtol=1e-6) + NSGA-II Pareto Ranking",
+            # Wave 16 item 1: this is a grid sweep with Pareto ranking, not NSGA-II.
+            "solver": "scipy.integrate.solve_ivp(RK45, rtol=1e-6) + exhaustive grid sweep with Pareto ranking",
         }
 
     @staticmethod
