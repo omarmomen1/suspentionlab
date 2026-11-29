@@ -17,14 +17,14 @@ export default function ErrorBoundary({
 }) {
   useEffect(() => {
     console.error(error);
-    // TODO: forward `error` and `error.digest` to Sentry in production.
+    // Reporting to an external service is not wired, so the page makes no claim that anyone was notified.
   }, [error]);
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-screen p-4">
-      <h2 className="text-2xl font-bold mb-4">Something went wrong!</h2>
-      <p className="text-slate-400 mb-2">
-        An unexpected error occurred. Our team has been notified.
+    <div role="alert" className="flex flex-col items-center justify-center min-h-screen p-4 text-center">
+      <h1 className="text-2xl font-bold mb-4 text-white">Something went wrong</h1>
+      <p className="text-zinc-400 mb-2 max-w-md">
+        An unexpected error stopped this page. Try again, and if it keeps happening quote the reference below.
       </p>
       {process.env.NODE_ENV !== "production" && error?.message && (
         <div className="max-w-xl my-3 px-3 py-2 rounded-lg bg-zinc-900/90 border border-red-500/30 text-red-300 font-mono text-xs text-left overflow-x-auto shadow-inner">
@@ -39,7 +39,7 @@ export default function ErrorBoundary({
       )}
       <button
         onClick={() => reset()}
-        className="px-4 py-2 bg-blue-500 text-white rounded hover:bg-blue-600"
+        className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-white"
       >
         Try again
       </button>
