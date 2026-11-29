@@ -39,14 +39,14 @@ export default function WorkspaceStatusBar() {
   // detail cards are the studios' starting values, labelled as such.
   const vehicle =
     vehicleRaw.id === DEFAULT_VEHICLE_ID
-      ? { ...vehicleRaw, name: "None selected", version: "defaults" }
+      ? { ...vehicleRaw, name: "None", version: "defaults" }
       : vehicleRaw;
   const setup =
     setupRaw.id === DEFAULT_SETUP_ID
-      ? { ...setupRaw, name: "None selected", version: "defaults" }
+      ? { ...setupRaw, name: "None", version: "defaults" }
       : setupRaw;
   const track =
-    trackRaw.id === DEFAULT_TRACK_ID ? { ...trackRaw, name: "None selected" } : trackRaw;
+    trackRaw.id === DEFAULT_TRACK_ID ? { ...trackRaw, name: "None" } : trackRaw;
 
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);

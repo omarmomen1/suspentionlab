@@ -14,7 +14,7 @@ non-public route is redirected to `/auth/login?redirect=...`. A present but unve
 `/quarter-car`. API data stays protected by the backend regardless (752/790 operations 401 anonymous).
 
 ## Header
-Anonymous/default state shows "VEHICLE: None selected / SETUP: None selected / TRACK: None selected" (short enough not to clip in the status bar; the badge reads "defaults")
+Anonymous/default state shows "VEHICLE: None / SETUP: None / TRACK: None" (short enough not to clip in the status bar; the badge reads "defaults")
 instead of the invented GT3 / Spa Rev 28 labels (status bar and `activeVehicleContext`).
 
 ## Titles / favicon
