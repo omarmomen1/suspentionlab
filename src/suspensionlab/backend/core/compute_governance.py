@@ -26,9 +26,9 @@ import asyncio
 import logging
 import os
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, Callable
+from typing import Any, AsyncGenerator, Callable
 
-from fastapi import Depends
+from fastapi import Depends, HTTPException
 from suspensionlab.backend.security.auth import UserContext, verify_api_key
 
 logger = logging.getLogger(__name__)

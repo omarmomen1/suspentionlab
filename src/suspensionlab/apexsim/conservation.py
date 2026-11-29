@@ -36,9 +36,12 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass, field
-from typing import Dict, Optional, Sequence
+from typing import TYPE_CHECKING, Dict, Optional, Sequence
 
 import numpy as np
+
+if TYPE_CHECKING:
+    from suspensionlab.apexsim.truth_registry import VehicleTruthManifest
 
 GRAVITY = 9.80665
 

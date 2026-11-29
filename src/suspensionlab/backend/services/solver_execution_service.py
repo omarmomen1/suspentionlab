@@ -22,7 +22,10 @@ import pathlib
 import sys
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Any, Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple
+
+if TYPE_CHECKING:
+    from suspensionlab.backend.security.auth import UserContext
 
 import numpy as np
 

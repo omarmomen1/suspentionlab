@@ -140,7 +140,6 @@ def evaluate_simulation_kpis(params: Dict[str, Any], road_profile: Optional[Dict
     damping_ratio = c_wheel / max(c_crit, 1e-6)
 
     # Extract time and state arrays
-    z_s_arr = np.array(getattr(res, "z_s", [0.0])) if "np" in globals() else getattr(res, "z_s", [0.0])
     import numpy as _np
     z_s_np = _np.array(getattr(res, "z_s", [0.0]))
     time_np = _np.array(getattr(res, "time", [0.0]))

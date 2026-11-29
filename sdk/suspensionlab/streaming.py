@@ -35,7 +35,7 @@ class SuspensionLabStreamingClient:
         self.auth_token = auth_token
         self.max_reconnect_attempts = max_reconnect_attempts
         self.reconnect_backoff = reconnect_backoff
-        self._ws: Optional[websockets.WebSocketClientProtocol] = None
+        self._ws: Any = None  # websockets connection (class name differs across versions)
         self._connected = False
         self._closed = False
 
@@ -79,6 +79,7 @@ class SuspensionLabStreamingClient:
                 await self.connect()
 
             try:
+                assert self._ws is not None
                 async for message in self._ws:
                     try:
                         data = json.loads(message)
