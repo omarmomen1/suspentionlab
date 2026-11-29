@@ -146,7 +146,15 @@ async def main():
         )
         org_a = Organization(id=org_a_id, name=f"Scuderia-A-{CANARY_MARKER}", slug=f"scuderia-a-{uuid.uuid4().hex[:6]}", plan="ENTERPRISE")
         team_a = Team(id=team_a_id, organization_id=org_a_id, owner_id=user_a_id, slug=f"team-a-{uuid.uuid4().hex[:6]}", name=f"Team-A-{CANARY_MARKER}")
-        db.add_all([org_a, user_a, team_a])
+        # Postgres enforces the circular users.team_id <-> teams.owner_id keys; SQLite does not.
+        # Insert org and user (no team yet), then the team, then link the user. Same final rows.
+        user_a.team_id = None
+        db.add_all([org_a, user_a])
+        await db.flush()
+        db.add(team_a)
+        await db.flush()
+        user_a.team_id = team_a_id
+        await db.flush()
 
         # Tenant B (Adversary)
         user_b = User(
@@ -161,7 +169,15 @@ async def main():
         )
         org_b = Organization(id=org_b_id, name=f"Adversary-B-{uuid.uuid4().hex[:4]}", slug=f"adversary-b-{uuid.uuid4().hex[:6]}", plan="ENTERPRISE")
         team_b = Team(id=team_b_id, organization_id=org_b_id, owner_id=user_b_id, slug=f"team-b-{uuid.uuid4().hex[:6]}", name=f"Team-B-{uuid.uuid4().hex[:4]}")
-        db.add_all([org_b, user_b, team_b])
+        # Postgres enforces the circular users.team_id <-> teams.owner_id keys; SQLite does not.
+        # Insert org and user (no team yet), then the team, then link the user. Same final rows.
+        user_b.team_id = None
+        db.add_all([org_b, user_b])
+        await db.flush()
+        db.add(team_b)
+        await db.flush()
+        user_b.team_id = team_b_id
+        await db.flush()
         await db.commit()
 
     token_b = create_access_token({

@@ -318,7 +318,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libeigen3-dev
+          sudo apt-get install -y -qq libeigen3-dev libgtest-dev
           pip install pybind11
           cmake -B src/kinematics_cpp/build -S src/kinematics_cpp -DBUILD_TESTING=ON -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
           cmake --build src/kinematics_cpp/build --config Release

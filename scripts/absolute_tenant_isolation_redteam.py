@@ -190,7 +190,8 @@ async def run_redteam_penetration() -> dict:
     job_a_id = uuid.uuid4()
     report_a_id = uuid.uuid4()
     audit_a_id = uuid.uuid4()
-    share_token_a = f"token-{CANARIES['share_token']}-{uuid.uuid4().hex[:6]}"
+    # shared_reports.token is VARCHAR(36); the earlier 'token-' prefix made it 38 chars (Postgres rejects, SQLite does not).
+    share_token_a = f"tk-{CANARIES['share_token']}-{uuid.uuid4().hex[:6]}"
 
     async with SessionLocal() as db:
         # User A & Org A
@@ -207,7 +208,15 @@ async def run_redteam_penetration() -> dict:
             team_role="ENGINEER",
             plan="ENTERPRISE",
         )
-        db.add_all([org_a, team_a, user_a])
+        # Postgres enforces the circular users.team_id <-> teams.owner_id keys; SQLite does not.
+        # Insert org and user (no team yet), then the team, then link the user. Same final rows.
+        user_a.team_id = None
+        db.add_all([org_a, user_a])
+        await db.flush()
+        db.add(team_a)
+        await db.flush()
+        user_a.team_id = team_a_id
+        await db.flush()
 
         # User B & Org B (Attacker)
         org_b = Organization(id=org_b_id, name=f"Adversary-B-{uuid.uuid4().hex[:4]}", slug=f"adversary-b-{uuid.uuid4().hex[:6]}", plan="ENTERPRISE")
@@ -223,7 +232,15 @@ async def run_redteam_penetration() -> dict:
             team_role="ADMIN",
             plan="ENTERPRISE",
         )
-        db.add_all([org_b, team_b, user_b])
+        # Postgres enforces the circular users.team_id <-> teams.owner_id keys; SQLite does not.
+        # Insert org and user (no team yet), then the team, then link the user. Same final rows.
+        user_b.team_id = None
+        db.add_all([org_b, user_b])
+        await db.flush()
+        db.add(team_b)
+        await db.flush()
+        user_b.team_id = team_b_id
+        await db.flush()
         await db.commit()
 
         # Seed 18 Assets in Tenant A
