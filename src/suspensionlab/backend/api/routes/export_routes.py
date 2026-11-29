@@ -66,7 +66,7 @@ async def export_fmu(
 async def export_simulink(
     params_schema: FullCarParamsSchema,
     user: Any = Depends(require_permission(Permission.REPORT_EXPORT)),
-    _plan: Any = Depends(require_plan(PlanTier.ENTERPRISE)),
+    _plan: Any = Depends(require_plan(PlanTier.PRO)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """
@@ -121,7 +121,7 @@ async def export_adams(
     params_schema: FullCarParamsSchema,
     export_format: str = Query("adm", pattern="^(adm|cmd|py)$"),
     user: Any = Depends(require_permission(Permission.REPORT_EXPORT)),
-    _plan: Any = Depends(require_plan(PlanTier.ENTERPRISE)),
+    _plan: Any = Depends(require_plan(PlanTier.PRO)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """

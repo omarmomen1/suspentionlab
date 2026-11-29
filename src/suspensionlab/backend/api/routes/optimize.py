@@ -10,16 +10,17 @@ from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from opentelemetry.propagate import inject
 
-from suspensionlab.shared.models import OptimizeRequest
+from suspensionlab.shared.models import OptimizeRequest, PlanTier
 from suspensionlab.backend.core.errors import RedisUnavailableError, RateLimitExceededError, JobNotFoundError
-from suspensionlab.backend.security.auth import require_permission, verify_api_key, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.workers.task_queue import job_queue
 from suspensionlab.backend.workers.unified_worker import run_job
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.job import JobRecord
 
-router = APIRouter(tags=["optimize"])
+# SL-02: /optimize and /auto-tune are PRO capabilities in the UI.
+router = APIRouter(tags=["optimize"], dependencies=[Depends(require_plan(PlanTier.PRO))])
 
 from suspensionlab.backend.core import redis_client
 

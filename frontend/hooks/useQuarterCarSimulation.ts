@@ -11,6 +11,7 @@ import { useState, useEffect, useRef } from "react";
 import { saveSimulationToHistory } from "../components/SimHistory";
 import type { ValidityReport } from "../components/ModelValidity";
 import { apiFetch } from "../lib/api";
+import { formatQuarterCarCompletionToast } from "../lib/quarterCarToast";
 
 import {
   DEFAULT_QCAR_PARAMS,
@@ -122,6 +123,10 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
         setSimError(null);
         setSimParams({ ...params });
         saveSimulationToHistory("sl_sim_history_qcar", params, simResult);
+        // SL-08: the toast reads the exact result object the KPI panel renders,
+        // so it can never report a value the panel does not show.
+        const completion = formatQuarterCarCompletionToast(simResult);
+        showToast(completion.message, completion.type);
         apiFetch("/api/v1/models/validity", {
           method: "POST",
           headers: { "Content-Type": "application/json" },

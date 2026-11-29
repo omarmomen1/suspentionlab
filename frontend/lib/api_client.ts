@@ -7,6 +7,7 @@
  * Eliminates API drift and guarantees compile-time schema safety.
  */
 
+import { deriveTelemetryCorrelationPct } from "./telemetryCorrelation";
 import { apiJson, apiFetch } from "./api";
 
 /**
@@ -1855,9 +1856,12 @@ export class VehicleHealthApi {
 
       const vnvTotal = vnvRes?.summary?.total ?? 0;
       const vnvPass = vnvRes?.summary?.passed ?? 0;
-      const valHealthStatus = vnvTotal > 0
-        ? (vnvPass === vnvTotal ? "VALIDATED" : "WARNING")
-        : (context.telemetryCorrelation && context.telemetryCorrelation > 0.85 ? "VALIDATED" : "UNVALIDATED");
+      // SL-05: validation_health is EMPIRICAL validation only. Analytical V&V
+      // pass counts are verification evidence and belong to model_confidence;
+      // they must never be relabelled as telemetry correlation.
+      const valHealthStatus = typeof context.telemetryCorrelation === "number"
+        ? (context.telemetryCorrelation > 0.85 ? "VALIDATED" : "WARNING")
+        : "UNVALIDATED";
 
       const telemStatus = telemStats?.gateway?.is_streaming
         ? "STREAMING"
@@ -1892,7 +1896,7 @@ export class VehicleHealthApi {
         },
         validation_health: {
           status: valHealthStatus,
-          correlation_pct: context.telemetryCorrelation ? Math.round(context.telemetryCorrelation * 100) : (vnvTotal > 0 ? Math.round((vnvPass / vnvTotal) * 100) : null),
+          correlation_pct: deriveTelemetryCorrelationPct(context.telemetryCorrelation),
           cases_passed: vnvPass,
           cases_total: vnvTotal,
         },

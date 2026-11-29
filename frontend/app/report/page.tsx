@@ -486,10 +486,14 @@ function ReportContent() {
               <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-4">
                 <p className="text-xs font-bold text-zinc-400 print:text-gray-600 uppercase tracking-wider">Telemetry Correlation</p>
                 <p className="text-lg font-black text-cyan-400 print:text-cyan-700 font-sans leading-relaxed mt-1">
-                  {metrics["Telemetry Correlation"] || (typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)} %` : "UNVALIDATED")}
+                  {typeof report.correlation_pct === "number"
+                    ? `${report.correlation_pct.toFixed(1)} %`
+                    : "NO TELEMETRY DATASET"}
                 </p>
                 <p className="text-xs text-gray-400 print:text-gray-600 mt-1">
-                  {typeof report.correlation_pct === "number" ? "Empirical model correlation" : "No empirical telemetry dataset"}
+                  {typeof report.correlation_pct === "number"
+                    ? "Empirical telemetry correlation (uploaded dataset)"
+                    : "No uploaded telemetry correlation for this run"}
                 </p>
               </div>
             </div>
@@ -766,7 +770,9 @@ function ReportContent() {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <p><strong className="text-zinc-400 print:text-gray-600">RUN_ID:</strong> {report.run_id}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">DOC_ID:</strong> {report.doc_id}</p>
-                <p><strong className="text-zinc-400 print:text-gray-600">VALIDATION_STATUS:</strong> {report.validation_status} (Score: {report.correlation_pct}%)</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">VALIDATION_STATUS:</strong> {report.validation_status}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">MODEL_VALIDITY_SCORE:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "N/A"}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">TELEMETRY_CORRELATION:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "NO TELEMETRY DATASET"}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">SOLVER_LINEAGE:</strong> {report.solver_version}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">PHYSICS_VERSION:</strong> {report.physics_version}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">SOFTWARE_BUILD:</strong> {report.software_build}</p>

@@ -232,11 +232,18 @@ def test_cookie_authenticated_post_succeeds_and_unauthenticated_fails():
         assert login.status_code == 200, login.text
         assert "sl_token" in test_client.cookies
 
-        # Cookie-authenticated POST succeeds (no Authorization or X-API-Key header)
-        authed = test_client.post(
+        # SL-02: the cookie session authenticates (no Authorization / X-API-Key
+        # header), but a freshly registered account is FREE and the ApexSim
+        # compute surface is a PRO capability, so the server refuses it.
+        refused = test_client.post(
             f"{PREFIX}/tire/parse",
             json={"tir_text": tir, "label": "cookie slick"},
             headers={"X-CSRF-Token": test_client.cookies.get("csrf_token", "")},
         )
-        assert authed.status_code == 200, authed.text
-        assert authed.json()["tire"]["label"] == "cookie slick"
+        assert refused.status_code == 403, refused.text
+        assert "PRO" in refused.json()["detail"]
+
+        # The same cookie session is accepted on a non-gated authenticated route.
+        me = test_client.get("/api/v1/auth/me")
+        assert me.status_code == 200, me.text
+        assert me.json()["email"] == email

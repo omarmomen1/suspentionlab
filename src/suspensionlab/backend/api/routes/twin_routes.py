@@ -19,12 +19,14 @@ from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Upload
 from pydantic import BaseModel, Field
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services import digital_twin
+from suspensionlab.shared.models import PlanTier
 from sqlalchemy.ext.asyncio import AsyncSession
 
-router = APIRouter(tags=["digital-twin"])
+# SL-02: /engineering-memory is an ENTERPRISE studio in the UI.
+router = APIRouter(tags=["digital-twin"], dependencies=[Depends(require_plan(PlanTier.ENTERPRISE))])
 
 
 class CreateTwinRequest(BaseModel):
