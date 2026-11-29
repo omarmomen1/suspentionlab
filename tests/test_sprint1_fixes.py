@@ -89,6 +89,7 @@ async def test_item4_garbage_csv_rejected_with_422(authenticated_client, endpoin
     assert resp2.status_code == 422, f"{endpoint} accepted non-telemetry CSV: {resp2.status_code} {resp2.text[:200]}"
 
 
+@pytest.mark.slow
 def test_item5_optimize_pareto_produces_distinct_archetypes():
     """Widened ISO-8608 Pareto search completes quickly with multiple Pareto points and 3 distinct archetypes."""
     t0 = time.perf_counter()
@@ -98,7 +99,8 @@ def test_item5_optimize_pareto_produces_distinct_archetypes():
         road_profile={"speed_mps": 30.0},
     )
     elapsed = time.perf_counter() - t0
-    assert elapsed < 5.0
+    from tests.perf_limits import PARETO_TIME_LIMIT_S
+    assert elapsed < PARETO_TIME_LIMIT_S
     assert res["feasible_count"] >= 10
     assert res["pareto_optimal_count"] >= 3
 

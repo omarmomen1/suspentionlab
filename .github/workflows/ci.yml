@@ -88,6 +88,16 @@ jobs:
       - name: Install dependencies
         run: pip install -e ".[dev,prod]"
 
+      - name: Build native kinematics_core extension
+        # Makes test_native_solver_dll_and_loading and the strict-mode kinematics tests real
+        # instead of binary_runtime skips. Same cmake recipe as Dockerfile.backend.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
       - name: Run Alembic migrations (test DB)
         run: alembic upgrade head
 
