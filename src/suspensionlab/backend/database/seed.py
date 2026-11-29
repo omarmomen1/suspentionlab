@@ -55,10 +55,13 @@ async def seed_demo_users():
                 _env = _os.getenv("ENVIRONMENT", "DEV").upper()
                 if _env in ("PROD", "PRODUCTION", "TRIAL"):
                     raise RuntimeError("CRITICAL: Refusing to seed default demo accounts in non-development environment.")
+                _james_cred = _os.getenv("DEMO_ADMIN_PASSWORD")
+                if not _james_cred:
+                    _james_cred = "admin123!"  # noqa: SEC007
                 db.add(User(
                     id=james_id,
                     email="james@company.com",
-                    password_hash=hash_password(_os.getenv("DEMO_ADMIN_PASSWORD") or "admin123!"),  # noqa: SEC007
+                    password_hash=hash_password(_james_cred),
                     name="James Engineer",
                     plan=PlanTier.ENTERPRISE,
                     is_admin=True,
