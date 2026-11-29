@@ -263,6 +263,22 @@ jobs:
           pip install -e ".[dev,prod]"
           alembic upgrade head
 
+      - name: Build native kinematics_core extension
+        # The audit harnesses run the solver in strict mode, which refuses the Python fallback.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
+      - name: Generate run-local audit secrets
+        # Per-run random values, never stored. The harnesses sign with the Ed25519 authority key
+        # and send the API key; the config refuses short or default values.
+        run: |
+          echo "ED25519_AUTHORITY_PRIVATE_KEY_HEX=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+
       - name: Execute Living Audit Evidence Pipeline
         run: |
           python scripts/run_audit_pipeline.py --ci --summary-file "$GITHUB_STEP_SUMMARY"
@@ -301,7 +317,10 @@ jobs:
       - name: Run C++ Kinematics Tests (CMake / CTest)
         if: runner.os == 'Linux'
         run: |
-          cmake -B src/kinematics_cpp/build -S src/kinematics_cpp -DBUILD_TESTING=ON
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          pip install pybind11
+          cmake -B src/kinematics_cpp/build -S src/kinematics_cpp -DBUILD_TESTING=ON -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
           cmake --build src/kinematics_cpp/build --config Release
           ctest --test-dir src/kinematics_cpp/build --output-on-failure
 

@@ -41,7 +41,8 @@ from datetime import timezone
 
 os.environ["ENVIRONMENT"] = "DEV"
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./data/suspensionlab.db")
-os.environ.setdefault("API_KEY", "dev_secret_key")
+# Test-only value, long enough for the config's secret-strength check. CI sets its own per run.
+os.environ.setdefault("API_KEY", "5b1f0c9e7a3d4826b0e1c7f94a2d8e63c1b5a7f09d3e4c82a6b1f7d0e9c3a5b4")
 os.environ.setdefault("JWT_SECRET_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 
 
@@ -174,7 +175,7 @@ async def main():
     })
     headers_b = {
         "Authorization": f"Bearer {token_b}",
-        "X-API-Key": "dev_secret_key",
+        "X-API-Key": os.environ["API_KEY"],
     }
 
     # ─────────────────────────────────────────────────────────────────────────
