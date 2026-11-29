@@ -49,6 +49,7 @@ dev = [
     "ruff>=0.1.0",
     "mypy>=1.8.0",
     "hypothesis>=6.0.0",
+    "pytest-timeout>=2.3.0",
     "locust>=2.15.0",
 ]
 
@@ -63,6 +64,9 @@ include = ["suspensionlab*"]
 testpaths = ["tests"]
 pythonpath = ["src"]
 asyncio_mode = "auto"
+# Wave 10: one hung test must not stall CI for hours; the log names the test.
+timeout = 240
+timeout_method = "thread"
 
 [tool.ruff]
 target-version = "py311"
