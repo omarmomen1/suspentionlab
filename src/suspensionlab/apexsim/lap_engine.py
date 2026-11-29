@@ -1,0 +1,604 @@
+"""ApexSim 2.0 coupled quasi-steady lap solver.
+
+The solver consumes a :class:`VehicleTruthManifest`, a front and rear
+:class:`TireModel`, a :class:`Track3D` and a :class:`RackSweepKinematics`, and
+produces a converged speed profile with per-corner vertical loads.
+
+Model
+-----
+Quasi-steady in the longitudinal/lateral plane, coupled to the track's vertical
+curvature and to the suspension's kinematics:
+
+* vertical load at a node: ``N = m (g cos(theta) cos(phi) + v^2 kappa_vert)``
+  plus aero downforce, split by static weight distribution, longitudinal
+  transfer ``m a_x h / L`` and lateral transfer ``m a_y h * LLTD / t``.
+* corner grip capacity: ``mu_y(Fz, camber) * Fz`` (the Magic Formula peak is
+  ``D = mu_y Fz``), scaled by the manifest's per-axle friction scale.
+* lateral limit: bisection on ``a_y`` so that the total axle capacity equals
+  ``m a_y``, including the load transfer the acceleration itself causes.
+* braking and traction limits from the friction ellipse remaining after the
+  lateral demand, capped by the manifest's brake force, drive force and power.
+* camber and motion ratio come from the rack kinematics at the current wheel
+  travel, via a precomputed travel table.
+* bumpstop engagement adds roll stiffness to that axle, which moves the lateral
+  load-transfer distribution (LLTD) and therefore the balance.
+
+The speed profile is solved with cyclic backward (braking) and forward
+(traction) passes. ``solver_converged`` is true only when the cyclic closure
+residual ``|v(0) - v(end)|`` closes inside the configured tolerance within the
+pass cap; ``closure_residual_ms`` is that residual in m/s.
+
+Limitations, stated rather than hidden
+--------------------------------------
+Transient damper behaviour, tire relaxation length, differential behaviour,
+driver model and aero map dependence on ride height and yaw are not modelled.
+The car is a rigid body on four independent quasi-steady contact patches.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass, field
+from typing import Dict, List, Optional, Sequence, Tuple
+
+import numpy as np
+
+from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
+from suspensionlab.apexsim.tire_model import TireModel
+from suspensionlab.apexsim.track_3d import AIR_DENSITY, GRAVITY, Track3D
+from suspensionlab.apexsim.truth_registry import (
+    LAP_ENGINE_REQUIRED,
+    VehicleTruthManifest,
+)
+
+CORNERS: Tuple[str, str, str, str] = ("FL", "FR", "RL", "RR")
+
+
+class LapEngineError(ValueError):
+    """The solver was given something it cannot simulate."""
+
+
+@dataclass(frozen=True)
+class LapConfig:
+    """Solver controls. Nothing here changes the physics, only the iteration."""
+
+    rho: float = AIR_DENSITY
+    max_passes: int = 12
+    closure_tolerance_ms: float = 0.01
+    sectors: int = 4
+    max_lateral_g: float = 6.0
+    gravity: float = GRAVITY
+    bisection_iterations: int = 26
+    travel_table_points: int = 41
+
+
+@dataclass
+class LapResult:
+    """Everything one run produced, including what it could not verify."""
+
+    lap_time_s: Optional[float]
+    speed_profile: np.ndarray
+    corner_loads: np.ndarray  # (4, n) N
+    lat_g: np.ndarray
+    long_g: np.ndarray
+    ride_heights: np.ndarray  # (4, n) m
+    bumpstop_margin: np.ndarray  # (4, n) m
+    sector_times_s: List[float]
+    sector_edges_s: List[float]
+    solver_converged: bool
+    closure_residual_ms: float
+    lap_completed: bool
+    solver_warnings: List[str]
+    passes_used: int
+    run_hash: str
+    confidence_tier: str
+    epistemic_warnings: List[str]
+    understeer_gradient_deg_per_g: float
+    aero_balance_front: float
+    peak_lat_g: float
+    peak_long_g: float
+    min_ground_clearance_m: float
+    min_bumpstop_margin_m: float
+    lltd_used: float
+    track_length_m: float
+
+    def to_contract_dict(self, max_nodes: int = 400) -> dict:
+        stride = max(1, int(math.ceil(self.speed_profile.size / max_nodes)))
+        idx = np.arange(0, self.speed_profile.size, stride)
+        return {
+            "lap_time_s": self.lap_time_s,
+            "solver_converged": self.solver_converged,
+            "closure_residual_ms": self.closure_residual_ms,
+            "lap_completed": self.lap_completed,
+            "solver_warnings": list(self.solver_warnings),
+            "passes_used": self.passes_used,
+            "run_hash": self.run_hash,
+            "confidence_tier": self.confidence_tier,
+            "epistemic_warnings": list(self.epistemic_warnings),
+            "sector_times_s": list(self.sector_times_s),
+            "sector_edges_s": list(self.sector_edges_s),
+            "track_length_m": self.track_length_m,
+            "understeer_gradient_deg_per_g": self.understeer_gradient_deg_per_g,
+            "aero_balance_front": self.aero_balance_front,
+            "peak_lat_g": self.peak_lat_g,
+            "peak_long_g": self.peak_long_g,
+            "min_ground_clearance_m": self.min_ground_clearance_m,
+            "min_bumpstop_margin_m": self.min_bumpstop_margin_m,
+            "lltd_used": self.lltd_used,
+            "nodes": {
+                "index": idx.tolist(),
+                "speed_ms": self.speed_profile[idx].tolist(),
+                "lat_g": self.lat_g[idx].tolist(),
+                "long_g": self.long_g[idx].tolist(),
+                "corner_loads_n": {
+                    corner: self.corner_loads[k][idx].tolist()
+                    for k, corner in enumerate(CORNERS)
+                },
+                "ride_heights_m": {
+                    corner: self.ride_heights[k][idx].tolist()
+                    for k, corner in enumerate(CORNERS)
+                },
+                "bumpstop_margin_m": {
+                    corner: self.bumpstop_margin[k][idx].tolist()
+                    for k, corner in enumerate(CORNERS)
+                },
+            },
+        }
+
+
+class _TravelTable:
+    """Camber and motion ratio as functions of wheel travel, from the rack sweep."""
+
+    def __init__(self, rack: RackSweepKinematics, travel_min: float, travel_max: float, points: int) -> None:
+        if travel_max <= travel_min:
+            raise LapEngineError("travel table needs travel_max > travel_min")
+        self.travels = np.linspace(travel_min, travel_max, points)
+        self.camber: Dict[str, np.ndarray] = {}
+        self.motion_ratio: Dict[str, np.ndarray] = {}
+        for side, corners in (("right", ("FR", "RR")), ("left", ("FL", "RL"))):
+            camber_values = []
+            mr_values = []
+            for travel in self.travels:
+                pose = rack.pose(float(travel), 0.0, side)
+                camber_values.append(pose.camber_rad)
+                mr_values.append(pose.motion_ratio)
+            for corner in corners:
+                self.camber[corner] = np.array(camber_values)
+                self.motion_ratio[corner] = np.array(mr_values)
+
+    def camber_at(self, corner: str, travel_m: float) -> float:
+        return float(np.interp(travel_m, self.travels, self.camber[corner]))
+
+    def motion_ratio_at(self, corner: str, travel_m: float) -> float:
+        return float(np.interp(travel_m, self.travels, self.motion_ratio[corner]))
+
+
+class ApexLapEngine:
+    """The coupled lap solver."""
+
+    def __init__(
+        self,
+        track: Track3D,
+        tire_front: TireModel,
+        tire_rear: TireModel,
+        rack: RackSweepKinematics,
+        config: Optional[LapConfig] = None,
+    ) -> None:
+        self.track = track
+        self.tire_front = tire_front
+        self.tire_rear = tire_rear
+        self.rack = rack
+        self.config = config or LapConfig()
+        if self.config.max_passes < 1:
+            raise LapEngineError("max_passes must be at least 1")
+        if self.config.sectors < 1:
+            raise LapEngineError("sectors must be at least 1")
+        self._travel = _TravelTable(
+            rack, -0.5 * rack.bumpstop_travel_m, rack.bumpstop_travel_m, self.config.travel_table_points
+        )
+
+    # ── manifest-derived constants ───────────────────────────────────────
+    def _constants(self, manifest: VehicleTruthManifest) -> dict:
+        manifest.require_all(LAP_ENGINE_REQUIRED)
+        mass = manifest.value("mass_kg")
+        wdf = manifest.value("weight_dist_front")
+        if not 0.0 < wdf < 1.0:
+            raise LapEngineError(f"weight_dist_front must be a fraction in (0, 1), got {wdf}")
+        k_roll_f = manifest.value("roll_stiffness_front_nm_per_rad")
+        k_roll_r = manifest.value("roll_stiffness_rear_nm_per_rad")
+        if k_roll_f < 0.0 or k_roll_r < 0.0 or (k_roll_f + k_roll_r) <= 0.0:
+            raise LapEngineError("roll stiffness must be non-negative and not both zero")
+        return {
+            "mass": mass,
+            "wdf": wdf,
+            "h": manifest.value("cg_height_m"),
+            "wheelbase": manifest.value("wheelbase_m"),
+            "track_f": manifest.value("track_width_front_m"),
+            "track_r": manifest.value("track_width_rear_m"),
+            "k_spring_f": manifest.value("spring_rate_front_n_per_m"),
+            "k_spring_r": manifest.value("spring_rate_rear_n_per_m"),
+            "k_bump_f": manifest.value("bumpstop_rate_front_n_per_m"),
+            "k_bump_r": manifest.value("bumpstop_rate_rear_n_per_m"),
+            "bump_travel_f": manifest.value("bumpstop_travel_front_m"),
+            "bump_travel_r": manifest.value("bumpstop_travel_rear_m"),
+            "ride_f": manifest.value("ride_height_front_m"),
+            "ride_r": manifest.value("ride_height_rear_m"),
+            "cla_f": manifest.value("aero_cla_front_m2"),
+            "cla_r": manifest.value("aero_cla_rear_m2"),
+            "cda": manifest.value("aero_cda_m2"),
+            "power": manifest.value("engine_power_w"),
+            "drive_max": manifest.value("drive_force_max_n"),
+            "brake_max": manifest.value("brake_force_max_n"),
+            "brake_balance": manifest.value("brake_balance_front"),
+            "mu_scale_f": manifest.value("tire_mu_scale_front"),
+            "mu_scale_r": manifest.value("tire_mu_scale_rear"),
+            "camber_f": manifest.value("camber_front_rad"),
+            "camber_r": manifest.value("camber_rear_rad"),
+            "unsprung": manifest.value("unsprung_mass_kg"),
+            "k_roll_f": k_roll_f,
+            "k_roll_r": k_roll_r,
+        }
+
+    def _static_corner_loads(self, c: dict) -> np.ndarray:
+        weight = c["mass"] * self.config.gravity
+        front = 0.5 * weight * c["wdf"]
+        rear = 0.5 * weight * (1.0 - c["wdf"])
+        return np.array([front, front, rear, rear], dtype=float)
+
+    def _wheel_rates(self, c: dict) -> Tuple[float, float]:
+        mr_f = self._travel.motion_ratio_at("FR", 0.0)
+        mr_r = self._travel.motion_ratio_at("RR", 0.0)
+        return c["k_spring_f"] * mr_f * mr_f, c["k_spring_r"] * mr_r * mr_r
+
+    def _top_speed(self, c: dict) -> float:
+        """Power- and thrust-limited top speed on a straight, from the manifest."""
+        limits = []
+        if c["cda"] > 0.0 and c["power"] > 0.0:
+            limits.append((2.0 * c["power"] / (self.config.rho * c["cda"])) ** (1.0 / 3.0))
+        if c["cda"] > 0.0 and c["drive_max"] > 0.0:
+            limits.append(math.sqrt(2.0 * c["drive_max"] / (self.config.rho * c["cda"])))
+        if not limits:
+            raise LapEngineError("cannot bound the top speed: aero drag area must be positive")
+        return float(min(limits))
+
+    def _base_lltd(self, c: dict) -> float:
+        return c["k_roll_f"] / (c["k_roll_f"] + c["k_roll_r"])
+
+    # ── loads ────────────────────────────────────────────────────────────
+    def _az_at(self, node: int, speed: float) -> float:
+        """Effective vertical acceleration at one node, without building an array."""
+        return (
+            self.config.gravity * float(self.track.cos_grade[node]) * math.cos(float(self.track.banking[node]))
+            + speed * speed * float(self.track.kappa_vert[node])
+        )
+
+    def _corner_loads(
+        self,
+        c: dict,
+        node: int,
+        speed: float,
+        a_y: float,
+        a_x: float,
+        lltd: float,
+    ) -> Tuple[float, float, float, float]:
+        vertical = c["mass"] * self._az_at(node, speed)
+        aero = 0.5 * self.config.rho * speed * speed
+        long_transfer = c["mass"] * a_x * c["h"] / c["wheelbase"]
+        n_front = vertical * c["wdf"] + aero * c["cla_f"] - long_transfer
+        n_rear = vertical * (1.0 - c["wdf"]) + aero * c["cla_r"] + long_transfer
+        lat_f = c["mass"] * a_y * c["h"] * lltd / c["track_f"]
+        lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / c["track_r"]
+        return (
+            n_front / 2.0 - lat_f / 2.0,
+            n_front / 2.0 + lat_f / 2.0,
+            n_rear / 2.0 - lat_r / 2.0,
+            n_rear / 2.0 + lat_r / 2.0,
+        )
+
+    def _camber(self, corner_index: int, travel_m: float) -> float:
+        corner = CORNERS[corner_index]
+        return self._travel.camber_at(corner, travel_m)
+
+    def _capacity(self, c: dict, loads: Tuple[float, ...], camber) -> Tuple[float, float]:
+        """Peak lateral capacity per axle: sum of mu_y(Fz, camber) * Fz."""
+        front = 0.0
+        rear = 0.0
+        for k in range(4):
+            fz = float(loads[k])
+            if fz <= 1.0:
+                continue
+            tire = self.tire_front if k < 2 else self.tire_rear
+            scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
+            value = tire.mu_y(fz, float(camber[k])) * fz * scale
+            if k < 2:
+                front += value
+            else:
+                rear += value
+        return front, rear
+
+    # ── limits ───────────────────────────────────────────────────────────
+    def _lateral_limit(self, c: dict, node: int, speed: float, lltd: float, camber: np.ndarray) -> float:
+        mass = c["mass"]
+        hi = self.config.max_lateral_g * self.config.gravity
+
+        def residual(a_y: float) -> float:
+            loads = self._corner_loads(c, node, speed, a_y, 0.0, lltd)
+            front, rear = self._capacity(c, loads, camber)
+            return (front + rear) - mass * a_y
+
+        if residual(0.0) <= 0.0:
+            return 0.0
+        if residual(hi) > 0.0:
+            return hi
+        lo = 0.0
+        for _ in range(self.config.bisection_iterations):
+            mid = 0.5 * (lo + hi)
+            if residual(mid) > 0.0:
+                lo = mid
+            else:
+                hi = mid
+        return 0.5 * (lo + hi)
+
+    def _longitudinal_limit(
+        self, c: dict, node: int, speed: float, a_y: float, lltd: float, camber: np.ndarray, braking: bool
+    ) -> float:
+        mass = c["mass"]
+        loads = self._corner_loads(c, node, speed, a_y, 0.0, lltd)
+        capacity = self._capacity(c, loads, camber)
+        # friction ellipse remaining after the lateral demand on each corner
+        lat_demand = np.array(
+            [
+                mass * a_y * (0.5 * c["wdf"]),
+                mass * a_y * (0.5 * c["wdf"]),
+                mass * a_y * (0.5 * (1.0 - c["wdf"])),
+                mass * a_y * (0.5 * (1.0 - c["wdf"])),
+            ]
+        )
+        grip = 0.0
+        for k in range(4):
+            fz = float(loads[k])
+            cap = capacity[0] if k < 2 else capacity[1]
+            if fz <= 1.0 or cap <= 0.0:
+                continue
+            ratio = min(abs(lat_demand[k]) / cap, 1.0)
+            tire = self.tire_front if k < 2 else self.tire_rear
+            scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
+            mu_x = tire.mu_x(fz, float(camber[k])) * scale
+            grip += mu_x * fz * math.sqrt(max(0.0, 1.0 - ratio * ratio))
+        if braking:
+            return max(0.0, min(grip, c["brake_max"])) / mass
+        power_limit = c["power"] / max(speed, 1.0)
+        return max(0.0, min(grip, c["drive_max"], power_limit)) / mass
+
+    # ── solver ───────────────────────────────────────────────────────────
+    def solve(self, manifest: VehicleTruthManifest) -> LapResult:
+        c = self._constants(manifest)
+        validation = manifest.validate_manifest()
+        warnings: List[str] = list(validation.epistemic_warnings)
+
+        n = self.track.node_count
+        ds = self.track.ds
+        kappa_h = np.abs(self.track.kappa_horiz)
+        kappa_v = self.track.kappa_vert
+        base_lltd = self._base_lltd(c)
+        v_cap = self._top_speed(c)
+        static_fz = self._static_corner_loads(c)
+        k_wheel_f, k_wheel_r = self._wheel_rates(c)
+
+        # travel / camber / engagement state, carried between passes
+        travel = np.zeros((4, n), dtype=float)
+        lltd_node = np.full(n, base_lltd, dtype=float)
+
+        v_lat = np.full(n, np.inf, dtype=float)
+        v_crest = np.full(n, np.inf, dtype=float)
+        speed = np.full(n, np.inf, dtype=float)
+        passes_used = 0
+        closure = float("inf")
+        pass_change = float("inf")
+
+        for pass_index in range(self.config.max_passes):
+            passes_used = pass_index + 1
+            camber = np.zeros((4, n), dtype=float)
+            for k in range(4):
+                for node in range(n):
+                    camber[k, node] = self._camber(k, float(travel[k, node]))
+
+            for node in range(n):
+                v_guess = speed[node] if math.isfinite(speed[node]) else v_cap
+                if not math.isfinite(v_guess) or v_guess <= 0.0:
+                    v_guess = v_cap
+                v_guess = min(v_guess, v_cap)
+                a_y_max = self._lateral_limit(c, node, v_guess, float(lltd_node[node]), camber[:, node])
+                kh = float(kappa_h[node])
+                v_lat[node] = math.sqrt(a_y_max / kh) if kh > 1e-9 else np.inf
+                kv = float(kappa_v[node])
+                if kv < -1e-9:
+                    cos_grade = float(self.track.cos_grade[node])
+                    bank = float(self.track.banking[node])
+                    v_crest[node] = math.sqrt(
+                        max(self.config.gravity * cos_grade * math.cos(bank) / (-kv), 0.0)
+                    )
+                else:
+                    v_crest[node] = np.inf
+
+            previous = speed.copy()
+            seam_before = float(speed[0])
+            # the passes only ever lower a speed, so the previous profile is a
+            # valid upper bound and carrying it makes the iteration monotone
+            speed = np.minimum(previous, np.minimum(np.minimum(v_lat, v_crest), v_cap))
+            speed = np.where(np.isfinite(speed), speed, v_cap)
+
+            # backward pass: braking
+            for node in range(n - 1, -1, -1):
+                nxt = (node + 1) % n
+                a_y = speed[node] * speed[node] * float(kappa_h[node])
+                decel = self._longitudinal_limit(
+                    c, node, speed[node], a_y, float(lltd_node[node]), camber[:, node], braking=True
+                )
+                limit = math.sqrt(max(speed[nxt] ** 2 + 2.0 * decel * ds, 0.0))
+                if limit < speed[node]:
+                    speed[node] = limit
+
+            # forward pass: traction
+            for node in range(n):
+                nxt = (node + 1) % n
+                a_y = speed[node] * speed[node] * float(kappa_h[node])
+                accel = self._longitudinal_limit(
+                    c, node, speed[node], a_y, float(lltd_node[node]), camber[:, node], braking=False
+                )
+                limit = math.sqrt(max(speed[node] ** 2 + 2.0 * accel * ds, 0.0))
+                if limit < speed[nxt]:
+                    speed[nxt] = limit
+
+            # cyclic closure: how far the seam speed moved across one full pass
+            closure = abs(float(speed[0]) - seam_before)
+            pass_change = float(np.max(np.abs(speed - previous)))
+
+            # refresh travel and bumpstop engagement for the next pass
+            for node in range(n):
+                a_y = speed[node] * speed[node] * float(kappa_h[node])
+                loads = self._corner_loads(c, node, speed[node], a_y, 0.0, float(lltd_node[node]))
+                delta = loads - static_fz
+                for k in range(4):
+                    k_wheel = k_wheel_f if k < 2 else k_wheel_r
+                    travel_limit = c["bump_travel_f"] if k < 2 else c["bump_travel_r"]
+                    k_bump_wheel = (
+                        c["k_bump_f"] * self._travel.motion_ratio_at(CORNERS[k], 0.0) ** 2
+                        if k < 2
+                        else c["k_bump_r"] * self._travel.motion_ratio_at(CORNERS[k], 0.0) ** 2
+                    )
+                    if k_wheel <= 0.0:
+                        raise LapEngineError("wheel rate is zero; check spring rate and motion ratio")
+                    linear = delta[k] / k_wheel
+                    if linear <= travel_limit:
+                        travel[k, node] = linear
+                    else:
+                        travel[k, node] = travel_limit + (delta[k] - k_wheel * travel_limit) / (
+                            k_wheel + k_bump_wheel
+                        )
+                engaged_front = 0.5 * (
+                    (travel[0, node] >= c["bump_travel_f"]) + (travel[1, node] >= c["bump_travel_f"])
+                )
+                engaged_rear = 0.5 * (
+                    (travel[2, node] >= c["bump_travel_r"]) + (travel[3, node] >= c["bump_travel_r"])
+                )
+                mr_f = self._travel.motion_ratio_at("FR", 0.0)
+                mr_r = self._travel.motion_ratio_at("RR", 0.0)
+                bump_roll_f = engaged_front * 0.5 * c["k_bump_f"] * mr_f * mr_f * c["track_f"] ** 2
+                bump_roll_r = engaged_rear * 0.5 * c["k_bump_r"] * mr_r * mr_r * c["track_r"] ** 2
+                total = c["k_roll_f"] + c["k_roll_r"] + bump_roll_f + bump_roll_r
+                lltd_node[node] = (
+                    (c["k_roll_f"] + bump_roll_f) / total if total > 0.0 else base_lltd
+                )
+
+            if (
+                pass_index > 0
+                and closure <= self.config.closure_tolerance_ms
+                and pass_change <= self.config.closure_tolerance_ms
+            ):
+                break
+
+        solver_converged = bool(
+            math.isfinite(closure)
+            and math.isfinite(pass_change)
+            and closure <= self.config.closure_tolerance_ms
+            and pass_change <= self.config.closure_tolerance_ms
+        )
+        finite = np.all(np.isfinite(speed)) and np.all(speed > 0.0)
+        lap_completed = bool(finite and solver_converged)
+        if not finite:
+            warnings.append(
+                "the speed solution is non-finite or zero at one or more nodes; no lap time is reported"
+            )
+        elif not solver_converged:
+            warnings.append(
+                "the cyclic boundary did not close inside %.3f m/s in %d passes; the lap time is not converged"
+                % (self.config.closure_tolerance_ms, passes_used)
+            )
+
+        # final state at the converged profile
+        camber_final = np.zeros((4, n), dtype=float)
+        for k in range(4):
+            for node in range(n):
+                camber_final[k, node] = self._camber(k, float(travel[k, node]))
+
+        corner_loads = np.zeros((4, n), dtype=float)
+        lat_g = np.zeros(n, dtype=float)
+        long_g = np.zeros(n, dtype=float)
+        for node in range(n):
+            a_y = speed[node] * speed[node] * float(kappa_h[node])
+            a_x = 0.0
+            if node + 1 < n:
+                a_x = (speed[node + 1] ** 2 - speed[node] ** 2) / (2.0 * ds)
+            corner_loads[:, node] = self._corner_loads(
+                c, node, speed[node], a_y, a_x, float(lltd_node[node])
+            )
+            lat_g[node] = a_y / self.config.gravity
+            long_g[node] = a_x / self.config.gravity
+
+        with np.errstate(divide="ignore", invalid="ignore"):
+            lap_time = float(np.sum(ds / speed)) if finite else None
+        if lap_time is not None and not math.isfinite(lap_time):
+            lap_time = None
+            lap_completed = False
+
+        sector_index = self.track.sector_index(self.config.sectors)
+        sector_times = []
+        sector_edges = []
+        if lap_time is not None:
+            for sector in range(self.config.sectors):
+                mask = sector_index == sector
+                sector_times.append(float(np.sum(ds / speed[mask])))
+                sector_edges.append(float(self.track.s[mask][0]))
+        else:
+            sector_times = [float("nan")] * self.config.sectors
+            sector_edges = [float(self.track.s[sector_index == s][0]) if np.any(sector_index == s) else 0.0
+                            for s in range(self.config.sectors)]
+
+        ride_heights = np.zeros((4, n), dtype=float)
+        bump_margin = np.zeros((4, n), dtype=float)
+        for k in range(4):
+            base_ride = c["ride_f"] if k < 2 else c["ride_r"]
+            travel_limit = c["bump_travel_f"] if k < 2 else c["bump_travel_r"]
+            ride_heights[k] = base_ride - travel[k]
+            bump_margin[k] = travel_limit - travel[k]
+
+        # understeer gradient at the static loads, from the tire models
+        ca_f = 2.0 * self.tire_front.cornering_stiffness(static_fz[0], c["camber_f"])
+        ca_r = 2.0 * self.tire_rear.cornering_stiffness(static_fz[2], c["camber_r"])
+        weight_f = c["mass"] * self.config.gravity * c["wdf"]
+        weight_r = c["mass"] * self.config.gravity * (1.0 - c["wdf"])
+        if ca_f <= 0.0 or ca_r <= 0.0:
+            raise LapEngineError("axle cornering stiffness is non-positive; check the tire models")
+        understeer = (weight_f / ca_f - weight_r / ca_r) * self.config.gravity * (180.0 / math.pi)
+
+        downforce_total = c["cla_f"] + c["cla_r"]
+        aero_balance = c["cla_f"] / downforce_total if downforce_total > 0.0 else 0.0
+
+        return LapResult(
+            lap_time_s=lap_time,
+            speed_profile=speed,
+            corner_loads=corner_loads,
+            lat_g=lat_g,
+            long_g=long_g,
+            ride_heights=ride_heights,
+            bumpstop_margin=bump_margin,
+            sector_times_s=sector_times,
+            sector_edges_s=sector_edges,
+            solver_converged=solver_converged,
+            closure_residual_ms=float(closure) if math.isfinite(closure) else float("nan"),
+            lap_completed=lap_completed,
+            solver_warnings=warnings,
+            passes_used=passes_used,
+            run_hash=validation.run_hash,
+            confidence_tier=validation.confidence_tier.value,
+            epistemic_warnings=validation.epistemic_warnings,
+            understeer_gradient_deg_per_g=float(understeer),
+            aero_balance_front=float(aero_balance),
+            peak_lat_g=float(np.max(np.abs(lat_g))) if finite else float("nan"),
+            peak_long_g=float(np.max(np.abs(long_g))) if finite else float("nan"),
+            min_ground_clearance_m=float(np.min(ride_heights)),
+            min_bumpstop_margin_m=float(np.min(bump_margin)),
+            lltd_used=float(base_lltd),
+            track_length_m=float(self.track.length_m),
+        )
