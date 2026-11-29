@@ -19,7 +19,7 @@ import pytest
 from suspensionlab.backend.services.phase3p_case_service import Phase3PCaseService
 
 
-PROJECT_ROOT = Path("d:/project")
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 DATASET_PATH = PROJECT_ROOT / "data/external/stanford_vw_golf_thunderhill_2023_11.csv"
 DATASET_EXPECTED_SHA = "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3"
 
@@ -271,9 +271,11 @@ def test_13_prohibited_terminology_enforcement():
 
 def test_14_production_physics_hashes_unaltered():
     """Verify that all 5 protected production physics files match their certified SHA-256 digests."""
-    hash_results = Phase3PCaseService.verify_protected_physics_hashes()
-    for filename, is_match in hash_results.items():
-        assert is_match is True, f"CRITICAL: Protected physics file {filename} has been modified!"
+    status = Phase3PCaseService.physics_hash_status()
+    missing = sorted(f for f, v in status.items() if v == "missing")
+    modified = sorted(f for f, v in status.items() if v == "modified")
+    assert not missing, f"Protected physics file(s) NOT FOUND under {Phase3PCaseService.PROJECT_ROOT}: {missing}"
+    assert not modified, f"CRITICAL: Protected physics file(s) modified: {modified}"
 
 
 def test_15_phase3o_historical_artifacts_untouched():

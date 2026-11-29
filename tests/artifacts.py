@@ -28,14 +28,18 @@ ARTIFACT_CLASSES = (FROZEN_JSON, RELEASE_GENERATED, EXTERNAL_DATASET, BINARY_RUN
 
 _ARTIFACT_REASON = re.compile(
     r"(must exist"
-    r"|Missing (?:deliverable|file|audit file|manifest|ledger|counterfactuals)"
+    r"|Missing (?:required )?(?:deliverable|file|audit file|manifest|ledger|counterfactuals)"
     r"|FileNotFoundError"
     r"|No such file or directory"
     r"|dataset not found"
     r"|where False = (?:exists|is_file)\(\))",
     re.IGNORECASE,
 )
-_BINARY_REASON = re.compile(r"(FMPy|FMI_COSIMULATION|terraform|RuntimeUnavailableError)", re.IGNORECASE)
+_BINARY_REASON = re.compile(
+    r"(FMPy|FMI_COSIMULATION|terraform|RuntimeUnavailableError"
+    r"|kinematics_core extension is unavailable|Native C\+\+ [a-z ]*(?:solver|extension)[a-z ]* (?:required|not present|unavailable))",
+    re.IGNORECASE,
+)
 _DATA_HINT = re.compile(r"(data/|\.json|\.csv|artifact|deliverable|ledger|manifest)", re.IGNORECASE)
 
 
