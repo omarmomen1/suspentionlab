@@ -64,3 +64,12 @@ def test_out_of_curve_and_invalid_transfer():
     assert _tire(static_wheel_load_n=4000)["status"] == "STATIC_LOAD_OUT_OF_CURVE"
     rows = _tire(load_transfers_n=[1400, 1500, -1])["rows"]
     assert rows[0]["status"] == "OUT_OF_CURVE" and rows[1]["status"] == "INVALID_TRANSFER" and rows[2]["status"] == "INVALID_TRANSFER"
+
+
+def test_responses_are_labelled_standalone():
+    from suspensionlab.backend.services import apexsim_maps as m
+    r = m.evaluate_tire_load_sensitivity(m.TireLoadRequest(
+        source="unit test", source_kind="USER_SUPPLIED",
+        curve=[m.TirePoint(fz_n=500, mu=1.6), m.TirePoint(fz_n=1500, mu=1.4)],
+        static_wheel_load_n=1000, load_transfers_n=[100]))
+    assert r["model"].startswith("STANDALONE_CALCULATOR")

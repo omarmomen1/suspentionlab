@@ -1,5 +1,10 @@
 """Wave 23: aero ride-height map and tire load sensitivity as service-layer wrappers.
 
+STANDALONE CALCULATORS. Neither function feeds the lap solver. The ApexSim engine has
+its own Magic Formula tire model (`apexsim/tire_model.py`, PUBLISHED_REF, with load
+sensitivity) and, from wave 27, an optional manifest `aero_map`. Results here are an
+interpolation of the caller's table and must not be read as what the engine will do.
+
 Nothing here touches the frozen lap physics. The caller supplies the map or curve
 and its source; this module interpolates it, refuses to extrapolate, and labels every
 output with that source. No coefficient, grip value or lap time is invented.
@@ -10,6 +15,9 @@ import math
 from typing import List, Literal
 
 from pydantic import BaseModel, Field, field_validator, model_validator
+
+STANDALONE_NOTE = ("STANDALONE_CALCULATOR: interpolates only the table you supplied. "
+                   "Not the lap engine's tire model or aero map; no lap time is derived from it.")
 
 SourceKind = Literal["CFD", "WIND_TUNNEL", "TIRE_TEST", "PUBLISHED", "USER_SUPPLIED"]
 _MAX_AXIS = 25
@@ -107,7 +115,7 @@ def evaluate_aero_map(req: AeroMapRequest) -> dict:
             row["downforce_n"] = q * cl[0]
             row["drag_n"] = q * cd[0]
         rows.append(row)
-    return {"label": f"{m.source_kind}: {m.source}", "extrapolation": "REFUSED",
+    return {"label": f"{m.source_kind}: {m.source}", "extrapolation": "REFUSED", "model": STANDALONE_NOTE,
             "air_density_kg_m3": req.air_density_kg_m3,
             "air_density_note": "Caller-supplied or the 1.225 default (ISA sea level)",
             "points": rows,
@@ -144,7 +152,7 @@ def evaluate_tire_load_sensitivity(req: TireLoadRequest) -> dict:
     out = []
     f0 = req.static_wheel_load_n
     mu0 = _mu(req.curve, f0)
-    base = {"label": f"{req.source_kind}: {req.source}", "extrapolation": "REFUSED"}
+    base = {"label": f"{req.source_kind}: {req.source}", "extrapolation": "REFUSED", "model": STANDALONE_NOTE}
     if mu0 is None:
         return {**base, "status": "STATIC_LOAD_OUT_OF_CURVE", "rows": []}
     for dt in req.load_transfers_n:
@@ -163,6 +171,6 @@ def evaluate_tire_load_sensitivity(req: TireLoadRequest) -> dict:
         row.update(status="OK", inner_mu=mi, outer_mu=mo, axle_capacity_n=cap,
                    capacity_if_load_insensitive_n=flat, capacity_loss_pct=100 * (flat - cap) / flat)
         out.append(row)
-    return {**base, "status": "OK", "static_mu": mu0, "axle_note": "Two wheels at the same static load",
+    return {**base, "model": STANDALONE_NOTE, "status": "OK", "static_mu": mu0, "axle_note": "Two wheels at the same static load",
             "rows": out,
             "lap_time_effect": "NOT_COMPUTED: capacity loss is a grip statement, not seconds"}
