@@ -288,6 +288,10 @@ app.include_router(trust_router, prefix="/api/v1")
 from suspensionlab.backend.api.routes.webhook_routes import router as webhook_router
 app.include_router(webhook_router, prefix="/api/v1", dependencies=[Depends(RateLimiter("rate_limit_simulate"))])
 
+# ── ApexSim 2.0 (v2): one mount, no v1 physics touched ───────────────────────
+from suspensionlab.apexsim.router import router as apexsim_router
+app.include_router(apexsim_router, prefix="/api/v2/apexsim")
+
 from suspensionlab.backend.api.routes.run_routes import router as run_router
 app.include_router(run_router, prefix="/api/v1", dependencies=protected)
 app.include_router(run_router, dependencies=protected)
