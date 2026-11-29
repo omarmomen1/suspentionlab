@@ -28,11 +28,12 @@ from suspensionlab.physics.exceptions import MathConvergenceError, PhysicsValida
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
 from suspensionlab.shared.models import SimulateRequest, PlanTier
 from pydantic import BaseModel
-from suspensionlab.backend.security.auth import verify_api_key
+from suspensionlab.backend.security.auth import require_plan, verify_api_key
 from fastapi import Depends
 
 logger = logging.getLogger(__name__)
-router = APIRouter()
+# SL-02: /setup-sensitivity is a PRO studio in the UI (PlanGate required="PRO").
+router = APIRouter(dependencies=[Depends(require_plan(PlanTier.PRO))])
 
 _TIMEOUT_S = 180.0  # Sensitivity runs N_params×2 sims — allow longer
 

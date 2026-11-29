@@ -1,8 +1,10 @@
 export const PLAN_LEVELS: Record<string, number> = {
   FREE: 0,
   PRO: 1,
-  ENTERPRISE: 2,
   TRIAL: 1,
+  // SL-04: the $499/yr Team Pass is its own tier with ENTERPRISE privilege.
+  TEAM: 2,
+  ENTERPRISE: 2,
 };
 
 export interface PlanGateUser {

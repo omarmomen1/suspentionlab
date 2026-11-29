@@ -5404,6 +5404,13 @@
       "purl": "pkg:pypi/ziglang@0.16.0",
       "type": "library",
       "version": "0.16.0"
+    },
+    {
+      "type": "library",
+      "name": "PyJWT",
+      "version": "2.10.0",
+      "purl": "pkg:pypi/pyjwt@2.10.0",
+      "scope": "required"
     }
   ],
   "dependencies": [

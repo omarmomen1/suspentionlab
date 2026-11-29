@@ -41,8 +41,9 @@ from suspensionlab.apexsim.tire_model import TireModel, reference_tires
 from suspensionlab.apexsim.track_3d import Track3D, reference_tracks
 from suspensionlab.apexsim.truth_registry import Quantity, VehicleTruthManifest
 from suspensionlab.apexsim.why_chain import WhyChainError, compare_setups
-from suspensionlab.backend.security.auth import UserContext, verify_api_key
+from suspensionlab.backend.security.auth import UserContext, require_plan, verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
+from suspensionlab.shared.models import PlanTier
 
 router = APIRouter(tags=["ApexSim 2.0"])
 
@@ -56,7 +57,14 @@ async def verify_session_or_api_key(
     return user
 
 
-_COMPUTE_DEPENDENCIES = [Depends(verify_session_or_api_key), Depends(RateLimiter("rate_limit_simulate"))]
+# SL-02: the compute routes are a Pro capability in the UI, so the server
+# enforces it too. GET /presets stays public (it is the catalogue the UI
+# renders before anyone signs in).
+_COMPUTE_DEPENDENCIES = [
+    Depends(verify_session_or_api_key),
+    Depends(RateLimiter("rate_limit_simulate")),
+    Depends(require_plan(PlanTier.PRO)),
+]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

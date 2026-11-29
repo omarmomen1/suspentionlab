@@ -1,6 +1,8 @@
 import tempfile
 import pathlib
-from typing import Optional
+from typing import Literal, Optional
+
+from pydantic import BaseModel, ConfigDict, Field
 from fastapi import APIRouter, Depends, Response, Query, HTTPException
 from suspensionlab.shared.models import FullCarParamsSchema, PlanTier
 from suspensionlab.backend.security.auth import require_plan, require_permission
@@ -22,8 +24,26 @@ from suspensionlab.backend.database.core import get_db_dependency
 router = APIRouter(prefix="/export", tags=["CAE Export Pipeline"])
 
 
+class FmuExportRequest(BaseModel):
+    """SL-16: an explicit contract for the FMU export.
+
+    An empty body used to reach the packaging code and die with a 500. It is a
+    client error, so it must be a 422 with field detail.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
+    model: Literal["quarter_car"] = Field(
+        ..., description="Model to package. Only 'quarter_car' has an FMI 2.0 build."
+    )
+    include_source: bool = Field(
+        default=False, description="Also bundle the Modelica/source descriptors."
+    )
+
+
 @router.post("/fmu")
 async def export_fmu(
+    payload: FmuExportRequest,
     user: Any = Depends(require_permission(Permission.REPORT_EXPORT)),
     _plan: Any = Depends(require_plan(PlanTier.ENTERPRISE)),
     db: AsyncSession = Depends(get_db_dependency),
@@ -36,10 +56,16 @@ async def export_fmu(
     - Standard HTML documentation
     - Resource descriptors
     """
-    with tempfile.TemporaryDirectory() as tmpdir:
-        fmu_target = pathlib.Path(tmpdir) / "QuarterCarRideModel.fmu"
-        build_and_package_quarter_car_fmu(fmu_target)
-        content = fmu_target.read_bytes()
+    try:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            fmu_target = pathlib.Path(tmpdir) / "QuarterCarRideModel.fmu"
+            build_and_package_quarter_car_fmu(fmu_target)
+            content = fmu_target.read_bytes()
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"FMU packaging is not available in this deployment: {exc}",
+        )
 
     try:
         from suspensionlab.backend.security.audit import record_audit_event

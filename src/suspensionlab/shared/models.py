@@ -5,6 +5,7 @@ from enum import Enum
 class PlanTier(str, Enum):
     FREE = "FREE"
     PRO = "PRO"
+    TEAM = "TEAM"
     ENTERPRISE = "ENTERPRISE"
     PAST_DUE = "PAST_DUE"
     TRIAL = "TRIAL"

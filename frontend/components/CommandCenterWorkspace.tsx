@@ -429,7 +429,7 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Validation Suite"
                     provenance={{
-                      result: healthData?.validation_health.correlation_pct ? `${healthData.validation_health.correlation_pct}%` : "UNVALIDATED",
+                      result: healthData?.validation_health.correlation_pct != null ? `${healthData.validation_health.correlation_pct}%` : "NO TELEMETRY DATASET",
                       source: "Verification & Validation Test Suite",
                       method: "Automated regression tests against physical conservation laws",
                       modelVersion: modelVersion,
@@ -441,7 +441,7 @@ export default function CommandCenterWorkspace() {
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.validation_health.correlation_pct ? `${healthData.validation_health.correlation_pct}%` : "UNVALIDATED"}
+                  {healthData?.validation_health.correlation_pct != null ? `${healthData.validation_health.correlation_pct}%` : "NO TELEMETRY DATASET"}
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">

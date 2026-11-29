@@ -4,6 +4,8 @@ import React, { useState } from "react";
 import Link from "next/link";
 import { useWorkspace } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
+import { describeTrackLike } from "../lib/runLabels";
+import TruncatedLabel from "./TruncatedLabel";
 import {
   Wrench,
   Car,
@@ -75,7 +77,12 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Vehicle: ${vehicle.name} (${vehicle.version})`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider hidden sm:inline shrink-0">Vehicle:</span>
-            <span className="font-semibold text-white truncate max-w-[130px] sm:max-w-[190px]">{vehicle.name}</span>
+            <TruncatedLabel
+              label="Active Vehicle"
+              value={vehicle.name}
+              max={28}
+              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] overflow-hidden whitespace-nowrap align-middle"
+            />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {vehicle.version}
             </span>
@@ -87,7 +94,12 @@ export default function WorkspaceStatusBar() {
           <div className="hidden md:flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name} (${setup.version})`}>
             <Wrench size={12} className="text-purple-400 shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Setup:</span>
-            <span className="font-medium text-gray-200 truncate max-w-[140px] lg:max-w-[180px]">{setup.name}</span>
+            <TruncatedLabel
+              label="Active Setup"
+              value={setup.name}
+              max={26}
+              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] overflow-hidden whitespace-nowrap align-middle"
+            />
             <span className="px-1.5 py-0.2 rounded bg-purple-950/50 border border-purple-500/30 text-xs text-purple-300 font-bold shrink-0">
               {setup.version}
             </span>
@@ -95,11 +107,21 @@ export default function WorkspaceStatusBar() {
 
           <span className="text-white/20 hidden xl:inline shrink-0">|</span>
 
-          {/* Active Track (xl+) */}
-          <div className="hidden xl:flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Track: ${track.name}`}>
+          {/* Active track or road profile (xl+) - SL-11: same classifier as the report */}
+          <div
+            className="hidden xl:flex items-center gap-1.5 text-gray-300 min-w-0"
+            title={`Active ${describeTrackLike(track.name).kind}: ${track.name}`}
+          >
             <Flag size={12} className="text-cyan-400 shrink-0" />
-            <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Track:</span>
-            <span className="font-medium text-gray-200 truncate max-w-[130px]">{track.name}</span>
+            <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">
+              {describeTrackLike(track.name).kind}:
+            </span>
+            <TruncatedLabel
+              label={describeTrackLike(track.name).kind}
+              value={track.name}
+              max={24}
+              className="font-medium text-gray-200 max-w-[130px] overflow-hidden whitespace-nowrap align-middle"
+            />
           </div>
         </div>
 

@@ -1,6 +1,7 @@
 // TypeScript type safety fully enabled — @ts-nocheck removed (was CRIT-05)
 
 "use client";
+import SolverBadge from "../../components/SolverBadge";
 import { useState, useEffect, Suspense, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
@@ -416,7 +417,7 @@ function QuarterCarDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 pb-3 border-b border-[#1e1e1e]">
         <div className="flex flex-col">
           <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">
-            2-DOF Vertical Dynamics · BDF Stiff ODE
+            2-DOF Vertical Dynamics · <SolverBadge />
           </span>
           <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Quarter Car</h1>
           <NextStepLink />
@@ -510,9 +511,9 @@ function QuarterCarDashboard() {
                   <tbody>
                     {aiProposal.changes.map((c) => (
                       <tr key={c.key}>
-                        <td className="py-0.5 pr-2 text-gray-500">{c.key}</td>
+                        <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
                         <td className="py-0.5 pr-2 line-through text-red-300">{c.from}</td>
-                        <td className="py-0.5 pr-2 text-gray-500">&rarr;</td>
+                        <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
                         <td className="py-0.5 text-emerald-300">{c.to}</td>
                       </tr>
                     ))}
@@ -742,7 +743,7 @@ function QuarterCarDashboard() {
                   Configure parameters and click <span className="text-signal">Run Solver</span>
                 </p>
                 <p className="text-xs text-zinc-300 leading-relaxed">
-                  2-DOF quarter car · BDF implicit stiff solver · Impedance matrix FRF · ISO 2631-1 Wk weighting
+                  2-DOF quarter car · <SolverBadge /> · Impedance matrix FRF · ISO 2631-1 Wk weighting
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-4">
                   {["Transmissibility", "Bode Magnitude + Phase", "PSD", "Phase Portrait", "F-V Diagram"].map((t) => (

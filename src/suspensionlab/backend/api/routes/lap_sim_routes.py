@@ -22,7 +22,9 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import verify_api_key, UserContext
+from suspensionlab.backend.security.auth import require_plan, verify_api_key, UserContext
+from suspensionlab.backend.core.compute_timeout import run_with_timeout
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.security.rate_limit import RateLimiter
 from suspensionlab.physics.lap_sim import (
     LapSimVehicle, MassProperties, AeroMap, PowertrainModel,
@@ -52,7 +54,8 @@ from suspensionlab.physics.suspension_aero_coupling import (
     CoupledVehicleModel,
 )
 
-router = APIRouter(tags=["Lap Simulation"])
+# SL-02: /lap-sim is a PRO studio in the UI (PlanGate required="PRO").
+router = APIRouter(tags=["Lap Simulation"], dependencies=[Depends(require_plan(PlanTier.PRO))])
 
 MAX_GPS_POINTS = 10_000
 
@@ -615,16 +618,19 @@ async def simulate_lap_endpoint(
     # of 21-51 s.
     include_surface = bool(request_data.get("include_surface", False))
     try:
-        sim_res = await loop.run_in_executor(
-            None,
-            lambda: simulate_lap(
-                vehicle=vehicle_dict,
-                track=track_arg,
-                segments=segments_arg,
-                telemetry=telemetry_arg,
-                is_closed=is_closed,
-                compute_surface=include_surface,
-            )
+        sim_res = await run_with_timeout(
+            "v1.lap_sim",
+            loop.run_in_executor(
+                None,
+                lambda: simulate_lap(
+                    vehicle=vehicle_dict,
+                    track=track_arg,
+                    segments=segments_arg,
+                    telemetry=telemetry_arg,
+                    is_closed=is_closed,
+                    compute_surface=include_surface,
+                ),
+            ),
         )
     except HTTPException:
         raise

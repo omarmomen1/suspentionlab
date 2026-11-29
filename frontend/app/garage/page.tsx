@@ -105,7 +105,10 @@ export default function GarageDashboard() {
     const q = searchQuery.trim().toLowerCase();
     return profiles.filter((p) => {
       const matchesType  = filterType === "ALL" || p.vehicle_type === filterType;
-      const matchesQuery = !q || p.name.toLowerCase().includes(q) || p.vehicle_type.toLowerCase().includes(q);
+      const matchesQuery =
+        !q ||
+        String(p.name ?? "").toLowerCase().includes(q) ||
+        String(p.vehicle_type ?? "").toLowerCase().includes(q);
       return matchesType && matchesQuery;
     });
   }, [profiles, searchQuery, filterType]);
@@ -230,8 +233,8 @@ export default function GarageDashboard() {
           </div>
         )}
 
-        {/* Empty state */}
-        {!loading && profiles.length === 0 && (
+        {/* Empty state — never shown while a load error is on screen (SL-06) */}
+        {!loading && !loadError && profiles.length === 0 && (
           <div className="flex flex-col items-center justify-center h-64
             border border-dashed border-[#252525] rounded-xl bg-[#0d0d0f] text-gray-400">
             <Car size={48} className="mb-4 opacity-20" />

@@ -4,7 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "suspensionlab"
-version = "0.1.0"
+# SL-12: single source of version truth (src/suspensionlab/__init__.py).
+dynamic = ["version"]
 description = "Commercial-grade vehicle dynamics simulation platform"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -49,6 +50,9 @@ dev = [
     "mypy>=1.8.0",
     "locust>=2.15.0",
 ]
+
+[tool.setuptools.dynamic]
+version = { attr = "suspensionlab.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]

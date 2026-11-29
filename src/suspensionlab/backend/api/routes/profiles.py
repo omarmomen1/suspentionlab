@@ -59,6 +59,11 @@ class ProfileResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+    @field_validator("params", mode="before")
+    @classmethod
+    def _coerce_params(cls, v: Any) -> Dict[str, Any]:
+        return v if isinstance(v, dict) else {}
+
 
 def _to_uuid(val: Any) -> Optional[uuid.UUID]:
     if val is None:
@@ -179,11 +184,15 @@ async def list_profiles(
     """List all profiles belonging to the authenticated user or their team."""
     u_id = _to_uuid(getattr(user, "user_id", None) or getattr(user, "id", None))
     t_id = _to_uuid(getattr(user, "team_id", None))
+    if u_id is None and t_id is None:
+        return []
     from sqlalchemy import or_
-    if t_id:
+    if t_id and u_id:
         query = select(VehicleProfile).where(
             or_(VehicleProfile.team_id == t_id, VehicleProfile.user_id == u_id)
         )
+    elif t_id:
+        query = select(VehicleProfile).where(VehicleProfile.team_id == t_id)
     else:
         query = select(VehicleProfile).where(VehicleProfile.user_id == u_id)
     query = query.where(VehicleProfile.deleted_at.is_(None))

@@ -91,7 +91,7 @@ export default function TrustPage() {
           <div>
             <h2 className="text-sm font-semibold">Responsible disclosure</h2>
             <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">
-              <Mail size={12} /> security@suspensionlab.com — we respond within one business day.
+              <Mail size={12} /> security@suspensionlab.pro — we respond within one business day.
             </p>
           </div>
           <Link href="/pricing"

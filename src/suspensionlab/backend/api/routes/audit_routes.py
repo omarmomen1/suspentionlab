@@ -69,13 +69,29 @@ class OutboxStatusResponse(BaseModel):
     healthy: bool
 
 
+# Plans that include the audit ledger. SL-04: TEAM was missing, so a $499/yr
+# Team Pass account was refused by construction even though the pricing page
+# sells "Audit logs & REST API access" for that tier.
+_AUDIT_PLANS = {"ENTERPRISE", "TEAM", "PRO"}
+
+
 def _require_enterprise(user: UserContext, action: str) -> None:
     if not user.can(Permission.AUDIT_READ):
-        raise HTTPException(status_code=403, detail=f"Permission Denied: User lacks AUDIT_READ capability.")
-    plan = getattr(user, "plan", "").upper()
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                "Permission Denied: User lacks AUDIT_READ capability. "
+                "Organization admins and team owners/admins hold it; ask your admin for access."
+            ),
+        )
+    from suspensionlab.backend.security.auth import _normalize_plan_key
+    plan = _normalize_plan_key(getattr(user, "plan", ""))
     user_id = str(getattr(user, "user_id", ""))
-    if plan not in ("ENTERPRISE", "PRO") and user_id != "admin-001":
-        raise HTTPException(status_code=403, detail=f"{action} requires the Enterprise plan.")
+    if plan not in _AUDIT_PLANS and user_id != "admin-001":
+        raise HTTPException(
+            status_code=403,
+            detail=f"{action} requires the Enterprise or Team plan (current plan: {plan or 'FREE'}).",
+        )
 
 
 async def _scoped_query(

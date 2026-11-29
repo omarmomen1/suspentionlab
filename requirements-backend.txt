@@ -1,11 +1,11 @@
+# SL-22: rq/redis are NOT installed in the serverless runtime (Vercel has no
+# worker). They live in requirements-worker.txt for the container/Docker worker.
 fastapi>=0.100.0
 uvicorn[standard]>=0.22.0
 scipy>=1.11.0
 numpy>=1.24.0
 pydantic>=2.0.0
 pydantic-settings>=2.0.0
-rq>=1.15.0
-redis>=5.0.0
 SQLAlchemy[asyncio]>=2.0.0
 asyncpg>=0.29.0
 aiosqlite>=0.19.0

@@ -202,15 +202,19 @@ async def simulate_sweep(
     from suspensionlab.backend.services.quota import assert_can_run_job
     await assert_can_run_job(user, db)
 
+    from suspensionlab.backend.core.compute_timeout import run_with_timeout
     from suspensionlab.backend.services.simulation_service import SimulationService
     try:
-        job_res = await SimulationService.execute_or_enqueue(
-            user_id=user.user_id,
-            plan=user.plan,
-            job_type="SWEEP_QUARTER",
-            payload=payload.model_dump(),
-            db=db,
-            team_id=getattr(user, "team_id", None)
+        job_res = await run_with_timeout(
+            "apexsim.sweep",
+            SimulationService.execute_or_enqueue(
+                user_id=user.user_id,
+                plan=user.plan,
+                job_type="SWEEP_QUARTER",
+                payload=payload.model_dump(),
+                db=db,
+                team_id=getattr(user, "team_id", None)
+            ),
         )
         return JobResponse(
             job_id=job_res["job_id"],

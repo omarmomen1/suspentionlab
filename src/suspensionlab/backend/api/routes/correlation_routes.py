@@ -17,13 +17,19 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
+from suspensionlab.shared.models import PlanTier
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/telemetry", tags=["telemetry-correlation"])
+# SL-02: /correlation is a PRO studio in the UI (PlanGate required="PRO").
+router = APIRouter(
+    prefix="/telemetry",
+    tags=["telemetry-correlation"],
+    dependencies=[Depends(require_plan(PlanTier.PRO))],
+)
 
 
 class InvestigateDivergenceRequest(BaseModel):

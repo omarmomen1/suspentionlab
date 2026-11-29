@@ -57,6 +57,28 @@ async def create_run(
         )
     except LookupError as exc:
         raise _not_found(exc)
+
+    # SL-04: a stored run is an auditable event. Without this the ledger stays
+    # empty on a paid account and "audit logs" is a promise the product cannot
+    # keep. Best-effort: a ledger outage must not fail the user's solve.
+    try:
+        from suspensionlab.backend.security.audit import record_audit_event
+        await record_audit_event(
+            db=db,
+            event_type="RUN_RECORDED",
+            user_id=getattr(user, "user_id", None),
+            team_id=getattr(user, "team_id", None),
+            artifact_id=str(run.get("label") if isinstance(run, dict) else run),
+            metadata={
+                "label": run.get("label") if isinstance(run, dict) else None,
+                "params_hash": run.get("params_hash") if isinstance(run, dict) else None,
+                "result_hash": run.get("result_hash") if isinstance(run, dict) else None,
+            },
+        )
+    except Exception as exc:  # noqa: BLE001 - audit must never break a solve
+        import logging
+        logging.getLogger("security_audit").warning("Run audit write failed: %s", exc)
+
     return run  # plain dict: {label, id, seq, created_at, params_hash, result_hash}
 
 

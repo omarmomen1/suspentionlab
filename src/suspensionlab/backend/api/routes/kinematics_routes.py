@@ -21,8 +21,13 @@ from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
+from suspensionlab.shared.models import PlanTier
+
+# SL-02: the kinematics optimizer and its exports are PRO capabilities in the UI
+# (KinematicsOptimizerPanel / KinematicsExportModal render PlanGate required="PRO").
+_PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 from suspensionlab.physics.kinematics import (
     backend_info,
     DEFAULT_HARDPOINTS,
@@ -837,7 +842,7 @@ def _inject_json_scope_header(data: dict) -> dict:
     return data
 
 
-@router.post("/export", summary="Export Kinematic Sweep Data as CSV or JSON")
+@router.post("/export", summary="Export Kinematic Sweep Data as CSV or JSON", dependencies=_PRO_ONLY)
 async def export_sweep_endpoint(
     req: KinematicsExportRequest,
 ):
@@ -856,7 +861,7 @@ async def export_sweep_endpoint(
     )
 
 
-@router.post("/export/csv", summary="Export Kinematic Sweep Data as RFC-4180 CSV")
+@router.post("/export/csv", summary="Export Kinematic Sweep Data as RFC-4180 CSV", dependencies=_PRO_ONLY)
 async def export_sweep_csv_endpoint(
     req: KinematicsExportRequest,
 ) -> Response:
@@ -872,7 +877,7 @@ async def export_sweep_csv_endpoint(
     )
 
 
-@router.post("/export/json", summary="Export Kinematic Sweep Data as Canonical JSON")
+@router.post("/export/json", summary="Export Kinematic Sweep Data as Canonical JSON", dependencies=_PRO_ONLY)
 async def export_sweep_json_endpoint(
     req: KinematicsExportRequest,
 ) -> dict:
@@ -907,7 +912,7 @@ async def save_setup_endpoint(
     )
 
 
-@router.post("/sensitivity", summary="Compute Real Hardpoint Finite-Difference Jacobian Sensitivity Matrix")
+@router.post("/sensitivity", summary="Compute Real Hardpoint Finite-Difference Jacobian Sensitivity Matrix", dependencies=_PRO_ONLY)
 async def compute_sensitivity_endpoint(
     req: KinematicsSensitivityRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
@@ -934,7 +939,7 @@ async def compute_sensitivity_endpoint(
     )
 
 
-@router.post("/recommend", summary="Evaluate Engineering Question with Sensitivity-Based Recommendations")
+@router.post("/recommend", summary="Evaluate Engineering Question with Sensitivity-Based Recommendations", dependencies=_PRO_ONLY)
 async def recommend_hardpoints_endpoint(
     req: KinematicsRecommendRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
@@ -963,7 +968,7 @@ async def recommend_hardpoints_endpoint(
     )
 
 
-@router.post("/optimize", summary="Bounded Hardpoint Multi-Objective Optimization & Pareto View")
+@router.post("/optimize", summary="Bounded Hardpoint Multi-Objective Optimization & Pareto View", dependencies=_PRO_ONLY)
 async def optimize_hardpoints_endpoint(
     req: KinematicsOptimizeRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
@@ -993,7 +998,7 @@ async def optimize_hardpoints_endpoint(
     )
 
 
-@router.post("/apply-to-experiment", summary="Transfer Optimized Candidate to Scientific Experiment Pipeline")
+@router.post("/apply-to-experiment", summary="Transfer Optimized Candidate to Scientific Experiment Pipeline", dependencies=_PRO_ONLY)
 async def apply_to_experiment_endpoint(
     req: KinematicsApplyToExperimentRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),

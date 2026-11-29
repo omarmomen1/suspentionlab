@@ -5,6 +5,33 @@ from opentelemetry import trace
 from suspensionlab.backend.security.logging_config import request_id_ctx
 
 def register_exception_handlers(app):
+    # SL-19: every HTTPException leaves as application/problem+json with a
+    # request_id, so clients never have to parse two different error shapes.
+    # A bare {"detail": ...} response is the one shape the frontend cannot
+    # correlate with a log line.
+    from fastapi import HTTPException as _HTTPException
+    from fastapi.responses import JSONResponse as _JSONResponse
+
+    @app.exception_handler(_HTTPException)
+    async def http_exception_handler(request, exc: _HTTPException):
+        request_id = request_id_ctx.get()
+        detail = exc.detail
+        if isinstance(detail, (dict, list)):
+            problem_detail = detail
+        else:
+            problem_detail = str(detail)
+        body = {
+            "type": f"https://api.suspensionlab.com/errors/http_{exc.status_code}",
+            "title": "Application Error",
+            "status": exc.status_code,
+            "detail": problem_detail,
+            "instance": request.url.path,
+            "request_id": request_id,
+        }
+        headers = dict(exc.headers or {})
+        headers.setdefault("Content-Type", "application/problem+json")
+        return _JSONResponse(status_code=exc.status_code, content=body, headers=headers)
+
     @app.exception_handler(AppError)
     async def app_error_handler(request, exc: AppError):
         span = trace.get_current_span()

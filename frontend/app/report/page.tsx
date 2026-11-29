@@ -1,5 +1,6 @@
 "use client";
 
+import { describeTrackLike } from "../../lib/runLabels";
 import { useState, useRef, useEffect, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
@@ -14,6 +15,7 @@ import TrustBadge from "../../components/TrustBadge";
 import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { alertModal } from "../../components/sim/ModalHost";
 
 const DARK_PLOT_BASE = {
   paper_bgcolor: "transparent",
@@ -40,6 +42,17 @@ function ReportContent() {
   const [activeTab, setActiveTab] = useState<"all" | "executive" | "lap" | "kinematics" | "nvh" | "digital_twin">("all");
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
+  // SL-18: bounded hydration. After 12 s we stop implying the report is about
+  // to arrive and offer an explicit retry instead of an endless spinner.
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
+  useEffect(() => {
+    if (!loading) {
+      setLoadTimedOut(false);
+      return;
+    }
+    const timer = setTimeout(() => setLoadTimedOut(true), 12000);
+    return () => clearTimeout(timer);
+  }, [loading]);
   const [error, setError] = useState<string | null>(null);
 
   const [runsList, setRunsList] = useState<any[]>([]);
@@ -185,7 +198,7 @@ function ReportContent() {
       setShareModalOpen(true);
     } catch (err) {
       console.error("Failed to share report:", err);
-      alert("Failed to generate share token. Ensure report is persisted.");
+      void alertModal("Failed to generate share token. Ensure report is persisted.");
     } finally {
       setSharing(false);
     }
@@ -227,7 +240,7 @@ function ReportContent() {
       }));
       setApprovalModalOpen(false);
     } catch (err: any) {
-      alert(`Approval operation failed: ${err.message || "Unauthorized"}`);
+      void alertModal(`Approval operation failed: ${err.message || "Unauthorized"}`);
     } finally {
       setSubmittingApproval(false);
     }
@@ -236,11 +249,57 @@ function ReportContent() {
   const showAll = activeTab === "all";
 
   if (loading) {
+    // SL-18: section skeletons that match the real report layout, so the page
+    // keeps its shape while it hydrates instead of blocking on a spinner.
+    const SkeletonBlock = ({ h = "h-4", w = "w-full" }: { h?: string; w?: string }) => (
+      <div className={`${h} ${w} rounded bg-white/[0.06] animate-pulse`} />
+    );
     return (
-      <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white flex flex-col items-center justify-center p-8">
-        <Loader2 className="animate-spin text-signal mb-4" size={32} />
-        <h1 className="text-lg font-bold">Hydrating Engineering Report…</h1>
-        <p className="text-xs text-gray-400 mt-1 font-sans leading-relaxed">Retrieving real vehicle, setup, tire, track, solver, and telemetry facets</p>
+      <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white p-6 sm:p-8">
+        <div className="max-w-6xl mx-auto space-y-6" role="status" aria-live="polite" aria-busy="true">
+          <div className="flex items-center justify-between gap-4">
+            <div className="space-y-2">
+              <SkeletonBlock h="h-3" w="w-40" />
+              <SkeletonBlock h="h-7" w="w-72" />
+            </div>
+            <div className="flex gap-2">
+              <SkeletonBlock h="h-9" w="w-28" />
+              <SkeletonBlock h="h-9" w="w-28" />
+            </div>
+          </div>
+          <span className="sr-only">Hydrating engineering report</span>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            {[0, 1, 2, 3].map((i) => (
+              <div key={i} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 space-y-3">
+                <SkeletonBlock h="h-3" w="w-24" />
+                <SkeletonBlock h="h-6" w="w-20" />
+              </div>
+            ))}
+          </div>
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 space-y-3">
+                <SkeletonBlock h="h-3" w="w-32" />
+                <SkeletonBlock h="h-40" w="w-full" />
+                <SkeletonBlock h="h-3" w="w-3/4" />
+              </div>
+            ))}
+          </div>
+          {loadTimedOut && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-amber-200 leading-relaxed">
+                The report is taking longer than 12 s to hydrate. Nothing was lost — reload to retry the same run.
+              </p>
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="px-3 py-2 rounded-lg bg-signal text-carbon text-xs font-bold hover:bg-[#d6f56e] transition-colors flex items-center gap-2"
+              >
+                <RefreshCw size={13} /> Retry
+              </button>
+            </div>
+          )}
+        </div>
       </div>
     );
   }
@@ -367,6 +426,7 @@ function ReportContent() {
             )}
 
             <PDFExport
+              runLabel={report.run_id}
               fileName={`SuspensionLab-PRO-Decision-Report-${report.run_id}`}
               title="Engineering Decision & Compliance Report"
               docId={report.doc_id || "DOC-2026-SL-0001"}
@@ -486,10 +546,14 @@ function ReportContent() {
               <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-4">
                 <p className="text-xs font-bold text-zinc-400 print:text-gray-600 uppercase tracking-wider">Telemetry Correlation</p>
                 <p className="text-lg font-black text-cyan-400 print:text-cyan-700 font-sans leading-relaxed mt-1">
-                  {metrics["Telemetry Correlation"] || (typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)} %` : "UNVALIDATED")}
+                  {typeof report.correlation_pct === "number"
+                    ? `${report.correlation_pct.toFixed(1)} %`
+                    : "NO TELEMETRY DATASET"}
                 </p>
                 <p className="text-xs text-gray-400 print:text-gray-600 mt-1">
-                  {typeof report.correlation_pct === "number" ? "Empirical model correlation" : "No empirical telemetry dataset"}
+                  {typeof report.correlation_pct === "number"
+                    ? "Empirical telemetry correlation (uploaded dataset)"
+                    : "No uploaded telemetry correlation for this run"}
                 </p>
               </div>
             </div>
@@ -765,8 +829,11 @@ function ReportContent() {
             <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 font-mono text-xs text-gray-300 print:text-gray-800 space-y-2.5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <p><strong className="text-zinc-400 print:text-gray-600">RUN_ID:</strong> {report.run_id}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">{describeTrackLike(report.track_ref).kind.toUpperCase().replace(" ", "_")}:</strong> {describeTrackLike(report.track_ref).value}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">DOC_ID:</strong> {report.doc_id}</p>
-                <p><strong className="text-zinc-400 print:text-gray-600">VALIDATION_STATUS:</strong> {report.validation_status} (Score: {report.correlation_pct}%)</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">VALIDATION_STATUS:</strong> {report.validation_status}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">MODEL_VALIDITY_SCORE:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "N/A"}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">TELEMETRY_CORRELATION:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "NO TELEMETRY DATASET"}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">SOLVER_LINEAGE:</strong> {report.solver_version}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">PHYSICS_VERSION:</strong> {report.physics_version}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">SOFTWARE_BUILD:</strong> {report.software_build}</p>

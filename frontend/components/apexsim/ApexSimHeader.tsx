@@ -102,9 +102,10 @@ export default function ApexSimHeader({
             <div
               data-testid="run-hash-pill"
               title={`Run SHA-256: ${runHash}`}
+              aria-label={`Run SHA-256 ${runHash}`}
               className="rounded border border-hairline bg-carbon px-2.5 py-1.5 text-xs font-mono text-gray-300"
             >
-              <span className="text-gray-500">HASH </span>
+              <span className="text-gray-400">HASH </span>
               <span className="text-white">{runHash.slice(0, 12)}</span>
             </div>
           )}
@@ -142,7 +143,7 @@ export default function ApexSimHeader({
             type="button"
             data-testid="epistemic-drawer-toggle"
             onClick={() => setWarningsOpen((v) => !v)}
-            className="rounded border border-hairline bg-carbon px-3 py-1.5 text-xs font-semibold text-gray-200 transition-colors hover:border-signal/60 hover:text-signal"
+            className="rounded border border-hairline bg-carbon px-3 py-1.5 text-xs font-semibold text-gray-200 transition-colors hover:border-signal/60 hover:text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"
           >
             {warningsOpen ? "Hide" : "Show"} Provenance &amp; Warnings (
             {epistemicWarnings.length + solverWarnings.length})

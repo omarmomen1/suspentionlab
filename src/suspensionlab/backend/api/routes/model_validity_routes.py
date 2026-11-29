@@ -39,6 +39,14 @@ async def model_validity(req: ValidityRequest):
     """
     if req.model == "quarter_car":
         report = assess_quarter_car(req.params, req.telemetry_correlation)
+        # SL-10: the physics package is hash-frozen, so the validated-domain
+        # check is appended here and the score recomputed with it.
+        from suspensionlab.backend.services.ride_domain import assess_ride_domain
+        from suspensionlab.physics.model_validity import ValidityCheck
+        domain = assess_ride_domain(req.params)
+        if domain is not None:
+            report.checks.append(ValidityCheck(**domain))
+            report.finalize()
     elif req.model == "lap_sim":
         report = assess_lap_sim(req.params, req.telemetry_correlation)
     else:

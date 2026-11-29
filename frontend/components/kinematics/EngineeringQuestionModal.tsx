@@ -22,6 +22,7 @@ import {
   FileCheck,
   Send,
 } from "lucide-react";
+import { alertModal } from "../sim/ModalHost";
 
 interface EngineeringQuestionModalProps {
   isOpen: boolean;
@@ -129,7 +130,7 @@ export default function EngineeringQuestionModal({
       });
       setExperimentCreated(res);
     } catch (err: any) {
-      alert(`Error creating experiment: ${err?.message || err}`);
+      void alertModal(`Error creating experiment: ${err?.message || err}`);
     } finally {
       setTransferringId(null);
     }

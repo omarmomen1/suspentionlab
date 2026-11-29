@@ -105,8 +105,10 @@ export default function VnVPage() {
               Verification & Validation (V&V) Evidence
             </h1>
             <p className="text-sm text-gray-400 mt-1 max-w-2xl">
-              Independent benchmark testing of mathematical models against closed-form analytical solutions,
-              conservation laws, and empirical tire/damper dyno ground-truth.
+              Analytical verification of the mathematical models against closed-form solutions and
+              conservation laws. This page is <span className="text-white font-semibold">verification</span>:
+              it proves the solvers reproduce known answers. It is not validation against a measured
+              vehicle — no dyno or track dataset is bundled with the product (see Empirical Validation below).
             </p>
           </div>
 
@@ -204,7 +206,7 @@ export default function VnVPage() {
             <div className="text-sm font-extrabold font-mono mt-1">
               {suite?.summary.all_passed ? (
                 <span className="px-2.5 py-1 rounded-full bg-emerald-950/60 border border-emerald-500/40 text-emerald-400">
-                  100% VERIFIED
+                  ANALYTICAL SUITE PASSED
                 </span>
               ) : (
                 <span className="px-2.5 py-1 rounded-full bg-amber-950/60 border border-amber-500/40 text-amber-400">
@@ -212,8 +214,23 @@ export default function VnVPage() {
                 </span>
               )}
             </div>
-            <div className="text-xs text-zinc-400 mt-1">Internal Numerical &amp; Physics Benchmark Suite</div>
+            <div className="text-xs text-zinc-400 mt-1">
+              Verification against analytical references — not empirical validation
+            </div>
           </div>
+        </div>
+
+        {/* SL-09: empirical validation is a separate, honest statement */}
+        <div className="mb-6 rounded-2xl border border-amber-500/30 bg-amber-950/10 p-5">
+          <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-300">
+            <Info size={14} /> Empirical validation
+          </div>
+          <p className="mt-2 text-sm text-gray-300 max-w-4xl">
+            No measured-vehicle dyno or track dataset is bundled with this release, so nothing on this
+            page is validated against a real car. To validate a model for your programme, upload MoTeC/AiM
+            telemetry in the Telemetry studio and correlate it against the same run; the correlation
+            result appears on the report as the empirical KPI.
+          </p>
         </div>
 
         {/* Test Cases Table */}
@@ -314,7 +331,9 @@ export default function VnVPage() {
                                 <Info size={13} className="text-signal" />
                                 Engineering Explanation & Benchmark Ground Truth:
                               </div>
-                              <p className="text-gray-300 font-sans">{c.explanation || `Validated against ${(c as any).reference_source || 'ground truth'}`}</p>
+                              <p className="text-gray-300 font-sans">
+                {c.explanation || `Compared with the closed-form reference ${(c as any).reference_source || "ANALYTICAL"}.`}
+              </p>
                               <div className="pt-2 text-xs text-zinc-400 flex gap-4">
                                 <span>Dataset: {c.provenance?.dataset || (c as any).reference_source || "ANALYTICAL"}</span>
                                 <span>Execution Date: {c.provenance?.date || "2026-03-01"}</span>

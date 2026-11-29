@@ -24,8 +24,11 @@ export const DEFAULT_QCAR_PARAMS: QCarParams = {
   k_t: 200000.0,
   MR: 0.85,
   c_t: 0.0,
+  // SL-10: a 20 mm step keeps the first run inside the small-displacement
+  // domain the ride model is validated for; 50 mm was a kerb strike, not a
+  // ride input, and put every new user's first run out of domain.
   road_profile: "step",
-  amplitude: 0.05,
+  amplitude: 0.02,
   frequency: 2.0,
   duration: 5.0,
   iso_class: "B",
