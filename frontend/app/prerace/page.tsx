@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { apiJson } from "../../lib/api";
+import { clearDraft, EMPTY_DRAFT, isEmptyDraft, loadDraft, saveDraft } from "../../lib/preraceDraft";
 
 type Row = { parameter: string; unit: string; baseline: number | null; candidate: number | null; delta: number | null; changed: boolean; note?: string };
 type Rec = { parameter: string; change: string; expected_delta_lap_s: number; label: string; confidence: { level: string; why: string } };
@@ -30,6 +31,35 @@ export default function PreRacePage() {
   const [brief, setBrief] = useState<Brief | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [restored, setRestored] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
+
+  useEffect(() => {
+    const d = loadDraft(typeof window === "undefined" ? null : window.localStorage);
+    if (d) {
+      setBaseLabel(d.baseLabel); setCandLabel(d.candLabel);
+      setBaseSource(d.baseSource); setCandSource(d.candSource);
+      setBaseLaps(d.baseLaps); setCandLaps(d.candLaps);
+      setSetupText(d.setupText); setSensText(d.sensText);
+      if (!isEmptyDraft(d)) setRestored(true);
+    }
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    const draft = { baseLabel, candLabel, baseSource, candSource, baseLaps, candLaps, setupText, sensText };
+    if (isEmptyDraft(draft)) clearDraft(window.localStorage);
+    else saveDraft(window.localStorage, draft);
+  }, [hydrated, baseLabel, candLabel, baseSource, candSource, baseLaps, candLaps, setupText, sensText]);
+
+  function clearSaved() {
+    clearDraft(window.localStorage);
+    setBaseLabel(EMPTY_DRAFT.baseLabel); setCandLabel(EMPTY_DRAFT.candLabel);
+    setBaseSource(EMPTY_DRAFT.baseSource); setCandSource(EMPTY_DRAFT.candSource);
+    setBaseLaps(""); setCandLaps(""); setSetupText(""); setSensText("");
+    setBrief(null); setErr(null); setRestored(false);
+  }
 
   async function run() {
     setErr(null);
@@ -74,6 +104,12 @@ export default function PreRacePage() {
       <header>
         <h1 className="text-2xl font-bold text-white">Pre-race brief</h1>
         <p className="text-sm text-zinc-400 max-w-3xl">What changed, did it help, what to change first. Only the evidence you enter is used. Nothing is estimated here, and anything not backed by logged laps on both sessions is labelled PREDICTION.</p>
+        <p className="text-xs text-zinc-500 max-w-3xl">Your inputs are kept in this browser only, on this device, so a refresh does not lose them. Nothing is sent until you build a brief.</p>
+        {restored && (
+          <p role="status" className="text-xs text-zinc-300">
+            Restored your last inputs from this browser. <button type="button" onClick={clearSaved} className="underline text-signal">Clear saved inputs</button>
+          </p>
+        )}
       </header>
 
       <section className="grid md:grid-cols-2 gap-4">
