@@ -23,7 +23,6 @@ import {
   Award,
   Filter,
 } from "lucide-react";
-import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PlanGate from "../../components/PlanGate";
 import {
   ExperimentApi,
