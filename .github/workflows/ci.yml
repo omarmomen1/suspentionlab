@@ -652,6 +652,8 @@ jobs:
           context: .
           file: Dockerfile.backend
           push: true
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
           tags: |
             ${{ steps.ecr-login.outputs.registry }}/suspensionlab/backend:${{ steps.meta.outputs.tag }}
           cache-from: type=gha

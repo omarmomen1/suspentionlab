@@ -45,3 +45,13 @@ def test_no_fake_build_string_left_in_product_code():
     hits = [str(p) for p in root.rglob("*.py") if "BUILD-REL-2026" in p.read_text(encoding="utf-8", errors="ignore")
             and p.name != "build_id.py"]
     assert hits == []
+
+
+def test_backend_images_and_ci_pass_the_commit():
+    import pathlib
+    root = pathlib.Path(build_id.__file__).resolve().parents[4]
+    for name in ("Dockerfile.backend", "Dockerfile"):
+        text = (root / name).read_text(encoding="utf-8")
+        assert 'ARG GIT_COMMIT=""' in text and "ENV GIT_COMMIT=${GIT_COMMIT}" in text, name
+    ci = (root / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert "GIT_COMMIT=${{ github.sha }}" in ci

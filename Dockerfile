@@ -50,6 +50,9 @@ COPY --chown=appuser:appgroup alembic.ini /app/
 # Environment configuration
 ENV PYTHONPATH="/app/src"
 ENV ENVIRONMENT="PROD"
+# Real build id for reports and signed records (wave 54). Empty means the app reports UNSET.
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=${GIT_COMMIT}
 ENV PYTHONUNBUFFERED=1
 ENV NUMBA_CACHE_DIR="/tmp"
 
