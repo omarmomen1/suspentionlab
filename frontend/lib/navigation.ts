@@ -231,6 +231,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         desc: "Lap time by lap from your fuel and wear rates, and whether one stop pays",
         badge: "NEW",
       },
+      {
+        href: "/aero",
+        label: "Aero map",
+        desc: "Your ride-height aero map as a surface, with slopes at the points you pick",
+        badge: "NEW",
+      },
     ],
   },
 ];
