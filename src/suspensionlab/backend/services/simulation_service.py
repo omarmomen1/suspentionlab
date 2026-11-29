@@ -2,10 +2,26 @@ import uuid
 import time
 import json
 import asyncio
-import redis.exceptions
+try:
+    import redis.exceptions
+except ImportError:
+    class _RedisExceptionsShim:
+        RedisError = Exception
+        ConnectionError = ConnectionError
+        TimeoutError = TimeoutError
+
+    class _RedisModuleShim:
+        exceptions = _RedisExceptionsShim
+
+    redis = _RedisModuleShim()  # type: ignore[assignment]
+
 from opentelemetry.propagate import inject
 from opentelemetry import trace
-from rq import Retry
+
+try:
+    from rq import Retry
+except ImportError:
+    Retry = None  # type: ignore[assignment,misc]
 from sqlalchemy import update, select
 
 from suspensionlab.backend.workers.task_queue import job_queue, priority_job_queue

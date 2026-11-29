@@ -1,12 +1,19 @@
 import os
-from redis import Redis
-from rq import Queue
+
+try:
+    from redis import Redis
+    from rq import Queue
+except ImportError:
+    Redis = None  # type: ignore[assignment,misc]
+    Queue = None  # type: ignore[assignment,misc]
 
 _redis_conn = None
 _job_queue = None
 
 def _get_redis_conn():
     global _redis_conn
+    if Redis is None:
+        raise RuntimeError("Redis package is not installed in this runtime.")
     if _redis_conn is None:
         redis_url = os.getenv("REDIS_URL", "")
         if not redis_url:

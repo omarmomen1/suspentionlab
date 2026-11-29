@@ -1,11 +1,28 @@
 import os
 import uuid
 import json
-import redis.exceptions
-import redis.asyncio as aioredis
+try:
+    import redis.exceptions
+    import redis.asyncio as aioredis
+except ImportError:
+    class _RedisExceptionsShim:
+        RedisError = Exception
+        ConnectionError = ConnectionError
+        TimeoutError = TimeoutError
+
+    class _RedisModuleShim:
+        exceptions = _RedisExceptionsShim
+
+    redis = _RedisModuleShim()  # type: ignore[assignment]
+    aioredis = None  # type: ignore[assignment]
+
 from fastapi import APIRouter, Depends, status
 from pydantic import BaseModel
-from rq import Retry
+
+try:
+    from rq import Retry
+except ImportError:
+    Retry = None  # type: ignore[assignment,misc]
 from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from opentelemetry.propagate import inject

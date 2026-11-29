@@ -2,7 +2,10 @@ from fastapi import APIRouter, HTTPException, Depends, Request
 import json
 import asyncio
 from sqlalchemy import update
-import redis.asyncio as aioredis
+try:
+    import redis.asyncio as aioredis
+except ImportError:
+    aioredis = None  # type: ignore[assignment]
 from suspensionlab.shared.models import JobResponse, MonteCarloRequest
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.job import JobRecord

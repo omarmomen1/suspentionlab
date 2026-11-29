@@ -3,7 +3,18 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 import json
 import logging
-import redis.exceptions
+try:
+    import redis.exceptions
+except ImportError:
+    class _RedisExceptionsShim:
+        RedisError = Exception
+        ConnectionError = ConnectionError
+        TimeoutError = TimeoutError
+
+    class _RedisModuleShim:
+        exceptions = _RedisExceptionsShim
+
+    redis = _RedisModuleShim()  # type: ignore[assignment]
 
 from suspensionlab.backend.core.errors import JobNotFoundError, RedisUnavailableError
 from suspensionlab.backend.security.auth import require_permission, UserContext

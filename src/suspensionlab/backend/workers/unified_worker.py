@@ -8,8 +8,16 @@ import numpy as np
 from datetime import datetime, timezone
 from opentelemetry import trace
 from opentelemetry.propagate import extract
-from rq import get_current_job
-import redis.asyncio as aioredis
+try:
+    from rq import get_current_job
+except ImportError:
+    def get_current_job():  # type: ignore[misc]
+        return None
+
+try:
+    import redis.asyncio as aioredis
+except ImportError:
+    aioredis = None  # type: ignore[assignment]
 from sqlalchemy import select, update
 
 from suspensionlab.backend.observability import (
