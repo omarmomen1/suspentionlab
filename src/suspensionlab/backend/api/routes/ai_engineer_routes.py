@@ -56,11 +56,17 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ai", tags=["ai-engineer"])
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GEMINI_MODEL_PRIMARY = os.getenv("GEMINI_MODEL_PRIMARY", "gemini-4-hydrogen")
+GEMINI_MODEL_FALLBACK = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.8-flash")
+GEMINI_MODEL_DEEP = os.getenv("GEMINI_MODEL_DEEP", "gemini-4-carbon")
+GROQ_MODEL_FALLBACK = os.getenv("GROQ_MODEL_FALLBACK", "openai/gpt-oss-120b")
+GROQ_MODEL_SECONDARY = os.getenv("GROQ_MODEL_SECONDARY", "qwen/qwen3.8-27b")
+
 # Wave 20 item 4: every rules-only answer carries this prefix.
 RULES_ONLY_NOTE = (
     "Rules-only mode (no LLM configured): this is a keyword classification, not an analysis."
 )
-GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent"
 
 
 class AIChatRequest(BaseModel):
@@ -146,6 +152,8 @@ class AIChatResponse(BaseModel):
     K_arb_r: Optional[float] = None
     explanation: Optional[str] = None
     params: Optional[dict] = None
+    model_used: Optional[str] = None
+    provider: Optional[str] = None
 
 
 class ApprovalGateRequest(BaseModel):
@@ -287,7 +295,42 @@ def check_attack_prompt(
     return None
 
 
-async def _call_gemini(prompt: str, max_tokens: int = 1024) -> str:
+def _has_gemini_key() -> Optional[str]:
+    import suspensionlab.backend.api.routes.ai_engineer_routes as current_mod
+    val = getattr(current_mod, "GEMINI_API_KEY", None)
+    if val:
+        return val
+    return os.getenv("GEMINI_API_KEY")
+
+
+def _has_groq_key() -> Optional[str]:
+    import suspensionlab.backend.api.routes.ai_engineer_routes as current_mod
+    val = getattr(current_mod, "GROQ_API_KEY", None)
+    if val:
+        return val
+    return os.getenv("GROQ_API_KEY")
+
+
+async def _call_llm_with_failover(
+    prompt: str,
+    max_tokens: int = 1024,
+    use_deep: bool = False,
+) -> tuple[str, str]:
+    """
+    Multi-provider LLM failover with zero downtime:
+      1. GEMINI_API_KEY providers:
+         - GEMINI_MODEL_DEEP (default 'gemini-4-carbon') if use_deep=True
+         - GEMINI_MODEL_PRIMARY (default 'gemini-4-hydrogen')
+         - GEMINI_MODEL_FALLBACK (default 'gemini-3.8-flash')
+         - 'gemma-4-31b-it'
+      2. GROQ_API_KEY providers:
+         - GROQ_MODEL_FALLBACK (default 'openai/gpt-oss-120b')
+         - secondary ('qwen/qwen3.8-27b')
+      3. Deterministic rules-only fallback.
+
+    Catches 429, 403, 5xx, timeouts, network errors, and falls over cleanly.
+    Returns (response_text, model_name).
+    """
     def _fallback() -> str:
         lower_prompt = prompt.lower()
         if "classify the engineer's problem" in lower_prompt:
@@ -318,25 +361,70 @@ async def _call_gemini(prompt: str, max_tokens: int = 1024) -> str:
             "setup_summary": "Fine-tuning damping coefficient improves energy dissipation and brings the damping ratio toward the optimal 0.35–0.40 range."
         })
 
-    if not GEMINI_API_KEY:
-        return _fallback()
+    gemini_key = _has_gemini_key()
+    if gemini_key:
+        gemini_chain = []
+        if use_deep:
+            gemini_chain.append(os.getenv("GEMINI_MODEL_DEEP", "gemini-4-carbon"))
+        gemini_chain.extend([
+            os.getenv("GEMINI_MODEL_PRIMARY", "gemini-4-hydrogen"),
+            os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.8-flash"),
+            "gemma-4-31b-it",
+        ])
+        for model in gemini_chain:
+            try:
+                url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={gemini_key}"
+                payload = {
+                    "contents": [{"parts": [{"text": prompt}]}],
+                    "generationConfig": {"temperature": 0.1, "maxOutputTokens": max_tokens},
+                }
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    resp = await client.post(url, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        parts = data.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+                        if parts and "text" in parts[0]:
+                            return parts[0]["text"], model
+                    logger.warning("Gemini model %s returned status %s; failing over.", model, resp.status_code)
+            except Exception as exc:
+                logger.warning("Gemini model %s connection failed (%s); failing over.", model, exc)
 
-    payload = {
-        "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.1, "maxOutputTokens": max_tokens},
-    }
-    url = f"{GEMINI_URL}?key={GEMINI_API_KEY}"
-    try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.post(url, json=payload)
-            if resp.status_code == 200:
-                data = resp.json()
-                return data["candidates"][0]["content"]["parts"][0]["text"]
-            logger.warning("Gemini API returned %s; falling back to deterministic engineering agent.", resp.status_code)
-    except Exception as exc:
-        logger.warning("Gemini API connection failed (%s); falling back to deterministic engineering agent.", exc)
+    groq_key = _has_groq_key()
+    if groq_key:
+        groq_chain = [
+            os.getenv("GROQ_MODEL_FALLBACK", "openai/gpt-oss-120b"),
+            os.getenv("GROQ_MODEL_SECONDARY", "qwen/qwen3.8-27b"),
+        ]
+        for model in groq_chain:
+            try:
+                url = "https://api.groq.com/openai/v1/chat/completions"
+                headers = {
+                    "Authorization": f"Bearer {groq_key}",
+                    "Content-Type": "application/json",
+                }
+                payload = {
+                    "model": model,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.1,
+                    "max_tokens": max_tokens,
+                }
+                async with httpx.AsyncClient(timeout=5.0) as client:
+                    resp = await client.post(url, headers=headers, json=payload)
+                    if resp.status_code == 200:
+                        data = resp.json()
+                        choices = data.get("choices", [])
+                        if choices and "message" in choices[0] and "content" in choices[0]["message"]:
+                            return choices[0]["message"]["content"], model
+                    logger.warning("Groq model %s returned status %s; failing over.", model, resp.status_code)
+            except Exception as exc:
+                logger.warning("Groq model %s connection failed (%s); failing over.", model, exc)
 
-    return _fallback()
+    return _fallback(), "rules-only"
+
+
+async def _call_gemini(prompt: str, max_tokens: int = 1024) -> str:
+    text, _ = await _call_llm_with_failover(prompt, max_tokens=max_tokens)
+    return text
 
 
 def _extract_json(raw: str) -> dict:
@@ -492,9 +580,13 @@ async def execute_ai_tool(
 ILLUSTRATIVE_PREFIX = "Illustrative example - not your data."
 
 
-def _label_rules_only(response):
+def _label_rules_only(response, model_used: Optional[str] = None):
     """Wave 20 item 4: without an LLM, say that this is a keyword classification."""
-    if GEMINI_API_KEY:
+    gemini_key = _has_gemini_key()
+    groq_key = _has_groq_key()
+    if model_used and model_used not in ("rules-only", "deterministic-rules"):
+        return response
+    if not model_used and (gemini_key or groq_key):
         return response
     try:
         for field_name in ("diagnosis", "answer", "structured_response"):
@@ -1968,8 +2060,9 @@ async def ai_race_engineer_chat(
             ),
         }
 
-    # Optional Gemini narrative enhancement if API key is configured
-    if GEMINI_API_KEY:
+    # Optional Multi-Provider LLM narrative enhancement if API key is configured
+    model_answering = "rules-only"
+    if _has_gemini_key() or _has_groq_key():
         try:
             explain_prompt = f"""You are an expert vehicle dynamics race engineer explaining a completed physics analysis.
 An engineer reported: "{req.problem}"
@@ -1983,7 +2076,8 @@ Respond with ONLY JSON:
   "root_cause": "technical explanation citing physical causality",
   "setup_summary": "2-3 sentence summary of the change and its expected outcome"
 }}"""
-            explanation = _extract_json(await _call_gemini(explain_prompt, max_tokens=512))
+            text, model_answering = await _call_llm_with_failover(explain_prompt, max_tokens=512)
+            explanation = _extract_json(text)
             if explanation.get("diagnosis"):
                 physics_result["diagnosis"] = str(explanation["diagnosis"])[:600]
             if explanation.get("root_cause"):
@@ -1991,7 +2085,14 @@ Respond with ONLY JSON:
             if explanation.get("setup_summary"):
                 physics_result["setup_summary"] = str(explanation["setup_summary"])[:600]
         except Exception as exc:
-            logger.warning("Gemini narrative enhancement skipped (%s); using deterministic physics reasoning.", exc)
+            logger.warning("LLM narrative enhancement skipped (%s); using deterministic physics reasoning.", exc)
+            model_answering = "rules-only"
+
+    physics_result["model_used"] = model_answering
+    physics_result["provider"] = (
+        "groq" if any(k in model_answering for k in ("groq", "gpt-oss", "qwen"))
+        else ("google" if any(k in model_answering for k in ("gemini", "gemma")) else "rules-only")
+    )
 
     log_audit_event(
         "AI_RACE_ENGINEER_QUERY",
@@ -2001,12 +2102,13 @@ Respond with ONLY JSON:
             "problem": req.problem[:100],
             "provenance_hash": (physics_result.get("provenance") or {}).get("result_hash"),
             "confidence": physics_result.get("confidence", 0.92),
+            "model_used": model_answering,
         },
     )
 
     try:
         # Wave 20 item 4: label the no-LLM path on the way out.
-        return _label_rules_only(AIChatResponse(**physics_result))
+        return _label_rules_only(AIChatResponse(**physics_result), model_used=model_answering)
     except Exception as exc:
         logger.exception("AIChatResponse construction failed; returning minimal valid response: %s", exc)
         return AIChatResponse(
@@ -2087,14 +2189,35 @@ async def approve_ai_decision(
 
 
 @router.get("/health")
+@router.get("/status")
 async def ai_health():
-    """Check if AI Engineer is configured and list available tools."""
+    """Check if AI Engineer is configured and list available tools and model failover chain."""
     tools = AIEngineeringToolRegistry.list_tool_schemas()
+    gemini_key = _has_gemini_key()
+    groq_key = _has_groq_key()
+    configured = bool(gemini_key or groq_key)
+
+    primary_model = os.getenv("GEMINI_MODEL_PRIMARY", "gemini-4-hydrogen")
+    fallback_model = os.getenv("GEMINI_MODEL_FALLBACK", "gemini-3.8-flash")
+    groq_model = os.getenv("GROQ_MODEL_FALLBACK", "openai/gpt-oss-120b")
+
+    active_model = primary_model if gemini_key else (groq_model if groq_key else "rules-only")
     return {
-        "configured": bool(GEMINI_API_KEY),
-        "model": "gemini-1.5-flash",
+        "configured": configured,
+        "model": active_model,
+        "primary_model": primary_model,
+        "fallback_model": fallback_model,
+        "groq_model": groq_model,
+        "failover_chain": [
+            primary_model,
+            fallback_model,
+            "gemma-4-31b-it",
+            groq_model,
+            "qwen/qwen3.8-27b",
+            "rules-only",
+        ],
         "architecture": "llm-as-interface",
         "tools_count": len(tools),
         "tools": [t["name"] for t in tools],
-        "message": "Ready" if GEMINI_API_KEY else "Running with deterministic engineering agent fallback",
+        "message": "Ready" if configured else "Running with deterministic engineering agent fallback",
     }

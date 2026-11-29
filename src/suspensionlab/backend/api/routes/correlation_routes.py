@@ -173,6 +173,10 @@ async def compare_model_endpoint(
             model_params=req.model_params,
             event_window=req.event_window,
         )
+        if not report.get("verdict_allowed", False):
+            for ch in report.get("channels", []):
+                if ch.get("epistemic_label") == "CORRELATED":
+                    ch["epistemic_label"] = "NO_VERDICT"
         return report
     except Exception as exc:
         logger.error("Compare model failed: %s", exc)

@@ -49,33 +49,44 @@ def _utcnow() -> datetime:
 
 class TelemetrySessionRecord(Base):
     """
-    Real Track Session & Telemetry Recording (e.g. TelemetrySession #381).
+    Real Track Session & Telemetry Recording (e.g. TelemetrySession #381 or uploaded sessions).
     Captures multi-channel sensor time series, operating conditions, and track references.
     """
     __tablename__ = "telemetry_sessions"
     __table_args__ = (
         Index("ix_telemsess_number", "session_number", unique=True),
         Index("ix_telemsess_code", "session_code", unique=True),
+        Index("ix_telemsess_session_id", "session_id"),
+        Index("ix_telemsess_org_ts", "organization_id", "created_at"),
         Index("ix_telemsess_user_ts", "user_id", "created_at"),
         Index("ix_telemsess_track", "track_name"),
     )
 
     id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
-    session_number = Column(Integer, nullable=False, unique=True)  # e.g. 381
-    session_code = Column(String(32), nullable=False, unique=True)  # e.g. "TS-381"
-    track_name = Column(String(128), nullable=False, default="Silverstone GP")
-    vehicle_id = Column(String(128), nullable=False, default="CAR-2026-07")
-    setup_id = Column(String(128), nullable=False, default="SETUP-91")
+    session_id = Column(String(128), nullable=True, index=True)
+    session_number = Column(Integer, nullable=True, unique=True)  # e.g. 381
+    session_code = Column(String(32), nullable=True, unique=True)  # e.g. "TS-381"
+    track_name = Column(String(128), nullable=True, default="Silverstone GP")
+    vehicle_id = Column(String(128), nullable=True, default="CAR-2026-07")
+    setup_id = Column(String(128), nullable=True, default="SETUP-91")
+
+    # Uploaded session metadata & analysis payload
+    name = Column(String(255), nullable=True)
+    filename = Column(String(255), nullable=True)
+    pipeline_status = Column(String(64), nullable=True)
+    record = Column(JSON_TYPE, nullable=True)
+    uploaded_at = Column(DateTime(timezone=True), nullable=True)
 
     # Real time series and telemetry payloads
-    channels = Column(JSON_TYPE, nullable=False)  # {time: [...], speed: [...], lat_g: [...], ...}
-    summary_metrics = Column(JSON_TYPE, nullable=False)  # {peak_lat_g, mean_speed, rms_accel, ...}
-    sample_count = Column(Integer, nullable=False, default=0)
-    duration_s = Column(Float, nullable=False, default=0.0)
+    channels = Column(JSON_TYPE, nullable=True)  # {time: [...], speed: [...], lat_g: [...], ...}
+    summary_metrics = Column(JSON_TYPE, nullable=True)  # {peak_lat_g, mean_speed, rms_accel, ...}
+    sample_count = Column(Integer, nullable=True, default=0)
+    duration_s = Column(Float, nullable=True, default=0.0)
 
     # Lineage & multi-tenancy
-    artifact_hash = Column(String(64), nullable=False)
-    user_id = Column(Uuid(as_uuid=True), nullable=False)
+    artifact_hash = Column(String(64), nullable=True)
+    organization_id = Column(Uuid(as_uuid=True), nullable=True, index=True)
+    user_id = Column(Uuid(as_uuid=True), nullable=True)
     team_id = Column(Uuid(as_uuid=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
