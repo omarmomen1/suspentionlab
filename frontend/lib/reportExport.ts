@@ -42,7 +42,10 @@ export async function downloadDecisionReport(runLabel: string): Promise<void> {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = `SuspensionLab-Decision-Report-${runLabel}.pdf`;
+  // The backend currently renders this report as HTML. Name the file for what it is so a
+  // document is never saved as ".pdf" with HTML inside.
+  const isPdf = (res.headers.get("content-type") || blob.type || "").toLowerCase().includes("application/pdf");
+  link.download = `SuspensionLab-Decision-Report-${runLabel}.${isPdf ? "pdf" : "html"}`;
   document.body.appendChild(link);
   link.click();
   link.remove();

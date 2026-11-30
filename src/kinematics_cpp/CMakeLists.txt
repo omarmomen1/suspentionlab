@@ -14,7 +14,9 @@ else()
 endif()
 
 # Locate Python & pybind11
-find_package(Python COMPONENTS Interpreter Development REQUIRED)
+# Development.Module only: manylinux wheel builds have no libpython to embed, and an extension
+# module does not link it.
+find_package(Python COMPONENTS Interpreter Development.Module REQUIRED)
 
 # Eigen include directory (system package, find_package, or local)
 find_package(Eigen3 3.3 QUIET)
