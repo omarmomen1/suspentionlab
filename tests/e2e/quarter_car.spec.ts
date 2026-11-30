@@ -8,7 +8,7 @@ import { test, expect, Page } from '@playwright/test';
  * elements, results-chart, sim-history). Every selector below was taken from
  * frontend/app/quarter-car/page.tsx and components/sim/ParameterControls.tsx:
  *   #btn-run, #sprung-mass (ParameterInput id = slug of its label), #qcar-road-profile,
- *   [data-testid=qcar-param-error], #sim-report.
+ *   #sim-report.
  * Uses the same sign-in as smoke.spec.ts (enterprise admin seeded by CI). No live account.
  */
 
@@ -33,10 +33,15 @@ test.describe('Quarter car', () => {
     await expect(page.locator('#qcar-road-profile')).toBeVisible();
   });
 
-  test('rejects a non-positive sprung mass without running the solver', async ({ page }) => {
-    await page.locator('#sprung-mass').fill('-10');
-    await expect(page.getByTestId('qcar-param-error')).toBeVisible();
-    await expect(page.locator('#sim-report')).toHaveCount(0);
+  test('clamps a non-positive sprung mass to the minimum (1 kg) instead of accepting it', async ({ page }) => {
+    // ParameterInput commits on Enter/blur and clamps to its min (Sprung Mass min = 1), so the
+    // solver never receives a negative mass. CI run 46419361173 showed the old "error banner"
+    // expectation was wrong about the UI: no banner appears because the value never goes negative.
+    const mass = page.locator('#sprung-mass');
+    await mass.fill('-10');
+    await mass.press('Enter');
+    await expect(mass).toHaveValue('1');
+    await expect(page.getByTestId('qcar-param-error')).toHaveCount(0);
   });
 
   test('runs the solver with default parameters and shows the report', async ({ page }) => {
