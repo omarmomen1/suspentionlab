@@ -431,11 +431,9 @@ def test_cae_interoperability_normalization_and_external_identity():
     assert comp["native_identity"]["is_external"] is False
     assert "channel_metrics" in comp
     assert "ddz_s" in comp["channel_metrics"]
-    assert comp["channel_metrics"]["ddz_s"]["agreement_status"] in (
-        "STRONG_CORRELATION",
-        "MODERATE_CORRELATION",
-        "DIVERGENT",
-    )
+    # The CSV above is not driven by the native 1.8 Hz sine, so an R2 between them is not
+    # a correlation (wave 10 item 2b). The old test expected a correlation verdict here.
+    assert comp["channel_metrics"]["ddz_s"]["agreement_status"] == "NOT_COMPARABLE"
     assert "engineering_interpretation" in comp
 
     # 4. Deck Exporters (.adm, .cmd, .py, .m)

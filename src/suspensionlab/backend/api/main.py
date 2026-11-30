@@ -116,6 +116,7 @@ from suspensionlab.backend.api.middleware import (
     prometheus_middleware,
     security_headers_middleware,
     payload_size_limit_middleware,
+    BodySizeLimitASGI,
 )
 
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware
@@ -160,6 +161,7 @@ app.add_middleware(IdempotencyMiddleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=logging_middleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=security_headers_middleware)
 app.add_middleware(BaseHTTPMiddleware, dispatch=payload_size_limit_middleware)
+app.add_middleware(BodySizeLimitASGI)
 app.add_middleware(BaseHTTPMiddleware, dispatch=request_id_middleware)
 
 
@@ -369,6 +371,18 @@ app.include_router(decision_loop_router, dependencies=protected)
 from suspensionlab.backend.api.routes.setup_engineering_routes import router as setup_engineering_router
 app.include_router(setup_engineering_router, prefix="/api/v1", dependencies=protected)
 app.include_router(setup_engineering_router, dependencies=protected)
+from suspensionlab.backend.api.routes.prerace_routes import router as prerace_router
+app.include_router(prerace_router, prefix="/api/v1", dependencies=protected)
+app.include_router(prerace_router, dependencies=protected)
+from suspensionlab.backend.api.routes.engineering_maps_routes import router as maps_router
+app.include_router(maps_router, prefix="/api/v1", dependencies=protected)
+app.include_router(maps_router, dependencies=protected)
+from suspensionlab.backend.api.routes.stint_routes import router as stint_router
+app.include_router(stint_router, prefix="/api/v1", dependencies=protected)
+app.include_router(stint_router, dependencies=protected)
+from suspensionlab.backend.api.routes.run_registry_routes import router as run_registry_router
+app.include_router(run_registry_router, prefix="/api/v1", dependencies=protected)
+app.include_router(run_registry_router, dependencies=protected)
 
 from suspensionlab.backend.api.routes.evidence_graph_routes import router as evidence_graph_router
 app.include_router(evidence_graph_router, prefix="/api/v1", dependencies=protected)

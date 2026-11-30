@@ -23,6 +23,7 @@ import base64
 import hashlib
 import hmac
 import logging
+from suspensionlab.backend.security.config_sources import first_configured
 import os
 import secrets
 import time
@@ -201,7 +202,7 @@ def get_saml_relay_state_secret() -> bytes:
     existing dev flows keep working.
     """
     from suspensionlab.backend.config import settings
-    secret = settings.saml_relay_state_secret or os.getenv("SAML_RELAY_STATE_SECRET")
+    secret = first_configured(settings.saml_relay_state_secret, os.getenv("SAML_RELAY_STATE_SECRET"))
     if secret and str(secret).strip():
         return str(secret).encode()
     env = (settings.environment or os.getenv("ENVIRONMENT", "DEV")).upper()

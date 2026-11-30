@@ -38,7 +38,7 @@ from typing import Any, Optional
 
 import httpx
 import jwt
-from fastapi import APIRouter, HTTPException, Query, Request, Response
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.responses import RedirectResponse
 from jwt.exceptions import PyJWTError
 
@@ -47,7 +47,9 @@ from suspensionlab.backend.security.jwt_utils import create_access_token, create
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/auth/sso", tags=["SSO"])
+from suspensionlab.backend.security.rate_limit import RateLimiter  # noqa: E402
+
+router = APIRouter(prefix="/auth/sso", tags=["SSO"], dependencies=[Depends(RateLimiter("rate_limit_login"))])
 
 SCOPES = [s.strip() for s in settings.oidc_scopes.split(",") if s.strip()] or ["openid"]
 STATE_COOKIE = "sl_sso_state"

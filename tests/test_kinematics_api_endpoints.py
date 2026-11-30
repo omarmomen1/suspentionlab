@@ -177,12 +177,17 @@ async def test_solve_response_reports_active_backend_and_fallback_reason(authent
     assert response.status_code == 200, f"Solve failed: {response.text}"
     data = response.json()
 
-    # Requested C++, but on this host C++ module is unavailable -> fallback to python
+    import suspensionlab.physics.kinematics as _pk
     assert data["requested_backend"] == "cpp"
-    assert data["active_backend"] in ["python", "python_reference"]
-    assert data["fallback_reason"] is not None
-    assert len(data["fallback_reason"]) > 0
-    assert "cpp" not in data["active_backend"].lower()
+    if _pk._HAVE_CPP:
+        # Native extension built (CI builds it): the response must say so truthfully.
+        assert data["active_backend"] == "cpp"
+    else:
+        # C++ requested but not deployed on this host -> explicit python fallback, never a C++ claim.
+        assert data["active_backend"] in ["python", "python_reference"]
+        assert data["fallback_reason"] is not None
+        assert len(data["fallback_reason"]) > 0
+        assert "cpp" not in data["active_backend"].lower()
 
     # Provenance fields
     assert "solver_version" in data and len(data["solver_version"]) > 0

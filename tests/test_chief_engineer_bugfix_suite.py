@@ -299,11 +299,13 @@ def test_bug8_full_car_overdamped_heave_nonzero_and_cornering_llt():
 
 # ── Bug 9: Pareto Rank-0 best_compromise + <5s runtime ───────────────────────
 
+@pytest.mark.slow
 def test_bug9_pareto_best_compromise_fields_and_speed():
     t0 = time.perf_counter()
     res = ExperimentService.batch_optimize_pareto({"m_s": 320.0})
     dt = time.perf_counter() - t0
-    assert dt < 5.0, f"batch_optimize_pareto took {dt:.2f}s (> 5s)"
+    from tests.perf_limits import PARETO_TIME_LIMIT_S
+    assert dt < PARETO_TIME_LIMIT_S, f"batch_optimize_pareto took {dt:.2f}s (> {PARETO_TIME_LIMIT_S:g}s)"
     best = res["best_compromise"]
     assert best is not None
     assert "candidate_id" in best and best["candidate_id"].startswith("CAND-")

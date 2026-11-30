@@ -330,8 +330,6 @@ class CoSimulationService:
         await db.commit()
         await db.refresh(record)
         return record
-        res = await db.execute(query)
-        return list(res.scalars().all())
 
     async def preflight_validate_contract(
         self,

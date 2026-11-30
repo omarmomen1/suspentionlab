@@ -390,7 +390,12 @@ async def reconstruct_lineage_endpoint(
         return await EngineeringDecisionLoopService.reconstruct_complete_lineage(
             db=db,
             identifier=identifier,
+            caller_user_id=str(user.user_id),
+            caller_team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
+            enforce_scope=True,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
     except Exception as exc:
         logger.error("Failed reconstructing lineage: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -517,6 +522,9 @@ async def reconstruct_phase3k1_lineage(
     from suspensionlab.backend.services.phase3k1_case_service import Phase3K1CaseService
     try:
         return await Phase3K1CaseService.reconstruct_complete_lineage(db=db, decision_code=decision_code)
+    except (LookupError, FileNotFoundError) as exc:
+        logger.warning("Phase 3K.1 lineage unavailable for %s: %s", decision_code, exc)
+        raise HTTPException(status_code=404, detail="No Phase 3K.1 lineage is available for this decision code.")
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
 

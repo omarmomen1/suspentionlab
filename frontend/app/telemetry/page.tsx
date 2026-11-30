@@ -278,7 +278,7 @@ export default function TelemetrySessionsPage() {
           />
         </div>
         {uploadError && (
-          <p className="text-xs text-rose-400 flex items-start gap-1.5">
+          <p role="alert" className="text-xs text-rose-400 flex items-start gap-1.5">
             <AlertTriangle className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             {uploadError}
           </p>
@@ -298,7 +298,7 @@ export default function TelemetrySessionsPage() {
             <h2 className="text-sm font-semibold text-neutral-100">Your sessions</h2>
             <span className="text-xs font-mono text-neutral-500">{sessions.length} stored</span>
           </div>
-          {listError && <p className="text-xs text-rose-400">{listError}</p>}
+          {listError && <p role="alert" className="text-xs text-rose-400">{listError}</p>}
           {!listError && sessions.length === 0 && !loadingList && (
             <p className="text-xs text-neutral-500">
               No sessions yet. Upload a CSV above to inspect every channel and QA row.
@@ -339,7 +339,7 @@ export default function TelemetrySessionsPage() {
             </p>
           )}
           {loadingDetail && <p className="text-xs text-neutral-400">Loading session...</p>}
-          {detailError && <p className="text-xs text-rose-400">{detailError}</p>}
+          {detailError && <p role="alert" className="text-xs text-rose-400">{detailError}</p>}
 
           {detail && !loadingDetail && (
             <div className="space-y-5">

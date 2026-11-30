@@ -137,7 +137,7 @@ async def redteam_environment():
             owner_id=eng_merc_id,
             team_id=team_merc_id,
             organization_id=org_merc_id,
-            token=f"merc_secret_{uuid.uuid4().hex}",
+            token=f"merc_secret_{uuid.uuid4().hex[:20]}",
             simulation_type="quarter_car",
             params={"k_s": 32000.0},
             result={"status": "PASS"},

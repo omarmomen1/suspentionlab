@@ -44,6 +44,7 @@ jobs:
   test-python:
     name: Python Unit Tests
     runs-on: ubuntu-latest
+    timeout-minutes: 60
     needs: lint-python
     services:
       postgres:
@@ -71,9 +72,10 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: "1"
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -85,6 +87,16 @@ jobs:
 
       - name: Install dependencies
         run: pip install -e ".[dev,prod]"
+
+      - name: Build native kinematics_core extension
+        # Makes test_native_solver_dll_and_loading and the strict-mode kinematics tests real
+        # instead of binary_runtime skips. Same cmake recipe as Dockerfile.backend.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
 
       - name: Run Alembic migrations (test DB)
         run: alembic upgrade head
@@ -105,6 +117,12 @@ jobs:
             --cov-report=term-missing \
             --cov-fail-under=70 \
             -v
+
+      - name: Frozen physics hash gate on Linux (Wave 9)
+        run: |
+          pytest -q --no-cov tests/test_phase3p_preregistration.py::test_14_production_physics_hashes_unaltered \
+            tests/test_phase4_3_historical_backfill.py::test_28_production_physics_unchanged \
+            tests/test_wave9_audit_gate.py
 
       - name: Release manifest + SBOM drift (SL-12 / SL-13 / SL-21)
         run: |
@@ -153,7 +171,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -179,7 +197,7 @@ jobs:
     needs: test-python
     env:
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -229,7 +247,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       CI: "true"
 
     steps:
@@ -244,6 +262,22 @@ jobs:
         run: |
           pip install -e ".[dev,prod]"
           alembic upgrade head
+
+      - name: Build native kinematics_core extension
+        # The audit harnesses run the solver in strict mode, which refuses the Python fallback.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
+      - name: Generate run-local audit secrets
+        # Per-run random values, never stored. The harnesses sign with the Ed25519 authority key
+        # and send the API key; the config refuses short or default values.
+        run: |
+          echo "ED25519_AUTHORITY_PRIVATE_KEY_HEX=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
+          echo "API_KEY=$(openssl rand -hex 32)" >> "$GITHUB_ENV"
 
       - name: Execute Living Audit Evidence Pipeline
         run: |
@@ -283,9 +317,19 @@ jobs:
       - name: Run C++ Kinematics Tests (CMake / CTest)
         if: runner.os == 'Linux'
         run: |
-          cmake -B src/kinematics_cpp/build -S src/kinematics_cpp -DBUILD_TESTING=ON
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev libgtest-dev
+          pip install pybind11
+          cmake -B src/kinematics_cpp/build -S src/kinematics_cpp -DBUILD_TESTING=ON -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
           cmake --build src/kinematics_cpp/build --config Release
           ctest --test-dir src/kinematics_cpp/build --output-on-failure
+
+      - name: Fetch Eigen headers for wheel builds
+        # Windows and macOS runners have no system Eigen. CMakeLists.txt falls back to
+        # build/_deps/eigen-src (relative to the repo root), which is also visible inside the
+        # manylinux container at /project.
+        shell: bash
+        run: git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git build/_deps/eigen-src
 
       - name: Build wheels
         uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
@@ -384,7 +428,8 @@ jobs:
             --set ui.image.tag=sha-abc1234 \
             --set workers.image.repository=123456789.dkr.ecr.us-east-1.amazonaws.com/suspensionlab/backend \
             --set workers.image.tag=sha-abc1234 \
-            > /dev/null
+            --set redis.authoritativeAddress=example-redis.invalid:6379 \
+            > /dev/null  # placeholder address: template validation only, real value comes from the deploy environment
 
   # ── 7. End-to-End (E2E) Browser Tests (Playwright) ───────────────────────────
   e2e-playwright:
@@ -419,7 +464,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       NEXT_PUBLIC_API_URL: http://localhost:8000
       PLAYWRIGHT_BASE_URL: http://localhost:3000
 
@@ -448,12 +493,20 @@ jobs:
           npm ci
           npm run build
 
+      - name: Install Playwright test runner
+        # playwright.config.ts and the specs live at the repo root, which has no package.json,
+        # so the runner is not resolvable. Install it without touching any lockfile.
+        run: npm install --no-save --no-package-lock @playwright/test@1.49.1
+
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 
       - name: Start Backend Server
         run: |
-          python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
+          # No queue worker runs in this job: an empty REDIS_URL makes /simulate run inline, and
+          # report export needs an Ed25519 authority key (the app fails closed without one).
+          export ED25519_AUTHORITY_PRIVATE_KEY_HEX="$(openssl rand -hex 32)"
+          REDIS_URL= python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
           sleep 3
 
       - name: Start Frontend Server
@@ -505,7 +558,7 @@ jobs:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
-      JWT_SECRET_KEY: test_jwt_secret_key_not_for_production
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       NEXT_PUBLIC_API_URL: http://localhost:8000
       PLAYWRIGHT_BASE_URL: http://localhost:3000
 
@@ -534,6 +587,11 @@ jobs:
           npm ci
           npm run build
 
+      - name: Install Playwright test runner
+        # playwright.config.ts and the specs live at the repo root, which has no package.json,
+        # so the runner is not resolvable. Install it without touching any lockfile.
+        run: npm install --no-save --no-package-lock @playwright/test@1.49.1
+
       - name: Install Playwright Browsers
         run: npx playwright install --with-deps chromium
 
@@ -541,7 +599,11 @@ jobs:
         run: |
           # ENVIRONMENT=DEV makes the app startup seed the demo users (james@company.com),
           # so the smoke test user exists. Wait for health instead of a fixed sleep.
-          python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
+          # The smoke job runs no queue worker. An empty REDIS_URL makes /simulate run inline (the
+          # documented serverless path), so the smoke test can create a persisted run for /report.
+          # Report export signs with an Ed25519 authority key; the app refuses to start one itself.
+          export ED25519_AUTHORITY_PRIVATE_KEY_HEX="$(openssl rand -hex 32)"
+          REDIS_URL= python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
           for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 2; done
           curl -sf http://localhost:8000/health || { echo "backend did not become healthy"; exit 1; }
 

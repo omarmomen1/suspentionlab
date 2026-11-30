@@ -48,7 +48,8 @@ from datetime import timezone
 
 os.environ["ENVIRONMENT"] = "DEV"
 os.environ.setdefault("DATABASE_URL", "sqlite+aiosqlite:///./data/suspensionlab.db")
-os.environ.setdefault("API_KEY", "dev_secret_key")
+# Test-only value, long enough for the config's secret-strength check. CI sets its own per run.
+os.environ.setdefault("API_KEY", "5b1f0c9e7a3d4826b0e1c7f94a2d8e63c1b5a7f09d3e4c82a6b1f7d0e9c3a5b4")
 os.environ.setdefault("JWT_SECRET_KEY", "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
 
 
@@ -189,7 +190,8 @@ async def run_redteam_penetration() -> dict:
     job_a_id = uuid.uuid4()
     report_a_id = uuid.uuid4()
     audit_a_id = uuid.uuid4()
-    share_token_a = f"token-{CANARIES['share_token']}-{uuid.uuid4().hex[:6]}"
+    # shared_reports.token is VARCHAR(36); the earlier 'token-' prefix made it 38 chars (Postgres rejects, SQLite does not).
+    share_token_a = f"tk-{CANARIES['share_token']}-{uuid.uuid4().hex[:6]}"
 
     async with SessionLocal() as db:
         # User A & Org A
@@ -206,7 +208,15 @@ async def run_redteam_penetration() -> dict:
             team_role="ENGINEER",
             plan="ENTERPRISE",
         )
-        db.add_all([org_a, team_a, user_a])
+        # Postgres enforces the circular users.team_id <-> teams.owner_id keys; SQLite does not.
+        # Insert org and user (no team yet), then the team, then link the user. Same final rows.
+        user_a.team_id = None
+        db.add_all([org_a, user_a])
+        await db.flush()
+        db.add(team_a)
+        await db.flush()
+        user_a.team_id = team_a_id
+        await db.flush()
 
         # User B & Org B (Attacker)
         org_b = Organization(id=org_b_id, name=f"Adversary-B-{uuid.uuid4().hex[:4]}", slug=f"adversary-b-{uuid.uuid4().hex[:6]}", plan="ENTERPRISE")
@@ -222,7 +232,15 @@ async def run_redteam_penetration() -> dict:
             team_role="ADMIN",
             plan="ENTERPRISE",
         )
-        db.add_all([org_b, team_b, user_b])
+        # Postgres enforces the circular users.team_id <-> teams.owner_id keys; SQLite does not.
+        # Insert org and user (no team yet), then the team, then link the user. Same final rows.
+        user_b.team_id = None
+        db.add_all([org_b, user_b])
+        await db.flush()
+        db.add(team_b)
+        await db.flush()
+        user_b.team_id = team_b_id
+        await db.flush()
         await db.commit()
 
         # Seed 18 Assets in Tenant A
@@ -339,7 +357,7 @@ async def run_redteam_penetration() -> dict:
     })
     headers_b = {
         "Authorization": f"Bearer {token_b}",
-        "X-API-Key": "dev_secret_key",
+        "X-API-Key": os.environ["API_KEY"],
     }
 
     transport = ASGITransport(app=app)

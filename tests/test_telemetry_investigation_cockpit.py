@@ -95,7 +95,11 @@ def test_cockpit_multi_model_comparison(model_type):
     assert len(report["channels"]) > 0
 
     for ch in report["channels"]:
-        assert ch["epistemic_label"] in ("CORRELATED", "INFERRED", "HYPOTHESIZED")
+        # Synthetic (non-uploaded) reference data can never be labelled CORRELATED: the
+        # service reports NO_VERDICT instead (truthfulness gate, wave 9/14/16). This test
+        # previously encoded the old behaviour that let synthetic telemetry look correlated.
+        assert ch["epistemic_label"] in ("NO_VERDICT", "INFERRED", "HYPOTHESIZED")
+        assert ch["epistemic_label"] != "CORRELATED"
         assert len(ch["time"]) > 10
         assert len(ch["measured"]) == len(ch["simulated"]) == len(ch["residual"])
         assert "rmse" in ch["metrics"]

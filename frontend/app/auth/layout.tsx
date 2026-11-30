@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "Sign In — SuspensionLab Pro",
+  title: "SuspensionLab Pro",
 };
 
 /** Auth pages get a full-screen centered layout with no nav bar. */

@@ -47,6 +47,31 @@ async def seed_demo_users():
             james_id = existing_james.id
 
         if not team:
+            if not existing_james:
+                # teams.owner_id is NOT NULL and a foreign key to users.id, which Postgres enforces
+                # (SQLite does not). The owner must exist first: insert the user without a team, then
+                # the team; the demo-account loop below links the user to the team.
+                import os as _os
+                _env = _os.getenv("ENVIRONMENT", "DEV").upper()
+                if _env in ("PROD", "PRODUCTION", "TRIAL"):
+                    raise RuntimeError("CRITICAL: Refusing to seed default demo accounts in non-development environment.")
+                _james_cred = _os.getenv("DEMO_ADMIN_PASSWORD")
+                if not _james_cred:
+                    _james_cred = "admin123!"  # noqa: SEC007
+                db.add(User(
+                    id=james_id,
+                    email="james@company.com",
+                    password_hash=hash_password(_james_cred),
+                    name="James Engineer",
+                    plan=PlanTier.ENTERPRISE,
+                    is_admin=True,
+                    org_role="ORG_ADMIN",
+                    team_role="OWNER",
+                    organization_id=org.id,
+                    team_id=None,
+                    onboarding_complete=True,
+                ))
+                await db.flush()
             team = Team(
                 id=uuid.uuid4(),
                 name="Vehicle Dynamics",

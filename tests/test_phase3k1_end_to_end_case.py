@@ -534,6 +534,9 @@ async def test_phase3k1_api_endpoints():
     Verifies that the FastAPI routes mounted at /api/v1/decision-loop/phase3k1/
     correctly serve requests for audit, case manifest, and lineage reconstruction.
     """
+    import os
+    if not os.path.exists("data/external/stanford_vw_golf_thunderhill_2023_11.csv"):
+        pytest.skip("external dataset data/external/stanford_vw_golf_thunderhill_2023_11.csv is not in a clean clone")
     from fastapi.testclient import TestClient
     from suspensionlab.backend.api.main import app
     from suspensionlab.backend.security.auth import verify_api_key, UserContext

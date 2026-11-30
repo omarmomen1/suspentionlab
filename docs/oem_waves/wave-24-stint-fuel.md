@@ -1,0 +1,3 @@
+# Wave 24: stint and fuel
+
+`POST /api/v1/apexsim/stint-plan` (PRO). Caller supplies lap count, base lap, fuel start and burn, fuel effect in s/kg, pit loss and one to four compounds with degradation in s/lap, each with source and kind. Output: per-lap curve per compound (band only if low/high degradation is supplied), best no-stop total, best one-stop (stop lap and compound pair) and whether the stop pays. Linear model, stated as such. No rate is invented; the spec's 3.33 kg/lap, 0.03 s/kg, 0.06 s/lap and 22 s are spec hypotheses and are not defaults. Not wired to the lap solver. Tests: `tests/test_wave24_stint.py`.

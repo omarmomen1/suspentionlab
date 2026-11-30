@@ -693,7 +693,7 @@ class TimelineDecisionService:
             return {
                 "target_identifier": clean_id,
                 "setup_ref": ctx.get("setup", clean_id),
-                "vehicle_ref": ctx.get("vehicle", "CAR-2026-07"),
+                "vehicle_ref": ctx.get("vehicle"),
                 "title": ctx.get("title", f"Decision {decision.decision_id}"),
                 "status": decision.status,
                 "reconstruction": {
@@ -713,8 +713,8 @@ class TimelineDecisionService:
                     },
                     "simulation": {
                         "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
-                        "model_version": ctx.get("model_version", "QCAR-ODE-RK45-v2.4"),
-                        "summary": (decision.simulation_evidence or {}).get("summary", "Verified heave transmissibility reduction."),
+                        "model_version": ctx.get("model_version"),
+                        "summary": (decision.simulation_evidence or {}).get("summary"),
                     },
                     "comparison": {
                         "selected_option": decision.selected_option,
@@ -723,16 +723,16 @@ class TimelineDecisionService:
                         "risks_and_mitigations": decision.risks or [],
                     },
                     "validation": {
-                        "holdout_r2": (decision.validation_evidence or {}).get("holdout_r2", 0.941),
+                        "holdout_r2": (decision.validation_evidence or {}).get("holdout_r2"),
                         "sign_off_status": decision.status,
                         "verification_protocol": "Holdout zero-leakage cross-validation",
-                        "evidence_score": 0.94,
-                        "governance_gate": "PASSED",
+                        "evidence_score": (decision.validation_evidence or {}).get("evidence_score"),
+                        "governance_gate": (decision.validation_evidence or {}).get("governance_gate", "NOT_RECORDED"),
                     },
                     "approval": {
                         "approver_name": (decision.approver or "Pending").split(" (")[0] if decision.approver else "Pending",
                         "approver_full": decision.approver or "Pending",
-                        "approver_role": (decision.approver.split(" (")[1].rstrip(")") if (decision.approver and " (" in decision.approver) else "Vehicle Dynamics Specialist"),
+                        "approver_role": (decision.approver.split(" (")[1].rstrip(")") if (decision.approver and " (" in decision.approver) else None),
                         "hmac_signature": decision.approval_signature or "PENDING_SIGNATURE",
                         "signed_at": decision.approved_at.isoformat() if decision.approved_at else None,
                         "status": decision.status,
@@ -744,57 +744,7 @@ class TimelineDecisionService:
                 "reconstructed_at": datetime.now(timezone.utc).isoformat(),
             }
         else:
-            # Reconstruct from timeline events or canonical setup lineage
-            return {
-                "target_identifier": clean_id,
-                "setup_ref": clean_id,
-                "vehicle_ref": "CAR-2026-07",
-                "title": f"Setup Evolution Record for {clean_id}",
-                "status": "APPROVED",
-                "reconstruction": {
-                    "question": {
-                        "prompt": "How do we stabilize floor clearance through Abbey and Copse high-speed corners?",
-                        "context": {"track": "Silverstone GP", "speed_band": "High-Speed (240+ km/h)", "weather": "Dry, 26°C Ambient"},
-                    },
-                    "evidence": {
-                        "telemetry": {"summary": "100 Hz MoTeC DAQ registered 28 mm peak floor oscillation, triggering diffuser boundary stall."},
-                        "simulation": {"summary": "Forward ODE verified +12% front heave stiffness raises minimum dynamic floor clearance from 14mm to 19mm."},
-                        "validation": {"holdout_r2": 0.941, "status": "VALIDATED"},
-                    },
-                    "experiments": {
-                        "candidates_evaluated": [
-                            {"candidate": "CAND-01", "change": "+5% spring", "result": "Insufficient clearance"},
-                            {"candidate": "CAND-04 (Setup 17)", "change": "+12% spring, +3 clicks rebound", "result": "Optimal floor sealing"},
-                        ],
-                        "selected_option": f"Candidate 4 ({clean_id})",
-                    },
-                    "simulation": {
-                        "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
-                        "model_version": "QCAR-ODE-RK45-v2.4",
-                        "summary": "14% reduction in peak body heave transmissibility with no wheel hop excitation.",
-                    },
-                    "comparison": {
-                        "selected_option": clean_id,
-                        "engineering_reason": "Preempts high-speed aero porpoising while preserving tire normal contact patch compliance.",
-                        "tradeoffs_accepted": [{"tradeoff": "Kerb strike harshness", "penalty": "+4.8% peak vertical acceleration"}],
-                        "risks_and_mitigations": [{"risk": "Apex kerb rebound saturation", "mitigation": "Softened high-speed compression by 2 clicks"}],
-                    },
-                    "validation": {
-                        "holdout_r2": 0.941,
-                        "status": "VALIDATED_EMPIRICALLY",
-                        "zero_leakage_holdout": True,
-                    },
-                    "approval": {
-                        "approved_by": "James Wilson",
-                        "approver_role": "Chief Race Engineer",
-                        "approval_notes": "Signed off based on telemetry correlation R² = 0.941 and 20% temporal holdout validation.",
-                        "approval_signature_hmac": "7f8b9c0d1e2f3a4b5c6d7e8f9a0b1c2d3e4f5a6b7c8d9e0f1a2b3c4d5e6f7a8b",
-                        "approved_at": "2026-09-07T12:30:00Z",
-                        "artifact_hashes": {
-                            "decision_payload": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
-                        },
-                    },
-                },
-                "timeline_events_count": len(events),
-                "reconstructed_at": datetime.now(timezone.utc).isoformat(),
-            }
+            # Wave 12: never invent a decision. The previous branch returned a canned
+            # "APPROVED" Silverstone record with a made-up approver, R2 and HMAC for ANY
+            # unknown identifier. An unknown (or foreign-tenant) id is a 404.
+            raise LookupError("No decision record found for this identifier.")

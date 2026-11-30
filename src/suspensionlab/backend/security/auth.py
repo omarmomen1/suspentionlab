@@ -534,7 +534,7 @@ def require_plan(minimum_plan: str):
     """
     async def _check(user: UserContext = Depends(verify_api_key)):
         plan_key = _normalize_plan_key(user.plan)
-        is_trial_user = bool(user.is_trial or plan_key == PlanTier.TRIAL.value)
+        is_trial_user = bool(getattr(user, "is_trial", False) or plan_key == PlanTier.TRIAL.value)
         trial_expired = is_trial_user and _is_trial_context_expired(user)
 
         if is_trial_user:
@@ -544,6 +544,15 @@ def require_plan(minimum_plan: str):
 
         required_key = _normalize_plan_key(minimum_plan)
         required = PLAN_LEVELS.get(required_key, 0)
+        if user_level < required and trial_expired:
+            # Keep the structured, documented TRIAL_EXPIRED contract that clients parse.
+            from suspensionlab.backend.services.trial_service import TrialLimitExceededException
+            raise TrialLimitExceededException(
+                limit_type="TRIAL_EXPIRED",
+                what_limit_was_reached="7-Day Evaluation Duration Expired",
+                current_usage={},
+                message="Your 7-day evaluation period has expired. Simulations and mutations are disabled.",
+            )
         if user_level < required:
             detail = (
                 f"Your trial has expired. This feature requires the {required_key} plan. "

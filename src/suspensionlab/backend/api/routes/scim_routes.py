@@ -49,7 +49,9 @@ from suspensionlab.backend.security.auth import verify_api_key
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/scim/v2", tags=["SCIM 2.0"])
+from suspensionlab.backend.security.rate_limit import RateLimiter  # noqa: E402
+
+router = APIRouter(prefix="/scim/v2", tags=["SCIM 2.0"], dependencies=[Depends(RateLimiter("rate_limit_auth"))])
 
 SCIM_USER_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:User"
 SCIM_GROUP_SCHEMA = "urn:ietf:params:scim:schemas:core:2.0:Group"
@@ -102,6 +104,31 @@ async def require_scim_auth(
                     return SCIMAuthContext(organization_id=str(org.id), is_global=False)
 
     raise HTTPException(status_code=401, detail="Invalid SCIM bearer token.")
+
+
+
+def _org_scoped_user_query(auth: "SCIMAuthContext", uid: uuid.UUID):
+    """Wave 12: every SCIM user lookup by id is confined to the token's organization.
+    A per-organization token must never read or mutate another organization's user."""
+    query = select(User).where(User.id == uid)
+    if not auth.is_global:
+        if not auth.organization_id:
+            query = query.where(User.id == None)  # noqa: E711  (fail closed)
+        else:
+            query = query.where(User.organization_id == uuid.UUID(auth.organization_id))
+    return query
+
+
+
+def _org_scoped_group_query(auth: "SCIMAuthContext", gid: uuid.UUID):
+    """Wave 12: group lookups by id are confined to the token's organization."""
+    query = select(SCIMGroup).options(selectinload(SCIMGroup.members)).where(SCIMGroup.id == gid)
+    if not auth.is_global:
+        if not auth.organization_id:
+            query = query.where(SCIMGroup.id == None)  # noqa: E711  (fail closed)
+        else:
+            query = query.where(SCIMGroup.organization_id == uuid.UUID(auth.organization_id))
+    return query
 
 
 # ── Helpers ───────────────────────────────────────────────────────────────────
@@ -376,7 +403,7 @@ async def replace_user(
         except ValueError:
             raise _scim_error(404, f"User {user_id} not found")
 
-        user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
+        user = (await db.execute(_org_scoped_user_query(auth, uid))).scalar_one_or_none()
         if user is None:
             raise _scim_error(404, f"User {user_id} not found")
 
@@ -410,7 +437,7 @@ async def patch_user(
         except ValueError:
             raise _scim_error(404, f"User {user_id} not found")
 
-        user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
+        user = (await db.execute(_org_scoped_user_query(auth, uid))).scalar_one_or_none()
         if user is None:
             raise _scim_error(404, f"User {user_id} not found")
 
@@ -463,7 +490,7 @@ async def delete_user(
         except ValueError:
             raise _scim_error(404, f"User {user_id} not found")
 
-        user = (await db.execute(select(User).where(User.id == uid))).scalar_one_or_none()
+        user = (await db.execute(_org_scoped_user_query(auth, uid))).scalar_one_or_none()
         if user is None:
             raise _scim_error(404, f"User {user_id} not found")
 
@@ -549,7 +576,7 @@ async def create_group(
             member_id = m.get("value")
             if member_id:
                 try:
-                    u = (await db.execute(select(User).where(User.id == uuid.UUID(member_id)))).scalar_one_or_none()
+                    u = (await db.execute(_org_scoped_user_query(auth, uuid.UUID(member_id)))).scalar_one_or_none()
                     if u:
                         await db.execute(scim_group_members.insert().values(group_id=group.id, user_id=u.id))
                         if group.target_role:
@@ -605,7 +632,7 @@ async def patch_group(
             raise _scim_error(404, f"Group {group_id} not found")
 
         group = (await db.execute(
-            select(SCIMGroup).options(selectinload(SCIMGroup.members)).where(SCIMGroup.id == gid)
+            _org_scoped_group_query(auth, gid)
         )).scalar_one_or_none()
 
         if not group:
@@ -622,7 +649,7 @@ async def patch_group(
                     for item in member_items:
                         m_id = item.get("value") if isinstance(item, dict) else item
                         if m_id:
-                            u = (await db.execute(select(User).where(User.id == uuid.UUID(str(m_id))))).scalar_one_or_none()
+                            u = (await db.execute(_org_scoped_user_query(auth, uuid.UUID(str(m_id))))).scalar_one_or_none()
                             if u and u not in group.members:
                                 group.members.append(u)
                                 if group.target_role:
@@ -647,7 +674,7 @@ async def patch_group(
                     for item in val:
                         m_id = item.get("value") if isinstance(item, dict) else item
                         if m_id:
-                            u = (await db.execute(select(User).where(User.id == uuid.UUID(str(m_id))))).scalar_one_or_none()
+                            u = (await db.execute(_org_scoped_user_query(auth, uuid.UUID(str(m_id))))).scalar_one_or_none()
                             if u:
                                 new_members.append(u)
                                 if group.target_role:
@@ -672,7 +699,7 @@ async def delete_group(
         except ValueError:
             raise _scim_error(404, f"Group {group_id} not found")
 
-        group = (await db.execute(select(SCIMGroup).where(SCIMGroup.id == gid))).scalar_one_or_none()
+        group = (await db.execute(_org_scoped_group_query(auth, gid))).scalar_one_or_none()
         if not group:
             raise _scim_error(404, f"Group {group_id} not found")
 

@@ -24,11 +24,27 @@ version control.
 - No test in that group is allowed to be deleted or silently skipped to make the
   suite green: the assertion is the point, the fixture is missing.
 
-## Decision for a clean-clone CI
+## Decision: the hybrid (wave 8)
 
-Either (a) commit the manifests the tests need (they are small JSON, unlike the
-SQLite files that motivated ignoring `data/`), or (b) run the phase generators
-in the CI job before pytest and fail loudly if a manifest is still absent.
-(b) is the honest option when the manifests must reflect a real run; (a) is
-cheaper and enough if the manifests are frozen reference data. Not decided here
-because it changes what CI costs to run.
+The user's call is the hybrid, and this is how it is implemented:
+
+1. **Frozen provenance JSON is meant to be committed.** `scripts/ci_generate_fixtures.py --check`
+   exits non-zero when a non-external artifact is missing, so a release that
+   needs a frozen manifest cannot ship without it. The manifests themselves are
+   produced by a real run of the phase scripts; none is fabricated here.
+2. **Release-generated artifacts are produced in CI.** `--run` executes the
+   producer scripts that own the missing artifacts (`scripts/freeze_phase3d_baseline.py`
+   and the phase drivers), then re-reports. CI calls `--run` before pytest.
+3. **Binary-gated tests are counted, never hidden.** `tests/artifacts.py` classifies
+   each missing fixture, and the pytest hooks in `tests/conftest.py` convert only
+   those failures into skips with a printed reason. Every converted test is listed
+   under the "clean-clone artifact gate" summary, with separate counts for
+   `frozen_json`, `external_dataset` and `binary_runtime` (FMPy, terraform).
+   A behavioural failure does not match the classifier and stays red.
+
+`python scripts/ci_generate_fixtures.py --report` prints the full table at any
+time; the quality gate runs it so the count is visible on every build.
+
+What is still true: an artifact only exists after a real producer run. If a
+manifest is neither committed nor generated, the tests that need it skip with a
+reason rather than pretending to pass.

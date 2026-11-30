@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from suspensionlab.backend.security.config_sources import first_configured
 import os
 import logging
 from typing import Any
@@ -22,7 +23,7 @@ from suspensionlab.backend.config import settings
 
 def _stripe_webhook_secret() -> str | None:
     """Lazy read (Pass B): never bind secrets/price IDs at import time."""
-    return os.getenv("STRIPE_WEBHOOK_SECRET") or settings.stripe_webhook_secret
+    return first_configured(os.getenv("STRIPE_WEBHOOK_SECRET"), settings.stripe_webhook_secret)
 
 
 def _stripe_pro_price_id() -> str | None:
@@ -87,7 +88,7 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db_dep
     webhook_secret = _stripe_webhook_secret()
     if not webhook_secret or not webhook_secret.strip():
         logger.error("STRIPE_WEBHOOK_SECRET is not configured.")
-        raise HTTPException(status_code=500, detail="Stripe webhook secret is not configured.")
+        raise HTTPException(status_code=503, detail="Stripe webhook secret is not configured.")
 
     payload = await request.body()
     sig_header = request.headers.get("stripe-signature")

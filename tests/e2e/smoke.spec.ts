@@ -67,24 +67,70 @@ test.describe('E2E Smoke Gate', () => {
   });
 
   test('/report produces a valid non-empty PDF export', async ({ page }) => {
+    test.setTimeout(150000);
     await loginAsEnterpriseAdmin(page);
-    await page.goto('/report');
-    const downloadButton = page.getByRole('button', { name: /download|export.*pdf|pdf/i }).first();
-    await expect(downloadButton).toBeVisible({ timeout: 15000 });
-    const [download] = await Promise.all([
-      page.waitForEvent('download', { timeout: 60000 }),
-      downloadButton.click(),
-    ]);
+
+    // The decision report is only produced for a PERSISTED simulation run (wave 9 honesty hardening:
+    // no run, no report). A fresh CI database has none, so create one through the API first.
+    const api = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8000';
+    const cookies = await page.context().cookies();
+    const csrf = cookies.find((c) => c.name === 'csrf_token')?.value ?? '';
+    const headers = { 'X-CSRF-Token': csrf, 'Content-Type': 'application/json' };
+
+    const sim = await page.request.post(`${api}/api/v1/simulate`, {
+      headers,
+      data: { params: {}, profile: { profile_type: 'step' } },
+    });
+    expect(sim.ok(), `simulate failed: HTTP ${sim.status()} ${await sim.text()}`).toBeTruthy();
+    const job = await sim.json();
+    let status = job.status as string;
+    expect(job.job_id, `simulate returned no job id: ${JSON.stringify(job).slice(0, 300)}`).toBeTruthy();
+    for (let i = 0; i < 30 && status !== 'COMPLETED'; i++) {
+      await page.waitForTimeout(1000);
+      const poll = await page.request.get(`${api}/api/v1/jobs/${job.job_id}`);
+      status = (await poll.json()).status;
+    }
+    expect(status, `simulation job must complete (last status ${status})`).toBe('COMPLETED');
+
+    const run = await page.request.post(`${api}/api/v1/runs`, {
+      headers,
+      data: { job_id: job.job_id, title: 'E2E smoke run' },
+    });
+    expect(run.ok(), `run snapshot failed: HTTP ${run.status()} ${await run.text()}`).toBeTruthy();
+    const label = (await run.json()).label as string;
+    expect(label).toMatch(/^RUN-/);
+
+    await page.goto(`/report?run_id=${label}`);
+    const downloadButton = page.getByRole('button', { name: /export 3-page vector pdf/i }).first();
+    await expect(downloadButton).toBeVisible({ timeout: 30000 });
+
+    const downloadPromise = page.waitForEvent('download', { timeout: 45000 }).then((d) => ({ d }));
+    const errorPromise = page
+      .getByRole('alert')
+      .filter({ hasText: /export failed/i })
+      .first()
+      .waitFor({ timeout: 45000 })
+      .then(async () => ({ err: await page.getByRole('alert').filter({ hasText: /export failed/i }).first().innerText() }));
+    await downloadButton.click();
+    const outcome = await Promise.race([downloadPromise, errorPromise]);
+    if ('err' in outcome) {
+      throw new Error(`PDF export reported an error in the UI: ${outcome.err}`);
+    }
+    const download = outcome.d;
     const path = await download.path();
     expect(path).toBeTruthy();
     const fs = await import('fs');
     const size = fs.statSync(path!).size;
     expect(size, 'exported PDF must be non-empty').toBeGreaterThan(0);
-    // A real PDF starts with %PDF
-    const head = Buffer.alloc(4);
-    const fd = fs.openSync(path!, 'r');
-    fs.readSync(fd, head, 0, 4, 0);
-    fs.closeSync(fd);
-    expect(head.toString('latin1')).toBe('%PDF');
+    // The saved file must be what its extension says. The run-label export is currently an HTML
+    // report (the client-side jsPDF path produces a real PDF); a ".pdf" file holding HTML is a bug.
+    const name = download.suggestedFilename().toLowerCase();
+    const head = fs.readFileSync(path!).subarray(0, 512).toString('latin1');
+    if (name.endsWith('.pdf')) {
+      expect(head.startsWith('%PDF'), `${name} must start with %PDF`).toBe(true);
+    } else {
+      expect(name.endsWith('.html'), `unexpected export file name ${name}`).toBe(true);
+      expect(/<!doctype html|<html/i.test(head), `${name} must be an HTML document`).toBe(true);
+    }
   });
 });

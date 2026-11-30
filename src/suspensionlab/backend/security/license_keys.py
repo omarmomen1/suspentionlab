@@ -16,6 +16,7 @@ import binascii
 import hashlib
 import hmac
 import json
+from suspensionlab.backend.security.config_sources import first_configured
 import os
 import secrets
 import time
@@ -98,14 +99,14 @@ def get_license_signing_secret(override: Optional[str] = None) -> str:
     """
     signing_material: Optional[str] = override
     if not signing_material:
-        signing_material = settings.license_signing_secret or os.getenv("LICENSE_SIGNING_SECRET")
+        signing_material = first_configured(settings.license_signing_secret, os.getenv("LICENSE_SIGNING_SECRET"))
     if not signing_material:
         env = (settings.environment or os.getenv("ENVIRONMENT", "DEV")).upper()
         if env == "PROD":
             raise LicenseConfigError(
                 "LICENSE_SIGNING_SECRET is not configured. Refusing to fall back to the JWT secret in PROD."
             )
-        signing_material = settings.jwt_secret_key or os.getenv("JWT_SECRET_KEY")
+        signing_material = first_configured(settings.jwt_secret_key, os.getenv("JWT_SECRET_KEY"))
         if not signing_material:
             try:
                 keys = get_jwt_keys()

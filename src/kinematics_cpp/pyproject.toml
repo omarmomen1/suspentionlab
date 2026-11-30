@@ -15,4 +15,10 @@ dependencies = [
 [tool.scikit-build]
 cmake.version = "CMakeLists.txt"
 cmake.build-type = "Release"
-wheel.packages = ["suspensionlab_kinematics"]
+# No pure-Python package dir exists here; the wheel carries only the compiled extension.
+wheel.packages = []
+
+[tool.scikit-build.cmake.define]
+# Wheels do not need the GoogleTest suite (Windows and macOS runners have no gtest, so a default
+# BUILD_TESTING=ON broke their wheel builds). The Linux CTest step passes -DBUILD_TESTING=ON itself.
+BUILD_TESTING = "OFF"

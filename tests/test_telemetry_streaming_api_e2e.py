@@ -52,8 +52,20 @@ def test_e2e_telemetry_websocket_streaming_and_ingest():
 
 def test_e2e_telemetry_replay_status_endpoint():
     """Verify telemetry replay status endpoint."""
+    from suspensionlab.backend.security.auth import verify_api_key
+    from suspensionlab.shared.models import PlanTier  # noqa: F401
+
     with TestClient(app) as client:
-        res = client.get("/api/v1/telemetry/replay/status?session_id=sess-e2e")
+        # Wave 11: replay status is not public (it exposes per-session state).
+        assert client.get("/api/v1/telemetry/replay/status?session_id=sess-e2e").status_code == 401
+        from types import SimpleNamespace
+        app.dependency_overrides[verify_api_key] = lambda: SimpleNamespace(
+            user_id="u-e2e", plan="PRO", organization_id=None, team_id=None, role="user"
+        )
+        try:
+            res = client.get("/api/v1/telemetry/replay/status?session_id=sess-e2e")
+        finally:
+            app.dependency_overrides.pop(verify_api_key, None)
         assert res.status_code == 200
         data = res.json()
         assert "is_running" in data

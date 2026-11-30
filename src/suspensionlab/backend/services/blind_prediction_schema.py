@@ -21,7 +21,7 @@ import enum
 import hashlib
 import json
 import math
-from typing import Any, Dict, List, Optional, Set, Union
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 
 # ── SCHEMA VERSIONS ───────────────────────────────────────────────────────────

@@ -53,7 +53,7 @@ def _canonical_hash(payload: Any) -> str:
 class Phase3OCaseService:
     """Production service orchestrating Phase 3O governed execution and artifact generation."""
 
-    PROJECT_ROOT = Path("d:/project")
+    PROJECT_ROOT = Path(__file__).resolve().parents[4]  # repo root, not a machine path
     DATASET_PATH = Path("data/external/stanford_vw_golf_thunderhill_2023_11.csv")
     DATASET_SHA256 = "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3"
 

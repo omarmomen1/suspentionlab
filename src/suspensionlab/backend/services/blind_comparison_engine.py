@@ -24,7 +24,7 @@ import hashlib
 import json
 import logging
 import math
-from typing import Any, Dict, List, Optional, Tuple, Union
+from typing import Any, Dict, List, Optional, Set, Tuple, Union
 
 logger = logging.getLogger("blind_comparison_engine")
 

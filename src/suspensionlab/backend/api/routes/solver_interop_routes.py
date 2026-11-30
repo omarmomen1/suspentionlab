@@ -526,7 +526,11 @@ async def upload_import_file_endpoint(
     Starts a solver import operation using multipart/form-data file upload.
     """
     try:
-        content_bytes = await file.read()
+        # Bounded read: never buffer more than the payload cap (+1 byte to detect overflow).
+        from suspensionlab.interop.security import MAX_PAYLOAD_BYTES
+        content_bytes = await file.read(MAX_PAYLOAD_BYTES + 1)
+        if len(content_bytes) > MAX_PAYLOAD_BYTES:
+            raise HTTPException(status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE, detail="Upload exceeds the 25 MB limit.")
         op = await _service.start_import_operation(
             db=db,
             user=user,

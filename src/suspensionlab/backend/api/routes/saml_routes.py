@@ -33,7 +33,9 @@ from suspensionlab.backend.security.saml import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/auth/saml", tags=["SAML 2.0 SSO"])
+from suspensionlab.backend.security.rate_limit import RateLimiter  # noqa: E402
+
+router = APIRouter(prefix="/auth/saml", tags=["SAML 2.0 SSO"], dependencies=[Depends(RateLimiter("rate_limit_login"))])
 
 
 def _require_saml_enabled() -> None:

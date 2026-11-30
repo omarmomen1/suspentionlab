@@ -65,7 +65,7 @@ def _canonical_hash(payload: Any) -> str:
 class Phase3PCaseService:
     """Production service orchestrating Phase 3P governed execution and artifact generation."""
 
-    PROJECT_ROOT = Path("d:/project")
+    PROJECT_ROOT = Path(__file__).resolve().parents[4]  # repo root, not a machine path
     DATASET_PATH = Path("data/external/stanford_vw_golf_thunderhill_2023_11.csv")
     DATASET_SHA256 = "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3"
 
@@ -355,6 +355,24 @@ class Phase3PCaseService:
             actual_sha = hashlib.sha256(file_path.read_bytes()).hexdigest().lower()
             results[filename] = (actual_sha == expected_sha.lower())
         return results
+
+    @classmethod
+    def physics_hash_status(cls) -> Dict[str, str]:
+        """Per protected file: "match", "modified" (bytes differ) or "missing" (not found).
+
+        A missing file is an environment problem, not tampering, and must never be
+        reported as a modification.
+        """
+        base_dir = cls.PROJECT_ROOT / "src" / "suspensionlab" / "physics"
+        out: Dict[str, str] = {}
+        for filename, expected_sha in cls.PROTECTED_PHYSICS.items():
+            file_path = base_dir / filename
+            if not file_path.exists():
+                out[filename] = "missing"
+                continue
+            actual_sha = hashlib.sha256(file_path.read_bytes()).hexdigest().lower()
+            out[filename] = "match" if actual_sha == expected_sha.lower() else "modified"
+        return out
 
     @classmethod
     def verify_dataset_sha(cls) -> bool:
