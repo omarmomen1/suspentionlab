@@ -324,6 +324,13 @@ jobs:
           cmake --build src/kinematics_cpp/build --config Release
           ctest --test-dir src/kinematics_cpp/build --output-on-failure
 
+      - name: Fetch Eigen headers for wheel builds
+        # Windows and macOS runners have no system Eigen. CMakeLists.txt falls back to
+        # build/_deps/eigen-src (relative to the repo root), which is also visible inside the
+        # manylinux container at /project.
+        shell: bash
+        run: git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git build/_deps/eigen-src
+
       - name: Build wheels
         uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
         env:
@@ -589,7 +596,11 @@ jobs:
         run: |
           # ENVIRONMENT=DEV makes the app startup seed the demo users (james@company.com),
           # so the smoke test user exists. Wait for health instead of a fixed sleep.
-          python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
+          # The smoke job runs no queue worker. An empty REDIS_URL makes /simulate run inline (the
+          # documented serverless path), so the smoke test can create a persisted run for /report.
+          # Report export signs with an Ed25519 authority key; the app refuses to start one itself.
+          export ED25519_AUTHORITY_PRIVATE_KEY_HEX="$(openssl rand -hex 32)"
+          REDIS_URL= python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
           for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 2; done
           curl -sf http://localhost:8000/health || { echo "backend did not become healthy"; exit 1; }
 

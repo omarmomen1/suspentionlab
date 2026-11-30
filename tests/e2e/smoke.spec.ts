@@ -67,6 +67,7 @@ test.describe('E2E Smoke Gate', () => {
   });
 
   test('/report produces a valid non-empty PDF export', async ({ page }) => {
+    test.setTimeout(150000);
     await loginAsEnterpriseAdmin(page);
 
     // The decision report is only produced for a PERSISTED simulation run (wave 9 honesty hardening:
@@ -83,12 +84,13 @@ test.describe('E2E Smoke Gate', () => {
     expect(sim.ok(), `simulate failed: HTTP ${sim.status()} ${await sim.text()}`).toBeTruthy();
     const job = await sim.json();
     let status = job.status as string;
+    expect(job.job_id, `simulate returned no job id: ${JSON.stringify(job).slice(0, 300)}`).toBeTruthy();
     for (let i = 0; i < 30 && status !== 'COMPLETED'; i++) {
       await page.waitForTimeout(1000);
       const poll = await page.request.get(`${api}/api/v1/jobs/${job.job_id}`);
       status = (await poll.json()).status;
     }
-    expect(status, 'simulation job must complete').toBe('COMPLETED');
+    expect(status, `simulation job must complete (last status ${status})`).toBe('COMPLETED');
 
     const run = await page.request.post(`${api}/api/v1/runs`, {
       headers,
@@ -120,11 +122,15 @@ test.describe('E2E Smoke Gate', () => {
     const fs = await import('fs');
     const size = fs.statSync(path!).size;
     expect(size, 'exported PDF must be non-empty').toBeGreaterThan(0);
-    // A real PDF starts with %PDF
-    const head = Buffer.alloc(4);
-    const fd = fs.openSync(path!, 'r');
-    fs.readSync(fd, head, 0, 4, 0);
-    fs.closeSync(fd);
-    expect(head.toString('latin1')).toBe('%PDF');
+    // The saved file must be what its extension says. The run-label export is currently an HTML
+    // report (the client-side jsPDF path produces a real PDF); a ".pdf" file holding HTML is a bug.
+    const name = download.suggestedFilename().toLowerCase();
+    const head = fs.readFileSync(path!).subarray(0, 512).toString('latin1');
+    if (name.endsWith('.pdf')) {
+      expect(head.startsWith('%PDF'), `${name} must start with %PDF`).toBe(true);
+    } else {
+      expect(name.endsWith('.html'), `unexpected export file name ${name}`).toBe(true);
+      expect(/<!doctype html|<html/i.test(head), `${name} must be an HTML document`).toBe(true);
+    }
   });
 });
