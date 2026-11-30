@@ -23,6 +23,7 @@ from suspensionlab.backend.security.auth import UserContext
 from suspensionlab.backend.security.jwt_utils import create_access_token, hash_password
 from suspensionlab.backend.security.permissions import Permission, ROLE_PERMISSIONS_MAP
 from suspensionlab.backend.services import report_service
+from suspensionlab.backend.services.build_id import resolve_build_id
 from suspensionlab.backend.database.core import SessionLocal
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.user import User
@@ -163,6 +164,11 @@ async def test_decision_report_ed25519_api_and_13_attributes():
         assert "X-Authority-Public-Key" in headers
         assert "X-Approval-Signature" in headers
 
+        # Wave 52: the signed report_version is the real git commit resolved by the
+        # service (UNSET when there is no commit), not a hard-coded release label.
+        # The test must rebuild the payload with that same value.
+        build_id = resolve_build_id()
+
         ed25519_sig = headers["X-Ed25519-Signature"]
         pubkey_hex = headers["X-Authority-Public-Key"]
         res_hash = headers["X-Result-Hash"]
@@ -175,7 +181,7 @@ async def test_decision_report_ed25519_api_and_13_attributes():
             organization=str(org_uuid),
             team=str(team_uuid),
             report_id=run_label,
-            report_version="BUILD-REL-2026.1",
+            report_version=build_id,
             simulation_run=run_label,
             setup_version="SETUP-AERO-01",
             vehicle_version="CAR-TEST-F1",
