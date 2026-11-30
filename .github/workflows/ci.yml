@@ -14,6 +14,9 @@ env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
   AWS_REGION: "us-east-1"
+  # Local DEV database seed only, not a deployment credential.
+  SL_E2E_EMAIL: 'james@company.com'
+  SL_E2E_PASSWORD: 'admin123!'
 
 jobs:
   # ── 1. Python Lint & Typecheck ──────────────────────────────────────────────

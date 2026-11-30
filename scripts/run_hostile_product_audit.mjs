@@ -1,4 +1,6 @@
-﻿import { chromium } from '@playwright/test';
+import crypto from 'node:crypto';
+function requiredEnv(name) { const value = process.env[name]; if (!value) throw new Error(`Missing required audit environment variable: ${name}`); return value; }
+import { chromium } from '@playwright/test';
 import fs from 'fs';
 import path from 'path';
 
@@ -53,15 +55,15 @@ async function runAudit() {
     
     // Test Invalid Login
     await page.fill('#login-email', 'wrong@example.com');
-    await page.fill('#login-password', 'wrongpass');
+    await page.fill('#login-password', `invalid-${crypto.randomUUID()}`);
     await page.click('button[type="submit"]');
     await page.waitForTimeout(1000);
     const errorAlert = await page.locator('[role="alert"]').first().textContent().catch(() => "");
 
     // Test Valid Login
     const callsBeforeValid = networkTraffic.length;
-    await page.fill('#login-email', 'james@company.com');
-    await page.fill('#login-password', 'admin123!');
+    await page.fill('#login-email', requiredEnv('SL_AUDIT_EMAIL'));
+    await page.fill('#login-password', requiredEnv('SL_AUDIT_PASSWORD'));
     await page.click('button[type="submit"]');
     await page.waitForTimeout(3000);
 

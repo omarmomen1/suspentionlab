@@ -41,7 +41,7 @@ def get_auth_token() -> str:
     email = f"failure_tester_{int(time.time())}@suspensionlab.com"
     code, auth_data = req("POST", "/auth/register", {
         "email": email,
-        "password": "Pr0d_Secur3_Audit_Us3r_2026!",
+        "password": os.environ["SL_AUDIT_PASSWORD"],
         "name": "Failure Test Engineer"
     })
     assert code == 201, f"Registration failed: {code} {auth_data}"

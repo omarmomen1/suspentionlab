@@ -1,3 +1,4 @@
+import os
 import json
 import urllib.request
 import urllib.error
@@ -27,8 +28,8 @@ def main():
     # 0. Login
     print("\n--- 0. Authentication ---")
     status, login_res = request("/api/v1/auth/login", method="POST", data={
-        "email": "testuser@suspensionlab.com",
-        "password": "SuspensionLab2026!#"
+        "email": os.environ["SL_AUDIT_EMAIL"],
+        "password": os.environ["SL_AUDIT_PASSWORD"]
     })
     print(f"Login status: {status}")
     token = login_res.get("token") or login_res.get("access_token")
