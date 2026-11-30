@@ -19,7 +19,7 @@ test_trial_deployment_security, test_sprint2_p0_fixes, test_security_rbac_rateli
 test_api_security_and_idempotency, test_trial_system, and api/test_auth_routes.
 The full candidate report was reviewed separately from operational entry points.
 
-scripts/benchmark_forensic_suite.py and scripts/recertification_suite.py also
+scripts/adversarial_challenge_audit.py (throwaway local test-DB users), scripts/benchmark_forensic_suite.py and scripts/recertification_suite.py also
 construct synthetic users in isolated ASGI/test-database harnesses; their static
 negative/fixture passwords and dummy hashes are deliberately retained.
 

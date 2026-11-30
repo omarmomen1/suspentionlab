@@ -36,7 +36,7 @@ def main():
     if not token:
         print(f"FAILED LOGIN: {login_res}")
         return
-    print(f"Authenticated as testuser@suspensionlab.com. Token prefix: {token[:12]}...")
+    print(f"Authenticated as the audit account. Token prefix: {token[:12]}...")
 
     # 1. Custom Track Architect (2,220m)
     print("\n--- 1. Custom Track Architect (2,220m) ---")
