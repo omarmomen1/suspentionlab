@@ -83,7 +83,7 @@ def test_single_alembic_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     heads = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini"))).get_heads()
-    assert heads == ["d2e3f4a5b6c7"], heads
+    assert heads == ["e3f4a5b6c7d8"], heads  # hygiene PR: audit_outbox FK drop sits on top of wave 53
 
 
 def test_update_delete_truncate_are_rejected(migrated_db):
@@ -143,3 +143,16 @@ def test_downgrade_then_upgrade_roundtrip(migrated_db):
     cur.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'audit_logs'::regclass AND NOT tgisinternal")
     assert cur.fetchone()[0] == 2
     conn.close()
+
+
+def test_audit_outbox_has_no_organization_fk_in_the_database(migrated_db):
+    """Hygiene PR: the database matches the ORM (no organizations FK on audit_outbox)."""
+    url, name, _ = migrated_db
+    conn = _fresh(url, name)
+    cur = conn.cursor()
+    cur.execute(
+        "SELECT count(*) FROM information_schema.table_constraints tc "
+        "JOIN information_schema.constraint_column_usage ccu ON tc.constraint_name = ccu.constraint_name "
+        "WHERE tc.table_name = 'audit_outbox' AND tc.constraint_type = 'FOREIGN KEY' "
+        "AND ccu.table_name = 'organizations'")
+    assert cur.fetchone()[0] == 0

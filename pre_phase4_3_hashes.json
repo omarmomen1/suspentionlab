@@ -135,6 +135,10 @@
     "wave48_native_static_alignment_notes": "Wave 48 re-certification, single-purpose: kinematics.py solve_kinematics no longer adds static_camber_deg / static_toe_deg on the C++ return path (2 additions removed). The kinematics_core binding now applies them, so native and Python agree to 1e-4 deg; leaving the addition would double-count. Approved by the user on WhatsApp 2026-11-30 01:30 AM EET ('yes' to editing those 2 lines in its own re-cert PR). Other 80 frozen files unchanged.",
     "wave48_previous_hashes": {
       "src/suspensionlab/physics/kinematics.py": "665ce22771d7f8187be2e575b556fbe26eb246bcba33ccc8f462e654f92c21dc"
+    },
+    "wave56_calibration_notes": "Wave 56 re-certification, single-purpose: parameter_identification.py calibration fix. MR is held at nominal and reported NOT identifiable (k_s and MR are collinear, only k_w = k_s*MR^2 enters the ODE); k_w is reported; the modal prior is removed; maxiter 30, ftol 1e-8 and a 1% SE floor apply when excitation is measured; the reconstructed-excitation path keeps the old optimiser settings and is flagged PARTIALLY_IDENTIFIABLE / NOT_VERIFIED. Approved by the user on WhatsApp 2026-11-30 02:02 AM EET ('feel free to edit the physics ... not just this time', standing approval). Other 80 frozen files unchanged. Recorded in the hygiene PR after the fact; the previous hash is the value before wave 56.",
+    "wave56_previous_hashes": {
+      "src/suspensionlab/physics/parameter_identification.py": "73ffe930e83bac185b86dec07ec4145f32cbcc8ac97dbcbb3fc95044bc7fc11b"
     }
   }
 }

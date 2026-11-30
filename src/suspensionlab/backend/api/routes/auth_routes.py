@@ -74,7 +74,7 @@ async def _is_revoked(jti: str) -> bool:
 # already rotated. Outside the grace window replay detection is exactly as strict as before.
 # The mark lives in process memory and, best effort, in Redis; if neither can say "recently
 # rotated" the strict path runs (fail closed).
-REFRESH_REPLAY_GRACE_SECONDS = max(0, min(10, int(os.getenv("REFRESH_REPLAY_GRACE_SECONDS", "5"))))
+REFRESH_REPLAY_GRACE_SECONDS = max(0, min(10, int((os.getenv("REFRESH_REPLAY_GRACE_SECONDS") or "").strip() or "5")))
 _ROTATED_AT: dict[str, float] = {}
 
 
