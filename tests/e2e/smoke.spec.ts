@@ -103,6 +103,8 @@ test.describe('E2E Smoke Gate', () => {
     await page.goto(`/report?run_id=${label}`);
     const downloadButton = page.getByRole('button', { name: /export 3-page vector pdf/i }).first();
     await expect(downloadButton).toBeVisible({ timeout: 30000 });
+    // A run with no telemetry upload must not show a telemetry-correlation figure (the model-validity score used to leak here).
+    await expect(page.getByText(/Empirical telemetry correlation \(uploaded dataset\)/i)).toHaveCount(0);
 
     const downloadPromise = page.waitForEvent('download', { timeout: 45000 }).then((d) => ({ d }));
     const errorPromise = page
