@@ -623,6 +623,25 @@ async def generate_engineering_decision_report(
         response_headers["X-Approval-Signature"] = approval_signature
         response_headers["X-Ed25519-Signature"] = ed25519_sig
         response_headers["X-Authority-Public-Key"] = authority_pubkey
+    if str(report_data.get("format") or "html").lower() == "pdf":
+        from suspensionlab.backend.services.report_pdf import PDF_MEDIA_TYPE, render_decision_report_pdf
+
+        pdf_bytes = render_decision_report_pdf(
+            {
+                "sim_id": sim_id, "vehicle": vehicle, "setup": setup, "track": track, "tire": tire,
+                "aero_ver": aero_ver, "dataset_ref": dataset_ref, "vehicle_model_ver": vehicle_model_ver,
+                "tire_model_ver": tire_model_ver, "solver_ver": solver_ver, "software_build": software_build,
+                "validation_state": validation_state, "correlation_pct": correlation_pct,
+                "approver_name": approver_name, "approver_role": approver_role,
+                "approval_decision": approval_decision, "approval_comment": approval_comment,
+                "approval_time": approval_time, "approval_signature": approval_signature,
+                "approval_state": approval_state, "is_default_vehicle_baseline": is_default_vehicle_baseline,
+                "ed25519_sig": ed25519_sig, "authority_pubkey": authority_pubkey,
+                "input_hash": input_hash, "result_hash": result_hash, "date_str": date_str,
+            }
+        )
+        response_headers["Content-Disposition"] = f'attachment; filename="decision_report_{sim_id}.pdf"'
+        return Response(content=pdf_bytes, media_type=PDF_MEDIA_TYPE, headers=response_headers)
     return Response(
         content=html_content,
         media_type="text/html",
