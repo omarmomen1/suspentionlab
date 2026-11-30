@@ -129,3 +129,56 @@ test.describe('E2E Smoke Gate', () => {
     expect(head.startsWith('%PDF'), `${name} must start with %PDF`).toBe(true);
   });
 });
+
+/**
+ * Wave 67 (Next 15 / React 19 / r3f 9): the 3D scenes must actually render. A <canvas> with a real size has to
+ * mount, and no uncaught page error or WebGL/React console error may occur while it does.
+ */
+const FATAL_CONSOLE = /webgl|react|hydrat|three|minified|uncaught|context lost|cannot read|is not a function/i;
+
+function watchForRuntimeErrors(page: Page) {
+  const problems: string[] = [];
+  page.on('pageerror', (err) => problems.push(`pageerror: ${err.message}`));
+  page.on('console', (msg) => {
+    if (msg.type() === 'error' && FATAL_CONSOLE.test(msg.text())) problems.push(`console.error: ${msg.text().slice(0, 300)}`);
+  });
+  return problems;
+}
+
+async function expectRenderedCanvas(page: Page, scope: string) {
+  const canvas = page.locator(`${scope} canvas`).first();
+  await expect(canvas, `a <canvas> should mount inside ${scope}`).toBeVisible({ timeout: 60000 });
+  const box = await canvas.boundingBox();
+  expect(box && box.width, 'canvas width').toBeGreaterThan(0);
+  expect(box && box.height, 'canvas height').toBeGreaterThan(0);
+  const size = await canvas.evaluate((c: HTMLCanvasElement) => ({ w: c.width, h: c.height }));
+  expect(size.w, 'canvas drawing-buffer width').toBeGreaterThan(0);
+  expect(size.h, 'canvas drawing-buffer height').toBeGreaterThan(0);
+}
+
+test.describe('E2E Smoke Gate: 3D scenes render', () => {
+  test('/kinematics 3D rig mounts a sized canvas with no runtime errors', async ({ page }) => {
+    test.setTimeout(120000);
+    const problems = watchForRuntimeErrors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginAsEnterpriseAdmin(page);
+    await page.goto('/kinematics');
+    await page.getByTestId('view-3d').click();
+    await expectRenderedCanvas(page, 'main');
+    await page.waitForTimeout(1500); // let a few frames run so a render-loop error would surface
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+
+  test('/lap-sim terrain 3D mounts a sized canvas with no runtime errors', async ({ page }) => {
+    test.setTimeout(180000);
+    const problems = watchForRuntimeErrors(page);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await loginAsEnterpriseAdmin(page);
+    await page.goto('/lap-sim');
+    // Spa with Include Elevation is the default; the terrain view only exists once a lap has run.
+    await page.getByRole('button', { name: /run lap simulation/i }).first().click();
+    await expectRenderedCanvas(page, '[data-testid="terrain-3d"]');
+    await page.waitForTimeout(1500);
+    expect(problems, problems.join('\n')).toEqual([]);
+  });
+});

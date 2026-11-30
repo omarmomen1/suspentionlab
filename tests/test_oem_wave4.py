@@ -33,7 +33,9 @@ def test_release_manifest_matches_the_repo():
 def test_manifest_runtime_is_honest():
     manifest = json.loads((ROOT / "release_manifest.json").read_text(encoding="utf-8"))
     assert manifest["runtime"]["python_requires"] == ">=3.11"
-    assert manifest["runtime"]["next"].startswith("^14") or manifest["runtime"]["next"].startswith("^15")
+    # Wave 67: Next 15.5.29 and React 19, pinned exactly in frontend/package.json and recorded here.
+    assert manifest["runtime"]["next"].lstrip("^").startswith(("14.", "15."))
+    assert manifest["runtime"]["react"].lstrip("^").startswith("19.")
     assert manifest["git_commit"] != "UNKNOWN"
 
 

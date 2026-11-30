@@ -40,9 +40,13 @@ def _python_requires() -> str:
     return match.group(1) if match else ">=3.11"
 
 
-def _next_version() -> str:
+def _frontend_dep(name: str) -> str:
     pkg = json.loads((ROOT / "frontend" / "package.json").read_text(encoding="utf-8"))
-    return pkg["dependencies"]["next"]
+    return pkg["dependencies"][name]
+
+
+def _next_version() -> str:
+    return _frontend_dep("next")
 
 
 def build() -> dict:
@@ -56,6 +60,7 @@ def build() -> dict:
         "runtime": {
             "python_requires": _python_requires(),
             "next": _next_version(),
+            "react": _frontend_dep("react"),
         },
         "generated_by": "scripts/generate_release_manifest.py",
     }

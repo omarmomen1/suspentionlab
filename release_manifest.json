@@ -2,11 +2,12 @@
   "name": "suspensionlab-pro",
   "version": "2.1.0",
   "build_id": "BUILD-REL-2.1.0",
-  "git_commit": "d839b46975403a01397cb802e813e14f5418eebb",
-  "release_date": "2026-11-29T04:34:47Z",
+  "git_commit": "bf1792c0e2fb09d1f86cd9c42c5f1086cb5aff5d",
+  "release_date": "2026-11-30T18:52:57Z",
   "runtime": {
     "python_requires": ">=3.11",
-    "next": "^14.2.26"
+    "next": "15.5.29",
+    "react": "19.1.1"
   },
   "generated_by": "scripts/generate_release_manifest.py"
 }
