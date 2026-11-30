@@ -29,3 +29,13 @@ throwaway user, because they can target a real service.
 
 This is a zero operational login-literal claim, not a false claim that no word,
 fixture password or dummy hash literal appears anywhere under tests/ or scripts/.
+
+## CI DEV seed (deliberate, listed for audit)
+
+.github/workflows/ci.yml sets SL_E2E_EMAIL / SL_E2E_PASSWORD to the local DEV seed
+account (james@company.com). The matching literal default lives in
+src/suspensionlab/backend/database/seed.py (used unless DEMO_ADMIN_PASSWORD is set).
+The seed refuses to run when ENVIRONMENT is PROD, PRODUCTION or TRIAL (seed.py lines
+55-57 and 87-89). This is a deny-list: any other value, and an unset ENVIRONMENT
+(defaults to DEV), seeds the account. It is a code guard, not only convention, but it
+is not an allow-list.
