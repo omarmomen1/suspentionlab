@@ -35,6 +35,16 @@ export interface ManifestValidation {
   unsourced_quantities: string[];
   checked_quantities: number;
   provenance_counts: Record<string, number>;
+  /** What the aerodynamics rest on. Absent on responses from an older backend. */
+  aero_basis?: AeroBasis;
+}
+
+export interface AeroBasis {
+  basis: "SUPPLIED_MAP" | "SCALAR_COEFFICIENTS" | string;
+  badge: "UNMEASURED_REFERENCE_ESTIMATE" | "SUPPLIED_NOT_VERIFIED" | "MEASURED_MAP" | string;
+  ride_height_dependence: boolean;
+  note: string;
+  source_ref?: string | null;
 }
 
 export interface VehicleIn {

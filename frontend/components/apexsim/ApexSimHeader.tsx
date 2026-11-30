@@ -63,6 +63,7 @@ export default function ApexSimHeader({
   const assumedDefaults = validation?.assumed_defaults ?? [];
   const epistemicWarnings = run?.epistemic_warnings ?? validation?.epistemic_warnings ?? [];
   const solverWarnings = run?.solver_warnings ?? [];
+  const aeroBasis = validation?.aero_basis ?? null;
 
   return (
     <header className="rounded border border-hairline bg-panel p-4">
@@ -85,6 +86,26 @@ export default function ApexSimHeader({
                 }`}
               >
                 {tier}
+              </span>
+            )}
+            {aeroBasis && (
+              <span
+                data-testid="aero-basis-pill"
+                title={aeroBasis.note}
+                aria-label={`Aerodynamics basis: ${aeroBasis.badge.replace(/_/g, " ").toLowerCase()}. ${aeroBasis.note}`}
+                className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wider ${
+                  aeroBasis.badge === "MEASURED_MAP"
+                    ? "border-verified/40 bg-verified/10 text-verified"
+                    : aeroBasis.badge === "SUPPLIED_NOT_VERIFIED"
+                      ? "border-measured/40 bg-measured/10 text-measured"
+                      : "border-warning/40 bg-warning/10 text-warning"
+                }`}
+              >
+                {aeroBasis.badge === "UNMEASURED_REFERENCE_ESTIMATE"
+                  ? "Aero: unmeasured reference estimate"
+                  : aeroBasis.badge === "MEASURED_MAP"
+                    ? "Aero: measured map"
+                    : "Aero: supplied, not verified"}
               </span>
             )}
           </div>
