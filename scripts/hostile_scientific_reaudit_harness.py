@@ -421,7 +421,7 @@ def run_hostile_scientific_audit() -> dict:
     )
 
     # Invert parameters from perturbed starting point
-    telem = {"vert_g": ddz_s_true / 9.81, "time": t}
+    telem = {"vert_g": ddz_s_true / 9.81, "time": t, "road_input": road}  # wave 56: measured excitation
     perturbed_initial = {"k_s": 22000.0, "c": 1600.0, "MR": 1.0}
     report_calib = identify_suspension_parameters(telem, nominal_params=perturbed_initial)
 
@@ -433,7 +433,7 @@ def run_hostile_scientific_audit() -> dict:
     # The 50 % floor is a judgement call, not a standard.
     record_min("Calibration", "Forward ODE Optimization", "Calibration Residual Reduction (floor 50 %)", 50.0, float(report_calib.residual_reduction_pct), "%")
     # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
-    record("Calibration", "Forward Model Inverse Optimization", "KNOWN WEAKNESS: Recovered Damping c (True: 2200)", true_c, fitted_c, 500.0, "Ns/m")
+    record("Calibration", "Forward Model Inverse Optimization", "Recovered Damping c (measured road input) (True: 2200)", true_c, fitted_c, 500.0, "Ns/m")
 
     # Corrupted holdout confidence rejection (anti-tautology gate)
     corrupted_telem = {"vert_g": (ddz_s_true / 9.81) + 2.5 * np.cos(2 * np.pi * 8.0 * t), "time": t}

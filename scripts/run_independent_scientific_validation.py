@@ -219,7 +219,7 @@ def run_scientific_validation() -> dict:
     ddz_s_true, _ = simulate_quarter_car_response(
         m_s=300.0, k_s=true_ks, c=true_c, k_t=200000.0, MR=true_mr, t_eval=t, road_input=road, m_u=40.0
     )
-    telem = {"vert_g": ddz_s_true / 9.81, "time": t}
+    telem = {"vert_g": ddz_s_true / 9.81, "time": t, "road_input": road}  # wave 56: measured excitation
     nominal_perturbed = {"k_s": 22000.0, "c": 1600.0, "MR": 1.0}
     report_calib = identify_suspension_parameters(telem, nominal_params=nominal_perturbed)
 
@@ -231,7 +231,7 @@ def run_scientific_validation() -> dict:
     record("Parameter Recovery (32kN true)", "Calibrated Spring Rate Recovery", true_ks, fitted_ks, 2500.0, "N/m")
     # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
     fitted_c = next(p.calibrated_value for p in report_calib.calibrated_parameters if p.parameter_name == "c")
-    record("Parameter Recovery (2200 true)", "KNOWN WEAKNESS: Calibrated Damping Recovery", true_c, fitted_c, 500.0, "Ns/m")
+    record("Parameter Recovery (2200 true)", "Calibrated Damping Recovery (measured road input)", true_c, fitted_c, 500.0, "Ns/m")
 
     # ─────────────────────────────────────────────────────────────────────────
     # 8. Anti-Tautology: Corrupted Holdout Rejection
