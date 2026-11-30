@@ -2,41 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Tier 2: Boundary & Edge Cases
 
-test.describe('Feature 1: Quarter Car Simulation (Boundary)', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/quarter-car');
-  });
-
-  test('should reject negative mass values', async ({ page }) => {
-    await page.getByLabel(/Sprung Mass/i).fill('-50');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/mass cannot be negative/i)).toBeVisible();
-  });
-
-  test('should display warning for 0 damping (undamped system)', async ({ page }) => {
-    await page.getByLabel(/Damping Coefficient/i).fill('0');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/Warning: Undamped system/i)).toBeVisible();
-  });
-
-  test('should cap extremely high spring stiffness', async ({ page }) => {
-    await page.getByLabel(/Spring Stiffness/i).fill('10000000');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/Stiffness exceeds recommended limits/i)).toBeVisible();
-  });
-
-  test('should handle extremely low mass', async ({ page }) => {
-    await page.getByLabel(/Sprung Mass/i).fill('0.001');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/Mass is too low/i)).toBeVisible();
-  });
-
-  test('should reject excessively long simulation times', async ({ page }) => {
-    await page.getByLabel(/Simulation Time/i).fill('10000');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/Simulation time too long/i)).toBeVisible();
-  });
-});
+// Feature 1 (Quarter Car, Boundary) moved to tests/e2e/quarter_car.spec.ts in wave 66.
 
 test.describe('Feature 2: Full Car Simulation (Boundary)', () => {
   test.beforeEach(async ({ page }) => {
@@ -167,50 +133,4 @@ test.describe('Feature 4: CAE Exports (Boundary)', () => {
   });
 });
 
-test.describe('Feature 5: Live Sessions (Boundary)', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/');
-  });
-
-  test('should reject invalid session ID format', async ({ page }) => {
-    await page.getByRole('button', { name: /Join Session/i }).click();
-    await page.getByLabel(/Session Code/i).fill('INVALID-!!!');
-    await page.getByRole('button', { name: /Join/i }).click();
-    await expect(page.getByText(/Invalid session ID format/i)).toBeVisible();
-  });
-
-  test('should show error for non-existent session', async ({ page }) => {
-    await page.getByRole('button', { name: /Join Session/i }).click();
-    await page.getByLabel(/Session Code/i).fill('XYZ-999');
-    await page.getByRole('button', { name: /Join/i }).click();
-    await expect(page.getByText(/Session not found or expired/i)).toBeVisible();
-  });
-
-  test('should handle rapid multiple join clicks gracefully', async ({ page }) => {
-    await page.getByRole('button', { name: /Join Session/i }).click();
-    await page.getByLabel(/Session Code/i).fill('ABC-123'); // Assuming valid mock format
-    const joinBtn = page.getByRole('button', { name: /Join/i });
-    await joinBtn.click();
-    await joinBtn.click();
-    await joinBtn.click();
-    // Should not crash, should just show connection attempt
-    await expect(page.getByText(/Connecting/i).first()).toBeVisible();
-  });
-
-  test('should allow leaving and rejoining the same session', async ({ page }) => {
-    await page.goto('/quarter-car');
-    await page.getByRole('button', { name: /Start Live Session/i }).click();
-    await page.getByRole('button', { name: /Leave Session/i }).click();
-    await expect(page.getByText(/Session ended/i)).toBeVisible();
-    await page.getByRole('button', { name: /Start Live Session/i }).click();
-    await expect(page.getByText(/Session ID:/i)).toBeVisible();
-  });
-
-  test('should show warning when connection times out', async ({ page }) => {
-    // Simulate timeout scenario using an impossible session code designed to hang/timeout in mocks
-    await page.getByRole('button', { name: /Join Session/i }).click();
-    await page.getByLabel(/Session Code/i).fill('TIMEOUT-000');
-    await page.getByRole('button', { name: /Join/i }).click();
-    await expect(page.getByText(/Connection timeout/i)).toBeVisible({ timeout: 15000 });
-  });
-});
+// Feature 5 (Live Sessions, Boundary) removed in wave 66: the feature does not exist in frontend/.

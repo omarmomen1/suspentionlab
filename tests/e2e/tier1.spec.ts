@@ -93,41 +93,4 @@ test.describe('Feature 4: CAE Exports', () => {
   });
 });
 
-// Feature 5: Live Sessions (5 tests)
-test.describe('Feature 5: Live Sessions', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/quarter-car');
-  });
-
-  test('should be able to start a live session', async ({ page }) => {
-    await page.getByRole('button', { name: /Start Live Session/i }).click();
-    await expect(page.getByText(/Session ID:/i)).toBeVisible();
-    await expect(page.getByRole('button', { name: /Copy Link/i })).toBeVisible();
-  });
-
-  test('should allow joining an existing session', async ({ page }) => {
-    await page.goto('/');
-    await page.getByRole('button', { name: /Join Session/i }).click();
-    await page.getByLabel(/Session Code/i).fill('ABC-123');
-    await page.getByRole('button', { name: /Join/i }).click();
-    await expect(page.getByText(/Connected to session/i)).toBeVisible();
-  });
-
-  test('should synchronize parameter changes from another user', async ({ page }) => {
-    await page.getByRole('button', { name: /Start Live Session/i }).click();
-    // In opaque box testing, we wait for a UI element that represents another user's activity
-    await expect(page.getByText(/Waiting for others/i)).toBeVisible();
-  });
-
-  test('should broadcast simulation run to all participants', async ({ page }) => {
-    await page.getByRole('button', { name: /Start Live Session/i }).click();
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/Running simulation for all/i)).toBeVisible();
-  });
-
-  test('should be able to leave the live session', async ({ page }) => {
-    await page.getByRole('button', { name: /Start Live Session/i }).click();
-    await page.getByRole('button', { name: /Leave Session/i }).click();
-    await expect(page.getByText(/Session ended/i)).toBeVisible();
-  });
-});
+// Feature 5 (Live Sessions) removed in wave 66: no live-session UI exists anywhere in frontend/ (searched "live session" and "Join Session"). The specs tested a feature that was never built.

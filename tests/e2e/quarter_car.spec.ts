@@ -60,4 +60,28 @@ test.describe('Quarter car', () => {
     await page.locator('#btn-run').click();
     await expect(page.locator('#sim-report')).toBeVisible({ timeout: 90000 });
   });
+
+  // Boundary cases (replace tier2.spec.ts "Feature 1 (Boundary)", which expected messages the app
+  // never shows). Messages are from frontend/lib/qcarParams.ts validateQCarParams.
+  test('zero damping is rejected with the strictly-positive message', async ({ page }) => {
+    const c = page.locator('#damping');
+    await c.fill('0');
+    await c.press('Enter');
+    await expect(page.getByTestId('qcar-param-error')).toContainText(/Damping \(c\) must be strictly positive/);
+    await expect(page.locator('#sim-report')).toHaveCount(0);
+  });
+
+  test('zero spring rate is rejected with the strictly-positive message', async ({ page }) => {
+    const k = page.locator('#spring-rate');
+    await k.fill('0');
+    await k.press('Enter');
+    await expect(page.getByTestId('qcar-param-error')).toContainText(/Spring Rate \(k_s\) must be strictly positive/);
+  });
+
+  test('an extremely low sprung mass is clamped to 1 kg, not accepted', async ({ page }) => {
+    const mass = page.locator('#sprung-mass');
+    await mass.fill('0.001');
+    await mass.press('Enter');
+    await expect(mass).toHaveValue('1');
+  });
 });
