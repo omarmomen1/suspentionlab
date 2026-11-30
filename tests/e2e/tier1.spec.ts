@@ -1,41 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-// Feature 1: Quarter Car Simulation (5 tests)
-test.describe('Feature 1: Quarter Car Simulation', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/quarter-car');
-  });
-
-  test('should render the quarter car simulation page and find run button', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /Quarter Car/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Run Simulation/i })).toBeVisible();
-  });
-
-  test('should allow entering parameters and running the simulation', async ({ page }) => {
-    await page.getByLabel(/Sprung Mass/i).fill('350');
-    await page.getByLabel(/Spring Stiffness/i).fill('20000');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByTestId('results-chart')).toBeVisible();
-  });
-
-  test('should show error when entering invalid parameters', async ({ page }) => {
-    await page.getByLabel(/Sprung Mass/i).fill('-10');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByText(/Mass cannot be negative/i)).toBeVisible();
-  });
-
-  test('should be able to change road profile type', async ({ page }) => {
-    await page.getByLabel(/Road Profile/i).selectOption('Sine Wave');
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByTestId('results-chart')).toBeVisible();
-  });
-
-  test('should display simulation history after running', async ({ page }) => {
-    await page.getByRole('button', { name: /Run Simulation/i }).click();
-    await expect(page.getByTestId('sim-history')).toBeVisible();
-    await expect(page.getByText(/Simulation 1/i)).toBeVisible();
-  });
-});
+// Feature 1 (Quarter Car) moved to tests/e2e/quarter_car.spec.ts in wave 66.
 
 // Feature 2: Full Car Simulation (5 tests)
 test.describe('Feature 2: Full Car Simulation', () => {
