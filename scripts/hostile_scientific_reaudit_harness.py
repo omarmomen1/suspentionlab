@@ -3,6 +3,12 @@ scripts/hostile_scientific_reaudit_harness.py
 =============================================
 SUSPENSIONLAB PRO — HOSTILE SCIENTIFIC RE-AUDIT HARNESS
 
+Scope note: the closed-form and analytical probes below are independent of the app's
+numerics. The calibration probe is NOT: it is a SELF-CONSISTENCY check on synthetic data
+produced by this repository's own forward model, with the "true" damping as a generator
+input. It shows the estimator can invert the model; it does not validate the model against
+measured vehicle data.
+
 Independently and rigorously verifies the complete engineering and mathematical model:
 1. Quarter Car (2-DOF Linear & Non-linear):
    - Exact EOM and state-space A, B matrix derivation vs. analytical equations
@@ -433,7 +439,7 @@ def run_hostile_scientific_audit() -> dict:
     # The 50 % floor is a judgement call, not a standard.
     record_min("Calibration", "Forward ODE Optimization", "Calibration Residual Reduction (floor 50 %)", 50.0, float(report_calib.residual_reduction_pct), "%")
     # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
-    record("Calibration", "Forward Model Inverse Optimization", "Recovered Damping c (measured road input) (True: 2200)", true_c, fitted_c, 500.0, "Ns/m")
+    record("Calibration", "Forward Model Inverse Optimization", "Damping Recovery, Self-Consistency on Synthetic Data (True: 2200 generator input)", true_c, fitted_c, 500.0, "Ns/m")
 
     # Wave 56: the weak path stays tested. Without a measured road the fit is circular, so the
     # report must say so (not IDENTIFIABLE, provenance "reconstructed_from_output").

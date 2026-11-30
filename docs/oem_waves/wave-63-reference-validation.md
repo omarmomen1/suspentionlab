@@ -56,3 +56,28 @@ The harness is designed so the data never enters the repo: it reads from a direc
 - Absolute ride response of any specific road car: needs that car's masses, rates and damper curves.
 - Aero: no open measured aero map for any car this app models; the ASSUMED_DEFAULT / REFERENCE_ESTIMATE
   badge stays.
+
+## 5. Labelling fix: the damping probe is self-consistency, not validation
+
+Both audit scripts carried a probe named "Calibrated Damping Recovery (measured road input)" /
+"Recovered Damping c (measured road input) (True: 2200)". That name implied the probe validated
+the model. It does not. The telemetry is produced by this repository's own forward model
+(`simulate_quarter_car_response`) with `c = 2200` as a **generator input**, and then inverted by
+this repository's own estimator, so the probe proves the estimator is well-posed - it can recover
+a parameter it was given - and says nothing about a real vehicle.
+
+Renamed in both scripts to "Damping Recovery, Self-Consistency on Synthetic Data", with the
+reference column reading "Synthetic Parameter Recovery (2200 generator input)", and the scope
+stated in both module docstrings. The expected value (2200) and the tolerance (500) are untouched:
+the diff against master changes the label and the telemetry dict only.
+
+The no-road path is still exercised: a second probe calls the estimator without an excitation
+channel and asserts it reports itself as not verified (`reconstruction_from_output`), so the
+circular path stays tested and labelled rather than removed.
+
+## 6. Measured-data harness
+
+`scripts/validate_open_data.py` reads `SL_REFDATA_DIR`, reports which dataset is present and skips
+cleanly when it is not. `tests/test_open_data_harness.py` proves the harness on synthetic data with
+known ground truth (identified ride frequency within 2.5% of the model's) and proves the clean-skip
+behaviour, so the harness is trusted before any measured file arrives.
