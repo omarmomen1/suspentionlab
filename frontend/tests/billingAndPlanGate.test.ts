@@ -226,9 +226,9 @@ describe("Free Hook + Pro/Enterprise Paywalls Across Studio Tools", () => {
 
   it("gates PDFExport, DataExport, KinematicsExportModal, and KinematicsOptimizerPanel to PRO/TRIAL", () => {
     const pdfFree = renderWithAuth(freeUser, React.createElement(PDFExport));
-    expect(pdfFree).not.toContain("Export 3-Page Vector PDF");
+    expect(pdfFree).not.toContain("Export PDF Report");
     expect(pdfFree).toContain('href="/pricing"');
-    expect(renderWithAuth(activeTrial, React.createElement(PDFExport))).toContain("Export 3-Page Vector PDF");
+    expect(renderWithAuth(activeTrial, React.createElement(PDFExport))).toContain("Export PDF Report");
 
     const dataFree = renderWithAuth(freeUser, React.createElement(DataExport, { results: { time: [0, 1] } }));
     expect(dataFree).not.toContain("Generating .m");

@@ -44,7 +44,7 @@ const PRO_DELIVERABLES = [
   },
   {
     code: "04",
-    title: "3-Page Vector PDF & MATLAB Exports",
+    title: "PDF Report & MATLAB Exports",
     detail: "Sign-off engineering dossiers, kinematics CSV/JSON & MAT-compatible outputs",
   },
 ];
