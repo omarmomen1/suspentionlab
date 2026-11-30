@@ -1,3 +1,4 @@
+import { login } from './helpers/login';
 import { test, expect, Page } from '@playwright/test';
 
 /**
@@ -8,15 +9,6 @@ import { test, expect, Page } from '@playwright/test';
  * frontend/app/full-car/page.tsx: #btn-run, #full-car-preset-select, #sim-report and the
  * empty-state prompt "Configure parameters and click Run Solver". No live account.
  */
-
-async function login(page: Page) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('Full car', () => {
   test.beforeEach(async ({ page }) => {

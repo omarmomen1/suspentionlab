@@ -1,15 +1,5 @@
+import { login } from './helpers/login';
 import { test, expect } from '@playwright/test';
-
-// Helper for authenticating as Enterprise Admin
-async function login(page: any) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
-  await page.click('button[type="submit"]');
-  // Wait for login redirection (Next.js client-side navigation)
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('SuspensionLab PRO - Engineering Decision OS Stateful Workflow', () => {
   test.setTimeout(90000);

@@ -1,3 +1,4 @@
+import { login } from './helpers/login';
 import { test, expect, Page } from '@playwright/test';
 
 /**
@@ -11,15 +12,6 @@ import { test, expect, Page } from '@playwright/test';
  *   #sim-report.
  * Uses the same sign-in as smoke.spec.ts (enterprise admin seeded by CI). No live account.
  */
-
-async function login(page: Page) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('Quarter car', () => {
   test.beforeEach(async ({ page }) => {

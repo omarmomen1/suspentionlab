@@ -1,3 +1,4 @@
+import { login as loginAsEnterpriseAdmin } from './helpers/login';
 import { test, expect, Page } from '@playwright/test';
 
 /**
@@ -15,14 +16,7 @@ const SMOKE_ROUTES = [
   '/investigate',
 ] as const;
 
-async function loginAsEnterpriseAdmin(page: Page) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
+
 
 async function expectPageHealthy(page: Page, route: string) {
   const response = await page.goto(route);

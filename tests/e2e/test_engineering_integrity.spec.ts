@@ -1,14 +1,5 @@
+import { login } from './helpers/login';
 import { test, expect } from '@playwright/test';
-
-// Helper for authenticating as Enterprise Admin
-async function login(page: any) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
-  await page.click('button[type="submit"]');
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Verification', () => {
   test.setTimeout(90000);
@@ -35,8 +26,8 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
     const lateralGrip = page.getByText('Peak Lateral Grip').first().locator('..').locator('..');
     await expect(lateralGrip).toBeVisible();
     const gripText = await lateralGrip.innerText();
-    // Must be either a real measured number or the honest empty state
-    expect(gripText).toMatch(/(3\.48|NO VALID TELEMETRY|DATA UNAVAILABLE)/);
+    // No telemetry replay runs in this CI job, so a measured number would be fabricated.
+    expect(gripText).toContain('NO VALID TELEMETRY');
 
     // 5. Test Mathematical WHY? Provenance Popover
     const whyButton = lateralGrip.getByRole('button', { name: /WHY\?/i });
@@ -49,7 +40,7 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
     await expect(provenanceDialog.getByText(/Mathematical & Causal Provenance/i)).toBeVisible();
 
     // Close popover
-    await provenanceDialog.getByRole('button', { name: /Close/i }).click();
+    await provenanceDialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
     await expect(provenanceDialog).not.toBeVisible();
   });
 

@@ -1,3 +1,4 @@
+import { login } from './helpers/login';
 import { test, expect, Page } from '@playwright/test';
 
 /**
@@ -8,15 +9,6 @@ import { test, expect, Page } from '@playwright/test';
  * "Deck Exporter" (frontend/app/cae/page.tsx): four deck formats, each returning a generated deck
  * with a filename. Needs the Enterprise plan (PlanGate), which the CI seed user james@company.com has.
  */
-
-async function login(page: Page) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
-  await page.getByRole('button', { name: /sign in|log in/i }).click();
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 const DECKS: Array<[string, RegExp]> = [
   ['MSC Adams Dataset (.adm)', /\.adm$/i],
