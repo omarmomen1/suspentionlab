@@ -275,17 +275,7 @@ async def generate_engineering_decision_report(
         input_hash = run.params_hash
         result_hash = run.result_hash
         mv = run.model_validity if isinstance(run.model_validity, dict) else {}
-        val_score = mv.get("score")
-        if val_score is None:
-            val_score = mv.get("correlation_pct")
-        if val_score is not None:
-            try:
-                val_score_f = float(val_score)
-                correlation_pct = round(val_score_f * 100.0 if val_score_f <= 1.0 else val_score_f, 2)
-            except (ValueError, TypeError):
-                correlation_pct = None
-        else:
-            correlation_pct = None
+        correlation_pct = report_service.telemetry_correlation_pct(mv)
 
         validation_state = mv.get("status") or mv.get("validation_state")
         if not validation_state:
@@ -407,33 +397,34 @@ async def generate_engineering_decision_report(
     )
     gov_payload = report_service.canonicalize_governance_payload(gov_dict)
 
-    # 1. Asymmetric Ed25519 digital signature (Third-party non-repudiation)
-    ed25519_sig = report_service.compute_approval_ed25519(gov_payload)
-    authority_pubkey = report_service.get_authority_public_key_hex()
+    # Wave 9 item 1: signatures exist only for an APPROVED decision. Only an APPROVED report needs the
+    # authority key, so a PROPOSED/REJECTED export must not depend on it (it used to be computed and then discarded).
+    ed25519_sig = ""
+    approval_signature = ""
+    authority_pubkey = ""
+    if approval_state == "APPROVED":
+        # 1. Asymmetric Ed25519 digital signature (Third-party non-repudiation)
+        ed25519_sig = report_service.compute_approval_ed25519(gov_payload)
+        authority_pubkey = report_service.get_authority_public_key_hex()
 
-    # 2. Symmetric HMAC-SHA256 signature binding all 13 attributes
-    approval_signature = report_service.compute_approval_hmac(
-        report_id=sim_id,
-        user_id=str(user.user_id),
-        user_role=authenticated_role,
-        status=approval_decision,
-        artifact_hash=result_hash,
-        timestamp_iso=approval_time,
-        organization=org_id_str,
-        team=team_id_str,
-        report_version=rep_ver,
-        simulation_run=sim_id,
-        setup_version=setup_ver,
-        vehicle_version=veh_ver,
-        result_hash=result_hash,
-        validation_state=validation_state,
-    )
+        # 2. Symmetric HMAC-SHA256 signature binding all 13 attributes
+        approval_signature = report_service.compute_approval_hmac(
+            report_id=sim_id,
+            user_id=str(user.user_id),
+            user_role=authenticated_role,
+            status=approval_decision,
+            artifact_hash=result_hash,
+            timestamp_iso=approval_time,
+            organization=org_id_str,
+            team=team_id_str,
+            report_version=rep_ver,
+            simulation_run=sim_id,
+            setup_version=setup_ver,
+            vehicle_version=veh_ver,
+            result_hash=result_hash,
+            validation_state=validation_state,
+        )
 
-    # Wave 9 item 1: no approval signature exists unless the decision is APPROVED.
-    if approval_state != "APPROVED":
-        ed25519_sig = ""
-        approval_signature = ""
-        authority_pubkey = ""
 
     # Wave 9 item 3: the auto-computed default-vehicle baseline must be unmistakable.
     _mv = run.model_validity if (run is not None and isinstance(run.model_validity, dict)) else {}
