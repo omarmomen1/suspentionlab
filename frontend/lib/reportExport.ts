@@ -19,7 +19,7 @@ export async function downloadDecisionReport(runLabel: string): Promise<void> {
   const res = await apiFetch("/api/v1/reports/decision_report", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ run_label: runLabel }),
+    body: JSON.stringify({ run_label: runLabel, format: "pdf" }),
   });
 
   if (!res.ok) {
@@ -42,7 +42,7 @@ export async function downloadDecisionReport(runLabel: string): Promise<void> {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  // The backend currently renders this report as HTML. Name the file for what it is so a
+  // The backend renders a real PDF for format "pdf". Name the file for what actually arrived, so a
   // document is never saved as ".pdf" with HTML inside.
   const isPdf = (res.headers.get("content-type") || blob.type || "").toLowerCase().includes("application/pdf");
   link.download = `SuspensionLab-Decision-Report-${runLabel}.${isPdf ? "pdf" : "html"}`;

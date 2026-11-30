@@ -77,7 +77,6 @@ class Organization(Base):
     users = relationship("User", back_populates="organization")
     invitations = relationship("OrganizationInvitation", back_populates="organization", cascade="all, delete-orphan")
     scim_groups = relationship("SCIMGroup", back_populates="organization", cascade="all, delete-orphan")
-    audit_logs = relationship("AuditLog", back_populates="organization")
 
     def is_active(self) -> bool:
         return self.deleted_at is None and self.subscription_status in ("active", "trialing")

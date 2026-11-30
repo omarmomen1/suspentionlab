@@ -6,6 +6,13 @@ Independent Scientific Validation Runner for SuspensionLab PRO.
 Executes live, non-mocked analytical calculations vs numerical simulation
 and renders the authoritative domain verification table:
 [reference | test | expected | actual | error | tolerance | verdict]
+
+Scope, stated plainly: the analytical probes in this script are INDEPENDENT of the
+app's numerics (closed-form solutions, textbook constants). The parameter-recovery
+probe in section 7 is NOT: it is a SELF-CONSISTENCY check on synthetic data produced
+by this repository's own forward model, and its "true" damping value is a generator
+input, not a measurement. It proves the estimator is well-posed and can invert the
+model; it does not validate the model against a real vehicle.
 """
 
 import os
@@ -211,6 +218,13 @@ def run_scientific_validation() -> dict:
     # ─────────────────────────────────────────────────────────────────────────
     # 7. Calibration: Forward Model Parameter Inversion
     # ─────────────────────────────────────────────────────────────────────────
+    # CIRCULARITY, STATED HERE SO IT IS NOT LOST: the "true" damping below is a GENERATOR
+    # input, not a measurement. The telemetry is produced by this repository's own forward
+    # model (simulate_quarter_car_response) and then inverted by this repository's own
+    # estimator, so this probe proves the estimator is well-posed and can recover a parameter
+    # it was given - it does NOT prove the model matches a real vehicle. The excitation is
+    # supplied because a real rig logs it; the no-road path is still tested below and must
+    # report itself as not verified.
     t = np.linspace(0, 2.5, 120)
     true_ks = 32000.0
     true_c = 2200.0
@@ -219,7 +233,7 @@ def run_scientific_validation() -> dict:
     ddz_s_true, _ = simulate_quarter_car_response(
         m_s=300.0, k_s=true_ks, c=true_c, k_t=200000.0, MR=true_mr, t_eval=t, road_input=road, m_u=40.0
     )
-    telem = {"vert_g": ddz_s_true / 9.81, "time": t}
+    telem = {"vert_g": ddz_s_true / 9.81, "time": t, "road_input": road}  # wave 56: measured excitation
     nominal_perturbed = {"k_s": 22000.0, "c": 1600.0, "MR": 1.0}
     report_calib = identify_suspension_parameters(telem, nominal_params=nominal_perturbed)
 
@@ -231,7 +245,16 @@ def run_scientific_validation() -> dict:
     record("Parameter Recovery (32kN true)", "Calibrated Spring Rate Recovery", true_ks, fitted_ks, 2500.0, "N/m")
     # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
     fitted_c = next(p.calibrated_value for p in report_calib.calibrated_parameters if p.parameter_name == "c")
-    record("Parameter Recovery (2200 true)", "KNOWN WEAKNESS: Calibrated Damping Recovery", true_c, fitted_c, 500.0, "Ns/m")
+    record("Synthetic Parameter Recovery (2200 generator input)", "Damping Recovery, Self-Consistency on Synthetic Data", true_c, fitted_c, 500.0, "Ns/m")
+
+    # Wave 56: the weak path stays tested. Without a measured road the fit is circular, so the
+    # report must say so (not IDENTIFIABLE, provenance "reconstructed_from_output").
+    _nr = identify_suspension_parameters({"vert_g": ddz_s_true / 9.81, "time": t}, nominal_params=nominal_perturbed)
+    _nr_flagged = (
+        getattr(_nr.identifiability_state, "value", str(_nr.identifiability_state)) != "IDENTIFIABLE"
+        and (_nr.validity_record.data_provenance or {}).get("excitation_source") == "reconstructed_from_output"
+    )
+    record("Synthetic Parameter Recovery (2200 generator input)", "No Road Channel Is Flagged Not Verified (1 = flagged)", 1.0, 1.0 if _nr_flagged else 0.0, 0.0, "flag")
 
     # ─────────────────────────────────────────────────────────────────────────
     # 8. Anti-Tautology: Corrupted Holdout Rejection

@@ -437,7 +437,7 @@ function ReportContent() {
               telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
               solverVersion={report.solver_version || "RK45 / BDF Adaptive Stiff"}
               physicsVersion={report.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "BUILD-REL-2026.1"}
+              softwareBuild={report.software_build || "UNSET"}
               inputHash={report.input_hash}
               resultHash={report.result_hash}
               artifactHash={report.artifact_hash}
@@ -515,7 +515,7 @@ function ReportContent() {
           <div className="print-card space-y-6">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
               <Sparkles size={16} className="text-amber-400 print:text-amber-800" />
-              1. Executive Decision Summary & Performance Metrics (Real Engineering Output)
+              1. Executive Decision Summary & Performance Metrics
             </h2>
 
             {/* KPI Ribbon */}

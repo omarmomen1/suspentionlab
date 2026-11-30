@@ -53,7 +53,7 @@ let apiRefreshPromise: Promise<boolean> | null = null;
 
 /** Cookie-only session refresh: the server reads the HttpOnly sl_refresh_token
  * cookie and rotates both cookies. Resolves true when the session was renewed. */
-async function tryRefreshSession(): Promise<boolean> {
+export async function tryRefreshSession(): Promise<boolean> {
   if (typeof window === "undefined") return false;
   if (apiRefreshPromise) return apiRefreshPromise;
 

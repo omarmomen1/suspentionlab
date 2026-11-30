@@ -4,6 +4,7 @@ Register, login, me, and logout endpoints.
 """
 from __future__ import annotations
 
+import os
 import hashlib
 import secrets
 import uuid
@@ -66,6 +67,49 @@ async def _is_revoked(jti: str) -> bool:
     return await is_jti_revoked(jti)
 
 
+# Wave 58: benign-replay grace. A refresh token that was ROTATED (not logged out, not revoked)
+# within the last few seconds may be replayed by a concurrent caller that shares the same cookie
+# jar (second tab, retry race). That replay is answered 200 with NO new credentials and NO
+# Set-Cookie, and it does not wipe sessions; the caller retries with the cookies the first request
+# already rotated. Outside the grace window replay detection is exactly as strict as before.
+# The mark lives in process memory and, best effort, in Redis; if neither can say "recently
+# rotated" the strict path runs (fail closed).
+REFRESH_REPLAY_GRACE_SECONDS = max(0, min(10, int(os.getenv("REFRESH_REPLAY_GRACE_SECONDS", "5"))))
+_ROTATED_AT: dict[str, float] = {}
+
+
+async def _mark_rotated(jti: str | None) -> None:
+    if not jti or REFRESH_REPLAY_GRACE_SECONDS <= 0:
+        return
+    now = datetime.now(timezone.utc).timestamp()
+    for k in [k for k, t in _ROTATED_AT.items() if now - t > REFRESH_REPLAY_GRACE_SECONDS]:
+        _ROTATED_AT.pop(k, None)
+    _ROTATED_AT[jti] = now
+    try:
+        from suspensionlab.backend.core.redis_client import get_async_redis_conn
+        async_redis = get_async_redis_conn()
+        if async_redis:
+            await async_redis.setex(f"rotated:{jti}", REFRESH_REPLAY_GRACE_SECONDS, "1")
+    except Exception:
+        pass
+
+
+async def _recently_rotated(jti: str | None) -> bool:
+    if not jti or REFRESH_REPLAY_GRACE_SECONDS <= 0:
+        return False
+    t = _ROTATED_AT.get(jti)
+    if t is not None and datetime.now(timezone.utc).timestamp() - t <= REFRESH_REPLAY_GRACE_SECONDS:
+        return True
+    try:
+        from suspensionlab.backend.core.redis_client import get_async_redis_conn
+        async_redis = get_async_redis_conn()
+        if async_redis:
+            return (await async_redis.get(f"rotated:{jti}")) is not None
+    except Exception:
+        pass
+    return False
+
+
 # ─── Schemas ─────────────────────────────────────────────────────────────────
 
 class AuthResponse(BaseModel):
@@ -100,6 +144,10 @@ async def refresh_token_endpoint(
         raise HTTPException(status_code=401, detail="Refresh token is invalid or expired.")
         
     if await _is_revoked(payload.get("jti")):
+        if await _recently_rotated(payload.get("jti")):
+            # Benign concurrent replay inside the grace window: no credentials issued, no wipe.
+            response.status_code = 200
+            return {"status": "already_rotated"}
         # Reuse detection: revoke all sessions if an already-rotated refresh token is replayed
         if db and payload.get("sub"):
             try:
@@ -135,6 +183,7 @@ async def refresh_token_endpoint(
 
     # Rotate: Blacklist old refresh token
     await _blacklist_jti(payload, reason="rotation")
+    await _mark_rotated(payload.get("jti"))
 
     if db:
         from sqlalchemy import delete

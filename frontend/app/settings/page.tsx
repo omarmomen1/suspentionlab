@@ -38,8 +38,32 @@ function SectionCard({ title, icon: Icon, children }: {
 
 interface ApiKey { id: string; name: string; key_prefix: string; created_at: string; last_used: string | null; }
 
+/**
+ * Shown while the session is still resolving. Without this the Account tab renders
+ * the anonymous fallbacks ("—", "Free Sandbox") on first paint, so a Pro user briefly
+ * sees the wrong plan on their own account page before /auth/me answers.
+ */
+function ProfileSkeleton() {
+  return (
+    <div className="space-y-4 animate-pulse" data-testid="settings-profile-skeleton" aria-busy="true">
+      <div>
+        <p className="text-xs text-zinc-400 mb-0.5">Name</p>
+        <div className="h-4 w-40 rounded bg-[#1e1e1e]" />
+      </div>
+      <div>
+        <p className="text-xs text-zinc-400 mb-0.5">Email</p>
+        <div className="h-4 w-56 rounded bg-[#1e1e1e]" />
+      </div>
+      <div>
+        <p className="text-xs text-zinc-400 mb-0.5">Current Plan</p>
+        <div className="h-4 w-28 rounded-full bg-[#1e1e1e]" />
+      </div>
+    </div>
+  );
+}
+
 export default function SettingsPage() {
-  const { user, logout, fetchWithAuth, refreshSession } = useAuth();
+  const { user, loading, logout, fetchWithAuth, refreshSession } = useAuth();
   const [activeTab, setActiveTab]    = useState<"account" | "billing" | "api-keys" | "webhooks" | "team" | "security" | "enterprise">("account");
   const gumroadProUrl = process.env.NEXT_PUBLIC_GUMROAD_PRO_URL?.trim() || "https://gumroad.com/l/suspensionlab-pro";
   const [appOrigin, setAppOrigin]    = useState<string>(
@@ -251,22 +275,26 @@ export default function SettingsPage() {
             {/* Account tab */}
             {activeTab === "account" && (
               <SectionCard title="Profile" icon={User}>
-                <div className="space-y-4">
-                  <div>
-                    <p className="text-xs text-zinc-400 mb-0.5">Name</p>
-                    <p className="text-sm text-white font-medium">{user?.name || "—"}</p>
+                {loading ? (
+                  <ProfileSkeleton />
+                ) : (
+                  <div className="space-y-4">
+                    <div>
+                      <p className="text-xs text-zinc-400 mb-0.5">Name</p>
+                      <p className="text-sm text-white font-medium">{user?.name || "—"}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-zinc-400 mb-0.5">Email</p>
+                      <p className="text-sm text-white font-medium">{user?.email || "—"}</p>
+                    </div>
+                    <div>
+                      <p className="text-xs text-zinc-400 mb-0.5">Current Plan</p>
+                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${badge.color}`}>
+                        {badge.label}
+                      </span>
+                    </div>
                   </div>
-                  <div>
-                    <p className="text-xs text-zinc-400 mb-0.5">Email</p>
-                    <p className="text-sm text-white font-medium">{user?.email || "—"}</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-zinc-400 mb-0.5">Current Plan</p>
-                    <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${badge.color}`}>
-                      {badge.label}
-                    </span>
-                  </div>
-                </div>
+                )}
               </SectionCard>
             )}
 
@@ -279,9 +307,16 @@ export default function SettingsPage() {
                 <SectionCard title="Current Plan" icon={CreditCard}>
                   <div className="flex items-center justify-between mb-5">
                     <div>
-                      <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${badge.color} mb-2`}>
-                        {badge.label}
-                      </span>
+                      {loading ? (
+                        <div className="h-4 w-32 rounded-full bg-[#1e1e1e] mb-2 animate-pulse" data-testid="settings-plan-skeleton" aria-busy="true" />
+                      ) : (
+                        <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-bold ${badge.color} mb-2`}>
+                          {badge.label}
+                        </span>
+                      )}
+                      {loading ? (
+                        <div className="h-3 w-72 rounded bg-[#1e1e1e] animate-pulse" />
+                      ) : (
                       <p className="text-sm text-gray-400">
                         {plan === "FREE"
                           ? "You are on the Free Sandbox (includes 3D Kinematics & Quarter-Car). Pro & Team require a license key."
@@ -293,6 +328,7 @@ export default function SettingsPage() {
                           ? "You have full access to Pro Engineer ($79/mo)."
                           : "Race Team & Consultancy Pass ($499/yr — Up to 10 Seats) — full access + team features."}
                       </p>
+                      )}
                     </div>
                     {plan !== "ENTERPRISE" && (
                       <Link href="/pricing"

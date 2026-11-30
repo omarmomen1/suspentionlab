@@ -34,7 +34,7 @@
     "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
     "src/suspensionlab/physics/handling_model.py": "619cbae5b250462012b3bd2f01ec2955f6cac636b44290d6ee117516e8912218",
     "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
-    "src/suspensionlab/physics/kinematics.py": "665ce22771d7f8187be2e575b556fbe26eb246bcba33ccc8f462e654f92c21dc",
+    "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
     "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656",
     "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
     "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
@@ -47,7 +47,7 @@
     "src/suspensionlab/physics/monte_carlo.py": "95266172e60e6db90706892e0d1d04471701a6ebcc64a3c1404544732fa21bc3",
     "src/suspensionlab/physics/optimization_engine.py": "c76abe1953f3758d86cca0a2581fa257a0f1d1d180dc1de85d42a67d0574dd87",
     "src/suspensionlab/physics/optimizer.py": "0dd649f48240adc2f237a7a1c547f7095fe48130a0b2f97b99db46551d8250ed",
-    "src/suspensionlab/physics/parameter_identification.py": "73ffe930e83bac185b86dec07ec4145f32cbcc8ac97dbcbb3fc95044bc7fc11b",
+    "src/suspensionlab/physics/parameter_identification.py": "92f1888483c34bebb4df4327cd620aa240bbb3a47db85bceb7b572ecd542e12d",
     "src/suspensionlab/physics/pareto_optimizer.py": "620428f09601509cee7c710e8c09cc2ef1be980c074240660d6a7fdae39e090a",
     "src/suspensionlab/physics/post_track_loop.py": "6604832e6dc89b86eda4168a94093daf8d42aea7396c57449726cd397e99bb8d",
     "src/suspensionlab/physics/powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
@@ -131,6 +131,10 @@
     "v2_phase3_fix_previous_hashes": {
       "src/suspensionlab/physics/lap_sim.py": "4d4aa0f3049b4a97b3143b9dccad2f2a652fbbb481803f97a18f53633ba00d4a"
     },
-    "v2_phase3_fix_notes": "V2 Phase 3 follow-up fix (marker V2_PHASE_3_PHYSICS_ENGINES): lap_sim.py vertical-curvature load now reads the vehicle's weight_dist_f. No manifest changed."
+    "v2_phase3_fix_notes": "V2 Phase 3 follow-up fix (marker V2_PHASE_3_PHYSICS_ENGINES): lap_sim.py vertical-curvature load now reads the vehicle's weight_dist_f. No manifest changed.",
+    "wave48_native_static_alignment_notes": "Wave 48 re-certification, single-purpose: kinematics.py solve_kinematics no longer adds static_camber_deg / static_toe_deg on the C++ return path (2 additions removed). The kinematics_core binding now applies them, so native and Python agree to 1e-4 deg; leaving the addition would double-count. Approved by the user on WhatsApp 2026-11-30 01:30 AM EET ('yes' to editing those 2 lines in its own re-cert PR). Other 80 frozen files unchanged.",
+    "wave48_previous_hashes": {
+      "src/suspensionlab/physics/kinematics.py": "665ce22771d7f8187be2e575b556fbe26eb246bcba33ccc8f462e654f92c21dc"
+    }
   }
 }

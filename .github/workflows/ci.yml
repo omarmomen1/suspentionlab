@@ -305,8 +305,11 @@ jobs:
     runs-on: ${{ matrix.os }}
     needs: test-python
     strategy:
+      fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-14] # macos-14 is M1 arm64
+        # macos-latest is arm64. The pinned label macos-14 was cancelled before any step ran with
+        # "configuration macos-14-arm64-us-default is not supported".
+        os: [ubuntu-latest, windows-latest, macos-latest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       
@@ -433,7 +436,12 @@ jobs:
 
   # ── 7. End-to-End (E2E) Browser Tests (Playwright) ───────────────────────────
   e2e-playwright:
-    name: Playwright E2E Tests
+    name: Playwright E2E Tests (legacy specs, quarantined, non-blocking)
+    # Most of these specs target a UI that no longer exists, or a live account CI does not seed
+    # (see docs/oem_waves/wave-60-ci-quarantine.md). They must not block images or deploys. The
+    # strict blocking gate is the Playwright E2E Smoke Gate job. A rewrite PR will replace them.
+    continue-on-error: true
+    timeout-minutes: 40
     runs-on: ubuntu-latest
     needs: [test-python, lint-frontend]
     services:
@@ -516,7 +524,7 @@ jobs:
           sleep 5
 
       - name: Run Playwright E2E Tests
-        run: npx playwright test
+        run: npx playwright test --retries=0 --grep-invert 'E2E Smoke Gate'
 
       - name: Upload Playwright Report
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
@@ -629,7 +637,7 @@ jobs:
   build-images:
     name: Build Docker Images
     runs-on: ubuntu-latest
-    needs: [test-python, lint-frontend, validate-helm, e2e-playwright, audit-evidence]
+    needs: [test-python, lint-frontend, validate-helm, e2e-smoke, audit-evidence]
     # Only build and push on pushes to main/staging (not PRs)
     if: github.event_name == 'push'
     permissions:
@@ -666,6 +674,8 @@ jobs:
           context: .
           file: Dockerfile.backend
           push: true
+          build-args: |
+            GIT_COMMIT=${{ github.sha }}
           tags: |
             ${{ steps.ecr-login.outputs.registry }}/suspensionlab/backend:${{ steps.meta.outputs.tag }}
           cache-from: type=gha

@@ -7,7 +7,7 @@ from suspensionlab.backend.database.core import get_db_dependency
 from tests.test_tenant_isolation import _make_tenant
 
 RUN = dict(run_id="R-1", created_at="2026-11-29T00:00:00Z", track={"id": "spa"}, car={"id": "gt3"},
-           setup={"k": 1}, models={"solver": "x"}, result={"lap_time_s": 130.6}, tire_data_source="FSAE TTC",
+           setup={"k": 1}, models={"solver": "x"}, result={"lap_time_s": 130.6}, tire_data_source="PUBLISHED_REFERENCE",
            provenance=["S-1"])
 BUD = dict(run_id="R-2", reference_run_id="R-1", delta_s=-0.4,
            terms=[{"subsystem": "aero", "delta_s": -0.4, "sensitivity_id": "S-1"}])

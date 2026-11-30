@@ -38,6 +38,14 @@ class Provenance(str, Enum):
     PUBLISHED_REF = "PUBLISHED_REF"
     USER_INPUT = "USER_INPUT"
     ASSUMED_DEFAULT = "ASSUMED_DEFAULT"
+    # An unmeasured reference estimate (never wind-tunnel or CFD truth). Accepted on a supplied
+    # aero map so a team can flag its own map as an estimate; treated like ASSUMED_DEFAULT.
+    REFERENCE_ESTIMATE = "REFERENCE_ESTIMATE"
+
+
+AERO_BADGE_ESTIMATE = "UNMEASURED_REFERENCE_ESTIMATE"
+AERO_BADGE_SUPPLIED = "SUPPLIED_NOT_VERIFIED"
+AERO_BADGE_MEASURED = "MEASURED_MAP"
 
 
 class ConfidenceTier(str, Enum):
@@ -244,6 +252,7 @@ class ManifestValidation(BaseModel):
     unsourced_quantities: List[str]
     checked_quantities: int
     provenance_counts: Dict[str, int]
+    aero_basis: Dict[str, object] = Field(default_factory=dict)
 
     def to_dict(self) -> dict:
         return {
@@ -255,6 +264,7 @@ class ManifestValidation(BaseModel):
             "unsourced_quantities": list(self.unsourced_quantities),
             "checked_quantities": self.checked_quantities,
             "provenance_counts": dict(self.provenance_counts),
+            "aero_basis": dict(self.aero_basis),
         }
 
 
@@ -376,11 +386,11 @@ class VehicleTruthManifest(BaseModel):
                     f"{name} must be supplied in {expected_unit} (SI), got '{quantity.unit}'"
                 )
             counts[quantity.provenance.value] += 1
-            if quantity.provenance is Provenance.ASSUMED_DEFAULT:
+            if quantity.provenance in (Provenance.ASSUMED_DEFAULT, Provenance.REFERENCE_ESTIMATE):
                 assumed.append(name)
                 reason = quantity.source_ref or "no reason recorded"
                 warnings.append(
-                    f"ASSUMED_DEFAULT:{name} = {quantity.value:g} {quantity.unit} ({reason})"
+                    f"{quantity.provenance.value}:{name} = {quantity.value:g} {quantity.unit} ({reason})"
                 )
             elif quantity.provenance in (
                 Provenance.MEASURED,
@@ -402,6 +412,15 @@ class VehicleTruthManifest(BaseModel):
             if amap.provenance is Provenance.ASSUMED_DEFAULT:
                 assumed.append("aero_map")
                 warnings.append("ASSUMED_DEFAULT:aero_map")
+            elif amap.provenance is Provenance.REFERENCE_ESTIMATE:
+                assumed.append("aero_map")
+                warnings.append("REFERENCE_ESTIMATE:aero_map")
+
+        aero_basis = self._aero_basis()
+        if aero_basis["badge"] == AERO_BADGE_ESTIMATE:
+            warnings.append(
+                "REFERENCE_ESTIMATE:aero " + str(aero_basis["note"])
+            )
 
         tier = self._tier(missing, assumed, unsourced, counts)
         return ManifestValidation(
@@ -413,7 +432,47 @@ class VehicleTruthManifest(BaseModel):
             unsourced_quantities=unsourced,
             checked_quantities=len(SI_UNITS) - len(missing),
             provenance_counts=counts,
+            aero_basis=aero_basis,
         )
+
+    def _aero_basis(self) -> Dict[str, object]:
+        """What the aerodynamics in this run rest on, for the UI badge and the report.
+
+        Pure labelling: it reads provenance tags and never changes a value or the run hash.
+        """
+        estimate_tags = (Provenance.ASSUMED_DEFAULT, Provenance.REFERENCE_ESTIMATE)
+        if self.aero_map is not None:
+            amap = self.aero_map
+            measured_map = amap.provenance is Provenance.MEASURED
+            estimate = amap.provenance in estimate_tags
+            return {
+                "basis": "SUPPLIED_MAP",
+                "provenance": amap.provenance.value,
+                "source_ref": amap.source_ref,
+                "ride_height_dependence": True,
+                "badge": AERO_BADGE_ESTIMATE if estimate else (AERO_BADGE_MEASURED if measured_map else AERO_BADGE_SUPPLIED),
+                "note": (
+                    "ride-height aero map flagged as an unmeasured estimate, not wind-tunnel or CFD data"
+                    if estimate
+                    else "ride-height aero map supplied by the caller; ApexSim does not verify its source"
+                ),
+            }
+        names = ("aero_cla_front_m2", "aero_cla_rear_m2", "aero_cda_m2")
+        tags = [self.quantities[n].provenance for n in names if n in self.quantities]
+        estimate = any(t in estimate_tags for t in tags)
+        return {
+            "basis": "SCALAR_COEFFICIENTS",
+            "provenance": sorted({t.value for t in tags}),
+            "source_ref": None,
+            "ride_height_dependence": False,
+            "badge": AERO_BADGE_ESTIMATE if estimate else AERO_BADGE_SUPPLIED,
+            "note": (
+                "single static ClA and CdA with no ride-height dependence; an unmeasured reference "
+                "estimate, not wind-tunnel truth. Supply a measured ride-height aero map to replace it"
+                if estimate
+                else "single static ClA and CdA supplied by the caller, no ride-height dependence"
+            ),
+        }
 
     def _tier(
         self,

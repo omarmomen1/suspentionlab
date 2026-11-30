@@ -1,6 +1,7 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
+import { tryRefreshSession } from "../lib/api";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -69,7 +70,6 @@ interface AuthContextValue {
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
-let refreshPromise: Promise<boolean> | null = null;
 let mePromise: Promise<AuthUser | null> | null = null;
 let cachedUser: AuthUser | null = null;
 let lastFetchTime = 0;
@@ -231,25 +231,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [user]);
 
   /** Attempt a cookie-based session refresh; resolves true when the session was renewed. */
-  const tryRefresh = useCallback((): Promise<boolean> => {
-    if (!refreshPromise) {
-      refreshPromise = fetch(resolveApiUrl("/auth/refresh"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        credentials: "include",
-        body: JSON.stringify({}),
-      }).then(async refreshRes => {
-        // Rotated cookies are set by the server on success.
-        return refreshRes.ok;
-      }).catch(err => {
-        console.error("Token refresh request failed:", err);
-        return false;
-      }).finally(() => {
-        refreshPromise = null;
-      });
-    }
-    return refreshPromise;
-  }, []);
+  // Wave 57: ONE shared in-flight refresh for fetchWithAuth and apiFetch callers. Two separate
+  // dedupe slots could send POST /auth/refresh twice with the same cookie; the server rotates the
+  // token on the first call, treats the second as a replay, and revokes every session of the user,
+  // which opens the "Session expired" modal on a healthy login.
+  const tryRefresh = useCallback((): Promise<boolean> => tryRefreshSession(), []);
 
   const fetchWithAuth = useCallback(async (url: string, options: RequestInit = {}) => {
     const fullUrl = resolveApiUrl(url);

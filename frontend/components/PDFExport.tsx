@@ -97,7 +97,7 @@ export default function PDFExport({
   // SL-20: matches SOLVER_CONTRACTS["quarter_car"] (RK45 primary, BDF fallback).
   solverVersion = "RK45 (BDF fallback)",
   physicsVersion = "quarter-car-v2",
-  softwareBuild = "BUILD-REL-2026.1",
+  softwareBuild = "UNSET",
   inputHash,
   resultHash,
   artifactHash,

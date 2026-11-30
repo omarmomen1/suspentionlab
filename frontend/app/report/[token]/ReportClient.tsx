@@ -177,7 +177,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
               telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
               solverVersion={report.solver_version || prov?.software_version || "RK45 / BDF Adaptive Stiff"}
               physicsVersion={prov?.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "BUILD-REL-2026.1"}
+              softwareBuild={report.software_build || "UNSET"}
               inputHash={prov?.input_hash || prov?.params_hash || "—"}
               resultHash={prov?.result_hash || "—"}
               artifactHash={prov?.artifact_hash || "—"}
@@ -327,7 +327,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
             </div>
             <div className="space-y-1">
               <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || "RK45 / BDF Adaptive Stiff"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || "BUILD-REL-2026.1"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || "UNSET"}</strong></p>
               <p><span className="text-zinc-300 font-sans">Input Hash:</span> <span className="text-gray-300 break-all">{prov?.input_hash || prov?.params_hash || "—"}</span></p>
               <p><span className="text-zinc-300 font-sans">Result Hash:</span> <span className="text-gray-300 break-all">{prov?.result_hash || "—"}</span></p>
               <p><span className="text-zinc-300 font-sans">Canonical Artifact Hash:</span> <span className="text-emerald-400 break-all">{prov?.artifact_hash || "—"}</span></p>

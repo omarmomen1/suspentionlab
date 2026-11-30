@@ -91,7 +91,7 @@ export default function BenchmarkWall() {
                     <p className="mt-3 flex items-center gap-2 text-xs text-gray-400">
                       <StatusPill status="NOT_RUN" label="In progress" />
                       <span>
-                        Calspan TTC fit: {b.pending.reason}
+                        Measured tire fit: {b.pending.reason}
                       </span>
                     </p>
                   )}
