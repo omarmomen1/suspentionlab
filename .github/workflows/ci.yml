@@ -589,7 +589,9 @@ jobs:
         run: |
           # ENVIRONMENT=DEV makes the app startup seed the demo users (james@company.com),
           # so the smoke test user exists. Wait for health instead of a fixed sleep.
-          python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
+          # The smoke job runs no queue worker. An empty REDIS_URL makes /simulate run inline (the
+          # documented serverless path), so the smoke test can create a persisted run for /report.
+          REDIS_URL= python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port 8000 &
           for i in $(seq 1 60); do curl -sf http://localhost:8000/health && break; sleep 2; done
           curl -sf http://localhost:8000/health || { echo "backend did not become healthy"; exit 1; }
 
