@@ -1,11 +1,12 @@
+import { requiredEnv } from './credentials';
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
 test.describe('SuspensionLab PRO — External Public Evaluator Journey (Cloudflare Tunnel)', () => {
   const publicBaseUrl = "https://collar-divorce-elimination-electrical.trycloudflare.com";
-  const email = "prospect@apex.com";
-  const password = "1$9CobBdMBcmF=NB";
+  const email = requiredEnv('SL_LIVE_PROSPECT_EMAIL');
+  const password = requiredEnv('SL_LIVE_PROSPECT_PASSWORD');
   const screenshotsDir = "C:/Users/omaar/.gemini/antigravity/brain/37981109-7efd-4d1e-a49c-e4a1c1274b9d/scratch/public_evaluator";
 
   test.beforeAll(() => {

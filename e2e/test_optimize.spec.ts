@@ -1,8 +1,9 @@
+import { requiredEnv } from './credentials';
 import { test, expect } from '@playwright/test';
 
 test.describe('SuspensionLab PRO - Optimize Page Fix Verification', () => {
-  const email = "owner@suspensionlab.pro";
-  const password = "FormulaStudent2026!";
+  const email = requiredEnv('SL_LIVE_ENTERPRISE_EMAIL');
+  const password = requiredEnv('SL_LIVE_ENTERPRISE_PASSWORD');
 
   test('verifies single status bar and successful Run Batch Candidate Optimization execution', async ({ page }) => {
     test.setTimeout(90000);

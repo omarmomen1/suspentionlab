@@ -1,31 +1,32 @@
+import { requiredEnv } from './credentials';
 import { test, expect } from '@playwright/test';
 
 test.describe('SuspensionLab PRO - Live Clean-Browser Evaluation (Zero Mocks)', () => {
   test.describe.configure({ mode: 'serial' });
 
   // Real evaluator test credentials seeded for this test run
-  const activeEmail = "live-evaluator-active@apex-formula.com";
-  const expiredEmail = "live-evaluator-expired@apex-formula.com";
-  const testPassword = "LiveSecurePass2026!7d";
+  const activeEmail = requiredEnv('SL_LIVE_ACTIVE_TRIAL_EMAIL');
+  const expiredEmail = requiredEnv('SL_LIVE_EXPIRED_TRIAL_EMAIL');
+  const testPassword = requiredEnv('SL_LIVE_TRIAL_PASSWORD');
   const testOrg = "Apex Formula Student Team";
 
   test.beforeAll(async () => {
     // Cleanly reset or create evaluator users into trial database via CLI
-    const { execSync } = require('child_process');
+    const { execFileSync } = require('child_process');
     try {
-      execSync(`python scripts/create_trial_user.py --email "${activeEmail}" --password "${testPassword}" --org "${testOrg}" --days 7 --sims 50`, {
+      execFileSync('python', ['scripts/create_trial_user.py', '--email', activeEmail, '--password', testPassword, '--org', testOrg, '--days', '7', '--sims', '50'], {
         cwd: process.cwd(),
         encoding: 'utf-8',
         timeout: 30000
       });
-      execSync(`python scripts/create_trial_user.py --email "${expiredEmail}" --password "${testPassword}" --org "${testOrg}" --days 7 --sims 50`, {
+      execFileSync('python', ['scripts/create_trial_user.py', '--email', expiredEmail, '--password', testPassword, '--org', testOrg, '--days', '7', '--sims', '50'], {
         cwd: process.cwd(),
         encoding: 'utf-8',
         timeout: 30000
       });
       console.log(`[E2E Seed] Successfully provisioned live evaluators: ${activeEmail}, ${expiredEmail}`);
     } catch (err: any) {
-      console.error("[E2E Seed Error]", err.stdout || err.message);
+      throw new Error("Live evaluator seeding failed; command output suppressed because it may contain credentials.");
     }
   });
 
@@ -134,8 +135,8 @@ test.describe('SuspensionLab PRO - Live Clean-Browser Evaluation (Zero Mocks)', 
   test('expired evaluation displays policy limit banner and blocks mutations', async ({ browser }) => {
     test.setTimeout(60000);
     // Expire evaluator via management script
-    const { execSync } = require('child_process');
-    execSync(`python scripts/manage_trial.py --email "${expiredEmail}" --expire`, {
+    const { execFileSync } = require('child_process');
+    execFileSync('python', ['scripts/manage_trial.py', '--email', expiredEmail, '--expire'], {
       cwd: process.cwd(),
       encoding: 'utf-8',
       timeout: 30000

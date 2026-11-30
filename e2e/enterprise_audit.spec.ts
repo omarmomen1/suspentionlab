@@ -1,10 +1,11 @@
+import { requiredEnv } from './credentials';
 import { test, expect } from '@playwright/test';
 import * as fs from 'fs';
 import * as path from 'path';
 
 test.describe('SuspensionLab PRO - Exhaustive Enterprise Audit & Engineering Journey', () => {
-  const email = "owner@suspensionlab.pro";
-  const password = "FormulaStudent2026!";
+  const email = requiredEnv('SL_LIVE_ENTERPRISE_EMAIL');
+  const password = requiredEnv('SL_LIVE_ENTERPRISE_PASSWORD');
   const screenshotsDir = "C:/Users/omaar/.gemini/antigravity/brain/37981109-7efd-4d1e-a49c-e4a1c1274b9d/scratch/audit";
 
   test.beforeAll(() => {
