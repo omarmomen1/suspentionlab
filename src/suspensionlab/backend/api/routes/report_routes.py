@@ -19,6 +19,20 @@ from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run
 
 logger = logging.getLogger(__name__)
 
+
+def _export_failure(stage: str, exc: Exception, run_label: object) -> HTTPException:
+    """A safe, diagnosable 500: a stage code plus the exception CLASS name only (never its message or a stack).
+    The full detail goes to the server log as one structured line."""
+    logger.error(
+        "decision_report_failed stage=%s exc_type=%s run_label=%s",
+        stage, type(exc).__name__, run_label, exc_info=exc,
+    )
+    return HTTPException(
+        status_code=500,
+        detail=f"Report export failed at {stage} ({type(exc).__name__}). Quote this code to support.",
+    )
+
+
 router = APIRouter(prefix="/reports", tags=["Reporting"])
 
 
@@ -259,6 +273,10 @@ async def generate_engineering_decision_report(
                 status_code=404,
                 detail=f"Simulation run '{run_label}' not found or access denied in your organization.",
             )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise _export_failure("RUN_LOOKUP", exc, run_label) from exc
 
     if run:
         sim_id = run.label
@@ -403,28 +421,30 @@ async def generate_engineering_decision_report(
     approval_signature = ""
     authority_pubkey = ""
     if approval_state == "APPROVED":
-        # 1. Asymmetric Ed25519 digital signature (Third-party non-repudiation)
-        ed25519_sig = report_service.compute_approval_ed25519(gov_payload)
-        authority_pubkey = report_service.get_authority_public_key_hex()
+        try:
+            # 1. Asymmetric Ed25519 digital signature (Third-party non-repudiation)
+            ed25519_sig = report_service.compute_approval_ed25519(gov_payload)
+            authority_pubkey = report_service.get_authority_public_key_hex()
 
-        # 2. Symmetric HMAC-SHA256 signature binding all 13 attributes
-        approval_signature = report_service.compute_approval_hmac(
-            report_id=sim_id,
-            user_id=str(user.user_id),
-            user_role=authenticated_role,
-            status=approval_decision,
-            artifact_hash=result_hash,
-            timestamp_iso=approval_time,
-            organization=org_id_str,
-            team=team_id_str,
-            report_version=rep_ver,
-            simulation_run=sim_id,
-            setup_version=setup_ver,
-            vehicle_version=veh_ver,
-            result_hash=result_hash,
-            validation_state=validation_state,
-        )
-
+            # 2. Symmetric HMAC-SHA256 signature binding all 13 attributes
+            approval_signature = report_service.compute_approval_hmac(
+                report_id=sim_id,
+                user_id=str(user.user_id),
+                user_role=authenticated_role,
+                status=approval_decision,
+                artifact_hash=result_hash,
+                timestamp_iso=approval_time,
+                organization=org_id_str,
+                team=team_id_str,
+                report_version=rep_ver,
+                simulation_run=sim_id,
+                setup_version=setup_ver,
+                vehicle_version=veh_ver,
+                result_hash=result_hash,
+                validation_state=validation_state,
+            )
+        except Exception as exc:
+            raise _export_failure("SIGNING_KEY", exc, run_label) from exc
 
     # Wave 9 item 3: the auto-computed default-vehicle baseline must be unmistakable.
     _mv = run.model_validity if (run is not None and isinstance(run.model_validity, dict)) else {}
@@ -617,20 +637,23 @@ async def generate_engineering_decision_report(
     if str(report_data.get("format") or "html").lower() == "pdf":
         from suspensionlab.backend.services.report_pdf import PDF_MEDIA_TYPE, render_decision_report_pdf
 
-        pdf_bytes = render_decision_report_pdf(
-            {
-                "sim_id": sim_id, "vehicle": vehicle, "setup": setup, "track": track, "tire": tire,
-                "aero_ver": aero_ver, "dataset_ref": dataset_ref, "vehicle_model_ver": vehicle_model_ver,
-                "tire_model_ver": tire_model_ver, "solver_ver": solver_ver, "software_build": software_build,
-                "validation_state": validation_state, "correlation_pct": correlation_pct,
-                "approver_name": approver_name, "approver_role": approver_role,
-                "approval_decision": approval_decision, "approval_comment": approval_comment,
-                "approval_time": approval_time, "approval_signature": approval_signature,
-                "approval_state": approval_state, "is_default_vehicle_baseline": is_default_vehicle_baseline,
-                "ed25519_sig": ed25519_sig, "authority_pubkey": authority_pubkey,
-                "input_hash": input_hash, "result_hash": result_hash, "date_str": date_str,
-            }
-        )
+        try:
+            pdf_bytes = render_decision_report_pdf(
+                {
+                    "sim_id": sim_id, "vehicle": vehicle, "setup": setup, "track": track, "tire": tire,
+                    "aero_ver": aero_ver, "dataset_ref": dataset_ref, "vehicle_model_ver": vehicle_model_ver,
+                    "tire_model_ver": tire_model_ver, "solver_ver": solver_ver, "software_build": software_build,
+                    "validation_state": validation_state, "correlation_pct": correlation_pct,
+                    "approver_name": approver_name, "approver_role": approver_role,
+                    "approval_decision": approval_decision, "approval_comment": approval_comment,
+                    "approval_time": approval_time, "approval_signature": approval_signature,
+                    "approval_state": approval_state, "is_default_vehicle_baseline": is_default_vehicle_baseline,
+                    "ed25519_sig": ed25519_sig, "authority_pubkey": authority_pubkey,
+                    "input_hash": input_hash, "result_hash": result_hash, "date_str": date_str,
+                }
+            )
+        except Exception as exc:
+            raise _export_failure("PDF_RENDER", exc, run_label) from exc
         response_headers["Content-Disposition"] = f'attachment; filename="decision_report_{sim_id}.pdf"'
         return Response(content=pdf_bytes, media_type=PDF_MEDIA_TYPE, headers=response_headers)
     return Response(

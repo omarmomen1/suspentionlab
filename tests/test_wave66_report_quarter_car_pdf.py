@@ -74,3 +74,40 @@ async def test_proposed_pdf_does_not_need_the_signing_key(report_env, monkeypatc
     assert resp.status_code == 200, resp.text
     assert resp.content[:5] == b"%PDF-"
     assert b"Ed25519 signature" not in resp.content
+
+
+@pytest.mark.asyncio
+async def test_pdf_render_failure_returns_a_safe_stage_code(report_env, monkeypatch, caplog):
+    """The next production failure must be diagnosable: stage code + exception class, never the message or a stack."""
+    from suspensionlab.backend.services import report_pdf
+
+    def _boom(_fields):
+        raise ValueError("secret internal detail /var/task/x.py")
+
+    monkeypatch.setattr(report_pdf, "render_decision_report_pdf", _boom)
+    label = await _add_quarter_car_run(report_env)
+    with caplog.at_level("ERROR"):
+        resp = await _post(report_env, {"run_label": label, "format": "pdf"})
+    assert resp.status_code == 500
+    detail = resp.json()["detail"]
+    assert "PDF_RENDER" in detail and "ValueError" in detail
+    assert "secret internal detail" not in resp.text and "/var/task" not in resp.text
+    assert any("decision_report_failed stage=PDF_RENDER exc_type=ValueError" in r.getMessage() for r in caplog.records)
+
+
+@pytest.mark.asyncio
+async def test_missing_signing_key_for_an_approval_reports_signing_key_stage(report_env, monkeypatch):
+    from suspensionlab.backend.services import report_service
+
+    def _no_key():
+        raise RuntimeError("no Ed25519 authority key configured")
+
+    monkeypatch.setattr(report_service, "get_authority_ed25519_keypair", _no_key)
+    resp = await _post(
+        report_env,
+        {"run_label": report_env["full_label"], "format": "pdf",
+         "approval": {"decision": "APPROVED_FOR_TEST_TRACK", "comment": "ok"}},
+    )
+    assert resp.status_code == 500, resp.text
+    assert "SIGNING_KEY" in resp.json()["detail"] and "RuntimeError" in resp.json()["detail"]
+    assert "authority key configured" not in resp.text
