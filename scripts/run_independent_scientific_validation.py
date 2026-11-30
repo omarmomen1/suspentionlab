@@ -233,6 +233,15 @@ def run_scientific_validation() -> dict:
     fitted_c = next(p.calibrated_value for p in report_calib.calibrated_parameters if p.parameter_name == "c")
     record("Parameter Recovery (2200 true)", "Calibrated Damping Recovery (measured road input)", true_c, fitted_c, 500.0, "Ns/m")
 
+    # Wave 56: the weak path stays tested. Without a measured road the fit is circular, so the
+    # report must say so (not IDENTIFIABLE, provenance "reconstructed_from_output").
+    _nr = identify_suspension_parameters({"vert_g": ddz_s_true / 9.81, "time": t}, nominal_params=nominal_perturbed)
+    _nr_flagged = (
+        getattr(_nr.identifiability_state, "value", str(_nr.identifiability_state)) != "IDENTIFIABLE"
+        and (_nr.validity_record.data_provenance or {}).get("excitation_source") == "reconstructed_from_output"
+    )
+    record("Parameter Recovery (2200 true)", "No Road Channel Is Flagged Not Verified (1 = flagged)", 1.0, 1.0 if _nr_flagged else 0.0, 0.0, "flag")
+
     # ─────────────────────────────────────────────────────────────────────────
     # 8. Anti-Tautology: Corrupted Holdout Rejection
     # ─────────────────────────────────────────────────────────────────────────

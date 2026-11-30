@@ -15,3 +15,6 @@ Not fixed: multimodality in k_s (a multi-start did not help one test and tripled
 ## Audit scripts (Living Audit)
 `scripts/run_independent_scientific_validation.py` section 7 and `scripts/hostile_scientific_reaudit_harness.py` now pass the road as a measured `road_input` channel (the honest condition for recovery). Before: c 4312 vs 2200, FAIL (KNOWN WEAKNESS). After, same data and a 40 kg unsprung mass the model does not know: c 2187 (0.6% off), k_s 32030, both scripts 21/21 and 36/36, exit code 0.
 The no-road case is still not recoverable (the road is rebuilt from the fitted signal). It is flagged NOT_VERIFIED in the API and is no longer exercised by the audit. On that path c moved from 4312 to 5974 on this synthetic input; both are wrong and both are labelled unproven.
+
+### Auditor note on the scripts
+Both scripts keep the measured-road scenario (recovery asserted) and add a no-road scenario that asserts the report is NOT `IDENTIFIABLE` and carries provenance `excitation_source = reconstructed_from_output`. The weak path is tested, not hidden. Totals after the change: independent validation 22/22, hostile harness 37/37.

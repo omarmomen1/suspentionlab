@@ -435,6 +435,15 @@ def run_hostile_scientific_audit() -> dict:
     # KNOWN WEAKNESS, expected to FAIL today: damping is recovered as about 4300 against a true 2200.
     record("Calibration", "Forward Model Inverse Optimization", "Recovered Damping c (measured road input) (True: 2200)", true_c, fitted_c, 500.0, "Ns/m")
 
+    # Wave 56: the weak path stays tested. Without a measured road the fit is circular, so the
+    # report must say so (not IDENTIFIABLE, provenance "reconstructed_from_output").
+    _nr = identify_suspension_parameters({"vert_g": ddz_s_true / 9.81, "time": t}, nominal_params=perturbed_initial)
+    _nr_flagged = (
+        getattr(_nr.identifiability_state, "value", str(_nr.identifiability_state)) != "IDENTIFIABLE"
+        and (_nr.validity_record.data_provenance or {}).get("excitation_source") == "reconstructed_from_output"
+    )
+    record("Calibration", "Forward Model Inverse Optimization", "No Road Channel Is Flagged Not Verified (1 = flagged)", 1.0, 1.0 if _nr_flagged else 0.0, 0.0, "flag")
+
     # Corrupted holdout confidence rejection (anti-tautology gate)
     corrupted_telem = {"vert_g": (ddz_s_true / 9.81) + 2.5 * np.cos(2 * np.pi * 8.0 * t), "time": t}
     report_mismatched = identify_suspension_parameters(corrupted_telem, nominal_params=perturbed_initial)
