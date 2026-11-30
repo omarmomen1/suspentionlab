@@ -2,42 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Feature 1 (Quarter Car) moved to tests/e2e/quarter_car.spec.ts in wave 66.
 
-// Feature 2: Full Car Simulation (5 tests)
-test.describe('Feature 2: Full Car Simulation', () => {
-  test.beforeEach(async ({ page }) => {
-    await page.goto('/full-car');
-  });
-
-  test('should render the full car simulation page', async ({ page }) => {
-    await expect(page.getByRole('heading', { name: /Full Car/i })).toBeVisible();
-    await expect(page.getByRole('button', { name: /Run Full Car Simulation/i })).toBeVisible();
-  });
-
-  test('should allow setting front and rear suspension parameters', async ({ page }) => {
-    await page.getByLabel(/Front Stiffness/i).fill('25000');
-    await page.getByLabel(/Rear Stiffness/i).fill('30000');
-    await page.getByRole('button', { name: /Run Full Car Simulation/i }).click();
-    await expect(page.getByTestId('full-car-results')).toBeVisible();
-  });
-
-  test('should visualize the 3D suspension rig after simulation', async ({ page }) => {
-    await page.getByRole('button', { name: /Run Full Car Simulation/i }).click();
-    await expect(page.getByTestId('suspension-rig-3d')).toBeVisible();
-  });
-
-  test('should support selecting an extreme steering maneuver', async ({ page }) => {
-    await page.getByLabel(/Maneuver Type/i).selectOption('Step Steer');
-    await page.getByRole('button', { name: /Run Full Car Simulation/i }).click();
-    await expect(page.getByTestId('yaw-rate-chart')).toBeVisible();
-  });
-
-  test('should display roll over warning if parameters are unstable', async ({ page }) => {
-    await page.getByLabel(/CG Height/i).fill('1.5'); // very high CG
-    await page.getByLabel(/Maneuver Type/i).selectOption('Step Steer');
-    await page.getByRole('button', { name: /Run Full Car Simulation/i }).click();
-    await expect(page.getByText(/Roll over risk/i)).toBeVisible();
-  });
-});
+// Feature 2 (Full Car) moved to tests/e2e/full_car.spec.ts in wave 66.
 
 // Feature 3: ISO Compliance Reports (5 tests)
 test.describe('Feature 3: ISO Compliance Reports', () => {
