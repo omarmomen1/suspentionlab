@@ -92,6 +92,11 @@ set_target_properties(kinematics_core PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_SOURCE_DIR}/../suspensionlab/physics"
 )
 
+# Wheel install: ship the extension where the app imports it (suspensionlab.physics.kinematics_core).
+install(TARGETS kinematics_core
+    LIBRARY DESTINATION suspensionlab/physics
+    RUNTIME DESTINATION suspensionlab/physics)
+
 # Tests
 option(BUILD_TESTING "Build tests" ON)
 if(BUILD_TESTING)
