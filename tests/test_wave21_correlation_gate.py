@@ -40,7 +40,7 @@ def test_missing_or_unknown_speed_channel_refuses_to_label():
 def test_gate_output_feeds_seal_and_controls_export():
     out = correlation_gate(_req())
     run = dict(run_id="R-1", created_at="2026-11-29T00:00:00Z", track={}, car={}, setup={}, models={},
-               result={}, tire_data_source="FSAE TTC", provenance=[])
+               result={}, tire_data_source="PUBLISHED_REFERENCE", provenance=[])
     assert seal_run(RunRecordRequest(**run, correlation=out["correlation"]))["export_allowed_as_result"] is True
     bad = correlation_gate(_req(sim=129.0))
     assert seal_run(RunRecordRequest(**run, correlation=bad["correlation"]))["export_allowed_as_result"] is False

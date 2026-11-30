@@ -34,6 +34,7 @@ import numpy as np
 from sqlalchemy import select, update, desc, or_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.services.build_id import resolve_build_id
 from suspensionlab.backend.database.models.shared_report import SharedReport
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.job import JobRecord
@@ -44,7 +45,7 @@ from suspensionlab.physics.quarter_car import compute_modal_properties, QuarterC
 
 logger = logging.getLogger(__name__)
 
-SOFTWARE_BUILD = os.getenv("GIT_COMMIT", "BUILD-REL-2026.1")
+SOFTWARE_BUILD = resolve_build_id()
 
 # DEF-P2-01: Standard generic ENGINEER role is deliberately excluded from release approval
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}

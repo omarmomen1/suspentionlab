@@ -122,15 +122,10 @@ test.describe('E2E Smoke Gate', () => {
     const fs = await import('fs');
     const size = fs.statSync(path!).size;
     expect(size, 'exported PDF must be non-empty').toBeGreaterThan(0);
-    // The saved file must be what its extension says. The run-label export is currently an HTML
-    // report (the client-side jsPDF path produces a real PDF); a ".pdf" file holding HTML is a bug.
+    // The export must be a real PDF: a .pdf name and the %PDF magic bytes.
     const name = download.suggestedFilename().toLowerCase();
-    const head = fs.readFileSync(path!).subarray(0, 512).toString('latin1');
-    if (name.endsWith('.pdf')) {
-      expect(head.startsWith('%PDF'), `${name} must start with %PDF`).toBe(true);
-    } else {
-      expect(name.endsWith('.html'), `unexpected export file name ${name}`).toBe(true);
-      expect(/<!doctype html|<html/i.test(head), `${name} must be an HTML document`).toBe(true);
-    }
+    const head = fs.readFileSync(path!).subarray(0, 8).toString('latin1');
+    expect(name.endsWith('.pdf'), `export file name ${name} must end in .pdf`).toBe(true);
+    expect(head.startsWith('%PDF'), `${name} must start with %PDF`).toBe(true);
   });
 });

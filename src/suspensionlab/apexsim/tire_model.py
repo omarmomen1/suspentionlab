@@ -524,8 +524,8 @@ class TireModel:
 # ─────────────────────────────────────────────────────────────────────────────
 # These two coefficient sets are PUBLISHED_REF: they are built from the
 # coefficient structure and the magnitude classes published in Pacejka, *Tire
-# and Vehicle Dynamics* (3rd ed., ch. 4) and in the FSAE TTC / GT3 tire-data
-# literature. They are reference baselines for a class of tire, NOT a fit to a
+# and Vehicle Dynamics* (3rd ed., ch. 4) and in published tire-data
+# literature (class magnitudes only). They are reference baselines for a class of tire, NOT a fit to a
 # specific tire's measured data, and the label says so everywhere it surfaces.
 # A team's own .tir upload replaces them; every run that uses a reference tire
 # carries that provenance tag and the uncertainty band.
@@ -614,7 +614,7 @@ def reference_tires() -> Dict[str, TireModel]:
         provenance=Provenance.PUBLISHED_REF,
         source_ref=(
             "Pacejka, Tire and Vehicle Dynamics 3rd ed. ch. 4 coefficient structure; "
-            "FSAE TTC / 10 in slick magnitude class. " + _REFERENCE_NOTE
+            "10 in slick published magnitude class. " + _REFERENCE_NOTE
         ),
         version=MFVersion.MF_61,
         assumptions=(

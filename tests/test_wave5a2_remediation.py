@@ -536,10 +536,13 @@ def test_route_full_car_diverged_is_structured_not_500(monkeypatch):
 # 6. C++ / Python static alignment parity
 # ─────────────────────────────────────────────────────────────────────────────
 
-def test_cpp_return_path_applies_static_alignment(monkeypatch):
-    """The compiled solver has no static_camber/static_toe inputs, so
-    solve_kinematics must add them on the C++ return path (otherwise C++ and
-    Python differ by exactly the static value, e.g. -1.2 deg camber)."""
+def test_cpp_return_path_does_not_double_count_static_alignment(monkeypatch):
+    """Wave 48 re-cert: the compiled solver now applies static_camber_deg /
+    static_toe_deg itself - kinematics_core extracts those scalars from the
+    hardpoint dict, because convert_hardpoints_dict() only reads 3-vectors.
+    solve_kinematics must therefore pass them through and must NOT add them again
+    on the C++ return path. Double counting showed up as -2.40 deg camber at zero
+    travel on the GT3 hardpoints instead of -1.20."""
     import suspensionlab.physics.kinematics as kin
 
     n = 5
@@ -551,10 +554,13 @@ def test_cpp_return_path_applies_static_alignment(monkeypatch):
         roll_center_height_mm=zeros, motion_ratio=zeros, scrub_radius_mm=zeros,
         anti_dive_pct=None, anti_squat_pct=None, anti_lift_pct=None, jacking_force_coeff=None,
     )
+    seen = {}
 
     class _FakeBackend:
         def __init__(self, *a, **k): pass
-        def sweep(self, *a, **k): return fake
+        def sweep(self, hardpoints, *a, **k):
+            seen["hardpoints"] = dict(hardpoints)
+            return fake
 
     import suspensionlab.physics.kinematics_facade as facade
     monkeypatch.setattr(facade, "CppKinematicsBackend", _FakeBackend)
@@ -563,14 +569,33 @@ def test_cpp_return_path_applies_static_alignment(monkeypatch):
     hp = dict(GT3_HP)
     c = kin.solve_kinematics(hp, -20.0, 20.0, 5, mode="auto")
     pts = c.points
-    assert pts[2].camber_deg == pytest.approx(-1.2, abs=1e-9)
-    assert pts[0].camber_deg == pytest.approx(0.5 - 1.2, abs=1e-9)
+    # The static alignment must reach the native solver as inputs...
+    assert seen["hardpoints"]["static_camber_deg"] == pytest.approx(-1.2, abs=1e-12)
+    assert seen["hardpoints"]["static_toe_deg"] == pytest.approx(0.0, abs=1e-12)
+    # ...and must not be added a second time on the return path.
+    assert pts[2].camber_deg == pytest.approx(0.0, abs=1e-9)
+    assert pts[0].camber_deg == pytest.approx(0.5, abs=1e-9)
     assert pts[0].toe_deg == pytest.approx(0.1, abs=1e-9)
 
-    # Non-GT3 geometry with no explicit static alignment must NOT be forced to -1.2
-    hp2 = {k: v for k, v in GT3_HP.items() if not k.startswith("static_")}
-    c2 = kin.solve_kinematics(hp2, -20.0, 20.0, 5, mode="auto")
-    assert c2.points[2].camber_deg == pytest.approx(0.0, abs=1e-9)
+
+def test_cpp_python_static_alignment_parity_real_backend():
+    """End-to-end parity on the real native extension: the C++ path and the
+    Python reference must agree on the static alignment offset (-1.2 deg camber
+    at zero travel for the GT3 hardpoints), not differ by it or double it."""
+    import suspensionlab.physics.kinematics as kin
+
+    if not kin._HAVE_CPP:
+        pytest.skip("native kinematics_core extension not built")
+
+    hp = dict(GT3_HP)
+    cpp = kin.solve_kinematics(hp, -20.0, 20.0, 5, mode="auto")
+    py = kin.solve_kinematics(hp, -20.0, 20.0, 5, mode="python")
+    assert cpp.active_backend.startswith("C++"), cpp.active_backend
+    assert cpp.points[2].camber_deg == pytest.approx(-1.2, abs=1e-6)
+    assert py.points[2].camber_deg == pytest.approx(-1.2, abs=1e-6)
+    for a, b in zip(cpp.points, py.points):
+        assert a.camber_deg == pytest.approx(b.camber_deg, abs=1e-6)
+        assert a.toe_deg == pytest.approx(b.toe_deg, abs=1e-6)
 
 
 def test_hardpoint_input_default_static_alignment_is_zero_and_gt3_explicit():

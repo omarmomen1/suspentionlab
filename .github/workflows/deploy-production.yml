@@ -118,7 +118,7 @@ jobs:
           VERCEL_PROJECT_ID: ${{ secrets.VERCEL_BACKEND_PROJECT_ID }}
         run: |
           test -f vercel.json && test -f api/index.py && test -f requirements.txt && test -d src/suspensionlab
-          npx vercel deploy --prod --yes --token="$VERCEL_TOKEN"
+          npx vercel deploy --prod --yes --token="$VERCEL_TOKEN" -e GIT_COMMIT="$GITHUB_SHA" --build-env GIT_COMMIT="$GITHUB_SHA"
 
       - name: Deploy frontend to Vercel
         working-directory: frontend

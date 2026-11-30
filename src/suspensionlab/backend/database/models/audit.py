@@ -42,7 +42,9 @@ class AuditLog(Base):
     sequence_number = Column(Integer, nullable=False, default=1, index=True)
     event      = Column(String(64), nullable=False)            # e.g. LOGIN_SUCCESS, SIMULATION_START
     user_id    = Column(PG_UUID(as_uuid=True), nullable=True, index=True)
-    organization_id = Column(PG_UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Immutable UUID snapshot, deliberately NOT a foreign key (wave 53): deleting an organization must never
+    # rewrite or break a ledger row. The ledger is append-only (Postgres trigger, migration d2e3f4a5b6c7).
+    organization_id = Column(PG_UUID(as_uuid=True), nullable=True, index=True)
     team_id    = Column(PG_UUID(as_uuid=True), nullable=True, index=True)
     ip         = Column(String(64), nullable=True)
     user_agent = Column(String(255), nullable=True)
@@ -54,8 +56,6 @@ class AuditLog(Base):
     previous_hash = Column(String(64), nullable=True)
     hash = Column(String(64), nullable=True)
 
-    # Relationships
-    organization = relationship("Organization", back_populates="audit_logs")
 
 
 class AuditOutbox(Base):
@@ -73,7 +73,9 @@ class AuditOutbox(Base):
     idempotency_key = Column(String(128), nullable=True, unique=True, index=True)
     event_type      = Column(String(64), nullable=False)
     user_id         = Column(PG_UUID(as_uuid=True), nullable=True, index=True)
-    organization_id = Column(PG_UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL"), nullable=True, index=True)
+    # Immutable UUID snapshot, deliberately NOT a foreign key (wave 53): deleting an organization must never
+    # rewrite or break a ledger row. The ledger is append-only (Postgres trigger, migration d2e3f4a5b6c7).
+    organization_id = Column(PG_UUID(as_uuid=True), nullable=True, index=True)
     team_id         = Column(PG_UUID(as_uuid=True), nullable=True, index=True)
     ip              = Column(String(64), nullable=True)
     user_agent      = Column(String(255), nullable=True)

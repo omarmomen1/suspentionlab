@@ -33,7 +33,7 @@ def test_orphan_term_rejected():
 def _run(**kw):
     d = dict(run_id="R-1", created_at="2026-11-29T00:00:00Z", track={"id": "spa"}, car={"id": "gt3"},
              setup={"k": 1}, models={"solver": "x"}, result={"lap_time_s": 130.6},
-             tire_data_source="FSAE TTC", provenance=["S-1"])
+             tire_data_source="PUBLISHED_REFERENCE", provenance=["S-1"])
     d.update(kw)
     return RunRecordRequest(**d)
 

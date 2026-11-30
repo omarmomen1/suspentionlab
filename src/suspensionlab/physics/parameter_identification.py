@@ -419,6 +419,15 @@ def identify_suspension_parameters(
     if not param_keys:
         param_keys = ["k_s", "c"]
 
+    # Wave 56: only k_w = k_s * MR^2 enters the ODE, so k_s and MR are exactly
+    # collinear. Fitting both lets the optimiser slide along a ridge and the
+    # Fisher interval (regularised) reports a false narrow interval around a
+    # wrong (k_s, MR) pair. Hold MR at its nominal value and report it
+    # honestly as not identifiable from this signal; k_s is conditional on MR.
+    mr_collinear_held = ("k_s" in param_keys) and ("MR" in param_keys)
+    if mr_collinear_held:
+        param_keys = [k for k in param_keys if k != "MR"]
+
     p0 = [float(nominal_params[k]) for k in param_keys]
     p0_dict = dict(zip(param_keys, p0))
     bounds = [parameter_bounds[k] for k in param_keys]
@@ -458,6 +467,11 @@ def identify_suspension_parameters(
             state=IdentifiabilityState.UNIDENTIFIABLE,
         )
 
+    # Wave 56: excitation is "measured" only when an independent road/ride-height channel exists.
+    # Otherwise it is rebuilt from the very signal being fitted, which is circular.
+    excitation_measured = any(
+        (k in telem_dict and len(telem_dict[k]) == len(time_arr)) for k in ("road_input", "z_r", "rh_fl")
+    ) or (is_g_target and "damper_fl" in telem_dict and len(telem_dict["damper_fl"]) == len(time_arr))
     if "road_input" in telem_dict and len(telem_dict["road_input"]) == len(time_arr):
         r_arr = np.asarray(telem_dict["road_input"], dtype=np.float64)
         road_input = np.where(np.isfinite(r_arr), r_arr, 0.0)
@@ -572,20 +586,18 @@ def identify_suspension_parameters(
         reg_modal = 0.0
         if has_modal_freq and "k_s" in param_keys:
             k_s_val = p_dict.get("k_s", k_s_nom)
-            reg_modal = 15.0 * max(float(np.var(y_train)), 1e-4) * (((k_s_val - k_s_modal) / k_s_modal) ** 2)
+            # Wave 56: with a measured excitation the spectral peak is an initial
+            # guess only (a heavy prior pinned k_w near the FFT estimate and blocked
+            # recovery). With reconstructed excitation the prior is kept as before.
+            reg_modal = (0.0 if excitation_measured else 15.0) * max(float(np.var(y_train)), 1e-4) * (((k_s_val - k_s_modal) / k_s_modal) ** 2)
 
         reg = 1e-4 * sum(((p_vec[i] - p0[i]) / max(abs(p0[i]), 1.0)) ** 2 for i in range(len(p_vec)))
         return mse + reg_modal + reg + penalty
 
     # Derivative-free optimization via Powell (avoids noisy ODE finite differences)
     try:
-        opt_res = minimize(
-            objective_fn,
-            x0=p0,
-            bounds=bounds,
-            method="Powell",
-            options={"maxiter": 15, "ftol": 1e-4, "disp": False},
-        )
+        _opts = {"maxiter": 30 if excitation_measured else 15, "ftol": 1e-8 if excitation_measured else 1e-4, "disp": False}
+        opt_res = minimize(objective_fn, x0=p0, bounds=bounds, method="Powell", options=_opts)
         p_opt = opt_res.x if (opt_res is not None and opt_res.x is not None) else list(p0)
         n_iters = int(getattr(opt_res, "nit", 0))
         n_fev = int(getattr(opt_res, "nfev", 0))
@@ -677,6 +689,10 @@ def identify_suspension_parameters(
     try:
         cov_matrix = sigma_e2 * np.linalg.inv(F_reg)
         std_errors = np.sqrt(np.maximum(np.diag(cov_matrix), 0.0))
+        # Wave 56: Fisher SE covers measurement noise only. Floor at 1% of the
+        # value for ODE tolerance (rtol 1e-4) and regulariser/optimiser bias.
+        if excitation_measured:
+            std_errors = np.maximum(std_errors, 0.01 * np.abs(np.asarray(p_opt, dtype=float)))
     except Exception:
         cov_matrix = np.eye(n_p) * (0.05 ** 2)
         std_errors = np.array([0.05 * abs(p) for p in p_opt])
@@ -733,18 +749,75 @@ def identify_suspension_parameters(
             evidence_events=detected_events,
         ))
 
+    if mr_collinear_held:
+        mr_nom = float(nominal_params["MR"])
+        ks_item = next(i for i in identified_list if i.parameter_name == "k_s")
+        # Wheel rate is the quantity the signal actually determines.
+        kw_scale = mr_nom ** 2
+        kw_se = ks_item.std_error * kw_scale
+        kw_val = float(p_opt[param_keys.index("k_s")]) * kw_scale
+        kw_nom = float(nominal_params["k_s"]) * kw_scale
+        identified_list.append(IdentifiedParameter(
+            parameter_name="k_w",
+            nominal_value=kw_nom,
+            calibrated_value=kw_val if ks_item.is_identifiable else kw_nom,
+            delta_pct=((kw_val - kw_nom) / kw_nom * 100.0) if (ks_item.is_identifiable and kw_nom) else 0.0,
+            confidence=ks_item.confidence,
+            units="N/m",
+            std_error=kw_se,
+            ci_95_lower=kw_val - 1.96 * kw_se,
+            ci_95_upper=kw_val + 1.96 * kw_se,
+            t_statistic=abs(kw_val - kw_nom) / max(kw_se, 1e-6),
+            is_identifiable=ks_item.is_identifiable,
+            identifiability_state=ks_item.identifiability_state,
+            evidence_sessions=evidence_sessions,
+            evidence_events=detected_events,
+        ))
+        identified_list.append(IdentifiedParameter(
+            parameter_name="MR",
+            nominal_value=mr_nom,
+            calibrated_value=mr_nom,
+            delta_pct=0.0,
+            confidence=0.05,
+            units="-",
+            # SD of a uniform prior over the allowed range: the data say nothing about MR.
+            std_error=(float(parameter_bounds["MR"][1]) - float(parameter_bounds["MR"][0])) / (12.0 ** 0.5),
+            ci_95_lower=mr_nom - 1.96 * (float(parameter_bounds["MR"][1]) - float(parameter_bounds["MR"][0])) / (12.0 ** 0.5),
+            ci_95_upper=mr_nom + 1.96 * (float(parameter_bounds["MR"][1]) - float(parameter_bounds["MR"][0])) / (12.0 ** 0.5),
+            t_statistic=0.0,
+            is_identifiable=False,
+            identifiability_state=IdentifiabilityState.UNIDENTIFIABLE,
+            evidence_sessions=evidence_sessions,
+            evidence_events=detected_events,
+        ))
+        any_unidentifiable = True
+        _n = len(cov_matrix)
+        _cov = np.zeros((_n + 2, _n + 2))
+        _cov[:_n, :_n] = cov_matrix
+        _ki = param_keys.index("k_s")
+        _cov[_n, _n] = cov_matrix[_ki][_ki] * kw_scale ** 2
+        _cov[_n, :_n] = cov_matrix[_ki, :] * kw_scale
+        _cov[:_n, _n] = cov_matrix[:, _ki] * kw_scale
+        _cov[_n + 1, _n + 1] = identified_list[-1].std_error ** 2
+        cov_matrix = _cov
+
     if all_unidentifiable:
         overall_state = IdentifiabilityState.UNIDENTIFIABLE
         overall_conf = 0.0
         v_status = PhysicsValidityStatus.UNIDENTIFIABLE
         is_valid = False
         warnings = ["All parameters exhibit relative standard error > 50%; dataset cannot identify vehicle setup."]
-    elif any_unidentifiable or cond_num > 1e5:
+    elif any_unidentifiable or cond_num > 1e5 or not excitation_measured:
         overall_state = IdentifiabilityState.PARTIALLY_IDENTIFIABLE
         overall_conf = float(np.mean(conf_list)) if conf_list else 0.50
         v_status = PhysicsValidityStatus.EXTRAPOLATED
         is_valid = True
         warnings = ["Some parameters exhibit high standard error or collinearity (condition number > 1e5)."]
+        if not excitation_measured:
+            warnings.append(
+                "Road excitation was reconstructed from the fitted signal (no road_input, z_r or rh_fl channel); "
+                "parameter values are not verified. Supply a measured road/ride-height channel."
+            )
     else:
         overall_state = IdentifiabilityState.IDENTIFIABLE
         overall_conf = float(np.mean(conf_list)) if conf_list else 0.85
@@ -765,6 +838,7 @@ def identify_suspension_parameters(
             "holdout_r2": holdout_r2,
             "train_r2": train_r2,
             "overall_confidence": overall_conf,
+            "excitation_source": "measured" if excitation_measured else "reconstructed_from_output",
         },
     )
 
