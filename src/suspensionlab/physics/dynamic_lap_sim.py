@@ -1162,10 +1162,10 @@ class DynamicLapSimulator:
         Fz0_f = (p.sprung_mass_kg * (p.b_m / p.wheelbase_m) * g + p.unsprung_mass_front_kg * 2.0 * g + F_downforce * (1.0 - cop)) / 2.0
         Fz0_r = (p.sprung_mass_kg * (p.a_m / p.wheelbase_m) * g + p.unsprung_mass_rear_kg * 2.0 * g + F_downforce * cop) / 2.0
 
-        Fz_fl = max(0.0, Fz0_f - dFz_long / 2.0 - dFz_lat_f / 2.0 - p.k_tire_vertical_nm * st.z_u_fl - p.c_tire_vertical_nsm * st.v_u_fl)
-        Fz_fr = max(0.0, Fz0_f - dFz_long / 2.0 + dFz_lat_f / 2.0 - p.k_tire_vertical_nm * st.z_u_fr - p.c_tire_vertical_nsm * st.v_u_fr)
-        Fz_rl = max(0.0, Fz0_r + dFz_long / 2.0 - dFz_lat_r / 2.0 - p.k_tire_vertical_nm * st.z_u_rl - p.c_tire_vertical_nsm * st.v_u_rl)
-        Fz_rr = max(0.0, Fz0_r + dFz_long / 2.0 + dFz_lat_r / 2.0 - p.k_tire_vertical_nm * st.z_u_rr - p.c_tire_vertical_nsm * st.v_u_rr)
+        Fz_fl = max(0.0, Fz0_f - dFz_long / 2.0 - p.k_tire_vertical_nm * st.z_u_fl - p.c_tire_vertical_nsm * st.v_u_fl)
+        Fz_fr = max(0.0, Fz0_f - dFz_long / 2.0 - p.k_tire_vertical_nm * st.z_u_fr - p.c_tire_vertical_nsm * st.v_u_fr)
+        Fz_rl = max(0.0, Fz0_r + dFz_long / 2.0 - p.k_tire_vertical_nm * st.z_u_rl - p.c_tire_vertical_nsm * st.v_u_rl)
+        Fz_rr = max(0.0, Fz0_r + dFz_long / 2.0 - p.k_tire_vertical_nm * st.z_u_rr - p.c_tire_vertical_nsm * st.v_u_rr)
 
         # ── 5. Corner Velocity & Tire Slip Kinematics ─────────────────────────
         cos_d = math.cos(delta_f)
