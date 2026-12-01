@@ -650,6 +650,7 @@ async def generate_engineering_decision_report(
                     "approval_state": approval_state, "is_default_vehicle_baseline": is_default_vehicle_baseline,
                     "ed25519_sig": ed25519_sig, "authority_pubkey": authority_pubkey,
                     "input_hash": input_hash, "result_hash": result_hash, "date_str": date_str,
+                    "result": run.result if run is not None else None,
                 }
             )
         except Exception as exc:
