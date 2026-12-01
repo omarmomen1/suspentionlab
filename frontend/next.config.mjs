@@ -45,7 +45,6 @@ const nextConfig = {
 
   // Strict React mode for better error catching in dev
   reactStrictMode: true,
-  swcMinify: true,
 
   // Zero Source Map Exposure in production builds
   productionBrowserSourceMaps: false,
