@@ -12,6 +12,65 @@ from suspensionlab.shared.models import PlanTier
 
 logger = logging.getLogger(__name__)
 
+import os
+
+# Environments that may ever hold demo accounts. Anything else, including an unset
+# ENVIRONMENT, is treated as not-development.
+_DEV_ENVS = ("DEV", "DEVELOPMENT", "TEST", "LOCAL")
+_BLOCKED_ENVS = ("PROD", "PRODUCTION", "TRIAL", "STAGING")
+
+
+def resolve_demo_seed_policy() -> "tuple[bool, str, str]":
+    """Decide whether demo accounts may be seeded. Fails closed.
+
+    Returns (allowed, environment, reason).
+
+    * ENVIRONMENT=PROD/PRODUCTION/TRIAL/STAGING: raise, as before.
+    * ENVIRONMENT unset: refuse unless ALLOW_DEMO_SEEDING is explicitly true. An unset
+      environment used to be assumed to be development, which is how a deploy that forgot
+      the variable could seed james@company.com with a built-in password.
+    * ENVIRONMENT set to a development value: allowed; ALLOW_DEMO_SEEDING=false still disables it.
+    """
+    raw = os.getenv("ENVIRONMENT")
+    env = (raw or "").strip().upper()
+    if env in _BLOCKED_ENVS:
+        raise RuntimeError(
+            "CRITICAL: Refusing to seed default demo accounts in non-development environment."
+        )
+    opt_in = os.getenv("ALLOW_DEMO_SEEDING", "").strip().lower() in ("true", "1", "yes")
+    if not env:
+        if not opt_in:
+            return False, "", (
+                "ENVIRONMENT is not set. Demo seeding is refused because an unset environment is "
+                "not treated as development. Set ENVIRONMENT=DEV for local work, or "
+                "ALLOW_DEMO_SEEDING=true to seed a demo environment on purpose."
+            )
+        return True, "UNSET", "ENVIRONMENT is not set but ALLOW_DEMO_SEEDING is explicitly true."
+    if not opt_in and os.getenv("ALLOW_DEMO_SEEDING") is not None:
+        return False, env, "Demo user seeding skipped: ALLOW_DEMO_SEEDING is disabled."
+    return True, env, ""
+
+
+def demo_password(var: str, fallback: str, env: str = "") -> str:
+    """Credential for a demo account.
+
+    An explicit value always wins. The built-in fallback applies only when ENVIRONMENT is
+    explicitly a development value; with ENVIRONMENT unset or set to anything else the
+    caller must supply the variable, so a forgotten variable cannot create a known login.
+    """
+    value = os.getenv(var)
+    if value:
+        return value
+    resolved = (env or (os.getenv("ENVIRONMENT") or "")).strip().upper()
+    # "UNSET" reaches here only when ALLOW_DEMO_SEEDING was set on purpose.
+    if resolved in _DEV_ENVS or resolved == "UNSET":
+        return fallback
+    raise RuntimeError(
+        f"CRITICAL: {var} is not set and ENVIRONMENT is not explicitly a development value. "
+        "Refusing to create a demo account with a built-in password."
+    )
+
+
 async def seed_demo_users():
     """Ensure database schema exists and seed default demo / development users."""
     try:
@@ -19,6 +78,11 @@ async def seed_demo_users():
             await conn.run_sync(Base.metadata.create_all)
     except Exception as e:
         logger.warning("Auto create_all encountered exception (likely already migrated): %s", e)
+
+    allowed, env, reason = resolve_demo_seed_policy()
+    if not allowed:
+        logger.warning("Demo user seeding skipped: %s", reason)
+        return
 
     from suspensionlab.backend.database.models.organization import Organization
     from suspensionlab.backend.database.models.team import Team
@@ -51,13 +115,7 @@ async def seed_demo_users():
                 # teams.owner_id is NOT NULL and a foreign key to users.id, which Postgres enforces
                 # (SQLite does not). The owner must exist first: insert the user without a team, then
                 # the team; the demo-account loop below links the user to the team.
-                import os as _os
-                _env = _os.getenv("ENVIRONMENT", "DEV").upper()
-                if _env in ("PROD", "PRODUCTION", "TRIAL"):
-                    raise RuntimeError("CRITICAL: Refusing to seed default demo accounts in non-development environment.")
-                _james_cred = _os.getenv("DEMO_ADMIN_PASSWORD")
-                if not _james_cred:
-                    _james_cred = "admin123!"  # noqa: SEC007
+                _james_cred = demo_password("DEMO_ADMIN_PASSWORD", "admin123!", env)  # noqa: SEC007
                 db.add(User(
                     id=james_id,
                     email="james@company.com",
@@ -83,21 +141,8 @@ async def seed_demo_users():
             db.add(team)
             await db.flush()
 
-        import os
-        env = os.getenv("ENVIRONMENT", "DEV").upper()
-        if env in ("PROD", "PRODUCTION", "TRIAL"):
-            raise RuntimeError("CRITICAL: Refusing to seed default demo accounts in non-development environment.")
-
-        if os.getenv("ALLOW_DEMO_SEEDING", "true").lower() not in ("true", "1", "yes"):
-            logger.info("Demo user seeding skipped: ALLOW_DEMO_SEEDING is disabled.")
-            return
-
-        admin_cred = os.getenv("DEMO_ADMIN_PASSWORD")
-        if not admin_cred:
-            admin_cred = "admin123!"  # noqa: SEC007
-        user_cred = os.getenv("DEMO_USER_PASSWORD")
-        if not user_cred:
-            user_cred = "demo1234"
+        admin_cred = demo_password("DEMO_ADMIN_PASSWORD", "admin123!", env)  # noqa: SEC007
+        user_cred = demo_password("DEMO_USER_PASSWORD", "demo1234", env)
 
         demo_accounts = [
             {
