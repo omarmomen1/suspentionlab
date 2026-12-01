@@ -1,5 +1,6 @@
 "use client";
 
+import { buildQCarPayload, DEFAULT_QCAR_PARAMS } from "../../lib/qcarParams";
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -57,7 +58,11 @@ import {
 async function runQuarterCarResolved(params: {
   m_s?: number; k_s?: number; c?: number; k_t?: number; duration?: number; dt?: number;
 }): Promise<any> {
-  const res: any = await SimulationApi.runQuarterCar(params);
+  // POST /api/v1/simulate requires {params, profile}. Build it the way the quarter-car page does, from the
+  // standard defaults with only the overrides this page chooses (a flat body was rejected with 422).
+  const { dt: _dt, duration, ...mech } = params;
+  const payload = buildQCarPayload({ ...DEFAULT_QCAR_PARAMS, ...mech, ...(duration != null ? { duration } : {}) });
+  const res: any = await SimulationApi.runQuarterCar(payload as any);
   if (res && typeof res === "object" && "job_id" in res && ("status" in res || "result" in res)) {
     const failed = (s?: string) => !!s && (s.startsWith("FAILED") || s === "CANCELED");
     const done = (s?: string) => !!s && s.startsWith("COMPLETED");
