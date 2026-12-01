@@ -39,7 +39,7 @@
     "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
     "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
     "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
-    "src/suspensionlab/physics/lap_sim.py": "7801eda48fbcfeb6d0c7df37a20b6bdb08fa72e4fd20eadb1dcb818ae8471834",
+    "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a",
     "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
     "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
     "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",
@@ -143,6 +143,10 @@
     "wave69_util_x_notes": "Re-certification, single-purpose: lap_sim.py Tire Utilization Telemetry block only. The longitudinal availability reference (ax_available, used for tire_utilization_x and tire_utilization_combined) now mirrors the forward pass: start-of-step speed, that station's lateral load, local surface mu and gradient. Before, it used end-of-step speed at zero lateral load, so a car accelerating at the solver limit read above 1.0 (max 1.06). Solver passes, speed, lap time and all other outputs are bit-identical master vs branch (golden proof in PR). Authority: user WhatsApp messages 2026-12-01 02:55 and 02:56 AM EET (physics fixes allowed with an independent proof; one issue per PR branch; never merge).",
     "wave69_previous_hashes": {
       "src/suspensionlab/physics/lap_sim.py": "dfd96552d45a751ffc66bbd19c93fc6b1a3e51fb077aa8dbfdd5a7dc8982b86c"
+    },
+    "wave72_util_x_braking_notes": "Re-certification, single-purpose: lap_sim.py Tire Utilization Telemetry block only, braking side. The braking availability reference (ax_brake_avail, behind tire_utilization_x and tire_utilization_combined when braking) now mirrors the backward pass: envelope at the end station of the interval, that station's lateral load, local surface mu and the interval gradient. Before, it used zero lateral load with no surface mu or gradient, so a car at the brake limit on a 0.6 mu surface read 0.6. Solver passes, speeds, lap time and all other outputs are bit-identical master vs branch (golden proof in PR #72). Follows wave69 (acceleration side, PR #67); the hash chain is dfd96552... (wave69_previous_hashes) -> 7801eda4... (wave72_previous_hashes) -> edff5650.... Authority: user WhatsApp messages 2026-12-01 02:55 and 02:56 AM EET (physics fixes allowed with an independent proof; one issue per PR branch; never merge).",
+    "wave72_previous_hashes": {
+      "src/suspensionlab/physics/lap_sim.py": "7801eda48fbcfeb6d0c7df37a20b6bdb08fa72e4fd20eadb1dcb818ae8471834"
     }
   }
 }
