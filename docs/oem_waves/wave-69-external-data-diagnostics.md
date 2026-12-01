@@ -78,9 +78,9 @@ or a fixed GT3 vehicle's measured map. No map or sensitivity was generated.
 
 | Source | Licence and actual scope | Disposition |
 | --- | --- | --- |
-| TTC examples, https://github.com/teasit/magic-formula-tyre-tool | GPL applies to code; README describes special permission to publish obscured example data for demonstration | Local exploratory inspection only; no product coefficient import or redistribution. Fitted TIR and example MAT may overlap, so not independent holdout. |
-| Ohlins, https://github.com/royliu897/Damper-Curves | No data licence shown; README identifies MKII curves and mm/s velocities | Kept outside git. Interpolation checks alone do not validate damper dynamics or hysteresis. Force unit not established. |
-| Terps, https://github.com/brianxshen/FSAE-Damper-Data-Analyzer | No licence shown; DAT header gives stroke in inches and load in lbf | Kept outside git. 79,999 numeric rows parsed; no product curve imported. |
+| TTC examples, https://github.com/teasit/magic-formula-tyre-tool | GPL applies to code; README describes special permission to publish obscured example data for demonstration | Example tyre data is restricted: local exploratory inspection only, excluded from redistribution and from product use; no product coefficient import. Fitted TIR and example MAT may overlap, so not independent holdout. |
+| Ohlins, https://github.com/royliu897/Damper-Curves | No data licence shown, so excluded from redistribution and product use; README identifies MKII curves and mm/s velocities | Kept outside git. Interpolation checks alone do not validate damper dynamics or hysteresis. Force unit not established. |
+| Terps, https://github.com/brianxshen/FSAE-Damper-Data-Analyzer | No licence shown, so excluded from redistribution and product use; DAT header gives stroke in inches and load in lbf | Kept outside git. 79,999 numeric rows parsed; no product curve imported. |
 | Chrono, https://github.com/projectchrono/chrono | BSD-3-Clause reference vehicle geometry | HMMWV hardpoint conversion and five-position rigid-link closure checked locally, residual below 1e-8 mm. No measured camber/toe or independent Chrono-solver comparison. |
 | Stanford, https://purl.stanford.edu/hh613qz0317 | CC BY-SA 4.0, autonomous VW Golf at Thunderhill | 22,304 rows, 111.516 s, median 200 Hz inspected. No matched vehicle/tyre parameters or lap-solver correlation established. No derived data committed. |
 
