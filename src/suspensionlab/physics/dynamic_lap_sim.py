@@ -1155,8 +1155,11 @@ class DynamicLapSimulator:
 
         # Dynamic load transfer without pedal heuristics
         dFz_long = (p.mass_kg * ax_physical * p.cg_height_m) / p.wheelbase_m
-        dFz_lat_f = (p.mass_kg * (p.b_m / p.wheelbase_m) * ay_physical * p.cg_height_m) / p.tw_f_m
-        dFz_lat_r = (p.mass_kg * (p.a_m / p.wheelbase_m) * ay_physical * p.cg_height_m) / p.tw_r_m
+        # Sprung-mass lateral transfer is carried by the springs and roll dynamics; only the
+        # unsprung mass (hub height ~ wheel radius) is added quasi-statically here.
+        m_unsprung_total = p.mass_kg - p.sprung_mass_kg
+        dFz_lat_f = (m_unsprung_total * (p.b_m / p.wheelbase_m) * ay_physical * p.wheel_radius_m) / p.tw_f_m
+        dFz_lat_r = (m_unsprung_total * (p.a_m / p.wheelbase_m) * ay_physical * p.wheel_radius_m) / p.tw_r_m
 
         # ── 4. Tire Vertical Normal Loads & Contact Loss ───────────────────────
         Fz0_f = (p.sprung_mass_kg * (p.b_m / p.wheelbase_m) * g + p.unsprung_mass_front_kg * 2.0 * g) / 2.0

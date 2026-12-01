@@ -19,7 +19,7 @@
     "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
     "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae",
     "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-    "src/suspensionlab/physics/dynamic_lap_sim.py": "18493cf205d92d8810258a0a8fbf7b40c40b83a7698b2a281b619dbaf71d550d",
+    "src/suspensionlab/physics/dynamic_lap_sim.py": "f43baa0c8aa02d44874b98acd106b795240c990fc1e1583ba649b01c30511bba",
     "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
     "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
     "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -85,11 +85,11 @@
   "manifests": {
     "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
     "docs/phase3e_frozen_phase3d_manifest.json": "d09b85e233dd6c0b1b3db1bb264487c79176b9173107dd41d7b9628374ce80b8",
-    "docs/phase3g_frozen_phase3f1_manifest.json": "2dd2349fde343a2878a3d680204b86f6bac0c062fde66b3c3c35b4b4fe4ba27b",
-    "docs/phase3h1_frozen_phase3h_manifest.json": "d701288168bf12d6ff73f4f630955b0be8aee0334a1005b7255921ec8e808b74",
-    "docs/phase3h_frozen_phase3g1_manifest.json": "fd1f91333ad5f384f75ab7c3dbc01894f08d52ce7a5fcaf17eb850b0803f902f",
-    "docs/phase3o_preregistration_manifest.json": "1f86b822abd9629bfa30e5960798d02784d8b396172096eeeae5760fc06e6060",
-    "docs/phase3p_preregistration_manifest.json": "ad8b7fe61d1a47c686ff32181efc9d1506172d1c086bda6484a1947875c6ab08"
+    "docs/phase3g_frozen_phase3f1_manifest.json": "e7582dd5f8215155b2bcf1a9a415d3cde62179e2b5920fce9259db5077c840c9",
+    "docs/phase3h1_frozen_phase3h_manifest.json": "f561e4071001de5c239b0d28801fa3cdc24a7c9e1104fa46a61b4ffc6aebc3c8",
+    "docs/phase3h_frozen_phase3g1_manifest.json": "36c014c23cc2fdfa4d086f62fbe31997bf365a2d028d25362eefed9c679e2af0",
+    "docs/phase3o_preregistration_manifest.json": "81867c91e3806279613780d92937d0f15d1c2fdbb5f211f3877dd9ac998260d9",
+    "docs/phase3p_preregistration_manifest.json": "a0d896b3c007ae16fc9ea26260ce00cc61273c0c7e60eedcc19cd210898e236a"
   },
   "provenance": {
     "recertification_cycle": "V2_PHASE_3_PHYSICS_ENGINES",
@@ -151,6 +151,10 @@
     "wave_downforce_double_count_notes": "Re-certification, single-purpose: dynamic_lap_sim.py tyre normal loads no longer count aerodynamic downforce twice (the F_downforce terms are removed from the static shares Fz0_f and Fz0_r; downforce reaches the tyres through heave, pitch and tyre deflection). Independent proof: sum of wheel loads equals weight + 2x downforce before the fix and weight + downforce (within 3 N) after, test tests/test_vertical_load_downforce_balance.py. No dataset used, no tuning. Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables. Previous hash preserved in wave_downforce_previous_hashes.",
     "wave_downforce_previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "bc409d2a228ca20adf5119502d6c227c5723cb8e998263fbdcccdb4b53e09d90"
+    },
+    "wave_lateral_transfer_notes": "Re-certification, single-purpose (stacked after the downforce re-cert): dynamic_lap_sim.py lateral load transfer is no longer counted twice. The quasi-static term dFz_lat now covers only the unsprung mass; the sprung mass is carried by the springs and roll dynamics. Independent proof: tests/test_lateral_load_transfer_balance.py (closed form, 10 percent band, target and band set after a first look, disclosed in the test). Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and the pinned manifest SHA-256 values in tests. Previous hash preserved in wave_lateral_transfer_previous_hashes.",
+    "wave_lateral_transfer_previous_hashes": {
+      "src/suspensionlab/physics/dynamic_lap_sim.py": "18493cf205d92d8810258a0a8fbf7b40c40b83a7698b2a281b619dbaf71d550d"
     }
   }
 }
