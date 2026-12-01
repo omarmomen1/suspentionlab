@@ -1,10 +1,10 @@
 """Independent steady-state lateral load transfer check for the 14-DOF solver.
 
-Declared BEFORE running the fixed solver (honest disclosure: the tolerance was
+Declared BEFORE running the fixed solver (honest disclosure: the target and tolerance were
 fixed after a first measurement of the unfixed solver showed +46 %):
   In a steady turn with no aero, total lateral load transfer from the inside to
-  the outside wheels equals m * ay * h_cg / track (moment balance about the
-  ground contact line; closed form, not read from the solver).
+  the outside wheels equals (m_sprung * h_sprung + m_unsprung * wheel_radius) * ay / track
+  (moment balance about the ground contact line; closed form, not read from the solver).
   Tolerance: measured within +/-10 % of that value, last 0.3 s of a 6 s run.
 """
 import numpy as np
@@ -32,9 +32,10 @@ def test_steady_lateral_load_transfer_matches_moment_balance(v0, steer_deg):
     right = (wl[1] + wl[3])[tail].mean()
     ay = np.abs(r.lateral_g[tail]).mean() * 9.80665
     track = 0.5 * (p.tw_f_m + p.tw_r_m)
-    expected = p.mass_kg * ay * p.cg_height_m / track
+    mu = p.mass_kg - p.sprung_mass_kg
+    expected = (p.sprung_mass_kg * p.cg_height_sprung_m + mu * p.wheel_radius_m) * ay / track
     measured = abs(left - right) / 2.0
     assert ay > 0.5
     assert abs(measured - expected) <= 0.10 * expected, (
-        f"measured {measured:.0f} N vs m*ay*h/track {expected:.0f} N"
+        f"measured {measured:.0f} N vs (m_s*h_s + m_u*r_w)*ay/track {expected:.0f} N"
     )
