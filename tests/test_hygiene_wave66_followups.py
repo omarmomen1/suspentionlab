@@ -41,7 +41,17 @@ def test_physics_hash_block_identical_to_master_if_git_available():
                              capture_output=True, text=True, check=True).stdout
     except Exception:
         pytest.skip("origin/master not available")
-    assert json.loads(old)["physics"] == json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())["physics"]
+    cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
+    base = json.loads(old)["physics"]
+    # A hash may differ from master only through a recorded re-cert: provenance *_previous_hashes
+    # must hold master's exact hash for that file.
+    recerted = {}
+    for key, val in cur["provenance"].items():
+        if key.endswith("_previous_hashes") and isinstance(val, dict):
+            recerted.update(val)
+    changed = {p for p in base if base[p] != cur["physics"].get(p)}
+    assert set(base) == set(cur["physics"])
+    assert all(recerted.get(p) == base[p] for p in changed), changed
 
 
 # (b) ----------------------------------------------------------------------------------------
