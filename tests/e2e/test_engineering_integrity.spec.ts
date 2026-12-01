@@ -90,16 +90,16 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
 
   });
 
-  // Step 9 of the old Test 2: "Generate Setup Proposal" should show the approval-state-container. CI showed the
-  // container never renders after the click (20 s timeout), so this is a real, unresolved gap between spec and app.
-  // Kept as fixme with the reason instead of a weakened assertion; investigate whether proposal generation or the
-  // ApprovalState mount is the broken half.
-  test.fixme('Test 2b: generating a setup proposal shows the approval state', async ({ page }) => {
+  // Step 9 of the old Test 2. Diagnosed locally: POST /twins/active/propose runs a synchronous optimisation that
+  // took ~41 s on a single-CPU box (backend 201), longer than the old 20 s wait. The approval container does mount
+  // once the proposal exists. Give it 90 s; if CI still times out this goes back to fixme with that reason.
+  test('Test 2b: generating a setup proposal shows the approval state', async ({ page }) => {
+    test.setTimeout(150000);
     await login(page);
     await page.goto('/investigate?id=q-tire-sat-t7');
     await page.getByRole('button', { name: /STAGE 04/i }).click();
     await page.locator('[data-testid="btn-generate-proposal"]').click();
-    await expect(page.locator('[data-testid="approval-state-container"]')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('[data-testid="approval-state-container"]')).toBeVisible({ timeout: 90000 });
   });
 
   test('Test 3: Domain-Aware Causal Reasoning for Tire Saturation Question', async ({ page }) => {
