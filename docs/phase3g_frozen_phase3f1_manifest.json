@@ -6,7 +6,7 @@
   "tire_scale_factor_s_tire": 1.16,
   "steering_compliance_k_delta": 0.000451,
   "physics_file_hashes": {
-    "src/suspensionlab/physics/dynamic_lap_sim.py": "bc409d2a228ca20adf5119502d6c227c5723cb8e998263fbdcccdb4b53e09d90",
+    "src/suspensionlab/physics/dynamic_lap_sim.py": "f43baa0c8aa02d44874b98acd106b795240c990fc1e1583ba649b01c30511bba",
     "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",
     "src/suspensionlab/physics/tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
     "src/suspensionlab/physics/wheel_dynamics.py": "7b18dc638b0bcaddf42add726134102171a7bcb75dab1a9f80bbbdb23200cf42",

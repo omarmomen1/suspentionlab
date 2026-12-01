@@ -91,6 +91,13 @@ def test_straight_braking_and_load_transfer():
 
     # Baseline unbraked steady state loads at 60 m/s
     ctrl_unbraked = DriverControls(throttle=0.0, brake=0.0, steering_deg=0.0)
+    # Settled-state form: let the body and tyres settle under the aerodynamic load
+    # for 1 s (coasting) before braking, so the check measures the braking response
+    # and not the start-up settling of an undeflected car.
+    for _ in range(1000):
+        state = sim.step(state, ctrl_unbraked)
+    pitch_before = state.pitch_theta
+    u_init = state.u_mps
     derivs0 = sim.compute_derivatives(state, ctrl_unbraked)
     fz_fl0, fz_fr0, fz_rl0, fz_rr0 = derivs0["wheel_loads"]
 
@@ -110,7 +117,7 @@ def test_straight_braking_and_load_transfer():
     assert (fz_rl + fz_rr) < (fz_rl0 + fz_rr0)
 
     # Chassis pitches nose down (negative pitch theta in standard SAE coordinates)
-    assert state.pitch_theta < 0.0 or derivs["d_pitch_theta"] < 0.0
+    assert (state.pitch_theta - pitch_before) < 0.0 or derivs["d_pitch_theta"] < 0.0
 
 
 # ─────────────────────────────────────────────────────────────────────────────
