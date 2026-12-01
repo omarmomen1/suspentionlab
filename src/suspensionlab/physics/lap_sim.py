@@ -2468,6 +2468,17 @@ def simulate_lap(
         _ay_prev = max(_mu_req * 9.81, 0.0)
         ax_avail[_i] = lookup_ax_accel(_v_prev, _ay_prev) * surface_mu[_i - 1] - 9.81 * grad[_i]
     ax_brake_avail = np.array([lookup_ax_brake(v, 0.0) for v in v_sol])
+    # Braking availability mirrors the backward pass: envelope at the END station of the interval,
+    # with that station's lateral load and surface grip, plus the gradient of the interval. The zero
+    # lateral load, grip-free reference overstated braking capacity on low-mu surfaces (util read low)
+    # and misread it wherever braking overlaps cornering.
+    for _i in range(1, n):
+        _v_next = float(v_sol[_i])
+        _theta = bank[_i] * (1.0 if track_segs[_i].curvature >= 0 else -1.0)
+        _ay_raw = (_v_next ** 2) * curv[_i]
+        _mu_req = (_ay_raw * math.cos(_theta) - 9.81 * math.sin(_theta)) / max(9.81 * math.cos(_theta) + _ay_raw * math.sin(_theta), 1.0)
+        _ay_next = max(_mu_req * 9.81, 0.0)
+        ax_brake_avail[_i] = lookup_ax_brake(_v_next, _ay_next) * surface_mu[_i] + 9.81 * grad[_i - 1]
 
     util_y = np.clip(np.abs(lat_g * 9.81) / np.maximum(ay_avail, 0.1), 0.0, 1.5)
     ax_ref = np.where(long_g >= 0, ax_avail, ax_brake_avail)
