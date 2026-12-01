@@ -1070,8 +1070,8 @@ class DynamicLapSimulator:
         F_susp_rr = p.k_spring_rear_nm * def_rr + p.c_damper_rear_nsm * v_def_rr - arb_r
 
         # ── 3. Aerodynamics with Dynamic Ride Height & Attitude Coupling ──────
-        rh_f = max(5.0, p.ref_ride_height_front_mm - (st.heave_z_s - p.a_m * st.pitch_theta) * 1000.0)
-        rh_r = max(5.0, p.ref_ride_height_rear_mm - (st.heave_z_s + p.b_m * st.pitch_theta) * 1000.0)
+        rh_f = max(5.0, p.ref_ride_height_front_mm + (st.heave_z_s - p.a_m * st.pitch_theta) * 1000.0)
+        rh_r = max(5.0, p.ref_ride_height_rear_mm + (st.heave_z_s + p.b_m * st.pitch_theta) * 1000.0)
         pitch_deg = math.degrees(st.pitch_theta)
         yaw_deg = math.degrees(math.atan2(v, u))
 

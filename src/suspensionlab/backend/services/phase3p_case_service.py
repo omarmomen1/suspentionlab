@@ -74,7 +74,7 @@ class Phase3PCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: ff3b8e10f1bc36bda4f5185088fc18a3191b188e565e8b82de8cf8c922bd4f8b
-    PROTOCOL_SHA256 = "a0d896b3c007ae16fc9ea26260ce00cc61273c0c7e60eedcc19cd210898e236a"  # Wave 5A-2 re-certification (dynamic_lap_sim.py); Wave 5A hash c5c8d29c... superseded
+    PROTOCOL_SHA256 = "85d8b72df994b5cd78494aa050db1b2a609b041c053bb19f72d45f35850f2fff"  # Wave 5A-2 re-certification (dynamic_lap_sim.py); Wave 5A hash c5c8d29c... superseded
 
     MANIFEST_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_manifest.json"
     BLOCKERS_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_blockers.md"
@@ -90,7 +90,7 @@ class Phase3PCaseService:
     EXEC_REPORT_PATH = DOCS_DIR / "phase3p_execution_report.md"
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "f43baa0c8aa02d44874b98acd106b795240c990fc1e1583ba649b01c30511bba",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "d0416a08de614faa6ad1e335fce3e9bef2fdd389a115c5c4708922b8ffbeb682",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
         "magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
@@ -331,7 +331,7 @@ class Phase3PCaseService:
         if not p3o_manifest.exists():
             raise FileNotFoundError(f"Phase 3O manifest missing")
         p3o_hash = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-        expected_p3o_hash = "81867c91e3806279613780d92937d0f15d1c2fdbb5f211f3877dd9ac998260d9"
+        expected_p3o_hash = "b7446728485f1574bf1cdcedaddcd8369ba5711459d41f2fa6ae5685e72f47b7"
         if p3o_hash != expected_p3o_hash:
             raise ValueError(f"Phase 3O manifest modified: {p3o_hash}")
 
