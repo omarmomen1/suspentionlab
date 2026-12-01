@@ -155,6 +155,11 @@ def render_decision_report_pdf(f: Dict[str, Any]) -> bytes:
             )
         ]
 
+    if "result" in f:
+        from suspensionlab.backend.services.report_pdf_visuals import build_visuals
+
+        story += build_visuals(f.get("result"), styles, (A4[0] - 36 * mm))
+
     buf = BytesIO()
     doc = SimpleDocTemplate(
         buf,
