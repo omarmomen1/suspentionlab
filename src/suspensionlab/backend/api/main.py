@@ -14,7 +14,8 @@ from suspensionlab.backend.observability import setup_opentelemetry, API_REQUEST
 
 # ── Sentry (silent no-op if SENTRY_DSN is not set) ───────────────────────────
 _sentry_dsn = os.environ.get("SENTRY_DSN", "")
-_env = os.environ.get("ENVIRONMENT", "DEV")
+_env_raw = os.environ.get("ENVIRONMENT")
+_env = (_env_raw or "DEV").strip().upper()
 
 if _sentry_dsn:
     try:
@@ -53,9 +54,18 @@ async def lifespan(app: FastAPI):
     import logging
     alert_status = validate_alerting_configuration()
     await init_async_redis()
+
+    if _env_raw is None:
+        import logging as _logging
+        _logging.getLogger(__name__).warning(
+            "ENVIRONMENT is not set; assuming %s for non-security behaviour. Demo account "
+            "seeding is refused until ENVIRONMENT is set explicitly.", _env,
+        )
     
-    # Auto-seed development demo users ONLY in DEV
-    if _env == "DEV":
+    # Auto-seed development demo users ONLY when ENVIRONMENT is explicitly development.
+    # An unset ENVIRONMENT is not treated as DEV here: that assumption let a deploy that
+    # forgot the variable seed the demo admin account. seed_demo_users() also refuses.
+    if _env_raw is not None and _env in ("DEV", "DEVELOPMENT", "TEST", "LOCAL"):
         try:
             from suspensionlab.backend.database.seed import seed_demo_users
             await seed_demo_users()
