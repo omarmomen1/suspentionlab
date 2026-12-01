@@ -2,13 +2,19 @@
 
 Scope label on every result: **METHOD VALIDATION ON A ROAD CAR, NOT GT3 VALIDATION.**
 
-This is scaffolding. No dataset has been downloaded, no model has been compared, and nothing here claims a validation result yet.
+This is scaffolding. Nothing here claims a validation result.
+
+One comparison has been run: the Quanser laboratory rig, written up in
+[quanser-rig-disagreement.md](quanser-rig-disagreement.md). The short version is that the
+model does not reproduce that rig, the disagreement is dominated by input and rig mismatch,
+and the dataset cannot support a tighter conclusion.
 
 ## Sources and licences
 
 | Source | Licence | How it is used |
 |---|---|---|
 | Stanford "Vehicle Dynamics Dataset for Highly Dynamic Automated Driving" (Mori, Aggarwal, Broadbent, Kobayashi, Gerdes), DOI 10.25740/hh613qz0317, https://purl.stanford.edu/hh613qz0317 | CC BY-SA 4.0 (read on the repository record). 395 MB, CSV. Autonomous VW Golf at Thunderhill. | Downloaded by the user to `data/validation/`, never committed. |
+| Salah, M. (2025), *Acceleration Dataset*, https://data.mendeley.com/datasets/v886n2rwp4/1 | CC BY 4.0, confirmed through publisher DOI metadata https://api.datacite.org/dois/10.17632/v886n2rwp4.1 | Quanser active suspension rig, 1 kHz, passive columns. Diagnostic only; workbooks and derived files stay outside the repository. See [quanser-rig-disagreement.md](quanser-rig-disagreement.md). |
 | TUMFTM/Tire_Parameter_and_Uncertainty_Estimation, https://github.com/TUMFTM/Tire_Parameter_and_Uncertainty_Estimation | MIT per the GitHub page. The LICENSE file itself was not opened. | Reference only. No code copied into this repository. |
 
 Excluded on purpose: Formula SAE TTC data and any leaked TTC data (commercial use banned), and the non-commercial sets (DrivAer, RACECAR). None of them may enter this repository or its tests.
