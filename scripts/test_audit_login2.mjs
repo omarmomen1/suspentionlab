@@ -1,4 +1,5 @@
-﻿import { chromium } from '@playwright/test';
+function requiredEnv(name) { const value = process.env[name]; if (!value) throw new Error(`Missing required audit environment variable: ${name}`); return value; }
+import { chromium } from '@playwright/test';
 
 async function run() {
   const browser = await chromium.launch({ channel: 'chrome', headless: true });
@@ -19,8 +20,8 @@ async function run() {
   });
 
   await page.goto('http://localhost:3000/auth/login', { waitUntil: 'networkidle' });
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
+  await page.fill('#login-email', requiredEnv('SL_AUDIT_EMAIL'));
+  await page.fill('#login-password', requiredEnv('SL_AUDIT_PASSWORD'));
   await page.click('button[type="submit"]');
 
   await page.waitForTimeout(4000);

@@ -1,3 +1,4 @@
+import os
 import time
 import json
 import urllib.request
@@ -19,7 +20,7 @@ def fetch_with_retry(req, max_retries=5, delay=2):
 print("Testing Login...")
 login_req = urllib.request.Request(
     'https://suspensionlab-api.vercel.app/api/v1/auth/login',
-    data=json.dumps({'email': 'testuser@suspensionlab.com', 'password': 'SuspensionLab2026!#'}).encode('utf-8'),
+    data=json.dumps({'email': os.environ["SL_AUDIT_EMAIL"], 'password': os.environ["SL_AUDIT_PASSWORD"]}).encode('utf-8'),
     headers={'Content-Type': 'application/json'},
     method='POST'
 )

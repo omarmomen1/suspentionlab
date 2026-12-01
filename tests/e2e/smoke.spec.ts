@@ -18,8 +18,8 @@ const SMOKE_ROUTES = [
 async function loginAsEnterpriseAdmin(page: Page) {
   await page.goto('/auth/login');
   await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
+  await page.fill('#login-email', process.env.SL_E2E_EMAIL!);
+  await page.fill('#login-password', process.env.SL_E2E_PASSWORD!);
   await page.getByRole('button', { name: /sign in|log in/i }).click();
   await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
 }

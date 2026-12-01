@@ -13,7 +13,7 @@ Features:
 
 Usage:
   python scripts/reset_trial.py --email evaluator@apex-motorsport.com
-  python scripts/reset_trial.py --email evaluator@apex-motorsport.com --password "NewPass123!45"
+  python scripts/reset_trial.py --email evaluator@apex-motorsport.com --password "$SL_AUDIT_PASSWORD"
 """
 from __future__ import annotations
 

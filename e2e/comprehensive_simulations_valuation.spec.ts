@@ -1,3 +1,4 @@
+import { requiredEnv } from './credentials';
 ﻿import { test, expect } from '@playwright/test';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -23,8 +24,8 @@ test.describe('SuspensionLab PRO — Browser Multi-Model Simulation Valuation', 
 
     const emailInput = page.locator('#login-email').or(page.locator('input[type="email"]')).first();
     if (await emailInput.isVisible()) {
-      await emailInput.fill('owner@suspensionlab.pro');
-      await page.locator('#login-password').or(page.locator('input[type="password"]')).first().fill('FormulaStudent2026!');
+      await emailInput.fill(requiredEnv('SL_LIVE_ENTERPRISE_EMAIL'));
+      await page.locator('#login-password').or(page.locator('input[type="password"]')).first().fill(requiredEnv('SL_LIVE_ENTERPRISE_PASSWORD'));
       await page.locator('button[type="submit"]').click();
       await page.waitForURL(url => url.pathname.includes('/evaluation') || url.pathname.includes('/quarter-car') || url.pathname.includes('/garage'), { timeout: 15000 });
     }

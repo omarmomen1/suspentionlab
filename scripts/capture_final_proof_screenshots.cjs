@@ -1,3 +1,4 @@
+function requiredEnv(name) { const value = process.env[name]; if (!value) throw new Error(`Missing required audit environment variable: ${name}`); return value; }
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -16,8 +17,8 @@ async function capture() {
 
   console.log('1. Logging in at /auth/login...');
   await page.goto('https://suspensionlab-studio.vercel.app/auth/login', { waitUntil: 'networkidle', timeout: 45000 });
-  await page.fill('#login-email', 'testuser@suspensionlab.com');
-  await page.fill('#login-password', 'SuspensionLab2026!#');
+  await page.fill('#login-email', requiredEnv('SL_AUDIT_EMAIL'));
+  await page.fill('#login-password', requiredEnv('SL_AUDIT_PASSWORD'));
   await page.click('button[type="submit"]');
   await page.waitForTimeout(3000);
 

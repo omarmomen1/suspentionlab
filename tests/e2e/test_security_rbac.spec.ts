@@ -4,8 +4,8 @@ import { test, expect } from '@playwright/test';
 async function loginAsEnterpriseAdmin(page: any) {
   await page.goto('/auth/login');
   await page.waitForSelector('#login-email');
-  await page.fill('#login-email', 'james@company.com');
-  await page.fill('#login-password', 'admin123!');
+  await page.fill('#login-email', process.env.SL_E2E_EMAIL!);
+  await page.fill('#login-password', process.env.SL_E2E_PASSWORD!);
   await page.click('button[type="submit"]');
   await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
 }
@@ -52,7 +52,7 @@ test.describe('SuspensionLab PRO - Enterprise Security, Rate Limiting & Approval
     await page.goto('/settings');
 
     // Verify user role badges and enterprise tier rendered
-    await expect(page.getByText('james@company.com')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText(process.env.SL_E2E_EMAIL!)).toBeVisible({ timeout: 15000 });
     await expect(page.getByText(/ENTERPRISE/i).first()).toBeVisible();
 
     // Verify /auth/me in browser context returns permissions including setup:approve
@@ -61,7 +61,7 @@ test.describe('SuspensionLab PRO - Enterprise Security, Rate Limiting & Approval
       return { status: res.status, data: await res.json() };
     });
     expect(meRes.status).toBe(200);
-    expect(meRes.data.email).toBe('james@company.com');
+    expect(meRes.data.email).toBe(process.env.SL_E2E_EMAIL!);
     expect(meRes.data.is_admin).toBe(true);
     expect(meRes.data.org_role).toBe('ORG_ADMIN');
     expect(meRes.data.team_role).toBe('OWNER');
