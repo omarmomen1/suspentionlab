@@ -45,6 +45,9 @@ test.describe('Quarter car', () => {
   test('runs the solver on a different road profile', async ({ page }) => {
     test.setTimeout(120000);
     const select = page.locator('#qcar-road-profile');
+    // Wait for the options to render before reading them (CI read them once, too early, and saw one entry).
+    await expect(select).toBeVisible({ timeout: 30000 });
+    await expect.poll(async () => select.locator('option').count(), { timeout: 30000 }).toBeGreaterThan(1);
     const values = await select.locator('option').evaluateAll((os) => os.map((o) => (o as HTMLOptionElement).value));
     const other = values.find((v) => v !== (values[0] ?? ''));
     expect(other, 'road profile selector should offer more than one profile').toBeTruthy();
