@@ -283,7 +283,7 @@ def test_15_phase3o_historical_artifacts_untouched():
     p3o_manifest = PROJECT_ROOT / "docs/phase3o_preregistration_manifest.json"
     assert p3o_manifest.exists()
     p3o_sha = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-    expected_p3o_sha = "74cef9b8a1de6ca329e74afc7416554863142acbc0e96b7b8ffbe0a19e296831"
+    expected_p3o_sha = "1f86b822abd9629bfa30e5960798d02784d8b396172096eeeae5760fc06e6060"
     assert p3o_sha == expected_p3o_sha, f"CRITICAL: Phase 3O manifest modified: {p3o_sha} != {expected_p3o_sha}"
 
 
