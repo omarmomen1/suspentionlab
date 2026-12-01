@@ -116,6 +116,21 @@ def test_ten_physical_pathways_derive_from_authoritative_mass():
     # Dynamic rear wheel loads include 2 * Fz0_r + dFz_long
     # Under flat straight line, heave/roll = 0
     fz0_r = (p.sprung_mass_kg * (p.a_m / p.wheelbase_m) * g + p.unsprung_mass_rear_kg * 2.0 * g + downforce * (p.a_m / p.wheelbase_m)) / 2.0
+    # Settled-state form: tyre normal load = static share + load transfer + tyre
+    # deflection force. The aerodynamic downforce reaches the tyres through tyre
+    # deflection (it is not added a second time in the static share), so evaluate
+    # the load on tyres that already carry the downforce (equilibrium deflection
+    # z_u = -F_downforce_share / k_tyre).
+    cop_eq = p.aero_map.evaluate(p.ref_ride_height_front_mm, p.ref_ride_height_rear_mm, pitch_deg=0.0, yaw_deg=0.0)[2]
+    st_settled = DynamicVehicleState(
+        u_mps=u, omega_fl=omega_ss, omega_fr=omega_ss, omega_rl=omega_ss, omega_rr=omega_ss,
+        actuator_throttle=0.8,
+        z_u_fl=-downforce * (1.0 - cop_eq) / 2.0 / p.k_tire_vertical_nm,
+        z_u_fr=-downforce * (1.0 - cop_eq) / 2.0 / p.k_tire_vertical_nm,
+        z_u_rl=-downforce * cop_eq / 2.0 / p.k_tire_vertical_nm,
+        z_u_rr=-downforce * cop_eq / 2.0 / p.k_tire_vertical_nm,
+    )
+    derivs = sim.compute_derivatives(st_settled, ctrl, track_point=tp)
     fz_r_total = derivs["wheel_loads"][2] + derivs["wheel_loads"][3]
     # Check that dynamic rear axle load transfer is governed by authoritative mass
     assert fz_r_total > 2.0 * fz0_r
