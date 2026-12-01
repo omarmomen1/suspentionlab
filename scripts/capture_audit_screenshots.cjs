@@ -1,3 +1,4 @@
+function requiredEnv(name) { const value = process.env[name]; if (!value) throw new Error(`Missing required audit environment variable: ${name}`); return value; }
 const { chromium } = require('playwright');
 const path = require('path');
 const fs = require('fs');
@@ -12,7 +13,7 @@ async function capture() {
   const loginRes = await fetch('https://suspensionlab-api.vercel.app/api/v1/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ email: 'testuser@suspensionlab.com', password: 'SuspensionLab2026!#' })
+    body: JSON.stringify({ email: requiredEnv('SL_AUDIT_EMAIL'), password: requiredEnv('SL_AUDIT_PASSWORD') })
   });
   if (!loginRes.ok) {
     throw new Error(`Login API failed with status ${loginRes.status}`);

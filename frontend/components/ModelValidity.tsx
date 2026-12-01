@@ -94,7 +94,7 @@ const TIER_CONFIG: Record<
   },
 };
 
-const STATUS_ICONS: Record<string, JSX.Element> = {
+const STATUS_ICONS: Record<string, React.ReactElement> = {
   pass: <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
   warn: <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />,
   fail: <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />,

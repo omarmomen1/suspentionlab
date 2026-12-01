@@ -14,6 +14,9 @@ env:
   PYTHON_VERSION: "3.11"
   NODE_VERSION: "20"
   AWS_REGION: "us-east-1"
+  # Local DEV database seed only, not a deployment credential.
+  SL_E2E_EMAIL: 'james@company.com'
+  SL_E2E_PASSWORD: 'admin123!'
 
 jobs:
   # ── 1. Python Lint & Typecheck ──────────────────────────────────────────────
@@ -335,6 +338,23 @@ jobs:
         run: git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git build/_deps/eigen-src
 
       - name: Build wheels
+        id: build_wheels_first
+        # cibuildwheel downloads virtualenv.pyz from github.com during setup and a transient HTTP 503
+        # there failed whole runs (#56 twice, #64, #66). The first attempt may fail without failing the
+        # job; the identical retry step below runs only after that failure and is NOT continue-on-error,
+        # so a genuine build error still fails the job (it fails both times).
+        continue-on-error: true
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_BUILD: "cp311-*"
+          CIBW_ARCHS_LINUX: "x86_64"
+          CIBW_ARCHS_WINDOWS: "AMD64"
+          CIBW_ARCHS_MACOS: "arm64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - name: Build wheels (retry once after a failed first attempt)
+        if: steps.build_wheels_first.outcome == 'failure'
         uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
         env:
           CIBW_BUILD: "cp311-*"
@@ -479,14 +499,6 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
-      - name: Generate per-run seed credentials (never stored in the repo)
-        run: |
-          pw="$(openssl rand -hex 16)"
-          echo "::add-mask::$pw"
-          echo "DEMO_ADMIN_PASSWORD=$pw" >> "$GITHUB_ENV"
-          echo "SL_SEED_PASSWORD=$pw" >> "$GITHUB_ENV"
-          echo "SL_SEED_EMAIL=james@company.com" >> "$GITHUB_ENV"
-
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
@@ -580,14 +592,6 @@ jobs:
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-
-      - name: Generate per-run seed credentials (never stored in the repo)
-        run: |
-          pw="$(openssl rand -hex 16)"
-          echo "::add-mask::$pw"
-          echo "DEMO_ADMIN_PASSWORD=$pw" >> "$GITHUB_ENV"
-          echo "SL_SEED_PASSWORD=$pw" >> "$GITHUB_ENV"
-          echo "SL_SEED_EMAIL=james@company.com" >> "$GITHUB_ENV"
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:

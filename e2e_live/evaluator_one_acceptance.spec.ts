@@ -1,9 +1,10 @@
+import { requiredEnv } from './credentials';
 import { test, expect } from '@playwright/test';
 
 test.describe('Evaluator #1 Personal Acceptance Test (Zero Dev Context)', () => {
   const publicUrl = "https://many-wombats-take.loca.lt";
-  const userEmail = "evaluator1@formula-student-racing.org";
-  const userPassword = "ylF*8kX2MU0d#Z73";
+  const userEmail = requiredEnv('SL_LIVE_EVALUATOR_EMAIL');
+  const userPassword = requiredEnv('SL_LIVE_EVALUATOR_PASSWORD');
 
   test('independent discovery workflow through public HTTPS tunnel', async ({ browser }) => {
     test.setTimeout(90000);

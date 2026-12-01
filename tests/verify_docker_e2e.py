@@ -27,7 +27,7 @@ async def main():
 
         # 2. User Registration & Auth
         email = f"audit_engineer_{int(time.time())}@suspensionlab.com"
-        password = "Pr0d_Secur3_Audit_Us3r_2026!"
+        password = os.environ["SL_AUDIT_PASSWORD"]
         print(f"\n[Step 2] Registering production audit user: {email}...")
         r = await client.post("/auth/register", json={
             "email": email,

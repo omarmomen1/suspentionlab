@@ -51,6 +51,32 @@ SOFTWARE_BUILD = resolve_build_id()
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}
 
 
+
+def telemetry_correlation_pct(validity: Any) -> Optional[float]:
+    """Telemetry correlation (percent) from a stored run model_validity dict, or None.
+
+    A run snapshot stores ``assess_quarter_car(...).to_dict()``. Its ``score`` is the MODEL-VALIDITY
+    score (how many checks passed), not a comparison with measured telemetry, so it must never be
+    printed as "correlation". For that shape only an explicit ``correlation_pct`` counts.
+    Older or hand-built dicts keep the previous ``score`` / ``correlation_pct`` reading.
+    """
+    if not isinstance(validity, dict):
+        return None
+    if "checks" in validity and "model" in validity:
+        raw = validity.get("correlation_pct")
+    else:
+        raw = validity.get("score")
+        if raw is None:
+            raw = validity.get("correlation_pct")
+    if raw is None:
+        return None
+    try:
+        f = float(raw)
+    except (ValueError, TypeError):
+        return None
+    return round(f * 100.0 if f <= 1.0 else f, 2)
+
+
 def _get_signing_key() -> bytes:
     try:
         keys = get_jwt_keys()
@@ -751,15 +777,7 @@ async def hydrate_engineering_report(
     )
 
     # 3. Real Validation Score & Correlation (NO DATA = NO CLAIM)
-    val_score = validity.get("score") if isinstance(validity, dict) else None
-    if val_score is not None:
-        try:
-            val_score_f = float(val_score)
-            correlation_pct = round(val_score_f * 100.0 if val_score_f <= 1.0 else val_score_f, 2)
-        except (ValueError, TypeError):
-            correlation_pct = None
-    else:
-        correlation_pct = None
+    correlation_pct = telemetry_correlation_pct(validity)
 
     validation_state = validity.get("status") if isinstance(validity, dict) else None
     if not validation_state:

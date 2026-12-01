@@ -103,13 +103,13 @@ export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | nu
             <gridHelper args={[8, 16, "#36414f", "#1e252e"]} />
             <line>
               <bufferGeometry>
-                <bufferAttribute attach="attributes-position" count={basePts.length / 3} array={basePts} itemSize={3} />
+                <bufferAttribute attach="attributes-position" args={[basePts, 3]} />
               </bufferGeometry>
               <lineBasicMaterial color="#4e5d2a" />
             </line>
             <line>
               <bufferGeometry>
-                <bufferAttribute attach="attributes-position" count={pts.length / 3} array={pts} itemSize={3} />
+                <bufferAttribute attach="attributes-position" args={[pts, 3]} />
               </bufferGeometry>
               <lineBasicMaterial color="#C8F04B" />
             </line>

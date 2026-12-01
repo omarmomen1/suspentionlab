@@ -65,7 +65,7 @@ import uuid as _uuid
 
 async def test():
     async with httpx.AsyncClient(base_url="http://localhost:8000", timeout=20.0) as client:
-        r = await client.post("/auth/register", json={"email": "worker_fail_k8s_%d@test.com" % asyncio.get_event_loop().time(), "password": "Password123!", "name": "WorkerTest"})
+        r = await client.post("/auth/register", json={"email": "worker_fail_k8s_%d@test.com" % asyncio.get_event_loop().time(), "password": os.environ["SL_AUDIT_PASSWORD"], "name": "WorkerTest"})
         res_data = r.json()
         token = res_data["token"]
         user_id = res_data["user_id"]

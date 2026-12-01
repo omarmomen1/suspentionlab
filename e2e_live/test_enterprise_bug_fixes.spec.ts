@@ -1,8 +1,9 @@
+import { requiredEnv } from './credentials';
 import { test, expect } from '@playwright/test';
 
 test.describe('SuspensionLab PRO - Enterprise Bug Fixes Verification', () => {
-  const email = "owner@suspensionlab.pro";
-  const password = "FormulaStudent2026!";
+  const email = requiredEnv('SL_LIVE_ENTERPRISE_EMAIL');
+  const password = requiredEnv('SL_LIVE_ENTERPRISE_PASSWORD');
 
   test('verifies all 5 bug fixes live in browser', async ({ page }) => {
     test.setTimeout(120000);

@@ -49,10 +49,10 @@ struct StaticAlignment { double camber_deg = 0.0; double toe_deg = 0.0; };
 
 StaticAlignment extract_static_alignment(const py::dict& hardpoints_dict) {
     StaticAlignment sa;
-    if (hardpoints_dict.contains("static_camber_deg")) {
+    if (hardpoints_dict.contains("static_camber_deg") && !hardpoints_dict["static_camber_deg"].is_none()) {
         sa.camber_deg = py::cast<double>(hardpoints_dict["static_camber_deg"]);
     }
-    if (hardpoints_dict.contains("static_toe_deg")) {
+    if (hardpoints_dict.contains("static_toe_deg") && !hardpoints_dict["static_toe_deg"].is_none()) {
         sa.toe_deg = py::cast<double>(hardpoints_dict["static_toe_deg"]);
     }
     return sa;

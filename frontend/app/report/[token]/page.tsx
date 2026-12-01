@@ -17,8 +17,10 @@ async function getReport(token: string) {
   }
 }
 
-export async function generateMetadata({ params }: { params: { token: string } }): Promise<Metadata> {
-  const report = await getReport(params.token);
+// Next 15: route params are a Promise.
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const report = await getReport(token);
   if (!report) return { title: "Report Not Found — SuspensionLab" };
   return {
     title: `${report.title} — SuspensionLab`,
@@ -32,8 +34,9 @@ export async function generateMetadata({ params }: { params: { token: string } }
   };
 }
 
-export default async function ReportPage({ params }: { params: { token: string } }) {
-  const report = await getReport(params.token);
+export default async function ReportPage({ params }: { params: Promise<{ token: string }> }) {
+  const { token } = await params;
+  const report = await getReport(token);
   if (!report) return notFound();
   return <ReportClient report={report} />;
 }

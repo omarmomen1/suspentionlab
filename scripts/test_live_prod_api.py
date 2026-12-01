@@ -10,7 +10,7 @@ def run_probe():
     session = requests.Session()
     # Login to get JWT
     login_url = f"{API_BASE}/api/v1/auth/login"
-    login_resp = session.post(login_url, json={"email": "testuser@suspensionlab.com", "password": "SuspensionLab2026!#"}, timeout=30)
+    login_resp = session.post(login_url, json={"email": os.environ["SL_AUDIT_EMAIL"], "password": os.environ["SL_AUDIT_PASSWORD"]}, timeout=30)
     token = None
     if login_resp.status_code == 200:
         data = login_resp.json()
