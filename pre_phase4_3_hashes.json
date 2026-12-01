@@ -19,7 +19,7 @@
     "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
     "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae",
     "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-    "src/suspensionlab/physics/dynamic_lap_sim.py": "f43baa0c8aa02d44874b98acd106b795240c990fc1e1583ba649b01c30511bba",
+    "src/suspensionlab/physics/dynamic_lap_sim.py": "d0416a08de614faa6ad1e335fce3e9bef2fdd389a115c5c4708922b8ffbeb682",
     "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
     "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
     "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -85,11 +85,11 @@
   "manifests": {
     "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
     "docs/phase3e_frozen_phase3d_manifest.json": "d09b85e233dd6c0b1b3db1bb264487c79176b9173107dd41d7b9628374ce80b8",
-    "docs/phase3g_frozen_phase3f1_manifest.json": "e7582dd5f8215155b2bcf1a9a415d3cde62179e2b5920fce9259db5077c840c9",
-    "docs/phase3h1_frozen_phase3h_manifest.json": "f561e4071001de5c239b0d28801fa3cdc24a7c9e1104fa46a61b4ffc6aebc3c8",
-    "docs/phase3h_frozen_phase3g1_manifest.json": "36c014c23cc2fdfa4d086f62fbe31997bf365a2d028d25362eefed9c679e2af0",
-    "docs/phase3o_preregistration_manifest.json": "81867c91e3806279613780d92937d0f15d1c2fdbb5f211f3877dd9ac998260d9",
-    "docs/phase3p_preregistration_manifest.json": "a0d896b3c007ae16fc9ea26260ce00cc61273c0c7e60eedcc19cd210898e236a"
+    "docs/phase3g_frozen_phase3f1_manifest.json": "df944b6c46ead05e1d4774118d4f466098e9ffb2d6db1a6bbebfbe486dad2bd9",
+    "docs/phase3h1_frozen_phase3h_manifest.json": "09a1f3bc1b22c8433db3d2d55b02d6df161e44d9ddf3d8494dca227584e80fd1",
+    "docs/phase3h_frozen_phase3g1_manifest.json": "66270e0b0d4e778b29aba1f518fd8de550edd5b42989b1b388a4be58282a7679",
+    "docs/phase3o_preregistration_manifest.json": "b7446728485f1574bf1cdcedaddcd8369ba5711459d41f2fa6ae5685e72f47b7",
+    "docs/phase3p_preregistration_manifest.json": "85d8b72df994b5cd78494aa050db1b2a609b041c053bb19f72d45f35850f2fff"
   },
   "provenance": {
     "recertification_cycle": "V2_PHASE_3_PHYSICS_ENGINES",
@@ -155,6 +155,10 @@
     "wave_lateral_transfer_notes": "Re-certification, single-purpose (stacked after the downforce re-cert): dynamic_lap_sim.py lateral load transfer is no longer counted twice. The quasi-static term dFz_lat now covers only the unsprung mass; the sprung mass is carried by the springs and roll dynamics. Independent proof: tests/test_lateral_load_transfer_balance.py (closed form, 10 percent band, target and band set after a first look, disclosed in the test). Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and the pinned manifest SHA-256 values in tests. Previous hash preserved in wave_lateral_transfer_previous_hashes.",
     "wave_lateral_transfer_previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "18493cf205d92d8810258a0a8fbf7b40c40b83a7698b2a281b619dbaf71d550d"
+    },
+    "wave_aero_ride_height_sign_notes": "Re-certification, single-purpose (stacked after the lateral-transfer re-cert): dynamic_lap_sim.py aero ride-height input sign. The ride height seen by the aero map now rises with body height (z up): rh = ref + (heave -/+ a,b x pitch). Independent test: tests/test_aero_ride_height_sign.py. Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and pinned manifest SHA-256 values in tests. Previous hash preserved in wave_aero_ride_height_sign_previous_hashes.",
+    "wave_aero_ride_height_sign_previous_hashes": {
+      "src/suspensionlab/physics/dynamic_lap_sim.py": "f43baa0c8aa02d44874b98acd106b795240c990fc1e1583ba649b01c30511bba"
     }
   }
 }
