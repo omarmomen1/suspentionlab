@@ -2456,7 +2456,17 @@ def simulate_lap(
 
     # 6. Tire Utilization Telemetry
     ay_avail = np.array([float(np.interp(v, v_ggv, ay_ggv)) for v in v_sol])
+    # Longitudinal availability is evaluated exactly as the forward pass applies it: at the step's START
+    # speed, with the cornering load of that station and the local surface grip and gradient. Using the
+    # end-of-step speed at zero lateral load made a car accelerating at the solver limit read above 1.0.
     ax_avail = np.array([lookup_ax_accel(v, 0.0) for v in v_sol])
+    for _i in range(1, n):
+        _v_prev = float(v_sol[_i - 1])
+        _theta = bank[_i - 1] * (1.0 if track_segs[_i - 1].curvature >= 0 else -1.0)
+        _ay_raw = (_v_prev ** 2) * curv[_i - 1]
+        _mu_req = (_ay_raw * math.cos(_theta) - 9.81 * math.sin(_theta)) / max(9.81 * math.cos(_theta) + _ay_raw * math.sin(_theta), 1.0)
+        _ay_prev = max(_mu_req * 9.81, 0.0)
+        ax_avail[_i] = lookup_ax_accel(_v_prev, _ay_prev) * surface_mu[_i - 1] - 9.81 * grad[_i]
     ax_brake_avail = np.array([lookup_ax_brake(v, 0.0) for v in v_sol])
 
     util_y = np.clip(np.abs(lat_g * 9.81) / np.maximum(ay_avail, 0.1), 0.0, 1.5)
