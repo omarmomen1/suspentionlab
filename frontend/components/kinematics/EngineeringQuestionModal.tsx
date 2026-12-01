@@ -241,7 +241,7 @@ export default function EngineeringQuestionModal({
                       onClick={() => setCustomDirection("minimize")}
                       className={`flex-1 py-2 rounded-lg text-xs font-semibold transition ${
                         customDirection === "minimize"
-                          ? "bg-signal text-white"
+                          ? "bg-signal text-carbon"
                           : "bg-slate-800 text-slate-300 hover:bg-slate-700"
                       }`}
                     >

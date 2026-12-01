@@ -38,7 +38,7 @@ test.describe('Official report page', () => {
     const label = await createPersistedRun(page);
     await page.goto(`/report?run_id=${label}`);
     await expect(page.getByText(new RegExp(`Run: ${label}`))).toBeVisible({ timeout: 30000 });
-    await expect(page.getByRole('button', { name: /export 3-page vector pdf/i }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /export pdf report/i }).first()).toBeVisible();
     await page.getByRole('button', { name: /ISO 2631 Ride & NVH/i }).click();
     await expect(page.getByText(/ISO 2631/i).first()).toBeVisible();
   });

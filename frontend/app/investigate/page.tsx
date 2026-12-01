@@ -199,6 +199,8 @@ function InvestigateContent() {
   };
 
   const handleGenerateProposal = async () => {
+    if (isGeneratingProposal) return;
+    setSimError(null);
     setIsGeneratingProposal(true);
     try {
       // Wave 12 item 2: never invent an engineering question. Without one, there is
@@ -224,7 +226,9 @@ function InvestigateContent() {
         }
       }
     } catch (err: any) {
-      setSimError(formatApiError(err, "Proposal generation failed"));
+      // Generation can take 40 s or more; a proxy may time out while the server still finishes and saves the
+      // proposal. Tell the user to check before clicking again, so a retry does not create a duplicate.
+      setSimError(`${formatApiError(err, "Proposal generation failed")} The server may still be finishing: reload and check for an existing proposal before trying again.`);
     } finally {
       setIsGeneratingProposal(false);
     }
@@ -328,6 +332,12 @@ function InvestigateContent() {
   return (
     <div className="w-full bg-[#08080a] text-white selection:bg-signal selection:text-black min-h-screen pt-20 pb-16 px-4 sm:px-6 font-sans">
       <div className="max-w-[1520px] mx-auto">
+        {simError && (
+          <div role="alert" data-testid="investigate-error" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/5 p-3 text-xs text-red-200">
+            <span>{simError}</span>
+            <button type="button" onClick={() => setSimError(null)} className="shrink-0 font-mono text-red-300 hover:text-white">Dismiss</button>
+          </div>
+        )}
         {/* Navigation Breadcrumb & Back Link */}
         <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
           <Link

@@ -88,6 +88,36 @@ def reset_authority_key_cache():
 def anyio_backend():
     return "asyncio"
 
+
+@pytest.fixture(scope="session", autouse=True)
+def ensure_default_db_schema():
+    """Create the default database schema up front.
+
+    Many suites write through the app's global SessionLocal (the default
+    database) instead of the isolated db_engine fixture, and previously only
+    passed because an earlier test in the same run happened to create the
+    tables. Running any of those files alone errored with "no such table".
+    Creating the schema once per session makes every subset of the suite
+    order-independent. create_all is a no-op when the tables already exist.
+    """
+    import asyncio
+    import suspensionlab.backend.database.models  # noqa: F401  (register all models)
+    from suspensionlab.backend.database.core import engine, Base
+
+    url = str(engine.url)
+    if url.startswith("sqlite"):
+        from sqlalchemy.engine.url import make_url
+        db_path = make_url(url).database
+        if db_path and db_path != ":memory:":
+            os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+
+    async def _create():
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
+
+    asyncio.run(_create())
+    yield
+
 @pytest.fixture(autouse=True)
 def bypass_rate_limiter(request):
     node_str = f"{request.node.name} {request.node.nodeid}".lower()

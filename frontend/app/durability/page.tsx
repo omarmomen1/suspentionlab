@@ -276,7 +276,10 @@ export default function DurabilityPage() {
                 {result.components.map(comp => {
                   const Icon = COMPONENT_ICONS[comp.name] || Wrench;
                   const barPct = Math.min(100, (comp.life_index / 200000) * 100);
-                  const damageFraction = Math.min(1.0, Math.max(0.01, 100000 / Math.max(comp.life_index, 1000)));
+                  const rawDamage = 100000 / Math.max(comp.life_index, 1000);
+                  const damageFraction = Math.min(1.0, Math.max(0.01, rawDamage));
+                  // D saturates at the 1.0 reference. Say so instead of printing a bare 1.000 for every worn part.
+                  const damageSaturated = rawDamage >= 1.0;
                   return (
                     <div key={comp.name} className="space-y-1.5 p-2.5 rounded-xl bg-[#0e0e10] border border-[#1c1c1f]">
                       <div className="flex items-center justify-between">
@@ -286,7 +289,7 @@ export default function DurabilityPage() {
                         </div>
                         <div className="flex items-center gap-3">
                           <span className="text-xs font-mono text-zinc-300">
-                            Schematic Proxy D (100k ref): <strong className="text-white">{damageFraction.toFixed(3)}/1.0</strong>
+                            Schematic Proxy D (100k ref): <strong className="text-white">{damageSaturated ? "≥ 1.0 (saturated, at or past reference)" : `${damageFraction.toFixed(3)}/1.0`}</strong>
                           </span>
                           <span className="text-sm font-bold text-white">{comp.life_index_label}</span>
                           <span className="text-xs font-medium px-2 py-0.5 rounded-full" style={{ color: comp.condition_color, backgroundColor: comp.condition_color + "15" }}>
@@ -307,9 +310,9 @@ export default function DurabilityPage() {
             </div>
 
             {/* Summary */}
-            <div className="rounded-2xl border border-signal/30 bg-signal p-5 flex gap-3">
+            <div className="rounded-2xl border border-signal/40 bg-[#0e0e10] p-5 flex gap-3" data-testid="durability-summary">
               <CheckCircle size={16} className="text-signal mt-0.5 shrink-0" />
-              <p className="text-sm text-gray-200 leading-relaxed">{result.summary}</p>
+              <p className="text-sm text-zinc-100 leading-relaxed">{result.summary}</p>
             </div>
 
             {/* Physics metrics */}

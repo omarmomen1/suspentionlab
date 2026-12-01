@@ -871,8 +871,8 @@ export default function PDFExport({
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors text-white disabled:opacity-40 shadow-sm"
       >
         {exporting
-          ? <><Loader2 size={13} className="animate-spin text-signal" /> Generating 3-Page Vector PDF…</>
-          : <><FileDown size={13} className="text-signal" /> Export 3-Page Vector PDF</>}
+          ? <><Loader2 size={13} className="animate-spin text-signal" /> Generating PDF report…</>
+          : <><FileDown size={13} className="text-signal" /> Export PDF Report</>}
       </button>
       {exportError && (
         <span role="alert" className="text-xs text-rose-400 font-mono max-w-[240px] truncate" title={exportError}>

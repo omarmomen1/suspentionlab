@@ -1,5 +1,5 @@
 /**
- * SL-07: the "Export 3-Page Vector PDF" button must produce a file or a loud
+ * SL-07: the "Export PDF Report" button must produce a file or a loud
  * error, never silence. When a run label exists the report is rendered by the
  * backend (authentic hashes, approval state, audit lineage); the client-side
  * jsPDF renderer stays as the fallback for screens with no stored run.
