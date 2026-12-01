@@ -63,12 +63,12 @@ test.describe('SuspensionLab PRO - Engineering Decision OS Stateful Workflow', (
     await expect(testInCompareBtn).toBeVisible({ timeout: 25000 });
   });
 
-  // Known unresolved app/fixture gap, also tracked by integrity Test 2b:
-  // CI on 0c016f5 clicked Generate Setup Proposal but approval-state-container
-  // never mounted within 35 s. Earlier CI passed, so this may depend on shared
-  // proposal state; neither the endpoint failure nor its cause is proven.
-  // Keep the full intended sign-off assertions, do not replace them with a pass.
-  test.fixme('Test C: Investigation -> Governance Approval Sign-Off with HMAC Signature', async ({ page }) => {
+  // Diagnosis (local, 1 CPU): POST /twins/active/propose runs about 10 quarter-car simulations one after
+  // another (baseline + 8 k_s/c candidates + 1 focus combo), about 2.4 s each (scipy LSODA, ~53k steps), so it
+  // takes 24 s or more, and 41 s was measured under load. The approval container only mounts after the POST
+  // returns, so the old 35 s wait raced the endpoint. Raised to 90 s. If CI still fails this goes back to fixme.
+  test('Test C: Investigation -> Governance Approval Sign-Off with HMAC Signature', async ({ page }) => {
+    test.setTimeout(180000);
     await login(page);
 
     // 1. Navigate to Investigation
@@ -89,7 +89,7 @@ test.describe('SuspensionLab PRO - Engineering Decision OS Stateful Workflow', (
     if (await noProposalCard.isVisible()) {
       const genBtn = page.locator('[data-testid="btn-generate-proposal"]');
       await genBtn.click();
-      await expect(approvalContainer).toBeVisible({ timeout: 35000 });
+      await expect(approvalContainer).toBeVisible({ timeout: 90000 });
     }
 
     // 4. If currently pending sign-off, execute approval
