@@ -108,7 +108,7 @@ export default function KinematicsExportModal({
 
         <div className="text-xs text-slate-400 space-y-2">
           <p>
-            Export complete high-resolution kinematic sweep dataset for <strong>{setupName}</strong>.
+            Export complete high-resolution kinematic sweep dataset for the <strong>{setupName}</strong> hardpoint set. No saved vehicle or setup is attached to this run.
           </p>
           <div className="p-3 bg-slate-800/60 rounded-lg border border-slate-700/60 font-mono text-xs text-slate-300 space-y-1">
             <div>• Travel Range: [{zMin} mm, {zMax} mm] ({nSteps} points)</div>

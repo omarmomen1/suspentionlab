@@ -66,21 +66,21 @@ const ENTITY_CONFIG: Record<
 > = {
   EngineeringDecision: {
     label: "Engineering Decision",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: CheckCircle2,
   },
   Approval: {
     label: "Approval Record",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: ShieldCheck,
   },
   BlindValidation: {
     label: "Blind Validation",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: ShieldCheck,
@@ -94,7 +94,7 @@ const ENTITY_CONFIG: Record<
   },
   Optimization: {
     label: "Optimization",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: Sparkles,
@@ -108,7 +108,7 @@ const ENTITY_CONFIG: Record<
   },
   SetupCandidate: {
     label: "Setup Candidate",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: Wrench,
@@ -129,7 +129,7 @@ const ENTITY_CONFIG: Record<
   },
   CausalHypothesis: {
     label: "Causal Hypothesis",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: Sparkles,
@@ -143,28 +143,28 @@ const ENTITY_CONFIG: Record<
   },
   EngineeringQuestion: {
     label: "Engineering Question",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: FileQuestion,
   },
   Investigation: {
     label: "Investigation",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: Compass,
   },
   TelemetrySession: {
     label: "Telemetry Session",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: Disc,
   },
   TrackTestPrediction: {
     label: "Track Prediction",
-    bg: "bg-signal/15",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: Activity,
@@ -620,7 +620,7 @@ export default function EvidenceGraph({
 
         {/* Truncation & Limit UX (Explicit Requirement) */}
         {graphData?.traversal.limit_reached && (
-          <div className="flex items-center gap-1.5 text-signal font-mono text-xs bg-signal/10 px-2.5 py-1 rounded border border-signal/30">
+          <div className="flex items-center gap-1.5 text-signal font-mono text-xs bg-black/30 px-2.5 py-1 rounded border border-signal/30">
             <AlertTriangle size={13} />
             <span>
               TRUNCATED: Limit reached ({graphData.traversal.limit_type || "LIMIT_EXCEEDED"}). Returned{" "}
@@ -859,7 +859,7 @@ export default function EvidenceGraph({
                     <div className="flex items-center justify-between text-xs font-mono mb-1">
                       <div className="flex items-center gap-1 font-bold">
                         {isRoot && (
-                          <span className="px-1.5 py-0.5 rounded bg-signal/20 text-zinc-100 text-xs">
+                          <span className="px-1.5 py-0.5 rounded bg-black/30 text-zinc-100 text-xs">
                             ROOT
                           </span>
                         )}
@@ -928,7 +928,7 @@ export default function EvidenceGraph({
                 </div>
                 {selectedNode.entity_type === effectiveRoot.type &&
                   selectedNode.entity_id === effectiveRoot.id && (
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-signal/20 text-zinc-100 border border-signal/40 font-bold">
+                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-black/30 text-zinc-100 border border-signal/40 font-bold">
                       ROOT
                     </span>
                   )}

@@ -31,7 +31,7 @@ const TIER_CONFIG: Record<
   }
 > = {
   VALIDATED: {
-    bg: "bg-signal/60",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: ShieldCheck,
@@ -39,7 +39,7 @@ const TIER_CONFIG: Record<
     meaning: "Safe to base track suspension and aero decisions on.",
   },
   CONDITIONAL: {
-    bg: "bg-signal/60",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: AlertTriangle,
@@ -47,7 +47,7 @@ const TIER_CONFIG: Record<
     meaning: "Directionally useful; validate setup changes on car before race.",
   },
   EXPERIMENTAL: {
-    bg: "bg-signal/60",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     icon: AlertCircle,

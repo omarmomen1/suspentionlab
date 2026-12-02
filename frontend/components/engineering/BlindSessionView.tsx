@@ -245,9 +245,9 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
             data-testid="blind-state-badge"
             className={`px-3 py-1 text-xs font-semibold rounded-full border ${
               isLocked
-                ? "bg-signal/60 text-signal border-signal/60"
+                ? "bg-black/30 text-signal border-signal/60"
                 : isBlindActive
-                ? "bg-signal/60 text-zinc-100 border-signal/60 animate-pulse"
+                ? "bg-black/30 text-zinc-100 border-signal/60 animate-pulse"
                 : "bg-gray-800 text-gray-300 border-gray-700"
             }`}
           >
@@ -318,7 +318,7 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
       {isLocked ? (
         <>
           {/* LOCKED STATE DISPLAY */}
-          <div className="p-5 rounded-lg bg-signal/30 border border-signal/60 space-y-3">
+          <div className="p-5 rounded-lg bg-black/30 border border-signal/60 space-y-3">
             <div className="flex items-center space-x-2 text-signal font-semibold">
               <Lock className="w-5 h-5 text-signal" />
               <span>SUBMISSION LOCKED & IMMUTABLE</span>
@@ -336,7 +336,7 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
 
           {/* ── REVEAL BOUNDARY (READY_FOR_REVEAL) ── */}
           {session.status === "READY_FOR_REVEAL" && (
-            <div className="p-5 rounded-lg bg-signal/30 border border-signal/60 space-y-3">
+            <div className="p-5 rounded-lg bg-black/30 border border-signal/60 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2 text-zinc-100 font-semibold">
                   <Unlock className="w-5 h-5 text-signal" />
@@ -371,7 +371,7 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
                     data-testid="comparison-verdict-badge"
                     className={`px-3 py-1 text-xs font-bold rounded border ${
                       comparison.verdict === "WITHIN_TOLERANCE" || comparison.verdict === "CORRECT" || comparison.verdict === "CORRECT_DIRECTION" || comparison.verdict === "SUPPORTED"
-                        ? "bg-signal/80 text-signal border-signal/40"
+                        ? "bg-black/30 text-signal border-signal/40"
                         : comparison.verdict === "METRICS_ONLY"
                         ? "bg-blue-950/80 text-blue-300 border-blue-800"
                         : comparison.verdict === "UNCOMPARABLE"

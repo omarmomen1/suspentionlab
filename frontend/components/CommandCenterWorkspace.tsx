@@ -212,7 +212,7 @@ export default function CommandCenterWorkspace() {
                   Engineering Command Center
                 </span>
                 <span className="text-zinc-400">•</span>
-                <span className="text-emerald-400 font-bold">{mode} WORKSPACE</span>
+                <span className="text-signal font-bold">{mode} WORKSPACE</span>
                 <span className="text-zinc-400">•</span>
                 <span className="text-gray-400">SESSION: {sessionName}</span>
               </div>
@@ -223,7 +223,7 @@ export default function CommandCenterWorkspace() {
               <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 font-mono mt-2">
                 <span>Setup: <strong className="text-white">{activeVehicleContext.setup}</strong> ({activeVehicleContext.setupVersion})</span>
                 <span>•</span>
-                <span>Track: <strong className="text-cyan-400">{activeVehicleContext.track}</strong></span>
+                <span>Track: <strong className="text-signal">{activeVehicleContext.track}</strong></span>
                 <span>•</span>
                 <span>Model Version: <strong className="text-signal">{activeVehicleContext.modelVersion}</strong></span>
                 <span>•</span>
@@ -250,7 +250,7 @@ export default function CommandCenterWorkspace() {
 
               <Link
                 href="/investigate"
-                className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(242,169,0,0.25)]"
+                className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(200,240,75,0.25)]"
               >
                 <span>Investigation Room</span>
                 <ArrowRight size={14} />
@@ -348,7 +348,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.model_confidence.status === "VALIDATED" ? "text-emerald-400 font-bold" : "text-signal"}>
+                <span className={healthData?.model_confidence.status === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
                   {healthData?.model_confidence.band || "UNVALIDATED"}
                 </span>
                 <span className="text-zinc-400">
@@ -381,7 +381,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.telemetry_freshness.status === "STREAMING" ? "text-emerald-400 font-bold" : "text-gray-400"}>
+                <span className={healthData?.telemetry_freshness.status === "STREAMING" ? "text-signal font-bold" : "text-gray-400"}>
                   {healthData?.telemetry_freshness.status || "IDLE"}
                 </span>
                 <span className="text-zinc-400">
@@ -414,7 +414,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-emerald-400 font-bold">{healthData?.simulation_health.residuals_clean ? "CLEAN" : "PENDING"}</span>
+                <span className="text-signal font-bold">{healthData?.simulation_health.residuals_clean ? "CLEAN" : "PENDING"}</span>
                 <span className="text-zinc-400 truncate max-w-[70px]">
                   {healthData?.simulation_health.last_run_label || "No Run"}
                 </span>
@@ -445,7 +445,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.validation_health.status === "VALIDATED" ? "text-emerald-400 font-bold" : "text-signal"}>
+                <span className={healthData?.validation_health.status === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
                   {healthData?.validation_health.status || "UNVALIDATED"}
                 </span>
                 <span className="text-zinc-400">
@@ -478,7 +478,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-emerald-400 font-bold">{healthData?.digital_twin_health.status || "VALIDATED"}</span>
+                <span className="text-signal font-bold">{healthData?.digital_twin_health.status || "VALIDATED"}</span>
                 <span className="text-zinc-400">
                   {healthData?.digital_twin_health.calibration_count ?? 0} Calibrations
                 </span>
@@ -509,7 +509,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-emerald-400 font-bold">{healthData?.operating_envelope.status || "WITHIN_LIMITS"}</span>
+                <span className="text-signal font-bold">{healthData?.operating_envelope.status || "WITHIN_LIMITS"}</span>
                 <span className="text-zinc-400">Travel &lt; 50mm</span>
               </div>
             </div>
@@ -562,11 +562,11 @@ export default function CommandCenterWorkspace() {
             {/* Deep Comparative Intelligence */}
             <Link
               href="/compare"
-              className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-signal/50 hover:bg-signal/20 transition-all group flex flex-col justify-between space-y-3"
+              className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-signal/50 hover:bg-black/30 transition-all group flex flex-col justify-between space-y-3"
             >
               <div>
                 <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-signal/20 text-signal border border-signal/30">
+                  <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-black/30 text-signal border border-signal/30">
                     STAGE 04: COMPARE
                   </span>
                   <ArrowRight size={14} className="text-zinc-400 group-hover:text-signal transition-transform group-hover:translate-x-1" />
@@ -587,16 +587,16 @@ export default function CommandCenterWorkspace() {
             {/* Multi-Objective Pareto Optimizer */}
             <Link
               href="/optimize"
-              className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-cyan-500/50 hover:bg-cyan-950/20 transition-all group flex flex-col justify-between space-y-3"
+              className="p-4 rounded-2xl bg-white/[0.02] border border-white/10 hover:border-signal/50 hover:bg-black/30 transition-all group flex flex-col justify-between space-y-3"
             >
               <div>
                 <div className="flex items-center justify-between text-xs mb-2">
-                  <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/30">
+                  <span className="px-2 py-0.5 rounded text-xs font-mono font-bold bg-black/30 text-signal border border-signal/30">
                     STAGE 05: OPTIMIZE
                   </span>
-                  <ArrowRight size={14} className="text-zinc-400 group-hover:text-cyan-400 transition-transform group-hover:translate-x-1" />
+                  <ArrowRight size={14} className="text-zinc-400 group-hover:text-signal transition-transform group-hover:translate-x-1" />
                 </div>
-                <div className="text-sm font-bold text-white group-hover:text-cyan-300 transition-colors">
+                <div className="text-sm font-bold text-white group-hover:text-signal transition-colors">
                   Pareto Frontier Optimizer
                 </div>
                 <p className="text-xs text-gray-400 mt-1 leading-relaxed">
@@ -605,7 +605,7 @@ export default function CommandCenterWorkspace() {
               </div>
               <div className="pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono text-zinc-400">
                 <span>Non-Dominated Sort</span>
-                <span className="text-cyan-400 font-bold">[ VIEW FRONTIER ]</span>
+                <span className="text-signal font-bold">[ VIEW FRONTIER ]</span>
               </div>
             </Link>
           </div>
@@ -628,7 +628,7 @@ export default function CommandCenterWorkspace() {
               </span>
               <button
                 onClick={() => setIsCreateModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(242,169,0,0.25)] cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(200,240,75,0.25)] cursor-pointer"
               >
                 <Plus size={13} />
                 <span>NEW ENGINEERING QUESTION</span>
@@ -696,7 +696,7 @@ export default function CommandCenterWorkspace() {
                 href={step.href}
                 className={`p-3 rounded-2xl border transition-all flex flex-col justify-between ${
                   step.active
-                    ? "bg-signal/40 border-signal/50 shadow-[0_0_15px_rgba(168,85,247,0.2)]"
+                    ? "bg-black/30 border-signal/50 shadow-[0_0_15px_rgba(168,85,247,0.2)]"
                     : "bg-white/[0.02] border-white/[0.06] hover:border-signal/40 hover:bg-white/[0.04]"
                 }`}
               >

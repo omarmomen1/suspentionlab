@@ -34,7 +34,7 @@ export default function SimulationStatus({
         </div>
         <div className="flex items-center gap-1.5">
           {isRunning ? (
-            <span className="px-2 py-0.5 rounded bg-signal/60 border border-signal/40 text-signal font-bold text-xs flex items-center gap-1">
+            <span className="px-2 py-0.5 rounded bg-black/30 border border-signal/40 text-signal font-bold text-xs flex items-center gap-1">
               <Loader2 size={10} className="animate-spin" /> RUNNING
             </span>
           ) : isFailed ? (
@@ -42,7 +42,7 @@ export default function SimulationStatus({
               <AlertCircle size={10} /> DIVERGED
             </span>
           ) : (
-            <span className="px-2 py-0.5 rounded bg-signal/60 border border-signal/40 text-signal font-bold text-xs flex items-center gap-1">
+            <span className="px-2 py-0.5 rounded bg-black/30 border border-signal/40 text-signal font-bold text-xs flex items-center gap-1">
               <CheckCircle2 size={10} /> CONVERGED
             </span>
           )}

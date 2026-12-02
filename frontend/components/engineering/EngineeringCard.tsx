@@ -111,7 +111,7 @@ export default function EngineeringCard({
         )}
 
         {status === "stale" && (
-          <div className="mb-4 p-2.5 rounded-xl bg-signal/30 border border-signal/30 flex items-center justify-between text-xs font-mono text-zinc-100">
+          <div className="mb-4 p-2.5 rounded-xl bg-black/30 border border-signal/30 flex items-center justify-between text-xs font-mono text-zinc-100">
             <span className="flex items-center gap-2">
               <AlertTriangle size={14} /> Telemetry data is stale (&gt; 30s since DAQ heartbeat)
             </span>
@@ -130,7 +130,7 @@ export default function EngineeringCard({
         )}
 
         {status === "degraded" && (
-          <div className="mb-4 p-2.5 rounded-xl bg-signal/30 border border-signal/30 flex items-center gap-2 text-xs font-mono text-zinc-100">
+          <div className="mb-4 p-2.5 rounded-xl bg-black/30 border border-signal/30 flex items-center gap-2 text-xs font-mono text-zinc-100">
             <AlertTriangle size={14} /> Degraded telemetry: sensor dropouts detected in Rear Ride Height channel.
           </div>
         )}

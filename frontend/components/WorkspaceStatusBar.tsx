@@ -54,11 +54,11 @@ export default function WorkspaceStatusBar() {
   const getValidationBadge = (status: string) => {
     switch (status) {
       case "VALIDATED":
-        return "bg-emerald-950/60 border-emerald-500/40 text-emerald-400";
+        return "bg-black/30 border-signal/40 text-signal";
       case "CONDITIONAL":
-        return "bg-signal/60 border-signal/40 text-signal";
+        return "bg-black/30 border-signal/40 text-signal";
       case "EXPERIMENTAL":
-        return "bg-signal/60 border-signal/40 text-signal";
+        return "bg-black/30 border-signal/40 text-signal";
       case "SIMULATION ONLY (UNCORRELATED)":
       case "SIMULATION ONLY":
         return "bg-sky-950/60 border-sky-500/40 text-sky-400";
@@ -80,7 +80,7 @@ export default function WorkspaceStatusBar() {
             className="px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-gray-300 font-bold text-xs tracking-wider flex items-center gap-1.5 shrink-0 cursor-default"
             title="Workspace Environment (Read-only)"
           >
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+            <span className="w-1.5 h-1.5 rounded-full bg-signal" />
             <span>{process.env.NODE_ENV === "production" ? "PRODUCTION" : "LOCAL / DEV"}</span>
           </div>
 
@@ -113,7 +113,7 @@ export default function WorkspaceStatusBar() {
               max={26}
               className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] overflow-hidden whitespace-nowrap align-middle"
             />
-            <span className="px-1.5 py-0.2 rounded bg-signal/50 border border-signal/30 text-xs text-signal font-bold shrink-0">
+            <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
             </span>
           </div>
@@ -125,7 +125,7 @@ export default function WorkspaceStatusBar() {
             className="hidden xl:flex items-center gap-1.5 text-gray-300 min-w-0"
             title={`Active ${describeTrackLike(track.name).kind}: ${track.name}`}
           >
-            <Flag size={12} className="text-cyan-400 shrink-0" />
+            <Flag size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">
               {describeTrackLike(track.name).kind}:
             </span>
@@ -178,7 +178,7 @@ export default function WorkspaceStatusBar() {
             aria-label="Toggle Workspace Context Panel"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition-all ${
               isExpanded
-                ? "bg-signal/15 border-signal/40 text-signal shadow-[0_0_12px_rgba(242,169,0,0.12)]"
+                ? "bg-signal/15 border-signal/40 text-signal shadow-[0_0_12px_rgba(200,240,75,0.12)]"
                 : "bg-white/[0.04] border-white/[0.08] text-gray-300 hover:text-white hover:bg-white/[0.08]"
             }`}
           >
@@ -241,7 +241,7 @@ export default function WorkspaceStatusBar() {
                     <span className="text-gray-400 font-bold uppercase flex items-center gap-1.5 text-xs tracking-wider">
                       <Wrench size={13} className="text-signal" /> Active Setup
                     </span>
-                    <span className="px-1.5 py-0.2 rounded bg-signal/50 border border-signal/30 text-xs text-signal font-bold">
+                    <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold">
                       {setup.version}
                     </span>
                   </div>
@@ -265,9 +265,9 @@ export default function WorkspaceStatusBar() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 font-bold uppercase flex items-center gap-1.5 text-xs tracking-wider">
-                      <Flag size={13} className="text-cyan-400" /> Circuit & Tires
+                      <Flag size={13} className="text-signal" /> Circuit & Tires
                     </span>
-                    <span className="text-xs text-cyan-400 font-bold font-mono">{track.length_m.toLocaleString()} m</span>
+                    <span className="text-xs text-signal font-bold font-mono">{track.length_m.toLocaleString()} m</span>
                   </div>
                   <div className="font-semibold text-white text-sm truncate">{track.name}</div>
                   <div className="text-xs text-gray-400 space-y-0.5 pt-1">
@@ -286,13 +286,13 @@ export default function WorkspaceStatusBar() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 font-bold uppercase flex items-center gap-1.5 text-xs tracking-wider">
-                      <ShieldCheck size={13} className="text-emerald-400" /> Governance & Solver
+                      <ShieldCheck size={13} className="text-signal" /> Governance & Solver
                     </span>
                     <span className={`px-1.5 py-0.2 rounded border text-xs font-bold ${getValidationBadge(validation.status)}`}>
                       {Math.round(validation.score)}% Score
                     </span>
                   </div>
-                  <div className="font-semibold text-emerald-400 text-sm">{validation.status}</div>
+                  <div className="font-semibold text-signal text-sm">{validation.status}</div>
                   <div className="text-xs text-gray-400 space-y-0.5 pt-1">
                     <div><span className="text-zinc-400">Solver:</span> {simulation.solverInfo.solver}</div>
                     <div><span className="text-zinc-400">Model Ver:</span> {modelVersion}</div>
@@ -301,7 +301,7 @@ export default function WorkspaceStatusBar() {
                 </div>
                 <Link
                   href={`/report?run_id=${encodeURIComponent(simulation.activeRunId || "latest")}`}
-                  className="mt-3 text-xs text-emerald-400 hover:underline font-semibold flex items-center gap-1 truncate"
+                  className="mt-3 text-xs text-signal hover:underline font-semibold flex items-center gap-1 truncate"
                 >
                   Active Run: {simulation.activeRunId || "RUN-VAL-7ceb75"} <ExternalLink size={10} />
                 </Link>

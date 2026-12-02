@@ -35,7 +35,7 @@ const STATUS_CONFIG: Record<
   }
 > = {
   CURRENT: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
@@ -43,7 +43,7 @@ const STATUS_CONFIG: Record<
     defaultLabel: "CURRENT",
   },
   HEALTHY: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
@@ -51,7 +51,7 @@ const STATUS_CONFIG: Record<
     defaultLabel: "CURRENT",
   },
   STALE: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
@@ -59,7 +59,7 @@ const STATUS_CONFIG: Record<
     defaultLabel: "STALE",
   },
   DEGRADED: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
@@ -99,7 +99,7 @@ const STATUS_CONFIG: Record<
     defaultLabel: "PENDING",
   },
   PROCESSING: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",

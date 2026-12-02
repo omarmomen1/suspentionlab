@@ -249,11 +249,13 @@ class KinematicsStudyService:
         w("# ==========================================================================\n")
         w("# SuspensionLab PRO — Kinematic Travel Sweep Export\n")
         w(f"# Run ID:          {sweep_data.get('run_id', 'unknown')}\n")
-        w(f"# Setup ID:        {sweep_data.get('setup_id', 'custom')}\n")
-        w(f"# Vehicle ID:      {sweep_data.get('vehicle_id', 'corner_multibody')}\n")
-        w(f"# Solver Backend:  {sweep_data.get('backend', 'C++ kinematics_core')}\n")
-        w(f"# Solver Version:  {sweep_data.get('solver_version', '2.1.0-simd')}\n")
-        w(f"# Geometry Hash:   {sweep_data.get('geometry_hash', 'none')}\n")
+        # A field the run did not carry is written as NOT SET. The CSV and the
+        # JSON from the same run must not disagree about setup or vehicle.
+        w(f"# Setup ID:        {sweep_data.get('setup_id') or 'NOT SET'}\n")
+        w(f"# Vehicle ID:      {sweep_data.get('vehicle_id') or 'NOT SET'}\n")
+        w(f"# Solver Backend:  {sweep_data.get('backend') or 'NOT SET'}\n")
+        w(f"# Solver Version:  {sweep_data.get('solver_version') or 'NOT SET'}\n")
+        w(f"# Geometry Hash:   {sweep_data.get('geometry_hash') or 'NOT SET'}\n")
         w(f"# Generated At:    {sweep_data.get('timestamp', datetime.now(timezone.utc).isoformat())}\n")
         w("# Units: travel [mm], angles [deg], lengths [mm], derivatives [deg/100mm, mm/mm, 1/m]\n")
         w("# ==========================================================================\n")

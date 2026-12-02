@@ -59,7 +59,7 @@ const SEVERITY_CONFIG: Record<
     icon: AlertCircle,
   },
   WARNING: {
-    badgeClass: "bg-signal/60 border-signal/50 text-signal",
+    badgeClass: "bg-black/30 border-signal/50 text-signal",
     borderClass: "border-signal/30 hover:border-signal/60",
     bgClass: "bg-gradient-to-r from-signal/20 to-transparent",
     icon: AlertTriangle,
@@ -149,7 +149,7 @@ export default function EngineeringQuestion({
         {onInvestigate ? (
           <button
             onClick={() => onInvestigate(question)}
-            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(242,169,0,0.2)] shrink-0 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(200,240,75,0.2)] shrink-0 cursor-pointer"
           >
             <span>Launch Investigation</span>
             <ArrowRight size={13} />
@@ -157,7 +157,7 @@ export default function EngineeringQuestion({
         ) : (
           <Link
             href={question.investigationRoute || `/investigate?id=${encodeURIComponent(question.id)}`}
-            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(242,169,0,0.2)] shrink-0"
+            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(200,240,75,0.2)] shrink-0"
           >
             <span>Launch Investigation</span>
             <ArrowRight size={13} />

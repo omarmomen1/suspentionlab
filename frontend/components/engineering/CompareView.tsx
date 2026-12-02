@@ -68,7 +68,7 @@ export default function CompareView({
         </div>
 
         <div className="flex items-center gap-3">
-          <span className="text-xs font-mono px-3 py-1 rounded bg-signal/20 text-signal border border-signal/40">
+          <span className="text-xs font-mono px-3 py-1 rounded bg-black/30 text-signal border border-signal/40">
             Holdout Evidence R²: {(evidenceScore * 100).toFixed(1)}%
           </span>
           {onApplyCandidate && (
@@ -122,7 +122,7 @@ export default function CompareView({
       {/* 2 & 3. What Improved vs What Got Worse */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
         {/* Improved */}
-        <div className="bg-signal/20 border border-signal/40 rounded-xl p-4 space-y-3">
+        <div className="bg-black/30 border border-signal/40 rounded-xl p-4 space-y-3">
           <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase text-signal">
             <TrendingUp className="w-4 h-4" />
             <span>2. What Improved (Simulation Gains)</span>
@@ -140,7 +140,7 @@ export default function CompareView({
         </div>
 
         {/* Got Worse / Tradeoffs */}
-        <div className="bg-signal/20 border border-signal/40 rounded-xl p-4 space-y-3">
+        <div className="bg-black/30 border border-signal/40 rounded-xl p-4 space-y-3">
           <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase text-signal">
             <TrendingDown className="w-4 h-4" />
             <span>3. What Got Worse (Mandatory Tradeoffs)</span>

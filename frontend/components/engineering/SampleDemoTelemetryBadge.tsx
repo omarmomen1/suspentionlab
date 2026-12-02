@@ -23,7 +23,7 @@ export default function SampleDemoTelemetryBadge({
   return (
     <span
       data-testid="sample-demo-telemetry-badge"
-      className={`inline-flex items-center font-mono font-bold uppercase tracking-wider rounded-md border bg-signal/50 border-signal/40 text-zinc-100 ${sizeClasses} ${className}`}
+      className={`inline-flex items-center font-mono font-bold uppercase tracking-wider rounded-md border bg-black/30 border-signal/40 text-zinc-100 ${sizeClasses} ${className}`}
       title="Built-in synthetic demo telemetry dataset for parser verification and demonstration — not live car DAQ data."
     >
       <FlaskConical size={iconSizes} className="shrink-0 text-signal" />

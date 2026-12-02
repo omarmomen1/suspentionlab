@@ -31,10 +31,10 @@ interface TelemetryChannelDef {
 }
 
 const AVAILABLE_CHANNELS: TelemetryChannelDef[] = [
-  { id: "speed_kmh", name: "Vehicle Speed", unit: "km/h", color: "#22d3ee", nominalMin: 0, nominalMax: 340 },
+  { id: "speed_kmh", name: "Vehicle Speed", unit: "km/h", color: "#C8F04B", nominalMin: 0, nominalMax: 340 },
   { id: "lat_g", name: "Lateral Acceleration", unit: "g", color: "#c084fc", nominalMin: -4.5, nominalMax: 4.5 },
   { id: "long_g", name: "Longitudinal Acceleration", unit: "g", color: "#C8F04B", nominalMin: -5.0, nominalMax: 2.0 },
-  { id: "damper_vel_fl", name: "Damper Vel FL", unit: "mm/s", color: "#34d399", nominalMin: -600, nominalMax: 600 },
+  { id: "damper_vel_fl", name: "Damper Vel FL", unit: "mm/s", color: "#C8F04B", nominalMin: -600, nominalMax: 600 },
   { id: "ride_height_f", name: "Ride Height Front", unit: "mm", color: "#f472b6", nominalMin: 15, nominalMax: 60 },
   { id: "steer_deg", name: "Steering Angle", unit: "deg", color: "#60a5fa", nominalMin: -90, nominalMax: 90 },
 ];
@@ -169,9 +169,9 @@ export default function TelemetrySyncView() {
     const t = hoverTime ?? 0;
     if (t < 5.0) return { phase: "STRAIGHT", label: "Kemmel Straight (Terminal Vmax)", color: "text-blue-400 bg-blue-950/40 border-blue-500/30" };
     if (t < 8.2) return { phase: "BRAKING", label: "Turn 5 Braking Zone (-4.2G)", color: "text-rose-400 bg-rose-950/40 border-rose-500/30" };
-    if (t < 11.5) return { phase: "CORNER_ENTRY", label: "Turn 5 Entry (Trail Braking)", color: "text-signal bg-signal/40 border-signal/30" };
-    if (t < 14.8) return { phase: "APEX", label: "Turn 6 Apex (Inner Curb Strike)", color: "text-signal bg-signal/40 border-signal/30" };
-    return { phase: "CORNER_EXIT", label: "Turn 7 Exit (Full Throttle Acceleration)", color: "text-emerald-400 bg-emerald-950/40 border-emerald-500/30" };
+    if (t < 11.5) return { phase: "CORNER_ENTRY", label: "Turn 5 Entry (Trail Braking)", color: "text-signal bg-black/30 border-signal/30" };
+    if (t < 14.8) return { phase: "APEX", label: "Turn 6 Apex (Inner Curb Strike)", color: "text-signal bg-black/30 border-signal/30" };
+    return { phase: "CORNER_EXIT", label: "Turn 7 Exit (Full Throttle Acceleration)", color: "text-signal bg-black/30 border-signal/30" };
   }, [hoverTime]);
 
   // Aggregate all detected events across all active channels
@@ -252,7 +252,7 @@ export default function TelemetrySyncView() {
           <div className="p-4 rounded-2xl bg-[#111116] border border-white/[0.08] space-y-3">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="font-bold text-white flex items-center gap-1.5">
-                <Flag size={14} className="text-cyan-400" /> Spa Sector 2 Map
+                <Flag size={14} className="text-signal" /> Spa Sector 2 Map
               </span>
               <span className="text-gray-400">{Math.round(trackProgress * 100)}% of sector</span>
             </div>
@@ -289,7 +289,7 @@ export default function TelemetrySyncView() {
                   }
                   return (
                     <g transform={`translate(${cx}, ${cy})`}>
-                      <circle r="8" fill="#22d3ee" fillOpacity="0.3" className="animate-ping" />
+                      <circle r="8" fill="#C8F04B" fillOpacity="0.3" className="animate-ping" />
                       <circle r="5" fill="#C8F04B" stroke="#ffffff" strokeWidth="1.5" />
                     </g>
                   );
@@ -362,7 +362,7 @@ export default function TelemetrySyncView() {
                   <div
                     key={i}
                     onClick={() => setHoverTime(evt.time_s)}
-                    className="p-2.5 rounded-xl bg-signal/20 border border-signal/30 text-xs font-mono cursor-pointer hover:bg-signal/40 transition-colors"
+                    className="p-2.5 rounded-xl bg-black/30 border border-signal/30 text-xs font-mono cursor-pointer hover:bg-black/30 transition-colors"
                   >
                     <div className="flex items-center justify-between font-bold text-zinc-100">
                       <span>{evt.type}</span>

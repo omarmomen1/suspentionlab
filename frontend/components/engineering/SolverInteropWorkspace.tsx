@@ -602,7 +602,7 @@ export function SolverInteropWorkspace() {
 
       {/* Epistemic Truth Banners (Phase 7.3 & 7.4) */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="p-3 rounded-lg border border-signal/40 bg-signal/20 flex items-start gap-2.5">
+        <div className="p-3 rounded-lg border border-signal/40 bg-black/30 flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />
           <div className="text-xs">
             <span className="font-semibold text-zinc-100 block">EXPORTED ≠ EXECUTED</span>
@@ -616,7 +616,7 @@ export function SolverInteropWorkspace() {
             <span className="text-slate-400">Zero exit code is not physical vehicle validation.</span>
           </div>
         </div>
-        <div className="p-3 rounded-lg border border-signal/40 bg-signal/20 flex items-start gap-2.5">
+        <div className="p-3 rounded-lg border border-signal/40 bg-black/30 flex items-start gap-2.5">
           <Scale className="w-4 h-4 text-signal shrink-0 mt-0.5" />
           <div className="text-xs">
             <span className="font-semibold text-signal block">RECONCILED ≠ SIGNED-OFF</span>
@@ -637,7 +637,7 @@ export function SolverInteropWorkspace() {
             <span className="text-slate-400">MSC Adams and MATLAB proprietary solvers unverified on host.</span>
           </div>
         </div>
-        <div className="p-3 rounded-lg border border-signal/40 bg-signal/20 flex items-start gap-2.5">
+        <div className="p-3 rounded-lg border border-signal/40 bg-black/30 flex items-start gap-2.5">
           <Cpu className="w-4 h-4 text-signal shrink-0 mt-0.5" />
           <div className="text-xs">
             <span className="font-semibold text-signal block">HONEST RUNTIME GATE</span>
@@ -987,8 +987,8 @@ export function SolverInteropWorkspace() {
                 <div
                   className={`p-3.5 rounded-lg border text-xs ${
                     preflightResult.is_available && preflightResult.warnings.length === 0
-                      ? "bg-signal/20 border-signal/40 text-signal"
-                      : "bg-signal/20 border-signal/40 text-zinc-100"
+                      ? "bg-black/30 border-signal/40 text-signal"
+                      : "bg-black/30 border-signal/40 text-zinc-100"
                   }`}
                 >
                   <div className="font-semibold flex items-center gap-1.5 mb-1">
@@ -1049,7 +1049,7 @@ export function SolverInteropWorkspace() {
                     <button
                       onClick={handleRecoverCrashed}
                       disabled={recoveringJobs}
-                      className="text-xs text-signal hover:text-zinc-100 border border-signal/60 bg-signal/20 px-2.5 py-1 rounded flex items-center gap-1 transition"
+                      className="text-xs text-signal hover:text-zinc-100 border border-signal/60 bg-black/30 px-2.5 py-1 rounded flex items-center gap-1 transition"
                       title="Reap orphaned jobs whose execution lease expired"
                     >
                       <AlertTriangle className={`w-3 h-3 ${recoveringJobs ? "animate-spin" : ""}`} />
@@ -1470,7 +1470,7 @@ export function SolverInteropWorkspace() {
                       Multi-Domain Co-Simulation Interface & FMI Capabilities
                     </h3>
                   </div>
-                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-signal/80 text-signal border border-signal/40">
+                  <span className="text-xs font-mono px-2 py-0.5 rounded bg-black/30 text-signal border border-signal/40">
                     Phase 7.5 Verified
                   </span>
                 </div>

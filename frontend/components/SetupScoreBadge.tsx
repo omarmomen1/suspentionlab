@@ -33,9 +33,9 @@ interface SetupScoreBadgeProps {
 }
 
 const BAND_STYLES: Record<string, string> = {
-  Excellent: "text-emerald-400 border-emerald-500/30 bg-emerald-500/5",
+  Excellent: "text-signal border-signal/30 bg-black/30",
   Good:      "text-signal border-signal/30 bg-signal/5",
-  Fair:      "text-signal border-signal/30 bg-signal/5",
+  Fair:      "text-signal border-signal/30 bg-black/30",
   Poor:      "text-red-400 border-red-500/30 bg-red-500/5",
 };
 

@@ -17,7 +17,7 @@ const truncate = (v: string, head = 8, tail = 4): string =>
   v.length > head + tail + 3 ? `${v.slice(0, head)}...${v.slice(-tail)}` : v;
 
 /**
- * Wave 6: compact provenance "Trust Badge" shown as a footer on solver
+ * Wave 6: compact provenance "Trust Badge" (it states what the run recorded, it does not claim anything was verified) shown as a footer on solver
  * figures and reports. Renders nothing when no provenance fields are present,
  * so callers can mount it unconditionally on any result object.
  */
@@ -32,9 +32,9 @@ export default function TrustBadge({ solverVersion, runId, inputSha256, classNam
       data-testid="trust-badge"
       className={`flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-zinc-400 print:text-gray-600 ${className}`}
     >
-      <span className="inline-flex items-center gap-1 text-emerald-500 print:text-emerald-700">
+      <span className="inline-flex items-center gap-1 text-signal print:text-gray-700">
         <ShieldCheck size={12} aria-hidden />
-        <span className="font-semibold tracking-wide uppercase">Verified provenance</span>
+        <span className="font-semibold tracking-wide uppercase">Run provenance</span>
       </span>
       {sv && <span title={`Solver version: ${sv}`}>solver {truncate(sv, 20, 0)}</span>}
       {rid && <span title={`Run ID: ${rid}`}>run {truncate(rid, 12, 0)}</span>}

@@ -78,7 +78,7 @@ export default function ApprovalState({
       data-testid="approval-state-container"
       className={`p-4 rounded-2xl border font-mono text-xs ${
         isApproved
-          ? "bg-signal/20 border-signal/40 text-signal"
+          ? "bg-black/30 border-signal/40 text-signal"
           : isRejected
           ? "bg-rose-950/20 border-rose-500/40 text-rose-300"
           : "bg-white/[0.02] border-white/[0.08] text-gray-300"
@@ -159,7 +159,7 @@ export default function ApprovalState({
               data-testid="btn-approve-signoff"
               onClick={() => handleAction("APPROVED")}
               disabled={loading}
-              className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold hover:brightness-110 transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(242,169,0,0.2)]"
+              className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold hover:brightness-110 transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(200,240,75,0.2)]"
             >
               Approve & Sign-Off
             </button>

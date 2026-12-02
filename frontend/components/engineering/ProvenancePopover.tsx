@@ -72,8 +72,8 @@ export default function ProvenancePopover({
         </div>
 
         {!hasEvidence ? (
-          <div className="p-8 rounded-xl bg-signal/20 border border-signal/30 text-center space-y-3 font-mono">
-            <div className="w-12 h-12 rounded-full bg-signal/10 text-signal flex items-center justify-center mx-auto">
+          <div className="p-8 rounded-xl bg-black/30 border border-signal/30 text-center space-y-3 font-mono">
+            <div className="w-12 h-12 rounded-full bg-black/30 text-signal flex items-center justify-center mx-auto">
               <AlertTriangle size={24} />
             </div>
             <h4 className="text-sm font-bold text-zinc-100 uppercase tracking-wider">

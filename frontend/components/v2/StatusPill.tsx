@@ -6,7 +6,7 @@ import { mapBackendStatusToV2, V2_LABEL, type V2Status, V2_STATES } from "../../
 const STYLE: Record<V2Status, { fg: string; border: string; bg: string }> = {
   NOT_RUN: { fg: "text-gray-400", border: "border-gray-500/40", bg: "bg-gray-500/10" },
   RUNNING: { fg: "text-measured", border: "border-measured/50", bg: "bg-measured/10" },
-  VERIFIED: { fg: "text-signal", border: "border-signal/50", bg: "bg-signal/10" },
+  VERIFIED: { fg: "text-signal", border: "border-signal/50", bg: "bg-black/30" },
   // Warning reads as the approved durability banner does: dark card, lime border, light text.
   WARNING: { fg: "text-signal", border: "border-signal/50", bg: "bg-carbon" },
   OUT_OF_DOMAIN: { fg: "text-signal", border: "border-signal/50 border-dashed", bg: "bg-transparent" },

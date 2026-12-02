@@ -31,7 +31,7 @@ export default function ConstraintWarning({
       className={`p-4 rounded-2xl border font-mono text-xs ${
         isCritical
           ? "bg-rose-950/25 border-rose-500/40 text-rose-300"
-          : "bg-signal/25 border-signal/40 text-zinc-100"
+          : "bg-black/30 border-signal/40 text-zinc-100"
       } ${className}`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
@@ -49,7 +49,7 @@ export default function ConstraintWarning({
           className={`px-2 py-0.5 rounded text-xs font-bold uppercase border ${
             isCritical
               ? "bg-rose-950/60 border-rose-500/50 text-rose-300"
-              : "bg-signal/60 border-signal/50 text-zinc-100"
+              : "bg-black/30 border-signal/50 text-zinc-100"
           }`}
         >
           {severity}

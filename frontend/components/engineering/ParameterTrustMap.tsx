@@ -663,7 +663,7 @@ export function ParameterTrustMap({
     switch (state) {
       case "HIGH_CONFIDENCE":
         return {
-          bg: "bg-signal/80 border-signal/50 text-signal",
+          bg: "bg-black/30 border-signal/50 text-signal",
           icon: ShieldCheck,
           label: "HIGH CONFIDENCE",
         };
@@ -675,13 +675,13 @@ export function ParameterTrustMap({
         };
       case "SUPPORTED":
         return {
-          bg: "bg-signal/80 border-signal/50 text-signal",
+          bg: "bg-black/30 border-signal/50 text-signal",
           icon: FileCheck2,
           label: "SUPPORTED",
         };
       case "PROVISIONAL":
         return {
-          bg: "bg-signal/80 border-signal/50 text-zinc-100",
+          bg: "bg-black/30 border-signal/50 text-zinc-100",
           icon: Clock,
           label: "PROVISIONAL",
         };
@@ -705,7 +705,7 @@ export function ParameterTrustMap({
         };
       case "INSUFFICIENT_EVIDENCE":
         return {
-          bg: "bg-signal/80 border-signal/50 text-zinc-100",
+          bg: "bg-black/30 border-signal/50 text-zinc-100",
           icon: HelpCircle,
           label: "INSUFFICIENT EVIDENCE",
         };
@@ -722,9 +722,9 @@ export function ParameterTrustMap({
   const getValidationCoverageBadge = (coverage: ValidationCoverage) => {
     switch (coverage) {
       case "VALIDATED":
-        return "bg-signal/70 border-signal/40 text-signal";
+        return "bg-black/30 border-signal/40 text-signal";
       case "PARTIAL_VALIDATION":
-        return "bg-signal/70 border-signal/40 text-zinc-100";
+        return "bg-black/30 border-signal/40 text-zinc-100";
       case "CONFLICTING_VALIDATION":
         return "bg-rose-950/70 border-rose-500/40 text-rose-300";
       case "NO_VALIDATION":
@@ -737,13 +737,13 @@ export function ParameterTrustMap({
     switch (classification) {
       case "ROBUST_WITHIN_CREDIBLE_RANGE":
         return {
-          bg: "bg-signal/80 border-signal/50 text-signal",
+          bg: "bg-black/30 border-signal/50 text-signal",
           icon: ShieldCheck,
           label: "ROBUST WITHIN CREDIBLE RANGE",
         };
       case "POTENTIALLY_SENSITIVE":
         return {
-          bg: "bg-signal/80 border-signal/50 text-zinc-100",
+          bg: "bg-black/30 border-signal/50 text-zinc-100",
           icon: AlertTriangle,
           label: "POTENTIALLY SENSITIVE",
         };
@@ -769,7 +769,7 @@ export function ParameterTrustMap({
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-zinc-800 gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-signal/10 text-signal border border-signal/40">
+            <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-black/30 text-signal border border-signal/40">
               Phase 6.1
             </span>
             <span className="text-xs font-mono text-zinc-400">
@@ -1133,7 +1133,7 @@ export function ParameterTrustMap({
 
                 {/* Recency Warning / Advisory if recommended */}
                 {trustData.recency.reassessment_recommended && (
-                  <div className="mt-3 p-2.5 rounded bg-signal/40 border border-signal/30 text-xs text-zinc-100 flex items-start gap-2">
+                  <div className="mt-3 p-2.5 rounded bg-black/30 border border-signal/30 text-xs text-zinc-100 flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />
                     <div>
                       <div className="font-semibold text-zinc-100">Reassessment Recommended</div>
@@ -1532,7 +1532,7 @@ export function ParameterTrustMap({
 
                   {/* Outliers Alert Box */}
                   {fleetData.outliers && fleetData.outliers.length > 0 && (
-                    <div className="p-4 rounded-lg bg-signal/40 border border-signal/40 text-zinc-100 space-y-2">
+                    <div className="p-4 rounded-lg bg-black/30 border border-signal/40 text-zinc-100 space-y-2">
                       <div className="flex items-center gap-2 font-semibold text-xs text-zinc-100">
                         <AlertTriangle className="w-4 h-4" />
                         Statistical Outliers Detected ({fleetData.outliers.length})
@@ -1684,7 +1684,7 @@ export function ParameterTrustMap({
                       </div>
 
                       {impactData.sensitivity_evidence.status === "SENSITIVITY_UNAVAILABLE" ? (
-                        <div className="p-3 rounded bg-signal/30 border border-signal/30 text-zinc-100 text-xs">
+                        <div className="p-3 rounded bg-black/30 border border-signal/30 text-zinc-100 text-xs">
                           {impactData.sensitivity_evidence.warning || "Sensitivity evidence unavailable. Missing sensitivity is never treated as zero."}
                         </div>
                       ) : (
@@ -1836,7 +1836,7 @@ export function ParameterTrustMap({
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-signal/10 text-signal border border-signal/40">
+                          <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-black/30 text-signal border border-signal/40">
                             POLICY: {decisionExposureData.policy_version}
                           </span>
                           <span className="text-xs font-mono text-zinc-400">
@@ -1856,11 +1856,11 @@ export function ParameterTrustMap({
                         <span
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border ${
                             decisionExposureData.exposure_classification === "LOW_EXPOSURE"
-                              ? "bg-signal/70 border-signal/40 text-signal"
+                              ? "bg-black/30 border-signal/40 text-signal"
                               : decisionExposureData.exposure_classification === "MODERATE_EXPOSURE"
-                              ? "bg-signal/70 border-signal/40 text-zinc-100"
+                              ? "bg-black/30 border-signal/40 text-zinc-100"
                               : decisionExposureData.exposure_classification === "HIGH_EXPOSURE"
-                              ? "bg-signal/70 border-signal/40 text-zinc-100"
+                              ? "bg-black/30 border-signal/40 text-zinc-100"
                               : decisionExposureData.exposure_classification === "CRITICAL_CONFLICT_EXPOSURE"
                               ? "bg-rose-950/70 border-rose-500/40 text-rose-300"
                               : "bg-zinc-800 border-zinc-700 text-zinc-300"
@@ -1951,7 +1951,7 @@ export function ParameterTrustMap({
 
                   {/* Differential Reassessment Notice (if present) */}
                   {decisionExposureData.differential && (
-                    <div className="p-4 rounded-lg bg-signal/30 border border-signal/40 text-zinc-100 text-xs space-y-1">
+                    <div className="p-4 rounded-lg bg-black/30 border border-signal/40 text-zinc-100 text-xs space-y-1">
                       <div className="font-semibold flex items-center gap-1.5">
                         <RefreshCw className="w-3.5 h-3.5" />
                         Supersession Differential Analysis
@@ -1999,9 +1999,9 @@ export function ParameterTrustMap({
                                     dep.dependency_nature === "DIRECTLY_EVIDENCED"
                                       ? "bg-blue-950/70 border-blue-500/40 text-blue-300"
                                       : dep.dependency_nature === "QUANTITATIVELY_SENSITIVE"
-                                      ? "bg-signal/70 border-signal/40 text-signal"
+                                      ? "bg-black/30 border-signal/40 text-signal"
                                       : dep.dependency_nature === "QUALITATIVE_HYPOTHESIS"
-                                      ? "bg-signal/70 border-signal/40 text-zinc-100"
+                                      ? "bg-black/30 border-signal/40 text-zinc-100"
                                       : "bg-zinc-800 border-zinc-700 text-zinc-400"
                                   }`}
                                 >
@@ -2065,7 +2065,7 @@ export function ParameterTrustMap({
                               gap.severity === "CRITICAL"
                                 ? "bg-rose-950/20 border-rose-500/40"
                                 : gap.severity === "WARNING"
-                                ? "bg-signal/20 border-signal/40"
+                                ? "bg-black/30 border-signal/40"
                                 : "bg-blue-950/20 border-blue-500/40"
                             }`}
                           >
@@ -2076,7 +2076,7 @@ export function ParameterTrustMap({
                                   gap.severity === "CRITICAL"
                                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                     : gap.severity === "WARNING"
-                                    ? "bg-signal/20 text-zinc-100 border border-signal/40"
+                                    ? "bg-black/30 text-zinc-100 border border-signal/40"
                                     : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
                                 }`}
                               >
@@ -2128,7 +2128,7 @@ export function ParameterTrustMap({
                               <div className="flex items-center gap-2">
                                 <span className="font-bold">{hist.exposure_classification}</span>
                                 {hist.is_active ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-signal/20 text-signal border border-signal/40">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-black/30 text-signal border border-signal/40">
                                     ACTIVE
                                   </span>
                                 ) : (
@@ -2190,7 +2190,7 @@ export function ParameterTrustMap({
                   <button
                     onClick={() => handleRunRobustnessAnalysis(robustnessDecisionId, false)}
                     disabled={robustnessLoading}
-                    className="px-3 py-1 text-xs font-semibold rounded bg-signal/20 text-zinc-100 border border-signal/40 hover:bg-signal/30 transition disabled:opacity-50"
+                    className="px-3 py-1 text-xs font-semibold rounded bg-black/30 text-zinc-100 border border-signal/40 hover:bg-black/30 transition disabled:opacity-50"
                     data-testid="btn-run-robustness-analysis"
                   >
                     {robustnessLoading ? "Evaluating Envelope..." : "Analyze Robustness"}
@@ -2220,7 +2220,7 @@ export function ParameterTrustMap({
                       PREFLIGHT AUDIT: {preflightData.decision_id}
                     </span>
                     <span className={`px-2 py-0.5 text-xs font-bold rounded ${
-                      preflightData.is_ready ? "bg-signal/80 border border-signal/40 text-signal" : "bg-rose-950/80 border border-rose-500/40 text-rose-300"
+                      preflightData.is_ready ? "bg-black/30 border border-signal/40 text-signal" : "bg-rose-950/80 border border-rose-500/40 text-rose-300"
                     }`}>
                       {preflightData.is_ready ? "READY FOR PROPAGATION" : "BLOCKED"}
                     </span>
@@ -2242,7 +2242,7 @@ export function ParameterTrustMap({
                     </div>
                   </div>
                   {preflightData.warnings.length > 0 && (
-                    <div className="p-2 rounded bg-signal/30 border border-signal/30 text-zinc-100 text-xs">
+                    <div className="p-2 rounded bg-black/30 border border-signal/30 text-zinc-100 text-xs">
                       {preflightData.warnings.map((w, idx) => (
                         <div key={idx} className="flex items-center gap-1.5">
                           <AlertTriangle className="w-3.5 h-3.5 text-signal" />
@@ -2266,7 +2266,7 @@ export function ParameterTrustMap({
                 <div className="space-y-6" data-testid="container-robustness-results">
                   {/* Governance Notice */}
                   <div
-                    className="p-4 rounded-lg bg-signal/30 border border-signal/50 text-zinc-100 text-xs space-y-1.5"
+                    className="p-4 rounded-lg bg-black/30 border border-signal/50 text-zinc-100 text-xs space-y-1.5"
                     data-testid="robustness-governance-notice"
                   >
                     <div className="font-semibold flex items-center gap-2 text-zinc-100">
@@ -2472,7 +2472,7 @@ export function ParameterTrustMap({
                               <tr key={idx} className="hover:bg-zinc-900/50 transition">
                                 <td className="p-3">
                                   <span className={`px-2 py-0.5 text-xs font-bold rounded ${
-                                    bc.crossing_type === "BISECTION_APPROXIMATED" ? "bg-signal/70 border border-signal/40 text-signal" : "bg-zinc-800 text-zinc-300"
+                                    bc.crossing_type === "BISECTION_APPROXIMATED" ? "bg-black/30 border border-signal/40 text-signal" : "bg-zinc-800 text-zinc-300"
                                   }`}>
                                     {bc.crossing_type}
                                   </span>
@@ -2565,7 +2565,7 @@ export function ParameterTrustMap({
                               voi.priority_level === "HIGH"
                                 ? "bg-rose-950/20 border-rose-500/40"
                                 : voi.priority_level === "MEDIUM"
-                                ? "bg-signal/20 border-signal/40"
+                                ? "bg-black/30 border-signal/40"
                                 : "bg-blue-950/20 border-blue-500/40"
                             }`}
                           >
@@ -2576,7 +2576,7 @@ export function ParameterTrustMap({
                                   voi.priority_level === "HIGH"
                                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                     : voi.priority_level === "MEDIUM"
-                                    ? "bg-signal/20 text-zinc-100 border border-signal/40"
+                                    ? "bg-black/30 text-zinc-100 border border-signal/40"
                                     : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
                                 }`}
                               >
@@ -2625,7 +2625,7 @@ export function ParameterTrustMap({
                               <div className="flex items-center gap-2">
                                 <span className="font-bold">{hist.robustness_classification}</span>
                                 {hist.is_active ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-signal/20 text-signal border border-signal/40">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-black/30 text-signal border border-signal/40">
                                     ACTIVE
                                   </span>
                                 ) : (
@@ -2737,7 +2737,7 @@ export function ParameterTrustMap({
                       onClick={() => setSelectedPlan(p)}
                       className={`px-3 py-1.5 text-xs font-mono rounded border transition flex items-center gap-2 ${
                         selectedPlan?.id === p.id
-                          ? "bg-signal/10 border-signal/40 text-zinc-100"
+                          ? "bg-black/30 border-signal/40 text-zinc-100"
                           : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
                       }`}
                       data-testid={`btn-select-plan-${p.plan_id}`}
@@ -2762,7 +2762,7 @@ export function ParameterTrustMap({
                           <span className="text-sm font-bold font-mono text-white" data-testid="plan-code">
                             {selectedPlan.plan_id}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-signal/20 text-signal border border-signal/40">
+                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-black/30 text-signal border border-signal/40">
                             v{selectedPlan.plan_version}
                           </span>
                           <span
@@ -2933,8 +2933,8 @@ export function ParameterTrustMap({
                                   <span
                                     className={`px-1.5 py-0.5 rounded text-xs ${
                                       c.status === "AUTHORIZED" || c.status === "ESTABLISHED"
-                                        ? "bg-signal/60 text-signal border border-signal/30"
-                                        : "bg-signal/60 text-signal border border-signal/30"
+                                        ? "bg-black/30 text-signal border border-signal/30"
+                                        : "bg-black/30 text-signal border border-signal/30"
                                     }`}
                                   >
                                     {c.status}
@@ -3140,8 +3140,8 @@ export function ParameterTrustMap({
                         <div
                           className={`p-4 rounded-lg border text-xs font-mono space-y-2 ${
                             closureAssessment.closure_verdict.startsWith("CLOSED")
-                              ? "bg-signal/60 border-signal/50 text-signal"
-                              : "bg-signal/60 border-signal/50 text-zinc-100"
+                              ? "bg-black/30 border-signal/50 text-signal"
+                              : "bg-black/30 border-signal/50 text-zinc-100"
                           }`}
                           data-testid="banner-closure-verdict"
                         >
@@ -3281,7 +3281,7 @@ export function ParameterTrustMap({
                               <div className="flex items-center gap-2">
                                 <span className="font-bold">{r.reversal_status}</span>
                                 {r.is_active ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-signal/20 text-signal border border-signal/40">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-black/30 text-signal border border-signal/40">
                                     ACTIVE
                                   </span>
                                 ) : (
@@ -3635,7 +3635,7 @@ export function ParameterTrustMap({
                       onClick={() => setSelectedDossier(d)}
                       className={`px-3 py-1.5 text-xs font-mono rounded border transition flex items-center gap-2 ${
                         selectedDossier?.id === d.id
-                          ? "bg-signal/10 border-signal/40 text-zinc-100"
+                          ? "bg-black/30 border-signal/40 text-zinc-100"
                           : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
                       }`}
                       data-testid={`btn-select-dossier-${d.dossier_number}`}
@@ -3660,7 +3660,7 @@ export function ParameterTrustMap({
                           <span className="text-sm font-bold font-mono text-white" data-testid="dossier-number">
                             {selectedDossier.dossier_number}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-signal/20 text-signal border border-signal/40" data-testid="dossier-version">
+                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-black/30 text-signal border border-signal/40" data-testid="dossier-version">
                             v{selectedDossier.dossier_version}
                           </span>
                           <span
