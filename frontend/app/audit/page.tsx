@@ -50,22 +50,54 @@ interface VerificationResult {
   head_hash: string | null;
   error_details: Record<string, any> | null;
   verified_at: string;
+  /** What the verification covered: rows read, sequence span, other accounts' rows in between. */
+  scope?: {
+    kind?: string;
+    records?: number;
+    sequence_span?: [number, number];
+    interleaved_records?: number;
+    sequence_spaces?: Record<string, { status?: string; records?: number }>;
+  } | null;
 }
 
-const EVENT_CATEGORIES: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  VEHICLE:      { label: "Vehicle",      color: "text-blue-400",   bg: "bg-blue-950/40",   border: "border-blue-800/40" },
-  SETUP:        { label: "Setup",        color: "text-amber-400",  bg: "bg-amber-950/40",  border: "border-amber-800/40" },
-  SIMULATION:   { label: "Simulation",   color: "text-emerald-400",bg: "bg-emerald-950/40",border: "border-emerald-800/40" },
-  OPTIMIZATION: { label: "Optimization", color: "text-purple-400", bg: "bg-purple-950/40", border: "border-purple-800/40" },
-  VALIDATION:   { label: "Validation",   color: "text-cyan-400",   bg: "bg-cyan-950/40",   border: "border-cyan-800/40" },
-  APPROVAL:     { label: "Approval",     color: "text-green-400",  bg: "bg-green-950/40",  border: "border-green-800/40" },
-  REPORT:       { label: "Report",       color: "text-indigo-400", bg: "bg-indigo-950/40", border: "border-indigo-800/40" },
-  EXPORT:       { label: "CAE Export",   color: "text-rose-400",   bg: "bg-rose-950/40",   border: "border-rose-800/40" },
-  SHARE:        { label: "Share",        color: "text-teal-400",   bg: "bg-teal-950/40",   border: "border-teal-800/40" },
-  DELETION:     { label: "Deletion",     color: "text-red-400",    bg: "bg-red-950/40",    border: "border-red-800/40" },
-  ROLE:         { label: "Team / Role",  color: "text-orange-400", bg: "bg-orange-950/40", border: "border-orange-800/40" },
-  SECURITY:     { label: "Security",     color: "text-gray-300",   bg: "bg-gray-800/40",   border: "border-gray-700/40" },
+// A category is a type, not a state. Colour on this page means integrity, so the
+// category badges stay neutral and the integrity badge carries the accent.
+const CATEGORY_NEUTRAL = {
+  color: "text-zinc-200",
+  bg: "bg-white/[0.06]",
+  border: "border-white/10",
 };
+
+const EVENT_CATEGORIES: Record<string, { label: string; color: string; bg: string; border: string }> = {
+  VEHICLE:      { label: "Vehicle",      ...CATEGORY_NEUTRAL },
+  SETUP:        { label: "Setup",        ...CATEGORY_NEUTRAL },
+  SIMULATION:   { label: "Simulation",   ...CATEGORY_NEUTRAL },
+  OPTIMIZATION: { label: "Optimization", ...CATEGORY_NEUTRAL },
+  VALIDATION:   { label: "Validation",   ...CATEGORY_NEUTRAL },
+  APPROVAL:     { label: "Approval",     ...CATEGORY_NEUTRAL },
+  REPORT:       { label: "Report",       ...CATEGORY_NEUTRAL },
+  EXPORT:       { label: "CAE Export",   ...CATEGORY_NEUTRAL },
+  SHARE:        { label: "Share",        ...CATEGORY_NEUTRAL },
+  DELETION:     { label: "Deletion",     ...CATEGORY_NEUTRAL },
+  ROLE:         { label: "Team / Role",  ...CATEGORY_NEUTRAL },
+  SECURITY:     { label: "Security",     ...CATEGORY_NEUTRAL },
+};
+
+/**
+ * Event names are long identifiers (SIMULATION_COMPLETE). On a phone the event
+ * column is the one that identifies the row, so the badge wraps at the
+ * underscores rather than truncating the name into an ambiguous stub.
+ */
+function eventNameWithBreaks(eventName: string) {
+  const parts = eventName.split("_");
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 ? "_" : ""}
+      {i < parts.length - 1 ? <wbr /> : null}
+    </span>
+  ));
+}
 
 function getCategoryForEvent(eventName: string): { label: string; color: string; bg: string; border: string } {
   const upper = eventName.toUpperCase();
@@ -272,7 +304,7 @@ export default function AuditPage() {
               : verification === null
               ? "bg-zinc-900/40 border-zinc-700/40"
               : verification.is_valid
-              ? "bg-emerald-950/20 border-emerald-800/40"
+              ? "bg-signal/[0.06] border-signal/40"
               : "bg-red-950/20 border-red-800/40"
           }`}>
             <div className="flex items-center justify-between">
@@ -282,12 +314,12 @@ export default function AuditPage() {
               ) : verification === null ? (
                 <RefreshCw size={18} className="text-zinc-400 animate-spin" />
               ) : verification.is_valid ? (
-                <ShieldCheck size={18} className="text-emerald-400" />
+                <ShieldCheck size={18} className="text-signal" />
               ) : (
                 <AlertTriangle size={18} className="text-red-400 animate-pulse" />
               )}
             </div>
-            <div className={`text-xl font-bold mt-2 ${verifyError ? "text-amber-400" : verification === null ? "text-zinc-400" : verification.is_valid ? "text-emerald-400" : "text-red-400"}`}>
+            <div className={`text-xl font-bold mt-2 ${verifyError ? "text-amber-400" : verification === null ? "text-zinc-400" : verification.is_valid ? "text-signal" : "text-red-400"}`}>
               {verifyError ? "UNVERIFIED" : verification === null ? "VERIFYING..." : verification.chain_integrity || (verification.is_valid ? "VALID" : "BROKEN")}
             </div>
             <p className="text-xs text-gray-400 mt-1">
@@ -311,7 +343,9 @@ export default function AuditPage() {
               {verification?.total_records ?? logs.length} Blocks
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Strictly monotonic sequence numbers.
+              {verification?.scope?.interleaved_records
+                ? `${verification.scope.interleaved_records} sequence numbers between your records belong to other accounts.`
+                : "Strictly monotonic sequence numbers."}
             </p>
           </div>
 
@@ -328,7 +362,7 @@ export default function AuditPage() {
                 className="text-zinc-400 hover:text-white shrink-0"
               >
                 {copiedHash === (verification?.head_hash || logs[0]?.hash) ? (
-                  <CheckCircle2 size={12} className="text-emerald-400" />
+                  <CheckCircle2 size={12} className="text-signal" />
                 ) : (
                   <Copy size={12} />
                 )}
@@ -441,15 +475,26 @@ export default function AuditPage() {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-white/[0.08] bg-white/[0.02] text-gray-400 font-semibold uppercase tracking-wider text-xs">
-                  <th className="py-3 px-4 w-16 text-center">Seq #</th>
-                  <th className="py-3 px-4">Timestamp (UTC)</th>
-                  <th className="py-3 px-4">Event Type</th>
-                  <th className="py-3 px-4">Actor</th>
-                  <th className="py-3 px-4">Artifact</th>
-                  <th className="py-3 px-4">Previous Hash</th>
-                  <th className="py-3 px-4">Record Hash</th>
-                  <th className="py-3 px-4 text-center">Integrity</th>
-                  <th className="py-3 px-4 text-right">Details</th>
+                  <th className="py-3 px-1.5 sm:px-4 w-10 sm:w-16 text-center">
+                    <span className="sm:hidden">Seq</span>
+                    <span className="hidden sm:inline">Seq #</span>
+                  </th>
+                  <th className="py-3 px-1.5 sm:px-4">
+                    <span className="sm:hidden">Time</span>
+                    <span className="hidden sm:inline">Timestamp (UTC)</span>
+                  </th>
+                  <th className="py-3 px-1.5 sm:px-4">
+                    <span className="sm:hidden">Event</span>
+                    <span className="hidden sm:inline">Event Type</span>
+                  </th>
+                  <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Actor</th>
+                  <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Artifact</th>
+                  <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Previous Hash</th>
+                  <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Record Hash</th>
+                  <th className="py-3 px-1.5 sm:px-4 text-center">Integrity</th>
+                  <th className="py-3 px-1.5 sm:px-4 text-right">
+                    <span className="hidden sm:inline">Details</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
@@ -473,30 +518,35 @@ export default function AuditPage() {
                       <tr key={entry.id} className="hover:bg-white/[0.02] transition-colors group">
                         
                         {/* Sequence Number */}
-                        <td className="py-3.5 px-4 text-center font-mono font-bold text-gray-400">
+                        <td className="py-3.5 px-1.5 sm:px-4 text-center font-mono font-bold text-gray-400">
                           #{entry.sequence_number}
                         </td>
 
                         {/* Timestamp */}
-                        <td className="py-3.5 px-4 font-mono text-gray-300 text-xs whitespace-nowrap">
-                          {entry.timestamp ? new Date(entry.timestamp).toISOString().replace("T", " ").replace("Z", "") : "—"}
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-gray-300 text-xs whitespace-nowrap">
+                          <span className="sm:hidden">
+                            {entry.timestamp ? new Date(entry.timestamp).toISOString().slice(11, 19) : "—"}
+                          </span>
+                          <span className="hidden sm:inline">
+                            {entry.timestamp ? new Date(entry.timestamp).toISOString().replace("T", " ").replace("Z", "") : "—"}
+                          </span>
                         </td>
 
                         {/* Event Category Badge */}
-                        <td className="py-3.5 px-4 whitespace-nowrap">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cat.bg} ${cat.color} ${cat.border}`}>
-                            {entry.event}
+                        <td className="py-3.5 px-1.5 sm:px-4 max-w-[112px] sm:max-w-none">
+                          <span className={`inline-flex items-start gap-1 px-2 sm:px-2.5 py-0.5 rounded-xl text-xs font-semibold border text-left leading-tight ${cat.bg} ${cat.color} ${cat.border}`}>
+                            <span className="min-w-0">{eventNameWithBreaks(entry.event)}</span>
                           </span>
                         </td>
 
                         {/* Actor */}
-                        <td className="py-3.5 px-4 font-mono text-gray-300 text-xs max-w-[140px] truncate">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-gray-300 text-xs max-w-[140px] truncate hidden sm:table-cell">
                           <div className="truncate text-white font-medium">{entry.user_id || "system"}</div>
                           <div className="text-xs text-zinc-400">{entry.ip || "127.0.0.1"}</div>
                         </td>
 
                         {/* Artifact */}
-                        <td className="py-3.5 px-4 font-mono text-gray-300 text-xs max-w-[150px] truncate">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-gray-300 text-xs max-w-[150px] truncate hidden sm:table-cell">
                           {entry.artifact_id ? (
                             <span className="text-signal bg-signal/10 px-1.5 py-0.5 rounded border border-signal/20">
                               {entry.artifact_id}
@@ -507,7 +557,7 @@ export default function AuditPage() {
                         </td>
 
                         {/* Previous Hash */}
-                        <td className="py-3.5 px-4 font-mono text-xs text-zinc-400 max-w-[120px] truncate">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-xs text-zinc-400 max-w-[120px] truncate hidden sm:table-cell">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate">{entry.previous_hash || "GENESIS"}</span>
                             <button
@@ -520,7 +570,7 @@ export default function AuditPage() {
                         </td>
 
                         {/* Record Hash */}
-                        <td className="py-3.5 px-4 font-mono text-xs text-gray-300 max-w-[120px] truncate">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-xs text-gray-300 max-w-[120px] truncate hidden sm:table-cell">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate">{entry.hash}</span>
                             <button
@@ -532,20 +582,31 @@ export default function AuditPage() {
                           </div>
                         </td>
 
-                        {/* Integrity Badge */}
-                        <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-950/30 px-2 py-0.5 rounded-full border border-emerald-800/30">
-                            <ShieldCheck size={11} /> VALID
-                          </span>
+                        {/* Integrity Badge - the one place colour carries meaning on this page */}
+                        <td className="py-3.5 px-1.5 sm:px-4 text-center whitespace-nowrap">
+                          {verification === null ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-zinc-300 bg-white/[0.06] px-2 py-0.5 rounded-full border border-white/10">
+                              <ShieldCheck size={11} /> UNCHECKED
+                            </span>
+                          ) : verification.is_valid ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-signal bg-signal/10 px-2 py-0.5 rounded-full border border-signal/30">
+                              <ShieldCheck size={11} /> VALID
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 text-xs font-bold text-red-400 bg-red-950/30 px-2 py-0.5 rounded-full border border-red-800/30">
+                              <AlertTriangle size={11} /> INVALID
+                            </span>
+                          )}
                         </td>
 
                         {/* Inspect Button */}
-                        <td className="py-3.5 px-4 text-right whitespace-nowrap">
+                        <td className="py-3.5 px-1.5 sm:px-4 text-right whitespace-nowrap">
                           <button
                             onClick={() => setSelectedEntry(entry)}
+                            aria-label={`Inspect sequence ${entry.sequence_number}`}
                             className="px-2.5 py-1 text-xs font-semibold text-gray-400 hover:text-white hover:bg-white/10 rounded-lg transition-colors inline-flex items-center gap-1"
                           >
-                            <span>Inspect</span>
+                            <span className="hidden sm:inline">Inspect</span>
                             <ChevronRight size={12} />
                           </button>
                         </td>
@@ -559,9 +620,9 @@ export default function AuditPage() {
           </div>
 
           {/* Table Footer */}
-          <div className="py-3 px-6 border-t border-white/[0.08] bg-white/[0.01] flex items-center justify-between text-xs text-zinc-400">
-            <span>Showing {filteredLogs.length} of {logs.length} audit entries</span>
-            <span>Tamper-Evident Hash Chain Architecture &middot; RFC 8785 Canonical JSON</span>
+          <div className="py-3 px-4 sm:px-6 border-t border-white/[0.08] bg-white/[0.01] flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-xs text-zinc-400">
+            <span className="min-w-0">Showing {filteredLogs.length} of {logs.length} audit entries</span>
+            <span className="min-w-0 sm:text-right">Tamper-Evident Hash Chain Architecture &middot; RFC 8785 Canonical JSON</span>
           </div>
 
         </div>
@@ -602,7 +663,7 @@ export default function AuditPage() {
                   </div>
                   <div className="text-xs pt-1">
                     <span className="text-zinc-400">Block Hash (H_{selectedEntry.sequence_number}):</span>
-                    <div className="text-emerald-400 truncate mt-0.5 font-bold">{selectedEntry.hash}</div>
+                    <div className="text-signal truncate mt-0.5 font-bold">{selectedEntry.hash}</div>
                   </div>
                   <div className="text-xs text-zinc-400 pt-1 border-t border-white/5">
                     H_{selectedEntry.sequence_number} = SHA256(H_{selectedEntry.sequence_number - 1} || Canonical(Event_{selectedEntry.sequence_number}))

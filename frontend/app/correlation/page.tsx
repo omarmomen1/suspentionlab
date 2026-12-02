@@ -337,39 +337,22 @@ function CorrelationCockpitContent() {
   const [modelComparisonData, setModelComparisonData] = useState<any>(null);
   const [selectedChannelKey, setSelectedChannelKey] = useState<string>("vert_g");
 
-  const [activeDatasetName, setActiveDatasetName] = useState<string>("sample_spa_gt3.csv");
-  const [isSampleDataset, setIsSampleDataset] = useState<boolean>(true);
+  // Nothing is loaded until the user loads it: no bundled sample, no invented audit trail.
+  const [activeDatasetName, setActiveDatasetName] = useState<string>("");
+  const [isSampleDataset, setIsSampleDataset] = useState<boolean>(false);
   const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [parsedTelemetry, setParsedTelemetry] = useState<Record<string, number[]> | null>(null);
   const [gCircleStats, setGCircleStats] = useState<{ maxG: number; latG: number; longG: number }>({
-    maxG: 1.85,
-    latG: 1.25,
-    longG: -0.95,
+    maxG: 0,
+    latG: 0,
+    longG: 0,
   });
 
   // Ingestion & Health State
-  const [auditTrail, setAuditTrail] = useState<any>({
-    raw_line_count: 5000,
-    header_line: "Time,Distance,Speed,SteerAngle,G_Lat,G_Lon,SuspTravel_FL,SuspTravel_FR,SuspTravel_RL,SuspTravel_RR,BrakePress_F,ThrottlePos,EngineRPM",
-    identified_channels: ["time", "distance", "speed", "steer", "lat_g", "long_g", "damper_fl", "damper_fr", "damper_rl", "damper_rr", "brake", "throttle", "engine_rpm"],
-    rejected_channels: [],
-    sample_rate_hz: 100.0,
-    duration_s: 50.0,
-    duplicate_timestamps: 0,
-    non_monotonic_jumps: 0,
-    rejections_log: [],
-    modifications_log: ["Ready: GT3 sample telemetry schema (100.0 Hz PCHIP resampling)"],
-    unit_mappings: { speed: "km/h", lat_g: "G", long_g: "G", damper_fl: "mm", damper_fr: "mm" },
-  });
-
-  const [channelHealthList, setChannelHealthList] = useState<any[]>([
-    { key: "speed", name: "Speed", unit: "km/h", state: "VALID", rate: 100, coverage: 100.0, min: 45.0, max: 258.0, mean: 162.4, std: 38.2, missing_pct: 0.0 },
-    { key: "lat_g", name: "Lateral Acceleration", unit: "G", state: "VALID", rate: 100, coverage: 100.0, min: -1.78, max: 1.82, mean: 0.08, std: 0.92, missing_pct: 0.0 },
-    { key: "long_g", name: "Longitudinal Acceleration", unit: "G", state: "VALID", rate: 100, coverage: 100.0, min: -1.65, max: 0.85, mean: -0.04, std: 0.62, missing_pct: 0.0 },
-    { key: "damper_fl", name: "Damper FL Displacement", unit: "mm", state: "VALID", rate: 100, coverage: 100.0, min: -18.5, max: 24.0, mean: 1.8, std: 7.4, missing_pct: 0.0 },
-    { key: "steer", name: "Steering Angle", unit: "deg", state: "VALID", rate: 100, coverage: 100.0, min: -95.0, max: 98.0, mean: -1.2, std: 28.4, missing_pct: 0.0 },
-  ]);
+  // Empty until a dataset is loaded; every field is filled from the parsed CSV.
+  const [auditTrail, setAuditTrail] = useState<any>(null);
+  const [channelHealthList, setChannelHealthList] = useState<any[]>([]);
 
   const [healthFilter, setHealthFilter] = useState<string>("ALL");
 
@@ -608,8 +591,9 @@ function CorrelationCockpitContent() {
   };
 
   useEffect(() => {
-    loadModelComparison(selectedModel);
-  }, [selectedModel]);
+    if (parsedTelemetry) loadModelComparison(selectedModel);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedModel, parsedTelemetry]);
 
   const activeChannelData = modelComparisonData?.channels?.find((c: any) => c.channel_key === selectedChannelKey) || modelComparisonData?.channels?.[0];
 
@@ -673,6 +657,8 @@ function CorrelationCockpitContent() {
 
     return { channelYMin: effYMin, channelYMax: effYMax, dynamicTimeLabels, scaleChannelY, scaleResidualY, channelZeroY: zeroY };
   }, [activeChannelData, modelComparisonData?.time]);
+
+  const hasTelemetry = parsedTelemetry !== null;
 
   const residualHistogramBins = useMemo(() => {
     const residuals = (activeChannelData?.residual || []) as number[];
@@ -739,27 +725,38 @@ function CorrelationCockpitContent() {
       { id: "digital_twin", label: "Calibrated Digital Twin" },
     ].find((m) => m.id === selectedModel)?.label ?? selectedModel;
 
-  const datasetRate = Number(auditTrail.sample_rate_hz) || 100;
-  const datasetDuration =
-    typeof auditTrail.duration_s === "number" ? auditTrail.duration_s : auditTrail.raw_line_count / datasetRate;
+  const datasetRate = Number(auditTrail?.sample_rate_hz) || 100;
+  const datasetDuration = auditTrail
+    ? typeof auditTrail.duration_s === "number"
+      ? auditTrail.duration_s
+      : auditTrail.raw_line_count / datasetRate
+    : 0;
 
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
       case "correlation.number.samples":
+        if (!auditTrail) return null;
         return { id, label: "Raw Samples", value: `${auditTrail.raw_line_count}`, tone: "plain" };
       case "correlation.number.channels":
+        if (!auditTrail) return null;
         return { id, label: "Mapped Channels", value: `${auditTrail.identified_channels.length}`, tone: "plain" };
       case "correlation.number.events":
+        if (!hasTelemetry) return null;
         return { id, label: "Events Detected", value: `${eventsList.length}`, tone: eventsList.length > 0 ? "warn" : "plain" };
       case "correlation.number.max_g":
+        if (!hasTelemetry) return null;
         return { id, label: "Peak Combined G", value: gCircleStats.maxG.toFixed(2), unit: "G" };
       case "correlation.number.sample_rate":
+        if (!auditTrail) return null;
         return { id, label: "Sample Rate", value: datasetRate.toFixed(0), unit: "Hz", tone: "plain" };
       case "correlation.number.duration":
+        if (!auditTrail) return null;
         return { id, label: "Dataset Duration", value: datasetDuration.toFixed(1), unit: "s", tone: "plain" };
       case "correlation.number.max_lat_g":
+        if (!hasTelemetry) return null;
         return { id, label: "Peak Lateral G", value: gCircleStats.latG.toFixed(2), unit: "G", tone: "plain" };
       case "correlation.number.max_long_g":
+        if (!hasTelemetry) return null;
         return { id, label: "Peak Longitudinal G", value: gCircleStats.longG.toFixed(2), unit: "G", tone: "plain" };
       default:
         return null;
@@ -773,18 +770,18 @@ function CorrelationCockpitContent() {
     value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
   const correlationNumbersRows = [
     row("Active dataset", activeDatasetName),
-    row("Dataset kind", isSampleDataset ? "Built-in sample" : "Uploaded CSV"),
-    row("Raw samples", `${auditTrail.raw_line_count}`),
-    row("Mapped channels", `${auditTrail.identified_channels.length}`),
-    row("Rejected channels", `${auditTrail.rejected_channels?.length ?? 0}`),
-    row("Sample rate", datasetRate.toFixed(1), "Hz"),
-    row("Duration", datasetDuration.toFixed(1), "s"),
-    row("Timestamp quality", "Strictly monotonic"),
-    row("Resampling grid", "100.0 Hz PCHIP"),
-    row("Events detected", `${eventsList.length}`),
-    row("Peak combined G", gCircleStats.maxG.toFixed(2), "G"),
-    row("Peak lateral G", gCircleStats.latG.toFixed(2), "G"),
-    row("Peak longitudinal G", gCircleStats.longG.toFixed(2), "G"),
+    row("Dataset kind", activeDatasetName ? (isSampleDataset ? "Built-in sample" : "Uploaded CSV") : null),
+    row("Raw samples", auditTrail ? `${auditTrail.raw_line_count}` : null),
+    row("Mapped channels", auditTrail ? `${auditTrail.identified_channels.length}` : null),
+    row("Rejected channels", auditTrail ? `${auditTrail.rejected_channels?.length ?? 0}` : null),
+    row("Sample rate", auditTrail ? datasetRate.toFixed(1) : null, "Hz"),
+    row("Duration", auditTrail ? datasetDuration.toFixed(1) : null, "s"),
+    row("Timestamp quality", auditTrail ? "Strictly monotonic" : null),
+    row("Resampling grid", auditTrail ? "100.0 Hz PCHIP" : null),
+    row("Events detected", hasTelemetry ? `${eventsList.length}` : null),
+    row("Peak combined G", hasTelemetry ? gCircleStats.maxG.toFixed(2) : null, "G"),
+    row("Peak lateral G", hasTelemetry ? gCircleStats.latG.toFixed(2) : null, "G"),
+    row("Peak longitudinal G", hasTelemetry ? gCircleStats.longG.toFixed(2) : null, "G"),
     row("Physics model", modelLabel),
     row("Compared channel", activeChannelData?.name ?? null),
     row(
@@ -855,23 +852,23 @@ function CorrelationCockpitContent() {
                 value: activeChannelData?.metrics?.rmse ?? null,
                 unit: activeChannelData?.unit,
               },
-              { label: "Peak Combined", value: gCircleStats.maxG, unit: "G", decimals: 2 },
+              { label: "Peak Combined", value: hasTelemetry ? gCircleStats.maxG : null, unit: "G", decimals: 2 },
             ]}
           />
           <StudioCard title="Active dataset" testId="correlation-dataset">
             <dl className="space-y-1 text-xs">
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Dataset</dt>
-                <dd className="truncate font-mono text-gray-100">{activeDatasetName}</dd>
+                <dd className="truncate font-mono text-gray-100">{activeDatasetName || "No dataset loaded"}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Kind</dt>
-                <dd className="font-mono text-gray-100">{isSampleDataset ? "Built-in sample" : "Uploaded CSV"}</dd>
+                <dd className="font-mono text-gray-100">{activeDatasetName ? (isSampleDataset ? "Built-in sample" : "Uploaded CSV") : "Not available"}</dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Samples</dt>
                 <dd className="font-mono text-gray-100">
-                  {auditTrail.raw_line_count} ({datasetDuration.toFixed(1)}s @ {datasetRate.toFixed(0)} Hz)
+                  {auditTrail ? `${auditTrail.raw_line_count} (${datasetDuration.toFixed(1)}s @ ${datasetRate.toFixed(0)} Hz)` : "Not available"}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -930,6 +927,47 @@ function CorrelationCockpitContent() {
       }}
       inventory={CORRELATION_INVENTORY}
     >
+      {!hasTelemetry ? (
+        <div className="flex flex-col gap-3 p-3">
+          <div data-testid="correlation-empty-state" className="rounded border border-hairline bg-panel p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-white">No telemetry uploaded</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-neutral-400">
+                This cockpit correlates your measured telemetry against the physical model. Nothing is loaded by
+                default, and no audit trail, channel health or correlation figure is shown until you bring data in.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-signal/50 bg-signal/10 px-3 py-1.5 text-xs font-mono text-signal transition-colors hover:bg-signal/20">
+                <Upload size={12} />
+                <span>Upload telemetry CSV</span>
+                <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
+              </label>
+              {SAMPLE_TELEMETRY_DATASETS.map((ds) => (
+                <button
+                  key={ds.id}
+                  type="button"
+                  data-testid="correlation-load-sample"
+                  onClick={() => handleLoadSampleDataset(ds)}
+                  disabled={loadingSampleId === ds.id}
+                  className="rounded-lg border border-hairline bg-carbon px-3 py-1.5 text-xs font-mono text-zinc-300 transition-colors hover:border-signal hover:text-signal disabled:opacity-60"
+                  title={ds.formatNote}
+                >
+                  {loadingSampleId === ds.id ? "Loading..." : `Load sample data (synthetic) - ${ds.shortLabel}`}
+                </button>
+              ))}
+            </div>
+            {uploadError ? (
+              <p role="alert" className="rounded border border-rose-500/50 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                {uploadError}
+              </p>
+            ) : null}
+            <p className="text-xs text-neutral-500">
+              The samples ship with the app and are synthetic. Once one is loaded, every panel says so.
+            </p>
+          </div>
+        </div>
+      ) : (
       <div className="flex flex-col gap-3 p-3">
         {/* Dataset truthfulness banner: what the numbers are computed from. */}
         <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-hairline bg-panel px-4 py-2 text-xs">
@@ -957,6 +995,15 @@ function CorrelationCockpitContent() {
             <span>-&gt;</span>
             <span className="font-bold text-signal">EXPERIMENT</span>
           </div>
+          {hasTelemetry && isSampleDataset ? (
+            <div
+              data-testid="correlation-synthetic-banner"
+              className="mt-4 rounded-lg border border-signal/40 bg-signal/5 px-3 py-2 text-xs leading-relaxed text-signal"
+            >
+              Synthetic sample data: every number on this page comes from the bundled sample file{" "}
+              <span className="font-mono">{activeDatasetName}</span>, not from your vehicle. Upload your own telemetry to correlate real data.
+            </div>
+          ) : null}
         </div>
 
         {/* Panels: the six investigation stages, switched by the chips inside the card. */}
@@ -1365,7 +1412,7 @@ function CorrelationCockpitContent() {
               <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-mono">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono">
                       <span className="text-neutral-400 uppercase">Synchronized Signal Comparison</span>
                       <span
                         className={`px-2 py-0.5 rounded text-xs font-bold ${
@@ -1420,7 +1467,7 @@ function CorrelationCockpitContent() {
                         <span className="w-3 h-0.5 bg-zinc-400 inline-block border-t border-dotted" /> RESIDUAL
                       </span>
                       {activeChannelData.uncertainty_upper && (
-                        <span className="flex items-center gap-1 text-neutral-400">
+                        <span className="flex items-center gap-1 whitespace-nowrap text-neutral-400">
                           <span className="w-3 h-2 bg-neutral-700/50 inline-block rounded-xs" /> &plusmn;1&sigma; BOUNDS
                         </span>
                       )}
@@ -1435,7 +1482,7 @@ function CorrelationCockpitContent() {
 
                   <div className="h-56 bg-neutral-900/60 rounded-lg border border-neutral-800/80 p-3 flex flex-col justify-end">
                     <svg className="w-full h-44 overflow-visible" viewBox="0 0 600 120" preserveAspectRatio="none">
-                      <line x1="0" y1={channelZeroY} x2="600" y2={channelZeroY} stroke="#333" strokeDasharray="3,3" />
+                      <line x1="0" y1={channelZeroY} x2="600" y2={channelZeroY} stroke="var(--color-neutral-700)" strokeDasharray="3,3" />
 
                       {/* Uncertainty Area if present */}
                       {activeChannelData.uncertainty_upper && (
@@ -1559,7 +1606,7 @@ function CorrelationCockpitContent() {
                 {/* BUTTON: INVESTIGATE RESIDUAL */}
                 <button
                   onClick={() => handleInvestigateResidual(activeChannelData)}
-                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:bg-[#d6f56e] text-carbon border border-signal rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:brightness-110 text-carbon border border-signal rounded-lg transition-colors"
                 >
                   <Search className="w-4 h-4" />
                   <span>Investigate Residual &rarr;</span>
@@ -1605,7 +1652,7 @@ function CorrelationCockpitContent() {
                     const maxBin = Math.max(...residualHistogramBins, 1);
                     const heightPct = (cnt / maxBin) * 100;
                     return (
-                      <div key={i} className="flex-1 bg-signal/70 hover:bg-[#d6f56e] rounded-t transition-all relative group" style={{ height: `${heightPct}%` }}>
+                      <div key={i} className="flex-1 bg-signal/70 hover:brightness-110 rounded-t transition-all relative group" style={{ height: `${heightPct}%` }}>
                         <div className="opacity-0 group-hover:opacity-100 absolute bottom-full mb-1 bg-neutral-800 text-xs font-mono px-1 py-0.5 rounded pointer-events-none whitespace-nowrap z-10">
                           {cnt} samples
                         </div>
@@ -1798,6 +1845,7 @@ function CorrelationCockpitContent() {
           />
         </div>
       </div>
+      )}
     </StudioCockpit>
   );
 }

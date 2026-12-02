@@ -39,14 +39,14 @@ export default function WorkspaceStatusBar() {
   // detail cards are the studios' starting values, labelled as such.
   const vehicle =
     vehicleRaw.id === DEFAULT_VEHICLE_ID
-      ? { ...vehicleRaw, name: "None", version: "defaults" }
+      ? { ...vehicleRaw, version: "default" }
       : vehicleRaw;
   const setup =
     setupRaw.id === DEFAULT_SETUP_ID
-      ? { ...setupRaw, name: "None", version: "defaults" }
+      ? { ...setupRaw, version: "default" }
       : setupRaw;
-  const track =
-    trackRaw.id === DEFAULT_TRACK_ID ? { ...trackRaw, name: "None" } : trackRaw;
+  const track = trackRaw;
+  const trackIsDefault = trackRaw.id === DEFAULT_TRACK_ID;
 
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -61,7 +61,7 @@ export default function WorkspaceStatusBar() {
         return "bg-black/30 border-signal/40 text-signal";
       case "SIMULATION ONLY (UNCORRELATED)":
       case "SIMULATION ONLY":
-        return "bg-sky-950/60 border-sky-500/40 text-sky-400";
+        return "bg-black/30 border-white/20 text-gray-300";
       case "OUT-OF-DOMAIN":
       default:
         return "bg-rose-950/60 border-rose-500/40 text-rose-400";
@@ -71,10 +71,10 @@ export default function WorkspaceStatusBar() {
   return (
     <div id="workspace-status-bar" className="w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
       {/* ── Sleek Collapsed Ribbon (Default State - Zero Horizontal Scrollbar) ── */}
-      <div className="h-[34px] px-4 sm:px-6 flex items-center justify-between gap-3 text-xs font-mono">
+      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-mono">
         
         {/* Left: Essential Context Summary */}
-        <div className="flex items-center gap-2.5 min-w-0 overflow-hidden">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
           {/* Read-Only Workspace Environment Indicator */}
           <div
             className="px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-gray-300 font-bold text-xs tracking-wider flex items-center gap-1.5 shrink-0 cursor-default"
@@ -87,14 +87,14 @@ export default function WorkspaceStatusBar() {
           <span className="text-white/20 shrink-0">|</span>
 
           {/* Active Vehicle */}
-          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Vehicle: ${vehicle.name} (${vehicle.version})`}>
+          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
-            <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider hidden sm:inline shrink-0">Vehicle:</span>
+            <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
             <TruncatedLabel
               label="Active Vehicle"
               value={vehicle.name}
               max={28}
-              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] overflow-hidden whitespace-nowrap align-middle"
+              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] truncate min-w-[5ch] inline-block align-middle"
             />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {vehicle.version}
@@ -104,25 +104,25 @@ export default function WorkspaceStatusBar() {
           <span className="text-white/20 hidden md:inline shrink-0">|</span>
 
           {/* Active Setup (md+) */}
-          <div className="hidden md:flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name} (${setup.version})`}>
+          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name}${setup.version === "default" ? " (default, no setup loaded)" : ` (${setup.version})`}`}>
             <Wrench size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Setup:</span>
             <TruncatedLabel
               label="Active Setup"
               value={setup.name}
               max={26}
-              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] overflow-hidden whitespace-nowrap align-middle"
+              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] truncate min-w-[5ch] inline-block align-middle"
             />
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
             </span>
           </div>
 
-          <span className="text-white/20 hidden xl:inline shrink-0">|</span>
+          <span className="text-white/20 hidden md:inline shrink-0">|</span>
 
           {/* Active track or road profile (xl+) - SL-11: same classifier as the report */}
           <div
-            className="hidden xl:flex items-center gap-1.5 text-gray-300 min-w-0"
+            className="flex items-center gap-1.5 text-gray-300 min-w-0"
             title={`Active ${describeTrackLike(track.name).kind}: ${track.name}`}
           >
             <Flag size={12} className="text-signal shrink-0" />
@@ -133,8 +133,11 @@ export default function WorkspaceStatusBar() {
               label={describeTrackLike(track.name).kind}
               value={track.name}
               max={24}
-              className="font-medium text-gray-200 max-w-[130px] overflow-hidden whitespace-nowrap align-middle"
+              className="font-medium text-gray-200 max-w-[130px] truncate min-w-[5ch] inline-block align-middle"
             />
+            {trackIsDefault ? (
+              <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>
+            ) : null}
           </div>
         </div>
 
@@ -163,7 +166,7 @@ export default function WorkspaceStatusBar() {
             title={`Validation Status: ${validation.status}${validation.status === "VALIDATED" && validation.score >= 85 ? ` (${Math.round(validation.score)}% confidence score)` : " (No Active Telemetry Fit)"}`}
           >
             <ShieldCheck size={11} />
-            <span className="hidden sm:inline">{validation.status}</span>
+            <span>{validation.status}</span>
             {validation.status === "VALIDATED" && validation.score >= 85 ? (
               <span className="font-mono">({Math.round(validation.score)}%)</span>
             ) : null}

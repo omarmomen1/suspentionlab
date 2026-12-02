@@ -1,849 +1,435 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from "react";
-import { useSearchParams, useRouter } from "next/navigation";
-import Link from "next/link";
-import {
-  GitCompare,
-  TrendingUp,
-  TrendingDown,
-  AlertTriangle,
-  CheckCircle2,
-  HelpCircle,
-  RotateCcw,
-  ArrowRight,
-  ShieldCheck,
-  Zap,
-  Layers,
-  ArrowUpRight,
-  Sliders,
-  Sparkles,
-  ChevronRight,
-  Activity,
-  FileCheck2,
-  Info,
-} from "lucide-react";
-import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { useSearchParams } from "next/navigation";
+import { Play, RotateCcw, Zap } from "lucide-react";
 import PlanGate from "../../components/PlanGate";
-import {
-  ExperimentApi,
-  DeepComparisonResponse,
-  MetricDeltaEntry,
-  ConstraintDetail,
-  ExperimentRecordResponse,
-} from "../../lib/api_client";
-import {
-  EvidenceBadge,
-  ValidationBadge,
-  ConfidenceIndicator,
-  WhyButton,
-  EngineeringCard,
-  EngineeringMetric,
-  ConstraintWarning,
-  StructuredErrorCard,
-  StructuredErrorCardProps,
-} from "../../components/engineering";
+import StudioShell from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import type { CockpitNumber } from "../../components/studio/StudioShell";
+import VerdictRail from "../../components/v2/VerdictRail";
+import { BTN, BTN_PRIMARY, Callout, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
+import { COMPARE_INVENTORY, COMPARE_NUMBERS, COMPARE_PANELS } from "./inventory";
+import { ExperimentApi, DeepComparisonResponse, MetricDeltaEntry, formatApiError } from "../../lib/api_client";
+
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A unit the run reports as "-" is dimensionless, so it is left off rather than printed as a dash. */
+const unitText = (u?: string): string => (u && u.trim() !== "-" && u.trim() !== "" ? u : "");
 
 interface PresetComparison {
   id: string;
-  title: string;
-  scenario: string;
+  label: string;
   setupA: Record<string, number>;
   setupB: Record<string, number>;
-  hypothesis: string;
 }
 
-const PRESET_COMPARISONS: PresetComparison[] = [
+/** Baseline values published by the backend model; the presets start from them. */
+const PRESETS: PresetComparison[] = [
   {
     id: "comp-1",
-    title: "Aero Platform Firming vs Compliance",
-    scenario: "High-Speed Circuit Aero Stability vs Kerb Strike Harshness",
+    label: "Stiffer spring and damper",
     setupA: { k_s: 35000, c: 2200, m_s: 320, k_t: 220000, k_arb_f: 16000 },
     setupB: { k_s: 42000, c: 2600, m_s: 320, k_t: 220000, k_arb_f: 18500 },
-    hypothesis: "Stiffening heave springs (+20%) and damping (+18%) stabilizes aerodynamic underbody ride height, but increases kerb impact accelerations by ~8%.",
   },
   {
     id: "comp-2",
-    title: "Low-Grip / Wet Surface Compliance",
-    scenario: "Wet Weather Cornering & Mechanical Contact Maintenance",
+    label: "Softer spring, same damper",
     setupA: { k_s: 35000, c: 2200, m_s: 320, k_t: 220000, k_arb_f: 16000 },
-    setupB: { k_s: 28000, c: 1750, m_s: 320, k_t: 220000, k_arb_f: 12500 },
-    hypothesis: "Softening spring rate (-20%) and damping (-20%) increases mechanical wheel compliance and reduces tire load fluctuation, at the cost of pitch control.",
-  },
-  {
-    id: "comp-3",
-    title: "Damper Rebound Tuning Only",
-    scenario: "Post-Kerb Oscillation Settling without Changing Spring Rate",
-    setupA: { k_s: 35000, c: 2000, m_s: 320, k_t: 220000, k_arb_f: 16000 },
-    setupB: { k_s: 35000, c: 2700, m_s: 320, k_t: 220000, k_arb_f: 16000 },
-    hypothesis: "Increasing damping coefficient (+35%) reduces body oscillation decay time, but increases high-frequency force transmission to chassis.",
+    setupB: { k_s: 31000, c: 2200, m_s: 320, k_t: 220000, k_arb_f: 16000 },
   },
 ];
 
 function CompareContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
-  const { setActiveExperimentId } = useWorkspace();
-
-  // Setup states
-  const [setupA, setSetupA] = useState<Record<string, any>>({
-    k_s: 35000,
-    c: 2200,
-    m_s: 320,
-    k_t: 220000,
-    k_arb_f: 16000,
-  });
-
-  const [setupB, setSetupB] = useState<Record<string, any>>({
-    k_s: 42000,
-    c: 2600,
-    m_s: 320,
-    k_t: 220000,
-    k_arb_f: 18500,
-  });
-
-  const [selectedPreset, setSelectedPreset] = useState<string>("comp-1");
-  const [isLoading, setIsLoading] = useState<boolean>(false);
-  const [comparisonResult, setComparisonResult] = useState<DeepComparisonResponse | null>(null);
+  const [setupA, setSetupA] = useState<Record<string, number>>(PRESETS[0].setupA);
+  const [setupB, setSetupB] = useState<Record<string, number>>(PRESETS[0].setupB);
+  const [presetId, setPresetId] = useState(PRESETS[0].id);
+  const [isLoading, setIsLoading] = useState(false);
+  const [result, setResult] = useState<DeepComparisonResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [structuredError, setStructuredError] = useState<StructuredErrorCardProps | null>(null);
   const [durableExpId, setDurableExpId] = useState<string | null>(null);
-  const [recentExperiments, setRecentExperiments] = useState<ExperimentRecordResponse[]>([]);
-  const [whyOpenKey, setWhyOpenKey] = useState<string | null>(null);
-  const [testQueued, setTestQueued] = useState<boolean>(false);
+  const [ranAt, setRanAt] = useState<string | null>(null);
 
-  // Load comparison on mount or preset switch
-  const runDeepCompare = async (aParams: Record<string, any> = setupA, bParams: Record<string, any> = setupB) => {
+  const run = async (a: Record<string, number> = setupA, b: Record<string, number> = setupB) => {
     setIsLoading(true);
     setError(null);
-    setTestQueued(false);
-
     try {
-      const res = await ExperimentApi.compareSetups({
-        setup_a: aParams,
-        setup_b: bParams,
-      });
-      setComparisonResult(res);
+      const res = await ExperimentApi.compareSetups({ setup_a: a, setup_b: b });
+      setResult(res);
+      setRanAt(new Date().toISOString());
     } catch (err: any) {
-      setError(err?.message || "Failed to execute comparative simulation analysis.");
+      setError(formatApiError ? formatApiError(err, "compare setups") : err?.message ?? "Comparison failed.");
+      setResult(null);
     } finally {
       setIsLoading(false);
     }
   };
 
-  // Fetch recent experiments for quick comparison loading
-  useEffect(() => {
-    ExperimentApi.listExperiments(10)
-      .then((res) => {
-        if (res && res.experiments) {
-          setRecentExperiments(res.experiments);
-        }
-      })
-      .catch(() => {
-        // Non-critical
-      });
-  }, []);
-
-  // Initial load & searchParams resolution with Zero Silent Fallback
+  // A stored experiment loads its own baseline and candidate; nothing is merged in.
   useEffect(() => {
     const expId = searchParams.get("exp_id");
-    const candidateParam = searchParams.get("candidate");
-
-    setStructuredError(null);
-
-    // 1. If exp_id is provided, fetch durable experiment record
-    if (expId) {
-      setIsLoading(true);
-      setDurableExpId(expId);
-      ExperimentApi.getExperiment(expId)
-        .then((exp) => {
-          if (exp && exp.parent_setup && exp.candidate_setup) {
-            setSetupA(exp.parent_setup);
-            setSetupB(exp.candidate_setup);
-            setActiveExperimentId(exp.id);
-            runDeepCompare(exp.parent_setup, exp.candidate_setup);
-          } else {
-            throw new Error("Experiment payload missing baseline or candidate setup parameters.");
-          }
-        })
-        .catch((err) => {
-          setIsLoading(false);
-          setComparisonResult(null);
-          setStructuredError({
-            title: "DURABLE EXPERIMENT RETRIEVAL FAILURE",
-            whatFailed: `Failed to load experiment with ID: '${expId}'.`,
-            why: err?.message || "Experiment record does not exist (404), was deleted, or belongs to another tenant organization.",
-            whatRemainsValid: "Quarter-car physics ODE solver and workspace baseline vehicle configuration.",
-            whatCannotBeClaimed: "Comparative evaluation of candidate setup B, delta metrics, and performance tradeoffs.",
-            nextAction: "Return to Hypothesis Testing lab to re-execute the experiment, or select a verified experiment from history.",
-            actionButton: {
-              label: "Return to Experiment Lab",
-              href: "/experiment",
-            },
-          });
-        });
+    if (!expId) {
+      run();
       return;
     }
-
-    // 2. If candidate is provided directly in URL (e.g. JSON string)
-    if (candidateParam) {
-      try {
-        const parsedCandidate = JSON.parse(decodeURIComponent(candidateParam));
-        if (typeof parsedCandidate !== "object" || parsedCandidate === null) {
-          throw new Error("Candidate parameter is not a valid JSON object.");
-        }
-        const numericKeys = Object.keys(parsedCandidate).filter(
-          (k) => typeof parsedCandidate[k] === "number" && !isNaN(parsedCandidate[k])
-        );
-        if (numericKeys.length === 0) {
-          throw new Error("Candidate JSON contains no valid numeric parameter values.");
-        }
-        const mergedB = { ...setupB, ...parsedCandidate };
-        setSetupB(mergedB);
-        runDeepCompare(setupA, mergedB);
-      } catch (err: any) {
-        setComparisonResult(null);
-        setStructuredError({
-          title: "CANDIDATE SETUP DESERIALIZATION FAILURE",
-          whatFailed: "Failed to deserialize candidate setup parameter payload from URL query string.",
-          why: err?.message || "URL 'candidate' parameter contains malformed JSON or unparseable tokens.",
-          whatRemainsValid: "Quarter-car physics ODE solver and default baseline setup.",
-          whatCannotBeClaimed: "Evaluation of intended candidate suspension setup.",
-          nextAction: "Re-launch comparison from an experiment or multi-objective candidate.",
-          actionButton: {
-            label: "Open Experiment Lab",
-            href: "/experiment",
-          },
-        });
-      }
-      return;
-    }
-
-    // 3. If neither exp_id nor candidate is provided, run default comparison
-    runDeepCompare();
+    setDurableExpId(expId);
+    setIsLoading(true);
+    ExperimentApi.getExperiment(expId)
+      .then((exp) => {
+        if (!exp?.parent_setup || !exp?.candidate_setup) throw new Error("Experiment record has no baseline or candidate setup.");
+        setSetupA(exp.parent_setup);
+        setSetupB(exp.candidate_setup);
+        run(exp.parent_setup as Record<string, number>, exp.candidate_setup as Record<string, number>);
+      })
+      .catch((err: any) => {
+        setIsLoading(false);
+        setError(`Could not load experiment ${expId}: ${err?.message ?? "not found"}. Open the experiment builder to run one, or pick a preset.`);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
-  const handleApplyPreset = (preset: PresetComparison) => {
-    setSelectedPreset(preset.id);
-    setSetupA(preset.setupA);
-    setSetupB(preset.setupB);
-    runDeepCompare(preset.setupA, preset.setupB);
+  const applyPreset = (p: PresetComparison) => {
+    setPresetId(p.id);
+    setSetupA(p.setupA);
+    setSetupB(p.setupB);
+    run(p.setupA, p.setupB);
   };
 
-  const handleTestThisChange = () => {
-    setTestQueued(true);
-    // Serialize Setup B parameters and navigate to Experiment Builder
-    const query = new URLSearchParams();
-    query.set("clone_from", "compare_setup_b");
-    if (setupB.k_s) query.set("k_s", setupB.k_s.toString());
-    if (setupB.c) query.set("c", setupB.c.toString());
-    if (setupB.k_arb_f) query.set("k_arb_f", setupB.k_arb_f.toString());
-    if (setupB.m_s) query.set("m_s", setupB.m_s.toString());
-
-    setTimeout(() => {
-      router.push(`/experiment?${query.toString()}`);
-    }, 700);
+  const layers = useStudioLayers("compare");
+  const [activePanel, setActivePanel] = useState<string>("compare.panel.changed");
+  const visibility = panelVisibility(layers.mode, COMPARE_PANELS, layers.pinned, activePanel);
+  const showPanel = (panelId: string) => {
+    setActivePanel(panelId);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
   };
+
+  const verdictLabel = result
+    ? result.verdict === "NO_CHANGE"
+      ? "No change"
+      : result.verdict.replace(/_/g, " ").toLowerCase()
+    : null;
+
+  const cockpitValue = (id: string): CockpitNumber | null => {
+    if (!result) return null;
+    switch (id) {
+      case "compare.number.verdict":
+        return verdictLabel ? { id, label: "Verdict", value: verdictLabel, tone: "plain" } : null;
+      case "compare.number.improved":
+        return { id, label: "Metrics improved", value: String(result.what_improved?.length ?? 0), tone: "plain" };
+      case "compare.number.worse":
+        return { id, label: "Metrics worse", value: String(result.what_got_worse?.length ?? 0), tone: "plain" };
+      case "compare.number.changed":
+        return { id, label: "Parameters changed", value: String(result.what_changed?.length ?? 0), tone: "plain" };
+      case "compare.number.confidence":
+        return finite(result.confidence) ? { id, label: "Confidence", value: result.confidence.toFixed(2), tone: "plain" } : null;
+      case "compare.number.r2":
+        return finite(result.evidence?.correlation_r2) ? { id, label: "Correlation R²", value: result.evidence.correlation_r2.toFixed(2), tone: "plain" } : null;
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = COMPARE_NUMBERS.map((n) => cockpitValue(n.id)).filter((n): n is CockpitNumber => n !== null);
+
+  const frame = (panelId: string, testId: string, title: string, body: React.ReactNode) => (
+    <section
+      key={panelId}
+      id={`panel-${panelId}`}
+      data-testid={testId}
+      data-panel-state={visibility.shown.includes(panelId) ? "shown" : "hidden"}
+      className={panelClassName(visibility, panelId)}
+    >
+      <PanelFrame title={title} pinned={layers.pinned.includes(panelId)}>
+        {body}
+      </PanelFrame>
+    </section>
+  );
+
+  const deltaCard = (d: MetricDeltaEntry, good: boolean) => (
+    <div key={d.key ?? d.metric} className="w-full rounded border border-hairline bg-panel p-2 sm:w-[calc(50%-0.25rem)]">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-xs font-semibold text-gray-200">{d.metric}</span>
+        <span className={`font-mono text-xs font-bold ${good ? "text-signal" : "text-rose-400"}`}>
+          {finite(d.delta_pct) ? `${d.delta_pct > 0 ? "+" : ""}${d.delta_pct.toFixed(1)}%` : ""}
+        </span>
+      </div>
+      <div className="font-mono text-xs text-gray-400">
+        A {finite(d.baseline) ? d.baseline.toFixed(3) : ""} to B {finite(d.candidate) ? d.candidate.toFixed(3) : ""}
+        {unitText(d.unit) ? ` ${unitText(d.unit)}` : ""}
+      </div>
+      {d.reason ? <p className="mt-1 text-xs leading-relaxed text-gray-400">{d.reason}</p> : null}
+    </div>
+  );
+
+  const setupKeys = Array.from(new Set([...Object.keys(setupA ?? {}), ...Object.keys(setupB ?? {})])).filter((k) => !k.startsWith("_"));
 
   return (
-    <div className="min-h-screen bg-[#070709] text-gray-200">
-      <main className="max-w-[1560px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-        
-        {/* Navigation Breadcrumbs & Top Meta */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">
-              <Link href="/" className="hover:text-white transition-colors">Command Center</Link>
-              <span>/</span>
-              <Link href="/experiment" className="hover:text-white transition-colors">Hypothesis Testing</Link>
-              <span>/</span>
-              <span className="text-signal font-medium">Comparative Intelligence</span>
-            </div>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                <GitCompare size={20} />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                  Comparative Intelligence Center
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-white/[0.06] text-gray-400 font-mono font-normal border border-white/10">
-                    Setup A vs Setup B
+    <StudioShell
+      pageId="compare"
+      title="Setup Comparison"
+      subtitle="Two setups, one solver: what changed, what improved, what got worse"
+      methodLabel="Deep comparison"
+      status={result ? { label: verdictLabel ?? "compared", tone: result.constraints_passed ? "ok" : "warn" } : { label: isLoading ? "Comparing" : "Not run", tone: "idle" }}
+      numbers={cockpitNumbers}
+      primaryAction={{ label: isLoading ? "Comparing..." : "Run comparison", onClick: () => run(), loading: isLoading }}
+      secondaryActions={
+        <>
+          <LinkButton href="/experiment">Experiment builder</LinkButton>
+          <LinkButton href="/optimize">Pareto optimizer</LinkButton>
+          {durableExpId ? <span className="font-mono text-xs text-signal">Experiment {durableExpId}</span> : null}
+        </>
+      }
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={COMPARE_INVENTORY}
+      leftCards={
+        <>
+          <VerdictRail
+            status={result ? (result.constraints_passed ? "COMPLETED" : "VIOLATED") : "NOT_RUN"}
+            statusLabel={result ? (result.constraints_passed ? "Constraints passed" : "Constraint violated") : isLoading ? "Comparing" : "Not run"}
+            solverVersion={result?.evidence?.solver ?? null}
+            heroes={[
+              ...(result ? [{ label: "Validation state", value: result.validation_state }] : []),
+              ...(verdictLabel ? [{ label: "Verdict", value: verdictLabel }] : []),
+            ]}
+          />
+          <StudioCard title="Setups under comparison" testId="compare-test-conditions">
+            <div className="space-y-1">
+              {setupKeys.map((k) => (
+                <div key={k} className="flex flex-wrap items-baseline justify-between gap-x-2 break-words font-mono text-xs">
+                  <span className="text-gray-400">{k}</span>
+                  <span className="text-gray-100">
+                    {finite(setupA?.[k]) ? setupA[k] : "not set"} to {finite(setupB?.[k]) ? setupB[k] : "not set"}
                   </span>
-                </h1>
-                <p className="text-xs text-gray-400">
-                  Explicitly answers <strong className="text-gray-200">&quot;Why is B better than A?&quot;</strong> with quantitative tradeoffs, physical causality, and model validation boundaries.
-                </p>
-              </div>
+                </div>
+              ))}
             </div>
-          </div>
-
-          {/* Action CTAs */}
-          <div className="flex items-center gap-2">
-            <button
-              onClick={() => runDeepCompare()}
-              disabled={isLoading}
-              className="px-3 py-2 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs font-medium text-gray-300 flex items-center gap-2 transition-all disabled:opacity-50"
-            >
-              <RotateCcw size={13} className={isLoading ? "animate-spin text-signal" : ""} />
-              <span>Re-evaluate ODE</span>
-            </button>
-
-            <Link
-              data-testid="btn-compare-to-optimize"
-              href={`/optimize?k_s=${setupB.k_s}&c=${setupB.c}`}
-              className="px-3 py-2 rounded-lg bg-blue-600/20 hover:bg-blue-600/30 border border-blue-500/40 text-xs font-medium text-blue-300 flex items-center gap-2 transition-all"
-            >
-              <Sliders size={13} className="text-blue-400" />
-              <span>[ Multi-Objective Optimizer ]</span>
-            </Link>
-
-            <button
-              onClick={handleTestThisChange}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 transition-all shadow-lg ${
-                testQueued
-                  ? "bg-green-500 text-black shadow-green-500/20"
-                  : "bg-signal hover:bg-[#d6f56e] text-carbon border border-signal"
-              }`}
-            >
-              <Zap size={14} className={testQueued ? "text-black" : "text-black"} />
-              <span>{testQueued ? "Redirecting to Builder..." : "[ TEST THIS CHANGE ]"}</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Structured Error Card for Zero-Silent-Fallback Disclosures */}
-        {structuredError && (
-          <StructuredErrorCard {...structuredError} className="my-4" />
-        )}
-
-        {/* Durable Experiment Link Banner */}
-        {durableExpId && !structuredError && (
-          <div
-            data-testid="durable-experiment-banner"
-            className="p-3.5 rounded-xl bg-purple-950/20 border border-purple-500/40 text-purple-300 font-mono text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-md"
-          >
-            <div className="flex items-center gap-2.5">
-              <div className="w-2.5 h-2.5 rounded-full bg-purple-400 animate-pulse shrink-0" />
-              <div>
-                <span className="font-bold text-white font-sans text-xs">
-                  [ DURABLE EXPERIMENT LINKED: {durableExpId} ]
-                </span>
-                <span className="ml-2 text-xs px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 border border-purple-500/30 uppercase">
-                  VERIFIED RUN
-                </span>
-              </div>
-            </div>
-            <div className="text-xs text-zinc-400">
-              Comparative ODE evaluation derived from recorded parent & candidate setups
-            </div>
-          </div>
-        )}
-
-        {/* Preset Selector Bar */}
-        <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-3.5 space-y-2.5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Sliders size={12} className="text-signal" />
-              Pre-Configured Engineering Hypotheses
-            </span>
-            <span className="text-xs text-zinc-400">
-              Select an archetype or fine-tune parameters below
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
-            {PRESET_COMPARISONS.map((p) => {
-              const active = selectedPreset === p.id;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => handleApplyPreset(p)}
-                  className={`text-left p-2.5 rounded-lg border transition-all ${
-                    active
-                      ? "bg-purple-950/30 border-purple-500/40 shadow-sm shadow-purple-950/50"
-                      : "bg-white/[0.02] border-white/5 hover:bg-white/[0.04] hover:border-white/10"
-                  }`}
-                >
-                  <div className="flex items-center justify-between text-xs font-semibold text-white mb-0.5">
-                    <span>{p.title}</span>
-                    {active && <span className="text-xs text-purple-400 font-mono">ACTIVE</span>}
-                  </div>
-                  <div className="text-xs text-gray-400 line-clamp-1 mb-1">{p.scenario}</div>
-                  <div className="text-xs text-zinc-400 font-mono">
-                    k_s: {p.setupA.k_s / 1000}k → {p.setupB.k_s / 1000}k N/m | c: {p.setupA.c} → {p.setupB.c} Ns/m
-                  </div>
+          </StudioCard>
+          <StudioCard title="Preset comparisons" testId="compare-presets">
+            <div className="flex flex-wrap gap-1.5">
+              {PRESETS.map((p) => (
+                <button key={p.id} type="button" onClick={() => applyPreset(p)} className={`${BTN} ${presetId === p.id ? "border-signal text-signal" : ""}`}>
+                  {p.label}
                 </button>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Error Alert */}
-        {error && (
-          <div className="p-4 rounded-xl bg-red-950/40 border border-red-500/30 text-red-300 text-xs flex items-center gap-3">
-            <AlertTriangle size={16} className="text-red-400 shrink-0" />
-            <div>
-              <p className="font-semibold text-white">Comparison Solver Error</p>
-              <p>{error}</p>
+              ))}
             </div>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={{
+        rows: [
+          ...(result ? [{ label: "Verdict", value: verdictLabel ?? "" }] : []),
+          ...(result ? [{ label: "Improved", value: String(result.what_improved?.length ?? 0), unit: "metrics" }] : []),
+          ...(result ? [{ label: "Worse", value: String(result.what_got_worse?.length ?? 0), unit: "metrics" }] : []),
+          ...(result ? [{ label: "Changed", value: String(result.what_changed?.length ?? 0), unit: "parameters" }] : []),
+          ...(result && finite(result.confidence) ? [{ label: "Confidence", value: result.confidence.toFixed(2) }] : []),
+          ...(result && finite(result.evidence?.correlation_r2) ? [{ label: "Correlation R²", value: result.evidence.correlation_r2.toFixed(2) }] : []),
+        ].filter((r) => r.value !== ""),
+        allInputs: (
+          <div className="space-y-2 text-xs" data-testid="compare-inputs">
+            {setupKeys.map((k) => (
+              <label key={k} className="block text-gray-400">
+                {k}: setup B
+                <input
+                  type="number"
+                  value={finite(setupB?.[k]) ? setupB[k] : ""}
+                  onChange={(e) => setSetupB({ ...setupB, [k]: Number(e.target.value) })}
+                  className={INPUT}
+                />
+              </label>
+            ))}
+            <button type="button" onClick={() => run()} disabled={isLoading} className={`${BTN_PRIMARY} w-full`}>
+              {isLoading ? "Comparing..." : "Run comparison"}
+            </button>
           </div>
-        )}
-
-        {/* VERDICT COCKPIT & CORE QUESTION BANNER */}
-        {comparisonResult && (
-          <div className="bg-gradient-to-r from-[#111116] via-[#14141d] to-[#111116] border border-white/10 rounded-2xl p-5 shadow-2xl relative overflow-hidden">
-            {/* Background ambient glow */}
-            <div className={`absolute top-0 left-0 w-full h-1 ${
-              comparisonResult.constraints_passed
-                ? "bg-gradient-to-r from-emerald-500 via-signal to-purple-500"
-                : "bg-gradient-to-r from-amber-500 to-red-500"
-            }`} />
-
-            <div className="grid grid-cols-1 lg:grid-cols-4 gap-6 items-center">
-              {/* Verdict Summary */}
-              <div className="lg:col-span-3 space-y-2">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold tracking-wider uppercase border ${
-                    comparisonResult.verdict === "SETUP_B_FAVORED"
-                      ? "bg-emerald-950/60 text-emerald-400 border-emerald-500/30"
-                      : comparisonResult.verdict === "NO_CHANGE"
-                      ? "bg-zinc-900/70 text-zinc-200 border-zinc-600/50"
-                      : comparisonResult.verdict === "CONSTRAINT_VIOLATED"
-                      ? "bg-red-950/60 text-red-400 border-red-500/30"
-                      : "bg-amber-950/60 text-amber-400 border-amber-500/30"
-                  }`}>
-                    {comparisonResult.verdict === "NO_CHANGE" ? "NO CHANGE" : comparisonResult.verdict.replace(/_/g, " ")}
-                  </span>
-
-                  <ValidationBadge
-                    status={comparisonResult.validation_state}
-                  />
-
-                  <ConfidenceIndicator
-                    confidence={comparisonResult.confidence}
-                    sourceTag="ODE SOLVER CONFIDENCE"
-                  />
-
-                  <span className="text-xs text-zinc-400 font-mono">
-                    Rig R²: {comparisonResult.evidence.correlation_r2 != null
-                      ? comparisonResult.evidence.correlation_r2.toFixed(2)
-                      : "N/A"}
-                  </span>
-                </div>
-
-                <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight">
-                  {comparisonResult.verdict_summary}
-                </h2>
-
-                <p className="text-xs text-gray-400 leading-relaxed max-w-4xl">
-                  {comparisonResult.engineering_causality[0] || "Parametric adjustments perturb chassis state-space trajectory."}
-                </p>
-              </div>
-
-              {/* Action Decision Pill */}
-              <div className="lg:col-span-1 flex flex-col sm:flex-row lg:flex-col items-start lg:items-end justify-center gap-2 border-t lg:border-t-0 lg:border-l border-white/10 pt-3 lg:pt-0 lg:pl-6">
-                <div className="text-left lg:text-right">
-                  <div className="text-xs text-zinc-300 uppercase tracking-wider font-semibold">Decision Recommendation</div>
-                  <div className="text-xs font-bold text-signal mt-0.5">
-                    {comparisonResult.verdict === "NO_CHANGE"
-                      ? "No change (identical setups)"
-                      : comparisonResult.constraints_passed
-                      ? "Ready for 4-Post Rig / Dyno Test"
-                      : "Reject: Constraint Violation"}
-                  </div>
-                </div>
-                <button
-                  onClick={handleTestThisChange}
-                  className="w-full sm:w-auto px-4 py-2 rounded-lg bg-signal/15 hover:bg-signal/25 border border-signal/40 text-signal text-xs font-semibold flex items-center justify-center gap-1.5 transition-all"
-                >
-                  <Zap size={13} />
-                  <span>[ TEST THIS CHANGE ]</span>
-                </button>
-              </div>
+        ),
+      }}
+      footer={{
+        build: result?.evidence?.solver ?? "Deep comparison",
+        runAt: ranAt,
+        acceptance: result ? result.validation_state : null,
+      }}
+    >
+      <div className="flex flex-col gap-3">
+        {error ? (
+          <Callout tone="bad" title="Comparison failed" role="alert" testId="compare-error">
+            <div className="flex items-start justify-between gap-3">
+              <span>{error}</span>
+              <button type="button" onClick={() => run()} className={BTN}>
+                <RotateCcw size={11} /> Retry
+              </button>
             </div>
-          </div>
-        )}
+          </Callout>
+        ) : null}
 
-        {/* 6-SECTION COMPARATIVE BREAKDOWN */}
-        {comparisonResult && (
-          <div className="space-y-6">
-
-            {/* GRID: WHAT CHANGED vs WHAT IMPROVED vs WHAT GOT WORSE */}
-            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6">
-
-              {/* SECTION 1: WHAT CHANGED */}
-              <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-4 flex flex-col h-full">
-                <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-blue-500/10 border border-blue-500/30 flex items-center justify-center text-blue-400">
-                      <Sliders size={13} />
-                    </div>
-                    <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                      1. What Changed (Inputs)
-                    </h3>
-                  </div>
-                  <span className="text-xs font-mono text-gray-400">
-                    {comparisonResult.what_changed.length} altered
-                  </span>
-                </div>
-
-                <div className="space-y-2 flex-1 overflow-y-auto max-h-[360px] pr-1">
-                  {comparisonResult.what_changed.map((change, i) => (
-                    <div
-                      key={i}
-                      className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5 hover:border-white/10 transition-colors"
-                    >
-                      <div className="flex items-center justify-between text-xs font-semibold text-white">
-                        <span>{change.parameter.toUpperCase()}</span>
-                        <span className={`font-mono text-xs ${
-                          change.delta_pct > 0 ? "text-purple-400" : "text-cyan-400"
-                        }`}>
-                          {change.delta_pct > 0 ? "+" : ""}{change.delta_pct.toFixed(1)}%
-                        </span>
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-3 p-2">
+            {frame(
+              "compare.panel.changed",
+              "compare-panel-changed",
+              "1. What changed",
+              result?.what_changed?.length ? (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {result.what_changed.map((c) => (
+                    <div key={c.parameter} className="rounded border border-hairline bg-panel p-2">
+                      <div className="text-xs font-semibold text-gray-200">{c.parameter}</div>
+                      <div className="font-mono text-xs text-gray-400">
+                        A {finite(c.setup_a) ? c.setup_a : "not set"} to B {finite(c.setup_b) ? c.setup_b : "not set"} {c.unit}
                       </div>
-                      <div className="flex items-center justify-between text-xs text-gray-400 font-mono mt-1">
-                        <span>Setup A: {change.setup_a} {change.unit}</span>
-                        <ArrowRight size={10} className="text-zinc-300" />
-                        <span className="text-gray-200 font-semibold">Setup B: {change.setup_b} {change.unit}</span>
-                      </div>
-                      <div className="text-xs text-zinc-400 mt-1">
-                        Δ Absolute: {change.delta_abs > 0 ? "+" : ""}{change.delta_abs} {change.unit}
-                      </div>
+                      {finite(c.delta_pct) ? <div className="font-mono text-xs text-signal">{c.delta_pct > 0 ? "+" : ""}{c.delta_pct.toFixed(1)}%</div> : null}
                     </div>
                   ))}
                 </div>
-              </div>
+              ) : (
+                <p className="text-xs text-gray-400">{result ? "The run reported no parameter difference between the two setups." : "Run a comparison to see which parameters differ."}</p>
+              )
+            )}
 
-              {/* SECTION 2: WHAT IMPROVED */}
-              <div className="bg-[#0e0e12] border border-emerald-500/20 rounded-xl p-4 flex flex-col h-full shadow-lg shadow-emerald-950/10">
-                <div className="flex items-center justify-between pb-3 border-b border-emerald-500/20 mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-                      <TrendingUp size={13} />
-                    </div>
-                    <h3 className="text-xs font-bold text-emerald-300 tracking-wider uppercase">
-                      2. What Improved
-                    </h3>
-                  </div>
-                  <span className="text-xs font-mono text-emerald-400 bg-emerald-950/50 px-2 py-0.5 rounded border border-emerald-500/30">
-                    {comparisonResult.what_improved.length} advantages
-                  </span>
-                </div>
+            {frame(
+              "compare.panel.improved",
+              "compare-panel-improved",
+              "2. What improved",
+              result ? (
+                result.what_improved?.length ? (
+                  <div className="flex flex-wrap gap-2">{result.what_improved.filter((d) => (d.metric ?? "").trim() !== "").map((d) => deltaCard(d, true))}</div>
+                ) : (
+                  <p className="text-xs text-gray-400">The run reported no improvement in setup B.</p>
+                )
+              ) : (
+                <p className="text-xs text-gray-400">Nothing to show until a comparison runs.</p>
+              )
+            )}
 
-                <div className="space-y-2 flex-1 overflow-y-auto max-h-[360px] pr-1">
-                  {comparisonResult.what_improved.length === 0 ? (
-                    <div className="text-center py-8 text-xs text-zinc-400">
-                      No quantified metrics showed net improvement.
-                    </div>
-                  ) : (
-                    comparisonResult.what_improved.map((imp, i) => (
-                      <div
-                        key={i}
-                        className="p-3 rounded-lg bg-emerald-950/20 border border-emerald-500/20 space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-white">{imp.metric}</span>
-                          <span className="font-mono font-bold text-emerald-400 bg-emerald-950/80 px-2 py-0.5 rounded text-xs">
-                            {imp.delta_pct > 0 ? "+" : ""}{imp.delta_pct.toFixed(1)}%
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-gray-400 font-mono">
-                          <span>A: {imp.baseline.toFixed(2)} {imp.unit}</span>
-                          <ArrowRight size={10} className="text-emerald-500/50" />
-                          <span className="text-emerald-300 font-semibold">B: {imp.candidate.toFixed(2)} {imp.unit}</span>
-                        </div>
-                        <div className="text-xs text-gray-400 leading-tight">
-                          {imp.explanation || imp.reason}
-                        </div>
-                        <div className="pt-1 flex justify-end">
-                          <WhyButton
-                            title={`Mechanism: ${imp.metric}`}
-                            provenance={{
-                              result: `${imp.delta_pct > 0 ? "+" : ""}${imp.delta_pct.toFixed(1)}%`,
-                              source: "Quarter-Car ODE Solver RK45",
-                              method: "solve_ivp integration across harmonic road profile",
-                              modelVersion: "QCAR-ODE-RK45-v2.1",
-                              solver: comparisonResult.evidence.solver,
-                              backend: "NumPy / SciPy Vectorized C-Extension",
-                              validation: comparisonResult.validation_state,
-                              confidence: comparisonResult.confidence,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
+            {frame(
+              "compare.panel.worse",
+              "compare-panel-worse",
+              "3. What got worse",
+              result ? (
+                result.what_got_worse?.length ? (
+                  <div className="flex flex-wrap gap-2">{result.what_got_worse.filter((d) => (d.metric ?? "").trim() !== "").map((d) => deltaCard(d, false))}</div>
+                ) : (
+                  <p className="text-xs text-gray-400">The run reported no regression in setup B.</p>
+                )
+              ) : (
+                <p className="text-xs text-gray-400">Nothing to show until a comparison runs.</p>
+              )
+            )}
 
-              {/* SECTION 3: WHAT GOT WORSE (MANDATORY TRADEOFF) */}
-              <div className="bg-[#0e0e12] border border-amber-500/20 rounded-xl p-4 flex flex-col h-full shadow-lg shadow-amber-950/10">
-                <div className="flex items-center justify-between pb-3 border-b border-amber-500/20 mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-amber-500/10 border border-amber-500/30 flex items-center justify-center text-amber-400">
-                      <TrendingDown size={13} />
-                    </div>
-                    <h3 className="text-xs font-bold text-amber-300 tracking-wider uppercase">
-                      3. What Got Worse (Tradeoffs)
-                    </h3>
-                  </div>
-                  <span className="text-xs font-mono text-amber-400 bg-amber-950/50 px-2 py-0.5 rounded border border-amber-500/30">
-                    Mandatory Exposure
-                  </span>
-                </div>
-
-                <div className="space-y-2 flex-1 overflow-y-auto max-h-[360px] pr-1">
-                  {comparisonResult.what_got_worse.length === 0 ? (
-                    <div className="p-3 rounded-lg bg-white/[0.02] border border-white/5 text-xs text-gray-400">
-                      Secondary tradeoffs below detection threshold (&lt;0.5%).
-                    </div>
-                  ) : (
-                    comparisonResult.what_got_worse.map((reg, i) => (
-                      <div
-                        key={i}
-                        className="p-3 rounded-lg bg-amber-950/20 border border-amber-500/20 space-y-1.5"
-                      >
-                        <div className="flex items-center justify-between text-xs">
-                          <span className="font-semibold text-white">{reg.metric}</span>
-                          <span className="font-mono font-bold text-amber-400 bg-amber-950/80 px-2 py-0.5 rounded text-xs">
-                            {reg.delta_pct > 0 ? "+" : ""}{reg.delta_pct.toFixed(1)}%
-                          </span>
-                        </div>
-                        <div className="flex items-center justify-between text-xs text-gray-400 font-mono">
-                          <span>A: {reg.baseline.toFixed(2)} {reg.unit}</span>
-                          <ArrowRight size={10} className="text-amber-500/50" />
-                          <span className="text-amber-300 font-semibold">B: {reg.candidate.toFixed(2)} {reg.unit}</span>
-                        </div>
-                        <div className="text-xs text-gray-400 leading-tight">
-                          {reg.explanation || reg.reason}
-                        </div>
-                        <div className="pt-1 flex justify-end">
-                          <WhyButton
-                            title={`Tradeoff Penalty: ${reg.metric}`}
-                            provenance={{
-                              result: `${reg.delta_pct > 0 ? "+" : ""}${reg.delta_pct.toFixed(1)}%`,
-                              source: "Quarter-Car ODE Solver RK45",
-                              method: "Every suspension parameter adjustment carries mechanical tradeoffs",
-                              modelVersion: "QCAR-ODE-RK45-v2.1",
-                              solver: comparisonResult.evidence.solver,
-                              backend: "NumPy / SciPy Vectorized C-Extension",
-                              validation: comparisonResult.validation_state,
-                              confidence: comparisonResult.confidence,
-                            }}
-                          />
-                        </div>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </div>
-
-            </div>
-
-            {/* SECTION 4: ENGINEERING CAUSALITY CHAIN */}
-            <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-md bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                    <Sparkles size={13} />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                      4. Engineering Causality Chain
-                    </h3>
-                    <p className="text-xs text-zinc-400">
-                      Step-by-step physical mechanism linking input parameter delta to dynamic chassis reaction.
-                    </p>
-                  </div>
-                </div>
-
-                <span className="text-xs font-mono text-purple-400 bg-purple-950/40 px-2.5 py-1 rounded border border-purple-500/30">
-                  Epistemic Phrasing: &quot;Associated With&quot;
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
-                {comparisonResult.engineering_causality.map((clause, idx) => (
-                  <div
-                    key={idx}
-                    className="p-3 rounded-lg bg-white/[0.02] border border-white/5 relative flex flex-col justify-between space-y-2 group hover:border-purple-500/30 transition-colors"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-mono font-bold text-purple-400 bg-purple-950/60 px-1.5 py-0.5 rounded">
-                        Step 0{idx + 1}
-                      </span>
-                      <span className="text-xs text-zinc-400 uppercase font-mono">Causality Node</span>
-                    </div>
-                    <p className="text-xs text-gray-300 leading-relaxed">
-                      {clause}
-                    </p>
-                    <div className="text-xs text-zinc-400 pt-1 border-t border-white/5 font-mono">
-                      Mechanics Rule: Verified
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            {/* GRID: SECTION 5 (EVIDENCE & CONSTRAINTS) & SECTION 6 (CONFIDENCE & LIMITATIONS) */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-
-              {/* SECTION 5: EVIDENCE & OPERATIONAL CONSTRAINTS */}
-              <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-signal/10 border border-signal/30 flex items-center justify-center text-signal">
-                      <FileCheck2 size={13} />
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                        5. Evidence & Boundary Constraints
-                      </h3>
-                      <p className="text-xs text-zinc-400">
-                        Physical travel envelopes, normal load margins, and 7-post rig correlation.
-                      </p>
-                    </div>
-                  </div>
-
-                  <span className={`text-xs font-mono px-2 py-0.5 rounded border ${
-                    comparisonResult.constraints_passed
-                      ? "bg-emerald-950/50 text-emerald-400 border-emerald-500/30"
-                      : "bg-red-950/50 text-red-400 border-red-500/30"
-                  }`}>
-                    {comparisonResult.constraints_passed ? "ALL CONSTRAINTS PASSED" : "LIMIT VIOLATIONS"}
-                  </span>
-                </div>
-
-                <div className="space-y-2.5">
-                  {comparisonResult.constraint_details.map((con, idx) => (
-                    <div
-                      key={idx}
-                      className={`p-3 rounded-lg border flex items-center justify-between gap-4 ${
-                        con.passed
-                          ? "bg-white/[0.02] border-white/5"
-                          : "bg-red-950/20 border-red-500/30"
-                      }`}
-                    >
-                      <div className="space-y-0.5">
-                        <div className="flex items-center gap-2">
-                          {con.passed ? (
-                            <CheckCircle2 size={13} className="text-emerald-400" />
-                          ) : (
-                            <AlertTriangle size={13} className="text-red-400" />
-                          )}
-                          <span className="text-xs font-semibold text-white">{con.constraint}</span>
-                        </div>
-                        <p className="text-xs text-gray-400 pl-5">{con.detail}</p>
-                      </div>
-
-                      <div className="text-right shrink-0">
-                        <div className="text-xs font-mono font-bold text-white">{con.actual}</div>
-                        <div className="text-xs text-zinc-400 font-mono">Limit: {con.limit}</div>
-                      </div>
-                    </div>
+            {frame(
+              "compare.panel.causality",
+              "compare-panel-causality",
+              "4. Causality chain",
+              result?.engineering_causality?.length ? (
+                <ol className="space-y-1.5">
+                  {result.engineering_causality.map((step, i) => (
+                    <li key={i} className="flex gap-2">
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-hairline font-mono text-xs text-signal">{i + 1}</span>
+                      <span className="text-xs leading-relaxed text-gray-300">{step}</span>
+                    </li>
                   ))}
-                </div>
+                </ol>
+              ) : (
+                <p className="text-xs text-gray-400">{result ? "The run returned no causality steps." : "Run a comparison to see the chain."}</p>
+              )
+            )}
 
-                {/* Evidence Rig Provenance */}
-                <div className="p-3 rounded-lg bg-white/[0.02] border border-white/5 space-y-1.5 text-xs">
-                  <div className="flex items-center justify-between text-xs text-gray-400">
-                    <span>Validation Benchmarks:</span>
-                    <span className="text-white font-mono">{comparisonResult.evidence.benchmarks}</span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-gray-400">
-                    <span>Rig Correlation (R²):</span>
-                    <span className="text-signal font-mono font-bold">
-                      {comparisonResult.evidence.correlation_r2.toFixed(3)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-gray-400">
-                    <span>Numerical Solver:</span>
-                    <span className="text-gray-300 font-mono text-xs">{comparisonResult.evidence.solver}</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* SECTION 6: CONFIDENCE & MODEL LIMITATIONS */}
-              <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between pb-3 border-b border-white/10">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-                      <ShieldCheck size={13} />
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                        6. Confidence & Model Domain Limitations
-                      </h3>
-                      <p className="text-xs text-zinc-400">
-                        Never overstate confidence. Explicit boundary conditions.
-                      </p>
-                    </div>
-                  </div>
-
-                  <span className="text-xs font-mono text-cyan-400 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-500/30">
-                    Domain Bounded
-                  </span>
-                </div>
-
-                <div className="space-y-3 text-xs">
-                  <div className="p-3 rounded-lg bg-cyan-950/20 border border-cyan-500/20 space-y-1">
-                    <div className="flex items-center gap-1.5 text-cyan-300 font-semibold">
-                      <Info size={13} />
-                      <span>Decisive Readiness: Track Test Ready (with Caveats)</span>
-                    </div>
-                    <p className="text-xs text-gray-300 leading-relaxed">
-                      Numerical state stability confirmed under nominal road harmonic inputs. Prior to high-speed curbs, physical bump stop rubber progressive stiffness should be measured on damper dyno.
-                    </p>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="text-xs font-bold text-gray-400 uppercase tracking-wider">
-                      Physics Engine Domain Limitations:
-                    </div>
-                    <ul className="space-y-1.5">
-                      {comparisonResult.evidence.limitations.map((lim, idx) => (
-                        <li key={idx} className="flex items-start gap-2 text-xs text-gray-400">
-                          <span className="text-signal mt-0.5">•</span>
-                          <span>{lim}</span>
-                        </li>
+            {frame(
+              "compare.panel.evidence",
+              "compare-panel-evidence",
+              "5. Evidence and constraints",
+              result ? (
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Group title="Evidence">
+                    <div className="space-y-1.5">
+                      {[
+                        { label: "Solver", value: result.evidence?.solver ?? "not reported" },
+                        { label: "Correlation R²", value: finite(result.evidence?.correlation_r2) ? result.evidence.correlation_r2.toFixed(3) : "the run reports none" },
+                        { label: "Benchmarks", value: result.evidence?.benchmarks ?? "not reported" },
+                        { label: "Validation state", value: result.validation_state },
+                      ].map((r) => (
+                        <div key={r.label}>
+                          <div className="text-xs text-gray-500">{r.label}</div>
+                          <div className="break-words font-mono text-xs text-gray-100">{r.value}</div>
+                        </div>
                       ))}
-                      <li className="flex items-start gap-2 text-xs text-gray-400">
-                        <span className="text-signal mt-0.5">•</span>
-                        <span>Damper cavitation and blow-off bypass under severe kerb strikes exceeding 1.8 m/s are linearized.</span>
-                      </li>
-                    </ul>
-                  </div>
+                    </div>
+                  </Group>
+                  <Group title={`Constraints (${result.constraint_details.filter((c) => c.passed).length} of ${result.constraint_details.length} pass)`}>
+                    <div className="space-y-1.5">
+                      {result.constraint_details.map((cd, i) => (
+                        <div key={i} className="rounded border border-hairline bg-panel p-2">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs text-gray-200">{cd.constraint}</span>
+                            <Tag tone={cd.passed ? "lime" : "bad"}>{cd.passed ? "pass" : "violation"}</Tag>
+                          </div>
+                          <div className="font-mono text-xs text-gray-400">
+                            limit {cd.limit}
+                            {cd.actual ? `, actual ${cd.actual}` : ""}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </Group>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400">Evidence and constraint checks appear after a comparison.</p>
+              )
+            )}
 
-                  {/* Test CTA inside card */}
-                  <div className="pt-2 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-zinc-400">
-                      Want to verify this candidate in the 1-Click Builder?
-                    </span>
-                    <button
-                      onClick={handleTestThisChange}
-                      className="px-3 py-1.5 rounded-lg bg-white/[0.05] hover:bg-white/[0.1] border border-white/10 text-xs text-white font-medium flex items-center gap-1.5 transition-colors"
-                    >
-                      <span>Proceed to Experiment</span>
-                      <ArrowRight size={12} />
-                    </button>
+            {frame(
+              "compare.panel.limits",
+              "compare-panel-limits",
+              "6. What this comparison cannot claim",
+              result ? (
+                <div className="space-y-2">
+                  <Callout title="Validation status">
+                    <p className="text-xs leading-relaxed text-gray-200">
+                      {result.validation_state === "VALIDATED"
+                        ? "The run reports this comparison as validated."
+                        : "The model has not been correlated against physical track or rig data, so this comparison ranks model output, not measured behaviour."}
+                    </p>
+                  </Callout>
+                  {result.evidence?.limitations?.length ? (
+                    <Group title="Limitations the run reports">
+                      <ul className="space-y-1">
+                        {result.evidence.limitations.map((lim, i) => (
+                          <li key={i} className="text-xs leading-relaxed text-gray-300">
+                            {lim}
+                          </li>
+                        ))}
+                      </ul>
+                    </Group>
+                  ) : (
+                    <p className="text-xs text-gray-400">The run reports no limitations for this comparison.</p>
+                  )}
+                  <div className="pt-1">
+                    <LinkButton href={`/experiment?candidate=${encodeURIComponent(JSON.stringify(setupB))}`} testId="btn-test-in-experiment">
+                      <Zap size={11} /> Test this change in the builder
+                    </LinkButton>
                   </div>
                 </div>
-              </div>
-
-            </div>
-
+              ) : (
+                <p className="text-xs text-gray-400">Run a comparison to see what it can and cannot claim.</p>
+              )
+            )}
           </div>
-        )}
-
-      </main>
-    </div>
+          <PanelChips panels={COMPARE_PANELS} activeId={activePanel} pinned={layers.pinned} onShow={showPanel} onPin={layers.pin} variant="in-card" />
+        </div>
+      </div>
+    </StudioShell>
   );
 }
 
 export default function ComparePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#070709] text-white p-8">Loading comparative intelligence...</div>}>
-      <PlanGate required="PRO" feature="Setup Compare (A vs B)">
+    <Suspense fallback={<div className="min-h-screen bg-black p-8 font-mono text-gray-400">Loading the comparison...</div>}>
+      <PlanGate required="PRO" feature="Deep Setup Comparison">
         <CompareContent />
       </PlanGate>
     </Suspense>

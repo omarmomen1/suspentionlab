@@ -59,6 +59,10 @@ class VerificationResult(BaseModel):
     head_hash: Optional[str] = None
     error_details: Optional[dict] = None
     verified_at: str
+    # What the verification actually covered: record count, sequence span, how many
+    # sequence numbers between this account's rows belong to other accounts, and the
+    # state of the whole sequence space the rows were written into.
+    scope: Optional[dict] = None
 
 
 class OutboxStatusResponse(BaseModel):
@@ -226,10 +230,11 @@ async def verify_chain(
     user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
-    """Live cryptographic verification of the team's tamper-evident hash chain."""
+    """Live cryptographic verification of the rows this caller may read, against the chain they sit in."""
     _require_enterprise(user, "Audit verification")
+    # Same row scope as /audit/logs, so the record count matches the rows on screen.
     team_id_str = str(user.team_id) if getattr(user, "team_id", None) else None
-    user_id_str = str(user.user_id) if not team_id_str else None
+    user_id_str = str(user.user_id) if getattr(user, "user_id", None) else None
 
     is_valid, details = await verify_audit_db_chain_detailed(db, team_id=team_id_str, user_id=user_id_str)
     now_str = datetime.now(timezone.utc).isoformat()
@@ -241,6 +246,7 @@ async def verify_chain(
         head_hash=details.get("head_hash"),
         error_details=details if not is_valid else None,
         verified_at=now_str,
+        scope=details.get("scope"),
     )
 
 
@@ -308,9 +314,9 @@ async def export_audit_logs(
     res = await db.execute(query)
     logs = res.scalars().all()
 
-    # Verify cryptographic integrity of the scoped chain
+    # Verify cryptographic integrity of the rows this export contains
     team_id_str = str(user.team_id) if getattr(user, "team_id", None) else None
-    user_id_str = str(user.user_id) if not team_id_str else None
+    user_id_str = str(user.user_id) if getattr(user, "user_id", None) else None
     is_valid, details = await verify_audit_db_chain_detailed(db, team_id=team_id_str, user_id=user_id_str)
     integrity_status = "VERIFIED_VALID" if is_valid else "TAMPER_DETECTED"
 
