@@ -384,6 +384,8 @@ function FullCarDashboard() {
     activeResult && !activeResult.error && typeof activeResult.f_n_heave === "number"
   );
   const r = activeResult;
+  // The page has no lateral-g input. Without one, the load-transfer arrays are numerical noise (about 1e-8 N), not a result.
+  const hasLateral = Number((params as any)?.lateral_accel_g ?? 0) > 0;
 
   // V2 verdict, ledger and pinned PDF rows.
   const verdict = verdictStatus({ isRunning, error: simError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null });
@@ -598,16 +600,17 @@ function FullCarDashboard() {
 
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 shrink-0">
                 <KPICard label="Elastic Roll" value={r.roll_stiffness_dist} unit="% K_φ,f" status={r.roll_stiffness_dist >= 55 ? "good" : "warn"} />
-                <KPICard label="Dynamic LLTD" value={(maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50} unit="% ΔFz,f" status="neutral" />
+                {hasLateral && <KPICard label="Dynamic LLTD" value={(maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50} unit="% ΔFz,f" status="neutral" />}
                 <KPICard label="RMS Pitch" value={r.rms_pitch_accel} unit="rad/s²" status="neutral" />
                 <KPICard label="RMS Roll" value={r.rms_roll_accel} unit="rad/s²" status="neutral" />
-                <KPICard label="LLT Front" value={maxOf(r.lateral_load_transfer_f as number[])} unit="N" status="neutral" />
+                {hasLateral && <KPICard label="LLT Front" value={maxOf(r.lateral_load_transfer_f as number[])} unit="N" status="neutral" />}
               </div>
 
               {/* Wave 11 item 2: say where roll and load transfer come from. */}
               <p className="text-xs leading-relaxed text-gray-500" data-testid="lateral-g-model-note">
-                Ride-and-attitude model: roll and load transfer are computed from the lateral g you enter
-                here, not solved.
+                {hasLateral
+                  ? "Ride-and-attitude model: roll and load transfer are computed from the lateral g applied in this run, not solved."
+                  : "No lateral acceleration is applied in this run, so lateral load transfer is not reported. Elastic roll distribution below comes from the setup alone."}
               </p>
 
               <div className="flex flex-wrap gap-1.5 shrink-0" role="tablist" aria-label="Full-car simulation views">
@@ -737,7 +740,15 @@ function FullCarDashboard() {
                 )}
 
                 {/* ── TAB 3: LOAD TRANSFER ── */}
-                {activeTab === 3 && (
+                {activeTab === 3 && (!hasLateral ? (
+                  <div className="h-full p-5 flex flex-col justify-center gap-4" data-testid="no-lateral-load">
+                    <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Load Transfer Summary</p>
+                    <p className="text-sm text-gray-300">No lateral acceleration is applied in this run, so there is no lateral load transfer to report.</p>
+                    <div className="space-y-3 font-mono text-xs">
+                      <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Elastic Roll Dist. (K_φ,f / K_φ,tot)</span><span className="text-signal">{r.roll_stiffness_dist.toFixed(1)}% Front</span></div>
+                    </div>
+                  </div>
+                ) : (
                   <div className="grid grid-cols-1 auto-rows-[400px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     <PlotBox>
                       <Plot
@@ -762,7 +773,7 @@ function FullCarDashboard() {
                       </div>
                     </PlotBox>
                   </div>
-                )}
+                ))}
 
                 {/* ── TAB 4: PSD ANALYSIS ── */}
                 {activeTab === 4 && psdRoll && (
