@@ -313,7 +313,10 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).toContain("3D Kinematics &amp; Quarter-Car Preview");
     expect(html).toContain("Pro Engineer");
     expect(html).toContain("$79");
-    expect(html).toContain("Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer &amp; PDF Reports");
+    expect(html).toContain("Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports &amp; MATLAB exports.");
+    expect(html).toContain("PDF Reports, MATLAB data exports &amp; unlimited configs");
+    expect(html).toContain("Everything in Pro Engineer");
+    expect(html).toContain("FMI Co-Sim, MSC Adams &amp; MATLAB/Simulink export");
     expect(html).toContain("Race Team &amp; Consultancy Pass");
     expect(html).toContain("$499");
     expect(html).toContain("Up to 10 Seats");
