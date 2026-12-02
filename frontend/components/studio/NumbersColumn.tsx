@@ -55,7 +55,7 @@ export default function NumbersColumn({
       {allInputs ? (
         <section
           data-testid="studio-inputs-card"
-          className="flex min-h-0 flex-1 flex-col rounded border border-hairline bg-panel"
+          className={`flex min-h-0 flex-col rounded border border-hairline bg-panel ${open ? "flex-1" : "shrink-0"}`}
         >
           <div className="shrink-0 p-2">
             <button
