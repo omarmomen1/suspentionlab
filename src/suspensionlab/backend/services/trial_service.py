@@ -1117,7 +1117,7 @@ class TrialService:
         """
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
 
-        from suspensionlab.physics.handling_analysis import compute_handling_diagram
+        from suspensionlab.physics.handling_diagram_bounded import compute_handling_diagram_bounded as compute_handling_diagram
         from suspensionlab.physics.handling_model import HandlingParams
 
         setup_meta = FS_EV_SETUPS.get(setup_name, FS_EV_SETUPS["Setup A — Baseline"])

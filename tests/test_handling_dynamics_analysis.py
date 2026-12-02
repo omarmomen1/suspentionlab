@@ -321,10 +321,11 @@ def test_handling_diagram_stops_at_first_saturation():
     """The Ay sweep must end at the first axle saturation (the physical limit).
 
     Beyond first saturation there is no steady-state equilibrium; the old
-    both-axles break appended clipped-slip pseudo-equilibria whose steering
-    angle collapsed, rendering a spurious drop-back at the end of the curve.
+    both-axles break appended clipped-slip pseudo-equilibria whose
+    steering angle collapsed; the bounded wrapper truncates at first saturation, rendering a spurious drop-back at the end of the curve.
     """
-    diag = compute_handling_diagram(HandlingParams(), speed_kph=100.0, max_ay_g=1.30)
+    from suspensionlab.physics.handling_diagram_bounded import compute_handling_diagram_bounded
+    diag = compute_handling_diagram_bounded(HandlingParams(), speed_kph=100.0, max_ay_g=1.30)
     pts = diag["points"]
     states = [pt["state"] for pt in pts]
     first_sat = next(

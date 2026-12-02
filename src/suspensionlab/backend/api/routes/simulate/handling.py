@@ -32,8 +32,10 @@ from suspensionlab.physics.handling_analysis import (
     assess_handling_validity,
     build_handling_provenance,
     compare_handling_setups,
-    compute_handling_diagram,
     simulate_yaw_response_scenario,
+)
+from suspensionlab.physics.handling_diagram_bounded import (
+    compute_handling_diagram_bounded as compute_handling_diagram,
 )
 from suspensionlab.physics.handling_model import HandlingParams
 from suspensionlab.physics.magic_formula import TireCoeffs
