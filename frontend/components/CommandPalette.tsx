@@ -257,7 +257,7 @@ export default function CommandPalette() {
                   onSelect={() => runCommand(() => router.push("/digital-twin"))}
                   className="flex items-center gap-2.5 px-3 py-2.5 my-0.5 text-xs text-zinc-200 rounded-lg cursor-pointer aria-selected:bg-zinc-800 aria-selected:text-signal transition-colors"
                 >
-                  <Radio size={15} className="text-cyan-400" />
+                  <Radio size={15} className="text-signal" />
                   <div>
                     <span className="font-medium">Digital Twin &amp; Telemetry Cockpit</span>
                     <span className="text-xs text-zinc-400 block">Measured vs simulated forward correlation &amp; model drift</span>
@@ -268,7 +268,7 @@ export default function CommandPalette() {
                   onSelect={() => runCommand(() => router.push("/timeline"))}
                   className="flex items-center gap-2.5 px-3 py-2.5 my-0.5 text-xs text-zinc-200 rounded-lg cursor-pointer aria-selected:bg-zinc-800 aria-selected:text-signal transition-colors"
                 >
-                  <ShieldCheck size={15} className="text-emerald-400" />
+                  <ShieldCheck size={15} className="text-signal" />
                   <div>
                     <span className="font-medium">Engineering Timeline &amp; Decision OS</span>
                     <span className="text-xs text-zinc-400 block">Trace institutional memory: Question → Evidence → Approval</span>
@@ -279,7 +279,7 @@ export default function CommandPalette() {
                   onSelect={() => runCommand(() => router.push("/cae"))}
                   className="flex items-center gap-2.5 px-3 py-2.5 my-0.5 text-xs text-zinc-200 rounded-lg cursor-pointer aria-selected:bg-zinc-800 aria-selected:text-signal transition-colors"
                 >
-                  <Layers size={15} className="text-purple-400" />
+                  <Layers size={15} className="text-signal" />
                   <div>
                     <span className="font-medium">Incumbent CAE Interoperability Hub</span>
                     <span className="text-xs text-zinc-400 block">MSC Adams, MATLAB/Simulink &amp; CarMaker solver comparison</span>
@@ -290,7 +290,7 @@ export default function CommandPalette() {
                   onSelect={() => runCommand(() => router.push("/ai-engineer"))}
                   className="flex items-center gap-2.5 px-3 py-2.5 my-0.5 text-xs text-zinc-200 rounded-lg cursor-pointer aria-selected:bg-zinc-800 aria-selected:text-signal transition-colors"
                 >
-                  <Sparkles size={15} className="text-amber-400" />
+                  <Sparkles size={15} className="text-signal" />
                   <div>
                     <span className="font-medium">Engineering AI Copilot</span>
                     <span className="text-xs text-zinc-400 block">5-part evidence-backed root cause investigation</span>

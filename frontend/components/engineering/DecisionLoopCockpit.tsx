@@ -188,7 +188,7 @@ export default function DecisionLoopCockpit({ className = "" }: DecisionLoopCock
         <div className="space-y-4">
           <div className="p-3 rounded-xl bg-neutral-950/80 border border-neutral-800 text-xs text-neutral-300 font-mono flex items-center justify-between">
             <span>Target Lineage: TelemetrySession #381 → Decision #12 → Next Track Session #382</span>
-            <span className="text-emerald-400 font-bold flex items-center gap-1">
+            <span className="text-signal font-bold flex items-center gap-1">
               <CheckCircle2 size={13} /> 100% PROVENANCE VERIFIED
             </span>
           </div>
@@ -227,7 +227,7 @@ export default function DecisionLoopCockpit({ className = "" }: DecisionLoopCock
                       <Network size={11} />
                       <span>Graph</span>
                     </button>
-                    <span className="text-emerald-400 flex items-center gap-1 font-bold">
+                    <span className="text-signal flex items-center gap-1 font-bold">
                       <CheckCircle2 size={11} /> {st.status}
                     </span>
                   </div>

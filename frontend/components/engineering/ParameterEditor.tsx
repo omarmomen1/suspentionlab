@@ -71,8 +71,8 @@ export default function ParameterEditor({
               delta === 0
                 ? "text-gray-400"
                 : delta > 0
-                ? "text-cyan-400"
-                : "text-purple-400"
+                ? "text-signal"
+                : "text-signal"
             }
           >
             {delta > 0 ? `+${delta}` : delta} {unit} ({deltaPct > 0 ? `+${deltaPct.toFixed(1)}` : deltaPct.toFixed(1)}%)

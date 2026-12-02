@@ -68,7 +68,7 @@ export default function TirUploader({ onParsed, onClear, hasCoeffs }: TirUploade
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
             aria-label="Upload Pacejka tire file"
-            className="text-xs bg-signal text-carbon px-2 py-0.5 rounded flex items-center gap-1 font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_0_10px_rgba(242,169,0,0.2)]"
+            className="text-xs bg-signal text-carbon px-2 py-0.5 rounded flex items-center gap-1 font-bold hover:brightness-110 disabled:opacity-50 transition-all shadow-[0_0_10px_rgba(200,240,75,0.2)]"
           >
             {isUploading ? "..." : <><Upload size={10} /> Upload</>}
           </button>

@@ -6,10 +6,10 @@
 import type { PlotParams } from "react-plotly.js";
 
 export const PLOT_COLORS = {
-  primary: "#06B6D4",   // Telemetry Cyan — Primary / Baseline / Setup A
-  secondary: "#F43F5E", // Racing Coral — Secondary / Perturbed / Setup B
-  target: "#F59E0B",    // Precision Amber — Target / Optimal / Envelope
-  validated: "#10B981", // Emerald — Validated / Pass Band
+  primary: "#C8F04B",   // Signal Lime: primary series
+  secondary: "#E5E7EB", // White: second series (red is reserved for limits and failures)
+  target: "#9CA3AF",    // Grey: targets, envelopes and limits
+  validated: "#C8F04B", // Lime: validated / pass band
 } as const;
 
 export const PLOT_TRACE_PALETTE = [
@@ -142,10 +142,18 @@ export function darkLayout(overrides: Record<string, unknown> = {}): PlotParams[
           }
         : undefined;
 
+  // A title sits left, below the plotly toolbar, never under it.
+  const placedTitle = title
+    ? { ...title, x: 0.02, xref: "container", xanchor: "left", yref: "container", y: 0.9, yanchor: "top" }
+    : undefined;
+  const baseMargin = (overrides.margin as Record<string, number> | undefined) ?? DARK_BASE.margin;
+  const margin = placedTitle ? { ...baseMargin, t: Math.max(baseMargin.t ?? 0, 56) } : baseMargin;
+
   return {
     ...DARK_BASE,
     ...overrides,
-    ...(title ? { title } : {}),
+    margin,
+    ...(placedTitle ? { title: placedTitle } : {}),
     xaxis: mergeAxis(DARK_BASE.xaxis, overrides.xaxis),
     yaxis: mergeAxis(DARK_BASE.yaxis, overrides.yaxis),
     ...(overrides.yaxis2 ? { yaxis2: mergeAxis(DARK_BASE.yaxis, overrides.yaxis2) } : {}),
