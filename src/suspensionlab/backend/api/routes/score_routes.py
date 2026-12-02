@@ -12,6 +12,8 @@ author; that guarantee is what makes engineers willing to opt in.
 """
 from __future__ import annotations
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 from sqlalchemy import select, func
@@ -25,6 +27,10 @@ from suspensionlab.backend.security.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/scores", tags=["setup-score"])
 
+# Reference values used only when the caller does not supply the run's own. Always reported back.
+REFERENCE_STATIC_LOAD_N = 3500.0
+REFERENCE_TRAVEL_WINDOW_MM = 60.0
+
 VEHICLE_CLASSES = ("road", "track", "gt", "rally", "offroad", "formula")
 
 
@@ -33,8 +39,8 @@ class SubmitScoreRequest(BaseModel):
     rms_body_accel_ms2: float = Field(..., ge=0)
     rms_tire_load_var_n: float = Field(..., ge=0)
     peak_susp_travel_mm: float = Field(..., ge=0)
-    static_load_per_corner_n: float = Field(3500.0, gt=0)
-    travel_window_mm: float = Field(60.0, gt=0)
+    static_load_per_corner_n: Optional[float] = Field(None, gt=0, description="The run's own static tire load. When omitted a reference value is used and reported under assumptions.")
+    travel_window_mm: Optional[float] = Field(None, gt=0, description="The run's own working travel window. When omitted a reference value is used and reported under assumptions.")
     submit_to_fleet: bool = Field(
         False,
         description="Only when true is the score stored in the anonymous fleet benchmark. Scoring alone never writes a row.",
@@ -70,16 +76,27 @@ async def submit_score(
     if req.vehicle_class not in VEHICLE_CLASSES:
         raise HTTPException(status_code=400, detail=f"vehicle_class must be one of {VEHICLE_CLASSES}.")
 
+    assumptions = []
+    static_load = req.static_load_per_corner_n
+    if static_load is None:
+        static_load = REFERENCE_STATIC_LOAD_N
+        assumptions.append({"name": "static tire load", "value": static_load, "unit": "N"})
+    travel_window = req.travel_window_mm
+    if travel_window is None:
+        travel_window = REFERENCE_TRAVEL_WINDOW_MM
+        assumptions.append({"name": "travel window", "value": travel_window, "unit": "mm"})
+
     result = compute_setup_score(
         rms_body_accel_ms2=req.rms_body_accel_ms2,
         rms_tire_load_var_n=req.rms_tire_load_var_n,
         peak_susp_travel_mm=req.peak_susp_travel_mm,
-        static_load_per_corner_n=req.static_load_per_corner_n,
-        travel_window_mm=req.travel_window_mm,
+        static_load_per_corner_n=static_load,
+        travel_window_mm=travel_window,
     )
 
     payload = result.to_dict()
     payload["vehicle_class"] = req.vehicle_class
+    payload["assumptions"] = assumptions
     if not req.submit_to_fleet:
         # Scoring is read-only. No fleet row is written and no percentile is claimed.
         payload.update({"percentile": None, "fleet_size": None, "submitted": False, "message": None})

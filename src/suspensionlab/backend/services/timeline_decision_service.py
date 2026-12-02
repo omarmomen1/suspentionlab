@@ -206,7 +206,7 @@ class TimelineDecisionService:
         db: AsyncSession,
         decision_id: str,
         approver_name: str,
-        approver_role: str,
+        approver_role: Optional[str],
         user_id: str,
         team_id: Optional[str],
     ) -> Dict[str, Any]:
@@ -240,7 +240,7 @@ class TimelineDecisionService:
         # tampering with the decision content invalidates the signature.
         sign_time = _utcnow()
         content_hash = TimelineDecisionService.compute_decision_content_hash(dec)
-        sign_payload = f"{dec.decision_id}:{content_hash}:{approver_name}:{approver_role}:{sign_time.isoformat()}"
+        sign_payload = f"{dec.decision_id}:{content_hash}:{approver_name}:{approver_role or ''}:{sign_time.isoformat()}"
         signing_secret = _get_decision_hmac_secret()
         signature = hmac.new(
             signing_secret.encode("utf-8"),
@@ -249,7 +249,7 @@ class TimelineDecisionService:
         ).hexdigest()
 
         dec.status = "APPROVED"
-        dec.approver = f"{approver_name} ({approver_role})"
+        dec.approver = f"{approver_name} ({approver_role})" if approver_role else approver_name
         dec.approved_at = sign_time
         dec.approval_signature = signature
         dec.updated_at = sign_time

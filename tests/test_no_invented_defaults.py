@@ -78,3 +78,14 @@ async def test_scoring_does_not_write_fleet_rows_or_claim_a_percentile(db):
         assert isinstance(out["score"], (int, float))
     n = (await db.execute(select(func.count()).select_from(SetupScore))).scalar_one()
     assert n == 0
+
+
+@pytest.mark.asyncio
+async def test_score_reports_assumed_inputs_and_uses_supplied_ones(db):
+    from suspensionlab.backend.api.routes.score_routes import submit_score, SubmitScoreRequest
+    base = dict(vehicle_class="road", rms_body_accel_ms2=0.6, rms_tire_load_var_n=300.0, peak_susp_travel_mm=40.0)
+    none_given = await submit_score(SubmitScoreRequest(**base), user=None, db=db)
+    assert {a["name"] for a in none_given["assumptions"]} == {"static tire load", "travel window"}
+    given = await submit_score(SubmitScoreRequest(**base, static_load_per_corner_n=4200.0, travel_window_mm=80.0), user=None, db=db)
+    assert given["assumptions"] == []
+    assert given["inputs"]["static_load_per_corner_n"] == 4200.0

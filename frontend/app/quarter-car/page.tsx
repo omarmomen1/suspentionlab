@@ -838,6 +838,7 @@ function QuarterCarDashboard() {
                 rmsBodyAccel={r.rms_body_accel}
                 rmsTireLoadN={r.rms_tire_load}
                 peakSuspTravelM={r.peak_susp_travel}
+                staticLoadN={(params.m_s + params.m_u) * 9.81}
                 runKey={`${r.time.length}-${r.rms_body_accel}-${r.rms_tire_load}`}
               />
 

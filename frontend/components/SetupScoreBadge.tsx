@@ -18,6 +18,7 @@ export interface SetupScoreResult {
   fleet_size: number | null;
   message: string | null;
   components: { comfort: number; grip: number; control: number };
+  assumptions?: { name: string; value: number; unit: string }[];
 }
 
 interface SetupScoreBadgeProps {
@@ -27,6 +28,10 @@ interface SetupScoreBadgeProps {
   rmsTireLoadN: number;
   /** Peak suspension travel [m] (converted to mm internally) */
   peakSuspTravelM: number;
+  /** Static vertical tire load of this run [N]. Omit only if unknown; the score then says it assumed a reference value. */
+  staticLoadN?: number;
+  /** Working travel window of this run [mm]. Omit only if unknown; the score then says it assumed a reference value. */
+  travelWindowMm?: number;
   /** Trigger: changes whenever a new simulation completes */
   runKey: string;
 }
@@ -39,7 +44,7 @@ const BAND_STYLES: Record<string, string> = {
 };
 
 export default function SetupScoreBadge({
-  rmsBodyAccel, rmsTireLoadN, peakSuspTravelM, runKey,
+  rmsBodyAccel, rmsTireLoadN, peakSuspTravelM, staticLoadN, travelWindowMm, runKey,
 }: SetupScoreBadgeProps) {
   const { fetchWithAuth } = useAuth();
   const [result, setResult] = useState<SetupScoreResult | null>(null);
@@ -59,6 +64,8 @@ export default function SetupScoreBadge({
         rms_body_accel_ms2: rmsBodyAccel,
         rms_tire_load_var_n: rmsTireLoadN,
         peak_susp_travel_mm: peakSuspTravelM * 1000,
+        ...(staticLoadN && staticLoadN > 0 ? { static_load_per_corner_n: staticLoadN } : {}),
+        ...(travelWindowMm && travelWindowMm > 0 ? { travel_window_mm: travelWindowMm } : {}),
         submit_to_fleet: false,
       }),
     })
@@ -93,6 +100,11 @@ export default function SetupScoreBadge({
         <p className="text-xs text-zinc-400">
           Comfort {Math.round(result.components.comfort)} · Grip {Math.round(result.components.grip)} · Control {Math.round(result.components.control)}
         </p>
+        {result.assumptions && result.assumptions.length > 0 && (
+          <p data-testid="setup-score-assumptions" className="text-xs text-zinc-400">
+            Assumes {result.assumptions.map((a) => `${a.value} ${a.unit} ${a.name}`).join(" and ")}, not taken from your car.
+          </p>
+        )}
       </div>
     </div>
   );

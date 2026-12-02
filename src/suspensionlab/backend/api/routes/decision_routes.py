@@ -52,7 +52,7 @@ class ApproveDecisionRequest(BaseModel):
     # strictly from the authenticated server user; this field remains only so
     # older clients do not break, and it is never persisted.
     approver_name: Optional[str] = Field(None, description="DEPRECATED: ignored, identity comes from the authenticated user")
-    approver_role: str = Field("Chief Race Engineer", description="Sign-off role: Chief Race Engineer | Technical Director | Performance Lead")
+    approver_role: Optional[str] = Field(None, description="Sign-off role as stated by the approver, e.g. Technical Director. Left empty when not given.")
 
 
 class CreateTimelineEventRequest(BaseModel):
