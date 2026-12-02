@@ -414,7 +414,7 @@ export default function EvaluationPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          question: workspace?.engineering_question?.title || "Front roll stiffness corner entry evaluation",
+          question: workspace?.engineering_question?.title,
           hypothesis: hypothesisText,
           parent_setup: workspace?.vehicle?.base_params,
           parameter_changes: { k_arb_f: (workspace?.vehicle?.base_params?.k_arb_f || 4500) * 1.1 },
@@ -680,9 +680,9 @@ export default function EvaluationPage() {
     row("Checklist", `${checklistDone} / 6 completed`),
     row("Current stage", stageFull),
     row("Vehicle", workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"),
-    row("Track", workspace?.vehicle?.track_ref || "FS-Michigan-Autocross"),
-    row("Question severity", workspace?.engineering_question?.severity || "CRITICAL"),
-    row("Question status", workspace?.engineering_question?.status || "INVESTIGATING"),
+    row("Track", workspace?.vehicle?.track_ref ?? null),
+    row("Question severity", workspace?.engineering_question?.severity ?? null),
+    row("Question status", workspace?.engineering_question?.status ?? null),
     row("Telemetry session", workspace?.telemetry_session?.name ?? null),
     row("Tire load spike", investigation ? numOrNull(investigation.evidence.peak_tire_load_variation_n, 0) : null, "N"),
     row("Peak damper velocity", investigation ? numOrNull(investigation.evidence.max_damper_velocity_mms, 0) : null, "mm/s"),
@@ -890,16 +890,19 @@ export default function EvaluationPage() {
           <StudioCard title="Active engineering question" testId="evaluation-question">
             <div className="space-y-2 text-xs">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded border border-red-500/40 bg-red-950/60 px-2 py-0.5 font-mono text-xs font-bold text-red-300">
-                  SEVERITY: {workspace?.engineering_question?.severity || "CRITICAL"}
-                </span>
-                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 font-mono text-xs text-zinc-300">
-                  {workspace?.vehicle?.track_ref || "FS-Michigan-Autocross"}
-                </span>
+                {workspace?.engineering_question?.severity && (
+                  <span className="rounded border border-red-500/40 bg-red-950/60 px-2 py-0.5 font-mono text-xs font-bold text-red-300">
+                    SEVERITY: {workspace.engineering_question.severity}
+                  </span>
+                )}
+                {workspace?.vehicle?.track_ref && (
+                  <span className="rounded border border-hairline bg-carbon px-2 py-0.5 font-mono text-xs text-zinc-300">
+                    {workspace.vehicle.track_ref}
+                  </span>
+                )}
               </div>
               <p className="font-bold text-white">
-                {workspace?.engineering_question?.title ||
-                  "Why is front tire-load variation increasing during aggressive corner entry?"}
+                {workspace?.engineering_question?.title ?? "Engineering question not available"}
               </p>
             </div>
           </StudioCard>
@@ -1258,7 +1261,7 @@ export default function EvaluationPage() {
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-red-950/40 text-red-400 border border-red-800/40">
-                  {workspace?.engineering_question?.severity || "CRITICAL"}
+                  {workspace?.engineering_question?.severity ?? "UNRATED"}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-carbon text-signal border border-signal">
                   EVALUATION DATASET
@@ -1268,7 +1271,7 @@ export default function EvaluationPage() {
                 </span>
               </div>
               <span className="text-xs text-gray-400 font-mono">
-                Status: {workspace?.engineering_question?.status || "INVESTIGATING"}
+                {workspace?.engineering_question?.status ? `Status: ${workspace.engineering_question.status}` : ""}
               </span>
             </div>
 
@@ -1854,7 +1857,7 @@ export default function EvaluationPage() {
 
             <div className="p-4 bg-[#0e0e11] border border-[#222] rounded-xl space-y-3 text-xs">
               <div className="font-bold text-white">Target Engineering Question:</div>
-              <div className="text-gray-300 font-medium">&quot;{workspace?.engineering_question?.title}&quot;</div>
+              <div className="text-gray-300 font-medium">{workspace?.engineering_question?.title ? `"${workspace.engineering_question.title}"` : "Engineering question not available"}</div>
               <p className="text-xs text-zinc-400">The record stores only what you enter below. Nothing is pre-filled.</p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
