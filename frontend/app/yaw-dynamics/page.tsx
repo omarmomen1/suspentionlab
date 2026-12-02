@@ -277,7 +277,8 @@ function YawDynamicsDashboard() {
       leftCards={
         <>
           <VerdictRail
-            status={loading ? "RUNNING" : error ? "FAILED" : hasRun ? "COMPUTED" : "NOT_RUN"}
+            status={loading ? "RUNNING" : error ? "FAILED" : hasRun ? "OK" : "NOT_RUN"}
+            statusLabel={loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run"}
             heroes={[]}
             solverVersion="/intelligence/yaw + transient"
           >
