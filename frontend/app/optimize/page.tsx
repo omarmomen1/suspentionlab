@@ -4,36 +4,21 @@ import React, { useState, useEffect, useMemo, Suspense } from "react";
 import { useRouter } from "next/navigation";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import Link from "next/link";
-import {
-  Sparkles,
-  Play,
-  RotateCcw,
-  Zap,
-  CheckCircle2,
-  AlertTriangle,
-  HelpCircle,
-  Sliders,
-  Layers,
-  ArrowRight,
-  TrendingUp,
-  TrendingDown,
-  Info,
-  ShieldCheck,
-  Crosshair,
-  Award,
-  Filter,
-} from "lucide-react";
+import { Zap } from "lucide-react";
 import PlanGate from "../../components/PlanGate";
-import {
-  ExperimentApi,
-  ParetoFrontierResponse,
-  ParetoCandidate,
-} from "../../lib/api_client";
-import {
-  ValidationBadge,
-  ConfidenceIndicator,
-  WhyButton,
-} from "../../components/engineering";
+import { ExperimentApi, ParetoFrontierResponse, ParetoCandidate } from "../../lib/api_client";
+import StudioShell from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import type { CockpitNumber } from "../../components/studio/StudioShell";
+import VerdictRail from "../../components/v2/VerdictRail";
+import { BTN, BTN_PRIMARY, Callout, DataTable, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
+import { OPTIMIZE_INVENTORY, OPTIMIZE_NUMBERS, OPTIMIZE_PANELS } from "./inventory";
+
+const isOptimal = (c: ParetoCandidate) => c.pareto_rank === 0 || c.is_pareto_optimal;
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function OptimizeContent() {
   const router = useRouter();
@@ -156,20 +141,6 @@ function OptimizeContent() {
     ) ?? sorted[0];
   }, [frontierData, archetypeBestCompromise, archetypeMaxGrip]);
 
-  // Scatter plot coordinate calculation
-  const plotBounds = useMemo(() => {
-    if (!frontierData?.candidates || frontierData.candidates.length === 0) {
-      return { minX: 1.0, maxX: 3.0, minY: 200, maxY: 600 };
-    }
-    const xs = frontierData.candidates.map((c) => c.objectives.rms_body_accel || 1.8);
-    const ys = frontierData.candidates.map((c) => c.objectives.tire_load_variation || 400);
-    const minX = Math.min(...xs) * 0.92;
-    const maxX = Math.max(...xs) * 1.08;
-    const minY = Math.min(...ys) * 0.92;
-    const maxY = Math.max(...ys) * 1.08;
-    return { minX, maxX, minY, maxY };
-  }, [frontierData]);
-
   const handleTestCandidate = (candidate: ParetoCandidate) => {
     const params = new URLSearchParams();
     params.set("clone_from", candidate.candidate_id);
@@ -179,769 +150,447 @@ function OptimizeContent() {
     router.push(`/experiment?${params.toString()}`);
   };
 
+  const layers = useStudioLayers("optimize");
+  const [activePanel, setActivePanel] = useState<string>("optimize.panel.frontier");
+  const visibility = panelVisibility(layers.mode, OPTIMIZE_PANELS, layers.pinned, activePanel);
+  const showPanel = (panelId: string) => {
+    setActivePanel(panelId);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const best = archetypeBestCompromise ?? null;
+  const cockpitValue = (id: string): CockpitNumber | null => {
+    if (!frontierData) return null;
+    switch (id) {
+      case "optimize.number.best_rms":
+        return best && finite(best.objectives.rms_body_accel)
+          ? { id, label: "Best compromise ride RMS", value: best.objectives.rms_body_accel.toFixed(2), unit: "m/s²" }
+          : null;
+      case "optimize.number.best_tire_var":
+        return best && finite(best.objectives.tire_load_variation)
+          ? { id, label: "Best compromise tire load var", value: best.objectives.tire_load_variation.toFixed(0), unit: "N" }
+          : null;
+      case "optimize.number.pareto_count":
+        return { id, label: "Pareto-optimal designs", value: String(frontierData.pareto_optimal_count), tone: "plain" };
+      case "optimize.number.feasible_count":
+        return { id, label: "Feasible designs", value: String(frontierData.feasible_count), tone: "plain" };
+      case "optimize.number.best_ks":
+        return best && finite(best.params.k_s) ? { id, label: "Best compromise spring rate", value: best.params.k_s.toLocaleString("en-US"), unit: "N/m" } : null;
+      case "optimize.number.best_c":
+        return best && finite(best.params.c) ? { id, label: "Best compromise damping", value: best.params.c.toLocaleString("en-US"), unit: "Ns/m" } : null;
+      case "optimize.number.evaluated":
+        return { id, label: "Setups evaluated", value: String(frontierData.total_evaluated), tone: "plain" };
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = cockpitNumberIds(OPTIMIZE_NUMBERS, layers.pinned)
+    .map(cockpitValue)
+    .filter((n): n is CockpitNumber => Boolean(n));
+
+  const gridSize = ksSteps * cSteps;
+  const fallbackWarnings: string[] = ((frontierData as any)?.fallback_warnings as string[] | undefined) ?? [];
+
+  const candCols = [
+    { key: "id", header: "Candidate", render: (c: ParetoCandidate) => c.candidate_id },
+    { key: "ks", header: "k_s", align: "right" as const, render: (c: ParetoCandidate) => `${c.params.k_s} N/m` },
+    { key: "c", header: "c", align: "right" as const, render: (c: ParetoCandidate) => `${c.params.c} Ns/m` },
+    { key: "rms", header: "Ride RMS", align: "right" as const, render: (c: ParetoCandidate) => (finite(c.objectives.rms_body_accel) ? `${c.objectives.rms_body_accel.toFixed(2)} m/s²` : "") },
+    { key: "tv", header: "Tire load var", align: "right" as const, render: (c: ParetoCandidate) => (finite(c.objectives.tire_load_variation) ? `${c.objectives.tire_load_variation.toFixed(0)} N` : "") },
+    { key: "tr", header: "Travel", align: "right" as const, render: (c: ParetoCandidate) => (finite(c.constraints.peak_susp_travel) ? `${c.constraints.peak_susp_travel.toFixed(1)} mm` : "") },
+    { key: "rk", header: "Rank", align: "right" as const, render: (c: ParetoCandidate) => c.pareto_rank },
+    {
+      key: "cl",
+      header: "Class",
+      render: (c: ParetoCandidate) => (frontierData?.best_compromise?.candidate_id === c.candidate_id ? "Best compromise" : isOptimal(c) ? "Pareto optimal" : "Dominated"),
+    },
+    {
+      key: "act",
+      header: "",
+      align: "right" as const,
+      render: (c: ParetoCandidate) => (
+        <button
+          type="button"
+          data-testid="btn-test-candidate-table"
+          onClick={(e) => {
+            e.stopPropagation();
+            handleTestCandidate(c);
+          }}
+          className={BTN}
+        >
+          <Zap size={11} /> Test
+        </button>
+      ),
+    },
+  ];
+
+  const archetype = (title: string, tag: string, cand: ParetoCandidate | null | undefined, text: string | undefined, foot: string | null) => (
+    <div className="flex flex-col justify-between rounded border border-hairline bg-panel p-3" key={title}>
+      <div>
+        <div className="mb-1.5 flex flex-wrap items-center justify-between gap-1">
+          <span className="text-xs font-semibold uppercase tracking-wide text-signal">{title}</span>
+          <span className="text-xs text-gray-500">{tag}</span>
+        </div>
+        {cand ? (
+          <>
+            <div className="text-sm font-semibold text-white">{cand.candidate_id}</div>
+            <div className="mb-1.5 font-mono text-xs text-gray-300">
+              k_s {cand.params.k_s} N/m · c {cand.params.c} Ns/m
+            </div>
+            {text ? <p className="text-xs leading-relaxed text-gray-400">{text}</p> : null}
+          </>
+        ) : (
+          <div className="text-xs text-gray-400">No setup found.</div>
+        )}
+      </div>
+      {cand ? (
+        <div className="mt-3 flex items-center justify-between gap-2 border-t border-hairline pt-2">
+          <span className="text-xs text-gray-500">{foot}</span>
+          <button type="button" onClick={() => handleTestCandidate(cand)} className={BTN}>
+            <Zap size={11} /> Test this change
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+
+  const frame = (panelId: string, testId: string, title: string, body: React.ReactNode) => (
+    <section
+      key={panelId}
+      id={`panel-${panelId}`}
+      data-testid={testId}
+      data-panel-state={visibility.shown.includes(panelId) ? "shown" : "hidden"}
+      className={panelClassName(visibility, panelId)}
+    >
+      <PanelFrame title={title} pinned={layers.pinned.includes(panelId)}>
+        {body}
+      </PanelFrame>
+    </section>
+  );
+
   return (
-    <div className="min-h-screen bg-[#070709] text-gray-200">
-      <main className="max-w-[1560px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-
-        {/* Top Header */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/[0.08] pb-5">
-          <div>
-            <div className="flex items-center gap-2 text-xs text-zinc-400 mb-1">
-              <Link href="/" className="hover:text-white transition-colors">Command Center</Link>
-              <span>/</span>
-              <Link href="/experiment" className="hover:text-white transition-colors">Hypothesis Testing</Link>
-              <span>/</span>
-              <span className="text-cyan-400 font-medium">Pareto Optimization</span>
+    <StudioShell
+      pageId="optimize"
+      title="Multi-Objective Pareto Optimization"
+      subtitle="Ride comfort (RMS accel) against tire grip (load variation)"
+      methodLabel="Grid-search sweep"
+      status={frontierData ? { label: `${frontierData.total_evaluated} evaluated`, tone: "ok" } : { label: isRunning ? "Running" : "Not run", tone: "idle" }}
+      numbers={cockpitNumbers}
+      primaryAction={{ label: `Run grid-search sweep (${gridSize} points)`, onClick: () => runBatchOptimization(true), loading: isRunning }}
+      secondaryActions={
+        <>
+          <LinkButton href="/">Command Center</LinkButton>
+          <LinkButton href="/experiment">Hypothesis Testing</LinkButton>
+          <span className="text-xs text-gray-500" data-testid="optimize-vehicle">
+            {vehicle ? `Vehicle: ${vehicle.name ?? vehicle.id}` : "No vehicle selected. Pick one in the workspace."}
+          </span>
+        </>
+      }
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={OPTIMIZE_INVENTORY}
+      leftCards={
+        <>
+          <VerdictRail
+            status={frontierData ? "COMPLETED" : "NOT_RUN"}
+            statusLabel={frontierData ? "Sweep complete" : isRunning ? "Running" : "Not run"}
+            solverVersion={frontierData?.solver ?? null}
+            heroes={[
+              ...(frontierData ? [{ label: "Validation state", value: frontierData.validation_state }] : []),
+              ...(best ? [{ label: "Best compromise", value: best.candidate_id }] : []),
+            ]}
+          />
+          <StudioCard title="Test conditions" testId="optimize-test-conditions">
+            <KV
+              rows={[
+                { label: "Vehicle", value: vehicle ? String(vehicle.name ?? vehicle.id) : "None" },
+                { label: "Vehicle speed", value: `${(roadSpeed * 3.6).toFixed(0)} km/h` },
+                { label: "Grid", value: `${ksSteps} x ${cSteps} = ${gridSize}` },
+                { label: "Objective 1", value: "Min ride RMS accel", mono: false },
+                { label: "Objective 2", value: "Min tire load var", mono: false },
+              ]}
+            />
+          </StudioCard>
+          {fallbackWarnings.length > 0 ? (
+            <Callout title="Vehicle parameter provenance and fallbacks" testId="fallback-warnings">
+              <ul className="space-y-1">
+                {fallbackWarnings.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </Callout>
+          ) : null}
+          <StudioCard title="Other optimizers" testId="optimize-other-optimizers">
+            <p className="mb-1 text-xs text-gray-400">API endpoints, not wired into this page yet.</p>
+            <ul className="space-y-1 font-mono text-xs text-gray-300">
+              <li>POST /api/v1/intelligence/pareto</li>
+              <li>POST /api/v1/intelligence/constrained</li>
+              <li>POST /api/v1/optimize</li>
+            </ul>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={{
+        rows: [
+          { label: "Spring rate range", value: `${ksMin.toLocaleString("en-US")} to ${ksMax.toLocaleString("en-US")}`, unit: "N/m" },
+          { label: "Spring samples", value: String(ksSteps) },
+          { label: "Damping range", value: `${cMin.toLocaleString("en-US")} to ${cMax.toLocaleString("en-US")}`, unit: "Ns/m" },
+          { label: "Damping samples", value: String(cSteps) },
+          { label: "Vehicle speed", value: (roadSpeed * 3.6).toFixed(0), unit: "km/h" },
+          { label: "Grid size", value: String(gridSize), unit: "setups" },
+        ],
+        allInputs: (
+          <div className="space-y-2 text-xs" data-testid="optimize-inputs">
+            <div className="grid grid-cols-2 gap-2">
+              <label className="block text-gray-400">
+                Spring min (N/m)
+                <input type="number" value={ksMin} step={2000} onChange={(e) => setKsMin(Number(e.target.value))} className={INPUT} />
+              </label>
+              <label className="block text-gray-400">
+                Spring max (N/m)
+                <input type="number" value={ksMax} step={2000} onChange={(e) => setKsMax(Number(e.target.value))} className={INPUT} />
+              </label>
+              <label className="block text-gray-400">
+                Damping min (Ns/m)
+                <input type="number" value={cMin} step={200} onChange={(e) => setCMin(Number(e.target.value))} className={INPUT} />
+              </label>
+              <label className="block text-gray-400">
+                Damping max (Ns/m)
+                <input type="number" value={cMax} step={200} onChange={(e) => setCMax(Number(e.target.value))} className={INPUT} />
+              </label>
             </div>
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-cyan-500/10 border border-cyan-500/30 flex items-center justify-center text-cyan-400">
-                <Sparkles size={20} className="animate-pulse" />
-              </div>
-              <div>
-                <h1 className="text-xl sm:text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-                  Multi-Objective Pareto Optimization
-                  <span className="text-xs px-2 py-0.5 rounded-full bg-cyan-950/60 text-cyan-300 font-mono border border-cyan-500/30">
-                    Non-Dominated Tradeoff Space
-                  </span>
-                </h1>
-                <p className="text-xs text-gray-400">
-                  Explores conflict between <strong className="text-gray-200">Ride Comfort (RMS Accel)</strong> vs <strong className="text-gray-200">Tire Grip (Load Variation)</strong> with constraint guarantees.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              id="run-batch-optimize-btn"
-              type="button"
-              onClick={() => runBatchOptimization(true)}
-              disabled={isRunning}
-              className="px-4 py-2 rounded-lg bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
-            >
-              <Play size={13} className={isRunning ? "animate-spin" : "fill-current"} />
-              <span>{isRunning ? "Evaluating Candidates..." : `Run grid-search sweep (${ksSteps * cSteps} points)`}</span>
+            <label className="block text-gray-400">
+              Vehicle speed: <span className="font-mono text-gray-100">{(roadSpeed * 3.6).toFixed(0)} km/h</span>
+              <input type="range" min={15} max={60} value={roadSpeed} onChange={(e) => setRoadSpeed(Number(e.target.value))} className="mt-1 w-full accent-[#C8F04B]" />
+            </label>
+            <button id="run-batch-optimize-btn" type="button" onClick={() => runBatchOptimization(true)} disabled={isRunning} className={`${BTN_PRIMARY} w-full`}>
+              {isRunning ? "Evaluating candidates..." : `Run grid-search sweep (${gridSize} points)`}
             </button>
-            <span className="text-xs font-mono text-zinc-400" data-testid="optimize-vehicle">
-              {vehicle ? `Vehicle: ${vehicle.name ?? vehicle.id}` : "No vehicle selected - pick one in the workspace"}
-            </span>
           </div>
-        </div>
-
-        {/* Wave 16 item 5: the stronger optimizers, named honestly as API endpoints. */}
-        <div className="bg-[#0e0e12] border border-white/10 rounded-xl px-4 py-2.5 text-xs font-mono text-zinc-400 space-y-0.5">
-          <div className="text-zinc-300">Stronger optimizers (API, not wired into this page yet):</div>
-          <div>POST /api/v1/intelligence/pareto - MMM-based Pareto search</div>
-          <div>POST /api/v1/intelligence/constrained - constrained optimum</div>
-          <div>POST /api/v1/optimize - quarter-car optimizer</div>
-        </div>
-
-        {/* Wave 16: parameter provenance and fallback warnings */}
-        {(frontierData as any)?.fallback_warnings && (frontierData as any).fallback_warnings.length > 0 && (
-          <div className="bg-amber-950/20 border border-amber-500/30 rounded-xl px-4 py-2.5 text-xs text-amber-300 space-y-1" data-testid="fallback-warnings">
-            <div className="font-semibold text-amber-200">Vehicle Parameter Provenance / Fallbacks:</div>
-            {(frontierData as any).fallback_warnings.map((w: string, idx: number) => (
-              <div key={idx} className="flex items-center gap-2">
-                <span className="inline-block w-1.5 h-1.5 rounded-full bg-amber-400" />
-                <span>{w}</span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {/* Error Alert */}
-        {error && (
-          <div className="bg-red-950/40 border border-red-500/40 rounded-xl p-4 flex items-center justify-between text-xs text-red-300 animate-in fade-in duration-150">
-            <div className="flex items-center gap-2">
-              <AlertTriangle size={16} className="text-red-400 shrink-0" />
-              <span><strong>Optimization Failed:</strong> {error}</span>
+        ),
+      }}
+      footer={{
+        build: frontierData?.solver ?? "Grid-search Pareto sweep",
+        runAt: lastOptimizedAt,
+        acceptance: null,
+      }}
+    >
+      <div className="flex flex-col gap-3">
+        {error ? (
+          <Callout tone="bad" title="Optimization failed" role="alert" testId="optimize-error">
+            <div className="flex items-start justify-between gap-3">
+              <span>{error}</span>
+              <button type="button" onClick={() => runBatchOptimization(true)} className={BTN}>
+                Retry
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => runBatchOptimization(true)}
-              className="px-3 py-1 bg-red-500/20 hover:bg-red-500/30 text-red-200 rounded font-semibold transition-colors shrink-0 ml-4"
-            >
-              Retry Optimization
-            </button>
-          </div>
-        )}
+          </Callout>
+        ) : null}
+        {isRunning ? (
+          <Callout title="Sweep running" testId="optimize-progress">
+            Waiting for the solver on {gridSize} candidates. The backend does not stream per-stage progress, so none is shown.
+          </Callout>
+        ) : null}
 
-        {/* Success / Status Alert when optimized */}
-        {lastOptimizedAt && !error && !isRunning && (
-          <div className="bg-emerald-950/30 border border-emerald-500/30 rounded-xl px-4 py-2.5 flex items-center justify-between text-xs text-emerald-300 animate-in fade-in duration-150">
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={14} className="text-emerald-400 shrink-0" />
-              <span>
-                Pareto Frontier generated: <strong>{frontierData?.total_evaluated || ksSteps * cSteps} setups evaluated</strong> ({frontierData?.pareto_optimal_count || 0} non-dominated Pareto designs found).
-              </span>
-            </div>
-            <span className="text-xs text-emerald-500 font-mono">
-              Computed at {lastOptimizedAt}
-            </span>
-          </div>
-        )}
-
-        {/* Wave 16 item 4: real request state. The backend returns the whole grid
-            at once and does not stream progress, so this is an indeterminate
-            spinner with the candidate count - not four animated stages. */}
-        {isRunning && (
-          <div
-            className="bg-[#0e0e12] border border-purple-500/30 rounded-xl p-4 space-y-2 animate-in fade-in duration-200"
-            data-testid="optimize-progress"
-          >
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-white flex items-center gap-2">
-                <RotateCcw size={13} className="animate-spin text-purple-400" />
-                Sweep running - waiting for the solver
-              </span>
-              <span className="font-mono text-purple-300 text-xs">
-                {ksSteps * cSteps} candidates
-              </span>
-            </div>
-            <p className="text-xs text-zinc-400 font-mono">
-              No per-stage progress is streamed by the backend, so none is shown.
-            </p>
-          </div>
-        )}
-
-        {/* BATCH CONFIGURATION DRAWER */}
-        <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-4 space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-white/10">
-            <span className="text-xs font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Sliders size={13} className="text-purple-400" />
-              Grid-search Pareto sweep ({ksSteps * cSteps} points)
-            </span>
-            <span className="text-xs text-zinc-400 font-mono">
-              Total Grid Size: {ksSteps * cSteps} setups
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-            {/* Spring Stiffness Range */}
-            <div className="space-y-1.5 bg-white/[0.02] p-3 rounded-lg border border-white/5">
-              <div className="flex items-center justify-between font-semibold text-white">
-                <span>Spring Rate (k_s)</span>
-                <span className="font-mono text-purple-300">{ksMin / 1000}k – {ksMax / 1000}k N/m</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                <div>
-                  <label className="text-zinc-400 text-xs">Min (N/m)</label>
-                  <input
-                    type="number"
-                    value={ksMin}
-                    onChange={(e) => setKsMin(Number(e.target.value))}
-                    step={2000}
-                    className="w-full bg-black/40 border border-white/10 rounded px-2 py-1 text-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-zinc-400 text-xs">Max (N/m)</label>
-                  <input
-                    type="number"
-                    value={ksMax}
-                    onChange={(e) => setKsMax(Number(e.target.value))}
-                    step={2000}
-                    className="w-full bg-black/40 border border-white/10 rounded px-2 py-1 text-white font-mono"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs text-zinc-400 pt-1">
-                <span>Grid Steps:</span>
-                <span className="font-mono text-white">{ksSteps} samples</span>
-              </div>
-            </div>
-
-            {/* Damping Range */}
-            <div className="space-y-1.5 bg-white/[0.02] p-3 rounded-lg border border-white/5">
-              <div className="flex items-center justify-between font-semibold text-white">
-                <span>Damping Coeff (c)</span>
-                <span className="font-mono text-purple-300">{cMin} – {cMax} Ns/m</span>
-              </div>
-              <div className="grid grid-cols-2 gap-2 text-xs pt-1">
-                <div>
-                  <label className="text-zinc-400 text-xs">Min (Ns/m)</label>
-                  <input
-                    type="number"
-                    value={cMin}
-                    onChange={(e) => setCMin(Number(e.target.value))}
-                    step={200}
-                    className="w-full bg-black/40 border border-white/10 rounded px-2 py-1 text-white font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="text-zinc-400 text-xs">Max (Ns/m)</label>
-                  <input
-                    type="number"
-                    value={cMax}
-                    onChange={(e) => setCMax(Number(e.target.value))}
-                    step={200}
-                    className="w-full bg-black/40 border border-white/10 rounded px-2 py-1 text-white font-mono"
-                  />
-                </div>
-              </div>
-              <div className="flex items-center justify-between text-xs text-zinc-400 pt-1">
-                <span>Grid Steps:</span>
-                <span className="font-mono text-white">{cSteps} samples</span>
-              </div>
-            </div>
-
-            {/* Road Speed & Objectives */}
-            <div className="space-y-1.5 bg-white/[0.02] p-3 rounded-lg border border-white/5">
-              <div className="flex items-center justify-between font-semibold text-white">
-                <span>Vehicle Speed</span>
-                <span className="font-mono text-signal">{(roadSpeed * 3.6).toFixed(0)} km/h</span>
-              </div>
-              <div>
-                <input
-                  type="range"
-                  min={15}
-                  max={60}
-                  value={roadSpeed}
-                  onChange={(e) => setRoadSpeed(Number(e.target.value))}
-                  className="w-full accent-purple-500 mt-2"
-                />
-              </div>
-              <div className="flex items-center justify-between text-xs text-gray-400 pt-2 border-t border-white/5">
-                <span>Objective 1:</span>
-                <span className="text-emerald-400 font-semibold">Min RMS Accel (Comfort)</span>
-              </div>
-              <div className="flex items-center justify-between text-xs text-gray-400">
-                <span>Objective 2:</span>
-                <span className="text-cyan-400 font-semibold">Min Tire Load Var (Grip)</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        {/* 3 ARCHETYPE COMPROMISE CARDS */}
-        {frontierData && (
-          <div id="pareto-results" className="grid grid-cols-1 md:grid-cols-3 gap-4 scroll-mt-20">
-            {/* Card 1: Best Compromise (Closest to Utopia) */}
-            <div className="p-4 rounded-xl bg-gradient-to-b from-purple-950/40 to-[#0e0e12] border border-purple-500/40 space-y-3 relative shadow-lg shadow-purple-950/20">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded text-xs font-bold bg-purple-500 text-black uppercase tracking-wider flex items-center gap-1">
-                  <Award size={11} />
-                  Best Compromise
-                </span>
-                <span className="text-xs text-purple-300 font-mono">Utopia Optimum</span>
-              </div>
-
-              {archetypeBestCompromise ? (
-                <div>
-                  <div className="text-sm font-bold text-white mb-1">
-                    {archetypeBestCompromise.candidate_id} Balanced Setup
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-3 p-2">
+            {frame(
+              "optimize.panel.frontier",
+              "optimize-panel-frontier",
+              "Pareto frontier: ride comfort vs grip consistency",
+              frontierData ? (
+                <div className="grid gap-3 xl:grid-cols-[minmax(0,1fr)_260px]">
+                  <div className="min-w-0">
+                    <ParetoScatter
+                      candidates={frontierData.candidates}
+                      frontier={frontierData.pareto_frontier}
+                      selectedId={selectedCandidate?.candidate_id ?? null}
+                      hovered={hoveredCandidate}
+                      onSelect={setSelectedCandidate}
+                      onHover={setHoveredCandidate}
+                    />
                   </div>
-                  <div className="text-xs text-gray-300 font-mono mb-2">
-                    k_s: {archetypeBestCompromise.params.k_s} N/m | c: {archetypeBestCompromise.params.c} Ns/m
-                  </div>
-                  <p className="text-xs text-gray-400 leading-relaxed">
-                    {frontierData.best_compromise_explanation}
-                  </p>
-                  <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-zinc-400">Pareto Rank: 0 (Non-dominated)</span>
-                    <button
-                      onClick={() => handleTestCandidate(archetypeBestCompromise)}
-                      className="px-2.5 py-1 rounded bg-purple-500/20 hover:bg-purple-500/30 text-purple-300 text-xs font-semibold flex items-center gap-1 transition-colors"
-                    >
-                      <Zap size={11} />
-                      <span>[ TEST THIS CHANGE ]</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs text-zinc-400">No compromise setup found.</div>
-              )}
-            </div>
-
-            {/* Card 2: Maximum Grip (Race Focus) */}
-            <div className="p-4 rounded-xl bg-gradient-to-b from-cyan-950/30 to-[#0e0e12] border border-cyan-500/30 space-y-3 relative">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 uppercase tracking-wider">
-                  Maximum Grip Archetype
-                </span>
-                <span className="text-xs text-cyan-400 font-mono">Min Dynamic Load Var</span>
-              </div>
-
-              {archetypeMaxGrip ? (
-                <div>
-                  <div className="text-sm font-bold text-white mb-1">
-                    {archetypeMaxGrip.candidate_id} Contact Patch Focus
-                  </div>
-                  <div className="text-xs text-gray-300 font-mono mb-2">
-                    k_s: {archetypeMaxGrip.params.k_s} N/m | c: {archetypeMaxGrip.params.c} Ns/m
-                  </div>
-                  <p className="text-xs text-gray-400 leading-relaxed">
-                    Minimizes normal load oscillations over kerbs and bumps. Yields maximum tire friction coefficient consistency at the expense of higher chassis heave excitation.
-                  </p>
-                  <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-zinc-400">Tire Var: {archetypeMaxGrip.objectives.tire_load_variation?.toFixed(0)} N</span>
-                    <button
-                      onClick={() => handleTestCandidate(archetypeMaxGrip)}
-                      className="px-2.5 py-1 rounded bg-cyan-500/20 hover:bg-cyan-500/30 text-cyan-300 text-xs font-semibold flex items-center gap-1 transition-colors"
-                    >
-                      <Zap size={11} />
-                      <span>[ TEST THIS CHANGE ]</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs text-zinc-400">Evaluating...</div>
-              )}
-            </div>
-
-            {/* Card 3: Maximum Comfort (Ride Focus) */}
-            <div className="p-4 rounded-xl bg-gradient-to-b from-emerald-950/30 to-[#0e0e12] border border-emerald-500/30 space-y-3 relative">
-              <div className="flex items-center justify-between">
-                <span className="px-2 py-0.5 rounded text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 uppercase tracking-wider">
-                  Maximum Comfort Archetype
-                </span>
-                <span className="text-xs text-emerald-400 font-mono">Min Heave RMS Accel</span>
-              </div>
-
-              {archetypeMaxComfort ? (
-                <div>
-                  <div className="text-sm font-bold text-white mb-1">
-                    {archetypeMaxComfort.candidate_id} Isolation Focus
-                  </div>
-                  <div className="text-xs text-gray-300 font-mono mb-2">
-                    k_s: {archetypeMaxComfort.params.k_s} N/m | c: {archetypeMaxComfort.params.c} Ns/m
-                  </div>
-                  <p className="text-xs text-gray-400 leading-relaxed">
-                    Maximizes road bump isolation and reduces driver vibration dose value (VDV). Causes higher pitch and roll gradients under transient braking.
-                  </p>
-                  <div className="mt-3 pt-3 border-t border-white/10 flex items-center justify-between">
-                    <span className="text-xs text-zinc-400">Ride RMS: {archetypeMaxComfort.objectives.rms_body_accel?.toFixed(2)} m/s²</span>
-                    <button
-                      onClick={() => handleTestCandidate(archetypeMaxComfort)}
-                      className="px-2.5 py-1 rounded bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 text-xs font-semibold flex items-center gap-1 transition-colors"
-                    >
-                      <Zap size={11} />
-                      <span>[ TEST THIS CHANGE ]</span>
-                    </button>
-                  </div>
-                </div>
-              ) : (
-                <div className="text-xs text-zinc-400">Evaluating...</div>
-              )}
-            </div>
-          </div>
-        )}
-
-        {/* INTERACTIVE PARETO FRONTIER SCATTER PLOT & INSPECTOR */}
-        {frontierData && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-
-            {/* Left 2 Cols: Interactive Scatter Plot */}
-            <div className="lg:col-span-2 bg-[#0e0e12] border border-white/10 rounded-xl p-5 space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-white/10">
-                <div className="flex items-center gap-2">
-                  <div className="w-6 h-6 rounded-md bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                    <Crosshair size={13} />
-                  </div>
-                  <div>
-                    <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                      Pareto Frontier: Ride Comfort vs Grip Consistency
-                    </h3>
-                    <p className="text-xs text-zinc-400">
-                      Gold stars denote non-dominated optimal tradeoffs. Lower-left is ideal.
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-3 text-xs">
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
-                    <span className="text-xs text-gray-400">Pareto Optimal</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500/60"></span>
-                    <span className="text-xs text-gray-400">Feasible Dominated</span>
-                  </div>
-                </div>
-              </div>
-
-              {/* SVG 2D Interactive Plot */}
-              <div className="relative w-full h-[400px] bg-black/40 rounded-xl border border-white/5 p-4 select-none">
-                <svg className="w-full h-full" viewBox="0 0 600 350">
-                  {/* Grid Lines */}
-                  {[0, 1, 2, 3, 4].map((i) => {
-                    const y = 30 + i * 65;
-                    const x = 50 + i * 110;
-                    return (
-                      <g key={i}>
-                        <line x1="50" y1={y} x2="550" y2={y} stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" />
-                        <line x1={x} y1="30" x2={x} y2="290" stroke="rgba(255,255,255,0.05)" strokeDasharray="3 3" />
-                      </g>
-                    );
-                  })}
-
-                  {/* Axes */}
-                  <line x1="50" y1="290" x2="550" y2="290" stroke="rgba(255,255,255,0.3)" strokeWidth="1.5" />
-                  <line x1="50" y1="30" x2="50" y2="290" stroke="rgba(255,255,255,0.3)" strokeWidth="1.5" />
-
-                  {/* Axis Labels */}
-                  <text x="300" y="325" fill="#888" fontSize="11" textAnchor="middle" fontFamily="sans-serif">
-                    Ride RMS Body Acceleration (m/s²) → [ Lower is more comfortable ]
-                  </text>
-                  <text x="-160" y="20" fill="#888" fontSize="11" textAnchor="middle" transform="rotate(-90)" fontFamily="sans-serif">
-                    Tire Dynamic Load Variation (N) → [ Lower is higher grip ]
-                  </text>
-
-                  {/* Utopia Point Indicator */}
-                  <circle cx="50" cy="290" r="4" fill="#06B6D4" />
-                  <text x="58" y="285" fill="#38bdf8" fontSize="9" fontFamily="monospace">Utopia (Ideal)</text>
-
-                  {/* Connect Pareto optimal points in sorted order */}
-                  {(() => {
-                    const pPoints = (frontierData?.pareto_frontier || [])
-                      .map((c) => {
-                        const rawX = c.objectives.rms_body_accel || 1.8;
-                        const rawY = c.objectives.tire_load_variation || 400;
-                        const normX = 50 + ((rawX - plotBounds.minX) / (plotBounds.maxX - plotBounds.minX)) * 500;
-                        const normY = 290 - ((rawY - plotBounds.minY) / (plotBounds.maxY - plotBounds.minY)) * 260;
-                        return { x: normX, y: normY, c };
-                      })
-                      .sort((a, b) => a.x - b.x);
-
-                    if (pPoints.length < 2) return null;
-                    const pathStr = pPoints.reduce((acc, p, idx) => `${acc} ${idx === 0 ? "M" : "L"} ${p.x} ${p.y}`, "");
-
-                    return (
-                      <path
-                        d={pathStr}
-                        fill="none"
-                        stroke="#f59e0b"
-                        strokeWidth="2"
-                        strokeDasharray="4 2"
-                        opacity="0.8"
-                      />
-                    );
-                  })()}
-
-                  {/* Scatter Candidate Points */}
-                  {frontierData?.candidates.map((cand) => {
-                    const rawX = cand.objectives.rms_body_accel || 1.8;
-                    const rawY = cand.objectives.tire_load_variation || 400;
-                    const cx = 50 + ((rawX - plotBounds.minX) / (plotBounds.maxX - plotBounds.minX)) * 500;
-                    const cy = 290 - ((rawY - plotBounds.minY) / (plotBounds.maxY - plotBounds.minY)) * 260;
-                    const isSelected = selectedCandidate?.candidate_id === cand.candidate_id;
-                    const isOptimal = cand.pareto_rank === 0 || cand.is_pareto_optimal;
-
-                    return (
-                      <g
-                        key={cand.candidate_id}
-                        className="cursor-pointer transition-transform"
-                        onClick={() => setSelectedCandidate(cand)}
-                        onMouseEnter={() => setHoveredCandidate(cand)}
-                        onMouseLeave={() => setHoveredCandidate(null)}
-                      >
-                        {isSelected && (
-                          <circle cx={cx} cy={cy} r="14" fill="none" stroke="#C8F04B" strokeWidth="2" opacity="0.7" />
-                        )}
-                        <circle
-                          cx={cx}
-                          cy={cy}
-                          r={isOptimal ? 7 : 4.5}
-                          fill={isOptimal ? "#f59e0b" : "#3b82f6"}
-                          stroke={isSelected ? "#ffffff" : isOptimal ? "#78350f" : "#1e3a8a"}
-                          strokeWidth={isOptimal ? 2 : 1}
+                  <Group title="Candidate inspector" aside={selectedCandidate ? <span className="font-mono text-xs text-signal">{selectedCandidate.candidate_id}</span> : null}>
+                    {selectedCandidate ? (
+                      <div className="space-y-3">
+                        <Tag tone={isOptimal(selectedCandidate) ? "lime" : "plain"}>
+                          {isOptimal(selectedCandidate) ? "Pareto optimal (rank 0)" : `Dominated (rank ${selectedCandidate.pareto_rank})`}
+                        </Tag>
+                        <KV
+                          rows={[
+                            { label: "Spring k_s", value: `${selectedCandidate.params.k_s} N/m` },
+                            { label: "Damping c", value: `${selectedCandidate.params.c} Ns/m` },
+                            ...(finite(selectedCandidate.objectives.rms_body_accel) ? [{ label: "Ride RMS", value: `${selectedCandidate.objectives.rms_body_accel.toFixed(2)} m/s²` }] : []),
+                            ...(finite(selectedCandidate.objectives.tire_load_variation) ? [{ label: "Tire load var", value: `${selectedCandidate.objectives.tire_load_variation.toFixed(0)} N` }] : []),
+                            ...(finite(selectedCandidate.constraints.peak_susp_travel) ? [{ label: "Peak travel", value: `${selectedCandidate.constraints.peak_susp_travel.toFixed(1)} mm` }] : []),
+                          ]}
                         />
-                        {isOptimal && (
-                          <text
-                            x={cx}
-                            y={cy - 10}
-                            fill="#f59e0b"
-                            fontSize="9"
-                            fontFamily="monospace"
-                            textAnchor="middle"
-                            fontWeight="bold"
-                          >
-                            {cand.candidate_id}
-                          </text>
-                        )}
-                      </g>
-                    );
-                  })}
-                </svg>
+                        {selectedCandidate.explanation ? <p className="text-xs leading-relaxed text-gray-400">{selectedCandidate.explanation}</p> : null}
+                        <p className="text-xs text-gray-500">Unvalidated: a numerical simulation needs damper dyno sign-off.</p>
+                        <button type="button" data-testid="btn-test-candidate-inspector" onClick={() => handleTestCandidate(selectedCandidate)} className={`${BTN_PRIMARY} w-full`}>
+                          <Zap size={12} /> Test this candidate in the builder
+                        </button>
+                      </div>
+                    ) : (
+                      <p className="text-xs text-gray-400">Click any point on the plot to inspect its tradeoffs.</p>
+                    )}
+                  </Group>
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400">{vehicle ? "Run the sweep to plot the frontier." : "Select a vehicle in the workspace, then run the sweep."}</p>
+              ),
+            )}
 
-                {/* Floating Hover Tooltip */}
-                {hoveredCandidate && (
-                  <div className="absolute top-4 right-4 bg-[#14141c] border border-white/20 p-2.5 rounded-lg shadow-xl text-xs space-y-1 z-10 pointer-events-none">
-                    <div className="font-bold text-white flex items-center justify-between gap-3">
-                      <span>{hoveredCandidate.candidate_id}</span>
-                      <span className={`text-xs font-mono px-1 rounded ${
-                        (hoveredCandidate.pareto_rank === 0 || hoveredCandidate.is_pareto_optimal)
-                          ? "bg-amber-500/20 text-amber-300"
-                          : "bg-blue-500/20 text-blue-300"
-                      }`}>
-                        {(hoveredCandidate.pareto_rank === 0 || hoveredCandidate.is_pareto_optimal)
-                          ? "PARETO OPTIMAL"
-                          : "FEASIBLE"}
-                      </span>
-                    </div>
-                    <div className="text-xs text-gray-300 font-mono">
-                      k_s: {hoveredCandidate.params.k_s} N/m | c: {hoveredCandidate.params.c} Ns/m
-                    </div>
-                    <div className="text-xs text-gray-400">
-                      Ride RMS: <strong className="text-white">{hoveredCandidate.objectives.rms_body_accel?.toFixed(2)} m/s²</strong> | Tire Var: <strong className="text-white">{hoveredCandidate.objectives.tire_load_variation?.toFixed(0)} N</strong>
-                    </div>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            {/* Right Col: Candidate Inspector Card */}
-            <div className="lg:col-span-1 bg-[#0e0e12] border border-white/10 rounded-xl p-5 flex flex-col justify-between space-y-4">
-              <div>
-                <div className="flex items-center justify-between pb-3 border-b border-white/10 mb-3">
-                  <div className="flex items-center gap-2">
-                    <div className="w-6 h-6 rounded-md bg-signal/10 border border-signal/30 flex items-center justify-center text-signal">
-                      <Sliders size={13} />
-                    </div>
-                    <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                      Candidate Inspector
-                    </h3>
-                  </div>
-                  {selectedCandidate && (
-                    <span className="text-xs font-mono font-bold text-signal">
-                      {selectedCandidate.candidate_id}
-                    </span>
+            {frame(
+              "optimize.panel.archetypes",
+              "optimize-panel-archetypes",
+              "Archetype setups",
+              frontierData ? (
+                <div className="grid gap-3 md:grid-cols-3">
+                  {archetype("Best compromise", "closest to the utopia point", archetypeBestCompromise, frontierData.best_compromise_explanation, "Pareto rank 0")}
+                  {archetype(
+                    "Maximum grip",
+                    "min dynamic load variation",
+                    archetypeMaxGrip,
+                    "Minimises normal load oscillation over kerbs and bumps, at the cost of more chassis heave excitation.",
+                    archetypeMaxGrip && finite(archetypeMaxGrip.objectives.tire_load_variation) ? `Tire var ${archetypeMaxGrip.objectives.tire_load_variation.toFixed(0)} N` : null,
+                  )}
+                  {archetype(
+                    "Maximum comfort",
+                    "min heave RMS accel",
+                    archetypeMaxComfort,
+                    "Maximises bump isolation. Pitch and roll gradients rise under transient braking.",
+                    archetypeMaxComfort && finite(archetypeMaxComfort.objectives.rms_body_accel) ? `Ride RMS ${archetypeMaxComfort.objectives.rms_body_accel.toFixed(2)} m/s²` : null,
                   )}
                 </div>
+              ) : (
+                <p className="text-xs text-gray-400">Archetype setups appear after a sweep.</p>
+              ),
+            )}
 
-                {selectedCandidate ? (
-                  <div className="space-y-3 text-xs">
-                    <div className="flex items-center justify-between">
-                      <span className="text-gray-400">Classification:</span>
-                      <span className={`px-2 py-0.5 rounded text-xs font-bold font-mono ${
-                        selectedCandidate.pareto_rank === 0 || selectedCandidate.is_pareto_optimal
-                          ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
-                          : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
-                      }`}>
-                        {selectedCandidate.pareto_rank === 0 || selectedCandidate.is_pareto_optimal
-                          ? "Pareto Optimal (Rank 0)"
-                          : `Dominated (Rank ${selectedCandidate.pareto_rank})`}
-                      </span>
-                    </div>
-
-                    {/* Parameters Box */}
-                    <div className="p-3 rounded-lg bg-white/[0.02] border border-white/5 space-y-1.5 font-mono text-xs">
-                      <div className="text-gray-400 text-xs uppercase tracking-wider font-semibold font-sans">
-                        Setup Parameters:
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Spring Stiffness (k_s):</span>
-                        <span className="text-white font-bold">{selectedCandidate.params.k_s} N/m</span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Damping (c):</span>
-                        <span className="text-white font-bold">{selectedCandidate.params.c} Ns/m</span>
-                      </div>
-                    </div>
-
-                    {/* KPIs Box */}
-                    <div className="p-3 rounded-lg bg-white/[0.02] border border-white/5 space-y-1.5 font-mono text-xs">
-                      <div className="text-gray-400 text-xs uppercase tracking-wider font-semibold font-sans">
-                        Simulated Objectives:
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Ride RMS Accel:</span>
-                        <span className="text-emerald-300 font-bold">
-                          {selectedCandidate.objectives.rms_body_accel?.toFixed(2)} m/s²
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Tire Load Var:</span>
-                        <span className="text-cyan-300 font-bold">
-                          {selectedCandidate.objectives.tire_load_variation?.toFixed(0)} N
-                        </span>
-                      </div>
-                      <div className="flex justify-between">
-                        <span className="text-gray-400">Peak Travel:</span>
-                        <span className="text-gray-200">
-                          {selectedCandidate.constraints.peak_susp_travel?.toFixed(1)} mm
-                        </span>
-                      </div>
-                    </div>
-
-                    {/* Physical Explanation */}
-                    <div className="p-3 rounded-lg bg-purple-950/20 border border-purple-500/20 text-xs text-gray-300 leading-relaxed">
-                      {selectedCandidate.explanation}
-                    </div>
-
-                    {/* Epistemic disclaimer */}
-                    <div className="flex items-center gap-1.5 text-xs text-zinc-400">
-                      <ShieldCheck size={12} className="text-signal shrink-0" />
-                      <span>UNVALIDATED: Numerical simulation requires damper dyno sign-off.</span>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="text-center py-12 text-xs text-zinc-400">
-                    Click any point on the scatter plot to inspect its tradeoffs.
-                  </div>
-                )}
-              </div>
-
-              {selectedCandidate && (
-                <button
-                  data-testid="btn-test-candidate-inspector"
-                  onClick={() => handleTestCandidate(selectedCandidate)}
-                  className="w-full py-2.5 rounded-lg bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold flex items-center justify-center gap-2 transition-colors"
-                >
-                  <Zap size={14} />
-                  <span>[ TEST THIS CANDIDATE IN BUILDER ]</span>
-                </button>
-              )}
-            </div>
-
-          </div>
-        )}
-
-        {/* CANDIDATE RANKING TABLE */}
-        {frontierData && (
-          <div className="bg-[#0e0e12] border border-white/10 rounded-xl p-5 space-y-4">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-white/10">
-              <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-md bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
-                  <Filter size={13} />
-                </div>
-                <div>
-                  <h3 className="text-xs font-bold text-white tracking-wider uppercase">
-                    Evaluated Candidate Ranking Table
-                  </h3>
-                  <p className="text-xs text-zinc-400">
-                    Sorted by Pareto optimality and Euclidean distance to Utopia point.
-                  </p>
-                </div>
-              </div>
-
-              {/* Filter Tabs */}
-              <div className="flex items-center gap-1.5 bg-black/40 p-1 rounded-lg border border-white/5 text-xs">
-                <button
-                  onClick={() => setFilterMode("pareto")}
-                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                    filterMode === "pareto"
-                      ? "bg-signal text-carbon font-bold shadow-sm"
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                >
-                  Pareto Optimal ({frontierData.pareto_optimal_count})
-                </button>
-                <button
-                  onClick={() => setFilterMode("feasible")}
-                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                    filterMode === "feasible"
-                      ? "bg-signal text-carbon font-bold shadow-sm"
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                >
-                  All Feasible ({frontierData.feasible_count})
-                </button>
-                <button
-                  onClick={() => setFilterMode("all")}
-                  className={`px-2.5 py-1 rounded text-xs font-medium transition-colors ${
-                    filterMode === "all"
-                      ? "bg-signal text-carbon font-bold shadow-sm"
-                      : "text-gray-400 hover:text-white"
-                  }`}
-                >
-                  All Grid ({frontierData.total_evaluated})
-                </button>
-              </div>
-            </div>
-
-            {/* Table */}
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs font-mono">
-                <thead>
-                  <tr className="border-b border-white/10 text-xs text-gray-400 uppercase">
-                    <th className="py-2.5 px-3">Candidate ID</th>
-                    <th className="py-2.5 px-3">Spring (k_s)</th>
-                    <th className="py-2.5 px-3">Damping (c)</th>
-                    <th className="py-2.5 px-3">Ride RMS Accel</th>
-                    <th className="py-2.5 px-3">Tire Load Var</th>
-                    <th className="py-2.5 px-3">Travel</th>
-                    <th className="py-2.5 px-3">Rank</th>
-                    <th className="py-2.5 px-3">Classification</th>
-                    <th className="py-2.5 px-3 text-right">Action</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {displayedCandidates.map((cand) => {
-                    const isSelected = selectedCandidate?.candidate_id === cand.candidate_id;
-                    const isBest = frontierData.best_compromise?.candidate_id === cand.candidate_id;
-
-                    return (
-                      <tr
-                        key={cand.candidate_id}
-                        onClick={() => setSelectedCandidate(cand)}
-                        className={`cursor-pointer hover:bg-white/[0.03] transition-colors ${
-                          isSelected ? "bg-purple-950/30" : ""
-                        }`}
+            {frame(
+              "optimize.panel.ranking",
+              "optimize-panel-ranking",
+              "Evaluated candidate ranking",
+              frontierData ? (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Ranking filter">
+                    {(
+                      [
+                        ["pareto", `Pareto optimal (${frontierData.pareto_optimal_count})`],
+                        ["feasible", `All feasible (${frontierData.feasible_count})`],
+                        ["all", `All grid (${frontierData.total_evaluated})`],
+                      ] as const
+                    ).map(([mode, label]) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        aria-pressed={filterMode === mode}
+                        onClick={() => setFilterMode(mode)}
+                        className={`rounded border px-2.5 py-1 text-xs ${filterMode === mode ? "border-signal bg-signal text-carbon font-bold" : "border-hairline text-gray-300 hover:text-white"}`}
                       >
-                        <td className="py-2.5 px-3 font-bold text-white flex items-center gap-1.5">
-                          {isBest && <Award size={13} className="text-signal" />}
-                          <span>{cand.candidate_id}</span>
-                        </td>
-                        <td className="py-2.5 px-3 text-gray-300">{cand.params.k_s} N/m</td>
-                        <td className="py-2.5 px-3 text-gray-300">{cand.params.c} Ns/m</td>
-                        <td className="py-2.5 px-3 text-emerald-400">
-                          {cand.objectives.rms_body_accel?.toFixed(2)} m/s²
-                        </td>
-                        <td className="py-2.5 px-3 text-cyan-400">
-                          {cand.objectives.tire_load_variation?.toFixed(0)} N
-                        </td>
-                        <td className="py-2.5 px-3 text-gray-400">
-                          {cand.constraints.peak_susp_travel?.toFixed(1)} mm
-                        </td>
-                        <td className="py-2.5 px-3">
-                          <span className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                            (cand.pareto_rank === 0 || cand.is_pareto_optimal) ? "bg-amber-500/20 text-amber-300" : "bg-white/5 text-gray-400"
-                          }`}>
-                            Rank {cand.pareto_rank}
-                          </span>
-                        </td>
-                        <td className="py-2.5 px-3">
-                          {isBest ? (
-                            <span className="px-2 py-0.5 rounded bg-purple-500/20 text-purple-300 text-xs font-semibold border border-purple-500/30 font-sans">
-                              Best Compromise
-                            </span>
-                          ) : (cand.pareto_rank === 0 || cand.is_pareto_optimal) ? (
-                            <span className="text-amber-400 text-xs font-sans">Pareto Optimal</span>
-                          ) : (
-                            <span className="text-zinc-400 text-xs font-sans">Dominated</span>
-                          )}
-                        </td>
-                        <td className="py-2.5 px-3 text-right">
-                          <button
-                            data-testid="btn-test-candidate-table"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleTestCandidate(cand);
-                            }}
-                            className="px-2.5 py-1 rounded bg-signal/15 hover:bg-signal/25 border border-signal/30 text-signal text-xs font-sans font-semibold transition-colors inline-flex items-center gap-1"
-                          >
-                            <Zap size={11} />
-                            <span>Test</span>
-                          </button>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <DataTable testId="optimize-ranking-table" columns={candCols} rows={displayedCandidates} rowKey={(c) => c.candidate_id} selectedKey={selectedCandidate?.candidate_id ?? null} onRowClick={setSelectedCandidate} />
+                </div>
+              ) : (
+                <p className="text-xs text-gray-400">The ranking table appears after a sweep.</p>
+              ),
+            )}
           </div>
-        )}
+          <PanelChips panels={OPTIMIZE_PANELS} activeId={activePanel} pinned={layers.pinned} onShow={showPanel} onPin={layers.pin} variant="in-card" />
+        </div>
+      </div>
+    </StudioShell>
+  );
+}
 
-      </main>
+/** Scatter of every evaluated candidate. Points without both objectives are left out, not defaulted. */
+function ParetoScatter({
+  candidates,
+  frontier,
+  selectedId,
+  hovered,
+  onSelect,
+  onHover,
+}: {
+  candidates: ParetoCandidate[];
+  frontier: ParetoCandidate[];
+  selectedId: string | null;
+  hovered: ParetoCandidate | null;
+  onSelect: (c: ParetoCandidate) => void;
+  onHover: (c: ParetoCandidate | null) => void;
+}) {
+  const pts = candidates.filter((c) => finite(c.objectives.rms_body_accel) && finite(c.objectives.tire_load_variation));
+  if (pts.length === 0) return <p className="text-xs text-gray-400">No candidate has both objectives.</p>;
+  const xs = pts.map((c) => c.objectives.rms_body_accel);
+  const ys = pts.map((c) => c.objectives.tire_load_variation);
+  const minX = Math.min(...xs) * 0.95;
+  const maxX = Math.max(...xs) * 1.05;
+  const minY = Math.min(...ys) * 0.95;
+  const maxY = Math.max(...ys) * 1.05;
+  const W = 600;
+  const H = 340;
+  const L = 52;
+  const R = 12;
+  const T = 12;
+  const B = 44;
+  const px = (v: number) => L + ((v - minX) / (maxX - minX || 1)) * (W - L - R);
+  const py = (v: number) => H - B - ((v - minY) / (maxY - minY || 1)) * (H - T - B);
+  const line = frontier
+    .filter((c) => finite(c.objectives.rms_body_accel) && finite(c.objectives.tire_load_variation))
+    .map((c) => ({ x: px(c.objectives.rms_body_accel), y: py(c.objectives.tire_load_variation) }))
+    .sort((a, b) => a.x - b.x);
+  return (
+    <div className="relative" data-testid="optimize-scatter">
+      <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full select-none" role="img" aria-label="Pareto frontier scatter plot">
+        <rect x={L} y={T} width={W - L - R} height={H - T - B} fill="none" stroke="rgba(255,255,255,0.10)" />
+        {[0.25, 0.5, 0.75].map((f) => (
+          <g key={f}>
+            <line x1={L} x2={W - R} y1={T + f * (H - T - B)} y2={T + f * (H - T - B)} stroke="rgba(255,255,255,0.05)" />
+            <line y1={T} y2={H - B} x1={L + f * (W - L - R)} x2={L + f * (W - L - R)} stroke="rgba(255,255,255,0.05)" />
+          </g>
+        ))}
+        {line.length > 1 ? <path d={line.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")} fill="none" stroke="#C8F04B" strokeWidth="1.5" strokeDasharray="4 3" /> : null}
+        {pts.map((c) => {
+          const opt = isOptimal(c);
+          const sel = selectedId === c.candidate_id;
+          const cx = px(c.objectives.rms_body_accel);
+          const cy = py(c.objectives.tire_load_variation);
+          return (
+            <g key={c.candidate_id} className="cursor-pointer" onClick={() => onSelect(c)} onMouseEnter={() => onHover(c)} onMouseLeave={() => onHover(null)}>
+              {sel ? <circle cx={cx} cy={cy} r="12" fill="none" stroke="#fff" strokeWidth="1.5" /> : null}
+              <circle cx={cx} cy={cy} r={opt ? 6 : 4} fill={opt ? "#C8F04B" : "#6B7280"} stroke={opt ? "#0C0F12" : "#374151"} strokeWidth="1" />
+            </g>
+          );
+        })}
+        <text x={L} y={H - 8} fontSize="10" fill="#9CA3AF">Ride RMS accel (m/s²), lower is more comfortable. {minX.toFixed(2)} to {maxX.toFixed(2)}</text>
+        <text x={L - 6} y={T + 8} fontSize="10" fill="#9CA3AF" textAnchor="end">{maxY.toFixed(0)}</text>
+        <text x={L - 6} y={H - B} fontSize="10" fill="#9CA3AF" textAnchor="end">{minY.toFixed(0)}</text>
+        <text x={L + 4} y={T + 12} fontSize="10" fill="#9CA3AF">Tire load var (N)</text>
+      </svg>
+      <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-gray-400">
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-signal" />Pareto optimal</span>
+        <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-gray-500" />Dominated</span>
+        {hovered ? (
+          <span className="font-mono text-gray-200">
+            {hovered.candidate_id}: k_s {hovered.params.k_s}, c {hovered.params.c}, RMS {hovered.objectives.rms_body_accel?.toFixed(2)}, var {hovered.objectives.tire_load_variation?.toFixed(0)}
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
 
 export default function OptimizePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#070709] text-white p-8">Loading Pareto optimization...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-black p-8 text-white">Loading Pareto optimization...</div>}>
       <PlanGate required="PRO" feature="Multi-Objective Pareto Setup Optimizer">
         <OptimizeContent />
       </PlanGate>
