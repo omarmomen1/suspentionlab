@@ -1901,7 +1901,7 @@ export class VehicleHealthApi {
           cases_total: vnvTotal,
         },
         digital_twin_health: {
-          status: twin ? "VALIDATED" : "UNCALIBRATED",
+          status: twin && ((twin as any)?.calibrations_count ?? 0) > 0 ? "VALIDATED" : "UNCALIBRATED",
           twin_id: twin?.id ?? "active",
           calibration_count: (twin as any)?.calibrations_count ?? 0,
           identified_freq_hz: (twin as any)?.identified_freq_hz ?? null,
