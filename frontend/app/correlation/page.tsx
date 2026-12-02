@@ -693,7 +693,7 @@ function CorrelationCockpitContent() {
                 )}
                 {isSampleDataset && <SampleDemoTelemetryBadge size="sm" />}
               </h1>
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400 mt-2">
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-neutral-400 mt-2">
                 <span className="text-signal font-bold">MEASURED DATA</span>
                 <span>&rarr;</span>
                 <span className="text-slate-300 font-bold">EVENT</span>
