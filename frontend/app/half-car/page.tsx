@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import PDFExport from "../../components/PDFExport";
+import { halfCarExportMetrics } from "../../lib/exportMetrics";
 import DataExport from "../../components/DataExport";
 import ComparePanel from "../../components/ComparePanel";
 import VehiclePresets from "../../components/VehiclePresets";
@@ -247,7 +248,8 @@ function HalfCarDashboard() {
           <button onClick={saveProfile} disabled={isSaving} className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40">
             <Save size={13} className="text-signal" /> Save Setup
           </button>
-          <PDFExport captureId="sim-report" fileName={`HCar_${params.m_s}`} />
+          <PDFExport captureId="sim-report" fileName={`HCar_${params.m_s}`}
+            metrics={halfCarExportMetrics(results)} />
           <DataExport results={results} fileName={`HCar_${params.m_s}`} />
 
           <button id="btn-run" onClick={runSimulation} disabled={isRunning}
