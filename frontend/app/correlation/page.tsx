@@ -329,39 +329,22 @@ function CorrelationCockpitContent() {
   const [modelComparisonData, setModelComparisonData] = useState<any>(null);
   const [selectedChannelKey, setSelectedChannelKey] = useState<string>("vert_g");
 
-  const [activeDatasetName, setActiveDatasetName] = useState<string>("sample_spa_gt3.csv");
-  const [isSampleDataset, setIsSampleDataset] = useState<boolean>(true);
+  // Nothing is loaded until the user loads it: no bundled sample, no invented audit trail.
+  const [activeDatasetName, setActiveDatasetName] = useState<string>("");
+  const [isSampleDataset, setIsSampleDataset] = useState<boolean>(false);
   const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [parsedTelemetry, setParsedTelemetry] = useState<Record<string, number[]> | null>(null);
   const [gCircleStats, setGCircleStats] = useState<{ maxG: number; latG: number; longG: number }>({
-    maxG: 1.85,
-    latG: 1.25,
-    longG: -0.95,
+    maxG: 0,
+    latG: 0,
+    longG: 0,
   });
 
   // Ingestion & Health State
-  const [auditTrail, setAuditTrail] = useState<any>({
-    raw_line_count: 5000,
-    header_line: "Time,Distance,Speed,SteerAngle,G_Lat,G_Lon,SuspTravel_FL,SuspTravel_FR,SuspTravel_RL,SuspTravel_RR,BrakePress_F,ThrottlePos,EngineRPM",
-    identified_channels: ["time", "distance", "speed", "steer", "lat_g", "long_g", "damper_fl", "damper_fr", "damper_rl", "damper_rr", "brake", "throttle", "engine_rpm"],
-    rejected_channels: [],
-    sample_rate_hz: 100.0,
-    duration_s: 50.0,
-    duplicate_timestamps: 0,
-    non_monotonic_jumps: 0,
-    rejections_log: [],
-    modifications_log: ["Ready: GT3 sample telemetry schema (100.0 Hz PCHIP resampling)"],
-    unit_mappings: { speed: "km/h", lat_g: "G", long_g: "G", damper_fl: "mm", damper_fr: "mm" },
-  });
-
-  const [channelHealthList, setChannelHealthList] = useState<any[]>([
-    { key: "speed", name: "Speed", unit: "km/h", state: "VALID", rate: 100, coverage: 100.0, min: 45.0, max: 258.0, mean: 162.4, std: 38.2, missing_pct: 0.0 },
-    { key: "lat_g", name: "Lateral Acceleration", unit: "G", state: "VALID", rate: 100, coverage: 100.0, min: -1.78, max: 1.82, mean: 0.08, std: 0.92, missing_pct: 0.0 },
-    { key: "long_g", name: "Longitudinal Acceleration", unit: "G", state: "VALID", rate: 100, coverage: 100.0, min: -1.65, max: 0.85, mean: -0.04, std: 0.62, missing_pct: 0.0 },
-    { key: "damper_fl", name: "Damper FL Displacement", unit: "mm", state: "VALID", rate: 100, coverage: 100.0, min: -18.5, max: 24.0, mean: 1.8, std: 7.4, missing_pct: 0.0 },
-    { key: "steer", name: "Steering Angle", unit: "deg", state: "VALID", rate: 100, coverage: 100.0, min: -95.0, max: 98.0, mean: -1.2, std: 28.4, missing_pct: 0.0 },
-  ]);
+  // Empty until a dataset is loaded; every field is filled from the parsed CSV.
+  const [auditTrail, setAuditTrail] = useState<any>(null);
+  const [channelHealthList, setChannelHealthList] = useState<any[]>([]);
 
   const [healthFilter, setHealthFilter] = useState<string>("ALL");
 
@@ -666,6 +649,8 @@ function CorrelationCockpitContent() {
     return { channelYMin: effYMin, channelYMax: effYMax, dynamicTimeLabels, scaleChannelY, scaleResidualY, channelZeroY: zeroY };
   }, [activeChannelData, modelComparisonData?.time]);
 
+  const hasTelemetry = parsedTelemetry !== null;
+
   const residualHistogramBins = useMemo(() => {
     const residuals = (activeChannelData?.residual || []) as number[];
     if (residuals.length === 0) return Array(20).fill(0);
@@ -688,38 +673,38 @@ function CorrelationCockpitContent() {
   }, [activeChannelData?.residual]);
 
   return (
-    <div className="min-h-screen bg-[#090a0d] text-white flex flex-col font-sans">
+    <div className="min-h-screen bg-black text-white flex flex-col font-sans">
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
 
         {/* Cockpit Header */}
-        <div className="bg-[#0e0e12] border border-[#222536] rounded-xl p-6 shadow-xl backdrop-blur-md">
+        <div className="bg-panel border border-hairline rounded-xl p-6 shadow-xl backdrop-blur-md">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div>
-              <div className="flex items-center gap-2 text-xs font-mono text-cyan-400 uppercase tracking-wider mb-2">
-                <ShieldCheck className="w-4 h-4 text-cyan-400" />
+              <div className="flex items-center gap-2 text-xs font-mono text-signal uppercase tracking-wider mb-2">
+                <ShieldCheck className="w-4 h-4 text-signal" />
                 <span>SuspensionLab PRO &bull; Engineering Investigation Cockpit</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex flex-wrap items-center gap-3">
                 <span>Telemetry &amp; Correlation Cockpit</span>
-                {!isSampleDataset && (
-                  <span className="text-xs px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono font-normal">
+                {hasTelemetry && !isSampleDataset && (
+                  <span className="text-xs px-2.5 py-1 rounded bg-signal/10 border border-signal/30 text-signal font-mono font-normal">
                     ANTI-TAUTOLOGY VERIFIED
                   </span>
                 )}
                 {isSampleDataset && <SampleDemoTelemetryBadge size="sm" />}
               </h1>
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400 mt-2">
-                <span className="text-cyan-400 font-bold">MEASURED DATA</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono text-neutral-400 mt-2">
+                <span className="text-signal font-bold">MEASURED DATA</span>
                 <span>&rarr;</span>
                 <span className="text-slate-300 font-bold">EVENT</span>
                 <span>&rarr;</span>
                 <span className="text-slate-300 font-bold">EVIDENCE</span>
                 <span>&rarr;</span>
-                <span className="text-amber-400 font-bold">MODEL COMPARISON</span>
+                <span className="text-signal font-bold">MODEL COMPARISON</span>
                 <span>&rarr;</span>
                 <span className="text-slate-300 font-bold">HYPOTHESIS</span>
                 <span>&rarr;</span>
-                <span className="text-emerald-400 font-bold">EXPERIMENT</span>
+                <span className="text-signal font-bold">EXPERIMENT</span>
               </div>
             </div>
 
@@ -758,7 +743,7 @@ function CorrelationCockpitContent() {
                   }}
                   className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${
                     isActive
-                      ? "bg-blue-600 text-white shadow-lg shadow-blue-500/20 border border-blue-400"
+                      ? "bg-signal text-carbon shadow-lg shadow-signal/20 border border-signal"
                       : "bg-neutral-900/60 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-800"
                   }`}
                 >
@@ -768,8 +753,56 @@ function CorrelationCockpitContent() {
               );
             })}
           </div>
+          {hasTelemetry && isSampleDataset ? (
+            <div
+              data-testid="correlation-synthetic-banner"
+              className="mt-4 rounded-lg border border-signal/40 bg-signal/5 px-3 py-2 text-xs leading-relaxed text-signal"
+            >
+              Synthetic sample data: every number on this page comes from the bundled sample file{" "}
+              <span className="font-mono">{activeDatasetName}</span>, not from your vehicle. Upload your own telemetry to correlate real data.
+            </div>
+          ) : null}
         </div>
 
+        {!hasTelemetry ? (
+          <div data-testid="correlation-empty-state" className="bg-panel border border-hairline rounded-xl p-6 space-y-4">
+            <div>
+              <h2 className="text-lg font-bold text-white">No telemetry uploaded</h2>
+              <p className="mt-1 max-w-2xl text-xs leading-relaxed text-neutral-400">
+                This cockpit correlates your measured telemetry against the physical model. Nothing is loaded by default, and no audit trail, channel health or correlation figure is shown until you bring data in.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="flex cursor-pointer items-center gap-2 rounded-lg border border-signal/50 bg-signal/10 px-3 py-1.5 text-xs font-mono text-signal transition-colors hover:bg-signal/20">
+                <Upload className="h-3.5 w-3.5" />
+                <span>Upload telemetry CSV</span>
+                <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
+              </label>
+              {SAMPLE_TELEMETRY_DATASETS.map((ds) => (
+                <button
+                  key={ds.id}
+                  type="button"
+                  data-testid="correlation-load-sample"
+                  onClick={() => handleLoadSampleDataset(ds)}
+                  disabled={loadingSampleId === ds.id}
+                  className="rounded-lg border border-neutral-700 bg-neutral-900 px-3 py-1.5 text-xs font-mono text-neutral-300 transition-colors hover:border-neutral-500 hover:text-white disabled:opacity-60"
+                  title={ds.formatNote}
+                >
+                  {loadingSampleId === ds.id ? "Loading..." : `Load sample data (synthetic) - ${ds.shortLabel}`}
+                </button>
+              ))}
+            </div>
+            {uploadError ? (
+              <p role="alert" className="rounded border border-rose-500/50 bg-rose-950/40 px-3 py-2 text-xs text-rose-200">
+                {uploadError}
+              </p>
+            ) : null}
+            <p className="text-xs text-neutral-500">
+              The samples ship with the app and are synthetic. Once one is loaded, every panel says so.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-6">
         {/* ── TAB 1: INGESTION & AUDIT ────────────────────────────────────────── */}
         {activeTab === "ingestion" && (
           <div className="space-y-6">
@@ -777,7 +810,7 @@ function CorrelationCockpitContent() {
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
-                    <FileSpreadsheet className="w-5 h-5 text-blue-400" />
+                    <FileSpreadsheet className="w-5 h-5 text-signal" />
                     <span>Telemetry Ingestion &amp; Audit Trail</span>
                     {isSampleDataset && <SampleDemoTelemetryBadge size="xs" />}
                   </h2>
@@ -795,14 +828,14 @@ function CorrelationCockpitContent() {
                       className={`px-2.5 py-1.5 text-xs font-mono rounded-lg border transition-colors ${
                         activeDatasetName === ds.filename
                           ? "bg-signal/20 border-signal/50 text-signal"
-                          : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-amber-500/40 hover:text-amber-300"
+                          : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-signal/40 hover:text-signal"
                       }`}
                       title={ds.formatNote}
                     >
                       {loadingSampleId === ds.id ? "Loading…" : ds.shortLabel}
                     </button>
                   ))}
-                  <label className="flex items-center gap-2 px-3 py-1.5 text-xs font-mono bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 rounded-lg cursor-pointer transition-colors">
+                  <label className="flex items-center gap-2 px-3 py-1.5 text-xs font-mono bg-signal/20 hover:bg-signal/30 text-signal border border-signal/40 rounded-lg cursor-pointer transition-colors">
                     <Upload className="w-3.5 h-3.5" />
                     <span>Upload New CSV</span>
                     <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
@@ -844,19 +877,19 @@ function CorrelationCockpitContent() {
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase font-mono text-neutral-400">Mapped Channels</div>
-                  <div className="text-lg font-bold font-mono text-emerald-400 mt-0.5">{auditTrail.identified_channels.length}</div>
+                  <div className="text-lg font-bold font-mono text-signal mt-0.5">{auditTrail.identified_channels.length}</div>
                   <div className="text-xs font-mono text-zinc-400">
                     {(auditTrail.rejected_channels?.length ?? 0)} rejected
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase font-mono text-neutral-400">Timestamp Quality</div>
-                  <div className="text-lg font-bold font-mono text-cyan-400 mt-0.5">Strictly Monotonic</div>
+                  <div className="text-lg font-bold font-mono text-signal mt-0.5">Strictly Monotonic</div>
                   <div className="text-xs font-mono text-zinc-400">0 duplicate timestamps</div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase font-mono text-neutral-400">Resampling Grid</div>
-                  <div className="text-lg font-bold font-mono text-cyan-400 mt-0.5">100.0 Hz PCHIP</div>
+                  <div className="text-lg font-bold font-mono text-signal mt-0.5">100.0 Hz PCHIP</div>
                   <div className="text-xs font-mono text-zinc-400">Uniform &Delta;t = 10 ms</div>
                 </div>
               </div>
@@ -866,7 +899,7 @@ function CorrelationCockpitContent() {
                 <span className="text-xs uppercase font-mono text-neutral-400">Audit Modifications &amp; Rejections Log</span>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3 font-mono text-xs text-neutral-300 space-y-1">
                   {auditTrail.modifications_log.map((m: string, i: number) => (
-                    <div key={i} className="flex items-center gap-2 text-emerald-400">
+                    <div key={i} className="flex items-center gap-2 text-signal">
                       <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
                       <span>{m}</span>
                     </div>
@@ -896,12 +929,12 @@ function CorrelationCockpitContent() {
                     <div className="text-rose-400 font-bold uppercase text-xs">What Failed &amp; Why</div>
                     <div className="text-neutral-300 mt-1">Non-monotonic timestamp jump detected at row 412 (&Delta;t = -0.04s). Raw timestamps out of order.</div>
                   </div>
-                  <div className="bg-neutral-950/80 border border-amber-900/60 rounded-lg p-3">
-                    <div className="text-amber-400 font-bold uppercase text-xs">What Cannot Be Claimed</div>
+                  <div className="bg-neutral-950/80 border border-signal/60 rounded-lg p-3">
+                    <div className="text-signal font-bold uppercase text-xs">What Cannot Be Claimed</div>
                     <div className="text-neutral-300 mt-1">Transient frequency response (FFT) and damper velocity derivatives cannot be validated.</div>
                   </div>
-                  <div className="bg-neutral-950/80 border border-emerald-900/60 rounded-lg p-3">
-                    <div className="text-emerald-400 font-bold uppercase text-xs">What To Do Next</div>
+                  <div className="bg-neutral-950/80 border border-signal/60 rounded-lg p-3">
+                    <div className="text-signal font-bold uppercase text-xs">What To Do Next</div>
                     <div className="text-neutral-300 mt-1">Export MoTeC log with monotonic timestamp option enabled, or run CSV through time repair filter.</div>
                   </div>
                 </div>
@@ -916,7 +949,7 @@ function CorrelationCockpitContent() {
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <ShieldAlert className="w-5 h-5 text-cyan-400" />
+                  <ShieldAlert className="w-5 h-5 text-signal" />
                   <span>Channel Health Matrix (VALID / WARNING / INVALID / MISSING)</span>
                 </h2>
                 <p className="text-xs text-neutral-400 font-sans leading-relaxed">
@@ -932,7 +965,7 @@ function CorrelationCockpitContent() {
                     onClick={() => setHealthFilter(st)}
                     className={`px-2.5 py-1 rounded transition-colors ${
                       healthFilter === st
-                        ? "bg-blue-600 text-white font-bold"
+                        ? "bg-signal text-white font-bold"
                         : "text-neutral-400 hover:text-white"
                     }`}
                   >
@@ -964,7 +997,7 @@ function CorrelationCockpitContent() {
                         <td className="py-3 px-4 font-sans font-medium text-white">
                           {ch.name}
                           {ch.synthetic && (
-                            <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-bold bg-cyan-500/15 text-cyan-300 border border-cyan-500/40 font-mono">
+                            <span className="ml-2 px-1.5 py-0.5 rounded text-xs font-bold bg-signal/15 text-signal border border-signal/40 font-mono">
                               SYNTHETIC CHANNEL
                             </span>
                           )}
@@ -973,9 +1006,9 @@ function CorrelationCockpitContent() {
                           <span
                             className={`px-2 py-0.5 rounded text-xs font-bold ${
                               ch.state === "VALID"
-                                ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                                ? "bg-signal/20 text-signal border border-signal/40"
                                 : ch.state === "WARNING"
-                                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                ? "bg-signal/20 text-signal border border-signal/40"
                                 : ch.state === "INVALID"
                                 ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                 : "bg-neutral-700/40 text-neutral-400 border border-neutral-700"
@@ -986,7 +1019,7 @@ function CorrelationCockpitContent() {
                         </td>
                         <td className="py-3 px-4 text-neutral-400">{ch.unit}</td>
                         <td className="py-3 px-4 text-neutral-300">{ch.rate} Hz</td>
-                        <td className="py-3 px-4 text-cyan-300">{ch.coverage}%</td>
+                        <td className="py-3 px-4 text-signal">{ch.coverage}%</td>
                         <td className="py-3 px-4 text-neutral-300">
                           {fmtNum(ch.min, 1)} / {fmtNum(ch.max, 1)}
                         </td>
@@ -994,7 +1027,7 @@ function CorrelationCockpitContent() {
                           {fmtNum(ch.mean, 1)} &plusmn; {fmtNum(ch.std, 1)}
                         </td>
                         <td className="py-3 px-4">
-                          <span className={ch.missing_pct > 0 ? "text-rose-400" : "text-emerald-400"}>
+                          <span className={ch.missing_pct > 0 ? "text-rose-400" : "text-signal"}>
                             {ch.missing_pct.toFixed(1)}%
                           </span>
                         </td>
@@ -1011,19 +1044,19 @@ function CorrelationCockpitContent() {
           <div className="space-y-6">
             {/* Created Question Notification */}
             {createdQuestionInfo && (
-              <div className="bg-emerald-950/40 border border-emerald-500/60 rounded-xl p-4 flex items-center justify-between shadow-lg">
+              <div className="bg-signal/40 border border-signal/60 rounded-xl p-4 flex items-center justify-between shadow-lg">
                 <div className="flex items-center gap-3">
-                  <CheckCircle2 className="w-5 h-5 text-emerald-400 shrink-0" />
+                  <CheckCircle2 className="w-5 h-5 text-signal shrink-0" />
                   <div>
                     <div className="text-sm font-bold text-white">Engineering Question Created Successfully!</div>
                     <div className="text-xs text-neutral-300 font-mono">
-                      Question ID: <strong className="text-emerald-300">{createdQuestionInfo.question_id}</strong> &bull; Traceable to Telemetry Event
+                      Question ID: <strong className="text-signal">{createdQuestionInfo.question_id}</strong> &bull; Traceable to Telemetry Event
                     </div>
                   </div>
                 </div>
                 <Link
                   href={createdQuestionInfo.redirect_url || `/investigate?id=${createdQuestionInfo.question_id}`}
-                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white rounded-lg transition-colors"
+                  className="flex items-center gap-1.5 px-4 py-2 text-xs font-bold bg-signal hover:bg-signal text-white rounded-lg transition-colors"
                 >
                   <span>Open Investigation</span>
                   <ArrowRight className="w-4 h-4" />
@@ -1036,7 +1069,7 @@ function CorrelationCockpitContent() {
               <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-4 lg:col-span-1">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-amber-400" />
+                    <Zap className="w-4 h-4 text-signal" />
                     <span>Detected Events ({eventsList.length})</span>
                   </h2>
                   <span className="text-xs font-mono text-neutral-400">11 Categories</span>
@@ -1056,7 +1089,7 @@ function CorrelationCockpitContent() {
                         onClick={() => setSelectedEvent(ev)}
                         className={`p-3 rounded-lg border cursor-pointer transition-all ${
                           isSelected
-                            ? "bg-blue-950/40 border-cyan-400 shadow-md"
+                            ? "bg-signal/40 border-signal shadow-md"
                             : "bg-neutral-950 border-neutral-800 hover:border-neutral-700"
                         }`}
                       >
@@ -1067,14 +1100,14 @@ function CorrelationCockpitContent() {
                               ev.severity === "CRITICAL"
                                 ? "bg-rose-500/20 text-rose-300"
                                 : ev.severity === "WARNING"
-                                ? "bg-amber-500/20 text-amber-300"
-                                : "bg-blue-500/20 text-blue-300"
+                                ? "bg-signal/20 text-signal"
+                                : "bg-signal/20 text-signal"
                             }`}
                           >
                             {ev.severity}
                           </span>
                         </div>
-                        <div className="text-xs font-mono text-cyan-400 mt-1">
+                        <div className="text-xs font-mono text-signal mt-1">
                           t = {ev.start_time_s.toFixed(2)}s &rarr; {ev.end_time_s.toFixed(2)}s
                         </div>
                         <div className="text-xs text-neutral-400 mt-1 line-clamp-1">{ev.evidence}</div>
@@ -1090,11 +1123,11 @@ function CorrelationCockpitContent() {
                   <div className="space-y-6">
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
                       <div>
-                        <span className="text-xs uppercase font-mono text-cyan-400">Selected Event Forensic View</span>
+                        <span className="text-xs uppercase font-mono text-signal">Selected Event Forensic View</span>
                         <h3 className="text-xl font-bold text-white mt-0.5">{selectedEvent.event_type}</h3>
                         <p className="text-xs font-sans leading-relaxed text-neutral-400">
                           Channel: <strong className="text-white">{selectedEvent.dominant_channel}</strong> &bull; Time:{" "}
-                          <strong className="text-cyan-300">
+                          <strong className="text-signal">
                             {selectedEvent.start_time_s.toFixed(2)}s – {selectedEvent.end_time_s.toFixed(2)}s
                           </strong>
                         </p>
@@ -1104,7 +1137,7 @@ function CorrelationCockpitContent() {
                       <button
                         onClick={() => handleInvestigateEvent(selectedEvent)}
                         disabled={investigatingEvent}
-                        className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-cyan-500 hover:bg-cyan-400 text-black rounded-lg shadow-md transition-all"
+                        className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:bg-signal text-black rounded-lg shadow-md transition-all"
                       >
                         <Search className={`w-4 h-4 ${investigatingEvent ? "animate-spin" : ""}`} />
                         <span>Investigate This Event &rarr;</span>
@@ -1119,14 +1152,14 @@ function CorrelationCockpitContent() {
                         {Object.entries(selectedEvent.metrics || {}).map(([k, v]: [string, any]) => (
                           <div key={k}>
                             <span className="text-xs text-zinc-400 uppercase">{k.replace(/_/g, " ")}:</span>
-                            <div className="text-cyan-400 font-bold">{typeof v === "number" ? v.toFixed(2) : String(v)}</div>
+                            <div className="text-signal font-bold">{typeof v === "number" ? v.toFixed(2) : String(v)}</div>
                           </div>
                         ))}
                       </div>
                     </div>
 
-                    <div className="bg-blue-950/20 border border-blue-800/40 rounded-xl p-4 text-xs text-neutral-300 space-y-1">
-                      <div className="text-blue-400 font-bold uppercase text-xs flex items-center gap-1.5">
+                    <div className="bg-signal/20 border border-signal/40 rounded-xl p-4 text-xs text-neutral-300 space-y-1">
+                      <div className="text-signal font-bold uppercase text-xs flex items-center gap-1.5">
                         <Info className="w-3.5 h-3.5" />
                         <span>Traceable Engineering Question Ingestion</span>
                       </div>
@@ -1151,7 +1184,7 @@ function CorrelationCockpitContent() {
             {/* Model Architecture Selector */}
             <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-2">
-                <Sliders className="w-4 h-4 text-cyan-400" />
+                <Sliders className="w-4 h-4 text-signal" />
                 <span className="text-xs font-mono uppercase text-neutral-400">Independent Physics Model:</span>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -1183,19 +1216,21 @@ function CorrelationCockpitContent() {
               <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-6">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-800">
                   <div>
-                    <div className="flex items-center gap-2 text-xs font-mono">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono">
                       <span className="text-neutral-400 uppercase">Synchronized Signal Comparison</span>
-                      <span
-                        className={`px-2 py-0.5 rounded text-xs font-bold ${
-                          activeChannelData.epistemic_label === "CORRELATED" && verdictAllowed
-                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
-                            : activeChannelData.epistemic_label === "INFERRED"
-                            ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40"
-                            : "bg-signal/20 text-signal border border-signal/40"
-                        }`}
-                      >
-                        {displayEpistemicLabel}
-                      </span>
+                      {/* Lime only for a verdict the gate allows (uploaded reference, R^2 ok).
+                          Every caution state carries no hue: neutral white with a warning icon. */}
+                      {activeChannelData.epistemic_label === "CORRELATED" && verdictAllowed ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-signal/40 bg-signal/20 px-2 py-0.5 text-xs font-bold text-signal">
+                          <ShieldCheck className="h-3 w-3" />
+                          {displayEpistemicLabel}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-white/30 bg-white/10 px-2 py-0.5 text-xs font-bold text-white">
+                          <AlertTriangle className="h-3 w-3" />
+                          {displayEpistemicLabel}
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-xl font-bold text-white mt-0.5">{activeChannelData.name}</h3>
                   </div>
@@ -1219,41 +1254,43 @@ function CorrelationCockpitContent() {
 
                 {/* Wave 19 item 4: with a synthetic reference, ask for the real file. */}
                 {referenceIsSynthetic ? (
-                  <div className="text-xs font-mono text-amber-300" data-testid="correlation-upload-cta">
+                  <div className="text-xs font-mono text-signal" data-testid="correlation-upload-cta">
                     Upload your CSV to run a real correlation
                   </div>
                 ) : null}
 
                 {/* SVG Visual Graph: MEASURED (solid blue), MODEL (dashed purple), RESIDUAL (dotted amber) */}
                 <div className="bg-neutral-950/80 border border-neutral-800 rounded-xl p-4 space-y-3">
-                  <div className="flex items-center justify-between text-xs font-mono">
-                    <div className="flex items-center gap-4">
-                      <span className="flex items-center gap-1 text-cyan-400">
-                        <span className="w-3 h-0.5 bg-cyan-400 inline-block" /> {referenceIsSynthetic ? "SAMPLE (Demo CSV)" : "UPLOADED CSV"}
+                  <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs font-mono">
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <span className="flex items-center gap-1 whitespace-nowrap text-signal">
+                        <span className="w-3 h-0.5 bg-signal inline-block" /> {referenceIsSynthetic ? "SAMPLE (Demo CSV)" : "UPLOADED CSV"}
                       </span>
-                      <span className="flex items-center gap-1 text-amber-400">
-                        <span className="w-3 h-0.5 bg-amber-400 inline-block border-t border-dashed" /> MODEL (ODE)
+                      <span className="flex items-center gap-1 whitespace-nowrap text-signal">
+                        <span className="w-3 h-0.5 bg-signal inline-block border-t border-dashed" /> MODEL (ODE)
                       </span>
-                      <span className="flex items-center gap-1 text-rose-400">
+                      <span className="flex items-center gap-1 whitespace-nowrap text-rose-400">
                         <span className="w-3 h-0.5 bg-rose-400 inline-block border-t border-dotted" /> RESIDUAL
                       </span>
                       {activeChannelData.uncertainty_upper && (
-                        <span className="flex items-center gap-1 text-neutral-400">
+                        <span className="flex items-center gap-1 whitespace-nowrap text-neutral-400">
                           <span className="w-3 h-2 bg-neutral-700/50 inline-block rounded-xs" /> &plusmn;1&sigma; BOUNDS
                         </span>
                       )}
                     </div>
-                    <div className="text-neutral-400">
-                      R² = <strong className={r2Ok ? "text-emerald-400" : "text-amber-400"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
-                      <strong className="text-cyan-400">
-                        {activeChannelData.metrics.rmse} {activeChannelData.unit}
-                      </strong>
+                    <div className="flex flex-wrap items-center gap-x-2 text-neutral-400">
+                      <span className="whitespace-nowrap">
+                        R² = <strong className="text-signal">{activeChannelData.metrics.r_squared}</strong>
+                      </span>
+                      <span className="whitespace-nowrap">
+                        RMSE = <strong className="text-signal">{`${activeChannelData.metrics.rmse} ${activeChannelData.unit}`}</strong>
+                      </span>
                     </div>
                   </div>
 
                   <div className="h-56 bg-neutral-900/60 rounded-lg border border-neutral-800/80 p-3 flex flex-col justify-end">
                     <svg className="w-full h-44 overflow-visible" viewBox="0 0 600 120" preserveAspectRatio="none">
-                      <line x1="0" y1={channelZeroY} x2="600" y2={channelZeroY} stroke="#333" strokeDasharray="3,3" />
+                      <line x1="0" y1={channelZeroY} x2="600" y2={channelZeroY} stroke="var(--color-neutral-700)" strokeDasharray="3,3" />
 
                       {/* Uncertainty Area if present */}
                       {activeChannelData.uncertainty_upper && (
@@ -1271,7 +1308,7 @@ function CorrelationCockpitContent() {
                               return `${x.toFixed(1)},${y.toFixed(1)}`;
                             }).join(" ")
                           }
-                          fill="rgba(168, 85, 247, 0.15)"
+                          fill="rgba(255, 255, 255, 0.06)"
                         />
                       )}
 
@@ -1283,7 +1320,7 @@ function CorrelationCockpitContent() {
                           return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
                         }).join(" ")}
                         fill="none"
-                        stroke="#06B6D4"
+                        stroke="var(--color-signal)"
                         strokeWidth="2"
                       />
 
@@ -1295,7 +1332,7 @@ function CorrelationCockpitContent() {
                           return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
                         }).join(" ")}
                         fill="none"
-                        stroke="#F59E0B"
+                        stroke="var(--color-neutral-400)"
                         strokeWidth="2"
                         strokeDasharray="4,2"
                       />
@@ -1308,7 +1345,7 @@ function CorrelationCockpitContent() {
                           return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
                         }).join(" ")}
                         fill="none"
-                        stroke="#F43F5E"
+                        stroke="var(--color-rose-500)"
                         strokeWidth="1.5"
                         strokeDasharray="2,2"
                       />
@@ -1327,7 +1364,7 @@ function CorrelationCockpitContent() {
                   <div className={modelComparisonData?.sensor_alignment_manifest ? "lg:col-span-8" : "lg:col-span-8 flex items-center"}>
                     {modelComparisonData?.sensor_alignment_manifest ? (
                       <div className="h-full bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-xs font-mono space-y-2">
-                        <div className="text-cyan-400 font-bold uppercase text-xs">Sensor Alignment Manifest</div>
+                        <div className="text-signal font-bold uppercase text-xs">Sensor Alignment Manifest</div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-neutral-300">
                           <div>Resampling: {Number(auditTrail.sample_rate_hz || 100).toFixed(1)} Hz (PCHIP Monotonic Interpolation)</div>
                           <div>Spatial Resolution: 1.0 m grid</div>
@@ -1362,7 +1399,7 @@ function CorrelationCockpitContent() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
                 <div>
                   <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-amber-400" />
+                    <BarChart3 className="w-5 h-5 text-signal" />
                     <span>Residual Analysis &amp; Bias Diagnosis &bull; {activeChannelData.name}</span>
                   </h2>
                   <p className="text-xs text-neutral-400 font-sans leading-relaxed">
@@ -1373,7 +1410,7 @@ function CorrelationCockpitContent() {
                 {/* BUTTON: INVESTIGATE RESIDUAL */}
                 <button
                   onClick={() => handleInvestigateResidual(activeChannelData)}
-                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:bg-[#d6f56e] text-carbon border border-signal rounded-lg transition-colors"
+                  className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:brightness-110 text-carbon border border-signal rounded-lg transition-colors"
                 >
                   <Search className="w-4 h-4" />
                   <span>Investigate Residual &rarr;</span>
@@ -1384,25 +1421,25 @@ function CorrelationCockpitContent() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Residual RMSE</div>
-                  <div className="text-lg font-bold text-amber-400 mt-0.5">
+                  <div className="text-lg font-bold text-signal mt-0.5">
                     {activeChannelData.metrics.rmse} {activeChannelData.unit}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Mean Bias Offset</div>
-                  <div className="text-lg font-bold text-cyan-400 mt-0.5">
+                  <div className="text-lg font-bold text-signal mt-0.5">
                     {activeChannelData.metrics.systematic_bias?.offset} {activeChannelData.unit}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Bias Diagnosis</div>
-                  <div className="text-lg font-bold text-emerald-400 mt-0.5">
+                  <div className="text-lg font-bold text-signal mt-0.5">
                     {activeChannelData.metrics.systematic_bias?.status || "UNBIASED"}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Suggested Tuning</div>
-                  <div className="text-xs font-bold text-purple-400 mt-1">
+                  <div className="text-xs font-bold text-signal mt-1">
                     {(modelComparisonData?.suggested_investigation_params || ["c", "k_s"]).join(", ")}
                   </div>
                 </div>
@@ -1419,7 +1456,7 @@ function CorrelationCockpitContent() {
                     const maxBin = Math.max(...residualHistogramBins, 1);
                     const heightPct = (cnt / maxBin) * 100;
                     return (
-                      <div key={i} className="flex-1 bg-signal/70 hover:bg-[#d6f56e] rounded-t transition-all relative group" style={{ height: `${heightPct}%` }}>
+                      <div key={i} className="flex-1 bg-signal/70 hover:brightness-110 rounded-t transition-all relative group" style={{ height: `${heightPct}%` }}>
                         <div className="opacity-0 group-hover:opacity-100 absolute bottom-full mb-1 bg-neutral-800 text-xs font-mono px-1 py-0.5 rounded pointer-events-none whitespace-nowrap z-10">
                           {cnt} samples
                         </div>
@@ -1446,7 +1483,7 @@ function CorrelationCockpitContent() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
                 <div>
                   <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-purple-400" />
+                    <Layers className="w-5 h-5 text-signal" />
                     <span>Session &amp; Lap Delta Investigation (Lap A vs Lap B)</span>
                   </h2>
                   <p className="text-xs text-neutral-400 font-sans leading-relaxed">
@@ -1465,8 +1502,8 @@ function CorrelationCockpitContent() {
               {sessionCompData && (
                 <div className="space-y-6">
                   {/* Summary Callout */}
-                  <div className="bg-purple-950/20 border border-purple-800/40 rounded-xl p-4 space-y-2">
-                    <div className="text-xs font-mono uppercase text-purple-400 font-bold">Session Delta Overview</div>
+                  <div className="bg-signal/20 border border-signal/40 rounded-xl p-4 space-y-2">
+                    <div className="text-xs font-mono uppercase text-signal font-bold">Session Delta Overview</div>
                     <div className="text-base font-semibold text-white">
                       {(() => {
                         const dt = sessionCompData.lap_time_delta_s ?? sessionCompData.lap_time_delta;
@@ -1474,7 +1511,7 @@ function CorrelationCockpitContent() {
                           return (
                             <>
                               Lap Time Delta:{" "}
-                              <span className={`${dt <= 0 ? "text-emerald-400" : "text-amber-400"} font-mono font-bold`}>
+                              <span className={`${dt <= 0 ? "text-signal" : "text-signal"} font-mono font-bold`}>
                                 {fmtNum(dt, 3, true)} s
                               </span>{" "}
                               ({dt <= 0 ? "Stint B is faster" : "Stint A is faster"})
@@ -1484,7 +1521,7 @@ function CorrelationCockpitContent() {
                         return (
                           <>
                             Telemetry Session Comparison:{" "}
-                            <span className="text-cyan-400 font-mono font-bold">
+                            <span className="text-signal font-mono font-bold">
                               {sessionCompData.corner_deltas?.length ?? 0} zones compared
                             </span>
                           </>
@@ -1494,7 +1531,7 @@ function CorrelationCockpitContent() {
                     <div className="space-y-1 text-xs text-neutral-300 font-mono">
                       {sessionCompData.engineering_insights?.map((ins: string, idx: number) => (
                         <div key={idx} className="flex items-center gap-2">
-                          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                          <CheckCircle2 className="w-3.5 h-3.5 text-signal shrink-0" />
                           <span>{ins}</span>
                         </div>
                       ))}
@@ -1523,7 +1560,7 @@ function CorrelationCockpitContent() {
                               <td className="py-2.5 px-3 text-neutral-400">{c.distance_start_m}m</td>
                               <td className="py-2.5 px-3 text-neutral-300">{c.apex_speed_a_kph} &rarr; {c.apex_speed_b_kph} km/h</td>
                               <td className="py-2.5 px-3">
-                                <span className={c.delta_apex_speed_kph >= 0 ? "text-emerald-400 font-bold" : "text-rose-400 font-bold"}>
+                                <span className={c.delta_apex_speed_kph >= 0 ? "text-signal font-bold" : "text-rose-400 font-bold"}>
                                   {fmtNum(c.delta_apex_speed_kph, 1, true)} km/h
                                 </span>
                               </td>
@@ -1547,8 +1584,8 @@ function CorrelationCockpitContent() {
                       {sessionCompData.possible_explanations?.map((exp: any, i: number) => (
                         <div key={i} className="bg-neutral-950 border border-neutral-800 rounded-lg p-3.5 space-y-2">
                           <div className="flex items-center justify-between">
-                            <span className="text-xs font-bold text-cyan-400">{exp.phenomenon}</span>
-                            <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-xs font-bold">
+                            <span className="text-xs font-bold text-signal">{exp.phenomenon}</span>
+                            <span className="px-2 py-0.5 rounded bg-signal/20 text-signal text-xs font-bold">
                               {exp.magnitude}
                             </span>
                           </div>
@@ -1570,7 +1607,7 @@ function CorrelationCockpitContent() {
 
               {!sessionCompData && (
                 <div className="rounded-xl border border-dashed border-neutral-800 bg-neutral-950/40 p-10 text-center space-y-3">
-                  <div className="w-10 h-10 rounded-full bg-neutral-800/80 text-purple-400 mx-auto flex items-center justify-center">
+                  <div className="w-10 h-10 rounded-full bg-neutral-800/80 text-signal mx-auto flex items-center justify-center">
                     <Layers className="w-5 h-5" />
                   </div>
                   <h3 className="text-sm font-semibold text-white">No Session Comparison Data Available</h3>
@@ -1591,6 +1628,8 @@ function CorrelationCockpitContent() {
                 </div>
               )}
             </div>
+          </div>
+        )}
           </div>
         )}
 

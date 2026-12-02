@@ -129,6 +129,23 @@ export const DARK_BASE = {
   },
 };
 
+/** Plotly does not wrap titles, so a long one is cut off on a phone. Break it at word boundaries. */
+export function wrapTitleText(text: string, maxChars = 44): string {
+  if (text.includes("<br") || text.length <= maxChars) return text;
+  const lines: string[] = [];
+  let line = "";
+  for (const word of text.split(" ")) {
+    if (line && (line + " " + word).length > maxChars) {
+      lines.push(line);
+      line = word;
+    } else {
+      line = line ? line + " " + word : word;
+    }
+  }
+  if (line) lines.push(line);
+  return lines.join("<br>");
+}
+
 export function darkLayout(overrides: Record<string, unknown> = {}): PlotParams["layout"] {
   const rawTitle = overrides.title;
   const titleFallback = { color: "#94A3B8", size: 11, family: MONO_FAMILY };
@@ -143,11 +160,18 @@ export function darkLayout(overrides: Record<string, unknown> = {}): PlotParams[
         : undefined;
 
   // A title sits left, below the plotly toolbar, never under it.
-  const placedTitle = title
-    ? { ...title, x: 0.02, xref: "container", xanchor: "left", yref: "container", y: 0.9, yanchor: "top" }
+  const wrappedTitle =
+    title && typeof (title as { text?: unknown }).text === "string"
+      ? { ...title, text: wrapTitleText((title as { text: string }).text) }
+      : title;
+  const titleLines = wrappedTitle && typeof (wrappedTitle as { text?: unknown }).text === "string"
+    ? (wrappedTitle as { text: string }).text.split("<br").length
+    : 1;
+  const placedTitle = wrappedTitle
+    ? { ...wrappedTitle, x: 0.02, xref: "container", xanchor: "left", yref: "container", y: 0.9, yanchor: "top" }
     : undefined;
   const baseMargin = (overrides.margin as Record<string, number> | undefined) ?? DARK_BASE.margin;
-  const margin = placedTitle ? { ...baseMargin, t: Math.max(baseMargin.t ?? 0, 56) } : baseMargin;
+  const margin = placedTitle ? { ...baseMargin, t: Math.max(baseMargin.t ?? 0, 56 + (titleLines - 1) * 15) } : baseMargin;
 
   return {
     ...DARK_BASE,
