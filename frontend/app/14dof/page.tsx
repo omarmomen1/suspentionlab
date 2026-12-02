@@ -41,6 +41,14 @@ function ChartCard({ title, dataLabel, caption, children }: { title: string; dat
   );
 }
 
+/** Known limits of the 14-DOF model, from the 2026-12 audit. Shown on every visit, before and after a run. */
+const KNOWN_LIMITS: { id: string; text: string }[] = [
+  { id: "braking", text: "Braking pitch and the longitudinal load split are not validated against measured data." },
+  { id: "bumpstops", text: "Bump stops are missing from the model above 45 m/s, so results above that speed are not trustworthy." },
+  { id: "lateral", text: "The lateral result falls 5.3% short in the audit comparison." },
+  { id: "cornerexit", text: "The CORNER_EXIT driver collapses at 25 m/s. Check the lap outcome before trusting a corner-exit result." },
+];
+
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 const COLORS = [LIME, INK, MUTED, "#57C8DC"];
@@ -176,6 +184,18 @@ export default function Lap14Page() {
             A short lap on the 14-DOF transient model. The page shows what the solver produced: unsprung travel, wheel load and body attitude per corner. Nothing is filled in when a channel is missing.
           </p>
         </header>
+
+        <div role="note" data-testid="sim-only-banner" className="rounded-xl border border-sky-400/30 bg-sky-400/5 p-3 text-sm text-sky-100 max-w-3xl">
+          Simulation only. No measured vehicle, tyre or rig data backs these numbers, and the model is not correlated to a real car.
+        </div>
+        <section data-testid="known-limits" aria-label="Known limits of this model" className="rounded-xl border border-white/10 p-4 max-w-3xl space-y-2">
+          <h2 className="text-white font-semibold text-sm">Known limits of the 14-DOF model</h2>
+          <ul className="list-disc pl-5 space-y-1 text-sm text-zinc-300">
+            {KNOWN_LIMITS.map((l) => (
+              <li key={l.id} data-testid={`limit-${l.id}`}>{l.text}</li>
+            ))}
+          </ul>
+        </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
           Bounded runs only. A run is one request and the platform stops it at {SYNC_RUN_LIMIT_S} s. Measured on 2026-12-02, about {TRACK_CEILING_M} m of track fits; a 1210 m lap was stopped at the limit. Longer laps are not supported yet, and this page will say so instead of returning a partial result.

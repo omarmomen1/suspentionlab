@@ -37,3 +37,17 @@ describe("index mapping", () => {
     expect(attitudeAt(tel, 99, 5).pitchDeg).toBeCloseTo(1.9);
   });
 });
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
+describe("14dof page labels", () => {
+  const src = readFileSync(join(__dirname, "../app/14dof/page.tsx"), "utf8");
+  it("states simulation-only and shows all four known limits", () => {
+    expect(src).toContain("Simulation only.");
+    for (const id of ["braking", "bumpstops", "lateral", "cornerexit"]) expect(src).toContain(`id: "${id}"`);
+    expect(src).toContain("45 m/s");
+    expect(src).toContain("5.3%");
+    expect(src).toContain("CORNER_EXIT");
+  });
+});
