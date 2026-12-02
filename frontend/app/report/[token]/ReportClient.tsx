@@ -175,12 +175,12 @@ export default function ReportClient({ report }: { report: ReportData }) {
               trackRef={report.track_ref || "SPA-FRANCORCHAMPS"}
               tireRef={report.tire_ref || "TIRE-MF52-COMPOUND-SOFT"}
               telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
-              solverVersion={report.solver_version || prov?.software_version || "RK45 / BDF Adaptive Stiff"}
-              physicsVersion={prov?.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "UNSET"}
-              inputHash={prov?.input_hash || prov?.params_hash || "—"}
-              resultHash={prov?.result_hash || "—"}
-              artifactHash={prov?.artifact_hash}
+              solverVersion={report.solver_version || prov?.software_version || undefined}
+              physicsVersion={prov?.physics_version || undefined}
+              softwareBuild={report.software_build || undefined}
+              inputHash={prov?.input_hash || prov?.params_hash || undefined}
+              resultHash={prov?.result_hash || undefined}
+              artifactHash={prov?.artifact_hash ?? undefined}
               validationStatus={report.validation_status || "UNVALIDATED"}
               correlationPct={typeof report.correlation_pct === "number" ? report.correlation_pct : undefined}
               comfortCategory={typeof r.comfort_rating === "string" ? r.comfort_rating : "Unevaluated"}
@@ -326,10 +326,10 @@ export default function ReportClient({ report }: { report: ReportData }) {
               <p><span className="text-zinc-300 font-sans">Validation:</span> <strong className={report.correlation_pct ? "text-signal" : "text-gray-100"}>{report.validation_status || "UNVALIDATED"} {typeof report.correlation_pct === "number" ? `(${report.correlation_pct.toFixed(1)}%)` : "(No empirical dataset)"}</strong></p>
             </div>
             <div className="space-y-1">
-              <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || "RK45 / BDF Adaptive Stiff"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || "UNSET"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Input Hash:</span> <span className="text-gray-300 break-all">{prov?.input_hash || prov?.params_hash || "—"}</span></p>
-              <p><span className="text-zinc-300 font-sans">Result Hash:</span> <span className="text-gray-300 break-all">{prov?.result_hash || "—"}</span></p>
+              <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || undefined}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || undefined}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Input Hash:</span> <span className="text-gray-300 break-all">{prov?.input_hash || prov?.params_hash || undefined}</span></p>
+              <p><span className="text-zinc-300 font-sans">Result Hash:</span> <span className="text-gray-300 break-all">{prov?.result_hash || undefined}</span></p>
               <p><span className="text-zinc-300 font-sans">Canonical Artifact Hash:</span> <span className="text-signal break-all">{prov?.artifact_hash}</span></p>
             </div>
           </div>
