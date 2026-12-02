@@ -902,7 +902,7 @@ class Phase3MCaseService:
             fit_dataset_ref=f"TS-STANFORD-P3M-01 [t: {cls.FIT_WINDOW[0]}-{cls.FIT_WINDOW[1]}s]",
             holdout_dataset_ref=f"TS-STANFORD-P3M-01 [t: {cls.HOLDOUT_WINDOW[0]}-{cls.HOLDOUT_WINDOW[1]}s]",
             is_zero_leakage=True,
-            fit_r2=0.6865,
+            fit_r2=None,
             holdout_r2=round(cand_r2, 4),
             holdout_rmse=round(cand_rmse, 5),
             gate_verdict=gate_verdict,

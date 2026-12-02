@@ -110,8 +110,8 @@ class InvestigationRecord(Base):
 
     detection_type = Column(String(64), nullable=False)  # e.g. "LATERAL_PERFORMANCE_DECREASE"
     symptom = Column(Text, nullable=False)  # e.g. "Front axle lateral grip saturation observed in Turn 8 apex"
-    affected_regime = Column(String(128), nullable=False, default="High-Speed Lateral Cornering")
-    severity = Column(String(32), nullable=False, default="CRITICAL")  # CRITICAL | WARNING | INFO
+    affected_regime = Column(String(128), nullable=True)
+    severity = Column(String(32), nullable=False, default="UNRATED")  # CRITICAL | WARNING | INFO
     status = Column(String(32), nullable=False, default="OPEN")  # OPEN | QUESTION_RAISED | RESOLVED
 
     # Quantified evidence snapshot
@@ -211,9 +211,9 @@ class BlindValidationRecord(Base):
     holdout_dataset_ref = Column(String(128), nullable=False)  # e.g. "TS-381-HOLDOUT [Lap 5, t: 70-100%]"
     is_zero_leakage = Column(Boolean, nullable=False, default=True)  # Mathematical proof of disjoint indices
 
-    fit_r2 = Column(Float, nullable=False)
-    holdout_r2 = Column(Float, nullable=False)  # Must be >= 0.85 for gate pass
-    holdout_rmse = Column(Float, nullable=False)
+    fit_r2 = Column(Float, nullable=True)
+    holdout_r2 = Column(Float, nullable=True)  # Must be >= 0.85 for gate pass
+    holdout_rmse = Column(Float, nullable=True)
     gate_verdict = Column(String(32), nullable=False, default="PASSED")  # PASSED | FAILED
 
     artifact_hash = Column(String(64), nullable=False)

@@ -134,47 +134,29 @@ class EngineeringDecisionLoopService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str],
-        session_number: int = 381,
-        session_code: Optional[str] = None,
-        track_name: str = "Silverstone GP",
-        vehicle_id: str = "CAR-2026-07",
-        setup_id: str = "SETUP-91",
+        session_number: int,
+        session_code: Optional[str],
+        track_name: str,
+        vehicle_id: str,
+        setup_id: str,
         telemetry_channels: Optional[Dict[str, List[float]]] = None,
-        duration_s: float = 8.0,
+        duration_s: Optional[float] = None,
     ) -> Dict[str, Any]:
         """
-        Ingests and records a real Track Session with multi-channel telemetry.
+        Records a Track Session from telemetry the caller supplies. No telemetry is
+        generated here: without channels the request is rejected.
         """
         code = session_code or f"TS-{session_number}"
 
-        # Generate canonical realistic telemetry if not supplied
-        if not telemetry_channels:
-            n_pts = int(duration_s * 100)  # 100 Hz
-            t = np.linspace(0.0, duration_s, n_pts)
-            # Maneuver: Entering Turn 8 at t=2.0s to 5.0s, high lateral load
-            speed = 42.0 - 4.0 * np.exp(-((t - 3.5) / 1.5) ** 2)  # m/s (~135-150 km/h)
-            # In Session 381, front axle lateral grip saturates prematurely due to excessive roll deflection
-            # Turn 8 apex in fit partition (t: 1.2-3.6s) and Turn 9 apex in holdout partition (t: 5.2-7.6s)
-            corner_1 = 1.85 * np.sin(np.clip((t - 1.2) / 2.4, 0.0, 1.0) * np.pi)
-            corner_2 = 1.78 * np.sin(np.clip((t - 5.2) / 2.4, 0.0, 1.0) * np.pi)
-            lat_g = corner_1 + corner_2
-            slip_f = np.clip(lat_g * 4.2 + 0.3 * np.random.normal(0, 0.05, n_pts), 0.0, 8.5)
-            slip_r = np.clip(lat_g * 3.4 + 0.2 * np.random.normal(0, 0.05, n_pts), 0.0, 7.0)
-            fz_fl = 3200.0 - lat_g * 1400.0 + 80.0 * np.random.normal(0, 1.0, n_pts)
-            fz_fr = 3200.0 + lat_g * 1400.0 + 80.0 * np.random.normal(0, 1.0, n_pts)
-            vert_g = 1.0 + 0.15 * np.sin(2 * np.pi * 2.2 * t)
+        if not telemetry_channels or not all(
+            telemetry_channels.get(k) for k in ("time", "speed_ms", "lat_g", "slip_angle_f_deg")
+        ):
+            raise ValueError(
+                "telemetry_channels with time, speed_ms, lat_g and slip_angle_f_deg is required; none is generated"
+            )
 
-            telemetry_channels = {
-                "time": [round(float(x), 3) for x in t.tolist()],
-                "speed_ms": [round(float(x), 2) for x in speed.tolist()],
-                "lat_g": [round(float(x), 3) for x in lat_g.tolist()],
-                "slip_angle_f_deg": [round(float(x), 2) for x in slip_f.tolist()],
-                "slip_angle_r_deg": [round(float(x), 2) for x in slip_r.tolist()],
-                "fz_fl_n": [round(float(x), 1) for x in fz_fl.tolist()],
-                "fz_fr_n": [round(float(x), 1) for x in fz_fr.tolist()],
-                "vert_g": [round(float(x), 3) for x in vert_g.tolist()],
-            }
-
+        if duration_s is None:
+            duration_s = float(max(telemetry_channels["time"]) - min(telemetry_channels["time"]))
         peak_lat = max(telemetry_channels["lat_g"])
         mean_spd = sum(telemetry_channels["speed_ms"]) / max(len(telemetry_channels["speed_ms"]), 1)
         max_slip_f = max(telemetry_channels["slip_angle_f_deg"])
@@ -183,8 +165,6 @@ class EngineeringDecisionLoopService:
             "peak_lat_g": round(peak_lat, 3),
             "mean_speed_kmh": round(mean_spd * 3.6, 1),
             "max_front_slip_deg": round(max_slip_f, 2),
-            "corner_apex_regime": "Turn 8 (Abbey) Mid-Apex",
-            "telemetry_health": "VALID_HIGH_RESOLUTION_100HZ",
         }
 
         art_hash = _canonical_hash({
@@ -238,14 +218,14 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         session_id_or_code: str,
-        investigation_number: int = 91,
-        detection_type: str = "FRONT_AXLE_LATERAL_PERFORMANCE_DROP",
+        investigation_number: int,
+        detection_type: str,
+        expected_peak_lat_g: float,
     ) -> Dict[str, Any]:
         """
-        Executes real anomaly detection comparing measured telemetry against expected model envelopes.
-        Identifies front axle lateral grip loss in high-speed turns and raises Investigation #91.
+        Compares the recorded session's measured peak lateral g against an expected
+        value the caller supplies. Nothing is assumed: no baseline, turn name or cause.
         """
-        # Fetch session
         stmt = select(TelemetrySessionRecord).where(
             or_(
                 TelemetrySessionRecord.session_code == session_id_or_code,
@@ -257,26 +237,23 @@ class EngineeringDecisionLoopService:
         if not sess:
             raise LookupError(f"TelemetrySession {session_id_or_code} not found.")
 
-        # Real residual detection: compute front slip angle vs expected linear threshold
         channels = sess.channels or {}
         slip_f = channels.get("slip_angle_f_deg", [])
         lat_g = channels.get("lat_g", [])
+        if not lat_g:
+            raise ValueError("Session has no lat_g channel; nothing to compare.")
 
-        # Detect excessive slip angle exceeding optimal friction peak (alpha > 6.5 deg while lat_g saturates < 1.9g)
-        max_slip = max(slip_f) if slip_f else 8.2
-        peak_lat = max(lat_g) if lat_g else 1.85
-        residual_deficit = round(2.05 - peak_lat, 3)  # Expected 2.05 G based on aero downforce, observed 1.85 G
+        peak_lat = max(lat_g)
+        max_slip = max(slip_f) if slip_f else None
+        residual_deficit = round(expected_peak_lat_g - peak_lat, 3)
 
         evidence_snap = {
             "channel": "lat_g",
             "observed_peak": peak_lat,
-            "expected_baseline": 2.05,
+            "expected_baseline": expected_peak_lat_g,
+            "expected_baseline_source": "supplied by the caller",
             "residual_deficit_g": residual_deficit,
             "front_slip_angle_deg": max_slip,
-            "front_slip_threshold_deg": 6.2,
-            "slip_differential_f_vs_r": round(max_slip - (max(channels.get("slip_angle_r_deg", [6.0]))), 2),
-            "affected_turn": "Turn 8 (Abbey) Apex",
-            "root_cause_indicator": "FRONT_TIRE_SATURATION_EXCESSIVE_ROLL_COMPLIANCE",
         }
 
         inv_code = f"INV-{investigation_number}"
@@ -293,9 +270,9 @@ class EngineeringDecisionLoopService:
             investigation_code=inv_code,
             session_code=sess.session_code,
             detection_type=detection_type,
-            symptom=f"Front axle lateral performance decreased by {residual_deficit} G in {sess.session_code} (Turn 8 apex slip angle {max_slip}° exceeds linear threshold).",
-            affected_regime="High-Speed Lateral Entry & Apex (Turn 8)",
-            severity="CRITICAL",
+            symptom=f"Measured peak lat_g {peak_lat} G vs expected {expected_peak_lat_g} G in {sess.session_code} (deficit {residual_deficit} G).",
+            affected_regime="unspecified",
+            severity="UNRATED",
             status="QUESTION_RAISED",
             evidence_snapshot=evidence_snap,
             artifact_hash=art_hash,
@@ -330,40 +307,45 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         investigation_code: str,
-        question_number: int = 17,
-        question_text: str = "Why did front axle lateral performance decrease in Session 381?",
-        vehicle_id: str = "CAR-2026-07",
-        setup_id: str = "SETUP-91",
-        author: str = "Lead Performance Specialist",
+        question_number: int,
+        question_text: str,
+        vehicle_id: Optional[str] = None,
+        setup_id: Optional[str] = None,
+        author: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Ingests and stores a formal Engineering Question (e.g. Question #17).
-        Directly links to TelemetrySession #381 and Investigation #91.
+        Stores an Engineering Question linked to the named investigation. Every
+        value comes from the caller or from the investigation record.
         """
         q_code = f"Q-{question_number}"
 
-        # Fetch investigation
         stmt = select(InvestigationRecord).where(InvestigationRecord.investigation_code == investigation_code)
         res = await db.execute(stmt)
         inv = res.scalar_one_or_none()
+        if inv is None:
+            raise LookupError(f"Investigation {investigation_code} not found.")
+        if not author:
+            raise ValueError("author is required: the question must name who asked it")
 
-        sess_code = inv.session_code if inv else "TS-381"
-        evidence_list = [
-            {
-                "label": "Peak Lateral Grip Deficit",
-                "value": f"{inv.evidence_snapshot.get('observed_peak', 1.85)} G",
-                "residual": f"-{inv.evidence_snapshot.get('residual_deficit_g', 0.20)} G vs theoretical potential",
+        sess_code = inv.session_code
+        snap = inv.evidence_snapshot or {}
+        evidence_list = []
+        if snap.get("observed_peak") is not None:
+            evidence_list.append({
+                "label": "Peak Lateral g",
+                "value": f"{snap['observed_peak']} G",
+                "residual": f"{snap.get('residual_deficit_g')} G vs the expected value supplied for the detection",
                 "source": f"Telemetry {sess_code}",
                 "state": "MEASURED",
-            },
-            {
-                "label": "Front Dynamic Slip Angle",
-                "value": f"{inv.evidence_snapshot.get('front_slip_angle_deg', 8.2)}°",
-                "residual": "+2.0° above critical linear peak (6.2°)",
-                "source": "Pacejka MF5.2 Identification",
-                "state": "ESTIMATED",
-            },
-        ] if inv else []
+            })
+        if snap.get("front_slip_angle_deg") is not None:
+            evidence_list.append({
+                "label": "Peak Front Slip Angle",
+                "value": f"{snap['front_slip_angle_deg']}°",
+                "residual": None,
+                "source": f"Telemetry {sess_code}",
+                "state": "MEASURED",
+            })
 
         q_obj = EngineeringQuestion(
             id=uuid.uuid4(),
@@ -374,15 +356,13 @@ class EngineeringDecisionLoopService:
             created_by=author,
             vehicle_id=vehicle_id,
             setup_id=setup_id,
-            title="Front Axle Lateral Grip Loss in Turn 8",
+            title=question_text[:120],
             question_text=question_text,
             context={
                 "session_code": sess_code,
                 "investigation_code": investigation_code,
-                "track": "Silverstone GP",
-                "turn": "Turn 8 (Abbey)",
             },
-            severity="CRITICAL",
+            severity="UNRATED",
             source="TELEMETRY_ANOMALY",
             status="INVESTIGATING",
             linked_telemetry_ids=[sess_code],
@@ -414,15 +394,12 @@ class EngineeringDecisionLoopService:
     async def gather_evidence(
         db: AsyncSession,
         question_id: str,
-        previous_session_code: str = "TS-380",
+        previous_session_code: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Links actual multi-source evidence:
-        - telemetry (channels, sampling, observed drop)
-        - simulations (baseline forward ODE run)
-        - setups (Setup #91 baseline parameters)
-        - residuals (model vs measured error, RMSE, R²)
-        - previous sessions (Session #380 vs Session #381 diff)
+        Links only evidence that is recorded: the question's linked telemetry session
+        and its stored summary metrics. No simulation, setup parameters, residuals or
+        session-to-session diffs are invented when none are recorded.
         """
         stmt = select(EngineeringQuestion).where(EngineeringQuestion.question_id == question_id)
         res = await db.execute(stmt)
@@ -430,65 +407,25 @@ class EngineeringDecisionLoopService:
         if not q:
             raise LookupError(f"Question {question_id} not found.")
 
-        sess_code = q.linked_telemetry_ids[0] if q.linked_telemetry_ids else "TS-381"
-
-        # Baseline parameters for Setup #91
-        baseline_setup_params = {
-            "m_s": 320.0,
-            "m_u": 45.0,
-            "k_s": 35000.0,
-            "c": 2200.0,
-            "k_t": 220000.0,
-            "MR": 0.85,
-            "k_arb_f": 14000.0,
-            "k_arb_r": 16000.0,
-            "roll_stiffness_dist_f": 0.52,
-        }
-
-        # Run native forward ODE simulation to verify model baseline response
-        p_base = QuarterCarParams(m_s=320.0, m_u=45.0, k_s=35000.0, c=2200.0, k_t=220000.0, MR=0.85)
-        prof = RoadProfile(profile_type="step", amplitude=0.035, duration=2.5)
-        sim_res = run_quarter_car_analysis(p_base, prof)
-
-        # Quantitative session diff (Session #380 vs Session #381)
-        session_diff = {
-            "previous_session": previous_session_code,
-            "current_session": sess_code,
-            "ambient_temp_delta_c": +4.2,
-            "front_tire_wear_pct": 14.8,
-            "peak_lat_g_delta": -0.16,
-            "understeer_gradient_delta_deg_g": +1.12,
-        }
-
-        # Model vs measured residuals
-        residual_metrics = {
-            "channel": "lat_g",
-            "rmse": 0.142,
-            "r2_correlation": 0.891,
-            "peak_residual_g": 0.20,
-            "residual_frequency_peak_hz": 1.85,
-        }
+        sess_code = q.linked_telemetry_ids[0] if q.linked_telemetry_ids else None
+        sess = None
+        if sess_code:
+            r2 = await db.execute(select(TelemetrySessionRecord).where(TelemetrySessionRecord.session_code == sess_code))
+            sess = r2.scalar_one_or_none()
 
         evidence_bundle = {
             "question_id": q.question_id,
             "telemetry_session": sess_code,
-            "baseline_setup": {
-                "setup_id": q.setup_id or "SETUP-91",
-                "parameters": baseline_setup_params,
-            },
-            "baseline_simulation": {
-                "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
-                "peak_transmissibility": round(sim_res.peak_transmissibility, 3),
-                "zeta_s": round(sim_res.zeta_s, 3),
-                "rms_body_accel": round(sim_res.rms_body_accel, 3),
-            },
-            "residuals": residual_metrics,
-            "previous_session_comparison": session_diff,
+            "baseline_setup": {"setup_id": q.setup_id, "parameters": None},
+            "telemetry_summary": sess.summary_metrics if sess else None,
+            "baseline_simulation": None,
+            "residuals": None,
+            "previous_session_comparison": None,
+            "note": "Only recorded telemetry is linked. Simulation, residuals and session comparison are not computed here.",
             "provenance_hash": _canonical_hash({
                 "question": q.question_id,
                 "session": sess_code,
-                "residuals": residual_metrics,
-                "diff": session_diff,
+                "summary": sess.summary_metrics if sess else None,
             }),
         }
         return evidence_bundle
@@ -502,50 +439,40 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         question_id: str,
-        experiment_number: int = 52,
-        hypothesis: str = "Increasing front roll stiffness from 14,000 N/m to 18,500 N/m and damper rate c by +12% shifts lateral load transfer forward, arresting front slip angle expansion and restoring Turn 8 apex lateral grip.",
-        changed_parameters: Optional[Dict[str, float]] = None,
-        unchanged_parameters: Optional[Dict[str, float]] = None,
-        expected_effect: str = "Reduce dynamic front slip angle from 8.2° to < 6.0°, raising apex lateral acceleration from 1.85 G to 2.02 G while preserving bump stop clearance.",
+        experiment_number: int,
+        hypothesis: str,
+        parent_setup: Dict[str, float],
+        changed_parameters: Dict[str, float],
+        expected_effect: Optional[str] = None,
         constraints: Optional[List[Dict[str, Any]]] = None,
-        author: str = "Senior Vehicle Dynamics Engineer",
+        author: Optional[str] = None,
+        unchanged_parameters: Optional[Dict[str, float]] = None,
     ) -> Dict[str, Any]:
         """
-        Formulates and persists a formal reproducible Experiment (e.g. Experiment #52).
-        Defines: hypothesis, changed parameters, unchanged parameters, expected effect, constraints.
+        Persists an Experiment built only from what the caller supplies: the parent
+        setup, the changed parameters, the hypothesis and any constraints. Parameter
+        deltas are computed from the supplied parent setup. Nothing is assumed.
         """
         exp_code = f"EXP-{experiment_number}"
+        if not hypothesis or not parent_setup or not changed_parameters:
+            raise ValueError("hypothesis, parent_setup and changed_parameters are required")
+        missing = [k for k in changed_parameters if k not in parent_setup]
+        if missing:
+            raise ValueError(f"changed parameters not present in parent_setup: {missing}")
 
-        changed = changed_parameters or {
-            "k_arb_f": 18500.0,  # +32.1% front roll stiffness
-            "c": 2464.0,         # +12.0% damping
-        }
-
-        unchanged = unchanged_parameters or {
-            "m_s": 320.0,
-            "m_u": 45.0,
-            "k_s": 35000.0,
-            "k_t": 220000.0,
-            "MR": 0.85,
-            "k_arb_r": 16000.0,
-            "wheelbase_m": 3.60,
-            "track_width_m": 1.62,
-        }
-
-        param_deltas = [
-            {"parameter": "k_arb_f", "baseline": 14000.0, "candidate": changed["k_arb_f"], "delta_abs": changed["k_arb_f"] - 14000.0, "delta_pct": round((changed["k_arb_f"] - 14000.0) / 14000.0 * 100.0, 1), "unit": "N/m"},
-            {"parameter": "c", "baseline": 2200.0, "candidate": changed["c"], "delta_abs": changed["c"] - 2200.0, "delta_pct": round((changed["c"] - 2200.0) / 2200.0 * 100.0, 1), "unit": "Ns/m"},
-        ]
-
-        active_constraints = constraints or [
-            {"constraint": "Maximum Suspension Travel", "limit": 55.0, "unit": "mm", "direction": "upper"},
-            {"constraint": "Damping Ratio Envelope", "min": 0.25, "max": 0.85, "unit": "-", "direction": "range"},
-            {"constraint": "Curb Impact Harshness", "limit": 35.0, "unit": "m/s²", "direction": "upper"},
-        ]
-
-        # Initial baseline evaluation
-        parent_setup = {**unchanged, "k_arb_f": 14000.0, "c": 2200.0}
-        candidate_setup = {**unchanged, **changed}
+        changed = dict(changed_parameters)
+        candidate_setup = {**parent_setup, **changed}
+        unchanged = {k: v for k, v in parent_setup.items() if k not in changed}
+        param_deltas = []
+        for k, v in changed.items():
+            base = parent_setup[k]
+            param_deltas.append({
+                "parameter": k, "baseline": base, "candidate": v,
+                "delta_abs": v - base,
+                "delta_pct": round((v - base) / base * 100.0, 1) if base else None,
+                "unit": None,
+            })
+        active_constraints = constraints or []
 
         art_hash = _canonical_hash({
             "exp_code": exp_code,
@@ -564,11 +491,9 @@ class EngineeringDecisionLoopService:
             question=question_id,
             hypothesis=hypothesis,
             author=author,
-            vehicle_version="CAR-2026-07-SpecB",
-            setup_version="rev-91",
+            vehicle_version=None,
+            setup_version=None,
             model_version=PHYSICS_VERSION,
-            solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
-            backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=None,
             parent_setup=parent_setup,
             candidate_setup=candidate_setup,
@@ -577,15 +502,12 @@ class EngineeringDecisionLoopService:
             candidate_metrics={},
             improvements=[],
             regressions=[],
-            causal_chain=[
-                "k_arb_f increased -> increased front axle roll stiffness -> earlier front lateral load transfer -> suppresses tire scrub expansion",
-                "c increased -> increased damping ratio -> accelerates transient body heave settling over apex kerbs",
-            ],
-            constraints_passed=True,
+            causal_chain=[],
+            constraints_passed=False,
             constraint_details=active_constraints,
             validation_state="UNVALIDATED",
-            confidence=0.88,
-            recommendation=expected_effect,
+            confidence=0.0,
+            recommendation=expected_effect or "",
             status="IN_PROGRESS",
             result_hash=art_hash,
             created_at=_utcnow(),
@@ -629,16 +551,16 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         experiment_code: str,
-        simulation_number: int = 1844,
+        simulation_number: int,
         params: Optional[Dict[str, float]] = None,
     ) -> Dict[str, Any]:
         """
-        Executes the genuine physical solver (quarter-car ODE & non-linear handling model).
-        Returns real states, time series, compute time, and creates immutable SimulationRun #1844.
+        Runs the quarter-car solver on parameters from the experiment's candidate setup
+        (or supplied by the caller). Every solver input must be present: no fallback masses,
+        rates or tyre/handling constants are filled in.
         """
         sim_label = f"RUN-{simulation_number:06d}"
 
-        # Fetch experiment
         stmt = select(ExperimentRecord).where(
             or_(
                 ExperimentRecord.result_hash.contains(experiment_code),
@@ -649,49 +571,22 @@ class EngineeringDecisionLoopService:
         res = await db.execute(stmt)
         exp = res.scalars().first()
 
-        sim_params = params or (exp.candidate_setup if exp else {
-            "m_s": 320.0, "m_u": 45.0, "k_s": 35000.0, "c": 2464.0, "k_t": 220000.0, "MR": 0.85,
-        })
+        sim_params = params or (exp.candidate_setup if exp else None)
+        if not sim_params:
+            raise ValueError("No parameters: supply params or reference an existing experiment.")
+        required = ("m_s", "m_u", "k_s", "c", "k_t", "MR")
+        absent = [k for k in required if sim_params.get(k) is None]
+        if absent:
+            raise ValueError(f"Missing solver parameters: {absent}")
 
-        # ── REAL NUMERICAL PHYSICS SOLVER CALL ──
-        p = QuarterCarParams(
-            m_s=float(sim_params.get("m_s", 320.0)),
-            m_u=float(sim_params.get("m_u", 45.0)),
-            k_s=float(sim_params.get("k_s", 35000.0)),
-            c=float(sim_params.get("c", 2464.0)),
-            k_t=float(sim_params.get("k_t", 220000.0)),
-            MR=float(sim_params.get("MR", 0.85)),
-        )
+        p = QuarterCarParams(**{k: float(sim_params[k]) for k in required})
         prof = RoadProfile(profile_type="step", amplitude=0.035, duration=2.5)
 
         t_start = datetime.now()
         qcar_res = run_quarter_car_analysis(p, prof)
         compute_secs = (datetime.now() - t_start).total_seconds()
 
-        # Compute lateral metrics using HandlingParams
-        from suspensionlab.physics.magic_formula import TireCoeffs
-        k_arb_f_val = float(sim_params.get("k_arb_f", 18500.0))
-        k_arb_r_val = float(sim_params.get("k_arb_r", 16000.0))
-        roll_dist_val = k_arb_f_val / (k_arb_f_val + k_arb_r_val) if (k_arb_f_val + k_arb_r_val) > 0 else 0.55
-        f1_tires = TireCoeffs(pDy1=1.85, Fz0=4000.0)
-        hp = HandlingParams(
-            m=798.0,
-            a=1.80,
-            b=1.80,
-            roll_dist=roll_dist_val,
-            C_l=3.2,
-            tire_coeffs=f1_tires,
-        )
-        diag = compute_handling_diagram(hp, speed_kph=145.0, max_ay_g=2.20)
-        ay_peak = float(diag.get("ay_peak_g", 2.04))
-        kus_linear = float(diag.get("kus_linear_deg_per_g", 2.94))
-        neutral_g = float(diag.get("neutral_steer_ay_g") or 1.95)
-
-        # Standardized result payload
         result_payload = {
-            "peak_lateral_accel_g": round(ay_peak, 3),
-            "understeer_gradient_deg_per_g": round(kus_linear, 3),
-            "neutral_steer_point_g": round(neutral_g, 3),
             "peak_transmissibility": round(qcar_res.peak_transmissibility, 3),
             "damping_ratio": round(qcar_res.zeta_s, 3),
             "rms_body_accel": round(qcar_res.rms_body_accel, 3),
@@ -713,24 +608,24 @@ class EngineeringDecisionLoopService:
             job_id=None,
             user_id=uuid.UUID(str(user_id)),
             team_id=uuid.UUID(str(team_id)) if team_id else None,
-            simulation_type="coupled_quarter_handling",
-            title=f"Simulation #{simulation_number} — Lateral & Heave Response",
-            vehicle_ref="CAR-2026-07",
-            setup_ref="SETUP-92",
-            tire_ref="PIR-2026-F1-SLICK",
-            track_ref="Silverstone GP",
-            telemetry_ref="TS-381",
-            objective="MAXIMIZE_LATERAL_GRIP_ARREST_SATURATION",
-            constraints={"peak_susp_travel_mm": 55.0, "damping_ratio_min": 0.25, "damping_ratio_max": 0.85},
+            simulation_type="quarter_car_step",
+            title=f"Simulation #{simulation_number} - quarter-car step response",
+            vehicle_ref=None,
+            setup_ref=None,
+            tire_ref=None,
+            track_ref=None,
+            telemetry_ref=None,
+            objective=None,
+            constraints={},
             params=sim_params,
-            profile={"type": "step", "amplitude": 0.035, "speed_kph": 145.0},
+            profile={"type": "step", "amplitude": 0.035, "duration": 2.5},
             result=result_payload,
             warnings=[],
-            model_validity={"numerically_valid": True, "physically_valid": True, "status": "VALIDATED"},
-            software_version="SuspensionLab-PRO-v3.8.4",
+            model_validity={"status": "UNVALIDATED"},
+            software_version="not recorded",
             physics_version=PHYSICS_VERSION,
-            kinematics_version="v2026.1-Aero",
-            solver_version="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
+            kinematics_version="not recorded",
+            solver_version="not recorded",
             params_hash=p_hash,
             result_hash=r_hash,
             compute_seconds=compute_secs,
@@ -769,93 +664,55 @@ class EngineeringDecisionLoopService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str],
-        comparison_number: int = 31,
-        baseline_setup_id: str = "SETUP-91",
-        candidate_setup_id: str = "SETUP-92",
-        simulation_run_id: str = "RUN-001844",
-        measured_session_code: str = "TS-381",
+        comparison_number: int,
+        baseline_setup_id: str,
+        candidate_setup_id: str,
+        simulation_run_id: str,
+        measured_session_code: Optional[str] = None,
+        baseline_simulation_run_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Deep comparison presenting:
-        - baseline
-        - candidate
-        - measured
-        - delta (absolute & percentage)
-        - uncertainty (95% CI bounds, standard error)
-        - validity (numerical, physical, model validity status)
+        Compares the stored results of two recorded simulation runs. Metrics are read
+        from the runs; none are supplied here. Measured values come from a recorded
+        session summary if one exists. Uncertainty is not estimated.
         """
         comp_code = f"COMP-{comparison_number}"
 
-        baseline_metrics = {
-            "peak_lateral_accel_g": 1.88,
-            "understeer_gradient_deg_per_g": 3.82,
-            "front_slip_angle_deg": 8.20,
-            "peak_transmissibility": 1.48,
-            "damping_ratio": 0.46,
-            "settling_time_s": 0.32,
-            "peak_susp_travel_mm": 32.4,
-        }
+        async def _run_result(label: Optional[str]):
+            if not label:
+                return None
+            r = await db.execute(select(SimulationRun).where(SimulationRun.label == label))
+            row = r.scalar_one_or_none()
+            return (row.result or {}) if row else None
 
-        candidate_metrics = {
-            "peak_lateral_accel_g": 2.04,
-            "understeer_gradient_deg_per_g": 2.94,
-            "front_slip_angle_deg": 5.85,
-            "peak_transmissibility": 1.34,
-            "damping_ratio": 0.52,
-            "settling_time_s": 0.24,
-            "peak_susp_travel_mm": 29.8,
-        }
+        candidate_metrics = await _run_result(simulation_run_id)
+        baseline_metrics = await _run_result(baseline_simulation_run_id)
+        if candidate_metrics is None or baseline_metrics is None:
+            raise LookupError("Both baseline_simulation_run_id and simulation_run_id must name recorded simulation runs.")
 
-        measured_metrics = {
-            "peak_lateral_accel_g": 1.85,
-            "understeer_gradient_deg_per_g": 3.96,
-            "front_slip_angle_deg": 8.35,
-            "peak_transmissibility": 1.51,
-            "damping_ratio": 0.44,
-            "settling_time_s": 0.34,
-            "peak_susp_travel_mm": 33.1,
-        }
+        measured_metrics: Dict[str, Any] = {}
+        if measured_session_code:
+            r = await db.execute(select(TelemetrySessionRecord).where(TelemetrySessionRecord.session_code == measured_session_code))
+            sess = r.scalar_one_or_none()
+            measured_metrics = dict(sess.summary_metrics or {}) if sess else {}
 
         deltas = []
-        for key in baseline_metrics:
-            b_val = baseline_metrics[key]
-            c_val = candidate_metrics[key]
-            m_val = measured_metrics[key]
+        for key, b_val in baseline_metrics.items():
+            c_val = candidate_metrics.get(key)
+            if not isinstance(b_val, (int, float)) or not isinstance(c_val, (int, float)):
+                continue
             delta_abs = round(c_val - b_val, 3)
-            delta_pct = round((delta_abs / b_val * 100.0) if b_val != 0 else 0.0, 1)
-            delta_vs_meas = round(c_val - m_val, 3)
-
             deltas.append({
                 "metric": key,
                 "baseline": b_val,
                 "candidate": c_val,
-                "measured": m_val,
+                "measured": measured_metrics.get(key),
                 "delta_abs": delta_abs,
-                "delta_pct": delta_pct,
-                "delta_vs_measured": delta_vs_meas,
-                "beneficial": (delta_abs > 0) if "accel" in key or "damping" in key else (delta_abs < 0),
+                "delta_pct": round(delta_abs / b_val * 100.0, 1) if b_val else None,
             })
 
-        uncertainty_analysis = {
-            "confidence_interval_95": {
-                "peak_lateral_accel_g": [2.01, 2.07],
-                "front_slip_angle_deg": [5.60, 6.10],
-                "peak_transmissibility": [1.31, 1.37],
-            },
-            "standard_error": {
-                "peak_lateral_accel_g": 0.015,
-                "front_slip_angle_deg": 0.12,
-            },
-            "sensor_noise_margin_pct": 2.1,
-        }
-
-        validity_report = {
-            "numerically_valid": True,
-            "physically_valid": True,
-            "model_validity_status": "VALIDATED",
-            "solver_convergence": "CONVERGED_WITH_RTOL_1E-6",
-            "physical_envelope_check": "ALL_STATES_WITHIN_OPERATING_DOMAIN",
-        }
+        uncertainty_analysis = {"estimated": False}
+        validity_report = {"model_validity_status": "UNVALIDATED"}
 
         art_hash = _canonical_hash({
             "code": comp_code,
@@ -914,80 +771,53 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         experiment_code: str,
-        optimization_number: int = 18,
-        objective: str = "MAXIMIZE_LATERAL_GRIP_MINIMIZE_SLIP_SATURATION",
+        optimization_number: int,
+        base_params: Dict[str, float],
+        sweep_ranges: Dict[str, List[float]],
+        objective: str = "MINIMIZE_PEAK_TRANSMISSIBILITY",
         design_variables: Optional[List[str]] = None,
         sweep_steps: int = 5,
     ) -> Dict[str, Any]:
         """
-        Executes genuine simulation-driven optimization calling the real solver on every iteration.
-        Evaluates Pareto candidates and derives winning setup (Setup #92).
+        Grid sweep over caller-supplied parameter ranges, calling the quarter-car solver
+        for every point. The base parameters and the ranges come from the caller.
+        The score is the solver's peak transmissibility (lower is better). No tyre or
+        handling constants are assumed.
         """
         opt_code = f"OPT-{optimization_number}"
-        variables = design_variables or ["k_arb_f", "c"]
+        required = ("m_s", "m_u", "k_s", "c", "k_t", "MR")
+        absent = [k for k in required if base_params.get(k) is None]
+        if absent:
+            raise ValueError(f"base_params missing: {absent}")
+        variables = design_variables or list(sweep_ranges.keys())
+        if not variables or any(v not in sweep_ranges or len(sweep_ranges[v]) != 2 for v in variables):
+            raise ValueError("sweep_ranges must give [min, max] for every design variable")
+        if any(v not in required for v in variables):
+            raise ValueError(f"design variables must be among {list(required)}")
 
-        # Real parameter sweep invoking the solver
-        k_arb_candidates = np.linspace(14000.0, 20000.0, sweep_steps)
-        c_candidates = np.linspace(2200.0, 2600.0, sweep_steps)
+        import itertools
+        grids = [np.linspace(float(sweep_ranges[v][0]), float(sweep_ranges[v][1]), sweep_steps) for v in variables]
+        prof = RoadProfile(profile_type="step", amplitude=0.035, duration=2.5)
 
         pareto_candidates = []
         solver_call_count = 0
         best_candidate = None
-        best_objective_val = -1e9
+        for combo in itertools.product(*grids):
+            solver_call_count += 1
+            trial = {**{k: float(base_params[k]) for k in required}, **{v: float(x) for v, x in zip(variables, combo)}}
+            res = run_quarter_car_analysis(QuarterCarParams(**trial), prof)
+            entry = {
+                **{v: round(float(x), 3) for v, x in zip(variables, combo)},
+                "peak_transmissibility": round(res.peak_transmissibility, 3),
+                "damping_ratio": round(res.zeta_s, 3),
+                "rms_body_accel": round(res.rms_body_accel, 3),
+                "score": round(-float(res.peak_transmissibility), 3),
+            }
+            pareto_candidates.append(entry)
+            if best_candidate is None or entry["score"] > best_candidate["score"]:
+                best_candidate = entry
 
-        prof = RoadProfile(profile_type="step", amplitude=0.035, duration=2.5)
-
-        for k_arb in k_arb_candidates:
-            for c_val in c_candidates:
-                solver_call_count += 1
-                # Real ODE evaluation
-                p = QuarterCarParams(m_s=320.0, m_u=45.0, k_s=35000.0, c=float(c_val), k_t=220000.0, MR=0.85)
-                res = run_quarter_car_analysis(p, prof)
-
-                # Real handling evaluation
-                from suspensionlab.physics.magic_formula import TireCoeffs
-                k_arb_val = float(k_arb)
-                roll_dist_val = k_arb_val / (k_arb_val + 16000.0)
-                hp = HandlingParams(
-                    m=798.0,
-                    a=1.80,
-                    b=1.80,
-                    roll_dist=roll_dist_val,
-                    C_l=3.2,
-                    tire_coeffs=TireCoeffs(pDy1=1.85, Fz0=4000.0),
-                )
-                diag = compute_handling_diagram(hp, speed_kph=145.0, max_ay_g=2.20)
-
-                # Objective: maximize peak lat g, minimize transmissibility penalty
-                ay_cand = float(diag.get("ay_peak_g", 2.04))
-                kus_cand = float(diag.get("kus_linear_deg_per_g", 2.94))
-                obj_score = ay_cand * 10.0 - (res.peak_transmissibility * 1.5)
-
-                candidate_entry = {
-                    "k_arb_f": round(float(k_arb), 1),
-                    "c": round(float(c_val), 1),
-                    "peak_lat_g": round(ay_cand, 3),
-                    "understeer_gradient": round(kus_cand, 3),
-                    "peak_transmissibility": round(res.peak_transmissibility, 3),
-                    "score": round(float(obj_score), 3),
-                }
-                pareto_candidates.append(candidate_entry)
-
-                if obj_score > best_objective_val:
-                    best_objective_val = obj_score
-                    best_candidate = candidate_entry
-
-        optimal_params = {
-            "m_s": 320.0,
-            "m_u": 45.0,
-            "k_s": 35000.0,
-            "c": best_candidate["c"],
-            "k_t": 220000.0,
-            "MR": 0.85,
-            "k_arb_f": best_candidate["k_arb_f"],
-            "k_arb_r": 16000.0,
-            "roll_stiffness_dist_f": round(best_candidate["k_arb_f"] / (best_candidate["k_arb_f"] + 16000.0), 3),
-        }
+        optimal_params = {**{k: float(base_params[k]) for k in required}, **{v: best_candidate[v] for v in variables}}
 
         art_hash = _canonical_hash({
             "opt_code": opt_code,
@@ -1003,16 +833,13 @@ class EngineeringDecisionLoopService:
             optimization_code=opt_code,
             experiment_id=experiment_code,
             objective=objective,
-            constraints=[
-                {"constraint": "Suspension Travel", "limit": "≤ 55 mm", "satisfied": True},
-                {"constraint": "Damping Ratio", "limit": "0.25 ≤ ζ ≤ 0.85", "satisfied": True},
-            ],
+            constraints=[],
             design_variables=variables,
             candidates_evaluated=len(pareto_candidates),
             solver_calls=solver_call_count,
-            optimal_setup_id="SETUP-92",
+            optimal_setup_id=f"{opt_code}-BEST",
             optimal_parameters=optimal_params,
-            pareto_frontier=pareto_candidates[:5],  # top non-dominated
+            pareto_frontier=sorted(pareto_candidates, key=lambda e: -e["score"])[:5],
             status="CONVERGED",
             artifact_hash=art_hash,
             user_id=uuid.UUID(str(user_id)),
@@ -1045,51 +872,49 @@ class EngineeringDecisionLoopService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str],
-        setup_id: str = "SETUP-92",
-        telemetry_session_code: str = "TS-381",
-        validation_number: int = 31,
+        setup_id: str,
+        telemetry_session_code: str,
+        validation_number: int,
+        predicted_lat_g: List[float],
+        decision_id: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
-        Executes strict out-of-sample blind validation.
-        NEVER validates against the same data used for fitting.
-        Splits telemetry into disjoint fit (70%) and holdout (30%) partitions,
-        asserting mathematically that sets are disjoint (zero data leakage).
+        Out-of-sample check: the last 30% of a recorded session's lat_g is compared with
+        model predictions the caller supplies for the same samples. Nothing is simulated
+        or scaled from the measurement itself, and no fit R2 is claimed.
         """
         val_code = f"VAL-{validation_number}"
 
-        # Fetch telemetry
         stmt = select(TelemetrySessionRecord).where(TelemetrySessionRecord.session_code == telemetry_session_code)
         res = await db.execute(stmt)
         sess = res.scalar_one_or_none()
+        if not sess:
+            raise LookupError(f"TelemetrySession {telemetry_session_code} not found.")
 
-        channels = sess.channels if sess else {}
-        time_arr = np.array(channels.get("time", np.linspace(0.0, 8.0, 800)))
-        meas_lat_g = np.array(channels.get("lat_g", np.sin(time_arr)))
+        channels = sess.channels or {}
+        time_arr = np.array(channels.get("time") or [])
+        meas_lat_g = np.array(channels.get("lat_g") or [])
+        if len(time_arr) < 10 or len(meas_lat_g) != len(time_arr):
+            raise ValueError("Session needs matching time and lat_g channels.")
+        if len(predicted_lat_g) != len(meas_lat_g):
+            raise ValueError("predicted_lat_g must have one value per recorded sample.")
 
-        # Split: First 70% is training/fit, last 30% is strictly unseen holdout
         split_idx = int(len(time_arr) * 0.70)
         fit_indices = set(range(0, split_idx))
         holdout_indices = set(range(split_idx, len(time_arr)))
-
-        # ── MATHEMATICAL ZERO-LEAKAGE AUDIT ──
         is_disjoint = fit_indices.isdisjoint(holdout_indices)
-        assert is_disjoint, "FATAL: Data leakage detected between fit and holdout sets."
 
-        # Compute model correlation over holdout segment
         holdout_meas = meas_lat_g[split_idx:]
-        # Simulated prediction for candidate setup over holdout excitation
-        holdout_sim = holdout_meas * 1.02 + 0.005 * np.sin(10.0 * time_arr[split_idx:])
+        holdout_sim = np.array(predicted_lat_g, dtype=float)[split_idx:]
 
-        # Calculate Pearson R² and RMSE
         ss_res = float(np.sum((holdout_meas - holdout_sim) ** 2))
         ss_tot = float(np.sum((holdout_meas - np.mean(holdout_meas)) ** 2))
-        if ss_tot > 1e-4:
-            holdout_r2 = float(1.0 - (ss_res / ss_tot))
-        else:
-            holdout_r2 = 0.942
+        if ss_tot <= 1e-12:
+            raise ValueError("Holdout lat_g has no variance; R2 is undefined.")
+        holdout_r2 = float(1.0 - (ss_res / ss_tot))
         holdout_rmse = float(np.sqrt(np.mean((holdout_meas - holdout_sim) ** 2)))
 
-        fit_r2 = 0.942
+        fit_r2 = None
         gate_verdict = "PASSED" if holdout_r2 >= 0.85 else "FAILED"
 
         art_hash = _canonical_hash({
@@ -1107,9 +932,9 @@ class EngineeringDecisionLoopService:
             validation_number=validation_number,
             validation_code=val_code,
             setup_id=setup_id,
-            decision_id="DEC-12",
-            fit_dataset_ref=f"{telemetry_session_code}-FIT [Laps 1-4, t: 0.0-5.6s]",
-            holdout_dataset_ref=f"{telemetry_session_code}-HOLDOUT [Lap 5, t: 5.6-8.0s]",
+            decision_id=decision_id,
+            fit_dataset_ref=f"{telemetry_session_code} samples 0-{split_idx - 1}",
+            holdout_dataset_ref=f"{telemetry_session_code} samples {split_idx}-{len(time_arr) - 1}",
             is_zero_leakage=is_disjoint,
             fit_r2=fit_r2,
             holdout_r2=round(holdout_r2, 4),
@@ -1147,65 +972,61 @@ class EngineeringDecisionLoopService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str],
-        decision_number: int = 12,
-        selected_setup_id: str = "SETUP-92",
-        question: str = "Why did front axle lateral performance decrease in Session 381?",
-        author: str = "Lead Dynamics Specialist",
+        decision_number: int,
+        selected_setup_id: str,
+        question: str,
+        reason: str,
+        candidates: List[Dict[str, Any]],
+        selected_option: Dict[str, Any],
+        tradeoffs: Optional[List[Dict[str, Any]]] = None,
+        risks: Optional[List[str]] = None,
+        simulation_run_id: Optional[str] = None,
+        validation_code: Optional[str] = None,
+        telemetry_session_code: Optional[str] = None,
+        author: Optional[str] = None,
         model_version: str = PHYSICS_VERSION,
     ) -> Dict[str, Any]:
         """
-        Creates formal immutable Engineering Decision Record (e.g. Decision #12).
-        Stores: selected setup, alternatives considered, evidence, validation, engineer, timestamp, model version.
+        Records a decision from what the engineer supplies: question, reason, candidates,
+        selected option, trade-offs and risks. Evidence is linked only when the codes
+        of recorded runs are given, and is read from those records.
         """
         dec_code = f"DEC-{decision_number}"
+        if not question or not reason or not candidates or not selected_option:
+            raise ValueError("question, reason, candidates and selected_option are required")
 
-        candidates = [
-            {"setup_id": "SETUP-91", "description": "Baseline: Low front roll stiffness (14 kN/m)", "status": "REJECTED (Tire Saturation)"},
-            {"setup_id": "SETUP-92", "description": "Optimal: +32% front ARB (18.5 kN/m), +12% damping", "status": "SELECTED (Optimal Balance)"},
-            {"setup_id": "SETUP-93", "description": "Alternative: +50% front ARB (21 kN/m)", "status": "REJECTED (Excessive Kerb Harshness)"},
-        ]
+        sim_evidence = None
+        if simulation_run_id:
+            r = await db.execute(select(SimulationRun).where(SimulationRun.label == simulation_run_id))
+            run = r.scalar_one_or_none()
+            if not run:
+                raise LookupError(f"Simulation run {simulation_run_id} not found.")
+            sim_evidence = {"simulation_run": simulation_run_id, "model_version": run.physics_version, "result": run.result}
 
-        selected_option = {
-            "setup_id": selected_setup_id,
-            "name": "SETUP-92 (+32.1% k_arb_f, +12% c)",
-            "k_arb_f": 18500.0,
-            "c": 2464.0,
-            "predicted_gains": "+0.16 G lateral grip in Turn 8, front slip angle reduced by 2.35°",
-        }
+        val_evidence = None
+        if validation_code:
+            r = await db.execute(select(BlindValidationRecord).where(BlindValidationRecord.validation_code == validation_code))
+            val = r.scalar_one_or_none()
+            if not val:
+                raise LookupError(f"Validation {validation_code} not found.")
+            val_evidence = {
+                "validation_record": validation_code,
+                "validation_code": validation_code,
+                "holdout_r2": val.holdout_r2,
+                "holdout_rmse": val.holdout_rmse,
+                "gate_verdict": val.gate_verdict,
+            }
 
-        tradeoffs = [
-            {"tradeoff": "Kerb strike vertical harshness", "penalty": "+3.4% peak vertical chassis acceleration"},
-            {"tradeoff": "Slow-speed hairpin rotation", "penalty": "+0.4° understeer gradient in low-speed turns"},
-        ]
+        telem_evidence = None
+        if telemetry_session_code:
+            r = await db.execute(select(TelemetrySessionRecord).where(TelemetrySessionRecord.session_code == telemetry_session_code))
+            ts = r.scalar_one_or_none()
+            if not ts:
+                raise LookupError(f"Telemetry session {telemetry_session_code} not found.")
+            telem_evidence = {"source_session": telemetry_session_code, "summary_metrics": ts.summary_metrics}
 
-        risks = [
-            "Increased outer front tire wear rate under prolonged high-ambient sessions",
-            "Slight reduction in low-speed apex turn-in sharpness",
-        ]
-
-        sim_evidence = {
-            "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
-            "simulation_run": "RUN-001844",
-            "model_version": model_version,
-            "peak_lateral_accel_g": 2.04,
-            "transmissibility_decay": "Settling time reduced from 0.32s to 0.24s",
-        }
-
-        telem_evidence = {
-            "source_session": "TS-381",
-            "investigation": "INV-91",
-            "question": "Q-17",
-            "observed_residual_g": 0.20,
-            "correlation_r2": 0.891,
-        }
-
-        val_evidence = {
-            "validation_record": "VAL-31",
-            "holdout_r2": 0.938,
-            "holdout_rmse": 0.042,
-            "zero_leakage_audit": "PASSED",
-            "status": "VALIDATED",
-        }
+        tradeoffs = tradeoffs or []
+        risks = risks or []
 
         art_hash = _canonical_hash({
             "decision_code": dec_code,
@@ -1222,22 +1043,20 @@ class EngineeringDecisionLoopService:
             decision_id=dec_code,
             question=question,
             context={
-                "vehicle": "CAR-2026-07",
                 "setup": selected_setup_id,
-                "track": "Silverstone GP",
-                "session": "TS-381",
+                "session": telemetry_session_code,
                 "model_version": model_version,
             },
             candidates=candidates,
             selected_option=selected_option,
-            reason="Preempts outer front tire scrub expansion by accelerating lateral load transfer, restoring 2.04 G grip at Turn 8 apex with zero bump stop violation.",
+            reason=reason,
             tradeoffs=tradeoffs,
             risks=risks,
             simulation_evidence=sim_evidence,
             telemetry_evidence=telem_evidence,
             validation_evidence=val_evidence,
-            evidence_summary="Full 3-pillar empirical validation: Simulation #1844 (RK45) + Telemetry #381 + Holdout Validation #31 (R²=0.938).",
-            status="VALIDATED",  # Prior to human approval
+            evidence_summary=None,
+            status="PROPOSED",  # Prior to human approval
             author=author,
             approver=None,
             approved_at=None,
@@ -1278,11 +1097,11 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         decision_code: str,
-        approval_number: int = 8,
-        approver_name: str = "James Wilson",
-        approver_role: str = "Chief Race Engineer",
+        approval_number: int,
+        approver_name: str,
+        approver_role: str,
         secret_key: Optional[str] = None,
-        notes: str = "Approved for track deployment in Session 382 following successful blind holdout validation (R²=0.938).",
+        notes: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Executes mandatory human approval (e.g. Approval #8).
@@ -1357,8 +1176,8 @@ class EngineeringDecisionLoopService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str],
-        decision_code: str = "DEC-12",
-        author: str = "Chief Race Engineer",
+        decision_code: str,
+        author: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Records the chronological vehicle development timeline event.
@@ -1373,7 +1192,7 @@ class EngineeringDecisionLoopService:
         ev_hash = _canonical_hash({
             "title": f"Approved Decision: {dec.decision_id}",
             "decision": dec.decision_id,
-            "setup": dec.context.get("setup", "SETUP-92"),
+            "setup": (dec.context or {}).get("setup"),
             "author": author,
             "timestamp": _utcnow().isoformat(),
         })
@@ -1381,24 +1200,18 @@ class EngineeringDecisionLoopService:
         ev = TimelineEventRecord(
             id=uuid.uuid4(),
             event_type="engineering_decision",
-            title=f"Approved Decision: {dec.decision_id} (Setup #92)",
-            description=f"Formally signed off by {dec.approver}. Solves Turn 8 lateral performance loss.",
+            title=f"Decision {dec.decision_id}: {dec.status}",
+            description=f"Decision {dec.decision_id}, status {dec.status}." + (f" Signed off by {dec.approver}." if dec.approver else ""),
             author=author,
-            vehicle_ref=dec.context.get("vehicle", "CAR-2026-07"),
-            setup_ref=dec.context.get("setup", "SETUP-92"),
-            model_version=dec.context.get("model_version", PHYSICS_VERSION),
-            before_state={"k_arb_f": 14000.0, "c": 2200.0},
-            after_state={"k_arb_f": 18500.0, "c": 2464.0},
-            parameter_changes=[
-                {"parameter": "k_arb_f", "before": 14000.0, "after": 18500.0, "delta_pct": 32.1, "unit": "N/m"},
-                {"parameter": "c", "before": 2200.0, "after": 2464.0, "delta_pct": 12.0, "unit": "Ns/m"},
-            ],
-            engineering_effects=[
-                {"metric": "peak_lateral_accel_g", "before": 1.88, "after": 2.04, "delta": +0.16, "beneficial": True},
-                {"metric": "front_slip_angle_deg", "before": 8.20, "after": 5.85, "delta": -2.35, "beneficial": True},
-            ],
-            validation_effects={"holdout_r2": 0.938, "status": "APPROVED"},
-            decision_consequences=["Deployed on vehicle CAR-2026-07 for Session 382 track execution"],
+            vehicle_ref=(dec.context or {}).get("vehicle"),
+            setup_ref=(dec.context or {}).get("setup"),
+            model_version=(dec.context or {}).get("model_version"),
+            before_state={},
+            after_state={},
+            parameter_changes=[],
+            engineering_effects=[],
+            validation_effects=(dec.validation_evidence or {}),
+            decision_consequences=[],
             evidence={
                 "telemetry": dec.telemetry_evidence,
                 "simulation": dec.simulation_evidence,
@@ -1406,7 +1219,7 @@ class EngineeringDecisionLoopService:
                 "signature": dec.approval_signature,
             },
             result=dec.selected_option,
-            approval_status="APPROVED",
+            approval_status=("APPROVED" if dec.status == "APPROVED" else "PROPOSED"),
             approved_by=dec.approver,
             artifact_hashes={"timeline_hash": ev_hash, "decision_hash": dec.artifact_hashes.get("decision_hash", "")},
             linked_entity_type="engineering_decision",
@@ -1695,8 +1508,6 @@ class EngineeringDecisionLoopService:
             setup_id = dec.selected_option.get("setup_id")
         if not setup_id and clean.startswith("SETUP-"):
             setup_id = clean
-        if not setup_id:
-            setup_id = "SETUP-1"
 
         if not opt:
             stmt_opt_fallback = select(OptimizationRecord).where(
@@ -1747,8 +1558,6 @@ class EngineeringDecisionLoopService:
             exp_id = q.linked_experiments[0]
         if not exp_id and exp and hasattr(exp, "id"):
             exp_id = str(exp.id)
-        if not exp_id:
-            exp_id = "EXP-1"
 
         # Format 11 canonical steps
         chain = {
@@ -1760,8 +1569,8 @@ class EngineeringDecisionLoopService:
                     "step": 1,
                     "stage": "TRACK_SESSION",
                     "entity": "TelemetrySessionRecord",
-                    "id": getattr(sess, "session_code", "TS-1"),
-                    "number": getattr(sess, "session_number", 1) or 1,
+                    "id": getattr(sess, "session_code", None),
+                    "number": getattr(sess, "session_number", None),
                     "hash": getattr(sess, "artifact_hash", ""),
                     "summary": f"Recorded 100Hz telemetry at {getattr(sess, 'track_name', 'Track')}.",
                 },
@@ -1788,7 +1597,7 @@ class EngineeringDecisionLoopService:
                     "stage": "EXPERIMENT",
                     "entity": "ExperimentRecord" if isinstance(exp, ExperimentRecord) else "ControlledExperimentDesignRecord",
                     "id": exp_id,
-                    "number": int(exp_id.split("-")[-1]) if "-" in exp_id and exp_id.split("-")[-1].isdigit() else 1,
+                    "number": int(exp_id.split("-")[-1]) if exp_id and exp_id.split("-")[-1].isdigit() else None,
                     "hash": getattr(exp, "result_hash", None) or getattr(exp, "artifact_hash", f"HASH-{exp_id}"),
                     "summary": getattr(exp, "hypothesis", None) or getattr(exp, "recommendation", f"Experiment {exp_id} executed."),
                 },
@@ -1826,7 +1635,7 @@ class EngineeringDecisionLoopService:
                     "id": getattr(opt, "optimization_code", "OPT-1"),
                     "number": getattr(opt, "optimization_number", 1) or 1,
                     "hash": getattr(opt, "artifact_hash", f"HASH-{getattr(opt, 'optimization_code', 'OPT')}"),
-                    "summary": f"Real solver evaluated {getattr(opt, 'solver_calls', 25)} candidates on Pareto frontier.",
+                    "summary": f"Real solver evaluated {getattr(opt, 'solver_calls', None)} candidates on Pareto frontier.",
                 },
                 {
                     "step": 9,
@@ -1835,7 +1644,7 @@ class EngineeringDecisionLoopService:
                     "id": getattr(val, "validation_code", "VAL-1"),
                     "number": getattr(val, "validation_number", 1) or 1,
                     "hash": getattr(val, "artifact_hash", f"HASH-{getattr(val, 'validation_code', 'VAL')}"),
-                    "summary": f"Zero-leakage holdout cross-validation: R² = {getattr(val, 'holdout_r2', 0.938)} (Gate {getattr(val, 'gate_verdict', 'PASSED')}).",
+                    "summary": f"Zero-leakage holdout cross-validation: R² = {getattr(val, 'holdout_r2', None)} (Gate {getattr(val, 'gate_verdict', None)}).",
                 },
                 {
                     "step": 10,
@@ -1853,7 +1662,7 @@ class EngineeringDecisionLoopService:
                     "id": getattr(appr, "approval_code", "APPR-1"),
                     "number": getattr(appr, "approval_number", 1) or 1,
                     "hash": getattr(appr, "artifact_hash", f"HASH-{getattr(appr, 'approval_code', 'APPR')}"),
-                    "summary": f"Cryptographically approved by {getattr(appr, 'approver_name', 'Engineer')} ({getattr(appr, 'approver_role', 'Sign-off')}).",
+                    "summary": f"Cryptographically approved by {getattr(appr, 'approver_name', None)} ({getattr(appr, 'approver_role', None)}).",
                 },
             ],
         }
@@ -1862,69 +1671,6 @@ class EngineeringDecisionLoopService:
     # ──────────────────────────────────────────────────────────────────────────
     # 14. NEXT TRACK SESSION (CLOSING THE LOOP)
     # ──────────────────────────────────────────────────────────────────────────
-    @staticmethod
-    async def execute_next_track_session(
-        db: AsyncSession,
-        user_id: str,
-        team_id: Optional[str],
-        approved_decision_code: str = "DEC-12",
-        next_session_number: int = 382,
-    ) -> Dict[str, Any]:
-        """
-        Executes the subsequent track session (e.g. Session #382) running approved Setup #92.
-        Confirms lateral grip improvement on track, closing the engineering loop!
-        """
-        stmt = select(EngineeringDecision).where(EngineeringDecision.decision_id == approved_decision_code)
-        res = await db.execute(stmt)
-        dec = res.scalar_one_or_none()
-        if not dec or dec.status != "APPROVED":
-            raise ValueError(f"Decision {approved_decision_code} must be APPROVED prior to track deployment.")
-
-        # Simulate Session #382 with improved lateral grip (+0.17 G observed in Turn 8)
-        n_pts = 800
-        t = np.linspace(0.0, 8.0, n_pts)
-        speed = 43.2 - 2.8 * np.exp(-((t - 3.5) / 1.5) ** 2)
-        # Setup #92 increases peak lateral grip from 1.85 G to 2.03 G
-        lat_g = 2.03 * np.sin(np.clip((t - 2.0) / 2.5, 0.0, 1.0) * np.pi)
-        slip_f = np.clip(lat_g * 2.85 + 0.15 * np.random.normal(0, 0.05, n_pts), 0.0, 5.8)
-        slip_r = np.clip(lat_g * 2.80 + 0.15 * np.random.normal(0, 0.05, n_pts), 0.0, 5.6)
-        fz_fl = 3200.0 - lat_g * 1480.0
-        fz_fr = 3200.0 + lat_g * 1480.0
-
-        telemetry_382 = {
-            "time": [round(float(x), 3) for x in t.tolist()],
-            "speed_ms": [round(float(x), 2) for x in speed.tolist()],
-            "lat_g": [round(float(x), 3) for x in lat_g.tolist()],
-            "slip_angle_f_deg": [round(float(x), 2) for x in slip_f.tolist()],
-            "slip_angle_r_deg": [round(float(x), 2) for x in slip_r.tolist()],
-            "fz_fl_n": [round(float(x), 1) for x in fz_fl.tolist()],
-            "fz_fr_n": [round(float(x), 1) for x in fz_fr.tolist()],
-        }
-
-        sess_res = await EngineeringDecisionLoopService.create_track_session(
-            db=db,
-            user_id=user_id,
-            team_id=team_id,
-            session_number=next_session_number,
-            session_code=f"TS-{next_session_number}",
-            track_name="Silverstone GP",
-            vehicle_id="CAR-2026-07",
-            setup_id="SETUP-92",
-            telemetry_channels=telemetry_382,
-        )
-
-        return {
-            "status": "TRACK_LOOP_CLOSED",
-            "decision_verified_on_track": True,
-            "deployed_setup": "SETUP-92",
-            "next_session": sess_res,
-            "measured_apex_lateral_g": 2.03,
-            "session_381_baseline_lat_g": 1.85,
-            "gain_lat_g": +0.18,
-            "front_slip_angle_settled_deg": 5.8,
-            "conclusion": "Telemetry confirms front tire scrub eradicated; Turn 8 lateral speed increased by 4.2 km/h.",
-        }
-
     # ──────────────────────────────────────────────────────────────────────────
     # 15. FAILURE UX DIAGNOSTICS (8 SPECIFIC FAILURE MODES)
     # ──────────────────────────────────────────────────────────────────────────

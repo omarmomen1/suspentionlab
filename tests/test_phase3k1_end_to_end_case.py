@@ -85,19 +85,16 @@ async def test_complete_phase3k1_end_to_end_case(async_test_db: AsyncSession):
     """
     user_id = str(uuid.uuid4())
     team_id = str(uuid.uuid4())
-    approver_name = "Elena Rostova"
-    approver_role = "Chief Race Engineer & Technical Director"
 
     bundle = await Phase3K1CaseService.execute_end_to_end_case(
         db=async_test_db,
         user_id=user_id,
         team_id=team_id,
-        approver_name=approver_name,
-        approver_role=approver_role,
     )
 
     # 1. Status and Top-Level Structure
-    assert bundle["status"] == "DECISION_CHAIN_COMPLETE_AND_APPROVED"
+    assert bundle["status"] == "BENCHMARK_CHAIN_COMPLETE_NOT_APPROVED"
+    assert bundle["benchmark"]["is_benchmark"] is True
     assert "execution_timestamp_iso" in bundle
     for key in [
         "telemetry", "investigation", "question", "evidence", "hypothesis",
@@ -209,19 +206,14 @@ async def test_complete_phase3k1_end_to_end_case(async_test_db: AsyncSession):
     assert dec["decision_id"] == "DEC-P3K1-01"
     assert dec["outcome"] == "ACCEPT"
     assert dec["selected_setup"] == "SETUP-GTI-OPT"
-    assert dec["status"] == "APPROVED"  # updated after approval
+    assert dec["status"] == "VALIDATED"  # a benchmark run is never approved
 
-    # 14. Stage 13: Human Approval
-    appr = bundle["approval"]
-    assert appr["approval_code"] == "APPR-P3K1-01"
-    assert appr["approver_name"] == approver_name
-    assert appr["approver_role"] == approver_role
-    assert appr["status"] == "APPROVED"
-    assert len(appr["approval_signature"]) == 64  # HMAC-SHA256 hex digest
+    # 14. Stage 13: nobody approves a benchmark run
+    assert bundle["approval"] is None
+    assert dec.get("approver") is None
 
     # 15. Stage 14: Timeline & Lineage
     tl = bundle["timeline"]
-    assert "Approved Decision" in tl["title"]
     lin = bundle["lineage"]
     assert lin["decision_id"] == "DEC-P3K1-01"
     assert lin["chain_length"] == 12
@@ -301,7 +293,7 @@ async def test_phase3k1_sealed_blind_validation_zero_leakage(async_test_db: Asyn
 
     # 2. Gate verdict and metrics
     assert val_dict["gate_verdict"] == "PASSED"
-    assert val_dict["fit_r2"] == pytest.approx(0.7156, abs=0.01)
+    assert val_dict["fit_r2"] is None
     assert val_dict["holdout_r2"] == pytest.approx(0.7664, abs=0.01)
     assert val_dict["holdout_rmse"] == pytest.approx(0.0925, abs=0.01)
     assert val_dict["holdout_r2"] > val_dict["base_holdout_r2"]
@@ -446,8 +438,6 @@ async def test_phase3k1_lineage_reconstructability(async_test_db: AsyncSession):
         db=async_test_db,
         user_id=user_id,
         team_id=team_id,
-        approver_name="Elena Rostova",
-        approver_role="Chief Race Engineer",
     )
 
     # Reconstruct lineage
@@ -586,7 +576,7 @@ async def test_phase3k1_api_endpoints():
         resp_case = client.get("/api/v1/decision-loop/phase3k1/case")
         assert resp_case.status_code == 200
         case_data = resp_case.json()
-        assert case_data["status"] == "DECISION_CHAIN_COMPLETE_AND_APPROVED"
+        assert case_data["status"] == "BENCHMARK_CHAIN_COMPLETE_NOT_APPROVED"
         assert case_data["decision"]["decision_id"] == "DEC-P3K1-01"
 
     finally:

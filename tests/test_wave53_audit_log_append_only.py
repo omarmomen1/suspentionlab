@@ -83,7 +83,7 @@ def test_single_alembic_head():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     heads = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini"))).get_heads()
-    assert heads == ["f4a5b6c7d8e9"], heads  # hygiene PR: audit_outbox FK drop sits on top of wave 53
+    assert heads == ["a5b6c7d8e9f0"], heads  # hygiene PR: audit_outbox FK drop sits on top of wave 53
 
 
 def test_update_delete_truncate_are_rejected(migrated_db):
