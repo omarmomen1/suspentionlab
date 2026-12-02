@@ -22,7 +22,7 @@ const PLAN_BADGES: Record<string, { label: string; color: string }> = {
   FREE:       { label: "Free Sandbox", color: "text-gray-400 bg-[#1e1e1e]"          },
   TRIAL:      { label: "Evaluation", color: "text-signal bg-signal/10"      },
   PRO:        { label: "Pro Engineer ($79/mo)", color: "text-signal bg-signal/10" },
-  ENTERPRISE: { label: "Race Team & Consultancy Pass ($499/yr)", color: "text-signal bg-signal/20" },
+  ENTERPRISE: { label: "Team Pass ($499 per seat/yr)", color: "text-signal bg-signal/20" },
 };
 
 import { type LucideIcon } from "lucide-react";
@@ -367,7 +367,7 @@ export default function SettingsPage() {
                             : "Evaluation mode active. Activate a Pro or Team license key to continue uninterrupted."
                           : plan === "PRO"
                           ? "You have full access to Pro Engineer ($79/mo)."
-                          : "Race Team & Consultancy Pass ($499/yr — Up to 10 Seats) — full access + team features."}
+                          : "Team Pass ($499 per seat/yr, 3 seats minimum) — full access + team features."}
                       </p>
                       )}
                     </div>

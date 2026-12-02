@@ -2,7 +2,7 @@
 backend/database/models/team.py
 Team model for Enterprise workspace sharing.
 """
-from sqlalchemy import String, DateTime, func, Column, Text, ForeignKey, Uuid
+from sqlalchemy import String, DateTime, Integer, func, Column, Text, ForeignKey, Uuid
 from sqlalchemy.orm import relationship
 import uuid
 from suspensionlab.backend.database.core import Base
@@ -16,6 +16,14 @@ class Team(Base):
     slug       = Column(String(255), unique=True, index=True, nullable=False)
     owner_id   = Column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
     plan       = Column(String(20), default="ENTERPRISE", nullable=False)
+    # Mirrors users.plan_ends_at: when the owning Team Pass subscription is
+    # cancelled, members keep the team's plan until the end of the paid period.
+    # auth.py treats the team's plan as FREE once this timestamp passes.
+    plan_ends_at = Column(DateTime(timezone=True), nullable=True)
+    # Team Pass seat cap, copied from the buyer's users.team_pass_seats when the
+    # team is created. NULL = unlimited (legacy teams, SLPRO direct-invoice keys).
+    # invitations in teams_routes.py enforce this when set.
+    seat_count = Column(Integer, nullable=True)
     # Data residency (Tier C1): which regional stack holds this team's data.
     data_region = Column(String(32), nullable=False, server_default="eu-central")
     # Organization Hierarchy (Enterprise Multi-Tenancy)

@@ -704,7 +704,7 @@ def test_wph_18_alembic_single_head_and_freeze_integrity():
     heads = script.get_heads()
 
     assert len(heads) == 1, f"Multiple heads detected in Alembic: {heads}"
-    assert heads[0] in ("v2w3x4y5z6p74", "w7x7y7z7a7b7", "x7y8z9a0b1c2", "y8z9a0b1c2d3", "z9a0b1c2d3e4", "z86a0b1c2d3e", "z87a0b1c2d3e", "b1c2d3e4f5a1", "c1d2e3f4a5b6", "d2e3f4a5b6c7", "e3f4a5b6c7d8", "f4a5b6c7d8e9", "a5b6c7d8e9f0")
+    assert heads[0] in ("v2w3x4y5z6p74", "w7x7y7z7a7b7", "x7y8z9a0b1c2", "y8z9a0b1c2d3", "z9a0b1c2d3e4", "z86a0b1c2d3e", "z87a0b1c2d3e", "b1c2d3e4f5a1", "c1d2e3f4a5b6", "d2e3f4a5b6c7", "e3f4a5b6c7d8", "f4a5b6c7d8e9", "a5b6c7d8e9f0", "f1a2b3c4d5e6")
 
     # Physics freeze audit
     hash_file = PROJECT_ROOT / "pre_phase4_3_hashes.json"
