@@ -73,7 +73,7 @@ class SimulationRun(Base):
 
     # ── Version pinning ───────────────────────────────────────────────────
     software_version    = Column(String(32), nullable=False)
-    physics_version     = Column(String(32), nullable=False)
+    physics_version     = Column(String(64), nullable=False)
     kinematics_version  = Column(String(32), nullable=False, default="unknown")
     solver_version      = Column(String(32), nullable=False)
     git_build_id        = Column(String(64), nullable=True)     # commit / CI build id
