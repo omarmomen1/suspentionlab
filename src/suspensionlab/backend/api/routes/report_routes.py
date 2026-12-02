@@ -71,7 +71,7 @@ class DecisionReportVerifyRequest(BaseModel):
     public_key_hex: Optional[str] = None
 
 
-@router.post("/iso2631", response_class=Response)
+@router.post("/iso2631", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def generate_iso_report(
     request_data: SimulateRequest,
     user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
@@ -241,7 +241,7 @@ async def generate_iso_report(
     )
 
 
-@router.post("/decision_report", response_class=Response)
+@router.post("/decision_report", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def generate_engineering_decision_report(
     report_data: dict,
     user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
@@ -666,7 +666,7 @@ async def generate_engineering_decision_report(
     )
 
 
-@router.get("/hydrate/{run_id_or_label}")
+@router.get("/hydrate/{run_id_or_label}", dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def hydrate_report_endpoint(
     run_id_or_label: str,
     baseline_run_id: Optional[str] = None,
@@ -748,7 +748,7 @@ async def create_from_run_endpoint(
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
 
 
-@router.get("/record/{report_id_or_token}")
+@router.get("/record/{report_id_or_token}", dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def get_report_record_endpoint(
     report_id_or_token: str,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_READ)),

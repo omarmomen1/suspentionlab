@@ -24,11 +24,17 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.timeline_decision_service import TimelineDecisionService
 
-router = APIRouter(tags=["timeline-decisions"])
+router = APIRouter(
+    tags=["timeline-decisions"],
+    # Engineering Memory and its signed decision records are a Race Team
+    # capability (app/engineering-memory/page.tsx). The server agrees.
+    dependencies=[Depends(require_plan(PlanTier.ENTERPRISE))],
+)
 
 
 # ── Pydantic Request Models ───────────────────────────────────────────────────

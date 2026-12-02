@@ -315,13 +315,35 @@ def test_bug9_pareto_best_compromise_fields_and_speed():
 
 # ── Bug 10: /timeline/compare GET & POST ─────────────────────────────────────
 
+@pytest.fixture
+async def enterprise_client(client, app_instance):
+    """Engineering Memory (timeline and signed decisions) is an ENTERPRISE surface.
+
+    The shared mock_user fixture is a PRO account, which is enough for the
+    report and kinematics bugs in this file but not for the timeline ones.
+    """
+    from suspensionlab.backend.security.auth import UserContext, verify_api_key
+
+    user = UserContext(
+        user_id="00000000-0000-0000-0000-000000000001",
+        plan="ENTERPRISE",
+        email="enterprise@suspensionlab.pro",
+        name="Enterprise User",
+        onboarding_complete=True,
+        team_id=None,
+    )
+    app_instance.dependency_overrides[verify_api_key] = lambda: user
+    yield client
+    app_instance.dependency_overrides.pop(verify_api_key, None)
+
+
 @pytest.mark.anyio
-async def test_bug10_timeline_compare_supports_get_and_post(authenticated_client: AsyncClient):
-    ev1 = await authenticated_client.post(
+async def test_bug10_timeline_compare_supports_get_and_post(enterprise_client: AsyncClient):
+    ev1 = await enterprise_client.post(
         "/api/v1/timeline/events",
         json={"event_type": "setup_change", "title": "Base Setup", "description": "Baseline setup configuration"},
     )
-    ev2 = await authenticated_client.post(
+    ev2 = await enterprise_client.post(
         "/api/v1/timeline/events",
         json={"event_type": "setup_change", "title": "Stiff Front", "description": "Stiffer front ARB setup"},
     )
@@ -329,13 +351,13 @@ async def test_bug10_timeline_compare_supports_get_and_post(authenticated_client
     id1 = ev1.json()["id"]
     id2 = ev2.json()["id"]
 
-    get_resp = await authenticated_client.get(f"/api/v1/timeline/compare?event_a_id={id1}&event_b_id={id2}")
+    get_resp = await enterprise_client.get(f"/api/v1/timeline/compare?event_a_id={id1}&event_b_id={id2}")
     assert get_resp.status_code == 200
 
-    post_resp1 = await authenticated_client.post("/api/v1/timeline/compare", json={"event_a_id": id1, "event_b_id": id2})
+    post_resp1 = await enterprise_client.post("/api/v1/timeline/compare", json={"event_a_id": id1, "event_b_id": id2})
     assert post_resp1.status_code == 200
 
-    post_resp2 = await authenticated_client.post("/api/v1/timeline/compare", json={"event_id_a": id1, "event_id_b": id2})
+    post_resp2 = await enterprise_client.post("/api/v1/timeline/compare", json={"event_id_a": id1, "event_id_b": id2})
     assert post_resp2.status_code == 200
 
 
