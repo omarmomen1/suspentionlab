@@ -127,18 +127,18 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
           </div>
 
           <div className="min-w-0">
-            <div className="text-xs uppercase font-mono tracking-widest text-gray-400 font-bold flex items-center gap-2">
+            <div className="text-xs uppercase font-mono tracking-widest text-gray-400 font-bold flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>Model Validity Status</span>
-              <span className={`px-2 py-0.2 rounded-full border text-xs font-extrabold ${cfg.bg} ${cfg.border}`} style={{ color: cfg.color }}>
+              <span className={`px-2 py-0.2 rounded-full border text-xs font-extrabold whitespace-nowrap ${cfg.bg} ${cfg.border}`} style={{ color: cfg.color }}>
                 {cfg.label}
               </span>
             </div>
 
-            <div className="flex items-baseline gap-2 mt-0.5">
+            <div className="flex flex-wrap items-baseline gap-x-2 sm:flex-nowrap mt-0.5">
               <span className="text-xl font-extrabold font-mono" style={{ color: cfg.color }}>
                 {Math.round(report.score)}%
               </span>
-              <span className="text-xs text-gray-300 font-medium truncate">
+              <span className="text-xs text-gray-300 font-medium sm:truncate min-w-0">
                 — {cfg.desc}
               </span>
             </div>
