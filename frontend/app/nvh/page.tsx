@@ -1,84 +1,37 @@
 "use client";
-import { useMemo, Suspense } from "react";
-import dynamic from "next/dynamic";
-import {
-  Settings2, Waves
-} from "lucide-react";
-import { useUndoRedo } from "../../hooks/useUndoRedo";
-
+import { useMemo, useState, Suspense } from "react";
 import Plot from "../../components/sim/Plot";
+import StudioShell from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import ParamInput, { ParamGroup } from "../../components/studio/analysis/ParamInput";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { NVH_INVENTORY, NVH_PANELS } from "../../components/studio/inventories-setup-analysis";
+import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { useUndoRedo } from "../../hooks/useUndoRedo";
+import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 
-const DARK_BASE = {
-  paper_bgcolor: "transparent",
-  plot_bgcolor:  "transparent",
-  font:          { color: "#666", size: 11, family: "Inter, monospace" },
-  xaxis:         { color: "#444", gridcolor: "#161618", zerolinecolor: "#2a2a2a", tickfont: { color: "#555", size: 10 } },
-  yaxis:         { color: "#444", gridcolor: "#161618", zerolinecolor: "#2a2a2a", tickfont: { color: "#555", size: 10 } },
-  legend:        { font: { color: "#777", size: 10 }, bgcolor: "rgba(0,0,0,0)", orientation: "h" as const, y: -0.15 },
-  margin:        { l: 58, r: 18, t: 32, b: 55 },
-  autosize:      true,
-  hoverlabel:    { bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } },
+const DEFAULT_PARAMS = {
+  m_s: 300.0,
+  m_u: 35.0,
+  k_s: 25000.0,
+  c: 1500.0,
+  k_t: 200000.0,
+  bushing_stiffness: 1000000.0,
 };
 
-function darkLayout(overrides: Record<string, unknown> = {}) {
-  return { ...DARK_BASE, ...overrides };
-}
+const fmt = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const fmtInt = (v: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(v);
 
-type Status = "good" | "warn" | "bad" | "neutral";
-
-function KPICard({ label, value, unit, sub, status = "neutral" }: { label: string; value: number | string; unit?: string; sub?: string; status?: Status; }) {
-  const colours: Record<Status, string> = { good: "text-emerald-400", warn: "text-amber-400", bad: "text-red-400", neutral: "text-white" };
-  const borders: Record<Status, string> = { good: "border-emerald-900/40 bg-emerald-950/10", warn: "border-amber-900/40 bg-amber-950/10", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
-  return (
-    <div className={`bg-[#141416] border ${borders[status]} rounded-xl p-3 flex flex-col gap-0.5`}>
-      <span className="text-xs font-bold tracking-[0.16em] text-zinc-300 uppercase">{label}</span>
-      <span className={`text-[1.1rem] font-bold font-mono leading-tight ${colours[status]}`}>
-        {typeof value === "number" ? value.toFixed(1) : value}
-        {unit && <span className="text-xs font-normal text-zinc-300 ml-1">{unit}</span>}
-      </span>
-      {sub && <span className="text-xs text-zinc-300 leading-tight mt-0.5">{sub}</span>}
-    </div>
-  );
-}
-
-function ParamSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-2">
-      <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-[0.16em] pb-1.5 border-b border-[#1e1e1e]">
-        {title}
-      </h3>
-      {children}
-    </div>
-  );
-}
-
-function ParameterInput({ label, val, unit, step = 1, min, onChange }: { label: string; val: number; unit: string; step?: number; min?: number; onChange: (v: number) => void; }) {
-  return (
-    <div className="flex justify-between items-center gap-2">
-      <label className="text-xs text-zinc-400 flex-1 min-w-0 leading-tight">{label}</label>
-      <div className="relative shrink-0">
-        <input type="number" step={step} value={val} min={min} onChange={(e) => onChange(Number(e.target.value))}
-          className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none focus:border-signal/60 focus:ring-1 focus:ring-signal/15 transition-all"
-        />
-        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-zinc-300 pointer-events-none">{unit}</span>
-      </div>
-    </div>
-  );
-}
-
-function PlotBox({ children }: { children: React.ReactNode }) {
-  return <div className="flex-1 min-w-0 min-h-0 relative">{children}</div>;
-}
+const BANDS = [
+  { x0: 30, x1: 50, label: "Boom 30-50 Hz" },
+  { x0: 100, x1: 200, label: "Roar 100-200 Hz" },
+];
 
 function NVHDashboard() {
-  const [params, setParams] = useUndoRedo({
-    m_s: 300.0,
-    m_u: 35.0,
-    k_s: 25000.0,
-    c: 1500.0,
-    k_t: 200000.0,
-    bushing_stiffness: 1000000.0
-  });
+  const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo(DEFAULT_PARAMS);
+  const layers = useStudioLayers("nvh");
+  const [activePanel, setActivePanel] = useState(NVH_PANELS[0].id);
 
   const results = useMemo(() => {
     const freqs = Array.from({ length: 500 }, (_, i) => 0.1 + (i * 249.9) / 499);
@@ -130,91 +83,157 @@ function NVHDashboard() {
     return { freqs, tx_mag, a_weighted_db, max_boom, max_roar };
   }, [params]);
 
+
+  // The only values on this page are the ones the transfer model computes below.
+  let peakTx = -Infinity;
+  let peakIdx = 0;
+  for (let i = 0; i < results.tx_mag.length; i++) {
+    if (results.tx_mag[i] > peakTx) {
+      peakTx = results.tx_mag[i];
+      peakIdx = i;
+    }
+  }
+  const peakFreq = results.freqs[peakIdx];
+
+  const numbers: CockpitNumber[] = [
+    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: results.max_boom > 40 ? "warn" : "ok", hint: "30-50 Hz, A-weighted, relative to the input" },
+    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.max_roar, 1), unit: "dB", tone: results.max_roar > 45 ? "warn" : "ok", hint: "100-200 Hz, A-weighted, relative to the input" },
+    { id: "nvh.number.peak_transmissibility", label: "Peak transmissibility", value: fmt(peakTx, 4), unit: "m/m", tone: "ok" },
+    { id: "nvh.number.peak_frequency", label: "Frequency of peak", value: fmt(peakFreq, 1), unit: "Hz", tone: "ok" },
+  ];
+
+  const visibility = panelVisibility(layers.mode, NVH_PANELS, layers.pinned, activePanel);
+  const showPanel = (id: string) => {
+    setActivePanel(id);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const freqs = Array.from(results.freqs);
+  const bandShapes = BANDS.map((b) => ({
+    type: "rect", xref: "x", yref: "paper", x0: b.x0, x1: b.x1, y0: 0, y1: 1,
+    fillcolor: "rgba(200,240,75,0.06)", line: { width: 0 }, layer: "below",
+  }));
+  const bandNotes = BANDS.map((b) => ({
+    x: (b.x0 + b.x1) / 2, y: 0.97, xref: "x", yref: "paper", text: b.label, showarrow: false,
+    font: { color: MUTED, size: 10 },
+  }));
+
+  const plotCfg = { responsive: true, displayModeBar: false };
+
+  const rows = [
+    { label: "Sprung mass", value: fmtInt(params.m_s), unit: "kg" },
+    { label: "Unsprung mass", value: fmtInt(params.m_u), unit: "kg" },
+    { label: "Spring rate", value: fmtInt(params.k_s), unit: "N/m" },
+    { label: "Damping", value: fmtInt(params.c), unit: "Ns/m" },
+    { label: "Tire stiffness", value: fmtInt(params.k_t), unit: "N/m" },
+    { label: "Bushing stiffness", value: fmtInt(params.bushing_stiffness), unit: "N/m" },
+  ];
+
   return (
-    <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0">
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">High-Frequency Analyzer (0-250 Hz)</span>
-            <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-amber-500/10 border border-amber-500/30 text-amber-400">
-              Client-Side Interactive Solver (Preview)
-            </span>
+    <StudioShell
+      pageId="nvh"
+      title="Acoustic NVH"
+      subtitle="High-frequency analyzer, 0-250 Hz"
+      methodLabel="2-DOF transmissibility, A-weighted"
+      status={{ label: "Client-side preview", tone: "idle" }}
+      numbers={numbers}
+      onUndo={canUndo ? undo : undefined}
+      onRedo={canRedo ? redo : undefined}
+      onReset={reset}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <StudioCard title="Verdict" testId="nvh-verdict">
+            <p data-testid="nvh-scope-note" className="text-xs leading-relaxed text-gray-400">
+              Relative trend from a 2-DOF transmissibility model with A-weighting. Not an absolute
+              sound-pressure prediction; no cavity or panel model. Use for setup-to-setup comparison only.
+            </p>
+          </StudioCard>
+          <StudioCard title="Test conditions" testId="nvh-test-conditions">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Range</dt><dd className="font-mono text-gray-100">0.1 to 250 Hz</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Points</dt><dd className="font-mono text-gray-100">{results.freqs.length}</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Boom band</dt><dd className="font-mono text-gray-100">30 to 50 Hz</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Roar band</dt><dd className="font-mono text-gray-100">100 to 200 Hz</dd></div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={{
+        rows,
+        allInputs: (
+          <div className="space-y-4" data-testid="nvh-all-inputs">
+            <ParamGroup title="Mass and stiffness">
+              <ParamInput id="nvh-m-s" label="Sprung mass" unit="kg" value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />
+              <ParamInput id="nvh-m-u" label="Unsprung mass" unit="kg" value={params.m_u} onChange={(v) => setParams({ ...params, m_u: v })} />
+              <ParamInput id="nvh-k-s" label="Spring rate" unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
+              <ParamInput id="nvh-c" label="Damping" unit="Ns/m" step={50} value={params.c} onChange={(v) => setParams({ ...params, c: v })} />
+              <ParamInput id="nvh-k-t" label="Tire stiffness" unit="N/m" step={10000} value={params.k_t} onChange={(v) => setParams({ ...params, k_t: v })} />
+            </ParamGroup>
+            <ParamGroup title="Elastokinematics">
+              <ParamInput id="nvh-bush" label="Bushing stiffness" unit="N/m" step={100000} value={params.bushing_stiffness} onChange={(v) => setParams({ ...params, bushing_stiffness: v })} />
+            </ParamGroup>
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Acoustic NVH</h1>
+        ),
+      }}
+      footer={{ build: "client-side 2-DOF preview", acceptance: null }}
+      inventory={NVH_INVENTORY}
+    >
+      <StudioCard title="Transfer gain" bodyClassName="p-0">
+        <div className="space-y-3 p-2">
+          <section
+            id="panel-nvh.panel.transmissibility"
+            data-testid="nvh-panel-transmissibility"
+            className={panelClassName(visibility, "nvh.panel.transmissibility")}
+          >
+            <Plot
+              data={[{ x: freqs, y: Array.from(results.tx_mag), type: "scatter", mode: "lines", name: "Structural transmissibility", line: { color: LIME, width: 2 } }]}
+              layout={limeLayout("Structural transmissibility, 0 to 250 Hz", "Frequency (Hz)", "Transmissibility (m/m)", {
+                yaxis: { title: { text: "Transmissibility (m/m)" }, type: "log", gridcolor: GRID },
+                shapes: bandShapes,
+                annotations: bandNotes,
+                showlegend: false,
+              })}
+              useResizeHandler style={{ width: "100%", height: 380 }} config={plotCfg}
+            />
+          </section>
+          <section
+            id="panel-nvh.panel.a_weighted"
+            data-testid="nvh-panel-a-weighted"
+            className={panelClassName(visibility, "nvh.panel.a_weighted")}
+          >
+            <Plot
+              data={[{ x: freqs, y: Array.from(results.a_weighted_db), type: "scatter", mode: "lines", name: "A-weighted transfer gain", line: { color: INK, width: 2 } }]}
+              layout={limeLayout("Relative A-weighted response, 0 to 250 Hz", "Frequency (Hz)", "dB (relative, not SPL)", {
+                shapes: bandShapes,
+                annotations: bandNotes,
+                showlegend: false,
+              })}
+              useResizeHandler style={{ width: "100%", height: 380 }} config={plotCfg}
+            />
+          </section>
         </div>
-      </div>
-
-      <div className="flex flex-1 gap-4 overflow-hidden min-h-0">
-        <div className="w-60 shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10"><h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2"><Settings2 size={13} className="text-signal" /> Parameters</h2></div>
-          <div className="p-4 space-y-5">
-            <ParamSection title="Mass & Stiffness">
-              <ParameterInput label="Sprung Mass" val={params.m_s} unit="kg" onChange={(v) => setParams({ ...params, m_s: v })} />
-              <ParameterInput label="Unsprung Mass" val={params.m_u} unit="kg" onChange={(v) => setParams({ ...params, m_u: v })} />
-              <ParameterInput label="Spring Rate" val={params.k_s} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_s: v })} />
-              <ParameterInput label="Damping" val={params.c} unit="Ns/m" step={50} onChange={(v) => setParams({ ...params, c: v })} />
-              <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m" step={10000} onChange={(v) => setParams({ ...params, k_t: v })} />
-            </ParamSection>
-            <ParamSection title="Elastokinematics">
-              <ParameterInput label="Bushing Stiffness" val={params.bushing_stiffness} unit="N/m" step={100000} onChange={(v) => setParams({ ...params, bushing_stiffness: v })} />
-            </ParamSection>
-          </div>
-        </div>
-
-        <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-            <KPICard label="Boom-region response" value={results.max_boom} unit="dB (A-wtd, rel.)" sub="30-50 Hz Region" status={results.max_boom > 40 ? "warn" : "good"} />
-            <KPICard label="Roar-region response" value={results.max_roar} unit="dB (A-wtd, rel.)" sub="100-200 Hz Region" status={results.max_roar > 45 ? "warn" : "good"} />
-          </div>
-
-          {/* Wave 17: say what this model is and is not. */}
-          <p className="text-xs leading-relaxed text-gray-500 shrink-0" data-testid="nvh-scope-note">
-            Relative trend from a 2-DOF transmissibility model with A-weighting. Not an absolute
-            sound-pressure prediction; no cavity or panel model. Use for setup-to-setup comparison only.
-          </p>
-
-          <div className="flex gap-1.5 shrink-0">
-            <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-semibold bg-signal text-carbon border border-signal">
-              <Waves size={12} /> Spectrogram
-            </button>
-          </div>
-
-          <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
-            <div className="grid grid-cols-1 grid-rows-1 h-full gap-px bg-[#181818]">
-              <PlotBox>
-                <Plot
-                  data={[
-                    { x: Array.from(results.freqs), y: Array.from(results.tx_mag), type: "scatter", mode: "lines", name: "Structural Transmissibility", line: { color: "#00aeff", width: 2 } },
-                    { x: Array.from(results.freqs), y: Array.from(results.a_weighted_db), type: "scatter", mode: "lines", name: "A-Weighted Transfer Gain (dB)", yaxis: "y2", line: { color: "#ff2d55", width: 2 } }
-                  ]}
-                  layout={darkLayout({
-                    title: { text: "High-Frequency NVH Transfer Gain (0 – 250 Hz)", font: { color: "#D4D4D8", size: 12 } },
-                    xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#A1A1AA", size: 11 } } },
-                    yaxis: { ...DARK_BASE.yaxis, title: { text: "Transmissibility (m/m)", font: { color: "#A1A1AA", size: 11 } }, type: "log", color: "#00aeff" },
-                    yaxis2: { title: { text: "Relative A-weighted response (dB, not SPL)", font: { color: "#A1A1AA", size: 11 } }, overlaying: "y", side: "right", color: "#ff2d55", showgrid: false },
-                    shapes: [
-                      { type: "rect", xref: "x", yref: "paper", x0: 30, x1: 50, y0: 0, y1: 1, fillcolor: "rgba(242,169,0,0.08)", line: { width: 0 }, layer: "below" },
-                      { type: "rect", xref: "x", yref: "paper", x0: 100, x1: 200, y0: 0, y1: 1, fillcolor: "rgba(0,174,255,0.08)", line: { width: 0 }, layer: "below" }
-                    ],
-                    annotations: [
-                      { x: 40, y: 0.95, xref: "x", yref: "paper", text: "Booming (30-50Hz)", showarrow: false, font: { color: "rgba(242,169,0,0.8)", size: 10 } },
-                      { x: 150, y: 0.95, xref: "x", yref: "paper", text: "Cavity Resonance (100-200Hz)", showarrow: false, font: { color: "rgba(0,174,255,0.8)", size: 10 } }
-                    ]
-                  })}
-                  useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
-                />
-              </PlotBox>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+        <PanelChips
+          panels={NVH_PANELS}
+          activeId={activePanel}
+          pinned={layers.pinned}
+          onShow={showPanel}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </StudioCard>
+    </StudioShell>
   );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="h-full flex items-center justify-center text-zinc-300 text-sm">Loading environment&hellip;</div>}>
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-gray-400">Loading environment&hellip;</div>}>
       <NVHDashboard />
     </Suspense>
   );
