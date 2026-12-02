@@ -8,9 +8,9 @@ import TrustBadge from "../../components/TrustBadge";
 import { GT3_MOTION_RATIO_BAND } from "../../lib/v2/instruments";
 import BlueprintSVG from "../../components/v2/instruments/BlueprintSVG";
 import { kinematicsLedgerRows } from "../../lib/v2/ledgers";
-import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
 import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { KINEMATICS_INVENTORY, KINEMATICS_NUMBERS, KINEMATICS_PANELS } from "../../components/studio/inventories";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
@@ -989,7 +989,6 @@ export default function KinematicsPage() {
     layers.pinned,
     `kinematics.panel.${activeTab}`,
   );
-  const hiddenPanels = KINEMATICS_PANELS.filter((panel) => visibility.hidden.includes(panel.id));
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
       case "kinematics.number.camber":
@@ -1024,6 +1023,25 @@ export default function KinematicsPage() {
       document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   };
+
+  const PANEL_ID_FOR_TAB: Record<ViewTab, string> = {
+    workspace: "kinematics.panel.workspace",
+    camber: "kinematics.panel.camber",
+    rc: "kinematics.panel.rc",
+    mr: "kinematics.panel.mr",
+    track: "kinematics.panel.track",
+    caster: "kinematics.panel.caster",
+    derivatives: "kinematics.panel.derivatives",
+    comparison: "kinematics.panel.comparison",
+    sensitivity: "kinematics.panel.sensitivity",
+    optimizer: "kinematics.panel.optimizer",
+  };
+
+  const kinNumbersRows = [
+    ...cockpitNumbers.map((n) => ({ label: n.label, value: n.value, unit: n.unit })),
+    { label: "Travel", value: currentTravel.toFixed(1), unit: "mm" },
+    { label: "Geometry preset", value: selectedPreset },
+  ];
 
   return (
     <div className="min-h-screen bg-[#07080c] text-gray-200 font-['Inter',sans-serif]">
@@ -1121,155 +1139,191 @@ export default function KinematicsPage() {
         onModeChange={layers.setMode}
         pinned={layers.pinned}
         onPin={layers.pin}
+        leftCards={
+          <>
+            <VerdictRail
+                        status={verdict.status}
+                        statusLabel={verdict.label}
+                        heroes={[]}
+                        solverVersion={result?.solver_version ?? backendInfo.solver_version}
+                        runId={result?.run_id}
+                        inputSha256={result?.input_sha256}
+                      />
+            <StudioCard title="Test conditions" testId="kinematics-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Geometry preset</dt>
+                  <dd className="truncate font-mono text-gray-100">{selectedPreset}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Travel</dt>
+                  <dd className="font-mono text-gray-100">{currentTravel.toFixed(1)} mm</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Solver</dt>
+                  <dd className="truncate font-mono text-gray-100">{result?.active_backend ?? backendInfo.backend ?? "python_reference"}</dd>
+                </div>
+              </dl>
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: kinNumbersRows,
+          allInputs: (
+            <aside className="w-full flex flex-col">
+                      <div className="p-3.5 border-b border-[#181a24] bg-[#0d0e16]">
+                        <h2 className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center justify-between">
+                          <span>{isComparisonMode ? "Setup A Hardpoints (mm)" : "Corner Hardpoints (mm)"}</span>
+                          <span className="text-xs font-mono text-cyan-400">Right-Front</span>
+                        </h2>
+                        <p className="text-xs text-zinc-400 mt-0.5">
+                          Hover rows to highlight corresponding nodes in 3D canvas.
+                        </p>
+                      </div>
+
+                      <div className="p-3 space-y-3.5 flex-1">
+                        {/* Travel Sweep Parameters */}
+                        <div className="bg-[#0e0f17] border border-[#1c1f2c] rounded-lg p-2.5 space-y-2">
+                          <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
+                            Wheel Travel Sweep Bounds
+                          </span>
+                          <div className="grid grid-cols-3 gap-2">
+                            <div>
+                              <label className="text-xs text-gray-400">Droop (mm)</label>
+                              <input
+                                type="number"
+                                value={zMin}
+                                onChange={(e) => {
+                                  const v = parseFloat(e.target.value);
+                                  setZMin(Number.isFinite(v) ? v : -50);
+                                }}
+                                className="w-full mt-0.5 bg-[#08090d] border border-[#232738] rounded px-1.5 py-1 text-xs text-gray-200 font-mono text-center focus:border-cyan-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-400">Bump (mm)</label>
+                              <input
+                                type="number"
+                                value={zMax}
+                                onChange={(e) => {
+                                  const v = parseFloat(e.target.value);
+                                  setZMax(Number.isFinite(v) ? v : 50);
+                                }}
+                                className="w-full mt-0.5 bg-[#08090d] border border-[#232738] rounded px-1.5 py-1 text-xs text-gray-200 font-mono text-center focus:border-cyan-500 focus:outline-none"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs text-gray-400">Steps</label>
+                              <input
+                                type="number"
+                                value={nSteps}
+                                onChange={(e) => {
+                                  const v = parseInt(e.target.value, 10);
+                                  setNSteps(Number.isFinite(v) && v > 1 ? v : 33);
+                                }}
+                                className="w-full mt-0.5 bg-[#08090d] border border-[#232738] rounded px-1.5 py-1 text-xs text-gray-200 font-mono text-center focus:border-cyan-500 focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        </div>
+
+                        {/* Hardpoint Coordinate Tables */}
+                        {(
+                          [
+                            [
+                              "Upper Wishbone",
+                              [
+                                ["UWI_fwd", "UWI fwd"],
+                                ["UWI_aft", "UWI aft"],
+                                ["UWO", "UWO (UBJ)"],
+                              ],
+                            ],
+                            [
+                              "Lower Wishbone",
+                              [
+                                ["LWI_fwd", "LWI fwd"],
+                                ["LWI_aft", "LWI aft"],
+                                ["LWO", "LWO (LBJ)"],
+                              ],
+                            ],
+                            [
+                              "Steering Tie Rod",
+                              [
+                                ["TRI", "TR Inboard"],
+                                ["TRO", "TR Outboard"],
+                              ],
+                            ],
+                            [
+                              "Wheel Spindle & Patch",
+                              [
+                                ["WC", "Wheel Ctr"],
+                                ["CP", "Contact Pt"],
+                              ],
+                            ],
+                            [
+                              "Pushrod / Actuation",
+                              [
+                                ["PRI", "PR Inboard"],
+                                ["PRO", "PR Outboard"],
+                              ],
+                            ],
+                          ] as [string, [string, string][]][]
+                        ).map(([section, rows]) => (
+                          <div key={section} className="space-y-1">
+                            <span className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">
+                              {section}
+                            </span>
+                            <div className="bg-[#0e0f17] border border-[#1b1e2a] rounded-lg p-1.5 space-y-1">
+                              <div className="grid grid-cols-[5.2rem_1fr_1fr_1fr] gap-1.5 px-2 text-xs text-zinc-300 font-mono text-center">
+                                <span />
+                                <span>X</span>
+                                <span>Y</span>
+                                <span>Z</span>
+                              </div>
+                              {rows.map(([key, label]) => (
+                                <HPRow
+                                  key={key}
+                                  label={label}
+                                  name={key}
+                                  value={hp[key]}
+                                  onChange={handleHP}
+                                  isHovered={hoveredHP === key}
+                                  onHover={setHoveredHP}
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Sidebar Footer Error / Summary */}
+                      {error && (
+                        <div className="p-3 bg-rose-950/40 border-t border-rose-500/40 text-rose-300 text-xs">
+                          <span className="font-bold flex items-center gap-1.5">
+                            <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
+                            Solver Error
+                          </span>
+                          <p className="mt-1 font-mono text-xs text-rose-200/80 leading-relaxed">{error}</p>
+                        </div>
+                      )}
+                    </aside>
+          ),
+        }}
+        footer={{
+          build: result?.solver_version ? `kinematics ${result.solver_version}` : "kinematics 3.0",
+          inputHash: result?.input_sha256 ?? null,
+          runAt: result?.run_id ?? null,
+          acceptance: verdict.label ?? null,
+        }}
         inventory={KINEMATICS_INVENTORY}
       >
         <div className="flex flex-col gap-3 p-3">
 
       {/* ── Main Workspace Grid ─────────────────────────────────────────────── */}
-        <StudioShell className="lg:gap-0 p-0">
         {/* ── LEFT SIDEBAR: Hardpoint Controls & Travel Config ──────────────── */}
-        <ShellLeft className="lg:w-80">
-        <aside className="w-full lg:w-80 flex-shrink-0 border-r border-[#171924] bg-[#090a0f] flex flex-col lg:max-h-[calc(100vh-57px)] lg:sticky lg:top-[57px] overflow-y-auto">
-          <div className="p-3.5 border-b border-[#181a24] bg-[#0d0e16]">
-            <h2 className="text-xs font-bold text-gray-300 uppercase tracking-wider flex items-center justify-between">
-              <span>{isComparisonMode ? "Setup A Hardpoints (mm)" : "Corner Hardpoints (mm)"}</span>
-              <span className="text-xs font-mono text-cyan-400">Right-Front</span>
-            </h2>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Hover rows to highlight corresponding nodes in 3D canvas.
-            </p>
-          </div>
-
-          <div className="p-3 space-y-3.5 flex-1">
-            {/* Travel Sweep Parameters */}
-            <div className="bg-[#0e0f17] border border-[#1c1f2c] rounded-lg p-2.5 space-y-2">
-              <span className="text-xs font-bold text-gray-400 uppercase tracking-wider block">
-                Wheel Travel Sweep Bounds
-              </span>
-              <div className="grid grid-cols-3 gap-2">
-                <div>
-                  <label className="text-xs text-gray-400">Droop (mm)</label>
-                  <input
-                    type="number"
-                    value={zMin}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      setZMin(Number.isFinite(v) ? v : -50);
-                    }}
-                    className="w-full mt-0.5 bg-[#08090d] border border-[#232738] rounded px-1.5 py-1 text-xs text-gray-200 font-mono text-center focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400">Bump (mm)</label>
-                  <input
-                    type="number"
-                    value={zMax}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      setZMax(Number.isFinite(v) ? v : 50);
-                    }}
-                    className="w-full mt-0.5 bg-[#08090d] border border-[#232738] rounded px-1.5 py-1 text-xs text-gray-200 font-mono text-center focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
-                <div>
-                  <label className="text-xs text-gray-400">Steps</label>
-                  <input
-                    type="number"
-                    value={nSteps}
-                    onChange={(e) => {
-                      const v = parseInt(e.target.value, 10);
-                      setNSteps(Number.isFinite(v) && v > 1 ? v : 33);
-                    }}
-                    className="w-full mt-0.5 bg-[#08090d] border border-[#232738] rounded px-1.5 py-1 text-xs text-gray-200 font-mono text-center focus:border-cyan-500 focus:outline-none"
-                  />
-                </div>
-              </div>
-            </div>
-
-            {/* Hardpoint Coordinate Tables */}
-            {(
-              [
-                [
-                  "Upper Wishbone",
-                  [
-                    ["UWI_fwd", "UWI fwd"],
-                    ["UWI_aft", "UWI aft"],
-                    ["UWO", "UWO (UBJ)"],
-                  ],
-                ],
-                [
-                  "Lower Wishbone",
-                  [
-                    ["LWI_fwd", "LWI fwd"],
-                    ["LWI_aft", "LWI aft"],
-                    ["LWO", "LWO (LBJ)"],
-                  ],
-                ],
-                [
-                  "Steering Tie Rod",
-                  [
-                    ["TRI", "TR Inboard"],
-                    ["TRO", "TR Outboard"],
-                  ],
-                ],
-                [
-                  "Wheel Spindle & Patch",
-                  [
-                    ["WC", "Wheel Ctr"],
-                    ["CP", "Contact Pt"],
-                  ],
-                ],
-                [
-                  "Pushrod / Actuation",
-                  [
-                    ["PRI", "PR Inboard"],
-                    ["PRO", "PR Outboard"],
-                  ],
-                ],
-              ] as [string, [string, string][]][]
-            ).map(([section, rows]) => (
-              <div key={section} className="space-y-1">
-                <span className="text-xs font-bold text-gray-400 uppercase tracking-widest pl-1">
-                  {section}
-                </span>
-                <div className="bg-[#0e0f17] border border-[#1b1e2a] rounded-lg p-1.5 space-y-1">
-                  <div className="grid grid-cols-[5.2rem_1fr_1fr_1fr] gap-1.5 px-2 text-xs text-zinc-300 font-mono text-center">
-                    <span />
-                    <span>X</span>
-                    <span>Y</span>
-                    <span>Z</span>
-                  </div>
-                  {rows.map(([key, label]) => (
-                    <HPRow
-                      key={key}
-                      label={label}
-                      name={key}
-                      value={hp[key]}
-                      onChange={handleHP}
-                      isHovered={hoveredHP === key}
-                      onHover={setHoveredHP}
-                    />
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {/* Sidebar Footer Error / Summary */}
-          {error && (
-            <div className="p-3 bg-rose-950/40 border-t border-rose-500/40 text-rose-300 text-xs">
-              <span className="font-bold flex items-center gap-1.5">
-                <AlertTriangle className="w-3.5 h-3.5 text-rose-400" />
-                Solver Error
-              </span>
-              <p className="mt-1 font-mono text-xs text-rose-200/80 leading-relaxed">{error}</p>
-            </div>
-          )}
-        </aside>
-        </ShellLeft>
 
         {/* ── MAIN VIEWPORT AREA ────────────────────────────────────────────── */}
-        <ShellCenter>
+        <div className="rounded border border-hairline bg-panel">
         <div className="flex-1 flex flex-col overflow-y-auto bg-[#07080c] p-4 space-y-4">
           {/* ── Results Provenance & Scope Header ─────────────────────────── */}
           <div data-testid="results-provenance-header" className="bg-[#0b0c12] border border-[#1e2230] rounded-xl p-3.5 space-y-2.5 shadow-md">
@@ -1551,40 +1605,6 @@ export default function KinematicsPage() {
               </button>
             </div>
           )}
-
-          {/* ── View Navigation Tabs ────────────────────────────────────────── */}
-          <div className="flex items-center gap-1 border-b border-[#1b1e2a] pb-1 overflow-x-auto">
-            {[
-              { id: "workspace", label: "3D Suspension Workspace", icon: Box },
-              { id: "camber", label: "Camber & Toe Curves", icon: BarChart2 },
-              { id: "rc", label: "Roll Center Migration (Z & Y)", icon: Compass },
-              { id: "derivatives", label: "Rate Curves (dγ/dz, Bump Steer)", icon: TrendingUp },
-              { id: "mr", label: "Motion Ratio", icon: Sliders },
-              { id: "track", label: "Track & Wheelbase Δ", icon: Layers },
-              { id: "caster", label: "Caster, KPI & Scrub", icon: Eye },
-              { id: "comparison", label: "Setup A vs B Study", icon: ArrowRightLeft },
-              { id: "sensitivity", label: "Sensitivity Matrix (Jacobian)", icon: Activity },
-              { id: "optimizer", label: "Design Optimizer & Pareto", icon: Target },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  data-testid={`tab-${tab.id}`}
-                  onClick={() => setActiveTab(tab.id as ViewTab)}
-                  className={`flex items-center gap-2 px-3 py-2 text-xs font-semibold rounded-t-lg transition-colors border-b-2 ${
-                    isActive
-                      ? "border-signal text-signal bg-[#0f111a]"
-                      : "border-transparent text-zinc-400 hover:text-gray-300 hover:bg-[#0c0d14]"
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
-                </button>
-              );
-            })}
-          </div>
 
           {/* ── Tab Content Views ───────────────────────────────────────────── */}
           <div className="flex-1 min-h-[520px]">
@@ -2167,20 +2187,16 @@ export default function KinematicsPage() {
           </div>
           {result && <LedgerDock rows={kinLedgerRows} pinnable={false} caption="Kinematics ledger (at current travel)" />}
         </div>
-        </ShellCenter>
-        <ShellRight className="lg:p-3">
-          <VerdictRail
-            status={verdict.status}
-            statusLabel={verdict.label}
-            heroes={[]}
-            solverVersion={result?.solver_version ?? backendInfo.solver_version}
-            runId={result?.run_id}
-            inputSha256={result?.input_sha256}
+          <PanelChips
+            panels={KINEMATICS_PANELS}
+            activeId={PANEL_ID_FOR_TAB[activeTab]}
+            pinned={layers.pinned}
+            onShow={showPanel}
+            onPin={layers.pin}
+            variant="in-card"
           />
-        </ShellRight>
-        </StudioShell>
+        </div>
 
-        <PanelChips panels={hiddenPanels} pinned={layers.pinned} onShow={showPanel} onPin={layers.pin} />
         </div>
       </StudioCockpit>
 
