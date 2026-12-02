@@ -50,6 +50,14 @@ interface VerificationResult {
   head_hash: string | null;
   error_details: Record<string, any> | null;
   verified_at: string;
+  /** What the verification covered: rows read, sequence span, other accounts' rows in between. */
+  scope?: {
+    kind?: string;
+    records?: number;
+    sequence_span?: [number, number];
+    interleaved_records?: number;
+    sequence_spaces?: Record<string, { status?: string; records?: number }>;
+  } | null;
 }
 
 const EVENT_CATEGORIES: Record<string, { label: string; color: string; bg: string; border: string }> = {
@@ -311,7 +319,9 @@ export default function AuditPage() {
               {verification?.total_records ?? logs.length} Blocks
             </div>
             <p className="text-xs text-gray-400 mt-1">
-              Strictly monotonic sequence numbers.
+              {verification?.scope?.interleaved_records
+                ? `${verification.scope.interleaved_records} sequence numbers between your records belong to other accounts.`
+                : "Strictly monotonic sequence numbers."}
             </p>
           </div>
 
