@@ -123,6 +123,37 @@ def aligned_decimation_indices(n: int, target: int, *reference_signals: Optional
     return np.unique(np.asarray(idx, dtype=int))
 
 
+# Window at the end of a run that is returned at full solver rate so phase
+# plots (work loops, FV loops) render the final steady cycles at full
+# resolution instead of a decimated polygon.
+DENSE_TAIL_S = 2.0
+
+
+def decimation_indices_with_tail(
+    n: int,
+    target: int,
+    solver_dt_s: float,
+    *reference_signals: Optional[np.ndarray],
+    dense_tail_s: float = DENSE_TAIL_S,
+) -> np.ndarray:
+    """Aligned decimation indices plus a full-rate dense tail.
+
+    The last ``dense_tail_s`` seconds of the run are included at every solver
+    sample; the earlier part uses ``aligned_decimation_indices`` with the
+    remaining budget. Consumers can then render phase plots from the tail at
+    solver rate while the overview stays bounded.
+    """
+    n = int(n)
+    if n <= 0:
+        return np.arange(0, dtype=int)
+    if solver_dt_s <= 0:
+        return aligned_decimation_indices(n, target, *reference_signals)
+    tail_n = min(n, int(round(float(dense_tail_s) / float(solver_dt_s))))
+    overview = aligned_decimation_indices(n, max(4, int(target) - tail_n), *reference_signals)
+    tail = np.arange(n - tail_n, n, dtype=int)
+    return np.union1d(overview, tail)
+
+
 def take_aligned(channel, idx: np.ndarray):
     """Apply shared decimation indices to one channel.
 

@@ -1417,6 +1417,7 @@ function QuarterCarDashboard() {
                 dzS={(r as any).dz_s}
                 dzU={(r as any).dz_u}
                 suspTravelM={r.susp_travel}
+                energyJ={(r as any).work_loop_energy_J ?? null}
                 damper={{
                   c: (simParams ?? params).c,
                   MR: (simParams ?? params).MR,

@@ -78,6 +78,16 @@ def test_indices_short_input_passthrough():
     assert len(idx) == 100
 
 
+def test_tail_is_full_solver_rate():
+    from suspensionlab.physics.trace_decimation import decimation_indices_with_tail
+    n, dt = 30000, 0.001
+    idx = decimation_indices_with_tail(n, 7500, dt, np.sin(np.arange(n) * 0.1))
+    # Last 2 s (2000 samples) are all present, consecutively.
+    assert np.array_equal(idx[-2000:], np.arange(n - 2000, n))
+    # Overview is thinned but keeps endpoints.
+    assert idx[0] == 0 and len(idx) > 2000
+
+
 def test_take_aligned_handles_strings_and_empty():
     labels = ["CONTACT"] * 10 + ["LIFTOFF"] * 10
     idx = aligned_decimation_indices(20, 2000)
@@ -178,3 +188,33 @@ def test_full_hd_matches_frozen_kpis_and_alignment():
     # less than the aliasing error scale (10%).
     assert np.isfinite(hd_d["rms_heave_accel"])
     assert abs(hd_d["rms_heave_accel"] - fd["rms_heave_accel"]) < 0.1 * abs(fd["rms_heave_accel"])
+
+
+def test_quarter_hd_work_loop_energy_is_full_rate():
+    """The energy scalar must not depend on trace decimation (frozen stride
+    under-read it by ~21% on a 30 s 12 Hz sine)."""
+    import numpy as np
+    from suspensionlab.physics.quarter_car import (
+        QuarterCarParams,
+        RoadProfile,
+        SolverMode,
+        simulate_time_response,
+    )
+    from suspensionlab.physics.trace_pipelines import run_quarter_car_analysis_hd
+    p = QuarterCarParams()
+    r = RoadProfile(profile_type="sine", amplitude=0.02, frequency=12.0, duration=30.0)
+    hd = run_quarter_car_analysis_hd(p, r)
+    td = simulate_time_response(p, r, t_eval_dt=0.001, solver_mode=SolverMode.BALANCED)
+    x = p.MR * (np.asarray(td["z_s"]) - np.asarray(td["z_u"]))
+    v = p.MR * (np.asarray(td["dz_s"]) - np.asarray(td["dz_u"]))
+    ref = float(np.trapezoid(p.c * v, x))
+    assert hd.work_loop_energy_J == pytest.approx(ref, rel=1e-9)
+
+
+def test_quarter_hd_tail_is_full_solver_rate():
+    from suspensionlab.physics.trace_pipelines import run_quarter_car_analysis_hd
+    p, r = _qc_inputs(30.0)
+    hd = run_quarter_car_analysis_hd(p, r)
+    t = np.asarray(hd.time)
+    tail = t[t >= t[-1] - 2.0]
+    assert np.diff(tail).max() <= 0.001 + 1e-9

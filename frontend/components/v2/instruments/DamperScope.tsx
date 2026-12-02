@@ -19,6 +19,10 @@ export interface DamperScopeProps {
   travelLimitMm?: number;
   /** Optional colours. Defaults are the original ApexSim colours. */
   palette?: { cloud?: string; loop?: string; histogram?: string };
+  /** Whole-run damper energy in joules computed full-rate by the backend. When
+   * present it replaces the client-side integral over the (decimated) arrays,
+   * which under-reads by 10-20%. */
+  energyJ?: number | null;
 }
 
 const W = 300;
@@ -53,7 +57,7 @@ function Frame({ title, xLabel, yLabel, children }: { title: string; xLabel: str
  * travel budget, and the work loop (damper force against displacement), whose enclosed area
  * is the energy dissipated per cycle in joules.
  */
-export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, damper, travelLimitMm = 80, palette }: DamperScopeProps) {
+export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, damper, travelLimitMm = 80, palette, energyJ }: DamperScopeProps) {
   const a = useMemo(() => {
     const loop = damperWorkLoop(zS, zU, dzS, dzU, damper);
     return { loop, hist: shaftSpeedHistogram(loop.v_mps, 24), budget: travelBudget(time, suspTravelM, travelLimitMm) };
@@ -75,11 +79,18 @@ export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, dampe
     [...loop.v_mps.keys()].sort((i, j) => loop.v_mps[i] - loop.v_mps[j]).map((i) => [loop.v_mps[i], loop.force_N[i]] as [number, number]),
     120,
   );
-  // Work loop: force against displacement.
-  const [xLo, xHi] = scale(loop.x_mm);
-  // Budget matches the backend's HD trace decimation so a loop is never
-  // re-coarsened below what the solver returned (thin() is a no-op below it).
-  const path = thin(loop.x_mm.map((x, i) => [x, loop.force_N[i]] as [number, number]), 8000)
+  // Work loop: force against displacement. The backend returns the final
+  // DENSE_TAIL_S seconds of the run at full solver rate (the earlier part is
+  // decimated for payload), so the loop renders the final steady cycles at
+  // full resolution instead of stacking hundreds of decimated cycles.
+  const LOOP_TAIL_S = 2.0;
+  const tEnd = time.length ? time[time.length - 1] : 0;
+  let i0 = time.findIndex((t) => t >= tEnd - LOOP_TAIL_S);
+  if (i0 < 0) i0 = 0;
+  const loopX = loop.x_mm.slice(i0);
+  const loopF = loop.force_N.slice(i0);
+  const [xLo, xHi] = scale(loopX.length >= 2 ? loopX : loop.x_mm);
+  const path = thin(loopX.map((x, i) => [x, loopF[i]] as [number, number]), 8000)
     .map(([x, f], i) => `${i ? "L" : "M"}${px(x, xLo, xHi).toFixed(1)},${py(f, fLo, fHi).toFixed(1)}`).join(" ");
   const hMax = Math.max(1e-9, ...hist.fraction);
 
@@ -113,7 +124,7 @@ export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, dampe
         <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-gray-400">Travel budget and energy</p>
         <dl className="space-y-1.5">
           <div className="flex justify-between"><dt className="text-gray-400">Energy dissipated, ∮F dx over the run</dt>
-            <dd className="v2-num text-white" data-testid="work-loop-energy">{loop.energy_J === null ? "Not available" : `${loop.energy_J.toFixed(1)} J`}</dd></div>
+            <dd className="v2-num text-white" data-testid="work-loop-energy">{(() => { const e = energyJ ?? loop.energy_J; return e === null || e === undefined ? "Not available" : `${e.toFixed(1)} J`; })()}</dd></div>
           {budget ? (
             <>
               <div className="flex justify-between"><dt className="text-gray-400">Peak travel</dt>
@@ -124,9 +135,9 @@ export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, dampe
           ) : <div><EmptyState reason="Travel budget" /></div>}
         </dl>
         <p className="mt-3 text-xs leading-relaxed text-zinc-400">
-          The area enclosed by one closed cycle of the work loop is the energy dissipated per cycle. For a random road
-          trace the loop does not close, so the figure above is the integral over the whole run. The {travelLimitMm} mm limit is the
-          shared design travel limit, not a modelled bump stop.
+          The loop shows the final 2 s of the run at full solver rate. The area enclosed by one closed cycle is the
+          energy dissipated per cycle. For a random road trace the loop does not close, so the figure above is the
+          integral over the whole run. The {travelLimitMm} mm limit is the shared design travel limit, not a modelled bump stop.
         </p>
       </div>
     </div>

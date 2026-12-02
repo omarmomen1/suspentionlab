@@ -24,10 +24,13 @@ assembly below against it.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Optional
+
 import numpy as np
 
 from suspensionlab.physics.trace_decimation import (
-    aligned_decimation_indices,
+    decimation_indices_with_tail,
     take_aligned,
     trace_point_budget,
 )
@@ -35,6 +38,35 @@ from suspensionlab.physics.trace_decimation import (
 # ─────────────────────────────────────────────────────────────────────────────
 # Quarter car
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _work_loop_energy_j(p, time_data) -> float:
+    """Damper energy dissipated over the whole run, oint F dx, full rate.
+
+    Mirrors the frontend damperWorkLoop model rule: tabulated curve when
+    present (linear interpolation, clamped), else linear c. Computing this on
+    decimated arrays under-reads by 10-20%; the scalar must not depend on the
+    plot sampling.
+    """
+    try:
+        z_s = np.asarray(time_data["z_s"], dtype=float)
+        z_u = np.asarray(time_data["z_u"], dtype=float)
+        dz_s = np.asarray(time_data["dz_s"], dtype=float)
+        dz_u = np.asarray(time_data["dz_u"], dtype=float)
+        n = min(len(z_s), len(z_u), len(dz_s), len(dz_u))
+        if n < 2:
+            return None
+        mr = float(p.MR) if np.isfinite(p.MR) and p.MR > 0 else 1.0
+        v = mr * (dz_s[:n] - dz_u[:n])
+        x_m = mr * (z_s[:n] - z_u[:n])
+        cv, cf = getattr(p, "damper_curve_v", None), getattr(p, "damper_curve_f", None)
+        if cv and cf and len(cv) >= 2 and len(cv) == len(cf):
+            f = np.interp(v, np.asarray(cv, dtype=float), np.asarray(cf, dtype=float))
+        else:
+            f = float(p.c) * v
+        return float(np.trapezoid(f, x_m))
+    except Exception:
+        return None
+
 
 def run_quarter_car_analysis_hd(
     p,
@@ -59,6 +91,12 @@ def run_quarter_car_analysis_hd(
         compute_metrics,
         simulate_time_response,
     )
+
+    # Subclassing the frozen dataclass adds the energy field without editing
+    # the frozen file; asdict() includes subclass fields.
+    @dataclass
+    class QuarterCarResultHD(QuarterCarResult):
+        work_loop_energy_J: Optional[float] = None
 
     if solver_mode is None:
         solver_mode = SolverMode.BALANCED
@@ -91,7 +129,7 @@ def run_quarter_car_analysis_hd(
         duration_s = float(t_arr[-1] - t_arr[0]) if N_total > 1 else 0.0
         budget = trace_point_budget(N_total, duration_s)
         rel_vel = np.asarray(time_data["dz_s"], dtype=float) - np.asarray(time_data["dz_u"], dtype=float)
-        idx = aligned_decimation_indices(N_total, budget, rel_vel, np.asarray(time_data["ddz_s"], dtype=float))
+        idx = decimation_indices_with_tail(N_total, budget, t_eval_dt, rel_vel, np.asarray(time_data["ddz_s"], dtype=float))
     except Exception as e:
         if strict:
             raise
@@ -117,7 +155,8 @@ def run_quarter_car_analysis_hd(
         idx = np.arange(1, dtype=int)
         is_valid = False
 
-    result = QuarterCarResult(
+    result = QuarterCarResultHD(
+        work_loop_energy_J=_work_loop_energy_j(p, time_data) if is_valid else None,
         # Modal
         omega_n_s   = modal["omega_n_s"],
         omega_n_u   = modal["omega_n_u"],
@@ -200,9 +239,10 @@ def run_half_car_analysis_hd(p, profile):
     t_arr = np.asarray(time_data["time"], dtype=float)
     duration_s = float(t_arr[-1] - t_arr[0]) if N_total > 1 else 0.0
     budget = trace_point_budget(N_total, duration_s)
-    idx = aligned_decimation_indices(
+    idx = decimation_indices_with_tail(
         N_total,
         budget,
+        0.001,  # half-car t_eval_dt
         np.asarray(time_data["ddz_s"], dtype=float),
         np.asarray(time_data["ddtheta"], dtype=float),
     )
@@ -338,7 +378,8 @@ def run_full_car_analysis_hd(params, profile):
     # HD: duration-aware budget, aligned extrema-preserving indices.
     duration_s = float(profile.time[-1] - profile.time[0])
     budget = trace_point_budget(N, duration_s)
-    idx = aligned_decimation_indices(N, budget, x_dot[:, 7], yout[:, 3])
+    fc_dt = float(profile.time[1] - profile.time[0])
+    idx = decimation_indices_with_tail(N, budget, fc_dt, x_dot[:, 7], yout[:, 3])
 
     time_out_d = np.ascontiguousarray(time_out[idx])
     yout_d = np.ascontiguousarray(yout[idx, :])
