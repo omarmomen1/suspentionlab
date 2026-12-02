@@ -365,7 +365,7 @@ function OptimizeContent() {
             </div>
             <label className="block text-gray-400">
               Vehicle speed: <span className="font-mono text-gray-100">{(roadSpeed * 3.6).toFixed(0)} km/h</span>
-              <input type="range" min={15} max={60} value={roadSpeed} onChange={(e) => setRoadSpeed(Number(e.target.value))} className="mt-1 w-full accent-[#C8F04B]" />
+              <input type="range" min={15} max={60} value={roadSpeed} onChange={(e) => setRoadSpeed(Number(e.target.value))} className="mt-1 w-full accent-signal" />
             </label>
             <button id="run-batch-optimize-btn" type="button" onClick={() => runBatchOptimization(true)} disabled={isRunning} className={`${BTN_PRIMARY} w-full`}>
               {isRunning ? "Evaluating candidates..." : `Run grid-search sweep (${gridSize} points)`}
@@ -557,7 +557,7 @@ function ParetoScatter({
             <line y1={T} y2={H - B} x1={L + f * (W - L - R)} x2={L + f * (W - L - R)} stroke="rgba(255,255,255,0.05)" />
           </g>
         ))}
-        {line.length > 1 ? <path d={line.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")} fill="none" stroke="#C8F04B" strokeWidth="1.5" strokeDasharray="4 3" /> : null}
+        {line.length > 1 ? <path d={line.map((p, i) => `${i === 0 ? "M" : "L"}${p.x.toFixed(1)} ${p.y.toFixed(1)}`).join(" ")} fill="none" stroke="var(--color-signal)" strokeWidth="1.5" strokeDasharray="4 3" /> : null}
         {pts.map((c) => {
           const opt = isOptimal(c);
           const sel = selectedId === c.candidate_id;
@@ -565,15 +565,15 @@ function ParetoScatter({
           const cy = py(c.objectives.tire_load_variation);
           return (
             <g key={c.candidate_id} className="cursor-pointer" onClick={() => onSelect(c)} onMouseEnter={() => onHover(c)} onMouseLeave={() => onHover(null)}>
-              {sel ? <circle cx={cx} cy={cy} r="12" fill="none" stroke="#fff" strokeWidth="1.5" /> : null}
-              <circle cx={cx} cy={cy} r={opt ? 6 : 4} fill={opt ? "#C8F04B" : "#6B7280"} stroke={opt ? "#0C0F12" : "#374151"} strokeWidth="1" />
+              {sel ? <circle cx={cx} cy={cy} r="12" fill="none" stroke="var(--color-white)" strokeWidth="1.5" /> : null}
+              <circle cx={cx} cy={cy} r={opt ? 6 : 4} fill={opt ? "var(--color-signal)" : "var(--color-neutral-500)"} stroke={opt ? "var(--color-neutral-950)" : "var(--color-neutral-700)"} strokeWidth="1" />
             </g>
           );
         })}
-        <text x={L} y={H - 8} fontSize="10" fill="#9CA3AF">Ride RMS accel (m/s²), lower is more comfortable. {minX.toFixed(2)} to {maxX.toFixed(2)}</text>
-        <text x={L - 6} y={T + 8} fontSize="10" fill="#9CA3AF" textAnchor="end">{maxY.toFixed(0)}</text>
-        <text x={L - 6} y={H - B} fontSize="10" fill="#9CA3AF" textAnchor="end">{minY.toFixed(0)}</text>
-        <text x={L + 4} y={T + 12} fontSize="10" fill="#9CA3AF">Tire load var (N)</text>
+        <text x={L} y={H - 8} fontSize="10" fill="var(--color-neutral-400)">Ride RMS accel (m/s²), lower is more comfortable. {minX.toFixed(2)} to {maxX.toFixed(2)}</text>
+        <text x={L - 6} y={T + 8} fontSize="10" fill="var(--color-neutral-400)" textAnchor="end">{maxY.toFixed(0)}</text>
+        <text x={L - 6} y={H - B} fontSize="10" fill="var(--color-neutral-400)" textAnchor="end">{minY.toFixed(0)}</text>
+        <text x={L + 4} y={T + 12} fontSize="10" fill="var(--color-neutral-400)">Tire load var (N)</text>
       </svg>
       <div className="mt-1 flex flex-wrap items-center gap-3 text-xs text-gray-400">
         <span className="inline-flex items-center gap-1.5"><span className="h-2.5 w-2.5 rounded-full bg-signal" />Pareto optimal</span>
