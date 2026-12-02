@@ -3,6 +3,7 @@
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { Play, RotateCcw, Zap } from "lucide-react";
+import PlanGate from "../../components/PlanGate";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import PanelChips from "../../components/studio/PanelChips";
@@ -428,7 +429,9 @@ function CompareContent() {
 export default function ComparePage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-black p-8 font-mono text-gray-400">Loading the comparison...</div>}>
-      <CompareContent />
+      <PlanGate required="PRO" feature="Deep Setup Comparison">
+        <CompareContent />
+      </PlanGate>
     </Suspense>
   );
 }
