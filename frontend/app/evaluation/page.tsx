@@ -240,6 +240,7 @@ export default function EvaluationPage() {
   const [customQuestionTitle, setCustomQuestionTitle] = useState("");
   const [customQuestionText, setCustomQuestionText] = useState("");
   const [submittingCustomQ, setSubmittingCustomQ] = useState(false);
+  const [customQuestionSeverity, setCustomQuestionSeverity] = useState("");
 
   // Telemetry time scrubber index
   const [telemetryIndex, setTelemetryIndex] = useState(37); // Peak transition point (~1.85s)
@@ -543,7 +544,7 @@ export default function EvaluationPage() {
         body: JSON.stringify({
           title: customQuestionTitle,
           question_text: customQuestionText.trim(),
-          severity: "HIGH",
+          ...(customQuestionSeverity ? { severity: customQuestionSeverity } : {}),
         }),
       });
       if (res.ok) {
@@ -2234,6 +2235,20 @@ export default function EvaluationPage() {
                   onChange={(e) => setCustomQuestionText(e.target.value)}
                   className="w-full bg-[#17171b] border border-[#26262a] rounded-xl p-3 text-white text-xs"
                 />
+              </div>
+
+              <div>
+                <label className="block text-gray-400 mb-1">Severity (optional)</label>
+                <select
+                  value={customQuestionSeverity}
+                  onChange={(e) => setCustomQuestionSeverity(e.target.value)}
+                  className="w-full bg-[#17171b] border border-[#26262a] rounded-xl px-3 py-2 text-white text-xs"
+                >
+                  <option value="">Unrated</option>
+                  <option value="CRITICAL">CRITICAL</option>
+                  <option value="WARNING">WARNING</option>
+                  <option value="INFO">INFO</option>
+                </select>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

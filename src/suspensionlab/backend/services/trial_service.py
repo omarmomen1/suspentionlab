@@ -1366,7 +1366,7 @@ class TrialService:
 
         title = data.get("title", "Custom Vehicle Dynamics Evaluation Question")
         question_text = data.get("question_text", "Investigating custom setup sensitivity.")
-        severity = data.get("severity", "MEDIUM")
+        severity = data.get("severity") or "UNRATED"
 
         q = EngineeringQuestion(
             question_id=f"Q-USER-{uuid.uuid4().hex[:6].upper()}",
