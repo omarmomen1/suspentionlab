@@ -199,3 +199,26 @@ export const SETUP_SENS_DETAILS: StudioItem[] = [
   item("setup-sensitivity.detail.backend_note", "Backend sensitivity note", "detail", 3),
 ];
 export const SETUP_SENS_INVENTORY: StudioItem[] = [...SETUP_SENS_NUMBERS, ...SETUP_SENS_PANELS, ...SETUP_SENS_DETAILS];
+
+export const SETUP_ENG_NUMBERS: StudioItem[] = [
+  item("setup-engineering.number.baseline_lat", "Observed peak lateral accel", "number", 1),
+  item("setup-engineering.number.sim_roll", "Simulated peak roll, candidate", "number", 1),
+  item("setup-engineering.number.holdout_r2", "Holdout R-squared", "number", 1),
+  item("setup-engineering.number.decision", "Engineering decision", "number", 1),
+];
+export const SETUP_ENG_PANELS: StudioItem[] = [
+  item("setup-engineering.panel.workflow", "Closed-loop workflow", "panel", 2),
+  item("setup-engineering.panel.gate", "Parameter eligibility gate", "panel", 2),
+  item("setup-engineering.panel.recon", "Prediction and reconciliation", "panel", 2),
+  item("setup-engineering.panel.failures", "Failure-mode diagnostics", "panel", 2),
+];
+export const SETUP_ENG_DETAILS: StudioItem[] = [
+  item("setup-engineering.action.run", "Run workflow", "action", 1),
+  item("setup-engineering.action.reload", "Reload artifacts", "action", 1),
+  item("setup-engineering.action.compare", "Telemetry compare link", "action", 1),
+  item("setup-engineering.action.timeline", "Engineering timeline link", "action", 1),
+  item("setup-engineering.detail.epistemic", "Epistemic chain cards", "detail", 3),
+  item("setup-engineering.detail.manifest_ids", "Manifest identifiers", "detail", 3),
+  item("setup-engineering.detail.scope_note", "Scope note", "detail", 3),
+];
+export const SETUP_ENG_INVENTORY: StudioItem[] = [...SETUP_ENG_NUMBERS, ...SETUP_ENG_PANELS, ...SETUP_ENG_DETAILS];
