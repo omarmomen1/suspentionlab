@@ -241,7 +241,7 @@ function SetupSensitivityContent() {
     { label: "Rear roll stiffness", value: fmt(si.roll_stiffness_rear_nmrad, 0), unit: "N m/rad" },
     { label: "Pitch stiffness", value: fmt(si.pitch_stiffness_nmrad, 0), unit: "N m/rad" },
     ...(finite(ab?.delta_lat_transfer_rear_n) ? [{ label: "Rear load-transfer delta", value: `${(ab!.delta_lat_transfer_rear_n > 0 ? "+" : "")}${fmt(ab!.delta_lat_transfer_rear_n, 0)}`, unit: "N" }] : []),
-    { label: "Understeer tendency", value: ab?.understeer_tendency ?? "" },
+    ...(ab?.understeer_tendency ? [{ label: "Understeer tendency", value: ab.understeer_tendency === "more" ? "More understeer" : ab.understeer_tendency === "less" ? "Less understeer" : "Balanced" }] : []),
     { label: "Front spring rate", value: fmt(si.k_spring_front_nm / 1000, 1), unit: "kN/m" },
     { label: "Rear spring rate", value: fmt(si.k_spring_rear_nm / 1000, 1), unit: "kN/m" },
     { label: "Front ARB rate", value: fmt(si.k_arb_front_nm / 1000, 1), unit: "kN/m" },
@@ -272,19 +272,19 @@ function SetupSensitivityContent() {
       status={{ label: loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run", tone: loading ? "idle" : error ? "bad" : hasRun ? "ok" : "idle" }}
       numbers={numbers}
       secondaryActions={
-        <div className="flex items-center rounded-xl border border-white/10 bg-white/5 p-1">
+        <div className="flex items-stretch rounded-xl border border-white/10 bg-white/5 p-1">
           <button
             onClick={() => setViewMode("diff")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-bold transition-all ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 font-mono text-xs font-bold transition-all ${
               viewMode === "diff" ? "bg-signal text-carbon shadow-md" : "text-gray-400 hover:text-white"
             }`}
           >
             <GitCompare size={13} />
-            Setup Diff (A vs B)
+            Setup Diff
           </button>
           <button
             onClick={() => setViewMode("sensitivity")}
-            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-bold transition-all ${
+            className={`flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 font-mono text-xs font-bold transition-all ${
               viewMode === "sensitivity" ? "bg-signal text-carbon shadow-md" : "text-gray-400 hover:text-white"
             }`}
           >
