@@ -43,13 +43,14 @@ class CreateTrackSessionRequest(BaseModel):
     vehicle_id: str = Field(..., description="Vehicle identifier")
     setup_id: str = Field(..., description="Baseline setup identifier")
     telemetry_channels: Optional[Dict[str, List[float]]] = None
-    duration_s: float = Field(8.0, ge=1.0, le=60.0)
+    duration_s: Optional[float] = Field(None, ge=0.0, description="Defaults to the span of the time channel")
 
 
 class DetectAnomalyRequest(BaseModel):
     session_code: str = Field(..., description="Source telemetry session code")
     investigation_number: int = Field(..., description="Investigation sequence number")
     detection_type: str = Field(...)
+    expected_peak_lat_g: float = Field(..., gt=0, description="Expected peak lateral g, supplied by the engineer")
 
 
 class CreateLoopQuestionRequest(BaseModel):
@@ -64,7 +65,8 @@ class CreateLoopExperimentRequest(BaseModel):
     question_id: str = Field(..., description="Linked question identifier")
     experiment_number: int = Field(..., description="Experiment sequence number")
     hypothesis: Optional[str] = None
-    changed_parameters: Optional[Dict[str, Any]] = None
+    parent_setup: Dict[str, float] = Field(..., description="Full parent setup the change is measured against")
+    changed_parameters: Dict[str, float] = Field(...)
     unchanged_parameters: Optional[Dict[str, Any]] = None
     expected_effect: Optional[str] = None
     constraints: Optional[List[Dict[str, Any]]] = None
@@ -145,6 +147,8 @@ async def create_track_session_endpoint(
             telemetry_channels=req.telemetry_channels,
             duration_s=req.duration_s,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed creating track session: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -165,6 +169,7 @@ async def detect_anomaly_endpoint(
             session_id_or_code=req.session_code,
             investigation_number=req.investigation_number,
             detection_type=req.detection_type,
+            expected_peak_lat_g=req.expected_peak_lat_g,
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
@@ -188,9 +193,9 @@ async def create_question_endpoint(
             investigation_code=req.investigation_code,
             question_number=req.question_number,
             question_text=req.question_text,
-            vehicle_id=req.vehicle_id or "CAR-2026-07",
+            vehicle_id=req.vehicle_id,
             setup_id=req.setup_id,
-            author=user.name or user.email or "Lead Performance Specialist",
+            author=user.name or user.email or str(user.user_id),
         )
     except Exception as exc:
         logger.error("Failed creating engineering question: %s", exc)
@@ -200,7 +205,7 @@ async def create_question_endpoint(
 @router.get("/evidence/{question_id}")
 async def gather_evidence_endpoint(
     question_id: str,
-    previous_session: str = Query("TS-380"),
+    previous_session: Optional[str] = Query(None),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -232,13 +237,16 @@ async def create_experiment_endpoint(
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
             question_id=req.question_id,
             experiment_number=req.experiment_number,
-            hypothesis=req.hypothesis or "Increasing front roll stiffness from 14,000 N/m to 18,500 N/m and damper rate c by +12% shifts lateral load transfer forward, arresting front slip angle expansion and restoring Turn 8 apex lateral grip.",
+            hypothesis=req.hypothesis or "",
+            parent_setup=req.parent_setup,
             changed_parameters=req.changed_parameters,
             unchanged_parameters=req.unchanged_parameters,
-            expected_effect=req.expected_effect or "Reduce dynamic front slip angle from 8.2° to < 6.0°, raising apex lateral acceleration from 1.85 G to 2.02 G.",
+            expected_effect=req.expected_effect,
             constraints=req.constraints,
-            author=user.name or user.email or "Senior Vehicle Dynamics Engineer",
+            author=user.name or user.email or str(user.user_id),
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed creating experiment: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
