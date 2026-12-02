@@ -2391,9 +2391,17 @@ export class CorrelationApi {
     car_ref?: string;
     parameter_deltas?: Record<string, number>;
   }): Promise<InvestigationDropReport> {
+    // No sample session fallback: an investigation has to name the two real sessions it compares.
+    const current = payload.current_session || payload.current_session_id;
+    const previous = payload.previous_session || payload.previous_session_id;
+    if (!current || !previous) {
+      throw new Error(
+        "investigateDivergence needs the current and previous session ids. It will not fall back to a sample session."
+      );
+    }
     const body = {
-      current_session: payload.current_session || payload.current_session_id || "SESS-SILVERSTONE-FP2",
-      previous_session: payload.previous_session || payload.previous_session_id || "SESS-SILVERSTONE-FP1",
+      current_session: current,
+      previous_session: previous,
       parameter_deltas: payload.parameter_deltas,
     };
     return apiJson<InvestigationDropReport>("/api/v1/telemetry/investigate-divergence", {
