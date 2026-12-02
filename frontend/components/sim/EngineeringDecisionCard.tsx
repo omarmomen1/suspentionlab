@@ -107,18 +107,18 @@ export default function EngineeringDecisionCard({
     if (accelRms < 0.315) {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "EXCELLENT (ISO COMFORT)";
       verdictColor = isOutOfDomain
-        ? "text-rose-400 border-rose-500/40 bg-rose-950/40"
+        ? "text-rose-400 border-rose-500/40 bg-black/30"
         : "text-signal border-signal/40 bg-black/30";
       verdictDesc = `Comfort vibration is below ISO 2631-1 comfortable limit (RMS: ${accelRms.toFixed(3)} m/s²).`;
     } else if (accelRms < 0.63) {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "GOOD (MODERATE COMFORT)";
       verdictColor = isOutOfDomain
-        ? "text-rose-400 border-rose-500/40 bg-rose-950/40"
+        ? "text-rose-400 border-rose-500/40 bg-black/30"
         : "text-signal border-signal/40 bg-black/30";
       verdictDesc = `Vibration level is moderate (RMS: ${accelRms.toFixed(3)} m/s²).`;
     } else {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN · HARSH" : "WARNING (HARSH)";
-      verdictColor = "text-rose-400 border-rose-500/40 bg-rose-950/40";
+      verdictColor = "text-rose-400 border-rose-500/40 bg-black/30";
       verdictDesc = `Vibration level exceeds uncomfortable threshold (RMS: ${accelRms.toFixed(3)} m/s²).`;
     }
   }

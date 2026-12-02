@@ -87,8 +87,8 @@ const TIER_CONFIG: Record<
   "OUT-OF-DOMAIN": {
     label: "OUT-OF-DOMAIN",
     color: "#f43f5e",
-    bg: "bg-rose-950/60",
-    border: "border-rose-500/40",
+    bg: "bg-black/30",
+    border: "border-rose-500/60",
     desc: "Parameters outside physical/solver bounds. Do not use for race decisions.",
     icon: ShieldAlert,
   },
