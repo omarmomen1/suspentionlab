@@ -844,13 +844,13 @@ export default function EvaluationPage() {
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Active vehicle</dt>
-                <dd className="truncate font-mono text-gray-100">
+                <dd className="text-right font-mono text-gray-100 break-words">
                   {workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Current stage</dt>
-                <dd className="truncate font-mono text-signal">{stageFull}</dd>
+                <dd className="text-right font-mono text-signal break-words">{stageFull}</dd>
               </div>
             </dl>
           </StudioCard>
