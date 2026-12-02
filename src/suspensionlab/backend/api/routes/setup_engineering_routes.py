@@ -73,8 +73,10 @@ def _require_reference_dataset() -> None:
         )
 
 
-# Plan gate first, so a FREE account still gets 403 and not a statement about the server.
-_PRO_AND_DATASET = _PRO_ONLY + [Depends(_require_reference_dataset)]
+# Used as a parameter dependency on the three engine routes. Route-level
+# dependencies (the plan gate) run first, so a FREE account still gets 403 and
+# not a statement about the server.
+_DATASET = Depends(_require_reference_dataset)
 
 
 # ── Wave 5A: Manifest baseline state ──────────────────────────────────────────
@@ -368,10 +370,11 @@ async def create_setup_candidate_endpoint(
         raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
 
 
-@router.post("/simulate", dependencies=_PRO_AND_DATASET)
+@router.post("/simulate", dependencies=_PRO_ONLY)
 async def simulate_candidate_endpoint(
     req: SimulateCandidateRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
+    _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Section 6: Execute genuine production 14-DOF multibody simulation."""
     try:
@@ -405,11 +408,12 @@ async def compare_setups_endpoint(
     )
 
 
-@router.post("/validate-holdout", dependencies=_PRO_AND_DATASET)
+@router.post("/validate-holdout", dependencies=_PRO_ONLY)
 async def validate_holdout_endpoint(
     req: BlindValidationRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
+    _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Section 9: Execute sealed blind holdout validation with zero data leakage."""
     try:
@@ -569,12 +573,13 @@ async def diagnose_failure_endpoint(
     )
 
 
-@router.post("/execute-workflow", dependencies=_PRO_AND_DATASET)
+@router.post("/execute-workflow", dependencies=_PRO_ONLY)
 async def execute_full_workflow_endpoint(
     approver_name: str = Query("", description="Ignored: the server sets the approver from the authenticated user"),
     approver_role: str = Query("", description="Ignored: the server sets the role from the authenticated user"),
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
+    _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Final Gate: Executes complete end-to-end setup engineering workflow."""
     server_name, server_role = _authenticated_identity(user)
