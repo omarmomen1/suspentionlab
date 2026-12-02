@@ -10,11 +10,11 @@
   --font-mono: var(--font-jetbrains-mono), 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
 
   /* ── Motorsport Carbon & Telemetry Core Tokens ───────────────────────────── */
-  --color-ansys-yellow: #F59E0B;
-  --color-ansys-yellow-hover: #D97706;
-  --color-ansys-gold: #F59E0B;
-  --color-ansys-amber: #F59E0B;
-  --color-ansys-amber-hover: #D97706;
+  --color-ansys-yellow: #D1D5DB;
+  --color-ansys-yellow-hover: #9CA3AF;
+  --color-ansys-gold: #D1D5DB;
+  --color-ansys-amber: #D1D5DB;
+  --color-ansys-amber-hover: #9CA3AF;
   --color-ansys-dark: #090B10;
   --color-ansys-surface: #11151F;
   --color-ansys-border: rgba(255, 255, 255, 0.08);
@@ -25,7 +25,7 @@
   --color-panel: #13181D;
   --color-signal: #C8F04B;
   --color-verified: #4AD991;
-  --color-warning: #FFB84D;
+  --color-warning: #E5E7EB;
   --color-fault: #FF5C5C;
   --color-measured: #57C8DC;
   --color-hairline: rgba(255, 255, 255, 0.10);
@@ -33,25 +33,25 @@
   --color-black: #090B10;
 
   /* Primary Yellow / Amber Accent Remap */
-  --color-yellow-200: #FDE68A;
-  --color-yellow-300: #FCD34D;
-  --color-yellow-400: #F59E0B;
-  --color-yellow-500: #D97706;
-  --color-yellow-600: #B45309;
-  --color-yellow-700: #92400E;
-  --color-yellow-800: #6B3D0E;
-  --color-yellow-900: #45270B;
-  --color-yellow-950: #1C140A;
+  --color-yellow-200: #F3F4F6;
+  --color-yellow-300: #E5E7EB;
+  --color-yellow-400: #D1D5DB;
+  --color-yellow-500: #9CA3AF;
+  --color-yellow-600: #6B7280;
+  --color-yellow-700: #4B5563;
+  --color-yellow-800: #374151;
+  --color-yellow-900: #1F2937;
+  --color-yellow-950: #14171B;
 
-  --color-amber-200: #FDE68A;
-  --color-amber-300: #FCD34D;
-  --color-amber-400: #F59E0B;
-  --color-amber-500: #F59E0B;
-  --color-amber-600: #D97706;
-  --color-amber-700: #9A5509;
-  --color-amber-800: #6B3D0E;
-  --color-amber-900: #45270B;
-  --color-amber-950: #1C140A;
+  --color-amber-200: #F3F4F6;
+  --color-amber-300: #E5E7EB;
+  --color-amber-400: #D1D5DB;
+  --color-amber-500: #9CA3AF;
+  --color-amber-600: #6B7280;
+  --color-amber-700: #4B5563;
+  --color-amber-800: #374151;
+  --color-amber-900: #1F2937;
+  --color-amber-950: #14171B;
 
   /* Carbon & Matte Graphite Neutrals */
   --color-slate-700: #283246;
@@ -182,8 +182,8 @@
     --surface-plot: #0D1017;
     --surface-card: #11151F;
     --border-hairline: rgba(255, 255, 255, 0.08);
-    --accent-amber: #F59E0B;
-    --accent-amber-hover: #D97706;
+    --accent-amber: #D1D5DB;
+    --accent-amber-hover: #9CA3AF;
     --accent-ink: #090A0F;
   }
 
@@ -602,9 +602,9 @@
 
 /* A disabled primary button reads as disabled: neutral fill, neutral border, neutral text,
    no accent. Lime at reduced opacity renders as olive, which is a colour we do not use. */
-button:disabled.bg-signal,
-button:disabled[class*="bg-[#C8F04B]"],
-button:disabled[class*="bg-[#c8f04b]"],
+button:disabled.bg-signal:not([aria-busy="true"]):not(:has(.animate-spin)),
+button:disabled[class*="bg-[#C8F04B]"]:not([aria-busy="true"]):not(:has(.animate-spin)),
+button:disabled[class*="bg-[#c8f04b]"]:not([aria-busy="true"]):not(:has(.animate-spin)),
 a[aria-disabled="true"].bg-signal {
   background-color: #1a1d21 !important;
   border-color: rgba(255, 255, 255, 0.14) !important;
