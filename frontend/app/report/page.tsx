@@ -11,7 +11,6 @@ import {
   FileDown, Eye, Loader2, RefreshCw, XCircle, ShieldAlert
 } from "lucide-react";
 import Plot from "../../components/sim/Plot";
-import TrustBadge from "../../components/TrustBadge";
 import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
@@ -445,10 +444,12 @@ function ReportContent() {
       leftCards={
         <>
           <VerdictRail
-            status={report.status}
+            status={hasText(report.validation_status) ? (String(report.validation_status).toUpperCase() === "UNVALIDATED" ? "WARNING" : report.validation_status) : "NOT_RUN"}
+            statusLabel={hasText(report.validation_status) ? String(report.validation_status) : "No validation recorded"}
+            statusDetail={`Approval status: ${report.status}`}
             heroes={typeof report.correlation_pct === "number" ? [{ label: "Telemetry correlation", value: report.correlation_pct.toFixed(1), unit: "%" }] : []}
           >
-            {hasText(report.validation_status) && <p className="text-xs text-gray-400">Validation: {report.validation_status}</p>}
+            <p className="text-xs text-gray-400">Approval: {String(report.status)}</p>
           </VerdictRail>
           {(report as any).is_default_vehicle_baseline && (
             <StudioCard title="Reference baseline" testId="report-baseline-note">
@@ -602,14 +603,16 @@ function ReportContent() {
                       style={{ width: "100%", height: "100%" }}
                       useResizeHandler
                     />
-                  ) : null}
+                  ) : (
+                    <p data-testid="report-plot-empty" className="text-xs text-gray-400">The solver returned no G-G envelope for this run.</p>
+                  )}
                 </div>
               </div>
 
               <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black">Aerodynamic Downforce vs Speed</h3>
                 <div className="h-[280px]">
-                  {plotData?.aerodynamics ? (
+                  {Array.isArray(plotData?.aerodynamics?.speed_kmh) && plotData.aerodynamics.speed_kmh.length > 0 ? (
                     <Plot
                       data={[
                         {
@@ -637,7 +640,9 @@ function ReportContent() {
                       style={{ width: "100%", height: "100%" }}
                       useResizeHandler
                     />
-                  ) : null}
+                  ) : (
+                    <p data-testid="report-plot-empty" className="text-xs text-gray-400">The solver returned no aerodynamic downforce or drag curves for this run.</p>
+                  )}
                 </div>
               </div>
             </div>
@@ -653,7 +658,7 @@ function ReportContent() {
             <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <h3 className="text-sm font-bold text-white print:text-black">Kinematic Camber & Toe Gain Curves</h3>
               <div className="h-[280px]">
-                {plotData?.kinematics ? (
+                {Array.isArray(plotData?.kinematics?.heave_travel_mm) && plotData.kinematics.heave_travel_mm.length > 0 ? (
                   <Plot
                     data={[
                       {
@@ -681,7 +686,9 @@ function ReportContent() {
                     style={{ width: "100%", height: "100%" }}
                     useResizeHandler
                   />
-                ) : null}
+                ) : (
+                  <p data-testid="report-plot-empty" className="text-xs text-gray-400">The solver returned no camber or toe gain curve for this run.</p>
+                )}
               </div>
             </div>
           </div>
@@ -698,7 +705,7 @@ function ReportContent() {
 
             <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
+                {hasText(metrics["Wk-Weighted RMS Accel"]) && <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
                   <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">Wk-Weighted RMS Accel</p>
                   <p className="text-xl font-bold font-sans leading-relaxed text-signal print:text-black mt-1">
                     {metrics["Wk-Weighted RMS Accel"]}
@@ -706,7 +713,7 @@ function ReportContent() {
                   <p className="text-xs text-gray-400 print:text-gray-600 mt-0.5">
                     {comfortCategory ? `Category: ${comfortCategory}` : null}
                   </p>
-                </div>
+                </div>}
                 <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
                   <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">Vibration Dose Value (VDV)</p>
                   <p className="text-xl font-bold font-sans leading-relaxed text-gray-100 print:text-black mt-1">
@@ -756,14 +763,6 @@ function ReportContent() {
                 <p className="col-span-full"><strong className="text-zinc-400 print:text-gray-600">ARTIFACT_HASH:</strong> <span className="break-all text-signal">{report.artifact_hash}</span></p>
               </div>
 
-              {/* Wave 6: solver provenance Trust Badge */}
-              <TrustBadge
-                solverVersion={report.solver_version}
-                runId={report.run_id}
-                inputSha256={report.input_hash}
-                className="mt-3"
-              />
-
               {/* Approval Box */}
               <div className={`mt-6 p-4 rounded-xl border ${
                 isApproved
@@ -776,15 +775,19 @@ function ReportContent() {
                   <span className="font-bold flex items-center gap-1.5">
                     <ShieldCheck size={16} /> CHIEF ENGINEER DECISION SIGN-OFF: {report.status}
                   </span>
-                  <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
-                    {report.approval?.role}
-                  </span>
+                  {hasText(report.approval?.role) && (
+                    <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
+                      {report.approval?.role}
+                    </span>
+                  )}
                 </div>
-                <p className="mt-2 text-xs italic text-gray-300 font-sans">
-                  &ldquo;{report.approval?.comment}&rdquo;
-                </p>
+                {hasText(report.approval?.comment) && (
+                  <p className="mt-2 text-xs italic text-gray-300 font-sans">
+                    &ldquo;{report.approval?.comment}&rdquo;
+                  </p>
+                )}
                 <div className="mt-3 text-xs text-gray-400 font-sans flex flex-wrap justify-between gap-2">
-                  <span>Signee: <strong>{report.approval?.name}</strong></span>
+                  {hasText(report.approval?.name) && <span>Signee: <strong>{report.approval?.name}</strong></span>}
                   <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "pending"}</strong></span>
                 </div>
                 {report.approval?.signature && (
