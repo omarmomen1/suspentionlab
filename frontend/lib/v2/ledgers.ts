@@ -29,7 +29,7 @@ export function quarterCarLedgerRows(r: Record<string, any> | null, params: Reco
  * reference to verify against. A passing run shows as "No baseline" instead.
  */
 function solverStatus(runStatus: string): { status: string; statusLabel?: string } {
-  return runStatus === "VERIFIED" ? { status: "NOT_RUN", statusLabel: "No baseline" } : { status: runStatus };
+  return runStatus === "VERIFIED" || runStatus === "NOT_RUN" ? { status: "NOT_RUN", statusLabel: "No baseline" } : { status: runStatus };
 }
 
 export function fullCarLedgerRows(r: Record<string, any> | null, params: Record<string, any> | null, runStatus: string, source: string): LedgerRow[] {
