@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { TriangleAlert } from "lucide-react";
 
 /** Frame for a chart: says whose data it is, so sample numbers can never pass as real. */
 export default function ChartCard({
@@ -12,11 +13,11 @@ export default function ChartCard({
         <span className="text-sm font-bold text-white">{title}</span>
         <span
           className={
-            "text-xs font-bold tracking-wider px-2 py-0.5 rounded border " +
-            (sample ? "border-signal/40 bg-carbon text-gray-200" : "border-signal/50 text-signal")
+            "inline-flex items-center gap-1 text-xs font-bold tracking-wider px-2 py-0.5 rounded border " +
+            (sample ? "border-white/30 bg-carbon text-gray-100" : "border-signal/50 text-signal")
           }
         >
-          {sample ? "SAMPLE DATA, NOT A CAR" : "YOUR DATA"}
+          {sample ? <><TriangleAlert size={12} aria-hidden="true" />SAMPLE DATA, NOT A CAR</> : "YOUR DATA"}
         </span>
         <span className="text-xs text-zinc-500">{dataLabel}</span>
       </figcaption>

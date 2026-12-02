@@ -69,75 +69,75 @@
   --color-gray-950: #090B10;
 
   /* Muted Industrial Purple / Violet / Indigo (softened from harsh neon) */
-  --color-purple-200: #D6D1EB;
-  --color-purple-300: #BCB4DE;
-  --color-purple-400: #9E92CA;
-  --color-purple-500: #7D70AA;
-  --color-purple-600: #665A90;
-  --color-purple-700: #514773;
-  --color-purple-800: #3C3557;
-  --color-purple-900: #28243B;
-  --color-purple-950: #171525;
+  --color-purple-200: #F3F4F6;
+  --color-purple-300: #E5E7EB;
+  --color-purple-400: #D1D5DB;
+  --color-purple-500: #9CA3AF;
+  --color-purple-600: #6B7280;
+  --color-purple-700: #4B5563;
+  --color-purple-800: #374151;
+  --color-purple-900: #1F2937;
+  --color-purple-950: #14171B;
 
-  --color-violet-300: #BCB4DE;
-  --color-violet-400: #9E92CA;
-  --color-violet-500: #7D70AA;
-  --color-violet-600: #665A90;
-  --color-violet-700: #514773;
-  --color-violet-800: #3C3557;
-  --color-violet-900: #28243B;
-  --color-violet-950: #171525;
+  --color-violet-300: #E5E7EB;
+  --color-violet-400: #D1D5DB;
+  --color-violet-500: #9CA3AF;
+  --color-violet-600: #6B7280;
+  --color-violet-700: #4B5563;
+  --color-violet-800: #374151;
+  --color-violet-900: #1F2937;
+  --color-violet-950: #14171B;
 
-  --color-indigo-200: #CFD8EA;
-  --color-indigo-300: #B4C1DD;
-  --color-indigo-400: #8B9DC3;
-  --color-indigo-500: #687CA6;
-  --color-indigo-600: #53668C;
-  --color-indigo-700: #415170;
-  --color-indigo-800: #303D56;
-  --color-indigo-900: #20293D;
-  --color-indigo-950: #131826;
+  --color-indigo-200: #F3F4F6;
+  --color-indigo-300: #E5E7EB;
+  --color-indigo-400: #D1D5DB;
+  --color-indigo-500: #9CA3AF;
+  --color-indigo-600: #6B7280;
+  --color-indigo-700: #4B5563;
+  --color-indigo-800: #374151;
+  --color-indigo-900: #1F2937;
+  --color-indigo-950: #14171B;
 
   /* Muted Industrial Emerald / Green (softened from harsh neon) */
-  --color-emerald-200: #B5DFCE;
-  --color-emerald-300: #82C9AC;
-  --color-emerald-400: #4AB890;
-  --color-emerald-500: #279E74;
-  --color-emerald-600: #1F7E5D;
-  --color-emerald-700: #19644A;
-  --color-emerald-800: #154C39;
-  --color-emerald-900: #11362A;
-  --color-emerald-950: #0C201B;
+  --color-emerald-200: #E4F7A8;
+  --color-emerald-300: #D6F56E;
+  --color-emerald-400: #C8F04B;
+  --color-emerald-500: #A6C83E;
+  --color-emerald-600: #7E9B2E;
+  --color-emerald-700: #5E7523;
+  --color-emerald-800: #3F5019;
+  --color-emerald-900: #2A3611;
+  --color-emerald-950: #161C09;
 
-  --color-green-200: #B5DFCE;
-  --color-green-300: #82C9AC;
-  --color-green-400: #4AB890;
-  --color-green-500: #279E74;
-  --color-green-600: #1F7E5D;
-  --color-green-700: #19644A;
-  --color-green-800: #154C39;
-  --color-green-900: #11362A;
-  --color-green-950: #0C201B;
+  --color-green-200: #E4F7A8;
+  --color-green-300: #D6F56E;
+  --color-green-400: #C8F04B;
+  --color-green-500: #A6C83E;
+  --color-green-600: #7E9B2E;
+  --color-green-700: #5E7523;
+  --color-green-800: #3F5019;
+  --color-green-900: #2A3611;
+  --color-green-950: #161C09;
 
   /* Muted Industrial Blue / Sky / Cyan / Teal */
-  --color-blue-200: #B6CEE6;
-  --color-blue-300: #8FB4DA;
-  --color-blue-400: #6196CB;
-  --color-blue-500: #467AB0;
-  --color-blue-600: #366190;
-  --color-blue-700: #2A4D73;
-  --color-blue-800: #203957;
-  --color-blue-900: #17283D;
-  --color-blue-950: #0F1926;
+  --color-blue-200: #F3F4F6;
+  --color-blue-300: #E5E7EB;
+  --color-blue-400: #D1D5DB;
+  --color-blue-500: #9CA3AF;
+  --color-blue-600: #6B7280;
+  --color-blue-700: #4B5563;
+  --color-blue-800: #374151;
+  --color-blue-900: #1F2937;
+  --color-blue-950: #14171B;
 
-  --color-sky-200: #B3D5E8;
-  --color-sky-300: #8DC0DB;
-  --color-sky-400: #5BA3C8;
-  --color-sky-500: #3E85AA;
-  --color-sky-600: #306B8B;
-  --color-sky-800: #1C4056;
-  --color-sky-900: #142D3D;
-  --color-sky-950: #0E1B24;
+  --color-sky-200: #F3F4F6;
+  --color-sky-300: #E5E7EB;
+  --color-sky-400: #D1D5DB;
+  --color-sky-500: #9CA3AF;
+  --color-sky-600: #6B7280;
+  --color-sky-800: #374151;
+  --color-sky-900: #1F2937;
+  --color-sky-950: #14171B;
 
   --color-cyan-200: #A5DCE6;
   --color-cyan-300: #6ECAD9;
@@ -148,12 +148,12 @@
   --color-cyan-900: #123747;
   --color-cyan-950: #0B1F29;
 
-  --color-teal-300: #7ECAC2;
-  --color-teal-400: #45B0A6;
-  --color-teal-500: #2A8F86;
-  --color-teal-800: #164946;
-  --color-teal-900: #113634;
-  --color-teal-950: #0D2020;
+  --color-teal-300: #E5E7EB;
+  --color-teal-400: #D1D5DB;
+  --color-teal-500: #9CA3AF;
+  --color-teal-800: #374151;
+  --color-teal-900: #1F2937;
+  --color-teal-950: #14171B;
 
   /* Harmonized Racing Coral / Red */
   --color-rose-200: #F4B9C3;
