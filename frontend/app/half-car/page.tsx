@@ -329,7 +329,7 @@ function HalfCarDashboard() {
         {isRunning
           ? "Solving 4-DOF half car ODE system..."
           : r
-          ? `Simulation completed. Heave frequency: ${r.f_n_heave?.toFixed(2) ?? "N/A"} Hertz, Pitch frequency: ${r.f_n_pitch?.toFixed(2) ?? "N/A"} Hertz`
+          ? `Simulation completed.${r.f_n_heave != null ? ` Heave frequency: ${r.f_n_heave.toFixed(2)} Hertz.` : ""}${r.f_n_pitch != null ? ` Pitch frequency: ${r.f_n_pitch.toFixed(2)} Hertz.` : ""}`
           : ""}
       </div>
       <StudioCard title="Results" bodyClassName="p-0">
