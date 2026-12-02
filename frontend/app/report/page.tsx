@@ -16,6 +16,34 @@ import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { alertModal } from "../../components/sim/ModalHost";
+import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
+import VerdictRail from "../../components/v2/VerdictRail";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
+import { item } from "../../components/records/items";
+
+const PANELS = [
+  item("report.panel.executive", "1. Executive decision", "panel", 2),
+  item("report.panel.lap", "2. Lap and G-G", "panel", 2),
+  item("report.panel.kinematics", "3. Kinematics", "panel", 2),
+  item("report.panel.nvh", "4. Ride and NVH", "panel", 2),
+  item("report.panel.twin", "5. Digital twin lineage", "panel", 2),
+];
+const INVENTORY = [
+  item("report.number.lap", "Simulated lap delta", "number", 1),
+  item("report.number.grip", "Front turn-in grip", "number", 1),
+  item("report.number.stability", "Rear platform stability", "number", 1),
+  item("report.number.correlation", "Telemetry correlation", "number", 1),
+  item("report.number.nvh", "Ride comfort numbers", "number", 2),
+  item("report.control.run", "Select simulation run", "control", 1),
+  item("report.control.baseline", "Compare against baseline run", "control", 1),
+  item("report.action.sign", "Sign and approve", "action", 1),
+  item("report.action.reject", "Reject", "action", 1),
+  item("report.action.pdf", "Export PDF", "action", 1),
+  item("report.action.share", "Share token", "action", 1),
+  ...PANELS,
+];
 
 const DARK_PLOT_BASE = {
   paper_bgcolor: "transparent",
@@ -39,7 +67,6 @@ function ReportContent() {
     simulation.activeRunId ||
     "";
 
-  const [activeTab, setActiveTab] = useState<"all" | "executive" | "lap" | "kinematics" | "nvh" | "digital_twin">("all");
   const [copied, setCopied] = useState(false);
   const [loading, setLoading] = useState(true);
   // SL-18: bounded hydration. After 12 s we stop implying the report is about
@@ -136,10 +163,10 @@ function ReportContent() {
             status: fullRecord.status,
             approval: {
               status: fullRecord.status,
-              name: fullRecord.approved_by_email ? fullRecord.approved_by_email.split("@")[0].toUpperCase() : "Chief Race Engineer",
-              role: fullRecord.approved_by_role || "ENGINEER",
-              timestamp: fullRecord.approved_at || new Date().toISOString(),
-              comment: fullRecord.approval_comment || "Validated under engineering correlation threshold.",
+              name: fullRecord.approved_by_email ? fullRecord.approved_by_email.split("@")[0].toUpperCase() : undefined,
+              role: fullRecord.approved_by_role || undefined,
+              timestamp: fullRecord.approved_at || undefined,
+              comment: fullRecord.approval_comment || undefined,
               signature: fullRecord.approval_signature,
             },
             signature_verification: fullRecord.signature_verification,
@@ -206,11 +233,7 @@ function ReportContent() {
 
   const handleOpenApprovalModal = (action: "APPROVED" | "REJECTED") => {
     setApprovalAction(action);
-    setApprovalComment(
-      action === "APPROVED"
-        ? "Signed off under telemetry residual correlation threshold."
-        : "Rejected: Residual error exceeds allowable track tolerance."
-    );
+    setApprovalComment("");
     setApprovalModalOpen(true);
   };
 
@@ -226,8 +249,8 @@ function ReportContent() {
         status: res.status,
         approval: {
           status: res.status,
-          name: res.approved_by_email ? res.approved_by_email.split("@")[0].toUpperCase() : "Chief Race Engineer",
-          role: res.approved_by_role || "ENGINEER",
+          name: res.approved_by_email ? res.approved_by_email.split("@")[0].toUpperCase() : undefined,
+          role: res.approved_by_role || undefined,
           timestamp: res.approved_at,
           comment: res.approval_comment,
           signature: res.approval_signature,
@@ -246,7 +269,8 @@ function ReportContent() {
     }
   };
 
-  const showAll = activeTab === "all";
+  const layers = useStudioLayers("report");
+  const deck = usePanelDeck(layers, PANELS);
 
   if (loading) {
     // SL-18: section skeletons that match the real report layout, so the page
@@ -286,8 +310,8 @@ function ReportContent() {
             ))}
           </div>
           {loadTimedOut && (
-            <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-amber-200 leading-relaxed">
+            <div className="rounded-xl border border-signal bg-panel p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <p className="text-xs text-gray-100 leading-relaxed">
                 The report is taking longer than 12 s to hydrate. Nothing was lost — reload to retry the same run.
               </p>
               <button
@@ -307,8 +331,8 @@ function ReportContent() {
   if (error || !report) {
     return (
       <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white flex flex-col items-center justify-center p-8 space-y-4">
-        <AlertCircle className="text-rose-500" size={36} />
-        <h1 className="text-lg font-bold text-rose-300">Report Loading Error</h1>
+        <AlertCircle className="text-red-400" size={36} />
+        <h1 className="text-lg font-bold text-red-300">Report Loading Error</h1>
         <p className="text-xs text-gray-400 max-w-md text-center">{error || "No engineering report data found."}</p>
         <button
           onClick={triggerBenchmarkSimulation}
@@ -327,252 +351,134 @@ function ReportContent() {
   const isApproved = report.status === "APPROVED" || report.status === "EXPORTED";
   const isRejected = report.status === "REJECTED";
 
+  const hasText = (v: unknown) => typeof v === "string" && v.trim() !== "" && !/^baseline run \(no comparison\)$/i.test(v.trim());
+  const kpi = (id: string, label: string, v: unknown): CockpitNumber | null => (hasText(v) ? { id, label, value: String(v), tone: "plain" } : null);
+  const numbers = [
+    kpi("report.number.lap", "Simulated lap delta", metrics["Simulated Lap Delta"]),
+    kpi("report.number.grip", "Front turn-in grip", metrics["Front Turn-in Grip"]),
+    kpi("report.number.stability", "Rear platform stability", metrics["Rear Platform Stability"]),
+    typeof report.correlation_pct === "number" ? { id: "report.number.correlation", label: "Telemetry correlation", value: report.correlation_pct.toFixed(1), unit: "%" } : null,
+  ].filter((n): n is CockpitNumber => n !== null);
+  const col = ([
+    ["Wk-weighted RMS accel", metrics["Wk-Weighted RMS Accel"]],
+    ["Vibration dose value", metrics["Vibration Dose Value (VDV)"]],
+    ["Heave natural frequency", metrics["Heave Natural Frequency"]],
+    ["Damping ratio", metrics["Damping Ratio"]],
+    ["Comfort category", report.comfort_category],
+  ] as [string, unknown][]).filter(([, v]) => hasText(v)).map(([label, v]) => ({ label, value: String(v) }));
+  const refs = [["Vehicle", report.vehicle_ref], ["Track", report.track_ref], ["Setup", report.setup_ref], ["Run", report.run_id]].filter(([, v]) => hasText(v));
+  const btn = "inline-flex items-center gap-1.5 rounded border border-hairline px-2.5 py-1 text-xs font-semibold text-gray-200 hover:text-signal";
+  const sel = "rounded border border-hairline bg-carbon px-2 py-1 font-mono text-xs text-gray-200 focus:border-signal focus:outline-none";
+
   return (
-    <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white p-6 md:p-10 font-sans print:p-0 print:bg-white print:text-black">
-      <div ref={reportRef} className="max-w-6xl mx-auto space-y-8 print:space-y-6">
-
-        {/* ── TOP ACTION BAR & HEADER ── */}
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-[#1c1c20] pb-6 print:border-gray-300">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="px-2 py-0.5 rounded text-xs font-bold bg-signal/15 text-signal border border-signal/30 tracking-wider">
-                STAGE 6: OFFICIAL REPORT
-              </span>
-              <span className="text-zinc-300">·</span>
-              <span className="text-xs text-gray-400 font-mono font-bold">{report.doc_id || "DOC-2026-SL-0001"}</span>
-              <span className="text-zinc-300">·</span>
-              <span className={`text-xs font-bold px-2 py-0.5 rounded border flex items-center gap-1 ${
-                isApproved
-                  ? "bg-emerald-950/80 text-emerald-400 border-emerald-500/40"
-                  : isRejected
-                  ? "bg-rose-950/80 text-rose-400 border-rose-500/40"
-                  : "bg-amber-950/80 text-amber-400 border-amber-500/40"
-              }`}>
-                <ShieldCheck size={12} /> {report.status}
-              </span>
-            </div>
-            <h1 className="text-2xl md:text-3xl font-black tracking-tight text-white print:text-black flex items-center gap-3">
-              {report.title || "Engineering Decision & Compliance Report"}
-            </h1>
-            <p className="text-xs text-gray-400 print:text-gray-700 mt-1">
-              Vehicle: <strong className="text-gray-200 print:text-black">{report.vehicle_ref || "CAR-07"}</strong> &middot;
-              Track: <strong className="text-gray-200 print:text-black">{report.track_ref || "SPA-FRANCORCHAMPS"}</strong> &middot;
-              Setup: <strong className="text-amber-400 print:text-amber-800">{report.setup_ref || "REV-01"}</strong> &middot;
-              Run: <span className="font-mono text-gray-300">{report.run_id}</span>
-            </p>
-          </div>
-
-          <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
-            {runsList.length > 1 && (
-              <select
-                aria-label="Select simulation run"
-                value={selectedRunLabel}
-                onChange={(e) => {
-                  const nextRun = e.target.value;
-                  setSelectedRunLabel(nextRun);
-                  if (baselineRunLabel === nextRun) {
-                    setBaselineRunLabel("");
-                    loadReportForRun(nextRun, true, "");
-                  } else {
-                    loadReportForRun(nextRun);
-                  }
-                }}
-                className="px-3 py-1.5 rounded-xl bg-[#141417] border border-[#25252c] text-xs font-mono text-gray-300 focus:outline-none focus:border-signal"
-              >
-                {runsList.map((run) => (
-                  <option key={run.label} value={run.label}>
-                    {run.label} ({run.track_ref || run.simulation_type})
-                  </option>
-                ))}
-              </select>
-            )}
-            {runsList.length > 1 && (
-              <select
-                aria-label="Compare against baseline run"
-                value={baselineRunLabel}
-                onChange={(e) => {
-                  const nextBase = e.target.value;
-                  setBaselineRunLabel(nextBase);
-                  loadReportForRun(selectedRunLabel || report.run_id, true, nextBase);
-                }}
-                className="px-3 py-1.5 rounded-xl bg-[#141417] border border-[#25252c] text-xs font-mono text-gray-300 focus:outline-none focus:border-signal"
-              >
-                <option value="">Baseline run (no comparison)</option>
-                {runsList
-                  .filter((run) => run.label !== selectedRunLabel)
-                  .map((run) => (
-                    <option key={run.label} value={run.label}>
-                      vs {run.label}
-                    </option>
-                  ))}
-              </select>
-            )}
-
-            {!isApproved && (
-              <button
-                onClick={() => handleOpenApprovalModal("APPROVED")}
-                className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white transition flex items-center gap-1.5 shadow-sm"
-              >
-                <ShieldCheck size={14} /> Sign & Approve
-              </button>
-            )}
-            {!isRejected && !isApproved && (
-              <button
-                onClick={() => handleOpenApprovalModal("REJECTED")}
-                className="px-3.5 py-2 rounded-xl bg-[#1f1618] hover:bg-rose-950 border border-rose-800/40 text-xs font-semibold text-rose-300 transition flex items-center gap-1.5"
-              >
-                <XCircle size={14} /> Reject
-              </button>
-            )}
-
-            <PDFExport
-              runLabel={report.run_id}
-              fileName={`SuspensionLab-PRO-Decision-Report-${report.run_id}`}
-              title="Engineering Decision & Compliance Report"
-              docId={report.doc_id || "DOC-2026-SL-0001"}
-              vehicleRef={report.vehicle_ref || "CAR-07"}
-              setupRef={report.setup_ref || "REV-01"}
-              trackRef={report.track_ref || "SPA-FRANCORCHAMPS"}
-              tireRef={report.tire_ref || "TIRE-MF52-COMPOUND-SOFT"}
-              telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
-              solverVersion={report.solver_version || "RK45 / BDF Adaptive Stiff"}
-              physicsVersion={report.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "UNSET"}
-              inputHash={report.input_hash}
-              resultHash={report.result_hash}
-              artifactHash={report.artifact_hash}
-              validationStatus={`${report.validation_status} / CERTIFIED`}
-              correlationPct={report.correlation_pct}
-              comfortCategory={report.comfort_category}
-              metrics={metrics}
-              paramChanges={report.param_changes}
-              plotData={plotData}
-              approval={report.approval || {
-                status: report.status,
-                name: "Chief Race Engineer",
-                role: "LEAD",
-                timestamp: new Date().toISOString(),
-                signature: report.approval_signature,
-              }}
-            />
-
-            <button
-              onClick={handleShareClick}
-              disabled={sharing}
-              className="px-3.5 py-2 rounded-xl bg-[#141417] hover:bg-[#1f1f24] border border-[#25252c] text-xs font-semibold text-gray-300 hover:text-white transition flex items-center gap-2"
-            >
-              {sharing ? <Loader2 size={14} className="animate-spin text-signal" /> : copied ? <Check size={14} className="text-emerald-400" /> : <Share2 size={14} />}
-              {copied ? "Link Copied" : "Share Token"}
-            </button>
-
-            <Link
-              href="/garage"
-              className="px-3.5 py-2 rounded-xl bg-[#141417] hover:bg-[#1f1f24] border border-[#25252c] text-xs font-semibold text-gray-300 hover:text-white transition flex items-center gap-1.5"
-            >
-              Garage <ArrowUpRight size={14} />
-            </Link>
-          </div>
-        </div>
-
-        {/* Wave 9 item 3: the auto-computed default-vehicle baseline is labeled on screen. */}
-        {report && (report as any).is_default_vehicle_baseline && (
-          <div className="rounded-xl border-2 border-amber-500/60 bg-amber-500/10 px-4 py-3 text-xs font-semibold text-amber-300">
-            Reference baseline on the default vehicle - not your car. Run a simulation on your own parameters first.
-          </div>
-        )}
-
-        {/* ── REPORT VIEW SELECTOR TABS ── */}
-        <div className="no-print flex items-center gap-2 border-b border-[#18181c] pb-2 overflow-x-auto">
-          {[
-            { id: "all", label: "All Sections (Full Document)", icon: Eye },
-            { id: "executive", label: "Executive Decision", icon: Sparkles },
-            { id: "lap", label: "Lap Performance & G-G", icon: Gauge },
-            { id: "kinematics", label: "Kinematics & Camber", icon: Layers },
-            { id: "nvh", label: "ISO 2631 Ride & NVH", icon: Activity },
-            { id: "digital_twin", label: "Digital Twin Lineage", icon: ShieldCheck },
-          ].map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                onClick={() => setActiveTab(tab.id as any)}
-                className={`px-3.5 py-2 rounded-lg text-xs font-semibold flex items-center gap-2 whitespace-nowrap transition-all ${
-                  active
-                    ? "bg-[#18181c] text-signal border border-signal/30 shadow-sm"
-                    : "text-gray-400 hover:text-gray-200 hover:bg-[#121215] border border-transparent"
-                }`}
-              >
-                <Icon size={13} className={active ? "text-signal" : "text-zinc-400"} />
-                {tab.label}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* ── SECTION 1: EXECUTIVE DECISION SUMMARY ── */}
-        {(showAll || activeTab === "executive") && (
+    <StudioShell
+      pageId="report"
+      title={report.title || "Engineering Decision and Compliance Report"}
+      subtitle={[report.doc_id, ...refs.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ")}
+      status={{ label: String(report.status), tone: isApproved ? "ok" : isRejected ? "bad" : "idle" }}
+      numbers={numbers}
+      primaryAction={isApproved ? undefined : { label: "Sign and approve", onClick: () => handleOpenApprovalModal("APPROVED") }}
+      secondaryActions={
+        <>
+          {runsList.length > 1 && (
+            <select aria-label="Select simulation run" value={selectedRunLabel}
+              onChange={(e) => { const nextRun = e.target.value; setSelectedRunLabel(nextRun); if (baselineRunLabel === nextRun) { setBaselineRunLabel(""); loadReportForRun(nextRun, true, ""); } else { loadReportForRun(nextRun); } }}
+              className={sel}>
+              {runsList.map((run) => <option key={run.label} value={run.label}>{run.label} ({run.track_ref || run.simulation_type})</option>)}
+            </select>
+          )}
+          {runsList.length > 1 && (
+            <select aria-label="Compare against baseline run" value={baselineRunLabel}
+              onChange={(e) => { const nextBase = e.target.value; setBaselineRunLabel(nextBase); loadReportForRun(selectedRunLabel || report.run_id, true, nextBase); }}
+              className={sel}>
+              <option value="">Baseline run (no comparison)</option>
+              {runsList.filter((run) => run.label !== selectedRunLabel).map((run) => <option key={run.label} value={run.label}>vs {run.label}</option>)}
+            </select>
+          )}
+          {!isRejected && !isApproved && (
+            <button onClick={() => handleOpenApprovalModal("REJECTED")} className={btn}><XCircle size={12} /> Reject</button>
+          )}
+          <PDFExport
+            runLabel={report.run_id}
+            fileName={`SuspensionLab-PRO-Decision-Report-${report.run_id}`}
+            title="Engineering Decision & Compliance Report"
+            docId={report.doc_id}
+            vehicleRef={report.vehicle_ref}
+            setupRef={report.setup_ref}
+            trackRef={report.track_ref}
+            tireRef={report.tire_ref}
+            telemetryRef={report.telemetry_ref}
+            solverVersion={report.solver_version}
+            physicsVersion={report.physics_version}
+            softwareBuild={report.software_build}
+            inputHash={report.input_hash}
+            resultHash={report.result_hash}
+            artifactHash={report.artifact_hash}
+            validationStatus={report.validation_status}
+            correlationPct={report.correlation_pct}
+            comfortCategory={report.comfort_category}
+            metrics={metrics}
+            paramChanges={report.param_changes}
+            plotData={plotData}
+            approval={report.approval || { status: report.status, signature: report.approval_signature }}
+          />
+          <button onClick={handleShareClick} disabled={sharing} className={btn}>
+            {sharing ? <Loader2 size={12} className="animate-spin text-signal" /> : copied ? <Check size={12} className="text-signal" /> : <Share2 size={12} />}
+            {copied ? "Link copied" : "Share token"}
+          </button>
+          <Link href="/garage" className={btn}>Garage <ArrowUpRight size={12} /></Link>
+        </>
+      }
+      leftCards={
+        <>
+          <VerdictRail
+            status={report.status}
+            heroes={typeof report.correlation_pct === "number" ? [{ label: "Telemetry correlation", value: report.correlation_pct.toFixed(1), unit: "%" }] : []}
+          >
+            {hasText(report.validation_status) && <p className="text-xs text-gray-400">Validation: {report.validation_status}</p>}
+          </VerdictRail>
+          {(report as any).is_default_vehicle_baseline && (
+            <StudioCard title="Reference baseline" testId="report-baseline-note">
+              <p className="text-xs text-gray-100">Reference baseline on the default vehicle, not your car. Run a simulation on your own parameters first.</p>
+            </StudioCard>
+          )}
+        </>
+      }
+      numbersColumn={col.length ? { rows: col, title: "Ride and comfort" } : undefined}
+      footer={{ build: report.software_build, inputHash: report.input_hash, runAt: report.approval?.timestamp ?? null, acceptance: isApproved ? "signed off" : null }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={INVENTORY}
+    >
+      <div ref={reportRef}>
+        <PanelDeck
+          layers={layers}
+          deck={deck}
+          panels={[
+          { item: PANELS[0], body: (
           <div className="print-card space-y-6">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
-              <Sparkles size={16} className="text-amber-400 print:text-amber-800" />
+              <Sparkles size={16} className="text-signal print:text-black" />
               1. Executive Decision Summary & Performance Metrics
             </h2>
 
-            {/* KPI Ribbon */}
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-4">
-                <p className="text-xs font-bold text-zinc-400 print:text-gray-600 uppercase tracking-wider">Simulated Lap Delta</p>
-                <p className="text-lg font-black text-emerald-400 print:text-emerald-700 font-sans leading-relaxed mt-1">
-                  {metrics["Simulated Lap Delta"] || "Baseline run (no comparison)"}
-                </p>
-                <p className="text-xs text-gray-400 print:text-gray-600 mt-1">
-                  {report.baseline_run_id ? `Compared vs ${report.baseline_run_id}` : "Select a baseline run to compare"}
-                </p>
-              </div>
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-4">
-                <p className="text-xs font-bold text-zinc-400 print:text-gray-600 uppercase tracking-wider">Front Turn-in Grip</p>
-                <p className="text-lg font-black text-signal print:text-amber-800 font-sans leading-relaxed mt-1">
-                  {metrics["Front Turn-in Grip"] || "Baseline run (no comparison)"}
-                </p>
-                <p className="text-xs text-gray-400 print:text-gray-600 mt-1">Tire load consistency delta</p>
-              </div>
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-4">
-                <p className="text-xs font-bold text-zinc-400 print:text-gray-600 uppercase tracking-wider">Rear Platform Stability</p>
-                <p className="text-lg font-black text-blue-400 print:text-blue-700 font-sans leading-relaxed mt-1">
-                  {metrics["Rear Platform Stability"] || "Baseline run (no comparison)"}
-                </p>
-                <p className="text-xs text-gray-400 print:text-gray-600 mt-1">Platform Wk isolation delta</p>
-              </div>
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-4">
-                <p className="text-xs font-bold text-zinc-400 print:text-gray-600 uppercase tracking-wider">Telemetry Correlation</p>
-                <p className="text-lg font-black text-cyan-400 print:text-cyan-700 font-sans leading-relaxed mt-1">
-                  {typeof report.correlation_pct === "number"
-                    ? `${report.correlation_pct.toFixed(1)} %`
-                    : "NO TELEMETRY DATASET"}
-                </p>
-                <p className="text-xs text-gray-400 print:text-gray-600 mt-1">
-                  {typeof report.correlation_pct === "number"
-                    ? "Empirical telemetry correlation (uploaded dataset)"
-                    : "No uploaded telemetry correlation for this run"}
-                </p>
-              </div>
-            </div>
-
             {/* Decision Narrative & Dynamic Chart */}
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-              <div className="lg:col-span-2 bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 space-y-4">
+              <div className="lg:col-span-2 bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black flex items-center gap-2">
                   Engineering Causal Chain & Real Simulation Transient
                 </h3>
                 <div className="space-y-2 text-xs text-gray-300 print:text-gray-800 leading-relaxed font-mono bg-black/40 print:bg-gray-50 p-4 rounded-xl border border-[#1b1b20] print:border-gray-200">
                   <p>
-                    <strong className="text-red-400 print:text-red-700">[1. Measured Problem]:</strong> Platform transient pitch oscillations on road disturbance input.
+                    <strong className="text-gray-100 print:text-black">[1. Measured Problem]:</strong> Platform transient pitch oscillations on road disturbance input.
                   </p>
                   <p>
-                    <strong className="text-blue-400 print:text-blue-700">[2. Physical Root Cause]:</strong> Damping ratio ζ_s = {report.result?.zeta_s != null ? Number(report.result.zeta_s).toFixed(2) : "N/A"} allows heave travel to unload wheel load before aerodynamic platform stabilizes.
+                    <strong className="text-gray-100 print:text-black">[2. Physical Root Cause]:</strong> Damping ratio ζ_s = {Number(report.result.zeta_s).toFixed(2)} allows heave travel to unload wheel load before aerodynamic platform stabilizes.
                   </p>
                   <p>
-                    <strong className="text-emerald-400 print:text-emerald-700">[3. Validated Action]:</strong> Configured suspension stiffness to {p.k_s} N/m and damping to {p.c} Ns/m to achieve optimal compromise between ISO 2631 Wk comfort ({metrics["Wk-Weighted RMS Accel"]}) and road holding.
+                    <strong className="text-signal print:text-black">[3. Validated Action]:</strong> Configured suspension stiffness to {p.k_s} N/m and damping to {p.c} Ns/m to achieve optimal compromise between ISO 2631 Wk comfort ({metrics["Wk-Weighted RMS Accel"]}) and road holding.
                   </p>
                 </div>
 
@@ -592,7 +498,7 @@ function ReportContent() {
                           y: (plotData.z_u || []).map((v: number) => v * 1000),
                           name: "Wheel Displacement (z_u) [mm]",
                           type: "scatter", mode: "lines",
-                          line: { color: "#3b82f6", width: 1.5, dash: "dot" }
+                          line: { color: "#9CA3AF", width: 1.5, dash: "dot" }
                         }
                       ]}
                       layout={{
@@ -613,7 +519,7 @@ function ReportContent() {
               </div>
 
               {/* Setup Parameter Delta Card */}
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 space-y-4 flex flex-col justify-between">
+              <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4 flex flex-col justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-white print:text-black mb-3">Setup Parameter Changes</h3>
                   <div className="space-y-2.5">
@@ -622,14 +528,14 @@ function ReportContent() {
                       <div key={idx} className="flex items-center justify-between text-xs p-2 rounded-lg bg-black/30 print:bg-gray-100 border border-[#1a1a20] print:border-gray-200">
                         <div>
                           <p className="font-semibold text-gray-200 print:text-black">{item.parameter}</p>
-                          <p className="text-xs text-zinc-400 print:text-gray-600">{item.baseline ?? "\u2014"} &rarr; {item.simulated ?? "\u2014"}</p>
+                          <p className="text-xs text-zinc-400 print:text-gray-600">{item.baseline} &rarr; {item.simulated}</p>
                         </div>
-                        <span className="font-mono text-emerald-400 print:text-emerald-700 font-bold">{item.delta ?? "N/A"}</span>
+                        <span className="font-mono text-signal print:text-black font-bold">{item.delta}</span>
                       </div>
                       ))
                     ) : (
                       <p className="text-xs text-zinc-400 print:text-gray-600 font-sans leading-relaxed">
-                        No baseline comparison run for this report - parameter deltas N/A.
+                        No baseline comparison run for this report.
                         Run a baseline simulation first to compute real deltas.
                       </p>
                     )}
@@ -645,18 +551,16 @@ function ReportContent() {
               </div>
             </div>
           </div>
-        )}
-
-        {/* ── SECTION 2: LAP SIMULATION & G-G ENVELOPE ── */}
-        {(showAll || activeTab === "lap") && (
+          ) },
+          { item: PANELS[1], body: (
           <div className="print-card space-y-4">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
-              <Gauge size={16} className="text-amber-400 print:text-amber-800" />
+              <Gauge size={16} className="text-signal print:text-black" />
               2. Lap Performance, G-G Envelope & Aerodynamics (Calculated Physics)
             </h2>
 
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 space-y-4">
+              <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black">G-G Friction Bowl & Driver Exploitation</h3>
                 <div className="h-[280px]">
                   {plotData?.gg_envelope ? (
@@ -672,7 +576,7 @@ function ReportContent() {
                           x: plotData.gg_envelope.sim_lat_g,
                           y: plotData.gg_envelope.sim_long_g,
                           type: "scatter", mode: "markers", name: "Simulated Points",
-                          marker: { color: "#3b82f6", size: 6, opacity: 0.8 }
+                          marker: { color: "#9CA3AF", size: 6, opacity: 0.8 }
                         }
                       ]}
                       layout={{
@@ -689,7 +593,7 @@ function ReportContent() {
                 </div>
               </div>
 
-              <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 space-y-4">
+              <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black">Aerodynamic Downforce vs Speed</h3>
                 <div className="h-[280px]">
                   {plotData?.aerodynamics ? (
@@ -700,14 +604,14 @@ function ReportContent() {
                           y: plotData.aerodynamics.downforce_n,
                           name: "Total Downforce [N]",
                           type: "scatter", mode: "lines",
-                          line: { color: "#06B6D4", width: 2 }
+                          line: { color: "#C8F04B", width: 2 }
                         },
                         {
                           x: plotData.aerodynamics.speed_kmh,
                           y: plotData.aerodynamics.drag_n,
                           name: "Aero Drag [N]",
                           type: "scatter", mode: "lines",
-                          line: { color: "#f97316", width: 1.5, dash: "dot" }
+                          line: { color: "#9CA3AF", width: 1.5, dash: "dot" }
                         }
                       ]}
                       layout={{
@@ -725,17 +629,15 @@ function ReportContent() {
               </div>
             </div>
           </div>
-        )}
-
-        {/* ── SECTION 3: SUSPENSION KINEMATICS ── */}
-        {(showAll || activeTab === "kinematics") && (
+          ) },
+          { item: PANELS[2], body: (
           <div className="print-card space-y-4">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
-              <Layers size={16} className="text-amber-400 print:text-amber-800" />
+              <Layers size={16} className="text-signal print:text-black" />
               3. Suspension Kinematics & Geometry Sign-Off (Double-Wishbone)
             </h2>
 
-            <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 space-y-4">
+            <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <h3 className="text-sm font-bold text-white print:text-black">Kinematic Camber & Toe Gain Curves</h3>
               <div className="h-[280px]">
                 {plotData?.kinematics ? (
@@ -746,14 +648,14 @@ function ReportContent() {
                         y: plotData.kinematics.camber_deg,
                         name: "Camber [deg]",
                         type: "scatter", mode: "lines+markers",
-                        line: { color: "#3b82f6", width: 2 }
+                        line: { color: "#9CA3AF", width: 2 }
                       },
                       {
                         x: plotData.kinematics.heave_travel_mm,
                         y: plotData.kinematics.toe_deg,
                         name: "Toe [deg] (Bump Steer)",
                         type: "scatter", mode: "lines+markers",
-                        line: { color: "#ef4444", width: 1.5, dash: "dot" }
+                        line: { color: "#9CA3AF", width: 1.5, dash: "dot" }
                       }
                     ]}
                     layout={{
@@ -770,31 +672,29 @@ function ReportContent() {
               </div>
             </div>
           </div>
-        )}
-
-        {/* ── SECTION 4: ISO 2631 NVH & RIDE ── */}
-        {(showAll || activeTab === "nvh") && (
+          ) },
+          { item: PANELS[3], body: (
           <div className="print-card space-y-4">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
-              <Activity size={16} className="text-amber-400 print:text-amber-800" />
+              <Activity size={16} className="text-signal print:text-black" />
               4. ISO 2631-1 Ride Comfort & Vibration Exposure
             </h2>
 
-            <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 space-y-4">
+            <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
                   <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">Wk-Weighted RMS Accel</p>
-                  <p className="text-xl font-bold font-sans leading-relaxed text-emerald-400 print:text-emerald-700 mt-1">
-                    {metrics["Wk-Weighted RMS Accel"] || "—"}
+                  <p className="text-xl font-bold font-sans leading-relaxed text-signal print:text-black mt-1">
+                    {metrics["Wk-Weighted RMS Accel"]}
                   </p>
                   <p className="text-xs text-gray-400 print:text-gray-600 mt-0.5">
-                    Category: {report.comfort_category || "—"}
+                    {report.comfort_category ? `Category: ${report.comfort_category}` : null}
                   </p>
                 </div>
                 <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
                   <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">Vibration Dose Value (VDV)</p>
-                  <p className="text-xl font-bold font-sans leading-relaxed text-blue-400 print:text-blue-700 mt-1">
-                    {metrics["Vibration Dose Value (VDV)"] || "—"}
+                  <p className="text-xl font-bold font-sans leading-relaxed text-gray-100 print:text-black mt-1">
+                    {metrics["Vibration Dose Value (VDV)"]}
                   </p>
                   <p className="text-xs text-gray-400 print:text-gray-600 mt-0.5">
                     {(() => {
@@ -806,40 +706,38 @@ function ReportContent() {
                 </div>
                 <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
                   <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">Heave Natural Frequency</p>
-                  <p className="text-xl font-bold font-sans leading-relaxed text-cyan-400 print:text-cyan-700 mt-1">
-                    {metrics["Heave Natural Frequency"] || "—"}
+                  <p className="text-xl font-bold font-sans leading-relaxed text-signal print:text-black mt-1">
+                    {metrics["Heave Natural Frequency"]}
                   </p>
                   <p className="text-xs text-gray-400 print:text-gray-600 mt-0.5">
-                    Damping Ratio ζ = {metrics["Damping Ratio"] || "—"}
+                    {metrics["Damping Ratio"] ? `Damping Ratio ζ = ${metrics["Damping Ratio"]}` : null}
                   </p>
                 </div>
               </div>
             </div>
           </div>
-        )}
-
-        {/* ── SECTION 5: DIGITAL TWIN & LINEAGE HASH ── */}
-        {(showAll || activeTab === "digital_twin") && (
+          ) },
+          { item: PANELS[4], body: (
           <div className="print-card space-y-4">
             <h2 className="text-lg font-bold text-white print:text-black border-b border-[#1c1c20] print:border-gray-300 pb-2 flex items-center gap-2">
-              <ShieldCheck size={16} className="text-amber-400 print:text-amber-800" />
+              <ShieldCheck size={16} className="text-signal print:text-black" />
               5. Digital Twin Discrepancy & Merkle Audit Lineage
             </h2>
 
-            <div className="bg-[#0f0f12] print:bg-white border border-[#1e1e24] print:border-gray-300 rounded-2xl p-6 font-mono text-xs text-gray-300 print:text-gray-800 space-y-2.5">
+            <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 font-mono text-xs text-gray-300 print:text-gray-800 space-y-2.5">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 <p><strong className="text-zinc-400 print:text-gray-600">RUN_ID:</strong> {report.run_id}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">{describeTrackLike(report.track_ref).kind.toUpperCase().replace(" ", "_")}:</strong> {describeTrackLike(report.track_ref).value}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">DOC_ID:</strong> {report.doc_id}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">VALIDATION_STATUS:</strong> {report.validation_status}</p>
-                <p><strong className="text-zinc-400 print:text-gray-600">MODEL_VALIDITY_SCORE:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "N/A"}</p>
+                <p><strong className="text-zinc-400 print:text-gray-600">MODEL_VALIDITY_SCORE:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "no telemetry dataset"}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">TELEMETRY_CORRELATION:</strong> {typeof report.correlation_pct === "number" ? `${report.correlation_pct.toFixed(1)}%` : "NO TELEMETRY DATASET"}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">SOLVER_LINEAGE:</strong> {report.solver_version}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">PHYSICS_VERSION:</strong> {report.physics_version}</p>
                 <p><strong className="text-zinc-400 print:text-gray-600">SOFTWARE_BUILD:</strong> {report.software_build}</p>
                 <p className="col-span-full"><strong className="text-zinc-400 print:text-gray-600">INPUT_HASH:</strong> <span className="break-all">{report.input_hash}</span></p>
                 <p className="col-span-full"><strong className="text-zinc-400 print:text-gray-600">RESULT_HASH:</strong> <span className="break-all">{report.result_hash}</span></p>
-                <p className="col-span-full"><strong className="text-zinc-400 print:text-gray-600">ARTIFACT_HASH:</strong> <span className="break-all text-emerald-400">{report.artifact_hash}</span></p>
+                <p className="col-span-full"><strong className="text-zinc-400 print:text-gray-600">ARTIFACT_HASH:</strong> <span className="break-all text-signal">{report.artifact_hash}</span></p>
               </div>
 
               {/* Wave 6: solver provenance Trust Badge */}
@@ -853,7 +751,7 @@ function ReportContent() {
               {/* Approval Box */}
               <div className={`mt-6 p-4 rounded-xl border ${
                 isApproved
-                  ? "bg-emerald-950/30 border-emerald-500/40 text-emerald-300"
+                  ? "bg-emerald-950/30 border-emerald-500/40 text-signal"
                   : isRejected
                   ? "bg-rose-950/30 border-rose-500/40 text-rose-300"
                   : "bg-amber-950/30 border-amber-500/40 text-amber-300"
@@ -863,34 +761,34 @@ function ReportContent() {
                     <ShieldCheck size={16} /> CHIEF ENGINEER DECISION SIGN-OFF: {report.status}
                   </span>
                   <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
-                    {report.approval?.role || "LEAD"}
+                    {report.approval?.role}
                   </span>
                 </div>
                 <p className="mt-2 text-xs italic text-gray-300 font-sans">
-                  &ldquo;{report.approval?.comment || "Approved under telemetry residual correlation threshold."}&rdquo;
+                  &ldquo;{report.approval?.comment}&rdquo;
                 </p>
                 <div className="mt-3 text-xs text-gray-400 font-sans flex flex-wrap justify-between gap-2">
-                  <span>Signee: <strong>{report.approval?.name || "Chief Race Engineer"}</strong></span>
-                  <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "Pending"}</strong></span>
+                  <span>Signee: <strong>{report.approval?.name}</strong></span>
+                  <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "pending"}</strong></span>
                 </div>
                 {report.approval?.signature && (
-                  <div className="mt-2.5 pt-2 border-t border-white/10 text-xs font-mono break-all text-emerald-400">
+                  <div className="mt-2.5 pt-2 border-t border-white/10 text-xs font-mono break-all text-signal">
                     <strong>HMAC-SHA256 Signature:</strong> {report.approval.signature}
                   </div>
                 )}
               </div>
             </div>
           </div>
-        )}
-
+          ) }
+          ]}
+        />
       </div>
-
       {/* ── APPROVAL MODAL ── */}
       {approvalModalOpen && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-[#111114] border border-[#25252d] rounded-2xl max-w-md w-full p-6 space-y-4">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <ShieldCheck size={18} className={approvalAction === "APPROVED" ? "text-emerald-400" : "text-rose-400"} />
+              <ShieldCheck size={18} className={approvalAction === "APPROVED" ? "text-signal" : "text-red-300"} />
               {approvalAction === "APPROVED" ? "Sign & Approve Engineering Report" : "Reject Engineering Report"}
             </h3>
             <p className="text-xs text-gray-400">
@@ -921,8 +819,8 @@ function ReportContent() {
               <button
                 onClick={handleConfirmApproval}
                 disabled={submittingApproval}
-                className={`px-4 py-2 rounded-xl text-xs font-bold text-white transition flex items-center gap-2 ${
-                  approvalAction === "APPROVED" ? "bg-emerald-600 hover:bg-emerald-500" : "bg-rose-600 hover:bg-rose-500"
+                className={`px-4 py-2 rounded-xl text-xs font-bold transition flex items-center gap-2 ${
+                  approvalAction === "APPROVED" ? "bg-signal text-carbon hover:brightness-110" : "bg-red-500/80 hover:bg-red-500"
                 }`}
               >
                 {submittingApproval ? <Loader2 size={14} className="animate-spin" /> : <ShieldCheck size={14} />}
@@ -946,7 +844,7 @@ function ReportContent() {
             </p>
 
             <div className="p-3 rounded-xl bg-black/50 border border-[#222] flex items-center justify-between gap-2">
-              <span className="text-xs font-mono text-emerald-400 truncate">{shareUrl}</span>
+              <span className="text-xs font-mono text-signal truncate">{shareUrl}</span>
               <button
                 onClick={async () => {
                   await navigator.clipboard.writeText(shareUrl);
@@ -978,7 +876,7 @@ function ReportContent() {
         </div>
       )}
 
-    </div>
+    </StudioShell>
   );
 }
 
