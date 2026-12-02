@@ -83,6 +83,22 @@ const EVENT_CATEGORIES: Record<string, { label: string; color: string; bg: strin
   SECURITY:     { label: "Security",     ...CATEGORY_NEUTRAL },
 };
 
+/**
+ * Event names are long identifiers (SIMULATION_COMPLETE). On a phone the event
+ * column is the one that identifies the row, so the badge wraps at the
+ * underscores rather than truncating the name into an ambiguous stub.
+ */
+function eventNameWithBreaks(eventName: string) {
+  const parts = eventName.split("_");
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 ? "_" : ""}
+      {i < parts.length - 1 ? <wbr /> : null}
+    </span>
+  ));
+}
+
 function getCategoryForEvent(eventName: string): { label: string; color: string; bg: string; border: string } {
   const upper = eventName.toUpperCase();
   if (upper.includes("VEHICLE")) return EVENT_CATEGORIES.VEHICLE;
@@ -517,9 +533,9 @@ export default function AuditPage() {
                         </td>
 
                         {/* Event Category Badge */}
-                        <td className="py-3.5 px-1.5 sm:px-4 max-w-[104px] sm:max-w-none">
-                          <span className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold border max-w-full ${cat.bg} ${cat.color} ${cat.border}`}>
-                            <span className="truncate">{entry.event}</span>
+                        <td className="py-3.5 px-1.5 sm:px-4 max-w-[112px] sm:max-w-none">
+                          <span className={`inline-flex items-start gap-1 px-2 sm:px-2.5 py-0.5 rounded-xl text-[11px] sm:text-xs font-semibold border text-left leading-tight ${cat.bg} ${cat.color} ${cat.border}`}>
+                            <span className="min-w-0">{eventNameWithBreaks(entry.event)}</span>
                           </span>
                         </td>
 
