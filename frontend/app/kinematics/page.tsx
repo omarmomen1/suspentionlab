@@ -1103,7 +1103,7 @@ export default function KinematicsPage() {
               <select
                 value={selectedPreset}
                 onChange={(e) => applyPreset(e.target.value)}
-                className="cursor-pointer bg-transparent text-xs font-mono text-cyan-300 focus:outline-none"
+                className="max-w-[17rem] cursor-pointer bg-transparent text-xs font-mono text-cyan-300 focus:outline-none"
               >
                 {Object.values(BENCHMARK_CATALOG).map((preset) => (
                   <option key={preset.id} value={preset.id} className="bg-[#10121a] text-gray-200">

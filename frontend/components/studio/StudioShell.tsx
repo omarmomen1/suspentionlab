@@ -110,12 +110,6 @@ export default function StudioShell({
             </button>
           </div>
 
-          {secondaryActions ? (
-            <div data-testid="studio-secondary-actions" className="flex flex-wrap items-center gap-1.5">
-              {secondaryActions}
-            </div>
-          ) : null}
-
           <ViewModeToggle mode={mode} onChange={onModeChange} />
 
           <button
@@ -141,6 +135,15 @@ export default function StudioShell({
             </button>
           ) : null}
         </div>
+
+        {secondaryActions ? (
+          <div
+            data-testid="studio-secondary-actions"
+            className="mt-2 flex flex-wrap items-center gap-1.5 border-t border-white/5 pt-2"
+          >
+            {secondaryActions}
+          </div>
+        ) : null}
 
         {numbers.length > 0 ? (
           <dl data-testid="studio-numbers" className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
