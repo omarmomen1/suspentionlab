@@ -175,3 +175,27 @@ export const DURABILITY_DETAILS: StudioItem[] = [
   item("durability.detail.summary", "Result summary", "detail", 2),
 ];
 export const DURABILITY_INVENTORY: StudioItem[] = [...DURABILITY_NUMBERS, ...DURABILITY_PANELS, ...DURABILITY_DETAILS];
+
+export const SETUP_SENS_NUMBERS: StudioItem[] = [
+  item("setup-sensitivity.number.arb_balance", "ARB balance, front", "number", 1),
+  item("setup-sensitivity.number.roll_total", "Total roll stiffness", "number", 1),
+  item("setup-sensitivity.number.delta_df", "Downforce delta", "number", 1),
+  item("setup-sensitivity.number.delta_lt", "Front load-transfer delta", "number", 1),
+];
+export const SETUP_SENS_PANELS: StudioItem[] = [
+  item("setup-sensitivity.panel.arb", "ARB balance and perturbation", "panel", 2),
+  item("setup-sensitivity.panel.transfer", "Load transfer change", "panel", 2),
+  item("setup-sensitivity.panel.aero", "Aero delta", "panel", 2),
+  item("setup-sensitivity.panel.summary", "Setup summary", "panel", 2),
+];
+export const SETUP_SENS_DETAILS: StudioItem[] = [
+  item("setup-sensitivity.action.diff", "Setup Diff view", "action", 1),
+  item("setup-sensitivity.action.sliders", "Sensitivity Sliders view", "action", 1),
+  item("setup-sensitivity.control.springs", "Spring rates", "control", 1),
+  item("setup-sensitivity.control.arbs", "Anti-roll bars", "control", 1),
+  item("setup-sensitivity.control.rh", "Ride heights", "control", 1),
+  item("setup-sensitivity.control.operating", "Operating point", "control", 1),
+  item("setup-sensitivity.detail.scope_note", "Model scope note", "detail", 3),
+  item("setup-sensitivity.detail.backend_note", "Backend sensitivity note", "detail", 3),
+];
+export const SETUP_SENS_INVENTORY: StudioItem[] = [...SETUP_SENS_NUMBERS, ...SETUP_SENS_PANELS, ...SETUP_SENS_DETAILS];

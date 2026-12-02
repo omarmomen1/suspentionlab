@@ -1,18 +1,19 @@
 "use client";
 
-import { useState, useCallback, useEffect, useRef } from "react";
-import dynamic from "next/dynamic";
-import {
-  Sliders, BarChart3, Activity, TrendingDown, TrendingUp,
-  AlertCircle, CheckCircle, Info, RefreshCw, Zap,
-  Wind, Gauge, ChevronDown, ChevronRight, GitCompare,
-} from "lucide-react";
+import { useState, useCallback, useEffect, useRef, Suspense } from "react";
+import { GitCompare, Sliders, CheckCircle, AlertCircle } from "lucide-react";
+import Plot from "../../components/sim/Plot";
+import StudioShell from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import PanelChips from "../../components/studio/PanelChips";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { SETUP_SENS_INVENTORY, SETUP_SENS_PANELS } from "../../components/studio/inventories-setup-analysis";
+import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useAuth } from "../../contexts/AuthContext";
 import PlanGate from "../../components/PlanGate";
 import SetupDiffViewer from "../../components/sim/SetupDiffViewer";
-import Plot from "../../components/sim/Plot";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -63,20 +64,12 @@ interface SensitivityResult {
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
-const PLOTLY_BASE = {
-  paper_bgcolor: "transparent",
-  plot_bgcolor:  "transparent",
-  font:  { color: "#94A3B8", size: 11, family: "Inter, monospace" },
-  xaxis: { color: "#94A3B8", gridcolor: "#1a1a1c", zerolinecolor: "#252525", tickfont: { color: "#94A3B8" } },
-  yaxis: { color: "#94A3B8", gridcolor: "#1a1a1c", zerolinecolor: "#252525", tickfont: { color: "#94A3B8" } },
-  margin: { l: 55, r: 20, t: 36, b: 50 },
-  autosize: true,
-  legend: { font: { color: "#888", size: 10 } },
-};
+const fmt = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function Slider({
   label, unit, value, min, max, step = 100,
-  onChange, fmt = (v: number) => v.toFixed(0),
+  onChange, fmt: fmtValue = (v: number) => v.toFixed(0),
 }: {
   label: string; unit: string; value: number;
   min: number; max: number; step?: number;
@@ -88,19 +81,19 @@ function Slider({
     <div className="space-y-1">
       <div className="flex items-center justify-between">
         <span className="text-xs text-zinc-400">{label}</span>
-        <span className="text-xs font-mono text-white">
-          {fmt(value)} <span className="text-zinc-300 text-xs">{unit}</span>
+        <span className="font-mono text-xs text-white">
+          {fmtValue(value)} <span className="text-xs text-zinc-300">{unit}</span>
         </span>
       </div>
-      <div className="relative h-1.5 bg-[#1a1a1c] rounded-full">
+      <div className="relative h-1.5 rounded-full bg-[#1a1a1c]">
         <div
-          className="absolute h-full bg-gradient-to-r from-[#C8F04B]/60 to-[#C8F04B] rounded-full"
+          className="absolute h-full rounded-full bg-gradient-to-r from-[#C8F04B]/60 to-[#C8F04B]"
           style={{ width: `${pct}%` }}
         />
         <input
-          type="range" min={min} max={max} step={step} value={value}
+          type="range" min={min} max={max} step={step} value={value} aria-label={label}
           onChange={e => onChange(Number(e.target.value))}
-          className="absolute inset-0 w-full opacity-0 cursor-pointer h-full"
+          className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
         />
       </div>
       <div className="flex justify-between text-xs text-zinc-300">
@@ -111,43 +104,13 @@ function Slider({
   );
 }
 
-function Badge({
-  label, value, ok, unit = "",
-}: { label: string; value: string | number; ok?: boolean; unit?: string }) {
-  return (
-    <div className="flex items-center justify-between py-1 border-b border-[#1a1a1c] last:border-0">
-      <span className="text-xs text-zinc-400">{label}</span>
-      <div className="flex items-center gap-1.5">
-        {ok !== undefined && (
-          ok
-            ? <CheckCircle size={10} className="text-emerald-500" />
-            : <AlertCircle size={10} className="text-red-500" />
-        )}
-        <span className="text-xs font-mono text-white">{value}{unit && <span className="text-zinc-300 ml-0.5 text-xs">{unit}</span>}</span>
-      </div>
-    </div>
-  );
-}
-
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`bg-[#111113] border border-[#252525] rounded-xl p-4 ${className}`}>
-      {children}
-    </div>
-  );
-}
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="text-xs font-bold text-zinc-300 uppercase tracking-[0.16em] mb-3">{children}</div>
-  );
-}
-
 // ─── Main Page ────────────────────────────────────────────────────────────────
 
 function SetupSensitivityContent() {
   const { fetchWithAuth } = useAuth();
   const [viewMode, setViewMode] = useState<"diff" | "sensitivity">("diff");
+  const layers = useStudioLayers("setup-sensitivity");
+  const [activePanel, setActivePanel] = useState(SETUP_SENS_PANELS[0].id);
 
   const [setup, setSetup] = useState<SuspensionSetup>({
     k_spring_front:    35_000,
@@ -168,6 +131,7 @@ function SetupSensitivityContent() {
   const [result, setResult] = useState<SensitivityResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ranAt, setRanAt] = useState<string | null>(null);
 
   // Debounced auto-fetch on setup change
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -202,6 +166,7 @@ function SetupSensitivityContent() {
       });
       if (!res.ok) throw new Error(`API error ${res.status}`);
       setResult(await res.json());
+      setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: any) {
       setError(e.message ?? "Request failed");
     } finally {
@@ -231,50 +196,26 @@ function SetupSensitivityContent() {
   const ab = result?.arb_balance;
   const rh = result?.ride_height_sensitivity;
 
-  // ── Pareto chart: ARB balance vs relative load transfer ───────────────────
-  const arbChartData = ab ? [
-    {
-      type: "bar" as const,
-      name: "Baseline",
-      x: ["Front Δ Load Transfer"],
-      y: [0],
-      marker: { color: "#C8F04B" },
-    },
-    {
-      type: "bar" as const,
-      name: `+${operatingPoint.delta_arb_front.toLocaleString()} N/m ARB`,
-      x: ["Front Δ Load Transfer"],
-      y: [ab.delta_lat_transfer_front_n],
-      marker: { color: ab.delta_lat_transfer_front_n > 0 ? "#ef4444" : "#22c55e" },
-    },
-  ] : [];
-
-  // ── Roll stiffness donut data ─────────────────────────────────────────────
+  // ── Roll stiffness donut data: front lime, rear neutral ───────────────────
   const donutData: any[] = si
     ? [({
         type: "pie" as const,
         values: [si.roll_stiffness_front_nmrad, si.roll_stiffness_rear_nmrad],
         labels: ["Front", "Rear"],
         hole: 0.62,
-        marker: { colors: ["#C8F04B", "#3b82f6"] },
+        marker: { colors: [LIME, "#5b6270"] },
         textinfo: "none",
         hovertemplate: "%{label}: %{value:.0f} N·m/rad<extra></extra>",
       } as any)]
     : [];
 
-  // ── Downforce sensitivity bar ─────────────────────────────────────────────
+  // ── Downforce sensitivity bar: one accent, sign carried by the labels ─────
   const dfData = rh
     ? [{
         type: "bar" as const,
         x: ["Total", "Front", "Rear"],
         y: [rh.delta_downforce_total_n, rh.delta_downforce_front_n, rh.delta_downforce_rear_n],
-        marker: {
-          color: [
-            rh.delta_downforce_total_n > 0 ? "#22c55e" : "#ef4444",
-            rh.delta_downforce_front_n > 0 ? "#22c55e" : "#ef4444",
-            rh.delta_downforce_rear_n  > 0 ? "#22c55e" : "#ef4444",
-          ],
-        },
+        marker: { color: [LIME, INK, MUTED] },
         text: [
           `${rh.delta_downforce_total_n > 0 ? "+" : ""}${rh.delta_downforce_total_n.toFixed(0)}N`,
           `${rh.delta_downforce_front_n > 0 ? "+" : ""}${rh.delta_downforce_front_n.toFixed(0)}N`,
@@ -285,116 +226,153 @@ function SetupSensitivityContent() {
       }]
     : [];
 
-  // ── UI ────────────────────────────────────────────────────────────────────
+  const balance = si?.arb_balance_fraction ?? arb_bal_preview;
+  const hasRun = Boolean(result && !error);
+
+  const numbers: CockpitNumber[] = hasRun && si && ab && rh ? [
+    { id: "setup-sensitivity.number.arb_balance", label: "ARB balance, front", value: fmt(balance * 100, 1), unit: "%" },
+    ...(finite(si.roll_stiffness_total_nmrad) ? [{ id: "setup-sensitivity.number.roll_total", label: "Total roll stiffness", value: fmt(si.roll_stiffness_total_nmrad, 0), unit: "N m/rad" }] : []),
+    ...(finite(rh.delta_downforce_total_n) ? [{ id: "setup-sensitivity.number.delta_df", label: `Downforce delta, RH ${operatingPoint.delta_ride_height} mm`, value: `${rh.delta_downforce_total_n > 0 ? "+" : ""}${fmt(rh.delta_downforce_total_n, 0)}`, unit: "N" }] : []),
+    ...(finite(ab.delta_lat_transfer_front_n) ? [{ id: "setup-sensitivity.number.delta_lt", label: "Front load-transfer delta", value: `${ab.delta_lat_transfer_front_n > 0 ? "+" : ""}${fmt(ab.delta_lat_transfer_front_n, 0)}`, unit: "N" }] : []),
+  ] : [];
+
+  const rows = hasRun && si && rh && result ? [
+    { label: "Front roll stiffness", value: fmt(si.roll_stiffness_front_nmrad, 0), unit: "N m/rad" },
+    { label: "Rear roll stiffness", value: fmt(si.roll_stiffness_rear_nmrad, 0), unit: "N m/rad" },
+    { label: "Pitch stiffness", value: fmt(si.pitch_stiffness_nmrad, 0), unit: "N m/rad" },
+    ...(finite(ab?.delta_lat_transfer_rear_n) ? [{ label: "Rear load-transfer delta", value: `${(ab!.delta_lat_transfer_rear_n > 0 ? "+" : "")}${fmt(ab!.delta_lat_transfer_rear_n, 0)}`, unit: "N" }] : []),
+    { label: "Understeer tendency", value: ab?.understeer_tendency ?? "" },
+    { label: "Front spring rate", value: fmt(si.k_spring_front_nm / 1000, 1), unit: "kN/m" },
+    { label: "Rear spring rate", value: fmt(si.k_spring_rear_nm / 1000, 1), unit: "kN/m" },
+    { label: "Front ARB rate", value: fmt(si.k_arb_front_nm / 1000, 1), unit: "kN/m" },
+    { label: "Rear ARB rate", value: fmt(si.k_arb_rear_nm / 1000, 1), unit: "kN/m" },
+    { label: "Front ride height", value: fmt(si.ride_height_front_mm, 0), unit: "mm" },
+    { label: "Rear ride height", value: fmt(si.ride_height_rear_mm, 0), unit: "mm" },
+    { label: "Speed at operating point", value: fmt(result.operating_point.speed_kmh, 0), unit: "km/h" },
+    { label: "Lateral accel", value: fmt(result.operating_point.lateral_g, 1), unit: "g" },
+    { label: "Dynamic pressure", value: fmt(result.operating_point.q_dynamic_pa, 0), unit: "Pa" },
+  ] : [];
+
+  const visibility = panelVisibility(layers.mode, SETUP_SENS_PANELS, layers.pinned, activePanel);
+  const showPanel = (id: string) => {
+    setActivePanel(id);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const plotCfg = { responsive: true, displayModeBar: false };
+
   return (
-    <div className="min-h-screen bg-[#0a0a0b] text-white px-4 py-6">
-      <div className="max-w-[1600px] mx-auto">
-
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-lg font-bold text-white flex items-center gap-2">
-              <Sliders size={18} className="text-[#C8F04B]" />
-              Setup Sensitivity
-            </h1>
-            <p className="text-xs text-zinc-400 mt-0.5">
-              Real-time suspension setup analysis — ARB balance, ride height, aero coupling
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            <div className="flex items-center bg-white/5 border border-white/10 rounded-xl p-1">
-              <button
-                onClick={() => setViewMode("diff")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 transition-all ${
-                  viewMode === "diff"
-                    ? "bg-signal text-carbon shadow-md"
-                    : "text-gray-400 hover:text-white"
-                }`}
-              >
-                <GitCompare size={13} />
-                Setup Diff (A vs B)
-              </button>
-              <button
-                onClick={() => setViewMode("sensitivity")}
-                className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold flex items-center gap-1.5 transition-all ${
-                  viewMode === "sensitivity"
-                    ? "bg-signal text-carbon shadow-md"
-                    : "text-gray-400 hover:text-white"
-                }`}
-              >
-                <Sliders size={13} />
-                Sensitivity Sliders
-              </button>
-            </div>
-            {loading && <RefreshCw size={13} className="text-[#C8F04B] animate-spin" />}
-            {error && (
-              <span className="text-xs text-red-400 flex items-center gap-1">
-                <AlertCircle size={11} /> {error}
-              </span>
-            )}
-          </div>
+    <StudioShell
+      pageId="setup-sensitivity"
+      title="Setup sensitivity"
+      subtitle="ARB balance, ride height and aero coupling, live from the lap model"
+      methodLabel="Lap-model sensitivity"
+      status={{ label: loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run", tone: loading ? "idle" : error ? "bad" : hasRun ? "ok" : "idle" }}
+      numbers={numbers}
+      secondaryActions={
+        <div className="flex items-center rounded-xl border border-white/10 bg-white/5 p-1">
+          <button
+            onClick={() => setViewMode("diff")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-bold transition-all ${
+              viewMode === "diff" ? "bg-signal text-carbon shadow-md" : "text-gray-400 hover:text-white"
+            }`}
+          >
+            <GitCompare size={13} />
+            Setup Diff (A vs B)
+          </button>
+          <button
+            onClick={() => setViewMode("sensitivity")}
+            className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-xs font-bold transition-all ${
+              viewMode === "sensitivity" ? "bg-signal text-carbon shadow-md" : "text-gray-400 hover:text-white"
+            }`}
+          >
+            <Sliders size={13} />
+            Sensitivity Sliders
+          </button>
         </div>
-
-        {viewMode === "diff" ? (
-          <div className="animate-in fade-in duration-200">
-            <SetupDiffViewer activeSetup={setup} />
-          </div>
-        ) : (
-          <div className="grid grid-cols-[320px_1fr] gap-4">
-
-          {/* ── Left panel: sliders ─────────────────────────────────────── */}
-          <div className="space-y-4">
-
-            <Card>
-              <SectionTitle>Spring Rates (kN/m · N/mm)</SectionTitle>
+      }
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={loading && !result ? "RUNNING" : error ? "FAILED" : hasRun ? "OK" : "NOT_RUN"}
+            statusLabel={loading && !result ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run"}
+            heroes={[]}
+            solverVersion="/lapsim/sensitivity"
+          >
+            <p data-testid="setup-sensitivity-scope-note" className="text-xs leading-relaxed text-gray-400">
+              Linear sensitivity of roll balance and downforce around the current setup at one operating
+              point. A ranking of which knob matters, not a lap-time statement.
+            </p>
+            {rh?.note && (
+              <p className="mt-3 text-xs leading-relaxed text-gray-400" data-testid="setup-sensitivity-note">{rh.note}</p>
+            )}
+            {error && (
+              <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error}</p>
+            )}
+          </VerdictRail>
+          <StudioCard title="Test conditions" testId="setup-sensitivity-test-conditions">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Corner speed</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.speed_ms * 3.6, 0)} km/h</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Lateral accel</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.lateral_g, 1)} g</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">ARB perturbation</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.delta_arb_front / 1000, 1)} kN/m</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">RH perturbation</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.delta_ride_height, 0)} mm</dd></div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={hasRun ? { rows } : undefined}
+      footer={{ build: "/lapsim/sensitivity", runAt: ranAt, acceptance: null }}
+      inventory={SETUP_SENS_INVENTORY}
+    >
+      {viewMode === "diff" ? (
+        <SetupDiffViewer activeSetup={setup} />
+      ) : (
+        <div className="space-y-4">
+          <StudioCard title="Setup and operating point" testId="setup-sensitivity-inputs">
+            <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
               <div className="space-y-4">
-                <Slider label="Front spring" unit="kN/m (N/mm)" value={setup.k_spring_front}
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Spring rates (kN/m)</p>
+                <Slider label="Front spring" unit="kN/m" value={setup.k_spring_front}
                   min={10_000} max={80_000} step={500} onChange={setS("k_spring_front")}
                   fmt={v => (v/1000).toFixed(1)} />
-                <Slider label="Rear spring" unit="kN/m (N/mm)" value={setup.k_spring_rear}
+                <Slider label="Rear spring" unit="kN/m" value={setup.k_spring_rear}
                   min={10_000} max={80_000} step={500} onChange={setS("k_spring_rear")}
                   fmt={v => (v/1000).toFixed(1)} />
               </div>
-            </Card>
-
-            <Card>
-              <SectionTitle>Anti-Roll Bars (kN/m · N/mm)</SectionTitle>
               <div className="space-y-4">
-                <Slider label="Front ARB" unit="kN/m (N/mm)" value={setup.k_arb_front}
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Anti-roll bars (kN/m)</p>
+                <Slider label="Front ARB" unit="kN/m" value={setup.k_arb_front}
                   min={0} max={50_000} step={1_000} onChange={setS("k_arb_front")}
                   fmt={v => (v/1000).toFixed(1)} />
-                <Slider label="Rear ARB" unit="kN/m (N/mm)" value={setup.k_arb_rear}
+                <Slider label="Rear ARB" unit="kN/m" value={setup.k_arb_rear}
                   min={0} max={50_000} step={1_000} onChange={setS("k_arb_rear")}
                   fmt={v => (v/1000).toFixed(1)} />
               </div>
-            </Card>
-
-            <Card>
-              <SectionTitle>Ride Height</SectionTitle>
               <div className="space-y-4">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Ride height</p>
                 <Slider label="Front RH" unit="mm" value={setup.ride_height_front}
-                  min={10} max={80} step={1} onChange={setS("ride_height_front")}
-                  fmt={v => v.toFixed(0)} />
+                  min={10} max={80} step={1} onChange={setS("ride_height_front")} />
                 <Slider label="Rear RH" unit="mm" value={setup.ride_height_rear}
-                  min={15} max={100} step={1} onChange={setS("ride_height_rear")}
-                  fmt={v => v.toFixed(0)} />
+                  min={15} max={100} step={1} onChange={setS("ride_height_rear")} />
               </div>
-            </Card>
-
-            <Card>
-              <SectionTitle>Operating Point</SectionTitle>
               <div className="space-y-4">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Operating point</p>
                 <Slider label="Corner speed" unit="km/h"
                   value={operatingPoint.speed_ms * 3.6}
                   min={36} max={324} step={3.6}
-                  onChange={v => setOperatingPoint(p => ({ ...p, speed_ms: v / 3.6 }))}
-                  fmt={v => v.toFixed(0)} />
+                  onChange={v => setOperatingPoint(p => ({ ...p, speed_ms: v / 3.6 }))} />
                 <Slider label="Lateral G" unit="g"
                   value={operatingPoint.lateral_g}
                   min={0.5} max={4.0} step={0.1}
                   onChange={v => setOperatingPoint(p => ({ ...p, lateral_g: v }))}
                   fmt={v => v.toFixed(1)} />
-                <Slider label="ARB perturbation" unit="kN/m (N/mm)"
+                <Slider label="ARB perturbation" unit="kN/m"
                   value={operatingPoint.delta_arb_front}
                   min={500} max={20_000} step={500}
                   onChange={v => setOperatingPoint(p => ({ ...p, delta_arb_front: v }))}
@@ -402,261 +380,224 @@ function SetupSensitivityContent() {
                 <Slider label="RH perturbation" unit="mm"
                   value={operatingPoint.delta_ride_height}
                   min={1} max={20} step={1}
-                  onChange={v => setOperatingPoint(p => ({ ...p, delta_ride_height: v }))}
-                  fmt={v => v.toFixed(0)} />
+                  onChange={v => setOperatingPoint(p => ({ ...p, delta_ride_height: v }))} />
               </div>
-            </Card>
+            </div>
+          </StudioCard>
 
-            {/* Quick stats */}
-            {si && (
-              <Card>
-                <SectionTitle>Stiffness Summary</SectionTitle>
-                <div className="space-y-0">
-                  <Badge label="Front roll stiffness" value={si.roll_stiffness_front_nmrad.toFixed(0)} unit=" N·m/rad" />
-                  <Badge label="Rear roll stiffness"  value={si.roll_stiffness_rear_nmrad.toFixed(0)}  unit=" N·m/rad" />
-                  <Badge label="Total roll stiffness" value={si.roll_stiffness_total_nmrad.toFixed(0)} unit=" N·m/rad" />
-                  <Badge label="Pitch stiffness"      value={si.pitch_stiffness_nmrad.toFixed(0)}      unit=" N·m/rad" />
+          <StudioCard title="Results" bodyClassName="p-0">
+            <div className="space-y-3 p-2">
+              {!result && (
+                <div className="flex h-40 items-center justify-center text-xs text-gray-400">
+                  Move a slider; the analysis updates as you change the setup.
                 </div>
-              </Card>
-            )}
-          </div>
-
-          {/* ── Right panel: charts ─────────────────────────────────────── */}
-          <div className="space-y-4">
-
-            {/* ARB balance + understeer row */}
-            <div className="grid grid-cols-3 gap-4">
-
-              {/* ARB balance gauge */}
-              <Card className="flex flex-col">
-                <SectionTitle>ARB Balance</SectionTitle>
-                <div className="flex-1 flex flex-col items-center justify-center gap-2">
-                  <div className="relative w-24 h-24">
-                    <svg viewBox="0 0 100 100" className="w-full h-full -rotate-90">
-                      <circle cx="50" cy="50" r="40" fill="none"
-                        stroke="#1a1a1c" strokeWidth="12" />
-                      {/* Front (gold) */}
-                      <circle cx="50" cy="50" r="40" fill="none"
-                        stroke="#C8F04B" strokeWidth="12"
-                        strokeDasharray={`${(si?.arb_balance_fraction ?? arb_bal_preview) * 251.2} 251.2`}
-                        strokeLinecap="round" />
-                    </svg>
-                    <div className="absolute inset-0 flex flex-col items-center justify-center rotate-0">
-                      <span className="text-xl font-bold text-[#C8F04B]">
-                        {((si?.arb_balance_fraction ?? arb_bal_preview) * 100).toFixed(1)}%
-                      </span>
-                      <span className="text-xs text-zinc-300">front</span>
+              )}
+              <section
+                id="panel-setup-sensitivity.panel.arb"
+                data-testid="setup-sensitivity-panel-arb"
+                className={panelClassName(visibility, "setup-sensitivity.panel.arb")}
+              >
+                {result && (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="flex flex-col items-center justify-center gap-2 p-3">
+                      <p className="self-start text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">ARB balance</p>
+                      <div className="relative h-24 w-24">
+                        <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
+                          <circle cx="50" cy="50" r="40" fill="none" stroke="#1a1a1c" strokeWidth="12" />
+                          <circle cx="50" cy="50" r="40" fill="none"
+                            stroke={LIME} strokeWidth="12"
+                            strokeDasharray={`${balance * 251.2} 251.2`}
+                            strokeLinecap="round" />
+                        </svg>
+                        <div className="absolute inset-0 flex flex-col items-center justify-center">
+                          <span className="text-xl font-bold text-[#C8F04B]">{fmt(balance * 100, 1)}%</span>
+                          <span className="text-xs text-zinc-300">front</span>
+                        </div>
+                      </div>
+                      <div className="text-center text-xs leading-relaxed text-zinc-400">
+                        <span className="text-[#C8F04B]">● </span> Front &nbsp;
+                        <span className="text-gray-400">● </span> Rear
+                      </div>
+                      <div className="rounded-full bg-white/5 px-2 py-0.5 text-xs font-medium text-gray-200">
+                        {balance > 0.52 ? "Understeer bias" : balance < 0.45 ? "Oversteer bias" : "Balanced"}
+                      </div>
+                    </div>
+                    <div className="p-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Roll stiffness split</p>
+                      {donutData.length > 0 ? (
+                        <Plot
+                          data={donutData}
+                          layout={{
+                            paper_bgcolor: "transparent", plot_bgcolor: "transparent",
+                            font: { color: "#94A3B8", size: 11 },
+                            height: 170, showlegend: true,
+                            legend: { orientation: "h", y: -0.2, font: { color: "#888", size: 9 } },
+                            margin: { l: 0, r: 0, t: 10, b: 30 },
+                          }}
+                          config={plotCfg}
+                          style={{ width: "100%", height: 170 }}
+                        />
+                      ) : (
+                        <div className="flex h-40 items-center justify-center text-xs text-zinc-300">Fetching…</div>
+                      )}
+                    </div>
+                    <div className="flex flex-col justify-center gap-3 p-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">ARB perturbation effect</p>
+                      {ab ? (
+                        <>
+                          <div className="space-y-2">
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-gray-400">Front delta load transfer</span>
+                              <span className="font-mono text-[13px] font-bold text-white">
+                                {ab.delta_lat_transfer_front_n > 0 ? "+" : ""}
+                                {ab.delta_lat_transfer_front_n.toFixed(0)}
+                                <span className="ml-0.5 text-xs text-zinc-300">N</span>
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between">
+                              <span className="text-xs text-gray-400">Rear delta load transfer</span>
+                              <span className="font-mono text-[13px] font-bold text-white">
+                                {ab.delta_lat_transfer_rear_n > 0 ? "+" : ""}
+                                {ab.delta_lat_transfer_rear_n.toFixed(0)}
+                                <span className="ml-0.5 text-xs text-zinc-300">N</span>
+                              </span>
+                            </div>
+                          </div>
+                          <div className="rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-center text-xs font-medium text-gray-200">
+                            {ab.understeer_tendency === "more"
+                              ? "More understeer"
+                              : ab.understeer_tendency === "less"
+                                ? "Less understeer"
+                                : "Balanced response"}
+                          </div>
+                          <div className="text-xs text-gray-400">
+                            Stiffening front ARB by{" "}
+                            <span className="text-gray-200">{(operatingPoint.delta_arb_front/1000).toFixed(1)} kN/m</span>
+                          </div>
+                        </>
+                      ) : (
+                        <div className="text-xs text-gray-400">Fetching…</div>
+                      )}
                     </div>
                   </div>
-                  <div className="text-xs text-zinc-400 text-center leading-relaxed">
-                    <span className="text-[#C8F04B]">● </span> Front &nbsp;
-                    <span className="text-blue-400">● </span> Rear
-                  </div>
-                  <div className={`text-xs font-medium px-2 py-0.5 rounded-full ${
-                    (si?.arb_balance_fraction ?? arb_bal_preview) > 0.52
-                      ? "bg-red-500/10 text-red-400"
-                      : (si?.arb_balance_fraction ?? arb_bal_preview) < 0.45
-                        ? "bg-blue-500/10 text-blue-400"
-                        : "bg-emerald-500/10 text-emerald-400"
-                  }`}>
-                    {(si?.arb_balance_fraction ?? arb_bal_preview) > 0.52
-                      ? "Understeer bias"
-                      : (si?.arb_balance_fraction ?? arb_bal_preview) < 0.45
-                        ? "Oversteer bias"
-                        : "Balanced"}
-                  </div>
-                </div>
-              </Card>
-
-              {/* Roll stiffness donut */}
-              <Card>
-                <SectionTitle>Roll Stiffness Split</SectionTitle>
-                {donutData.length > 0 ? (
+                )}
+              </section>
+              <section
+                id="panel-setup-sensitivity.panel.transfer"
+                data-testid="setup-sensitivity-panel-transfer"
+                className={panelClassName(visibility, "setup-sensitivity.panel.transfer")}
+              >
+                {ab ? (
                   <Plot
-                    data={donutData}
-                    layout={{
-                      ...PLOTLY_BASE,
-                      height: 160,
-                      showlegend: true,
-                      legend: { orientation: "h", y: -0.2, font: { color: "#888", size: 9 } },
-                      margin: { l: 0, r: 0, t: 10, b: 30 },
-                    }}
-                    config={{ displayModeBar: false }}
-                    style={{ width: "100%", height: 160 }}
+                    data={[
+                      {
+                        type: "bar",
+                        x: ["Baseline front LT", `With +${(operatingPoint.delta_arb_front/1000).toFixed(0)}k ARB`],
+                        y: [
+                          ab.baseline_arb_balance * 800 * operatingPoint.lateral_g * 9.81 * 0.30 / 1.55,
+                          ab.perturbed_arb_balance * 800 * operatingPoint.lateral_g * 9.81 * 0.30 / 1.55,
+                        ],
+                        marker: { color: [LIME, INK] },
+                        text: [
+                          `${(ab.baseline_arb_balance * 100).toFixed(1)}% front`,
+                          `${(ab.perturbed_arb_balance * 100).toFixed(1)}% front`,
+                        ],
+                        textposition: "outside" as const,
+                        textfont: { color: "#888", size: 10 },
+                      },
+                    ]}
+                    layout={limeLayout(
+                      `Load transfer change, ARB +${(operatingPoint.delta_arb_front/1000).toFixed(1)} kN/m front`,
+                      "",
+                      "Front lateral load transfer (N)",
+                      { showlegend: false },
+                    )}
+                    useResizeHandler style={{ width: "100%", height: 260 }} config={plotCfg}
                   />
                 ) : (
-                  <div className="h-40 flex items-center justify-center text-xs text-zinc-300">
-                    Loading…
-                  </div>
+                  <div className="flex h-40 items-center justify-center text-xs text-zinc-300">Fetching…</div>
                 )}
-              </Card>
-
-              {/* Understeer effect card */}
-              <Card className="flex flex-col justify-center gap-3">
-                <SectionTitle>ARB Perturbation Effect</SectionTitle>
-                {ab ? (
-                  <>
-                    <div className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-gray-400">Front Δ Load Transfer</span>
-                        <span className={`text-[13px] font-bold font-mono ${
-                          ab.delta_lat_transfer_front_n > 0 ? "text-red-400" : "text-emerald-400"
-                        }`}>
-                          {ab.delta_lat_transfer_front_n > 0 ? "+" : ""}
-                          {ab.delta_lat_transfer_front_n.toFixed(0)}
-                          <span className="text-xs ml-0.5 text-zinc-300">N</span>
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs text-gray-400">Rear Δ Load Transfer</span>
-                        <span className={`text-[13px] font-bold font-mono ${
-                          ab.delta_lat_transfer_rear_n > 0 ? "text-red-400" : "text-emerald-400"
-                        }`}>
-                          {ab.delta_lat_transfer_rear_n > 0 ? "+" : ""}
-                          {ab.delta_lat_transfer_rear_n.toFixed(0)}
-                          <span className="text-xs ml-0.5 text-zinc-300">N</span>
-                        </span>
-                      </div>
-                    </div>
-                    <div className={`text-xs font-medium px-2 py-1 rounded-lg text-center ${
-                      ab.understeer_tendency === "more"
-                        ? "bg-red-500/10 text-red-400 border border-red-500/20"
-                        : ab.understeer_tendency === "less"
-                          ? "bg-blue-500/10 text-blue-400 border border-blue-500/20"
-                          : "bg-gray-800/50 text-gray-400 border border-gray-700/30"
-                    }`}>
-                      {ab.understeer_tendency === "more"
-                        ? "↑ More understeer"
-                        : ab.understeer_tendency === "less"
-                          ? "↓ Less understeer"
-                          : "Balanced response"}
-                    </div>
-                    <div className="text-xs text-gray-400">
-                      Stiffening front ARB by{" "}
-                      <span className="text-gray-200">{(operatingPoint.delta_arb_front/1000).toFixed(1)} kN/m</span>
-                    </div>
-                  </>
-                ) : (
-                  <div className="text-xs text-gray-400">Fetching…</div>
-                )}
-              </Card>
-            </div>
-
-            {/* ARB load transfer bar chart */}
-            <Card>
-              <SectionTitle>
-                Load Transfer Change — ARB +{(operatingPoint.delta_arb_front/1000).toFixed(1)} kN/m Front
-              </SectionTitle>
-              {arbChartData.length > 0 ? (
-                <Plot
-                  data={[
-                    {
-                      type: "bar",
-                      x: ["Baseline front LT", `With +${(operatingPoint.delta_arb_front/1000).toFixed(0)}k ARB`],
-                      y: [
-                        ab ? (ab.baseline_arb_balance * 800 * operatingPoint.lateral_g * 9.81 * 0.30 / 1.55) : 0,
-                        ab ? (ab.perturbed_arb_balance * 800 * operatingPoint.lateral_g * 9.81 * 0.30 / 1.55) : 0,
-                      ],
-                      marker: { color: ["#C8F04B", ab?.understeer_tendency === "more" ? "#ef4444" : "#22c55e"] },
-                      text: [
-                        ab ? `${(ab.baseline_arb_balance * 100).toFixed(1)}% front` : "",
-                        ab ? `${(ab.perturbed_arb_balance * 100).toFixed(1)}% front` : "",
-                      ],
-                      textposition: "outside" as const,
-                      textfont: { color: "#888", size: 10 },
-                    },
-                  ]}
-                  layout={{
-                    ...PLOTLY_BASE,
-                    height: 200,
-                    yaxis: { ...PLOTLY_BASE.yaxis, title: { text: "Front Lateral Load Transfer [N]", font: { size: 9, color: "#94A3B8" } } },
-                  }}
-                  config={{ displayModeBar: false }}
-                  style={{ width: "100%", height: 200 }}
-                />
-              ) : (
-                <div className="h-40 flex items-center justify-center text-xs text-zinc-300">Fetching…</div>
-              )}
-            </Card>
-
-            {/* Ride height / aero sensitivity row */}
-            <div className="grid grid-cols-2 gap-4">
-              <Card>
-                <SectionTitle>
-                  Aero Δ — Ride Height {operatingPoint.delta_ride_height > 0 ? "−" : "+"}{Math.abs(operatingPoint.delta_ride_height)}mm
-                </SectionTitle>
+              </section>
+              <section
+                id="panel-setup-sensitivity.panel.aero"
+                data-testid="setup-sensitivity-panel-aero"
+                className={panelClassName(visibility, "setup-sensitivity.panel.aero")}
+              >
                 {dfData.length > 0 ? (
                   <Plot
                     data={dfData}
-                    layout={{
-                      ...PLOTLY_BASE,
-                      height: 200,
-                      yaxis: { ...PLOTLY_BASE.yaxis, title: { text: "ΔDownforce [N]", font: { size: 9, color: "#94A3B8" } } },
-                    }}
-                    config={{ displayModeBar: false }}
-                    style={{ width: "100%", height: 200 }}
+                    layout={limeLayout(
+                      `Aero delta, ride height ${operatingPoint.delta_ride_height > 0 ? "-" : "+"}${Math.abs(operatingPoint.delta_ride_height)} mm`,
+                      "",
+                      "Downforce delta (N)",
+                      { showlegend: false },
+                    )}
+                    useResizeHandler style={{ width: "100%", height: 260 }} config={plotCfg}
                   />
                 ) : (
-                  <div className="h-40 flex items-center justify-center text-xs text-zinc-300">Fetching…</div>
+                  <div className="flex h-40 items-center justify-center text-xs text-zinc-300">Fetching…</div>
                 )}
-              </Card>
-
-              <Card>
-                <SectionTitle>Setup Summary</SectionTitle>
-                {si && ab && rh ? (
-                  <div className="space-y-0">
-                    <Badge label="Front spring rate"
-                      value={(si.k_spring_front_nm / 1000).toFixed(1)} unit=" kN/m (N/mm)" />
-                    <Badge label="Rear spring rate"
-                      value={(si.k_spring_rear_nm / 1000).toFixed(1)} unit=" kN/m (N/mm)" />
-                    <Badge label="Front ARB rate"
-                      value={(si.k_arb_front_nm / 1000).toFixed(1)} unit=" kN/m (N/mm)" />
-                    <Badge label="Rear ARB rate"
-                      value={(si.k_arb_rear_nm / 1000).toFixed(1)} unit=" kN/m (N/mm)" />
-                    <Badge label="ARB balance (front)"
-                      value={(si.arb_balance_fraction * 100).toFixed(1)} unit="%"
-                      ok={si.arb_balance_fraction >= 0.44 && si.arb_balance_fraction <= 0.54} />
-                    <Badge label="Front ride height"
-                      value={si.ride_height_front_mm.toFixed(0)} unit=" mm"
-                      ok={si.ride_height_front_mm >= 15} />
-                    <Badge label="Rear ride height"
-                      value={si.ride_height_rear_mm.toFixed(0)} unit=" mm"
-                      ok={si.ride_height_rear_mm >= 25} />
-                    <Badge label={`Δ Downforce (±${operatingPoint.delta_ride_height}mm RH)`}
-                      value={rh.delta_downforce_total_n > 0 ? "+" + rh.delta_downforce_total_n.toFixed(0) : rh.delta_downforce_total_n.toFixed(0)} unit=" N" />
-                    <Badge label="Speed (operating point)"
-                      value={result!.operating_point.speed_kmh.toFixed(0)} unit=" km/h" />
-                    <Badge label="Dynamic pressure"
-                      value={result!.operating_point.q_dynamic_pa.toFixed(0)} unit=" Pa" />
+              </section>
+              <section
+                id="panel-setup-sensitivity.panel.summary"
+                data-testid="setup-sensitivity-panel-summary"
+                className={panelClassName(visibility, "setup-sensitivity.panel.summary")}
+              >
+                {si && ab && rh && result ? (
+                  <div className="p-2">
+                    <dl className="grid grid-cols-1 gap-x-8 text-xs md:grid-cols-2">
+                      {[
+                        { label: "Front spring rate", value: `${(si.k_spring_front_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "Rear spring rate", value: `${(si.k_spring_rear_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "Front ARB rate", value: `${(si.k_arb_front_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "Rear ARB rate", value: `${(si.k_arb_rear_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "ARB balance (front)", value: `${(si.arb_balance_fraction * 100).toFixed(1)}%`, ok: si.arb_balance_fraction >= 0.44 && si.arb_balance_fraction <= 0.54 },
+                        { label: "Front ride height", value: `${si.ride_height_front_mm.toFixed(0)} mm`, ok: si.ride_height_front_mm >= 15 },
+                        { label: "Rear ride height", value: `${si.ride_height_rear_mm.toFixed(0)} mm`, ok: si.ride_height_rear_mm >= 25 },
+                        { label: `Downforce delta (±${operatingPoint.delta_ride_height} mm RH)`, value: `${rh.delta_downforce_total_n > 0 ? "+" : ""}${rh.delta_downforce_total_n.toFixed(0)} N` },
+                        { label: "Speed (operating point)", value: `${result.operating_point.speed_kmh.toFixed(0)} km/h` },
+                        { label: "Dynamic pressure", value: `${result.operating_point.q_dynamic_pa.toFixed(0)} Pa` },
+                      ].map(({ label, value, ok }) => (
+                        <div key={label} className="flex items-center justify-between border-b border-[#1a1a1c] py-1.5 last:border-0">
+                          <span className="text-xs text-zinc-400">{label}</span>
+                          <div className="flex items-center gap-1.5">
+                            {ok !== undefined && (
+                              ok
+                                ? <CheckCircle size={10} className="text-[#C8F04B]" />
+                                : <AlertCircle size={10} className="text-red-500" />
+                            )}
+                            <span className="font-mono text-xs text-white">{value}</span>
+                          </div>
+                        </div>
+                      ))}
+                    </dl>
                   </div>
                 ) : (
-                  <div className="h-40 flex items-center justify-center text-xs text-zinc-300">Fetching…</div>
+                  <div className="flex h-40 items-center justify-center text-xs text-zinc-300">Fetching…</div>
                 )}
-              </Card>
+              </section>
             </div>
-
-            {/* Info note */}
-            {rh?.note && (
-              <Card className="border-blue-500/20 bg-blue-500/5">
-                <div className="flex gap-2">
-                  <Info size={12} className="text-blue-400 mt-0.5 flex-shrink-0" />
-                  <p className="text-xs text-blue-300/70 leading-relaxed">{rh.note}</p>
-                </div>
-              </Card>
-            )}
-          </div>
+            <PanelChips
+              panels={SETUP_SENS_PANELS}
+              activeId={activePanel}
+              pinned={layers.pinned}
+              onShow={showPanel}
+              onPin={layers.pin}
+              variant="in-card"
+            />
+          </StudioCard>
         </div>
-        )}
-      </div>
-    </div>
+      )}
+    </StudioShell>
   );
 }
 
 export default function SetupSensitivityPage() {
   return (
-    <PlanGate required="PRO" feature="Setup Sensitivity & ARB / Ride-Height Sweeps">
-      <SetupSensitivityContent />
-    </PlanGate>
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-gray-400">Loading environment&hellip;</div>}>
+      <PlanGate required="PRO" feature="Setup Sensitivity & ARB / Ride-Height Sweeps">
+        <SetupSensitivityContent />
+      </PlanGate>
+    </Suspense>
   );
 }
-
