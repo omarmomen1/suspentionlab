@@ -23,7 +23,7 @@ export interface NumbersColumnProps {
 export default function NumbersColumn({ rows, title = "Numbers", allInputs, allInputsLabel = "All inputs" }: NumbersColumnProps) {
   const [open, setOpen] = useState(false);
   return (
-    <section data-testid="studio-numbers-column" className="rounded border border-hairline bg-panel">
+    <section data-testid="studio-numbers-column" className="flex h-full flex-col rounded border border-hairline bg-panel">
       <header className="border-b border-hairline px-3 py-2">
         <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{title}</h2>
       </header>
@@ -39,7 +39,7 @@ export default function NumbersColumn({ rows, title = "Numbers", allInputs, allI
         ))}
       </dl>
       {allInputs ? (
-        <div className="border-t border-hairline p-2">
+        <div className="mt-auto border-t border-hairline p-2">
           <button
             type="button"
             data-testid="studio-all-inputs"

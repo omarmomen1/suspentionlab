@@ -165,18 +165,27 @@ export default function StudioShell({
       </div>
 
       <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-          <aside data-testid="studio-left-column" className="flex w-full flex-col gap-3 lg:w-[300px] lg:shrink-0">
+        {/* Narrow screens read in the order a person needs the answer: cockpit, verdict,
+            conditions, numbers, then the panel. The numbers come before the charts, not after
+            them, so nobody has to scroll past every plot to reach the result. */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
+          <aside
+            data-testid="studio-left-column"
+            className="order-1 flex w-full flex-col gap-3 lg:w-[300px] lg:shrink-0"
+          >
             <CockpitCard numbers={numbers} />
             {leftCards}
           </aside>
 
-          <div data-testid="studio-centre-column" className="min-w-0 flex-1">
+          <div data-testid="studio-centre-column" className="order-3 min-w-0 flex-1 lg:order-2">
             {children}
           </div>
 
           {numbersColumn ? (
-            <aside data-testid="studio-right-column" className="w-full lg:w-[280px] lg:shrink-0">
+            <aside
+              data-testid="studio-right-column"
+              className="order-2 w-full lg:order-3 lg:w-[280px] lg:shrink-0 lg:self-stretch"
+            >
               <NumbersColumn {...numbersColumn} />
             </aside>
           ) : null}
