@@ -198,7 +198,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
               onClick={handleCopyLink}
               className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[#222] text-sm text-gray-400 hover:border-[#333] hover:text-white transition-all"
             >
-              {copied ? <CheckCircle size={14} className="text-green-400" /> : <Share2 size={14} />}
+              {copied ? <CheckCircle size={14} className="text-signal" /> : <Share2 size={14} />}
               {copied ? "Copied!" : "Copy Link"}
             </button>
             <Link
