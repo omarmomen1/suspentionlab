@@ -83,6 +83,8 @@ export interface VerdictInput {
   validityTier?: string | null;
   /** Backend overall status ("PASS" | "WARN" | "FAIL") when the endpoint reports one. */
   backendStatus?: string | null;
+  /** Pass false when the page has no baseline or measured reference. A validity tier alone then never reads VERIFIED. */
+  hasBaseline?: boolean;
 }
 
 /**
@@ -95,7 +97,8 @@ export function verdictStatus(v: VerdictInput): { status: V2Status; label?: stri
   if (!v.hasResults) return { status: "NOT_RUN" };
   if (v.backendStatus) return { status: mapBackendStatusToV2(v.backendStatus) };
   switch ((v.validityTier ?? "").toUpperCase()) {
-    case "VALIDATED": return { status: "VERIFIED" };
+    case "VALIDATED":
+      return v.hasBaseline === false ? { status: "NOT_RUN", label: "No baseline" } : { status: "VERIFIED" };
     case "CONDITIONAL":
     case "EXPERIMENTAL":
     case "PROVISIONAL": return { status: "WARNING" };
