@@ -402,7 +402,7 @@ function QuarterCarDashboard() {
         <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl
           shadow-2xl border text-sm font-medium transition-all
           ${toast.type === "success"
-            ? "bg-[#0a1f12] border-emerald-800/50 text-emerald-300"
+            ? "bg-[#0a1f12] border-signal/40 text-signal"
             : "bg-[#1f0a0a] border-red-800/50 text-red-300"}`}
         >
           {toast.msg}
@@ -612,11 +612,11 @@ function QuarterCarDashboard() {
                     </div>
                     <div className="flex justify-between text-zinc-400">
                       <span>Unsprung Freq f_u</span>
-                      <span className="text-cyan-400 font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
+                      <span className="text-signal font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
                     </div>
                     <div className="flex justify-between text-zinc-400">
                       <span>Damping Ratio ζ</span>
-                      <span className="text-emerald-400 font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
+                      <span className="text-signal font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
                     </div>
                     <div className="flex justify-between text-zinc-300">
                       <span>Wheel Rate k_w</span>
@@ -675,11 +675,11 @@ function QuarterCarDashboard() {
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Unsprung f_u (uncoupled):</span>
-                    <span className="text-cyan-400 font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
+                    <span className="text-signal font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Damping ζ (uncoupled):</span>
-                    <span className="text-emerald-400 font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
+                    <span className="text-signal font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Wheel Rate k_w:</span>
@@ -1114,7 +1114,7 @@ function QuarterCarDashboard() {
                             { label: "Sprung ωₙ (coupled)",   val: `${r.omega_n_s.toFixed(4)} rad/s`, color: "#C8F04B" },
                             { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#C8F04B" : "#C8F04B" },
                             { label: "Sprung ωd (coupled)",   val: typeof r.zeta_s === "number" ? `${(r.omega_n_s * Math.sqrt(Math.max(0, 1 - r.zeta_s**2))).toFixed(4)} rad/s` : "Not available (overdamped)", color: "#D4D4D8" },
-                            { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#00aeff" },
+                            { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#C8F04B" },
                             { label: "Unsprung ζ (coupled)",  val: (r.zeta_u as number).toFixed(4),  color: "#D4D4D8" },
                             { label: "k_w",          val: `${r.k_w.toFixed(0)} N/m`,        color: "#D4D4D8" },
                           ].map(({ label, val, color }) => (
@@ -1176,7 +1176,7 @@ function QuarterCarDashboard() {
                           { x: r.freq_hz, y: r.transmissibility_body, type: "scatter", mode: "lines",
                             name: "Body TX", line: { color: "#C8F04B", width: 2 } },
                           { x: r.freq_hz, y: r.transmissibility_wheel, type: "scatter", mode: "lines",
-                            name: "Wheel TX", line: { color: "#00aeff", width: 1.5 } },
+                            name: "Wheel TX", line: { color: "#C8F04B", width: 1.5 } },
                         ]}
                         layout={darkLayout({
                           title: { text: "Transmissibility with ISO Bands", font: { color: "#888", size: 11 } },
@@ -1254,7 +1254,7 @@ function QuarterCarDashboard() {
                             return acc;
                           })(),
                           type: "scatter", mode: "lines", name: "Cumulative RMS",
-                          line: { color: "#bf5af2", width: 2 },
+                          line: { color: "#E5E7EB", width: 2 },
                         }]}
                         layout={darkLayout({
                           title: { text: "Cumulative RMS Acceleration", font: { color: "#888", size: 11 } },
