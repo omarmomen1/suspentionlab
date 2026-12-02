@@ -246,3 +246,29 @@ async def test_whole_ledger_gap_is_reported_with_a_record_count(test_db: AsyncSe
     assert ok is False
     assert det["error"] == "SEQUENCE_GAP_DETECTED"
     assert det["total_records"] == len(gapped)
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 3. WRITE-TIME GUARD: an id in another textual form cannot create a bad row
+# ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_user_id_textual_form_is_canonicalised_before_hashing(test_db: AsyncSession):
+    """
+    The hash covers the string form of the user id. A caller that supplied a bare
+    hex id used to write a row the verifier could never reproduce. Writes now
+    canonicalise the id, so the row hashes the way it will be read back.
+    Existing rows are not rehashed.
+    """
+    bare_hex = uuid.uuid4().hex                      # no dashes: the broken form
+    dashed = str(uuid.UUID(bare_hex))                # what the verifier reads back
+
+    await record_audit_event(db=test_db, event_type="LOGIN_SUCCESS", user_id=bare_hex, metadata={"n": 1})
+    await record_audit_event(db=test_db, event_type="LOGOUT", user_id=dashed, metadata={"n": 2})
+
+    rows = await _rows(test_db)
+    assert [str(r.user_id) for r in rows] == [dashed, dashed]
+
+    is_valid, details = await verify_audit_db_chain_detailed(test_db, user_id=dashed)
+    assert is_valid is True, details
+    assert details["total_records"] == 2

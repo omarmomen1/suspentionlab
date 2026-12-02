@@ -201,6 +201,25 @@ def _get_audit_lock() -> asyncio.Lock:
     return _audit_chain_locks[loop]
 
 
+def _canonical_id(value: Any) -> str | None:
+    """
+    Canonical textual form (lowercase, dashed) of a UUID-valued identifier.
+
+    The tamper-evident hash covers the *string* form of these ids, so a caller
+    that supplied the same id in another textual form (hex without dashes) wrote
+    a row whose hash could never be reproduced by the verifier, which always
+    reads the id back from the database in canonical form. Coercing here means
+    every new row hashes the way it will be read. Existing rows are untouched:
+    rehashing them would invalidate every chain already written.
+    """
+    if value is None or value == "":
+        return None
+    try:
+        return str(_uuid.UUID(str(value)))
+    except (ValueError, AttributeError, TypeError):
+        return str(value)
+
+
 async def record_audit_event(
     db: AsyncSession,
     event_type: str,
@@ -270,9 +289,9 @@ async def record_audit_event(
 
             envelope = build_canonical_audit_envelope(
                 event_type=event_type,
-                user_id=user_id,
-                team_id=team_id,
-                organization_id=organization_id,
+                user_id=_canonical_id(user_id),
+                team_id=_canonical_id(team_id),
+                organization_id=_canonical_id(organization_id),
                 ip=ip,
                 artifact_id=artifact_id,
                 sequence_number=next_seq,
