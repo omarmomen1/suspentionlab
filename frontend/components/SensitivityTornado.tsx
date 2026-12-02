@@ -131,7 +131,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
             onClick={run}
             disabled={loading}
             className="flex items-center gap-2 px-4 py-2 bg-signal text-carbon text-xs font-bold rounded-lg
-              hover:brightness-110 transition-all shadow-[0_0_16px_rgba(242,169,0,0.2)]
+              hover:brightness-110 transition-all shadow-[0_0_16px_rgba(200,240,75,0.2)]
               disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             {loading ? (
@@ -221,7 +221,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
                     onClick={() => setActiveKpi(key)}
                     className={`text-left rounded-xl p-3 flex flex-col gap-1 transition-all border ${
                       isSelected
-                        ? "bg-[#161619] border-signal/50 shadow-[0_0_12px_rgba(242,169,0,0.12)]"
+                        ? "bg-[#161619] border-signal/50 shadow-[0_0_12px_rgba(200,240,75,0.12)]"
                         : "bg-[#111113] border-[#1e1e1e] hover:border-[#2d2d32]"
                     }`}
                   >

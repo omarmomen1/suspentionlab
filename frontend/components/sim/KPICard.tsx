@@ -21,15 +21,15 @@ interface KPICardProps {
 }
 
 const COLOURS: Record<Status, string> = {
-  good: "text-emerald-400",
-  warn: "text-amber-400",
+  good: "text-signal",
+  warn: "text-signal",
   bad: "text-red-400",
   neutral: "text-white",
 };
 
 const BORDERS: Record<Status, string> = {
-  good: "border-emerald-900/40 bg-emerald-950/10",
-  warn: "border-amber-900/40 bg-amber-950/10",
+  good: "border-signal/40 bg-black/30",
+  warn: "border-signal/40 bg-black/30",
   bad: "border-red-900/40 bg-red-950/10",
   neutral: "border-[#252525]",
 };
@@ -58,7 +58,7 @@ export default function KPICard({
       className={`bg-[#141416] border ${borderClass} rounded-xl p-3 flex flex-col gap-0.5 min-w-0 overflow-hidden`}
       aria-label={`${label}: ${displayValue} ${unit || ''}${status !== 'neutral' ? `, status: ${status}` : ''}`}
     >
-      <span className="text-xs font-bold tracking-[0.16em] text-gray-400 uppercase truncate">{label}</span>
+      <span className="text-xs font-bold tracking-[0.16em] text-gray-400 uppercase leading-tight break-words">{label}</span>
       <span
         className={`text-[1.1rem] font-bold font-mono leading-tight truncate overflow-hidden whitespace-nowrap ${valueClass}`}
         style={color ? { color } : undefined}
@@ -67,7 +67,7 @@ export default function KPICard({
         {unit && <span className="text-[0.65rem] text-gray-400 ml-1 font-sans">{unit}</span>}
         {status !== "neutral" && <span className="sr-only"> ({status})</span>}
       </span>
-      {sub && <span className="text-xs text-gray-400 truncate">{sub}</span>}
+      {sub && <span className="text-xs text-gray-400 leading-tight break-words">{sub}</span>}
     </div>
   );
 }

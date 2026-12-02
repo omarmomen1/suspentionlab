@@ -59,9 +59,9 @@ const SEVERITY_CONFIG: Record<
     icon: AlertCircle,
   },
   WARNING: {
-    badgeClass: "bg-amber-950/60 border-amber-500/50 text-amber-400",
-    borderClass: "border-amber-500/30 hover:border-amber-500/60",
-    bgClass: "bg-gradient-to-r from-amber-950/20 to-transparent",
+    badgeClass: "bg-black/30 border-signal/50 text-signal",
+    borderClass: "border-signal/30 hover:border-signal/60",
+    bgClass: "bg-gradient-to-r from-signal/20 to-transparent",
     icon: AlertTriangle,
   },
   INFO: {
@@ -127,7 +127,7 @@ export default function EngineeringQuestion({
                 <span className="text-gray-400">{ev.label}:</span>
                 <span className="font-bold text-white">{ev.value}</span>
                 {ev.residual && (
-                  <span className="text-amber-400 font-semibold text-xs">
+                  <span className="text-signal font-semibold text-xs">
                     (Residual: {ev.residual})
                   </span>
                 )}
@@ -149,7 +149,7 @@ export default function EngineeringQuestion({
         {onInvestigate ? (
           <button
             onClick={() => onInvestigate(question)}
-            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(242,169,0,0.2)] shrink-0 cursor-pointer"
+            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(200,240,75,0.2)] shrink-0 cursor-pointer"
           >
             <span>Launch Investigation</span>
             <ArrowRight size={13} />
@@ -157,7 +157,7 @@ export default function EngineeringQuestion({
         ) : (
           <Link
             href={question.investigationRoute || `/investigate?id=${encodeURIComponent(question.id)}`}
-            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(242,169,0,0.2)] shrink-0"
+            className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold text-xs hover:brightness-110 transition-all flex items-center gap-1.5 font-mono shadow-[0_0_15px_rgba(200,240,75,0.2)] shrink-0"
           >
             <span>Launch Investigation</span>
             <ArrowRight size={13} />

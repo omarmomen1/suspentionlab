@@ -238,11 +238,11 @@ def test_hostile_anti_tautology_verification():
     """
     baseline = TelemetryCorrelationService.compare_measured_vs_model(
         model_type="quarter_car",
-        model_params={"k_s": 35000.0, "c": 2200.0},
+        model_params={"k_s": 35000.0, "c": 2200.0}, use_synthetic=True,
     )
     stiffened = TelemetryCorrelationService.compare_measured_vs_model(
         model_type="quarter_car",
-        model_params={"k_s": 95000.0, "c": 6000.0},  # Dramatically stiffer
+        model_params={"k_s": 95000.0, "c": 6000.0}, use_synthetic=True,  # Dramatically stiffer
     )
 
     base_rmse = baseline["channels"][0]["metrics"]["rmse"]

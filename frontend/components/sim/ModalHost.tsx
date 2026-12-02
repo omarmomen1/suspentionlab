@@ -142,7 +142,7 @@ export default function PromptModalHost() {
         </button>
         <h3
           id="prompt-modal-title"
-          className={`text-sm font-bold mb-4 ${state.mode === "alert" ? "text-amber-400" : "text-white"}`}
+          className={`text-sm font-bold mb-4 ${state.mode === "alert" ? "text-signal" : "text-white"}`}
         >
           {state.title}
         </h3>

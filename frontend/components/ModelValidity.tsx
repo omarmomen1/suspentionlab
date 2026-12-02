@@ -62,41 +62,41 @@ const TIER_CONFIG: Record<
 > = {
   VALIDATED: {
     label: "VALIDATED",
-    color: "#10b981",
-    bg: "bg-emerald-950/60",
-    border: "border-emerald-500/40",
+    color: "#C8F04B",
+    bg: "bg-black/30",
+    border: "border-signal/40",
     desc: "Within calibrated test domain. Safe to base track setup decisions on.",
     icon: ShieldCheck,
   },
   CONDITIONAL: {
     label: "CONDITIONAL",
-    color: "#f59e0b",
-    bg: "bg-amber-950/60",
-    border: "border-amber-500/40",
+    color: "#C8F04B",
+    bg: "bg-black/30",
+    border: "border-signal/40",
     desc: "Approximation in effect. Directionally accurate; validate on car.",
     icon: AlertTriangle,
   },
   EXPERIMENTAL: {
     label: "EXPERIMENTAL",
-    color: "#a855f7",
-    bg: "bg-purple-950/60",
-    border: "border-purple-500/40",
+    color: "#C8F04B",
+    bg: "bg-black/30",
+    border: "border-signal/40",
     desc: "Exploratory formulation. Simplified assumptions or uncalibrated tire.",
     icon: Info,
   },
   "OUT-OF-DOMAIN": {
     label: "OUT-OF-DOMAIN",
     color: "#f43f5e",
-    bg: "bg-rose-950/60",
-    border: "border-rose-500/40",
+    bg: "bg-black/30",
+    border: "border-rose-500/60",
     desc: "Parameters outside physical/solver bounds. Do not use for race decisions.",
     icon: ShieldAlert,
   },
 };
 
 const STATUS_ICONS: Record<string, React.ReactElement> = {
-  pass: <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
-  warn: <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />,
+  pass: <CheckCircle2 className="w-4 h-4 text-signal shrink-0 mt-0.5" />,
+  warn: <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />,
   fail: <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />,
 };
 
@@ -127,18 +127,18 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
           </div>
 
           <div className="min-w-0">
-            <div className="text-xs uppercase font-mono tracking-widest text-gray-400 font-bold flex items-center gap-2">
+            <div className="text-xs uppercase font-mono tracking-widest text-gray-400 font-bold flex flex-wrap items-center gap-x-2 gap-y-1">
               <span>Model Validity Status</span>
-              <span className={`px-2 py-0.2 rounded-full border text-xs font-extrabold ${cfg.bg} ${cfg.border}`} style={{ color: cfg.color }}>
+              <span className={`px-2 py-0.2 rounded-full border text-xs font-extrabold whitespace-nowrap ${cfg.bg} ${cfg.border}`} style={{ color: cfg.color }}>
                 {cfg.label}
               </span>
             </div>
 
-            <div className="flex items-baseline gap-2 mt-0.5">
+            <div className="flex flex-wrap items-baseline gap-x-2 sm:flex-nowrap mt-0.5">
               <span className="text-xl font-extrabold font-mono" style={{ color: cfg.color }}>
                 {Math.round(report.score)}%
               </span>
-              <span className="text-xs text-gray-300 font-medium truncate">
+              <span className="text-xs text-gray-300 font-medium sm:truncate min-w-0">
                 — {cfg.desc}
               </span>
             </div>

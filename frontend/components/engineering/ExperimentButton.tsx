@@ -47,7 +47,7 @@ export default function ExperimentButton({
 
   const variantClasses = {
     primary: "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]",
-    secondary: "bg-purple-950/60 hover:bg-purple-900/60 text-purple-200 border border-purple-500/40",
+    secondary: "bg-black/30 hover:bg-black/30 text-signal border border-signal/40",
     danger: "bg-rose-950/60 hover:bg-rose-900/60 text-rose-200 border border-rose-500/40",
   }[variant];
 
@@ -65,7 +65,7 @@ export default function ExperimentButton({
         </>
       ) : feedback === "success" ? (
         <>
-          <CheckCircle2 size={14} className="text-emerald-400" />
+          <CheckCircle2 size={14} className="text-signal" />
           <span>Completed</span>
         </>
       ) : feedback === "error" ? (
@@ -75,7 +75,7 @@ export default function ExperimentButton({
         </>
       ) : (
         <>
-          <Sparkles size={14} className={variant === "primary" ? "text-black" : "text-purple-400"} />
+          <Sparkles size={14} className={variant === "primary" ? "text-black" : "text-signal"} />
           <span>{label}</span>
         </>
       )}

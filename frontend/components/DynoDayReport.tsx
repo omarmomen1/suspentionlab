@@ -66,12 +66,12 @@ export default function DynoDayReport() {
           placeholder="Twin ID (from POST /twins)"
           aria-label="Digital Twin ID"
           className="flex-1 bg-slate-900/60 border border-slate-800 rounded-lg px-3 py-2 text-sm
-            text-slate-200 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+            text-slate-200 placeholder-slate-600 focus:outline-none focus:border-signal/50"
         />
         <button
           onClick={generate}
           disabled={!twinId.trim() || loading}
-          className="flex items-center space-x-2 border border-amber-600/40 text-amber-500
+          className="flex items-center space-x-2 border border-signal/40 text-signal
             hover:bg-signal/10 px-4 py-2 rounded-lg text-sm font-medium transition-all
             disabled:opacity-50 disabled:cursor-not-allowed"
         >
@@ -91,7 +91,7 @@ export default function DynoDayReport() {
           <div id="dyno-report" className="rounded-xl border border-slate-800 bg-[#0d0d0f] p-6 space-y-5">
             <header className="flex items-start justify-between border-b border-slate-800 pb-4">
               <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-amber-500 font-bold">SuspensionLab Pro</p>
+                <p className="text-xs uppercase tracking-[0.2em] text-signal font-bold">SuspensionLab Pro</p>
                 <h3 className="text-lg font-bold text-white mt-1">Dyno Day Report</h3>
                 <p className="text-xs text-zinc-400 mt-0.5">
                   {report.twin.car_ref} · {report.twin.setup_ref}

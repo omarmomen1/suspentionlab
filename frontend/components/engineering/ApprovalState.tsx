@@ -78,7 +78,7 @@ export default function ApprovalState({
       data-testid="approval-state-container"
       className={`p-4 rounded-2xl border font-mono text-xs ${
         isApproved
-          ? "bg-emerald-950/20 border-emerald-500/40 text-emerald-300"
+          ? "bg-black/30 border-signal/40 text-signal"
           : isRejected
           ? "bg-rose-950/20 border-rose-500/40 text-rose-300"
           : "bg-white/[0.02] border-white/[0.08] text-gray-300"
@@ -89,8 +89,8 @@ export default function ApprovalState({
         <div data-testid="approval-status-badge" className="flex items-center gap-1.5 font-bold uppercase tracking-wider">
           {isApproved ? (
             <>
-              <CheckCircle2 size={15} className="text-emerald-400" />
-              <span className="text-emerald-400 font-extrabold">APPROVED FOR TRACK USE</span>
+              <CheckCircle2 size={15} className="text-signal" />
+              <span className="text-signal font-extrabold">APPROVED FOR TRACK USE</span>
             </>
           ) : isRejected ? (
             <>
@@ -122,7 +122,7 @@ export default function ApprovalState({
         )}
         {sig && (
           <div className="flex items-center gap-1 text-xs text-zinc-400 truncate" data-testid="approval-hmac-signature">
-            <ShieldCheck size={11} className="text-emerald-400 shrink-0" />
+            <ShieldCheck size={11} className="text-signal shrink-0" />
             <span>HMAC Sig:</span>
             <span className="font-mono text-gray-400 truncate">{sig}</span>
           </div>
@@ -141,7 +141,7 @@ export default function ApprovalState({
         <div className="mt-3 pt-3 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="text-xs text-gray-400 flex items-center gap-1">
             {!canApprove && (
-              <span className="text-amber-400 font-sans flex items-center gap-1">
+              <span className="text-signal font-sans flex items-center gap-1">
                 <ShieldAlert size={12} /> Requires &apos;setup:approve&apos; capability
               </span>
             )}
@@ -159,7 +159,7 @@ export default function ApprovalState({
               data-testid="btn-approve-signoff"
               onClick={() => handleAction("APPROVED")}
               disabled={loading}
-              className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold hover:brightness-110 transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(242,169,0,0.2)]"
+              className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold hover:brightness-110 transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(200,240,75,0.2)]"
             >
               Approve & Sign-Off
             </button>

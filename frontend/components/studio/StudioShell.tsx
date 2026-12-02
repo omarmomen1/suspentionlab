@@ -2,17 +2,14 @@
 
 import { ReactNode, useState } from "react";
 import { List, Loader2, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
+import CockpitCard from "./CockpitCard";
 import EverythingDrawer from "./EverythingDrawer";
+import NumbersColumn, { NumbersColumnProps } from "./NumbersColumn";
+import StudioFooter, { StudioFooterProps } from "./StudioFooter";
 import ViewModeToggle from "./ViewModeToggle";
-import { StudioItem, ViewMode } from "./viewMode";
+import { CockpitNumber, StudioItem, ViewMode } from "./viewMode";
 
-export interface CockpitNumber {
-  id: string;
-  label: string;
-  value: string;
-  unit?: string;
-  hint?: string;
-}
+export type { CockpitNumber } from "./viewMode";
 
 export interface CockpitAction {
   label: string;
@@ -25,11 +22,19 @@ export interface StudioShellProps {
   pageId: string;
   title: string;
   subtitle?: string;
+  /** The method or build badge that sits beside the title, such as "Pacejka MF 5.2". */
+  methodLabel?: string;
   status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle" };
+  /** The four numbers that matter. They render as the 2x2 cockpit card in the left column. */
   numbers: CockpitNumber[];
   primaryAction?: CockpitAction;
   /** Page controls that must stay in the cockpit, such as export or preset pickers. */
   secondaryActions?: ReactNode;
+  /** Cards stacked under the cockpit: the verdict, the test conditions. */
+  leftCards?: ReactNode;
+  /** The right-hand NUMBERS column and the way into everything else. */
+  numbersColumn?: NumbersColumnProps;
+  footer?: StudioFooterProps;
   onUndo?: () => void;
   onRedo?: () => void;
   onReset?: () => void;
@@ -44,24 +49,29 @@ export interface StudioShellProps {
 
 const TONE: Record<string, string> = {
   ok: "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]",
-  warn: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+  warn: "border-signal/60 bg-carbon text-signal",
   bad: "border-red-500/40 bg-red-500/10 text-red-300",
   idle: "border-white/15 bg-white/5 text-zinc-400",
 };
 
 /**
- * Layer 1 of the studio organization: the cockpit. Identity line, one status chip,
- * the headline numbers, the page actions and the two controls that change how much of
- * the page is on screen. Children are passed in and are never unmounted by the toggle.
+ * The studio page frame: identity line and actions, the mode row, then the mock's three
+ * columns, then the receipt strip. Left is the cockpit card and the page's verdict cards,
+ * centre is the panel, right is the numbers behind the cockpit. Everything the page can do
+ * stays reachable: nothing is moved into the drawer, the drawer only indexes it.
  */
 export default function StudioShell({
   pageId,
   title,
   subtitle,
+  methodLabel,
   status,
   numbers,
   primaryAction,
   secondaryActions,
+  leftCards,
+  numbersColumn,
+  footer,
   onUndo,
   onRedo,
   onReset,
@@ -78,7 +88,7 @@ export default function StudioShell({
     "p-1.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-40 disabled:hover:text-zinc-500 transition-colors";
 
   return (
-    <div data-testid="studio-cockpit" data-page={pageId} className="flex flex-col h-full min-h-0 bg-[#07090E] text-white">
+    <div data-testid="studio-cockpit" data-page={pageId} className="flex min-h-full flex-col bg-black text-white lg:h-full lg:min-h-0">
       <header className="shrink-0 border-b border-white/10 bg-[#090B10] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0">
@@ -86,10 +96,14 @@ export default function StudioShell({
             {subtitle ? <p className="truncate text-xs text-zinc-500">{subtitle}</p> : null}
           </div>
 
+          {methodLabel ? (
+            <span className="rounded border border-white/10 px-2 py-0.5 text-xs text-zinc-400">{methodLabel}</span>
+          ) : null}
+
           {status ? (
             <span
               data-testid="studio-status"
-              className={`rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wide ${TONE[status.tone ?? "idle"]}`}
+              className={`rounded border px-2 py-0.5 font-mono text-xs uppercase tracking-wide ${TONE[status.tone ?? "idle"]}`}
             >
               {status.label}
             </span>
@@ -110,25 +124,13 @@ export default function StudioShell({
             </button>
           </div>
 
-          <ViewModeToggle mode={mode} onChange={onModeChange} />
-
-          <button
-            type="button"
-            data-testid="open-everything-drawer"
-            onClick={() => setDrawerOpen(true)}
-            className="inline-flex items-center gap-1.5 border border-white/10 bg-[#13181D] px-2.5 py-1 text-xs text-zinc-300 hover:text-zinc-50"
-          >
-            <List size={12} />
-            Everything on this page
-          </button>
-
           {primaryAction ? (
             <button
               type="button"
               data-testid="studio-primary-action"
               onClick={primaryAction.onClick}
               disabled={primaryAction.disabled || primaryAction.loading}
-              className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1.5 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
             >
               {primaryAction.loading ? <Loader2 size={12} className="animate-spin" /> : null}
               {primaryAction.label}
@@ -144,23 +146,53 @@ export default function StudioShell({
             {secondaryActions}
           </div>
         ) : null}
-
-        {numbers.length > 0 ? (
-          <dl data-testid="studio-numbers" className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
-            {numbers.map((n) => (
-              <div key={n.id} className="flex items-baseline gap-1.5" title={n.hint}>
-                <dt className="text-xs uppercase tracking-wide text-zinc-500">{n.label}</dt>
-                <dd className="font-mono text-sm text-zinc-100">
-                  {n.value}
-                  {n.unit ? <span className="ml-0.5 text-xs text-zinc-500">{n.unit}</span> : null}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        ) : null}
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">{children}</div>
+      <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-white/10 bg-[#090B10] px-4 py-1.5">
+        <ViewModeToggle mode={mode} onChange={onModeChange} />
+        <span data-testid="studio-pinned-count" className="text-xs text-zinc-500">
+          {pinned.length} {pinned.length === 1 ? "panel pinned" : "panels pinned"}
+        </span>
+        <button
+          type="button"
+          data-testid="open-everything-drawer"
+          onClick={() => setDrawerOpen(true)}
+          className="ml-auto inline-flex items-center gap-1.5 rounded border border-white/10 bg-[#13181D] px-2.5 py-1 text-xs text-zinc-300 hover:text-zinc-50"
+        >
+          <List size={12} />
+          Everything on this page
+        </button>
+      </div>
+
+      <div className="flex-1 px-4 py-3 lg:min-h-0 lg:overflow-y-auto">
+        {/* Narrow screens read in the order a person needs the answer: cockpit, verdict,
+            conditions, numbers, then the panel. The numbers come before the charts, not after
+            them, so nobody has to scroll past every plot to reach the result. */}
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-stretch">
+          <aside
+            data-testid="studio-left-column"
+            className="order-1 flex w-full flex-col gap-3 lg:w-[300px] lg:shrink-0"
+          >
+            <CockpitCard numbers={numbers} />
+            {leftCards}
+          </aside>
+
+          <div data-testid="studio-centre-column" className="order-3 min-w-0 flex-1 lg:order-2">
+            {children}
+          </div>
+
+          {numbersColumn ? (
+            <aside
+              data-testid="studio-right-column"
+              className="order-2 w-full lg:order-3 lg:w-[280px] lg:shrink-0 lg:self-stretch"
+            >
+              <NumbersColumn {...numbersColumn} />
+            </aside>
+          ) : null}
+        </div>
+      </div>
+
+      <StudioFooter {...footer} />
 
       <EverythingDrawer
         open={drawerOpen}

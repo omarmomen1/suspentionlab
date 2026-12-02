@@ -11,6 +11,11 @@ export interface ApexSimHeaderProps {
   simResult: SimulateResponse | null;
   activeValidation: ManifestValidation | null;
   isRunning: boolean;
+  /** When the page owns the provenance disclosure, it passes the open state and the setter. */
+  warningsOpen?: boolean;
+  onWarningsOpenChange?: (open: boolean) => void;
+  /** The page puts the labelled trigger in its footer instead of the hero. */
+  hideWarningsTrigger?: boolean;
 }
 
 function mapApexSimStatus(simResult: SimulateResponse | null, isRunning: boolean): {
@@ -50,8 +55,17 @@ export default function ApexSimHeader({
   simResult,
   activeValidation,
   isRunning,
+  warningsOpen: warningsOpenProp,
+  onWarningsOpenChange,
+  hideWarningsTrigger = false,
 }: ApexSimHeaderProps) {
-  const [warningsOpen, setWarningsOpen] = useState(false);
+  const [warningsOpenInternal, setWarningsOpenInternal] = useState(false);
+  const warningsOpen = warningsOpenProp ?? warningsOpenInternal;
+  const setWarningsOpen = (value: boolean | ((prev: boolean) => boolean)) => {
+    const next = typeof value === "function" ? value(warningsOpen) : value;
+    if (onWarningsOpenChange) onWarningsOpenChange(next);
+    else setWarningsOpenInternal(next);
+  };
 
   const validation = simResult?.truth_manifest.validation ?? activeValidation;
   const run = simResult?.run ?? null;
@@ -162,6 +176,7 @@ export default function ApexSimHeader({
 
           <button
             type="button"
+            hidden={hideWarningsTrigger}
             data-testid="epistemic-drawer-toggle"
             onClick={() => setWarningsOpen((v) => !v)}
             className="rounded border border-hairline bg-carbon px-3 py-1.5 text-xs font-semibold text-gray-200 transition-colors hover:border-signal/60 hover:text-signal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-signal"

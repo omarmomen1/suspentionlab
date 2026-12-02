@@ -217,3 +217,16 @@ export function panelVisibility(
 export function panelClassName(visibility: PanelVisibility, id: string): string {
   return visibility.shown.includes(id) ? "" : "hidden";
 }
+
+/** One of the four numbers in the cockpit card. Shared so cards and pages agree on the shape. */
+export type CockpitTone = "ok" | "warn" | "bad" | "plain";
+
+export interface CockpitNumber {
+  id: string;
+  label: string;
+  value: string;
+  unit?: string;
+  hint?: string;
+  /** ok paints it signal green, warn amber, bad red, plain white. Defaults to ok. */
+  tone?: CockpitTone;
+}

@@ -92,7 +92,7 @@ async def test_section_18_complete_engineering_decision_lifecycle(async_test_db:
     # ──────────────────────────────────────────────────────────────────────────
     # Stage 2: Detection — Telemetry indicates excess curb bounce
     # ──────────────────────────────────────────────────────────────────────────
-    cockpit = TelemetryCorrelationService.get_correlation_cockpit()
+    cockpit = TelemetryCorrelationService.get_correlation_cockpit(use_synthetic=True)
     assert "channels" in cockpit
     ride_ch = next(c for c in cockpit["channels"] if c["key"] == "ride_accel")
     assert ride_ch["status"] in ("ALIGNED", "DIVERGENT", "DEGRADED", "CORRELATED", "diverged", "good", "warning")
