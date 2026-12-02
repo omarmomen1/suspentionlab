@@ -20,7 +20,7 @@ import uuid as _uuid
 from datetime import datetime, timezone
 from typing import Any, Optional
 
-from sqlalchemy import select, desc, asc
+from sqlalchemy import select, desc, asc, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.models.audit import AuditLog, AuditOutbox
@@ -201,6 +201,25 @@ def _get_audit_lock() -> asyncio.Lock:
     return _audit_chain_locks[loop]
 
 
+def _canonical_id(value: Any) -> str | None:
+    """
+    Canonical textual form (lowercase, dashed) of a UUID-valued identifier.
+
+    The tamper-evident hash covers the *string* form of these ids, so a caller
+    that supplied the same id in another textual form (hex without dashes) wrote
+    a row whose hash could never be reproduced by the verifier, which always
+    reads the id back from the database in canonical form. Coercing here means
+    every new row hashes the way it will be read. Existing rows are untouched:
+    rehashing them would invalidate every chain already written.
+    """
+    if value is None or value == "":
+        return None
+    try:
+        return str(_uuid.UUID(str(value)))
+    except (ValueError, AttributeError, TypeError):
+        return str(value)
+
+
 async def record_audit_event(
     db: AsyncSession,
     event_type: str,
@@ -270,9 +289,9 @@ async def record_audit_event(
 
             envelope = build_canonical_audit_envelope(
                 event_type=event_type,
-                user_id=user_id,
-                team_id=team_id,
-                organization_id=organization_id,
+                user_id=_canonical_id(user_id),
+                team_id=_canonical_id(team_id),
+                organization_id=_canonical_id(organization_id),
                 ip=ip,
                 artifact_id=artifact_id,
                 sequence_number=next_seq,
@@ -434,13 +453,59 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
 # STEP 7 — TAMPER-EVIDENT HASH CHAIN VERIFICATION & FORENSICS
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _recompute_record_hash(
+    r: dict[str, Any], recorded_prev: str, recorded_curr: str
+) -> str:
+    """
+    Recompute one record's hash from its own payload and the previous hash it claims.
+
+    The current canonical envelope is tried first, then the legacy envelope that
+    predates the timestamp / sequence fields in the hash input.
+    """
+    if "event" in r or "event_type" in r:
+        ev_data = r.get("event_data") if r.get("event_data") is not None else r.get("metadata", {})
+        envelope = build_canonical_audit_envelope(
+            event_type=r.get("event") or r.get("event_type", ""),
+            user_id=r.get("user_id"),
+            team_id=r.get("team_id"),
+            organization_id=r.get("organization_id"),
+            ip=r.get("ip"),
+            artifact_id=r.get("artifact_id"),
+            sequence_number=r.get("sequence_number"),
+            timestamp=r.get("timestamp"),
+            event_data=ev_data,
+        )
+        computed = compute_audit_hash(recorded_prev, envelope)
+        if computed != recorded_curr:
+            legacy_env = {
+                "event_type": str(r.get("event") or r.get("event_type", "")),
+                "user_id": str(r.get("user_id")) if r.get("user_id") else None,
+                "team_id": str(r.get("team_id")) if r.get("team_id") else None,
+                "ip": str(r.get("ip")) if r.get("ip") else None,
+                "event_data": ev_data or {},
+            }
+            legacy_computed = compute_audit_hash(recorded_prev, legacy_env)
+            if legacy_computed == recorded_curr:
+                return legacy_computed
+        return computed
+
+    raw_payload = {k: v for k, v in r.items() if k not in ("current_hash", "hash", "previous_hash")}
+    return compute_audit_hash(recorded_prev, raw_payload)
+
+
 def verify_audit_hash_chain_detailed(records: list[dict[str, Any]]) -> tuple[bool, dict[str, Any]]:
     """
-    Comprehensive cryptographic verification of an audit sequence.
+    Comprehensive cryptographic verification of an audit sequence that is known to
+    be one contiguous run of the ledger (a team's rows, or a whole sequence space).
+
     Detects:
       1. Payload modifications (SHA-256 mismatch)
       2. Event deletions (sequence number break)
       3. Reordering or forks (previous_hash link mismatch)
+
+    For one account's rows inside a shared sequence space use
+    verify_audit_scope_detailed: those rows are interleaved with other accounts'
+    rows by design, and a strict contiguity check would call that tampering.
     """
     if not records:
         return True, {"valid": True, "total_records": 0, "message": "Empty chain"}
@@ -464,6 +529,7 @@ def verify_audit_hash_chain_detailed(records: list[dict[str, Any]]) -> tuple[boo
                     "failed_sequence_number": seq_int,
                     "expected_sequence": last_seq + 1,
                     "found_sequence": seq_int,
+                    "total_records": len(records),
                 }
             last_seq = seq_int
 
@@ -476,41 +542,11 @@ def verify_audit_hash_chain_detailed(records: list[dict[str, Any]]) -> tuple[boo
                 "failed_sequence_number": seq_int,
                 "expected_previous_hash": expected_prev,
                 "recorded_previous_hash": recorded_prev,
+                "total_records": len(records),
             }
 
-        # 3. Compute canonical event hash
-        if "event" in r or "event_type" in r:
-            ev_data = r.get("event_data") if r.get("event_data") is not None else r.get("metadata", {})
-            envelope = build_canonical_audit_envelope(
-                event_type=r.get("event") or r.get("event_type", ""),
-                user_id=r.get("user_id"),
-                team_id=r.get("team_id"),
-                organization_id=r.get("organization_id"),
-                ip=r.get("ip"),
-                artifact_id=r.get("artifact_id"),
-                sequence_number=r.get("sequence_number"),
-                timestamp=r.get("timestamp"),
-                event_data=ev_data,
-            )
-            computed = compute_audit_hash(recorded_prev, envelope)
-
-            if computed != recorded_curr:
-                # Backward-compatibility check for legacy envelopes that lacked timestamp/seq
-                legacy_env = {
-                    "event_type": str(r.get("event") or r.get("event_type", "")),
-                    "user_id": str(r.get("user_id")) if r.get("user_id") else None,
-                    "team_id": str(r.get("team_id")) if r.get("team_id") else None,
-                    "ip": str(r.get("ip")) if r.get("ip") else None,
-                    "event_data": ev_data or {},
-                }
-                legacy_computed = compute_audit_hash(recorded_prev, legacy_env)
-                if legacy_computed == recorded_curr:
-                    computed = legacy_computed
-        else:
-            raw_payload = {k: v for k, v in r.items() if k not in ("current_hash", "hash", "previous_hash")}
-            computed = compute_audit_hash(recorded_prev, raw_payload)
-
-        # 4. Verify record hash
+        # 3 & 4. Recompute the record hash and compare it with the recorded one
+        computed = _recompute_record_hash(r, recorded_prev, recorded_curr or "")
         if recorded_curr != computed:
             return False, {
                 "valid": False,
@@ -519,6 +555,7 @@ def verify_audit_hash_chain_detailed(records: list[dict[str, Any]]) -> tuple[boo
                 "failed_sequence_number": seq_int,
                 "expected_hash": computed,
                 "recorded_hash": recorded_curr,
+                "total_records": len(records),
             }
 
         expected_prev = computed
@@ -536,28 +573,264 @@ def verify_audit_hash_chain(records: list[dict[str, Any]]) -> bool:
     return valid
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# STEP 7b — SCOPED VERIFICATION: one account's rows inside a shared ledger
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# Sequence numbers are allocated per sequence space: one space per team, plus a
+# single shared space for every account that belongs to no team
+# (record_audit_event takes the next number from the last row of the same space).
+# A team's rows are therefore contiguous. A single account's rows inside the
+# shared teamless space are not: other accounts' events sit between them, and a
+# verifier that demands gap-free numbers reports tampering on a healthy ledger.
+#
+# The scoped verifier checks the chain that actually exists:
+#   1. every row it reads must hash from the previous hash that same row records;
+#   2. the row at sequence_number - 1 in the same space must exist, and its hash
+#      must equal the previous hash the row records (this is what catches a deletion);
+#   3. the whole sequence space is scanned for gaps and broken links, so a number
+#      missing between two of this account's rows is proven to be another account's
+#      row rather than a hole.
+# A payload edit, a forged link or a deleted row still fails, and the verdict is
+# never turned green to make the badge look good.
+
+_SPACE_SCAN_CAP = 50_000
+
+
+def _sequence_space(record: dict[str, Any]) -> tuple[str, str | None]:
+    """The sequence space a row was numbered in: its team, or the shared teamless space."""
+    team = record.get("team_id")
+    return ("team", str(team)) if team else ("shared", None)
+
+
+def _space_label(space: tuple[str, str | None]) -> str:
+    return f"team:{space[1]}" if space[0] == "team" else "shared"
+
+
+def _space_condition(space: tuple[str, str | None]):
+    kind, team = space
+    if kind == "team" and team:
+        return AuditLog.team_id == _uuid.UUID(str(team))
+    return AuditLog.team_id.is_(None)
+
+
+async def _space_chain_status(db: AsyncSession, space: tuple[str, str | None]) -> dict[str, Any]:
+    """Contiguity and hash linkage across a whole sequence space (sequence and hash columns only)."""
+    stmt = (
+        select(AuditLog.sequence_number, AuditLog.hash, AuditLog.previous_hash)
+        .where(_space_condition(space))
+        .order_by(asc(AuditLog.sequence_number), asc(AuditLog.id))
+        .limit(_SPACE_SCAN_CAP + 1)
+    )
+    rows = (await db.execute(stmt)).all()
+    if len(rows) > _SPACE_SCAN_CAP:
+        return {
+            "status": "NOT_SCANNED",
+            "records": _SPACE_SCAN_CAP,
+            "reason": f"sequence space holds more than {_SPACE_SCAN_CAP} records",
+        }
+
+    expected_seq = 1
+    expected_prev = "GENESIS"
+    for seq, row_hash, prev_hash in rows:
+        seq_int = int(seq or 0)
+        if seq_int != expected_seq:
+            return {
+                "status": "BROKEN",
+                "error": "SEQUENCE_GAP_DETECTED",
+                "sequence_number": seq_int,
+                "expected_sequence": expected_seq,
+                "records": len(rows),
+            }
+        if (prev_hash or "GENESIS") != expected_prev:
+            return {
+                "status": "BROKEN",
+                "error": "HASH_CHAIN_LINKAGE_BROKEN",
+                "sequence_number": seq_int,
+                "expected_previous_hash": expected_prev,
+                "recorded_previous_hash": prev_hash or "GENESIS",
+                "records": len(rows),
+            }
+        expected_prev = row_hash or ""
+        expected_seq = seq_int + 1
+
+    return {
+        "status": "VERIFIED",
+        "records": len(rows),
+        "head_sequence": expected_seq - 1,
+        "head_hash": expected_prev,
+    }
+
+
+async def verify_audit_scope_detailed(
+    db: AsyncSession,
+    records: list[dict[str, Any]],
+    scope_kind: str = "user",
+) -> tuple[bool, dict[str, Any]]:
+    """
+    Verify the rows one caller may read against the sequence chain they were written
+    into. `records` are the rows as dicts (see verify_audit_db_chain_detailed).
+    """
+    if not records:
+        return True, {
+            "valid": True,
+            "total_records": 0,
+            "message": "No records in scope",
+            "scope": {"kind": scope_kind, "records": 0},
+        }
+
+    ordered = sorted(
+        records,
+        key=lambda r: (int(r.get("sequence_number") or 0), str(r.get("id") or "")),
+    )
+
+    def fail(error: str, **extra: Any) -> tuple[bool, dict[str, Any]]:
+        detail: dict[str, Any] = {
+            "valid": False,
+            "error": error,
+            "total_records": len(ordered),
+            "scope": {"kind": scope_kind, "records": len(ordered)},
+        }
+        detail.update(extra)
+        return False, detail
+
+    # Predecessor hashes: one query per sequence space for the numbers the rows link to.
+    wanted: dict[tuple[str, str | None], set[int]] = {}
+    for r in ordered:
+        seq = int(r.get("sequence_number") or 0)
+        if seq > 1:
+            wanted.setdefault(_sequence_space(r), set()).add(seq - 1)
+
+    predecessors: dict[tuple[str, str | None], dict[int, str]] = {}
+    for space, numbers in wanted.items():
+        stmt = select(AuditLog.sequence_number, AuditLog.hash).where(
+            _space_condition(space), AuditLog.sequence_number.in_(sorted(numbers))
+        )
+        predecessors[space] = {int(s): (h or "") for s, h in (await db.execute(stmt)).all()}
+
+    for idx, r in enumerate(ordered):
+        space = _sequence_space(r)
+        recorded_prev = r.get("previous_hash") or "GENESIS"
+        recorded_curr = r.get("hash") or r.get("current_hash") or ""
+        seq_int = int(r.get("sequence_number") or (idx + 1))
+
+        # 1. Payload integrity, against the link the row itself records.
+        computed = _recompute_record_hash(r, recorded_prev, recorded_curr)
+        if recorded_curr != computed:
+            return fail(
+                "TAMPER_PAYLOAD_MISMATCH",
+                failed_index=idx,
+                failed_sequence_number=seq_int,
+                expected_hash=computed,
+                recorded_hash=recorded_curr,
+            )
+
+        # 2. The row this one links back to must exist in the same sequence space.
+        if seq_int <= 1:
+            if recorded_prev != "GENESIS":
+                return fail(
+                    "HASH_CHAIN_LINKAGE_BROKEN",
+                    failed_index=idx,
+                    failed_sequence_number=seq_int,
+                    expected_previous_hash="GENESIS",
+                    recorded_previous_hash=recorded_prev,
+                )
+        else:
+            predecessor = predecessors.get(space, {}).get(seq_int - 1)
+            if predecessor is None:
+                return fail(
+                    "SEQUENCE_GAP_DETECTED",
+                    failed_index=idx,
+                    failed_sequence_number=seq_int,
+                    expected_sequence=seq_int - 1,
+                    found_sequence=seq_int,
+                    missing_sequence_number=seq_int - 1,
+                    message="A row this record links back to is missing from the ledger.",
+                )
+            if predecessor != recorded_prev:
+                return fail(
+                    "HASH_CHAIN_LINKAGE_BROKEN",
+                    failed_index=idx,
+                    failed_sequence_number=seq_int,
+                    expected_previous_hash=predecessor,
+                    recorded_previous_hash=recorded_prev,
+                )
+
+    # 3. The sequence space itself: contiguous and linked end to end.
+    space_report: dict[str, Any] = {}
+    interleaved = 0
+    for space in sorted({_sequence_space(r) for r in ordered}, key=_space_label):
+        status = await _space_chain_status(db, space)
+        space_report[_space_label(space)] = status
+        if status["status"] == "BROKEN":
+            return fail(
+                status.get("error") or "SPACE_CHAIN_BROKEN",
+                failed_sequence_number=status.get("sequence_number"),
+                expected_sequence=status.get("expected_sequence"),
+                sequence_space=_space_label(space),
+                message="The ledger's own sequence chain is broken; this is not a scoping artifact.",
+            )
+        seqs = [int(r.get("sequence_number") or 0) for r in ordered if _sequence_space(r) == space]
+        if seqs:
+            interleaved += (max(seqs) - min(seqs) + 1) - len(set(seqs))
+
+    head = max(ordered, key=lambda r: int(r.get("sequence_number") or 0))
+    all_seqs = [int(r.get("sequence_number") or 0) for r in ordered]
+    return True, {
+        "valid": True,
+        "total_records": len(ordered),
+        "head_hash": head.get("hash") or head.get("current_hash"),
+        "head_sequence": int(head.get("sequence_number") or 0),
+        "scope": {
+            "kind": scope_kind,
+            "records": len(ordered),
+            "sequence_span": [min(all_seqs), max(all_seqs)],
+            "interleaved_records": interleaved,
+            "sequence_spaces": space_report,
+        },
+    }
+
+
 async def verify_audit_db_chain_detailed(
     db: AsyncSession,
     team_id: str | None = None,
     user_id: str | None = None,
     organization_id: str | None = None,
 ) -> tuple[bool, dict[str, Any]]:
-    """Queries DB audit logs and runs full forensic cryptographic chain verification."""
-    stmt = select(AuditLog).order_by(asc(AuditLog.sequence_number), asc(AuditLog.timestamp), asc(AuditLog.id))
-    if team_id:
+    """
+    Verify the ledger rows the caller is allowed to read (the same rows /audit/logs
+    lists) against the sequence chain they were written into.
+    """
+    stmt = select(AuditLog).order_by(
+        asc(AuditLog.sequence_number), asc(AuditLog.timestamp), asc(AuditLog.id)
+    )
+    if team_id and user_id:
+        stmt = stmt.where(
+            or_(
+                AuditLog.team_id == _uuid.UUID(str(team_id)),
+                AuditLog.user_id == _uuid.UUID(str(user_id)),
+            )
+        )
+        scope_kind = "team"
+    elif team_id:
         stmt = stmt.where(AuditLog.team_id == _uuid.UUID(str(team_id)))
+        scope_kind = "team"
     elif user_id:
         stmt = stmt.where(AuditLog.user_id == _uuid.UUID(str(user_id)))
+        scope_kind = "user"
     elif organization_id:
         stmt = stmt.where(AuditLog.organization_id == _uuid.UUID(str(organization_id)))
+        scope_kind = "organization"
     else:
         stmt = stmt.where(AuditLog.team_id.is_(None))
+        scope_kind = "ledger"
 
     result = await db.execute(stmt)
     rows = result.scalars().all()
 
     records = [
         {
+            "id": str(row.id),
             "sequence_number": row.sequence_number,
             "event": row.event,
             "user_id": str(row.user_id) if row.user_id else None,
@@ -572,7 +845,7 @@ async def verify_audit_db_chain_detailed(
         }
         for row in rows
     ]
-    return verify_audit_hash_chain_detailed(records)
+    return await verify_audit_scope_detailed(db, records, scope_kind=scope_kind)
 
 
 async def verify_audit_db_chain(
@@ -586,7 +859,6 @@ async def verify_audit_db_chain(
         db, team_id=team_id, user_id=user_id, organization_id=organization_id
     )
     return valid
-
 
 # Backward-compatible alias
 verify_audit_merkle_chain = verify_audit_hash_chain

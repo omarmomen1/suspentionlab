@@ -32,6 +32,22 @@ function valueClass(value: string): string {
 }
 
 /**
+ * A value such as WITHIN_LIMITS has no space to break at, so a cell that is too narrow used to
+ * split it mid-word. A break opportunity after each underscore lets it fold between words and
+ * keeps the text itself unchanged.
+ */
+function wrapAtUnderscores(value: string) {
+  const parts = value.split("_");
+  if (parts.length === 1) return value;
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 ? <>_<wbr /></> : null}
+    </span>
+  ));
+}
+
+/**
  * The numbers that matter, as a card in the left column: label over value, unit beside it.
  * It handles one value or six, numbers or text, and it never leaves a hole in the grid.
  */
@@ -68,7 +84,7 @@ export default function CockpitCard({ numbers }: CockpitCardProps) {
           >
             <dt className="text-xs uppercase leading-tight tracking-wide text-gray-500">{n.label}</dt>
             <dd className={`mt-1 flex flex-wrap items-baseline gap-x-1 font-mono leading-none tabular-nums ${TONE[n.tone ?? "ok"]} ${valueClass(n.value)}`}>
-              <span className="min-w-0 break-words">{n.value}</span>
+              <span className="min-w-0 break-normal">{wrapAtUnderscores(n.value)}</span>
               {n.unit ? <span className="text-xs font-normal text-gray-500">{n.unit}</span> : null}
             </dd>
           </div>

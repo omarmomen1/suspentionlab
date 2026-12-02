@@ -56,6 +56,14 @@ interface VerificationResult {
   head_hash: string | null;
   error_details: Record<string, any> | null;
   verified_at: string;
+  /** What the verification covered: rows read, sequence span, other accounts' rows in between. */
+  scope?: {
+    kind?: string;
+    records?: number;
+    sequence_span?: [number, number];
+    interleaved_records?: number;
+    sequence_spaces?: Record<string, { status?: string; records?: number }>;
+  } | null;
 }
 
 const EVENT_CATEGORIES: Record<string, { label: string }> = {
@@ -86,6 +94,21 @@ const INVENTORY = [
   item("audit.detail.inspect", "Inspect an entry (canonical envelope, metadata)", "detail", 2),
   ...PANELS,
 ];
+
+/**
+ * Event names are long identifiers (SIMULATION_COMPLETE). The badge wraps at the
+ * underscores rather than truncating the name into an ambiguous stub.
+ */
+function eventNameWithBreaks(eventName: string) {
+  const parts = eventName.split("_");
+  return parts.map((part, i) => (
+    <span key={i}>
+      {part}
+      {i < parts.length - 1 ? "_" : ""}
+      {i < parts.length - 1 ? <wbr /> : null}
+    </span>
+  ));
+}
 
 function getCategoryForEvent(eventName: string): { label: string } {
   const upper = eventName.toUpperCase();
@@ -262,20 +285,20 @@ export default function AuditPage() {
         <table className="w-full border-collapse text-left text-xs">
           <thead>
             <tr className="border-b border-hairline text-xs font-semibold uppercase tracking-wider text-gray-400">
-              <th className={`${th} text-center`}>Seq #</th><th className={th}>Timestamp (UTC)</th><th className={th}>Event type</th><th className={th}>Actor</th><th className={th}>Artifact</th><th className={th}>Previous hash</th><th className={th}>Record hash</th><th className={`${th} text-right`}>Details</th>
+              <th className={`${th} text-center`}>Seq #</th><th className={th}>Timestamp (UTC)</th><th className={th}>Event type</th><th className={th}>Actor</th><th className={th}>Artifact</th><th className={th}>Previous hash</th><th className={th}>Record hash</th><th className={`${th} text-center`}>Integrity</th><th className={`${th} text-right`}>Details</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-white/5">
             {loading ? (
-              <tr><td colSpan={8} className="py-10 text-center text-gray-400"><RefreshCw size={18} className="mx-auto mb-2 animate-spin text-signal" />Loading tamper-evident ledger...</td></tr>
+              <tr><td colSpan={9} className="py-10 text-center text-gray-400"><RefreshCw size={18} className="mx-auto mb-2 animate-spin text-signal" />Loading tamper-evident ledger...</td></tr>
             ) : filteredLogs.length === 0 ? (
-              <tr><td colSpan={8} className="py-10 text-center text-gray-400">No matching audit records found.</td></tr>
+              <tr><td colSpan={9} className="py-10 text-center text-gray-400">No matching audit records found.</td></tr>
             ) : (
               filteredLogs.map((entry) => (
                 <tr key={entry.id} className="hover:bg-white/[0.02]">
                   <td className="px-3 py-2.5 text-center font-mono font-bold text-gray-400">#{entry.sequence_number}</td>
                   <td className="whitespace-nowrap px-3 py-2.5 font-mono text-gray-300">{entry.timestamp ? new Date(entry.timestamp).toISOString().replace("T", " ").replace("Z", "") : ""}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5"><span className="inline-flex rounded border border-hairline px-2 py-0.5 font-semibold text-gray-100">{entry.event}</span></td>
+                  <td className="whitespace-nowrap px-3 py-2.5"><span className="inline-flex rounded border border-hairline px-2 py-0.5 font-semibold text-gray-100">{eventNameWithBreaks(entry.event)}</span></td>
                   <td className="max-w-[140px] px-3 py-2.5 font-mono">
                     <div className="truncate font-medium text-white">{entry.user_id}</div>
                     {entry.ip && <div className="text-gray-400">{entry.ip}</div>}
@@ -288,6 +311,15 @@ export default function AuditPage() {
                   </td>
                   <td className="max-w-[120px] px-3 py-2.5 font-mono text-gray-300">
                     <div className="flex items-center gap-1.5"><span className="truncate">{entry.hash}</span>{copyBtn(entry.hash)}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-2.5 text-center">
+                    {verification === null ? (
+                      <span className="inline-flex items-center gap-1 rounded border border-white/10 bg-white/[0.06] px-2 py-0.5 text-xs font-bold text-zinc-300"><ShieldCheck size={11} /> UNCHECKED</span>
+                    ) : verification.is_valid ? (
+                      <span className="inline-flex items-center gap-1 rounded border border-signal/30 bg-signal/10 px-2 py-0.5 text-xs font-bold text-signal"><ShieldCheck size={11} /> VALID</span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 rounded border border-red-800/30 bg-red-950/30 px-2 py-0.5 text-xs font-bold text-red-400"><AlertTriangle size={11} /> INVALID</span>
+                    )}
                   </td>
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">
                     <button onClick={() => setSelectedEntry(entry)} className="inline-flex items-center gap-1 rounded px-2 py-1 font-semibold text-gray-300 hover:bg-white/10 hover:text-white">
@@ -332,7 +364,7 @@ export default function AuditPage() {
             heroes={verification ? [{ label: "Blocks verified", value: String(verification.total_records) }] : []}
           >
             <p className="text-xs text-gray-400">
-              {verifyError ? verifyError : verification === null ? "Checking sequential SHA-256 blocks..." : verification.is_valid ? "All sequential SHA-256 blocks are cryptographically valid." : "Tamper or sequence break detected in the ledger."}
+              {verifyError ? verifyError : verification === null ? "Checking sequential SHA-256 blocks..." : verification.is_valid ? (verification.scope?.interleaved_records ? `All sequential SHA-256 blocks are cryptographically valid. ${verification.scope.interleaved_records} sequence numbers between your records belong to other accounts.` : "All sequential SHA-256 blocks are cryptographically valid.") : "Tamper or sequence break detected in the ledger."}
             </p>
             {headHash && (
               <div className="mt-2">

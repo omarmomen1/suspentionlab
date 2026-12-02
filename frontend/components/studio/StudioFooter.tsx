@@ -13,11 +13,18 @@ export interface StudioFooterProps {
  * The strip along the bottom of every studio page: which build produced this screen, which
  * inputs, when it ran, and what it claims. It is the page's own receipt.
  */
+/** "2026-12-02T09:08:17.251915+00:00" reads as "Dec 2, 2026, 11:08 AM" in the viewer's own time zone. */
+export function formatRunAt(value: string): string {
+  const t = Date.parse(value);
+  if (!Number.isFinite(t)) return value;
+  return new Date(t).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+}
+
 export default function StudioFooter({ provenance, build, inputHash, runAt }: StudioFooterProps) {
   const items: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
   if (build) items.push({ key: "build", label: "build", value: build, mono: true });
   if (inputHash) items.push({ key: "hash", label: "input hash", value: inputHash, mono: true });
-  if (runAt) items.push({ key: "run", label: "run", value: runAt, mono: true });
+  if (runAt) items.push({ key: "run", label: "run", value: formatRunAt(runAt), mono: true });
   return (
     <footer
       data-testid="studio-footer"
