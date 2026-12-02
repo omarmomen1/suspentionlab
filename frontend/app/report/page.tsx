@@ -445,7 +445,7 @@ function ReportContent() {
         </>
       }
       numbersColumn={col.length ? { rows: col, title: "Ride and comfort" } : undefined}
-      footer={{ build: report.software_build, inputHash: report.input_hash, runAt: report.approval?.timestamp ?? null, acceptance: isApproved ? "signed off" : null }}
+      footer={{ build: report.software_build, runAt: report.approval?.timestamp ?? null, acceptance: isApproved ? "signed off" : null }}
       mode={layers.mode}
       onModeChange={layers.setMode}
       pinned={layers.pinned}
