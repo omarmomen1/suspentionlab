@@ -607,6 +607,17 @@ def compute_approval_hmac(
     return _hmac.new(key, msg, hashlib.sha256).hexdigest()
 
 
+def _report_validation_state(report: Any) -> str:
+    """The validation state that goes into the signed governance record.
+
+    A report with no recorded validation status has no measured backing, so it is signed as
+    UNVALIDATED. Nothing may stamp VALIDATED on it by default: VALIDATED means the model was
+    checked against measured data, and an empty field is not that evidence.
+    """
+    state = getattr(report, "validation_status", None)
+    return str(state) if state else "UNVALIDATED"
+
+
 # ── Asymmetric Ed25519 Signatures (True Independent Non-Repudiation) ─────────
 
 _CACHED_ED25519_KEYPAIR: Optional[Tuple[ed25519.Ed25519PrivateKey, ed25519.Ed25519PublicKey]] = None
@@ -1157,7 +1168,7 @@ async def set_report_approval_status(
         setup_version=report.setup_ref or "REV-01",
         vehicle_version=report.vehicle_ref or "VEHICLE-01",
         result_hash=report.result_hash or report.artifact_hash,
-        validation_state=report.validation_status or "VALIDATED",
+        validation_state=_report_validation_state(report),
         timestamp=now_iso,
         decision=status_clean,
     )
@@ -1177,7 +1188,7 @@ async def set_report_approval_status(
         setup_version=report.setup_ref or "REV-01",
         vehicle_version=report.vehicle_ref or "VEHICLE-01",
         result_hash=report.result_hash or report.artifact_hash,
-        validation_state=report.validation_status or "VALIDATED",
+        validation_state=_report_validation_state(report),
     )
 
     ed25519_sig = compute_approval_ed25519(gov_payload)
@@ -1352,7 +1363,7 @@ def verify_report_artifact_signature(report: SharedReport) -> dict:
         setup_version=report.setup_ref or "REV-01",
         vehicle_version=report.vehicle_ref or "VEHICLE-01",
         result_hash=report.result_hash or report.artifact_hash,
-        validation_state=report.validation_status or "VALIDATED",
+        validation_state=_report_validation_state(report),
     )
 
     expected_13_sig_naive = compute_approval_hmac(
@@ -1369,7 +1380,7 @@ def verify_report_artifact_signature(report: SharedReport) -> dict:
         setup_version=report.setup_ref or "REV-01",
         vehicle_version=report.vehicle_ref or "VEHICLE-01",
         result_hash=report.result_hash or report.artifact_hash,
-        validation_state=report.validation_status or "VALIDATED",
+        validation_state=_report_validation_state(report),
     )
 
     # 2. Legacy 6-parameter HMAC fallback
@@ -1390,10 +1401,53 @@ def verify_report_artifact_signature(report: SharedReport) -> dict:
         timestamp_iso=now_iso_naive,
     )
 
-    hmac_match = _hmac.compare_digest(expected_13_sig, report.approval_signature) or \
-                 _hmac.compare_digest(expected_13_sig_naive, report.approval_signature) or \
-                 _hmac.compare_digest(expected_legacy_sig, report.approval_signature) or \
-                 _hmac.compare_digest(expected_legacy_sig_naive, report.approval_signature)
+    # Legacy seals: before the UNVALIDATED default, a report with no recorded validation status
+    # was signed with "VALIDATED" in the payload. Reproduce that signature too, so an older seal
+    # still verifies instead of reading as tampered.
+    legacy_sig_candidates: list = []
+    if not report.validation_status:
+        legacy_sig_candidates = [
+            compute_approval_hmac(
+                report_id=str(report.id),
+                user_id=str(report.approved_by_user_id),
+                user_role=str(report.approved_by_role),
+                status=str(report.status),
+                artifact_hash=str(report.artifact_hash),
+                timestamp_iso=now_iso,
+                organization=str(report.organization_id or "NO_ORG"),
+                team=str(report.team_id or "NO_TEAM"),
+                report_version=report.doc_id or "v1.0",
+                simulation_run=str(report.simulation_id or "NO_RUN"),
+                setup_version=report.setup_ref or "REV-01",
+                vehicle_version=report.vehicle_ref or "VEHICLE-01",
+                result_hash=report.result_hash or report.artifact_hash,
+                validation_state="VALIDATED",
+            ),
+            compute_approval_hmac(
+                report_id=str(report.id),
+                user_id=str(report.approved_by_user_id),
+                user_role=str(report.approved_by_role),
+                status=str(report.status),
+                artifact_hash=str(report.artifact_hash),
+                timestamp_iso=now_iso_naive,
+                organization=str(report.organization_id or "NO_ORG"),
+                team=str(report.team_id or "NO_TEAM"),
+                report_version=report.doc_id or "v1.0",
+                simulation_run=str(report.simulation_id or "NO_RUN"),
+                setup_version=report.setup_ref or "REV-01",
+                vehicle_version=report.vehicle_ref or "VEHICLE-01",
+                result_hash=report.result_hash or report.artifact_hash,
+                validation_state="VALIDATED",
+            ),
+        ]
+
+    hmac_match = (
+        _hmac.compare_digest(expected_13_sig, report.approval_signature)
+        or _hmac.compare_digest(expected_13_sig_naive, report.approval_signature)
+        or _hmac.compare_digest(expected_legacy_sig, report.approval_signature)
+        or _hmac.compare_digest(expected_legacy_sig_naive, report.approval_signature)
+        or any(_hmac.compare_digest(c, report.approval_signature) for c in legacy_sig_candidates)
+    )
 
     # 3. Verify Ed25519 asymmetric signature if present in metrics
     ed25519_valid = None
@@ -1414,12 +1468,19 @@ def verify_report_artifact_signature(report: SharedReport) -> dict:
                 setup_version=report.setup_ref or "REV-01",
                 vehicle_version=report.vehicle_ref or "VEHICLE-01",
                 result_hash=report.result_hash or report.artifact_hash,
-                validation_state=report.validation_status or "VALIDATED",
+                validation_state=_report_validation_state(report),
                 timestamp=gov_lineage.get("timestamp") if (isinstance(gov_lineage, dict) and gov_lineage.get("timestamp")) else now_iso,
                 decision=str(report.status),
             )
             payload_bytes = canonicalize_governance_payload(reconstructed_gov)
             ed25519_valid = verify_approval_ed25519(payload_bytes, ed25519_sig, pub_key)
+            if ed25519_valid is False and not report.validation_status:
+                # Same legacy seal case: that payload was signed with "VALIDATED".
+                legacy_gov = dict(reconstructed_gov)
+                legacy_gov["validation_state"] = "VALIDATED"
+                ed25519_valid = verify_approval_ed25519(
+                    canonicalize_governance_payload(legacy_gov), ed25519_sig, pub_key
+                )
 
     sig_valid = hmac_match and (ed25519_valid is not False)
     return {
