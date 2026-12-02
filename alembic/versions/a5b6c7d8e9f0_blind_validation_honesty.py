@@ -58,6 +58,10 @@ def _clear_downstream() -> None:
                 "telemetry_evidence = :e, evidence_summary = :n, status = :s WHERE id = :i"
             ), {"v": _dump({"status": "INVALIDATED", "note": _NOTE}), "e": _dump({"status": "INVALIDATED", "note": _NOTE}),
                 "n": _NOTE, "s": "UNVALIDATED" if status == "VALIDATED" else status, "i": rid})
+    # Approval notes from the old loop quoted the scripted R2 and an invented sign-off sentence.
+    bind.execute(sa.text(
+        "UPDATE engineering_approvals SET notes = :n WHERE notes LIKE '%0.938%' OR notes LIKE '%Approved for track deployment in Session%'"
+    ), {"n": _NOTE})
     rows = bind.execute(sa.text("SELECT id, validation_effects FROM timeline_events")).fetchall()
     for rid, eff in rows:
         v = _j(eff)

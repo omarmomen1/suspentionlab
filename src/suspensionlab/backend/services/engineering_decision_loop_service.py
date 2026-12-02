@@ -318,6 +318,8 @@ class EngineeringDecisionLoopService:
         value comes from the caller or from the investigation record.
         """
         q_code = f"Q-{question_number}"
+        if not author:
+            raise ValueError("author is required: the question must name who asked it")
 
         stmt = select(InvestigationRecord).where(InvestigationRecord.investigation_code == investigation_code)
         res = await db.execute(stmt)
@@ -1009,6 +1011,7 @@ class EngineeringDecisionLoopService:
                 raise LookupError(f"Validation {validation_code} not found.")
             val_evidence = {
                 "validation_record": validation_code,
+                "validation_code": validation_code,
                 "holdout_r2": val.holdout_r2,
                 "holdout_rmse": val.holdout_rmse,
                 "gate_verdict": val.gate_verdict,
@@ -1594,7 +1597,7 @@ class EngineeringDecisionLoopService:
                     "stage": "EXPERIMENT",
                     "entity": "ExperimentRecord" if isinstance(exp, ExperimentRecord) else "ControlledExperimentDesignRecord",
                     "id": exp_id,
-                    "number": int(exp_id.split("-")[-1]) if "-" in exp_id and exp_id.split("-")[-1].isdigit() else 1,
+                    "number": int(exp_id.split("-")[-1]) if exp_id and exp_id.split("-")[-1].isdigit() else None,
                     "hash": getattr(exp, "result_hash", None) or getattr(exp, "artifact_hash", f"HASH-{exp_id}"),
                     "summary": getattr(exp, "hypothesis", None) or getattr(exp, "recommendation", f"Experiment {exp_id} executed."),
                 },

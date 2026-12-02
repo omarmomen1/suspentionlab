@@ -195,6 +195,12 @@ class FailureDiagnostic:
 
 # ── MAIN SETUP ENGINEERING SERVICE ───────────────────────────────────────────
 
+BENCHMARK = {
+    "is_benchmark": True,
+    "label": "Benchmark case on a public dataset. Not your vehicle, setup or decision. Nobody approved it and no track test took place.",
+}
+
+
 class Phase3LSetupEngineeringService:
     """
     Authoritative service orchestrating the Phase 3L Setup Engineering & Causal Experimentation workflow.
@@ -1658,7 +1664,7 @@ class Phase3LSetupEngineeringService:
             simulation_evidence=simulation_results or {},
             telemetry_evidence=evidence or {},
             validation_evidence=blind_validation_results or {},
-            evidence_summary="Independent blind holdout validation passed with R2 = 0.7664, zero data leakage.",
+            evidence_summary="Benchmark case. Blind holdout validation on a public dataset; see the validation record for the computed R2.",
             status=status,
             author=author,
             artifact_hashes=art_hashes,
@@ -2201,8 +2207,6 @@ class Phase3LSetupEngineeringService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str] = None,
-        approver_name: str = "Elena Rostova",
-        approver_role: str = "Chief Race Engineer & Technical Director",
     ) -> Dict[str, Any]:
         """
         Executes the complete Phase 3L Setup Engineering & Causal Experimentation workflow:
@@ -2338,73 +2342,16 @@ class Phase3LSetupEngineeringService:
             decision_code="DEC-P3L-01",
             selected_setup="SETUP-P3L-CAND-01",
             outcome="ACCEPT",
-            author=approver_name,
+            author="benchmark run",
             simulation_results=sim_cand,
             blind_validation_results=val,
         )
 
-        # 11. Human Approval
-        appr = await cls.request_human_approval(
-            db=db,
-            user_id=user_id,
-            team_id=team_id,
-            decision_code="DEC-P3L-01",
-            approver_name=approver_name,
-            approver_role=approver_role,
-            approval_code="APPR-P3L-01",
-            notes="Setup verified on independent blind holdout telemetry with R2 = 0.7664. Approved for track session.",
-        )
-
-        # 12. Track-Test Prediction
-        pred = await cls.generate_track_test_prediction(
-            db=db,
-            user_id=user_id,
-            team_id=team_id,
-            decision_id="DEC-P3L-01",
-            candidate_setup_id="SETUP-P3L-CAND-01",
-            prediction_id="PRED-P3L-01",
-            baseline_metric={
-                "peak_roll_angle_deg": 3.37,
-                "peak_lateral_accel_g": 1.91,
-                "front_susp_travel_mm": 53.2,
-            },
-            expected_candidate_metric={
-                "peak_roll_angle_deg": 2.45,
-                "peak_lateral_accel_g": 1.99,
-                "front_susp_travel_mm": 48.5,
-            },
-            expected_delta={
-                "peak_roll_angle_deg": -0.92,
-                "peak_lateral_accel_g": 0.08,
-                "front_susp_travel_mm": -4.7,
-            },
-            uncertainty_interval={
-                "peak_roll_angle_deg": [-1.15, -0.69],
-                "peak_lateral_accel_g": [0.05, 0.11],   # +0.08 g ± 0.03 g
-                "front_susp_travel_mm": [-6.2, -3.2],
-            },
-        )
-
-        # 13. Post-Track Reconciliation
-        recon = await cls.reconcile_post_track_session(
-            db=db,
-            user_id=user_id,
-            team_id=team_id,
-            prediction_id="PRED-P3L-01",
-            actual_session_id="TS-STANFORD-02",
-            reconciliation_id="RECON-P3L-01",
-            actual_measured_metrics={
-                "peak_roll_angle_deg": 2.48,
-                "peak_lateral_accel_g": 1.98,
-                "front_susp_travel_mm": 48.9,
-            },
-        )
+        # 11-13. No approval, prediction or reconciliation: this is a benchmark run. Nobody signs it
+        # off, and no track session happened, so there is nothing to predict or reconcile.
 
         # 14. Backward Lineage
         lineage = [
-            {"step": 1, "stage": "RECONCILIATION", "id": "RECON-P3L-01", "status": "CONFIRMED"},
-            {"step": 2, "stage": "TRACK_PREDICTION", "id": "PRED-P3L-01", "hash": pred["prediction_hash"]},
-            {"step": 3, "stage": "APPROVAL", "id": "APPR-P3L-01", "signee": approver_name},
             {"step": 4, "stage": "DECISION", "id": "DEC-P3L-01", "outcome": "ACCEPT"},
             {"step": 5, "stage": "BLIND_VALIDATION", "id": "VAL-P3L-01", "holdout_r2": val["holdout_r2"]},
             {"step": 6, "stage": "MULTI_OBJECTIVE", "feasible": multi_obj["feasible_count"]},
@@ -2419,7 +2366,8 @@ class Phase3LSetupEngineeringService:
         ]
 
         bundle = {
-            "status": "SETUP_ENGINEERING_WORKFLOW_READY",
+            "status": "SETUP_ENGINEERING_BENCHMARK_COMPLETE_NOT_APPROVED",
+            "benchmark": BENCHMARK,
             "problem": problem,
             "parameter_gate": gate,
             "hypothesis": hypo,
@@ -2430,9 +2378,9 @@ class Phase3LSetupEngineeringService:
             "multi_objective": multi_obj,
             "validation": val,
             "decision": dec,
-            "approval": appr,
-            "prediction": pred,
-            "reconciliation": recon,
+            "approval": None,
+            "prediction": None,
+            "reconciliation": None,
             "lineage": lineage,
             "execution_timestamp_iso": _utcnow().isoformat(),
         }

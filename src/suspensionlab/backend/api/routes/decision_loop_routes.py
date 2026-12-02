@@ -506,8 +506,6 @@ class Phase3K1AuditRequest(BaseModel):
 
 @router.post("/phase3k1/execute", status_code=status.HTTP_201_CREATED)
 async def execute_phase3k1_case_endpoint(
-    approver_name: str = Query(...),
-    approver_role: str = Query(...),
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -521,8 +519,6 @@ async def execute_phase3k1_case_endpoint(
             db=db,
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
-            approver_name=approver_name,
-            approver_role=approver_role,
         )
         Phase3K1CaseService.export_case_json(bundle)
         return bundle
@@ -589,8 +585,6 @@ async def reconstruct_phase3k1_lineage(
 
 @router.post("/phase3l/execute")
 async def execute_phase3l_workflow_endpoint(
-    approver_name: str = Query(..., description="Approver full name"),
-    approver_role: str = Query(..., description="Approver role as stated by the approver"),
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -603,8 +597,6 @@ async def execute_phase3l_workflow_endpoint(
             db=db,
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
-            approver_name=approver_name,
-            approver_role=approver_role,
         )
         Phase3LSetupEngineeringService.export_manifest(bundle)
         return bundle
