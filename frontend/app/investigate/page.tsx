@@ -66,7 +66,8 @@ async function runQuarterCarResolved(params: {
 
 function InvestigateContent() {
   const searchParams = useSearchParams();
-  const qId = searchParams.get("id") || "q-damper-t9";
+  // No default question id: the page asks for a question only when the URL names one.
+  const qId = searchParams.get("id");
   const {
     vehicle,
     setup,
@@ -85,6 +86,8 @@ function InvestigateContent() {
   const [question, setQuestion] = useState<EngineeringQuestionRecord | null>(null);
   const [questionLoading, setQuestionLoading] = useState(true);
   const [questionError, setQuestionError] = useState<string | null>(null);
+  const [questionList, setQuestionList] = useState<EngineeringQuestionRecord[]>([]);
+  const [listLoading, setListLoading] = useState(false);
 
   // Investigation Workflow Stages
   const [activeStage, setActiveStage] = useState<"WHAT" | "WHY" | "EVIDENCE" | "TEST">("WHAT");
@@ -112,6 +115,12 @@ function InvestigateContent() {
   useEffect(() => {
     let isMounted = true;
     async function loadQuestion() {
+      if (!qId) {
+        setQuestion(null);
+        setQuestionError(null);
+        setQuestionLoading(false);
+        return;
+      }
       setQuestionLoading(true);
       setQuestionError(null);
       try {
@@ -135,6 +144,25 @@ function InvestigateContent() {
       isMounted = false;
     };
   }, [qId, setActiveInvestigationId, setActiveQuestionId]);
+
+  useEffect(() => {
+    if (qId) return;
+    let isMounted = true;
+    setListLoading(true);
+    QuestionsApi.listQuestions({ limit: 20 })
+      .then((res) => {
+        if (isMounted) setQuestionList(res.questions ?? []);
+      })
+      .catch(() => {
+        if (isMounted) setQuestionList([]);
+      })
+      .finally(() => {
+        if (isMounted) setListLoading(false);
+      });
+    return () => {
+      isMounted = false;
+    };
+  }, [qId]);
 
   const loadActiveProposal = async () => {
     try {
@@ -257,7 +285,7 @@ function InvestigateContent() {
 
   // Domain detection for dynamic causal reasoning
   const qTitle = question?.title?.toLowerCase() || "";
-  const qIdLower = qId.toLowerCase();
+  const qIdLower = (qId ?? "").toLowerCase();
   const isTire = qIdLower.includes("tire") || qTitle.includes("tire") || qTitle.includes("grip");
   const isAero = qIdLower.includes("aero") || qTitle.includes("aero") || qTitle.includes("downforce") || qTitle.includes("balance");
 
@@ -321,6 +349,48 @@ function InvestigateContent() {
       <div className="flex min-h-[60vh] items-center justify-center gap-2 bg-black p-8 font-mono text-sm text-gray-400">
         <RefreshCw size={16} className="animate-spin text-signal" />
         <span>Retrieving engineering question ({qId})...</span>
+      </div>
+    );
+  }
+
+  if (!qId) {
+    return (
+      <div className="mx-auto max-w-3xl space-y-4 bg-black p-6">
+        <Link href="/" className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-signal">
+          <ArrowLeft size={14} /> Back to Command Center
+        </Link>
+        <Callout title="No question selected" testId="investigate-no-question">
+          <p className="text-sm leading-relaxed text-gray-200">
+            Nothing is loaded yet. An investigation starts from one of your engineering questions: pick one below, or raise a new one from the Command Center.
+          </p>
+        </Callout>
+        {listLoading ? (
+          <p className="flex items-center gap-2 font-mono text-xs text-gray-400">
+            <RefreshCw size={14} className="animate-spin text-signal" /> Loading your questions...
+          </p>
+        ) : questionList.length > 0 ? (
+          <div className="space-y-1.5" data-testid="investigate-question-picker">
+            {questionList.map((q) => (
+              <Link
+                key={q.question_id}
+                href={`/investigate?id=${encodeURIComponent(q.question_id)}`}
+                className="flex flex-wrap items-baseline justify-between gap-2 rounded border border-hairline bg-panel px-3 py-2 hover:border-signal/50"
+              >
+                <span className="min-w-0 break-words text-sm text-gray-100">{q.title}</span>
+                <span className="font-mono text-xs text-gray-500">
+                  {q.question_id} · {String(q.severity ?? "").toLowerCase() || "no severity"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        ) : (
+          <p className="text-xs text-gray-400">
+            No questions exist for this organization yet, so there is nothing to investigate. Raise one from the Command Center and it will appear here.
+          </p>
+        )}
+        <Link href="/" className={BTN}>
+          Command Center
+        </Link>
       </div>
     );
   }
