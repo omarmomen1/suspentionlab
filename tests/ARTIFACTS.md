@@ -24,27 +24,29 @@ version control.
 - No test in that group is allowed to be deleted or silently skipped to make the
   suite green: the assertion is the point, the fixture is missing.
 
-## Decision: the hybrid (wave 8)
+## Decision: the hybrid (Omar, Nov 29 2026, WhatsApp)
 
-The user's call is the hybrid, and this is how it is implemented:
+Commit small frozen provenance JSON, generate fixtures deterministically in CI, count binary-gated
+skips, and give external-dataset tests an explicit counted skip, never hidden. What that means in
+practice today (Dec 3 2026, `python scripts/ci_generate_fixtures.py --report`):
 
-1. **Frozen provenance JSON is meant to be committed.** `scripts/ci_generate_fixtures.py --check`
-   exits non-zero when a non-external artifact is missing, so a release that
-   needs a frozen manifest cannot ship without it. The manifests themselves are
-   produced by a real run of the phase scripts; none is fabricated here.
-2. **Release-generated artifacts are produced in CI.** `--run` executes the
-   producer scripts that own the missing artifacts (`scripts/freeze_phase3d_baseline.py`
-   and the phase drivers), then re-reports. CI calls `--run` before pytest.
-3. **Binary-gated tests are counted, never hidden.** `tests/artifacts.py` classifies
-   each missing fixture, and the pytest hooks in `tests/conftest.py` convert only
-   those failures into skips with a printed reason. Every converted test is listed
-   under the "clean-clone artifact gate" summary, with separate counts for
-   `frozen_json`, `external_dataset` and `binary_runtime` (FMPy, terraform).
-   A behavioural failure does not match the classifier and stays red.
+- 130 artifacts declared, 130 missing.
+- 100 have a producer script, and every one of those producers needs
+  `data/external/stanford_vw_golf_thunderhill_2023_11.csv` (Stanford, CC-BY-SA; whether to ship it
+  is Omar's licence decision). Without it they cannot run, so none can be generated in CI today.
+  The `freeze_*` producers would also rewrite tracked manifests under `docs/` from a partial file set.
+- 29 have no producer script in the repo (phase3k1/3l/3l1/3l2/3m/3m1/3n/3o/3p results and manifests).
+- 1 is the dataset itself.
 
-`python scripts/ci_generate_fixtures.py --report` prints the full table at any
-time; the quality gate runs it so the count is visible on every build.
+So no frozen JSON can be committed or generated honestly yet; nothing is fabricated. The skips are
+converted by `tests/conftest.py` with a stated reason and printed, per class and per test, in the
+"clean-clone artifact gate" summary:
 
-What is still true: an artifact only exists after a real producer run. If a
-manifest is neither committed nor generated, the tests that need it skip with a
-reason rather than pretending to pass.
+- `frozen_json`: provenance JSON missing; producer needs the dataset or does not exist.
+- `external_dataset`: the Stanford CSV itself.
+- `binary_runtime`: FMPy / terraform / native binary missing.
+
+CI runs `python scripts/ci_generate_fixtures.py --run` before pytest. With the dataset absent it
+runs nothing and prints which producers it skipped and why. Once the dataset is available in CI
+(or the manifests are committed), the same step generates them and the skip count drops without any
+test change. A behavioural failure does not match the classifier and stays red.

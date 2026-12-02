@@ -302,13 +302,18 @@ async def authenticated_client(client, mock_user, app_instance):
 # ─────────────────────────────────────────────────────────────────────────────
 from collections import Counter as _Counter  # noqa: E402
 
-from tests.artifacts import BINARY_RUNTIME, classify as _classify_artifact  # noqa: E402
+from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, classify as _classify_artifact  # noqa: E402
 
 _ARTIFACT_SKIPS: list = []
 
 
 def _artifact_reason(kind: str) -> str:
-    detail = "host binary missing (FMPy / terraform)" if kind == BINARY_RUNTIME else "fixture not in a clean clone"
+    if kind == BINARY_RUNTIME:
+        detail = "host binary missing (FMPy / terraform)"
+    elif kind == EXTERNAL_DATASET:
+        detail = "external dataset not in the repo (data/external/stanford_vw_golf_thunderhill_2023_11.csv, licence decision)"
+    else:
+        detail = "provenance JSON not in a clean clone; its producer script needs the external dataset or does not exist"
     return f"artifact gate [{kind}]: {detail}; see tests/ARTIFACTS.md"
 
 

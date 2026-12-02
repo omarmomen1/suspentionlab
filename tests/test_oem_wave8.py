@@ -49,3 +49,26 @@ def test_artifact_doc_records_the_hybrid_decision():
     doc = (ROOT / "tests" / "ARTIFACTS.md").read_text(encoding="utf-8")
     assert "ci_generate_fixtures.py" in doc
     assert "binary" in doc.lower()
+
+
+def test_every_missing_artifact_states_why_it_cannot_be_generated():
+    from tests.artifacts import discover
+    for a in discover():
+        if a.exists:
+            continue
+        assert a.generatable or a.blocker, a.path
+
+
+def test_run_does_not_execute_producers_that_need_the_dataset(tmp_path):
+    result = subprocess.run(
+        [sys.executable, "scripts/ci_generate_fixtures.py", "--run"],
+        cwd=ROOT, capture_output=True, text=True,
+    )
+    assert result.returncode == 0, result.stderr[-400:]
+    assert "stanford_vw_golf_thunderhill_2023_11.csv" in result.stdout
+    assert "-> running" not in result.stdout or not (ROOT / "data" / "external").exists()
+
+
+def test_ci_runs_the_fixture_step_before_pytest():
+    ci = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    assert ci.index("ci_generate_fixtures.py --run") < ci.index("Run pytest with coverage")

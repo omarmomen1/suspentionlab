@@ -24,6 +24,8 @@ RELEASE_GENERATED = "release_generated"  # regenerated per release by a script
 EXTERNAL_DATASET = "external_dataset"    # licensed/measured data, never committed
 BINARY_RUNTIME = "binary_runtime"        # needs a host binary (FMPy, terraform)
 
+STANFORD_CSV = "data/external/stanford_vw_golf_thunderhill_2023_11.csv"
+
 ARTIFACT_CLASSES = (FROZEN_JSON, RELEASE_GENERATED, EXTERNAL_DATASET, BINARY_RUNTIME)
 
 _ARTIFACT_REASON = re.compile(
@@ -66,6 +68,22 @@ class Artifact:
     @property
     def exists(self) -> bool:
         return (ROOT / self.path).exists()
+
+    @property
+    def blocker(self) -> str:
+        """Why this artifact cannot be produced from a clean clone, in one line."""
+        if self.kind == EXTERNAL_DATASET:
+            return "external dataset, never committed"
+        if self.producer is None:
+            return "no producer script in the repo"
+        text = (ROOT / self.producer).read_text(encoding="utf-8", errors="ignore")
+        if "data/external" in text or "stanford_vw_golf" in text:
+            return f"producer {self.producer} needs {STANFORD_CSV}, which is not in the repo (licence decision)"
+        return ""
+
+    @property
+    def generatable(self) -> bool:
+        return not self.blocker
 
 
 def _producer_for(path: str):
