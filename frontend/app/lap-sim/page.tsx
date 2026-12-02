@@ -13,6 +13,7 @@ import {
   Activity,
   TrendingDown,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   Layers,
   MapPin,
@@ -43,6 +44,14 @@ const TerrainElevation3D = dynamic(() => import("../../components/v2/instruments
 });
 import LapDeltaView, { LapRunData, VehicleSetupParameters } from "../../components/sim/LapDeltaView";
 import { darkLayout } from "../../components/sim/theme";
+
+import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { LAPSIM_INVENTORY, LAPSIM_NUMBERS, LAPSIM_PANELS } from "../../components/studio/inventories";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import VerdictRail from "../../components/v2/VerdictRail";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -1031,18 +1040,18 @@ function Section({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="mb-3 pb-2 border-b border-[#1f2430]">
+    <div className="mb-3 pb-2 border-b border-[#1e1e22]">
       <button
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between py-1 mb-1.5 group text-left cursor-pointer"
       >
-        <span className="text-xs font-bold text-zinc-300 uppercase tracking-[0.14em] group-hover:text-amber-400 transition-colors font-mono">
+        <span className="text-xs font-bold text-zinc-300 uppercase tracking-[0.14em] group-hover:text-signal transition-colors font-mono">
           {title}
         </span>
         {open ? (
-          <ChevronDown size={12} className="text-zinc-400 group-hover:text-amber-400 transition-colors" />
+          <ChevronDown size={12} className="text-zinc-400 group-hover:text-signal transition-colors" />
         ) : (
-          <ChevronRight size={12} className="text-zinc-400 group-hover:text-amber-400 transition-colors" />
+          <ChevronRight size={12} className="text-zinc-400 group-hover:text-signal transition-colors" />
         )}
       </button>
       {open && <div className="space-y-1.5">{children}</div>}
@@ -1074,7 +1083,7 @@ function ParamSlider({
       <div className="flex items-center justify-between text-xs mb-1">
         <span className="text-zinc-400 font-sans truncate">{label}</span>
         <div className="flex items-center gap-1 font-mono">
-          <span className={`font-bold ${highlight ? "text-amber-400" : "text-white"}`}>
+          <span className={`font-bold ${highlight ? "text-signal" : "text-white"}`}>
             {step < 0.1 ? value.toFixed(2) : value}
           </span>
           <span className="text-xs text-zinc-400">{unit}</span>
@@ -1089,36 +1098,6 @@ function ParamSlider({
         onChange={(e) => onChange(parseFloat(e.target.value))}
         className="w-full h-1 bg-[#1c2230] rounded-lg appearance-none cursor-pointer accent-[#C8F04B]"
       />
-    </div>
-  );
-}
-
-function KpiPill({
-  label,
-  value,
-  unit,
-  accent = false,
-}: {
-  label: string;
-  value: string;
-  unit?: string;
-  accent?: boolean;
-}) {
-  return (
-    <div
-      className={`px-3 py-2 rounded-xl border flex flex-col justify-between transition-colors ${
-        accent ? "bg-[#151922] border-[#C8F04B]/40 shadow-sm" : "bg-[#0D1017] border-[#1f2430]"
-      }`}
-    >
-      <span className="text-xs font-bold uppercase tracking-wider text-zinc-400 font-mono">
-        {label}
-      </span>
-      <div className="flex items-baseline gap-1 mt-0.5">
-        <span className={`text-base font-black font-mono leading-none ${accent ? "text-[#C8F04B]" : "text-white"}`}>
-          {value}
-        </span>
-        {unit && <span className="text-xs text-zinc-400 font-mono">{unit}</span>}
-      </div>
     </div>
   );
 }
@@ -1236,6 +1215,7 @@ export default function LapSimPage() {
   const [surfaceMsg, setSurfaceMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [hoverDist, setHoverDist] = useState<number | null>(null);
+  const [lastRunAt, setLastRunAt] = useState<string | null>(null);
 
   const updateCfg = (key: keyof CoupledVehicleConfig, val: number) => {
     setCfg((prev) => ({ ...prev, [key]: val }));
@@ -1681,6 +1661,7 @@ export default function LapSimPage() {
       }
 
       setResult(simData);
+      setLastRunAt(new Date().toLocaleString());
     } catch (e: any) {
       setError(formatApiError(e, "Lap simulation failed"));
     } finally {
@@ -1798,770 +1779,746 @@ export default function LapSimPage() {
   const mrRear = hasVehicleMr ? vehicleMrRear : 0.74;
   const mrSourceLabel = hasVehicleMr ? "MR from vehicle" : "assumed MR 0.72/0.74";
 
+  // ─── Studio cockpit wiring (mock parity: cockpit card, NUMBERS column, panel chips) ──
+  const layers = useStudioLayers("lap-sim");
+  const [activePanel, setActivePanel] = useState<string>("lapsim.panel.trackmap");
+  const visibility = panelVisibility(layers.mode, LAPSIM_PANELS, layers.pinned, activePanel);
+  const showPanel = (panelId: string) => {
+    setActivePanel(panelId);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+      // Plots inside a class-hidden panel measure a zero width; give them a resize when shown.
+      window.dispatchEvent(new Event("resize"));
+    } else if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("resize"));
+    }
+  };
+
+  const cockpitStatus = !result
+    ? { label: running ? "RUNNING" : "NOT RUN", tone: "idle" as const }
+    : lapIncomplete
+      ? { label: "INCOMPLETE", tone: "bad" as const }
+      : lapNotConverged
+        ? { label: "NOT CONVERGED", tone: "warn" as const }
+        : { label: "CONVERGED", tone: "ok" as const };
+
+  const numberValue = (id: string): CockpitNumber | null => {
+    switch (id) {
+      case "lapsim.number.lap_time":
+        return {
+          id,
+          label: "Lap Time",
+          value: !result
+            ? "Not run"
+            : lapIncomplete
+              ? "INCOMPLETE"
+              : lapNotConverged
+                ? "NOT CONVERGED"
+                : formatLapTime(result.lap_time_s),
+          tone: !result ? "plain" : !lapIncomplete && !lapNotConverged ? "ok" : "bad",
+        };
+      case "lapsim.number.top_speed":
+        return { id, label: "Top Speed", value: result ? result.max_speed_kmh.toFixed(0) : "Not run", unit: "km/h" };
+      case "lapsim.number.max_lat_g":
+        return {
+          id,
+          label: "Max Cornering",
+          value: result?.max_lat_g != null ? result.max_lat_g.toFixed(2) : result ? "Not available" : "Not run",
+          unit: "g",
+        };
+      case "lapsim.number.max_braking_g":
+        return {
+          id,
+          label: "Max Braking",
+          value: result?.max_braking_g != null ? result.max_braking_g.toFixed(2) : result ? "Not available" : "Not run",
+          unit: "g",
+        };
+      case "lapsim.number.sectors":
+        return {
+          id,
+          label: "Sectors S1/S2/S3",
+          value:
+            s1Time != null && s2Time != null && s3Time != null
+              ? `${s1Time.toFixed(1)} / ${s2Time.toFixed(1)} / ${s3Time.toFixed(1)}`
+              : "Not available",
+          unit: "s",
+        };
+      case "lapsim.number.front_lltd":
+        return {
+          id,
+          label: "Front LLTD",
+          value:
+            result?.front_lltd_pct != null
+              ? `${Number(result.front_lltd_pct).toFixed(1)}${result.front_lltd_estimated ? "*" : ""}`
+              : "Not available",
+          unit: "%",
+          hint: result?.front_lltd_estimated ? "Mechanical estimate from spring/ARB rates, not solver output" : undefined,
+        };
+      case "lapsim.number.min_ride_height":
+        return {
+          id,
+          label: "Min Ride Height F/R",
+          value:
+            result?.min_rh_front_mm != null && result?.min_rh_rear_mm != null
+              ? `${Number(result.min_rh_front_mm).toFixed(1)} / ${Number(result.min_rh_rear_mm).toFixed(1)}`
+              : "Not available",
+          unit: "mm",
+        };
+      case "lapsim.number.energy":
+        return { id, label: "Mechanical Energy", value: result ? result.energy_used_kj.toFixed(0) : "Not run", unit: "kJ" };
+      case "lapsim.number.bottoming":
+        return {
+          id,
+          label: "Bottoming Events",
+          value: result ? `${result.bottoming_events_count ?? 0}` : "Not run",
+          tone: result && (result.bottoming_events_count ?? 0) > 0 ? "warn" : "ok",
+        };
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = cockpitNumberIds(LAPSIM_NUMBERS, layers.pinned)
+    .map(numberValue)
+    .filter((n): n is CockpitNumber => Boolean(n));
+
+  const num = (v: number | null | undefined, digits = 1): string | null =>
+    v == null || !Number.isFinite(v) ? null : v.toFixed(digits);
+  const kpiRow = (label: string, value: string | null, unit?: string) =>
+    value === null ? null : { label, value, ...(unit ? { unit } : {}) };
+  // The right-hand column: what the run produced, then the exact setup it ran on.
+  // Every value comes from the run response or the config that was sent to the solver.
+  const lapsimNumbersRows = [
+    kpiRow("Sector 1", num(s1Time), "s"),
+    kpiRow("Sector 2", num(s2Time), "s"),
+    kpiRow("Sector 3", num(s3Time), "s"),
+    kpiRow("Top speed", result ? num(result.max_speed_kmh, 0) : null, "km/h"),
+    kpiRow("Avg speed", result ? num(result.avg_speed_kmh, 0) : null, "km/h"),
+    kpiRow("Min speed", result ? num(result.min_speed_kmh, 0) : null, "km/h"),
+    kpiRow("Max cornering", result?.max_lat_g != null ? num(result.max_lat_g, 2) : null, "g"),
+    kpiRow("Max braking", result?.max_braking_g != null ? num(result.max_braking_g, 2) : null, "g"),
+    kpiRow("Max accel", result?.max_long_g != null ? num(result.max_long_g, 2) : null, "g"),
+    kpiRow(
+      "Front LLTD",
+      result?.front_lltd_pct != null
+        ? `${Number(result.front_lltd_pct).toFixed(1)}${result.front_lltd_estimated ? "*" : ""}`
+        : null,
+      "%",
+    ),
+    kpiRow("Min ride height F", result?.min_rh_front_mm != null ? num(result.min_rh_front_mm) : null, "mm"),
+    kpiRow("Min ride height R", result?.min_rh_rear_mm != null ? num(result.min_rh_rear_mm) : null, "mm"),
+    kpiRow("Bottoming events", result ? `${result.bottoming_events_count ?? 0}` : null),
+    kpiRow("Mechanical energy", result ? num(result.energy_used_kj, 0) : null, "kJ"),
+    kpiRow("Understeer", result?.understeer_pct != null ? num(result.understeer_pct) : null, "%"),
+    kpiRow("Mass", num(cfg.mass, 0), "kg"),
+    kpiRow("Power", num(cfg.power_kw, 0), "kW"),
+    kpiRow("Tire peak grip", num(cfg.tire_mu, 2)),
+    kpiRow("Brake bias front", num(cfg.brake_bias_front, 0), "%"),
+    kpiRow("Wheelbase", num(cfg.wheelbase, 2), "m"),
+    kpiRow("CG height", num(cfg.h_cog, 2), "m"),
+    kpiRow("Downforce Cl", num(cfg.cl, 2)),
+    kpiRow("Drag Cd", num(cfg.cd, 2)),
+    kpiRow("Aero balance front", num(cfg.aero_balance_front, 0), "%"),
+    kpiRow("Front spring", num(cfg.front_spring_rate, 0), "N/mm"),
+    kpiRow("Rear spring", num(cfg.rear_spring_rate, 0), "N/mm"),
+    kpiRow("Front ARB", num(cfg.front_arb, 0), "N/mm"),
+    kpiRow("Rear ARB", num(cfg.rear_arb, 0), "N/mm"),
+    kpiRow("Roll centre F", num(cfg.front_rc_height, 0), "mm"),
+    kpiRow("Roll centre R", num(cfg.rear_rc_height, 0), "mm"),
+    kpiRow("Ride height F", num(cfg.static_rh_front_mm, 0), "mm"),
+    kpiRow("Ride height R", num(cfg.static_rh_rear_mm, 0), "mm"),
+  ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
+
+  const vehicleLabel =
+    selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
+      ? "Formula Student EV (295 kg / 80 kW)"
+      : "GT3 Spec Baseline (1320 kg / 395 kW)";
+  const trackInputLabel =
+    trackInputTab === "preset"
+      ? `Preset: ${activeCircuit.name}`
+      : trackInputTab === "custom"
+        ? `Custom architect (${architectTrack.totalLengthM.toFixed(0)} m)`
+        : telemetryFileName
+          ? `CSV: ${telemetryFileName}`
+          : "CSV telemetry (no file loaded)";
+
+  const noRun = (what: string) => (
+    <div className="flex h-40 items-center justify-center rounded border border-hairline bg-carbon px-4 text-center font-mono text-xs text-zinc-400">
+      {running ? "Solving the lap, this panel fills when the run lands." : `${what} appears after the first run.`}
+    </div>
+  );
+
   return (
     <PlanGate required="PRO" feature="Lap Time & Track Sim">
-      <div className="flex flex-col h-[calc(100vh-44px)] bg-[#07090E] text-white overflow-hidden">
-        <div
-          data-testid="legacy-lap-sim-banner"
-          className="flex flex-wrap items-center justify-between gap-3 border-b border-amber-500/40 bg-[#13181D] px-4 py-2 text-xs shrink-0"
-        >
-          <span className="font-mono text-amber-300">
-            Legacy QSS Lap Sim (v1) — Superseded by ApexSim 2.0
-          </span>
-          <Link
-            href="/apexsim"
-            className="rounded border border-[#C8F04B] bg-[#C8F04B] px-3 py-1 font-bold text-[#0C0F12] hover:bg-[#d6f56e]"
-          >
-            Open ApexSim 2.0 Studio -&gt;
-          </Link>
-        </div>
-        <div className="flex flex-1 min-h-0 overflow-hidden">
-        {/* ── LEFT SIDEBAR: Setup Controls ──────────────────────────────────── */}
-        <aside
-          aria-label="Vehicle Setup Controls"
-          className="w-[310px] xl:w-[340px] flex-shrink-0 border-r border-[#191F2B] overflow-y-auto p-3.5 space-y-2.5 custom-scrollbar bg-[#0A0D14]"
-        >
-          {/* Header */}
-          <div className="pb-2.5 border-b border-[#191F2B]">
-            <div className="flex items-center gap-2 mb-1">
-              <div className="w-5 h-5 rounded-md bg-[#C8F04B]/15 border border-[#C8F04B]/40 flex items-center justify-center">
-                <Timer size={12} className="text-[#C8F04B]" />
-              </div>
-              <h1 className="text-xs font-bold text-white tracking-wide">ApexSim Cockpit</h1>
-              <span className="text-xs px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 font-mono ml-auto">
-                PRO SOLVER
-              </span>
-              <NextStepLink />
-            </div>
-            <p className="text-xs text-zinc-400 leading-relaxed font-sans">
-              Coupled aero, mass, &amp; suspension multi-body lap solver
-            </p>
-          </div>
-
-          {/* Vehicle & Drivetrain */}
-          <Section title="Vehicle & Drivetrain">
-            <ParamSlider
-              label="Mass"
-              unit="kg"
-              value={cfg.mass}
-              min={200}
-              max={1800}
-              step={5}
-              onChange={(v) => updateCfg("mass", v)}
-            />
-            <ParamSlider
-              label="Max Power"
-              unit="kW"
-              value={cfg.power_kw}
-              min={40}
-              max={1200}
-              step={5}
-              onChange={(v) => updateCfg("power_kw", v)}
-            />
-            <ParamSlider
-              label="Tire Peak Grip (mu_0)"
-              unit="–"
-              value={cfg.tire_mu}
-              min={0.7}
-              max={2.2}
-              step={0.05}
-              onChange={(v) => updateCfg("tire_mu", v)}
-              highlight
-            />
-            <ParamSlider
-              label="Brake Bias (% Front)"
-              unit="%"
-              value={cfg.brake_bias_front}
-              min={45}
-              max={75}
-              step={1}
-              onChange={(v) => updateCfg("brake_bias_front", v)}
-            />
-          </Section>
-
-          {/* Aerodynamics */}
-          <Section title="Aerodynamics">
-            <ParamSlider
-              label="Downforce Coeff (Cl)"
-              unit="–"
-              value={cfg.cl}
-              min={0.0}
-              max={5.0}
-              step={0.05}
-              onChange={(v) => updateCfg("cl", v)}
-              highlight
-            />
-            <ParamSlider
-              label="Drag Coeff (Cd)"
-              unit="–"
-              value={cfg.cd}
-              min={0.2}
-              max={2.5}
-              step={0.02}
-              onChange={(v) => updateCfg("cd", v)}
-            />
-            <ParamSlider
-              label="Aero Balance (% Front)"
-              unit="%"
-              value={cfg.aero_balance_front}
-              min={35}
-              max={65}
-              step={1}
-              onChange={(v) => updateCfg("aero_balance_front", v)}
-            />
-          </Section>
-
-          {/* Coupled Suspension & Kinematics */}
-          <Section title="Coupled Suspension & Kinematics">
-            <ParamSlider
-              label="Front Spring Rate"
-              unit="N/mm"
-              value={cfg.front_spring_rate}
-              min={30}
-              max={250}
-              step={1}
-              onChange={(v) => updateCfg("front_spring_rate", v)}
-            />
-            <ParamSlider
-              label="Rear Spring Rate"
-              unit="N/mm"
-              value={cfg.rear_spring_rate}
-              min={30}
-              max={250}
-              step={1}
-              onChange={(v) => updateCfg("rear_spring_rate", v)}
-            />
-            <ParamSlider
-              label="Front ARB Wheel Rate"
-              unit="N/mm"
-              value={cfg.front_arb}
-              min={5}
-              max={150}
-              step={1}
-              onChange={(v) => updateCfg("front_arb", v)}
-              highlight
-            />
-            <ParamSlider
-              label="Rear ARB Wheel Rate"
-              unit="N/mm"
-              value={cfg.rear_arb}
-              min={5}
-              max={120}
-              step={1}
-              onChange={(v) => updateCfg("rear_arb", v)}
-              highlight
-            />
-            <ParamSlider
-              label="Front Roll Center Height"
-              unit="mm"
-              value={cfg.front_rc_height}
-              min={-20}
-              max={150}
-              step={1}
-              onChange={(v) => updateCfg("front_rc_height", v)}
-            />
-            <ParamSlider
-              label="Rear Roll Center Height"
-              unit="mm"
-              value={cfg.rear_rc_height}
-              min={0}
-              max={200}
-              step={1}
-              onChange={(v) => updateCfg("rear_rc_height", v)}
-            />
-            <ParamSlider
-              label="Static Front Ride Height"
-              unit="mm"
-              value={cfg.static_rh_front_mm}
-              min={20}
-              max={100}
-              step={1}
-              onChange={(v) => updateCfg("static_rh_front_mm", v)}
-            />
-            <ParamSlider
-              label="Static Rear Ride Height"
-              unit="mm"
-              value={cfg.static_rh_rear_mm}
-              min={20}
-              max={120}
-              step={1}
-              onChange={(v) => updateCfg("static_rh_rear_mm", v)}
-            />
-          </Section>
-
-          {/* Action Buttons */}
-          <div className="pt-1 space-y-2">
+      <StudioCockpit
+        pageId="lap-sim"
+        title="Lap Time & Track Sim"
+        subtitle="Coupled aero, mass & suspension multi-body lap solver"
+        methodLabel={result?.model_version ?? "QSS Lap Sim v1"}
+        status={cockpitStatus}
+        numbers={cockpitNumbers}
+        primaryAction={{
+          label: running ? "Running Lap Simulation" : "Run Lap Simulation",
+          onClick: () => handleSimulate(),
+          loading: running,
+        }}
+        secondaryActions={
+          <>
             <button
-              onClick={() => handleSimulate()}
-              disabled={running}
-              id="run-lap-sim-btn"
-              className="w-full py-2.5 rounded-xl text-xs font-bold uppercase tracking-wider bg-signal text-carbon border border-signal hover:bg-[#d6f56e] transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 cursor-pointer"
-            >
-              {running ? (
-                <>
-                  <Loader2 size={13} className="animate-spin" />
-                  Running Lap Simulation…
-                </>
-              ) : (
-                <>
-                  <Play size={13} />
-                  Run Lap Simulation
-                </>
-              )}
-            </button>
-
-            <button
+              type="button"
               onClick={handlePinBaseline}
               disabled={!result}
-              className="w-full py-2 rounded-xl text-xs font-mono font-bold bg-[#141A25] hover:bg-[#1D2535] text-amber-300 border border-amber-500/35 transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-40 shadow-sm"
+              className="inline-flex items-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-zinc-200 hover:border-signal hover:text-signal disabled:opacity-40"
             >
               <Pin size={11} />
-              {pinnedBaseline ? `Setup A Pinned (${typeof pinnedBaseline.lap.lap_time_s === "number" && Number.isFinite(pinnedBaseline.lap.lap_time_s) ? `${pinnedBaseline.lap.lap_time_s.toFixed(3)}s` : "Pinned"})` : "Pin as Baseline (Setup A)"}
+              {pinnedBaseline
+                ? `Setup A Pinned (${
+                    typeof pinnedBaseline.lap.lap_time_s === "number" && Number.isFinite(pinnedBaseline.lap.lap_time_s)
+                      ? `${pinnedBaseline.lap.lap_time_s.toFixed(3)}s`
+                      : "Pinned"
+                  })`
+                : "Pin as Baseline (Setup A)"}
             </button>
-          </div>
-
-          {error && (
-            <div className="p-2.5 rounded-lg bg-red-950/40 border border-red-900/50 flex items-start gap-2">
-              <AlertCircle size={12} className="text-red-400 mt-0.5 flex-shrink-0" />
-              <p className="text-xs text-red-400 leading-relaxed font-mono">{error}</p>
-            </div>
-          )}
-        </aside>
-
-        {/* ── MAIN WORKSPACE ────────────────────────────────────────────────── */}
-        <main className="flex-1 flex flex-col min-w-0 overflow-hidden bg-[#07090E]">
-          {/* Top Track Input Selector (3 Tabs) & Vehicle Badge */}
-          <div className="flex-shrink-0 border-b border-white/10 bg-[#090B10] p-3 flex flex-wrap items-center justify-between gap-3 z-30">
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="flex items-center gap-1.5 bg-[#121620] p-1 rounded-xl border border-[#202737]">
-                {(
-                  [
-                    { id: "preset", label: "🏁 Championship Circuits" },
-                    { id: "custom", label: "✏️ Custom Track Architect" },
-                    { id: "csv", label: "📊 Reconstruct Track from CSV / GPS" },
-                  ] as const
-                ).map((tab) => (
-                  <button
-                    key={tab.id}
-                    onClick={() => setTrackInputTab(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold font-mono transition-all cursor-pointer ${
-                      trackInputTab === tab.id
-                        ? "bg-signal text-carbon shadow-md"
-                        : "text-zinc-400 hover:text-white"
-                    }`}
-                  >
-                    {tab.label}
-                  </button>
-                ))}
-              </div>
-
-              {/* Prominent Vehicle Context Badge & Overrides Lock */}
-              <div className="flex items-center gap-2">
-                <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#10141F] border border-[#232C3D] text-xs font-mono shadow-sm">
-                  <Car size={12} className="text-[#06B6D4]" />
-                  <span className="text-zinc-400 font-bold">VEHICLE:</span>
-                  <span className="text-white font-bold">
-                    {selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
-                      ? "Formula Student EV (295 kg / 80 kW)"
-                      : "GT3 Spec Baseline (1320 kg / 395 kW)"}
-                  </span>
+            <NextStepLink />
+          </>
+        }
+        onReset={() => {
+          const profile =
+            selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
+              ? FSAE_EV_PROFILE
+              : GT3_BASELINE_PROFILE;
+          setCfg(profile);
+          handleSimulate(profile);
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        leftCards={
+          <>
+            <VerdictRail
+              status={!result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : "VERIFIED"}
+              statusLabel={
+                !result ? undefined : lapIncomplete ? "LAP INCOMPLETE" : lapNotConverged ? "NOT CONVERGED" : "CONVERGED"
+              }
+              solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
+              runId={null}
+              heroes={[
+                {
+                  label: "Front LLTD",
+                  value:
+                    result?.front_lltd_pct != null
+                      ? `${Number(result.front_lltd_pct).toFixed(1)}${result.front_lltd_estimated ? "*" : ""}`
+                      : null,
+                  unit: "%",
+                },
+                {
+                  label: "Min Ride Height F/R",
+                  value:
+                    result?.min_rh_front_mm != null && result?.min_rh_rear_mm != null
+                      ? `${Number(result.min_rh_front_mm).toFixed(1)} / ${Number(result.min_rh_rear_mm).toFixed(1)}`
+                      : null,
+                  unit: "mm",
+                },
+                {
+                  label: "Bottoming Events",
+                  value: result ? `${result.bottoming_events_count ?? 0}` : null,
+                },
+              ]}
+            />
+            <StudioCard title="Test conditions" testId="lapsim-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Vehicle</dt>
+                  <dd className="text-right font-mono text-gray-100 break-words">{vehicleLabel}</dd>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setManualOverridesLocked((prev) => !prev)}
-                  title={manualOverridesLocked ? "Manual vehicle overrides locked" : "Auto-switch presets on track change active"}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-mono font-bold border transition-all cursor-pointer ${
-                    manualOverridesLocked
-                      ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                      : "bg-white/[0.04] border-white/10 text-zinc-400 hover:text-white"
-                  }`}
-                >
-                  {manualOverridesLocked ? "🔒 Overrides Locked" : "🔓 Auto-Preset: On"}
-                </button>
-              </div>
-            </div>
-
-            {/* Sub-controls depending on active Tab */}
-            {trackInputTab === "preset" && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-zinc-400 font-mono">Circuit:</span>
-                <div className="flex rounded-lg border border-[#232B3D] overflow-hidden bg-[#0D1017]">
-                  {CHAMPIONSHIP_CIRCUITS.map((c) => (
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Track input</dt>
+                  <dd className="text-right font-mono text-gray-100 break-words">{trackInputLabel}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Elevation (Spa)</dt>
+                  <dd className="font-mono text-gray-100">
+                    {selectedCircuitId === "spa" ? (includeElevation ? "Enabled" : "Off") : "No elevation data"}
+                  </dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Setup overrides</dt>
+                  <dd>
                     <button
-                      key={c.id}
-                      onClick={() => setSelectedCircuitId(c.id)}
-                      className={`px-2.5 py-1 text-xs font-mono font-bold transition-colors cursor-pointer ${
-                        selectedCircuitId === c.id
-                          ? "bg-[#06B6D4] text-black"
-                          : "text-zinc-400 hover:text-white"
+                      type="button"
+                      onClick={() => setManualOverridesLocked((prev) => !prev)}
+                      title={
+                        manualOverridesLocked
+                          ? "Manual vehicle overrides locked"
+                          : "Auto-switch presets on track change active"
+                      }
+                      className={`rounded border px-1.5 py-0.5 font-mono text-xs font-bold ${
+                        manualOverridesLocked
+                          ? "border-signal/50 bg-signal/10 text-signal"
+                          : "border-hairline bg-carbon text-zinc-400 hover:text-white"
                       }`}
                     >
-                      {c.name.split(" ")[0]} ({c.totalLengthM.toLocaleString()}m)
+                      {manualOverridesLocked ? "Locked" : "Auto-Preset: On"}
+                    </button>
+                  </dd>
+                </div>
+              </dl>
+            </StudioCard>
+            <StudioCard title="Track input" testId="lapsim-track-input">
+              <div className="space-y-2">
+                <div className="flex flex-col gap-1">
+                  {(
+                    [
+                      { id: "preset", label: "Championship Circuits" },
+                      { id: "custom", label: "Custom Track Architect" },
+                      { id: "csv", label: "Reconstruct Track from CSV / GPS" },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => setTrackInputTab(t.id)}
+                      className={`rounded border px-2.5 py-1.5 text-left font-mono text-xs font-bold ${
+                        trackInputTab === t.id
+                          ? "border-signal bg-signal text-carbon"
+                          : "border-hairline bg-carbon text-zinc-300 hover:text-white"
+                      }`}
+                    >
+                      {t.label}
                     </button>
                   ))}
                 </div>
+                {trackInputTab === "preset" && (
+                  <div className="grid grid-cols-2 gap-1">
+                    {CHAMPIONSHIP_CIRCUITS.map((c) => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        onClick={() => setSelectedCircuitId(c.id)}
+                        className={`rounded border px-2 py-1 font-mono text-xs font-bold ${
+                          selectedCircuitId === c.id
+                            ? "border-signal bg-signal/15 text-signal"
+                            : "border-hairline bg-carbon text-zinc-400 hover:text-white"
+                        }`}
+                      >
+                        {c.name.split(" ")[0]} ({c.totalLengthM.toLocaleString()}m)
+                      </button>
+                    ))}
+                  </div>
+                )}
+                {trackInputTab === "custom" && (
+                  <div className="flex items-center justify-between gap-2 font-mono text-xs">
+                    <span className="text-zinc-400">
+                      Length: <strong className="text-signal">{architectTrack.totalLengthM.toFixed(0)}m</strong>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSimulate()}
+                      disabled={running}
+                      className="inline-flex items-center gap-1 rounded border border-signal bg-signal px-2.5 py-1 font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50"
+                    >
+                      <Play size={10} />
+                      Simulate Custom Circuit
+                    </button>
+                  </div>
+                )}
+                {trackInputTab === "csv" && (
+                  <div className="flex flex-col gap-1.5">
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      accept=".csv,.txt,.gpx,.kml"
+                      className="hidden"
+                      onChange={(e) => e.target.files?.[0] && handleTelemetryUpload(e.target.files[0])}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="inline-flex items-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1.5 font-mono text-xs text-zinc-200 hover:border-signal hover:text-signal"
+                    >
+                      <FileSpreadsheet size={12} className="text-signal" />
+                      {telemetryFileName ? telemetryFileName : "Upload CSV / GPX / KML"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleLoadSampleCsv}
+                      className="inline-flex items-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1.5 font-mono text-xs text-zinc-300 hover:border-signal hover:text-signal"
+                    >
+                      <Sparkles size={11} className="text-signal" />
+                      Sample MoTeC CSV
+                    </button>
+                  </div>
+                )}
               </div>
-            )}
-
-            {trackInputTab === "custom" && (
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-zinc-400">
-                  Length: <strong className="text-amber-400">{architectTrack.totalLengthM.toFixed(0)}m</strong>
-                </span>
-                <button
-                  onClick={() => handleSimulate()}
-                  disabled={running}
-                  className="px-3 py-1 rounded-lg text-xs font-bold bg-[#06B6D4] text-black hover:bg-[#38BDF8] transition-all cursor-pointer flex items-center gap-1 shadow-sm"
-                >
-                  <Play size={10} />
-                  Simulate Custom Circuit
-                </button>
-              </div>
-            )}
-
-            {trackInputTab === "csv" && (
-              <div className="flex items-center gap-2">
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".csv,.txt,.gpx,.kml"
-                  className="hidden"
-                  onChange={(e) => e.target.files?.[0] && handleTelemetryUpload(e.target.files[0])}
-                />
-                <button
-                  onClick={() => fileInputRef.current?.click()}
-                  className="px-2.5 py-1 rounded-lg text-xs font-mono bg-[#141A25] hover:bg-[#1E2535] text-zinc-200 border border-[#252C3B] transition-all flex items-center gap-1.5 cursor-pointer"
-                >
-                  <FileSpreadsheet size={12} className="text-cyan-400" />
-                  {telemetryFileName ? telemetryFileName : "Upload CSV / GPX / KML"}
-                </button>
-                <button
-                  onClick={handleLoadSampleCsv}
-                  className="px-2.5 py-1 rounded-lg text-xs font-mono bg-[#161C26] hover:bg-[#202737] text-amber-300 border border-amber-500/40 transition-all flex items-center gap-1 cursor-pointer"
-                >
-                  <Sparkles size={11} className="text-amber-400" />
-                  Sample MoTeC CSV
-                </button>
-              </div>
-            )}
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: lapsimNumbersRows,
+          allInputs: (
+            <div className="space-y-2.5">
+              <Section title="Vehicle & Drivetrain">
+                <ParamSlider label="Mass" unit="kg" value={cfg.mass} min={200} max={1800} step={5} onChange={(v) => updateCfg("mass", v)} />
+                <ParamSlider label="Max Power" unit="kW" value={cfg.power_kw} min={40} max={1200} step={5} onChange={(v) => updateCfg("power_kw", v)} />
+                <ParamSlider label="Tire Peak Grip (mu_0)" unit="–" value={cfg.tire_mu} min={0.7} max={2.2} step={0.05} onChange={(v) => updateCfg("tire_mu", v)} highlight />
+                <ParamSlider label="Brake Bias (% Front)" unit="%" value={cfg.brake_bias_front} min={45} max={75} step={1} onChange={(v) => updateCfg("brake_bias_front", v)} />
+              </Section>
+              <Section title="Aerodynamics">
+                <ParamSlider label="Downforce Coeff (Cl)" unit="–" value={cfg.cl} min={0.0} max={5.0} step={0.05} onChange={(v) => updateCfg("cl", v)} highlight />
+                <ParamSlider label="Drag Coeff (Cd)" unit="–" value={cfg.cd} min={0.2} max={2.5} step={0.02} onChange={(v) => updateCfg("cd", v)} />
+                <ParamSlider label="Aero Balance (% Front)" unit="%" value={cfg.aero_balance_front} min={35} max={65} step={1} onChange={(v) => updateCfg("aero_balance_front", v)} />
+              </Section>
+              <Section title="Coupled Suspension & Kinematics">
+                <ParamSlider label="Front Spring Rate" unit="N/mm" value={cfg.front_spring_rate} min={30} max={250} step={1} onChange={(v) => updateCfg("front_spring_rate", v)} />
+                <ParamSlider label="Rear Spring Rate" unit="N/mm" value={cfg.rear_spring_rate} min={30} max={250} step={1} onChange={(v) => updateCfg("rear_spring_rate", v)} />
+                <ParamSlider label="Front ARB Wheel Rate" unit="N/mm" value={cfg.front_arb} min={5} max={150} step={1} onChange={(v) => updateCfg("front_arb", v)} highlight />
+                <ParamSlider label="Rear ARB Wheel Rate" unit="N/mm" value={cfg.rear_arb} min={5} max={120} step={1} onChange={(v) => updateCfg("rear_arb", v)} highlight />
+                <ParamSlider label="Front Roll Center Height" unit="mm" value={cfg.front_rc_height} min={-20} max={150} step={1} onChange={(v) => updateCfg("front_rc_height", v)} />
+                <ParamSlider label="Rear Roll Center Height" unit="mm" value={cfg.rear_rc_height} min={0} max={200} step={1} onChange={(v) => updateCfg("rear_rc_height", v)} />
+                <ParamSlider label="Static Front Ride Height" unit="mm" value={cfg.static_rh_front_mm} min={20} max={100} step={1} onChange={(v) => updateCfg("static_rh_front_mm", v)} />
+                <ParamSlider label="Static Rear Ride Height" unit="mm" value={cfg.static_rh_rear_mm} min={20} max={120} step={1} onChange={(v) => updateCfg("static_rh_rear_mm", v)} />
+              </Section>
+            </div>
+          ),
+        }}
+        footer={{
+          build: result?.model_version ?? "QSS Lap Sim v1",
+          inputHash: null,
+          runAt: lastRunAt,
+          acceptance: null,
+        }}
+        inventory={LAPSIM_INVENTORY}
+      >
+        <div className="flex flex-col gap-3 p-3">
+          {/* Legacy notice: this studio is superseded by ApexSim 2.0, and the way there stays visible. */}
+          <div
+            data-testid="legacy-lap-sim-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded border border-hairline bg-panel px-4 py-2 text-xs"
+          >
+            <span className="font-mono text-zinc-300">
+              Legacy QSS Lap Sim (v1) — Superseded by ApexSim 2.0
+            </span>
+            <Link
+              href="/apexsim"
+              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:bg-[#d6f56e]"
+            >
+              Open ApexSim 2.0 Studio -&gt;
+            </Link>
           </div>
 
-          {/* Top KPI Strip */}
-          {result && (
-            <div className="flex-shrink-0 grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 p-3 border-b border-white/10 bg-[#090B10]/95 backdrop-blur-md z-20">
-              <KpiPill
-                label="Lap Time"
-                value={
-                  lapIncomplete
-                    ? "INCOMPLETE"
-                    : lapNotConverged
-                    ? "NOT CONVERGED"
-                    : formatLapTime(result.lap_time_s)
-                }
-                accent={!lapIncomplete && !lapNotConverged}
-              />
-              <KpiPill
-                label="S1 / S2 / S3"
-                value={s1Time != null && s2Time != null && s3Time != null
-                  ? `${s1Time.toFixed(1)} / ${s2Time.toFixed(1)} / ${s3Time.toFixed(1)}`
-                  : "N/A"}
-                unit="s"
-              />
-              <KpiPill
-                label="Top Speed"
-                value={result.max_speed_kmh.toFixed(0)}
-                unit="km/h"
-              />
-              <KpiPill
-                label="Max Cornering"
-                value={result.max_lat_g != null ? result.max_lat_g.toFixed(2) : "N/A"}
-                unit="g"
-              />
-              <KpiPill
-                label="Max Braking"
-                value={result.max_braking_g != null ? result.max_braking_g.toFixed(2) : "N/A"}
-                unit="g"
-              />
-              <KpiPill
-                label="Front LLTD"
-                value={result.front_lltd_pct != null
-                  ? `${Number(result.front_lltd_pct).toFixed(1)}${result.front_lltd_estimated ? "*" : ""}`
-                  : "N/A"}
-                unit="%"
-              />
-              <KpiPill
-                label="Min Ride Height (F/R)"
-                value={result.min_rh_front_mm != null && result.min_rh_rear_mm != null
-                  ? `${Number(result.min_rh_front_mm).toFixed(1)} / ${Number(result.min_rh_rear_mm).toFixed(1)}`
-                  : "N/A"}
-                unit="mm"
-              />
-              <KpiPill
-                label="Mechanical Energy"
-                value={result.energy_used_kj.toFixed(0)}
-                unit="kJ"
-              />
-              <KpiPill
-                label="Bottoming Events"
-                value={`${result.bottoming_events_count ?? 0}`}
-                unit=""
-              />
+          {error && (
+            <div className="flex items-start gap-2 rounded border border-red-900/50 bg-red-950/40 p-2.5">
+              <AlertCircle size={12} className="mt-0.5 flex-shrink-0 text-red-400" />
+              <p className="font-mono text-xs leading-relaxed text-red-400">{error}</p>
             </div>
           )}
 
-          {/* Truthfulness banners */}
+          {/* Truthfulness banners: a lap that did not finish or did not converge is never green. */}
           {result && lapIncomplete && (
-            <div className="flex-shrink-0 px-3 py-2 bg-red-950/60 border-b border-red-500/40 text-red-300 text-xs font-mono font-bold flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/60 px-3 py-2 font-mono text-xs font-bold text-red-300">
               LAP INCOMPLETE - PHYSICAL INSTABILITY{result.outcome ? ` (${result.outcome})` : ""}. No valid lap time - the displayed values describe the aborted run.
             </div>
           )}
           {result && lapNotConverged && !lapIncomplete && (
-            <div className="flex-shrink-0 px-3 py-2 bg-amber-950/60 border-b border-amber-500/40 text-amber-300 text-xs font-mono font-bold flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded border border-white/15 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
+              <AlertTriangle size={12} className="shrink-0 text-zinc-400" />
               SOLVER NOT CONVERGED - the cyclic boundary never closed, so this is not a converged lap time.
             </div>
           )}
           {result && solverWarnings.length > 0 && (
             <div
-              className="flex-shrink-0 px-3 py-1.5 bg-[#0C1018] border-b border-[#1A202D] text-amber-300/90 text-xs font-mono space-y-0.5"
+              className="space-y-0.5 rounded border border-white/15 bg-panel px-3 py-1.5 font-mono text-xs text-zinc-300"
               data-testid="solver-warnings"
             >
               {solverWarnings.map((w, i) => (
-                <div key={i}>* {w}</div>
+                <div key={i} className="flex items-start gap-1.5">
+                  <AlertTriangle size={11} className="mt-0.5 shrink-0 text-zinc-400" />
+                  <span>{w}</span>
+                </div>
               ))}
             </div>
           )}
           {result && telemetryIsModelDerived && (
             <div
-              className="flex-shrink-0 px-3 py-1.5 bg-[#0C1018] border-b border-[#1A202D] text-cyan-300/80 text-xs font-mono"
+              className="rounded border border-white/10 bg-panel px-3 py-1.5 font-mono text-xs text-zinc-300"
               data-testid="model-derived-telemetry-banner"
             >
               Generated by the local lap model - NOT measured telemetry. It can preview a lap; it cannot produce an R2 or a CORRELATED verdict.
             </div>
           )}
           {result && !lapIncomplete && (result.bottoming_events_count ?? 0) > 0 && (
-            <div className="flex-shrink-0 px-3 py-2 bg-amber-950/60 border-b border-amber-500/40 text-amber-300 text-xs font-mono font-bold flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/60 px-3 py-2 font-mono text-xs font-bold text-red-300">
               BOTTOMING DETECTED - {result.bottoming_events_count} event(s). Increase ride height or bump-stop rate.
             </div>
           )}
           {result && !lapIncomplete && (result.bottoming_events_count ?? 0) === 0 &&
             result.min_rh_front_mm != null && result.min_rh_rear_mm != null &&
             (result.min_rh_front_mm <= 1.0 || result.min_rh_rear_mm <= 1.0) && (
-            <div className="flex-shrink-0 px-3 py-2 bg-amber-950/60 border-b border-amber-500/40 text-amber-300 text-xs font-mono font-bold flex items-center gap-2">
+            <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/60 px-3 py-2 font-mono text-xs font-bold text-red-300">
               BOTTOMING DETECTED - minimum ride height at or below 1.0 mm.
             </div>
           )}
           {result?.front_lltd_estimated && (
-            <div className="flex-shrink-0 px-3 py-1 bg-[#0C1018] border-b border-[#1A202D] text-zinc-400 text-xs font-mono">
+            <div className="rounded border border-white/10 bg-panel px-3 py-1 font-mono text-xs text-zinc-400">
               * Front LLTD marked with an asterisk is a mechanical estimate derived from spring/ARB rates ({mrSourceLabel}) - not solver output.
             </div>
           )}
           {result && (
-            <div className="flex-shrink-0 px-3 py-1 bg-[#0C1018] border-b border-[#1A202D] text-zinc-300 text-xs font-mono">
+            <div className="rounded border border-white/10 bg-panel px-3 py-1 font-mono text-xs text-zinc-300">
               QSS aero/tire baseline - verify against track telemetry before committing setup changes.
             </div>
           )}
 
-          {/* Interactive Architect Editor Bar (if Tab 2 is active) */}
-          {trackInputTab === "custom" && (
-            <div className="flex-shrink-0 p-3 bg-[#0C1018] border-b border-[#1A202D] overflow-x-auto custom-scrollbar">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono text-zinc-400 whitespace-nowrap">Segments:</span>
-                {architectSegments.map((seg, idx) => (
-                  <div
-                    key={seg.id}
-                    className="flex-shrink-0 p-2 rounded-lg bg-[#141A25] border border-[#222938] text-xs space-y-1 min-w-[130px]"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="font-bold text-white font-mono">
-                        {idx + 1}. {seg.type.split(" ")[0]}
-                      </span>
-                      <button
-                        onClick={() => handleRemoveSegment(seg.id)}
-                        className="text-zinc-400 hover:text-rose-400 transition-colors"
-                      >
-                        <Trash2 size={10} />
-                      </button>
+          {/* Panels: every visualization on the page, switched by the chips inside the card. */}
+          <div className="rounded border border-hairline bg-panel">
+            <div className="space-y-3 p-2">
+              <section
+                id="panel-lapsim.panel.trackmap"
+                data-testid="lapsim-panel-trackmap"
+                data-panel-state={visibility.shown.includes("lapsim.panel.trackmap") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.trackmap")}
+              >
+                {result ? (
+                  <TrackMap
+                    x_m={tel?.x_m ?? []}
+                    y_m={tel?.y_m ?? []}
+                    speed_kmh={tel?.speed_kmh ?? []}
+                    limiting_factor={tel?.limiting_factor}
+                    distances={tel?.s_m ?? []}
+                    lateralG={tel?.lat_g}
+                    longitudinalG={tel?.long_g}
+                    corners={trackMapCorners}
+                    hoverDist={hoverDist}
+                    onHoverDist={setHoverDist}
+                    sectorBoundaries={
+                      trackInputTab === "preset"
+                        ? activeCircuit.sectorBoundaries
+                        : [
+                            (tel?.s_m?.[tel.s_m.length - 1] ?? 5000) * 0.33,
+                            (tel?.s_m?.[tel.s_m.length - 1] ?? 5000) * 0.66,
+                          ]
+                    }
+                    circuitName={trackInputTab === "preset" ? activeCircuit.name : undefined}
+                    driverSpeedsKmh={parsedCsvData?.speedKmh}
+                    ggv={result.ggv_envelope}
+                    showGgPlot
+                  />
+                ) : (
+                  noRun("The track map")
+                )}
+              </section>
+
+              <section
+                id="panel-lapsim.panel.traces"
+                data-testid="lapsim-panel-traces"
+                data-panel-state={visibility.shown.includes("lapsim.panel.traces") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.traces")}
+              >
+                {result ? (
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                    {/* 1. Speed Trace [km/h] */}
+                    <div className="h-[250px] rounded-xl border border-hairline bg-carbon p-2.5">
+                      <Plot
+                        data={[
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.speed_kmh ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Optimal Speed",
+                            line: { color: "#C8F04B", width: 2 },
+                          },
+                          ...(parsedCsvData
+                            ? [
+                                {
+                                  x: parsedCsvData.distanceM,
+                                  y: parsedCsvData.speedKmh,
+                                  type: "scatter" as const,
+                                  mode: "lines" as const,
+                                  name: "Uploaded Driver Speed",
+                                  line: { color: "#E4E4E7", width: 1.6, dash: "dot" as const },
+                                },
+                              ]
+                            : []),
+                        ]}
+                        layout={darkLayout({
+                          title: { text: "Speed Trace [km/h]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
+                          xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
+                          yaxis: { title: { text: "Speed [km/h]", font: { color: "#C8F04B" } } },
+                          margin: { t: 48, r: 20, b: 42, l: 54 },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
+                        })}
+                        config={{ displayModeBar: false, responsive: true }}
+                        style={{ width: "100%", height: "100%" }}
+                        useResizeHandler
+                      />
                     </div>
-                    <div className="flex justify-between items-center text-xs font-mono text-zinc-400">
-                      <span>L: {seg.length_m}m</span>
-                      {seg.radius_m > 0 && <span>R: {seg.radius_m}m</span>}
+
+                    {/* 2. Lateral & Longitudinal G [g] */}
+                    <div className="h-[250px] rounded-xl border border-hairline bg-carbon p-2.5">
+                      <Plot
+                        data={[
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.lat_g ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Lateral G (ay)",
+                            line: { color: "#C8F04B", width: 1.5 },
+                          },
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.long_g ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Longitudinal G (ax)",
+                            line: { color: "#F43F5E", width: 1.5 },
+                          },
+                        ]}
+                        layout={darkLayout({
+                          title: { text: "Lateral & Longitudinal G [g]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
+                          xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
+                          yaxis: { title: { text: "Accel [g]", font: { color: "#71717a" } } },
+                          margin: { t: 48, r: 20, b: 42, l: 54 },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
+                        })}
+                        config={{ displayModeBar: false, responsive: true }}
+                        style={{ width: "100%", height: "100%" }}
+                        useResizeHandler
+                      />
+                    </div>
+
+                    {/* 3. Driver Pedals: Throttle & Brake [%] */}
+                    <div className="h-[250px] rounded-xl border border-hairline bg-carbon p-2.5">
+                      <Plot
+                        data={[
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.throttle_pct ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Throttle %",
+                            line: { color: "#C8F04B", width: 1.5 },
+                          },
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.brake_pct ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Brake %",
+                            line: { color: "#F43F5E", width: 1.5 },
+                          },
+                        ]}
+                        layout={darkLayout({
+                          title: { text: "Driver Pedals: Throttle & Brake [%]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
+                          xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
+                          yaxis: { title: { text: "Pedal %", font: { color: "#71717a" } }, range: [0, 105] },
+                          margin: { t: 48, r: 20, b: 42, l: 54 },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
+                        })}
+                        config={{ displayModeBar: false, responsive: true }}
+                        style={{ width: "100%", height: "100%" }}
+                        useResizeHandler
+                      />
+                    </div>
+
+                    {/* 4. Aerodynamic Downforce & Drag [N] */}
+                    <div className="h-[250px] rounded-xl border border-hairline bg-carbon p-2.5">
+                      <Plot
+                        data={[
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.downforce_n ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Downforce (Fz)",
+                            line: { color: "#C8F04B", width: 1.6 },
+                          },
+                          {
+                            x: tel?.s_m ?? [],
+                            y: (tel?.s_m ?? []).map((_, i) => {
+                              const v = (tel?.speed_kmh?.[i] ?? 0) / 3.6;
+                              return 0.5 * 1.225 * v * v * cfg.cd * cfg.frontal_area;
+                            }),
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Aero Drag (Fx)",
+                            line: { color: "#A1A1AA", width: 1.6, dash: "dot" as const },
+                          },
+                        ]}
+                        layout={darkLayout({
+                          title: { text: "Aerodynamic Downforce & Drag [N]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
+                          xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
+                          yaxis: { title: { text: "Force [N]", font: { color: "#C8F04B" } } },
+                          margin: { t: 48, r: 20, b: 42, l: 54 },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
+                        })}
+                        config={{ displayModeBar: false, responsive: true }}
+                        style={{ width: "100%", height: "100%" }}
+                        useResizeHandler
+                      />
+                    </div>
+
+                    {/* 5. Dynamic Ride Height & Pitch [mm] */}
+                    <div className="h-[250px] rounded-xl border border-hairline bg-carbon p-2.5">
+                      <Plot
+                        data={[
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.ride_height_front_mm ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Front Ride Height",
+                            line: { color: "#C8F04B", width: 1.6 },
+                          },
+                          {
+                            x: tel?.s_m ?? [],
+                            y: tel?.ride_height_rear_mm ?? [],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Rear Ride Height",
+                            line: { color: "#E4E4E7", width: 1.6 },
+                          },
+                          {
+                            x: [0, Math.max(...(tel?.s_m ?? [5000]))],
+                            y: [3.0, 3.0],
+                            type: "scatter",
+                            mode: "lines",
+                            name: "Plank Limit (3mm)",
+                            line: { color: "#F43F5E", width: 1.2, dash: "dash" },
+                          },
+                        ]}
+                        layout={darkLayout({
+                          title: { text: "Dynamic Ride Height & Pitch [mm]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
+                          xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
+                          yaxis: { title: { text: "Ride Height [mm]", font: { color: "#71717a" } }, range: [0, 92] },
+                          margin: { t: 48, r: 20, b: 42, l: 54 },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
+                        })}
+                        config={{ displayModeBar: false, responsive: true }}
+                        style={{ width: "100%", height: "100%" }}
+                        useResizeHandler
+                      />
                     </div>
                   </div>
-                ))}
-                <div className="flex items-center gap-1 pl-2">
-                  {(["Straight", "Left Corner", "Right Corner", "Hairpin"] as const).map((t) => (
-                    <button
-                      key={t}
-                      onClick={() => handleAddSegment(t)}
-                      className="px-2 py-1.5 rounded-lg bg-[#161D2B] hover:bg-[#20293D] text-xs font-mono text-zinc-300 border border-zinc-700 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
-                    >
-                      <Plus size={10} />
-                      {t.split(" ")[0]}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          )}
+                ) : (
+                  noRun("The telemetry traces")
+                )}
+              </section>
 
-          {/* Top 3 Corner Opportunities (if Tab 3 is active and opportunities present) */}
-          {trackInputTab === "csv" && cornerOpportunities.length > 0 && (
-            <div className="flex-shrink-0 p-3 bg-[#0A0D15] border-b border-[#1A202D]">
-              <div className="flex items-center gap-2 mb-2">
-                <Target size={14} className="text-[#C8F04B]" />
-                <span className="text-xs font-bold text-white font-mono uppercase tracking-wider">
-                  Top 3 Corner Opportunity Finder (Driver vs. Optimal)
-                </span>
-              </div>
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
-                {cornerOpportunities.map((opp) => (
-                  <div
-                    key={opp.corner_id}
-                    className="p-2.5 rounded-xl bg-[#121620] border border-[#202737] hover:border-amber-500/40 transition-all flex flex-col justify-between space-y-1.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-white font-mono">{opp.name}</span>
-                      <span className="text-xs font-black text-rose-400 font-mono bg-rose-950/80 px-2 py-0.5 rounded border border-rose-800/40">
-                        +{opp.time_loss_s.toFixed(3)}s
-                      </span>
-                    </div>
-                    <div className="text-xs font-mono text-zinc-400 flex justify-between">
-                      <span>Driver: {opp.driver_speed_kmh.toFixed(1)} km/h</span>
-                      <span className="text-amber-400">Opt: {opp.optimal_speed_kmh.toFixed(1)} km/h</span>
-                    </div>
-                    <div className="text-xs text-zinc-300 bg-[#161C28] p-1.5 rounded border border-[#252E3E]">
-                      {opp.recommendation}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* Main Visualization Grid */}
-          <div className="flex-1 p-3 min-h-0 overflow-y-auto custom-scrollbar space-y-3">
-            {result ? (
-              <>
-                {/* 2D Color-Coded Bottleneck TrackMap */}
-                <TrackMap
-                  x_m={tel?.x_m ?? []}
-                  y_m={tel?.y_m ?? []}
-                  speed_kmh={tel?.speed_kmh ?? []}
-                  limiting_factor={tel?.limiting_factor}
-                  distances={tel?.s_m ?? []}
-                  lateralG={tel?.lat_g}
-                  longitudinalG={tel?.long_g}
-                  corners={trackMapCorners}
-                  hoverDist={hoverDist}
-                  onHoverDist={setHoverDist}
-                  sectorBoundaries={
-                    trackInputTab === "preset"
-                      ? activeCircuit.sectorBoundaries
-                      : [
-                          (tel?.s_m?.[tel.s_m.length - 1] ?? 5000) * 0.33,
-                          (tel?.s_m?.[tel.s_m.length - 1] ?? 5000) * 0.66,
-                        ]
-                  }
-                  circuitName={trackInputTab === "preset" ? activeCircuit.name : undefined}
-                  driverSpeedsKmh={parsedCsvData?.speedKmh}
-                  ggv={result.ggv_envelope}
-                  showGgPlot
-                />
-
-                {/* Multi-channel Synchronized Telemetry Traces (6 Cards) */}
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                  {/* 1. Speed Trace [km/h] */}
-                  <div className="h-[250px] bg-[#0D1017] border border-[#1f2430] rounded-xl p-2.5">
-                    <Plot
-                      data={[
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.speed_kmh ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Optimal Speed",
-                          line: { color: "#06B6D4", width: 2 },
-                        },
-                        ...(parsedCsvData
-                          ? [
-                              {
-                                x: parsedCsvData.distanceM,
-                                y: parsedCsvData.speedKmh,
-                                type: "scatter" as const,
-                                mode: "lines" as const,
-                                name: "Uploaded Driver Speed",
-                                line: { color: "#F59E0B", width: 1.6, dash: "dot" as const },
-                              },
-                            ]
-                          : []),
-                      ]}
-                      layout={darkLayout({
-                        title: { text: "Speed Trace [km/h]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
-                        xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                        yaxis: { title: { text: "Speed [km/h]", font: { color: "#06B6D4" } } },
-                        margin: { t: 48, r: 20, b: 42, l: 54 },
-                        legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
-                      })}
-                      config={{ displayModeBar: false, responsive: true }}
-                      style={{ width: "100%", height: "100%" }}
-                      useResizeHandler
-                    />
-                  </div>
-
-                  {/* 2. Lateral & Longitudinal G [g] */}
-                  <div className="h-[250px] bg-[#0D1017] border border-[#1f2430] rounded-xl p-2.5">
-                    <Plot
-                      data={[
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.lat_g ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Lateral G (ay)",
-                          line: { color: "#F59E0B", width: 1.5 },
-                        },
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.long_g ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Longitudinal G (ax)",
-                          line: { color: "#F43F5E", width: 1.5 },
-                        },
-                      ]}
-                      layout={darkLayout({
-                        title: { text: "Lateral & Longitudinal G [g]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
-                        xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                        yaxis: { title: { text: "Accel [g]", font: { color: "#71717a" } } },
-                        margin: { t: 48, r: 20, b: 42, l: 54 },
-                        legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
-                      })}
-                      config={{ displayModeBar: false, responsive: true }}
-                      style={{ width: "100%", height: "100%" }}
-                      useResizeHandler
-                    />
-                  </div>
-
-                  {/* 3. Driver Pedals: Throttle & Brake [%] */}
-                  <div className="h-[250px] bg-[#0D1017] border border-[#1f2430] rounded-xl p-2.5">
-                    <Plot
-                      data={[
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.throttle_pct ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Throttle %",
-                          line: { color: "#10B981", width: 1.5 },
-                        },
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.brake_pct ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Brake %",
-                          line: { color: "#F43F5E", width: 1.5 },
-                        },
-                      ]}
-                      layout={darkLayout({
-                        title: { text: "Driver Pedals: Throttle & Brake [%]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
-                        xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                        yaxis: { title: { text: "Pedal %", font: { color: "#71717a" } }, range: [0, 105] },
-                        margin: { t: 48, r: 20, b: 42, l: 54 },
-                        legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
-                      })}
-                      config={{ displayModeBar: false, responsive: true }}
-                      style={{ width: "100%", height: "100%" }}
-                      useResizeHandler
-                    />
-                  </div>
-
-                  {/* 4. Aerodynamic Downforce & Drag [N] */}
-                  <div className="h-[250px] bg-[#0D1017] border border-[#1f2430] rounded-xl p-2.5">
-                    <Plot
-                      data={[
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.downforce_n ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Downforce (Fz)",
-                          line: { color: "#06B6D4", width: 1.6 },
-                        },
-                        {
-                          x: tel?.s_m ?? [],
-                          y: (tel?.s_m ?? []).map((_, i) => {
-                            const v = ((tel?.speed_kmh?.[i] ?? 0) / 3.6);
-                            return 0.5 * 1.225 * v * v * cfg.cd * cfg.frontal_area;
-                          }),
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Aero Drag (Fx)",
-                          line: { color: "#F59E0B", width: 1.6 },
-                        },
-                      ]}
-                      layout={darkLayout({
-                        title: { text: "Aerodynamic Downforce & Drag [N]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
-                        xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                        yaxis: { title: { text: "Force [N]", font: { color: "#06B6D4" } } },
-                        margin: { t: 48, r: 20, b: 42, l: 54 },
-                        legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
-                      })}
-                      config={{ displayModeBar: false, responsive: true }}
-                      style={{ width: "100%", height: "100%" }}
-                      useResizeHandler
-                    />
-                  </div>
-
-                  {/* 5. Dynamic Ride Height & Pitch [mm] */}
-                  <div className="h-[250px] bg-[#0D1017] border border-[#1f2430] rounded-xl p-2.5">
-                    <Plot
-                      data={[
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.ride_height_front_mm ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Front Ride Height",
-                          line: { color: "#06B6D4", width: 1.6 },
-                        },
-                        {
-                          x: tel?.s_m ?? [],
-                          y: tel?.ride_height_rear_mm ?? [],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Rear Ride Height",
-                          line: { color: "#F43F5E", width: 1.6 },
-                        },
-                        {
-                          x: [0, Math.max(...(tel?.s_m ?? [5000]))],
-                          y: [3.0, 3.0],
-                          type: "scatter",
-                          mode: "lines",
-                          name: "Plank Limit (3mm)",
-                          line: { color: "#F59E0B", width: 1.2, dash: "dash" },
-                        },
-                      ]}
-                      layout={darkLayout({
-                        title: { text: "Dynamic Ride Height & Pitch [mm]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
-                        xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                        yaxis: { title: { text: "Ride Height [mm]", font: { color: "#71717a" } }, range: [0, 92] },
-                        margin: { t: 48, r: 20, b: 42, l: 54 },
-                        legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
-                      })}
-                      config={{ displayModeBar: false, responsive: true }}
-                      style={{ width: "100%", height: "100%" }}
-                      useResizeHandler
-                    />
-                  </div>
-
-                  {/* 6. 2D Setup Response Surface: ARB vs. Aero [s] */}
-                  <div className="h-[250px] bg-[#0D1017] border border-[#1f2430] rounded-xl p-2.5 flex flex-col relative">
+              <section
+                id="panel-lapsim.panel.surface"
+                data-testid="lapsim-panel-surface"
+                data-panel-state={visibility.shown.includes("lapsim.panel.surface") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.surface")}
+              >
+                {result ? (
+                  <div className="relative flex h-[300px] flex-col rounded-xl border border-hairline bg-carbon p-2.5">
                     {result.setup_surface && (
-                      <div className="absolute top-2.5 right-3 z-10 flex items-center gap-2">
+                      <div className="absolute right-3 top-2.5 z-10 flex items-center gap-2">
                         {(result.setup_surface.optimal_setup.uncertainty_band || result.setup_surface.uncertainty_band) && (
                           <span
-                            className="px-2 py-0.5 rounded-lg text-xs font-mono bg-white/[0.05] border border-white/10 text-zinc-300 shadow-sm"
+                            className="rounded-lg border border-white/10 bg-white/[0.05] px-2 py-0.5 font-mono text-xs text-zinc-300 shadow-sm"
                             title="Uncertainty band evaluated across ±5% aero and ±3% tire grip perturbations"
                           >
                             Uncertainty: ±{(result.setup_surface.optimal_setup.uncertainty_band || result.setup_surface.uncertainty_band)!.uncertainty_s.toFixed(2)}s
@@ -2575,14 +2532,14 @@ export default function LapSimPage() {
                               result.setup_surface!.optimal_setup.aero_balance_front_pct
                             )
                           }
-                          className="px-2 py-0.5 rounded-lg text-xs font-mono font-bold bg-[#10B981] hover:bg-[#34D399] text-black transition-all flex items-center gap-1 cursor-pointer shadow-sm"
+                          className="flex items-center gap-1 rounded-lg border border-signal bg-signal px-2 py-0.5 font-mono text-xs font-bold text-carbon transition-all hover:bg-[#d6f56e]"
                         >
-                          <Zap size={10} className="fill-black" />
+                          <Zap size={10} />
                           Apply Optimal Balance (-{result.setup_surface.optimal_setup.time_gain_s.toFixed(2)}s)
                         </button>
                       </div>
                     )}
-                    <div className="w-full h-full min-h-0">
+                    <div className="h-full min-h-0 w-full">
                       {result.setup_surface ? (
                         <Plot
                           data={[
@@ -2597,14 +2554,13 @@ export default function LapSimPage() {
                                 labelfont: { size: 9, color: "#ffffff", family: "JetBrains Mono, monospace" },
                               },
                               colorscale: [
-                                [0.0, "#06B6D4"],
-                                [0.35, "#0D1017"],
-                                [0.7, "#F59E0B"],
+                                [0.0, "#C8F04B"],
+                                [0.5, "#0D1017"],
                                 [1.0, "#F43F5E"],
                               ],
                               colorbar: {
-                                title: { text: "Lap [s]", font: { size: 9, color: "#94A3B8" } },
-                                tickfont: { size: 8, color: "#94A3B8" },
+                                title: { text: "Lap [s]", font: { size: 9, color: "#A1A1AA" } },
+                                tickfont: { size: 8, color: "#A1A1AA" },
                                 len: 0.9,
                                 thickness: 12,
                                 outlinewidth: 0,
@@ -2638,12 +2594,12 @@ export default function LapSimPage() {
                               marker: {
                                 symbol: "star",
                                 size: 15,
-                                color: "#10B981",
-                                line: { width: 1.5, color: "#064E3B" },
+                                color: "#C8F04B",
+                                line: { width: 1.5, color: "#0C0F12" },
                               },
                               text: ["Optimal"],
                               textposition: "top center",
-                              textfont: { size: 9, color: "#10B981", family: "JetBrains Mono, monospace" },
+                              textfont: { size: 9, color: "#C8F04B", family: "JetBrains Mono, monospace" },
                               showlegend: false,
                             },
                           ]}
@@ -2652,7 +2608,7 @@ export default function LapSimPage() {
                               text: "2D Setup Response Surface: ARB vs. Aero [s]",
                               x: 0.02,
                               xanchor: "left",
-                              font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" },
+                              font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" },
                             },
                             xaxis: {
                               title: { text: "Front ARB Wheel Rate [N/mm]", font: { color: "#71717a", size: 10 } },
@@ -2663,7 +2619,7 @@ export default function LapSimPage() {
                               tickvals: result.setup_surface.aero_balance_front_pct,
                             },
                             margin: { t: 48, r: 20, b: 42, l: 54 },
-                            legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                            legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                             showlegend: false,
                           })}
                           config={{ displayModeBar: false, responsive: true }}
@@ -2671,7 +2627,7 @@ export default function LapSimPage() {
                           useResizeHandler
                         />
                       ) : (
-                        <div data-testid="surface-compute" className="h-full flex flex-col items-center justify-center gap-2 px-4 text-center text-xs text-zinc-400 font-mono">
+                        <div data-testid="surface-compute" className="flex h-full flex-col items-center justify-center gap-2 px-4 text-center font-mono text-xs text-zinc-400">
                           <p>Setup-response surface (front ARB x aero balance) is not computed on the fast solve.</p>
                           <p className="text-xs text-zinc-300">The backend notes it takes roughly 21-51 s instead of 0.5-1.5 s.</p>
                           {surfaceBusy ? (
@@ -2684,64 +2640,210 @@ export default function LapSimPage() {
                             </button>
                           )}
                           {surfaceBusy && <p className="text-xs text-zinc-400">Computing the surface...</p>}
-                          {surfaceMsg && <p role="status" className="text-xs text-warning">{surfaceMsg}</p>}
+                          {surfaceMsg && <p role="status" className="text-xs text-zinc-300">{surfaceMsg}</p>}
                         </div>
                       )}
                     </div>
                   </div>
+                ) : (
+                  noRun("The setup response surface")
+                )}
+              </section>
+
+              <section
+                id="panel-lapsim.panel.terrain"
+                data-testid="lapsim-panel-terrain"
+                data-panel-state={visibility.shown.includes("lapsim.panel.terrain") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.terrain")}
+              >
+                {result ? (
+                  <section data-testid="terrain-section" className="flex flex-col gap-2 border border-white/10 bg-carbon p-3">
+                    <label className="flex items-center gap-2 text-xs text-zinc-300">
+                      <input type="checkbox" checked={includeElevation} disabled={selectedCircuitId !== "spa"} onChange={(e) => setIncludeElevation(e.target.checked)} className="accent-[#C8F04B]" />
+                      Include Elevation (Spa)
+                      <span className="text-xs text-zinc-400">{selectedCircuitId !== "spa" ? "Only Spa has elevation data." : "Applies on the next run. Also changes the grade term, so lap time changes."}</span>
+                    </label>
+                    <TerrainElevation3D trace={result.trace as any} />
+                  </section>
+                ) : (
+                  noRun("The 3D terrain view")
+                )}
+              </section>
+
+              <section
+                id="panel-lapsim.panel.envelope"
+                data-testid="lapsim-panel-envelope"
+                data-panel-state={visibility.shown.includes("lapsim.panel.envelope") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.envelope")}
+              >
+                {result ? (
+                  <EnvelopePlot
+                    latG={result.trace.lat_g}
+                    longG={result.trace.long_g}
+                    limits={envelopeLimits(result.ggv_envelope)}
+                  />
+                ) : (
+                  noRun("The GG envelope")
+                )}
+              </section>
+
+              <section
+                id="panel-lapsim.panel.delta"
+                data-testid="lapsim-panel-delta"
+                data-panel-state={visibility.shown.includes("lapsim.panel.delta") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.delta")}
+              >
+                {result ? (
+                  <LapDeltaView
+                    baselineRun={pinnedBaseline?.lap ?? null}
+                    currentRun={{
+                      lap_time_s: result.lap_time_s,
+                      sector_times: result.sector_times,
+                      max_speed_kmh: result.max_speed_kmh,
+                      min_speed_kmh: result.min_speed_kmh,
+                      avg_speed_kmh: result.avg_speed_kmh,
+                      energy_used_kj: result.energy_used_kj,
+                      trace: result.trace,
+                    }}
+                    setupAParams={pinnedBaseline?.cfg as any}
+                    setupBParams={cfg as any}
+                    whyChainFetcher={fetchWithAuth as any}
+                    whyChainTrack={selectedCircuitId === "fsae_michigan" ? "fsae_endurance" : selectedCircuitId}
+                    onPinBaseline={handlePinBaseline}
+                    corners={trackInputTab === "preset" ? activeCircuit.corners.map((c) => ({ name: c.name, distM: c.distM })) : undefined}
+                    onResetToBaseline={() => {
+                      if (!pinnedBaseline) return;
+                      const c = { ...pinnedBaseline.cfg };
+                      setCfg(c);
+                      handleSimulate(c);
+                    }}
+                  />
+                ) : (
+                  noRun("The Setup A vs B comparison")
+                )}
+              </section>
+
+              <section
+                id="panel-lapsim.panel.opportunities"
+                data-testid="lapsim-panel-opportunities"
+                data-panel-state={visibility.shown.includes("lapsim.panel.opportunities") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.opportunities")}
+              >
+                {cornerOpportunities.length > 0 ? (
+                  <div className="rounded-xl border border-hairline bg-carbon p-3">
+                    <div className="mb-2 flex items-center gap-2">
+                      <Target size={14} className="text-signal" />
+                      <span className="font-mono text-xs font-bold uppercase tracking-wider text-white">
+                        Top 3 Corner Opportunity Finder (Driver vs. Optimal)
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-1 gap-2.5 md:grid-cols-3">
+                      {cornerOpportunities.map((opp) => (
+                        <div
+                          key={opp.corner_id}
+                          className="flex flex-col justify-between space-y-1.5 rounded-xl border border-[#1e1e22] bg-[#111114] p-2.5 transition-all hover:border-signal/40"
+                        >
+                          <div className="flex items-center justify-between">
+                            <span className="font-mono text-xs font-bold text-white">{opp.name}</span>
+                            <span className="rounded border border-rose-800/40 bg-rose-950/80 px-2 py-0.5 font-mono text-xs font-black text-rose-400">
+                              +{opp.time_loss_s.toFixed(3)}s
+                            </span>
+                          </div>
+                          <div className="flex justify-between font-mono text-xs text-zinc-400">
+                            <span>Driver: {opp.driver_speed_kmh.toFixed(1)} km/h</span>
+                            <span className="text-signal">Opt: {opp.optimal_speed_kmh.toFixed(1)} km/h</span>
+                          </div>
+                          <div className="rounded border border-[#252528] bg-[#141418] p-1.5 text-xs text-zinc-300">
+                            {opp.recommendation}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex h-40 flex-col items-center justify-center gap-2 rounded border border-hairline bg-carbon px-4 text-center font-mono text-xs text-zinc-400">
+                    <p>Corner opportunities are found from uploaded driver telemetry (CSV / GPS input).</p>
+                    <button
+                      type="button"
+                      onClick={() => setTrackInputTab("csv")}
+                      className="rounded border border-signal px-3 py-1.5 font-bold text-signal hover:bg-signal/10"
+                    >
+                      Switch to CSV Telemetry Input
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              <section
+                id="panel-lapsim.panel.architect"
+                data-testid="lapsim-panel-architect"
+                data-panel-state={visibility.shown.includes("lapsim.panel.architect") ? "shown" : "hidden"}
+                className={panelClassName(visibility, "lapsim.panel.architect")}
+              >
+                <div className="rounded-xl border border-hairline bg-carbon p-3">
+                  {trackInputTab !== "custom" && (
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-zinc-400">
+                      <span>These segments drive the Custom Track Architect input.</span>
+                      <button
+                        type="button"
+                        onClick={() => setTrackInputTab("custom")}
+                        className="rounded border border-signal px-2.5 py-1 font-bold text-signal hover:bg-signal/10"
+                      >
+                        Use Custom Track Architect
+                      </button>
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
+                    <span className="whitespace-nowrap font-mono text-xs text-zinc-400">Segments:</span>
+                    {architectSegments.map((seg, idx) => (
+                      <div
+                        key={seg.id}
+                        className="min-w-[130px] flex-shrink-0 space-y-1 rounded-lg border border-[#1e1e22] bg-[#111114] p-2 text-xs"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-mono font-bold text-white">
+                            {idx + 1}. {seg.type.split(" ")[0]}
+                          </span>
+                          <button
+                            onClick={() => handleRemoveSegment(seg.id)}
+                            className="text-zinc-400 transition-colors hover:text-rose-400"
+                          >
+                            <Trash2 size={10} />
+                          </button>
+                        </div>
+                        <div className="flex items-center justify-between font-mono text-xs text-zinc-400">
+                          <span>L: {seg.length_m}m</span>
+                          {seg.radius_m > 0 && <span>R: {seg.radius_m}m</span>}
+                        </div>
+                      </div>
+                    ))}
+                    <div className="flex items-center gap-1 pl-2">
+                      {(["Straight", "Left Corner", "Right Corner", "Hairpin"] as const).map((t) => (
+                        <button
+                          key={t}
+                          onClick={() => handleAddSegment(t)}
+                          className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-zinc-700 bg-[#141418] px-2 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:border-signal hover:text-signal"
+                        >
+                          <Plus size={10} />
+                          {t.split(" ")[0]}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
                 </div>
-
-                <section data-testid="terrain-section" className="border border-white/10 bg-[#13181D] p-3 flex flex-col gap-2">
-                  <label className="flex items-center gap-2 text-xs text-zinc-300">
-                    <input type="checkbox" checked={includeElevation} disabled={selectedCircuitId !== "spa"} onChange={(e) => setIncludeElevation(e.target.checked)} className="accent-[#C8F04B]" />
-                    Include Elevation (Spa)
-                    <span className="text-xs text-zinc-400">{selectedCircuitId !== "spa" ? "Only Spa has elevation data." : "Applies on the next run. Also changes the grade term, so lap time changes."}</span>
-                  </label>
-                  <TerrainElevation3D trace={result.trace as any} />
-                </section>
-
-                <EnvelopePlot
-                  latG={result.trace.lat_g}
-                  longG={result.trace.long_g}
-                  limits={envelopeLimits(result.ggv_envelope)}
-                />
-
-                {/* LapDeltaView (Setup A vs Setup B comparison) */}
-                <LapDeltaView
-                  baselineRun={pinnedBaseline?.lap ?? null}
-                  currentRun={{
-                    lap_time_s: result.lap_time_s,
-                    sector_times: result.sector_times,
-                    max_speed_kmh: result.max_speed_kmh,
-                    min_speed_kmh: result.min_speed_kmh,
-                    avg_speed_kmh: result.avg_speed_kmh,
-                    energy_used_kj: result.energy_used_kj,
-                    trace: result.trace,
-                  }}
-                  setupAParams={pinnedBaseline?.cfg as any}
-                  setupBParams={cfg as any}
-                  whyChainFetcher={fetchWithAuth as any}
-                  whyChainTrack={selectedCircuitId === "fsae_michigan" ? "fsae_endurance" : selectedCircuitId}
-                  onPinBaseline={handlePinBaseline}
-                  corners={trackInputTab === "preset" ? activeCircuit.corners.map((c) => ({ name: c.name, distM: c.distM })) : undefined}
-                  onResetToBaseline={() => {
-                    if (!pinnedBaseline) return;
-                    const c = { ...pinnedBaseline.cfg };
-                    setCfg(c);
-                    // Trigger a fresh re-solve with the restored setup
-                    handleSimulate(c);
-                  }}
-                />
-              </>
-            ) : (
-              <div className="h-full flex items-center justify-center p-8">
-                <Loader2 size={24} className="animate-spin text-[#C8F04B]" />
-              </div>
-            )}
+              </section>
+            </div>
+            <PanelChips
+              panels={LAPSIM_PANELS}
+              activeId={activePanel}
+              pinned={layers.pinned}
+              onShow={showPanel}
+              onPin={layers.pin}
+              variant="in-card"
+            />
           </div>
-        </main>
         </div>
-      </div>
+      </StudioCockpit>
     </PlanGate>
   );
 }

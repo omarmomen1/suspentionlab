@@ -40,7 +40,8 @@ from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run
 from suspensionlab.physics.model_validity import assess_quarter_car
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from suspensionlab.backend.security.auth import verify_api_key, UserContext
+from suspensionlab.shared.models import PlanTier
+from suspensionlab.backend.security.auth import verify_api_key, UserContext, require_plan
 from suspensionlab.backend.security.audit import log_audit_event
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.physics.ai_engineering_authority import (
@@ -54,6 +55,11 @@ from suspensionlab.physics.ai_engineering_authority import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/ai", tags=["ai-engineer"])
+
+# The AI Engineer is a Pro capability (his call, 2 Dec). The read-only tool
+# catalogue and the health/status probes stay open; chat and tool execution do
+# not.
+_PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
 GROQ_API_KEY = os.getenv("GROQ_API_KEY")
@@ -572,7 +578,7 @@ async def list_ai_tools():
     }
 
 
-@router.post("/tools/execute")
+@router.post("/tools/execute", dependencies=_PRO_ONLY)
 async def execute_ai_tool(
     req: ToolExecuteRequest,
     user: UserContext = Depends(verify_api_key),
@@ -1900,7 +1906,7 @@ async def _handle_setup_diff(
 # Main Chat Endpoint with Attack Interceptor & Evidence Grounding
 # ─────────────────────────────────────────────────────────────────────────────
 
-@router.post("/chat", response_model=AIChatResponse)
+@router.post("/chat", response_model=AIChatResponse, dependencies=_PRO_ONLY)
 async def ai_race_engineer_chat(
     req: AIChatRequest,
     user: UserContext = Depends(verify_api_key),

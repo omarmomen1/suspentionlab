@@ -24,8 +24,8 @@ describe("Wave 6 Trust Badge & Solver Provenance", () => {
     expect(src).toMatch(/if \(!sv && !rid && !sha\) return null;/);
   });
 
-  it("is mounted on the kinematics, quarter-car, and report pages", () => {
-    for (const rel of ["app/kinematics/page.tsx", "app/quarter-car/page.tsx", "app/report/page.tsx"]) {
+  it("is mounted on the kinematics and quarter-car pages (the report shows provenance in its own rail)", () => {
+    for (const rel of ["app/kinematics/page.tsx", "app/quarter-car/page.tsx"]) {
       const src = read(rel);
       expect(src, rel).toContain('import TrustBadge from "../../components/TrustBadge"');
       expect(src, rel).toContain("<TrustBadge");

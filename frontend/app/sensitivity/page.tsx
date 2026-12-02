@@ -1,53 +1,34 @@
 
 "use client";
-import { useState, useRef, Suspense, useEffect } from "react";
-import dynamic from "next/dynamic";
+import { useState, Suspense } from "react";
 import { alertModal } from "../../components/sim/ModalHost";
 import { useJobPolling } from "../../hooks/useJobPolling";
-import {
-  Play, Settings2, AlertTriangle, Activity, Layers
-} from "lucide-react";
+
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../lib/api";
 
 import Plot from "../../components/sim/Plot";
+import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import PanelChips from "../../components/studio/PanelChips";
+import { FormField, fieldClass } from "../../components/studio/analysis/FormField";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { SENSITIVITY_INVENTORY, SENSITIVITY_PANELS } from "../../components/studio/inventories-setup-analysis";
+import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { GRID, INK, LIME, limeLayout } from "../../lib/chartTheme";
+
+const nf = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const LIME_SCALE: [number, string][] = [[0, "#10140a"], [1, LIME]];
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-const DARK_BASE = {
-  paper_bgcolor: "transparent",
-  plot_bgcolor:  "transparent",
-  font:          { color: "#666", size: 11, family: "Inter, monospace" },
-  xaxis:         { color: "#444", gridcolor: "#161618", zerolinecolor: "#2a2a2a", tickfont: { color: "#555", size: 10 } },
-  yaxis:         { color: "#444", gridcolor: "#161618", zerolinecolor: "#2a2a2a", tickfont: { color: "#555", size: 10 } },
-  legend:        { font: { color: "#777", size: 10 }, bgcolor: "rgba(0,0,0,0)", orientation: "h" as const, y: -0.15 },
-  margin:        { l: 58, r: 18, t: 32, b: 55 },
-  autosize:      true,
-  hoverlabel:    { bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } },
-};
-
-
-function ParamSection({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="space-y-2">
-      <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-[0.16em] pb-1.5 border-b border-[#1e1e1e]">
-        {title}
-      </h3>
-      {children}
-    </div>
-  );
-}
-
-function PlotBox({ children }: { children: React.ReactNode }) {
-  return <div className="flex-1 min-w-0 min-h-0 relative">{children}</div>;
-}
 
 interface SensitivityResults {
   error?: boolean;
   message?: string;
   Z?: number[][];
-  X?: number[];
-  Y?: number[];
+  X?: number[] | number[][];
+  Y?: number[] | number[][];
   min_x?: number;
   min_y?: number;
   min_z?: number;
@@ -58,9 +39,12 @@ function SensitivitySweepDashboard() {
   const { pollJob } = useJobPolling();
 
   const [isRunning, setIsRunning] = useState(false);
+  const [ranAt, setRanAt] = useState<string | null>(null);
+  const layers = useStudioLayers("sensitivity");
+  const [activePanel, setActivePanel] = useState(SENSITIVITY_PANELS[0].id);
   const [results, setResults] = useState<SensitivityResults | null>(null);
 
-  const [params, setParams] = useUndoRedo({
+  const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo({
     var_x: "Spring Rate (ks)",
     var_y: "Damping (c)",
     objective: "Balanced (Comfort + Grip)",
@@ -71,8 +55,9 @@ function SensitivitySweepDashboard() {
     if (params.var_x === params.var_y) { void alertModal("Please select different variables for X and Y axes."); return; }
     setIsRunning(true);
     setResults(null);
+    setRanAt(null);
     try {
-      const res = await apiFetch("/simulate/sweep", {
+      const res = await apiFetch("/api/v1/simulate/sweep", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params)
@@ -86,6 +71,7 @@ function SensitivitySweepDashboard() {
       
       if (data.status === "COMPLETED" && data.result) {
         setResults(data.result);
+        setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
         setIsRunning(false);
         return;
       }
@@ -96,6 +82,7 @@ function SensitivitySweepDashboard() {
           authHeader,
           onCompleted: (result) => {
             setResults(result);
+            setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
             setIsRunning(false);
           },
           onFailed: (msg) => {
@@ -114,144 +101,167 @@ function SensitivitySweepDashboard() {
     }
   };
 
-  const hasResults = results && !results.error;
-  const r = results as any;
+  const hasResults = Boolean(results && !results.error);
+  const r = results as SensitivityResults | null;
+  const solved = Boolean(hasResults && r && Array.isArray(r.X) && Array.isArray(r.Y) && Array.isArray(r.Z));
+  const finite = (v: number | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+
+  const numbers: CockpitNumber[] = solved && r ? [
+    ...(finite(r.min_x) ? [{ id: "sensitivity.number.best_x", label: `Best ${params.var_x}`, value: nf(r.min_x, 0) }] : []),
+    ...(finite(r.min_y) ? [{ id: "sensitivity.number.best_y", label: `Best ${params.var_y}`, value: nf(r.min_y, 0) }] : []),
+    ...(finite(r.min_z) ? [{ id: "sensitivity.number.score", label: "Objective score at minimum", value: nf(r.min_z, 4) }] : []),
+    { id: "sensitivity.number.points", label: "Grid points solved", value: String((r.X?.length ?? 0) * (Array.isArray(r.X?.[0]) ? (r.X[0] as number[]).length : (r.Y?.length ?? 0))) },
+  ] : [];
+
+  const visibility = panelVisibility(layers.mode, SENSITIVITY_PANELS, layers.pinned, activePanel);
+  const showPanel = (id: string) => {
+    setActivePanel(id);
+    if (layers.mode === "full" && typeof document !== "undefined") document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const rangeOf = (v: number[] | number[][] | undefined) => {
+    if (!v || !v.length) return null;
+    const flat = (v as Array<number | number[]>).flat().filter((n): n is number => Number.isFinite(n));
+    return flat.length ? `${nf(Math.min(...flat), 0)} to ${nf(Math.max(...flat), 0)}` : null;
+  };
+  const rows = solved && r ? [
+    { label: "X axis", value: params.var_x },
+    { label: "Y axis", value: params.var_y },
+    { label: "Objective", value: params.objective },
+    { label: "Grid", value: `${r.X?.length} x ${r.Y?.length}` },
+    ...(rangeOf(r.X) ? [{ label: "X range", value: rangeOf(r.X) as string }] : []),
+    ...(rangeOf(r.Y) ? [{ label: "Y range", value: rangeOf(r.Y) as string }] : []),
+  ] : [];
+
+  const axisSelect = (id: string, label: string, value: string, key: "var_x" | "var_y") => (
+    <FormField label={label}>
+      <select id={id} aria-label={label} value={value} onChange={(e) => setParams({ ...params, [key]: e.target.value })} className={fieldClass}>
+        <option>Spring Rate (ks)</option>
+        <option>Damping (c)</option>
+        <option>Tire Stiffness (kt)</option>
+      </select>
+    </FormField>
+  );
+
+  const plotCfg = { displayModeBar: false, responsive: true };
+  const verdictBody = results?.error ? (
+    <p role="alert" className="break-words text-xs text-fault">{results.message as string}</p>
+  ) : solved ? (
+    <p className="text-xs leading-relaxed text-gray-300">Minimum valley coordinate found on the objective surface. It is the lowest point on the grid you solved, not a proven global optimum.</p>
+  ) : (
+    <p className="text-xs leading-relaxed text-gray-400">Not run. Pick two different variables and an objective, then generate the surface.</p>
+  );
 
   return (
-    <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0">
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">Parameter Grid Optimization</span>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Sensitivity Sweep</h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button onClick={runSimulation} disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${isRunning ? "bg-[#222] text-zinc-400 cursor-not-allowed" : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"}`}>
-            {isRunning ? <><div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />Computing {params.grid_res * params.grid_res} points…</> : <><Play size={13} fill="currentColor" /> Generate Surface</>}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-1 gap-4 overflow-hidden min-h-0">
-        <div className="w-60 shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10"><h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2"><Settings2 size={13} className="text-signal" /> Grid Setup</h2></div>
-          <div className="p-4 space-y-5">
-            <ParamSection title="Axis Mapping">
-              <div className="flex flex-col gap-1.5 mb-2">
-                <label htmlFor="sensitivity-var-x" className="text-xs text-gray-400">X-Axis Variable</label>
-                <select id="sensitivity-var-x" aria-label="X-Axis Variable" value={params.var_x} onChange={(e) => setParams({ ...params, var_x: e.target.value })} className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-signal/60 w-full">
-                  <option>Spring Rate (ks)</option>
-                  <option>Damping (c)</option>
-                  <option>Tire Stiffness (kt)</option>
-                </select>
+    <StudioShell
+      pageId="sensitivity"
+      title="Sensitivity Sweep"
+      subtitle="Parameter grid optimization"
+      methodLabel="Quarter-car sweep"
+      status={{ label: isRunning ? "Running" : results?.error ? "Failed" : solved ? "Computed" : "Not run", tone: isRunning ? "idle" : results?.error ? "bad" : solved ? "ok" : "idle" }}
+      numbers={numbers}
+      primaryAction={{ label: "Generate Surface", onClick: runSimulation, loading: isRunning }}
+      onUndo={canUndo ? undo : undefined}
+      onRedo={canRedo ? redo : undefined}
+      onReset={reset}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={isRunning ? "RUNNING" : results?.error ? "FAILED" : solved ? "OK" : "NOT_RUN"}
+            statusLabel={isRunning ? "Running" : results?.error ? "Failed" : solved ? "Computed" : "Not run"}
+            heroes={[]}
+            solverVersion="/simulate/sweep"
+          >
+            <div data-testid="sensitivity-verdict" className="break-words">{verdictBody}</div>
+          </VerdictRail>
+          <StudioCard title="Test conditions" testId="sensitivity-test-conditions">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Grid density</dt><dd className="font-mono text-gray-100">{params.grid_res} x {params.grid_res}</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Points to solve</dt><dd className="font-mono text-gray-100">{params.grid_res * params.grid_res}</dd></div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={solved ? { rows } : undefined}
+      footer={{ build: "/simulate/sweep", runAt: ranAt, acceptance: null }}
+      inventory={SENSITIVITY_INVENTORY}
+    >
+      <div className="flex flex-col gap-3">
+        <StudioCard title="Grid setup" testId="sensitivity-inputs">
+          <div className="grid gap-3 md:grid-cols-2">
+            {axisSelect("sensitivity-var-x", "X-Axis Variable", params.var_x, "var_x")}
+            {axisSelect("sensitivity-var-y", "Y-Axis Variable", params.var_y, "var_y")}
+            <FormField label="Z-Axis Objective">
+              <select id="sensitivity-objective" aria-label="Z-Axis Objective" value={params.objective} onChange={(e) => setParams({ ...params, objective: e.target.value })} className={fieldClass}>
+                <option>Balanced (Comfort + Grip)</option>
+                <option>Ride Comfort (ISO RMS)</option>
+                <option>Grip (Tire RMS)</option>
+              </select>
+            </FormField>
+            <div>
+              <div className="mb-1 flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">Grid Density</span>
+                <span className="font-mono text-xs text-signal">{params.grid_res}x{params.grid_res}</span>
               </div>
-              <div className="flex flex-col gap-1.5 mb-2">
-                <label htmlFor="sensitivity-var-y" className="text-xs text-gray-400">Y-Axis Variable</label>
-                <select id="sensitivity-var-y" aria-label="Y-Axis Variable" value={params.var_y} onChange={(e) => setParams({ ...params, var_y: e.target.value })} className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-signal/60 w-full">
-                  <option>Spring Rate (ks)</option>
-                  <option>Damping (c)</option>
-                  <option>Tire Stiffness (kt)</option>
-                </select>
-              </div>
-              <div className="flex flex-col gap-1.5 mb-2">
-                <label htmlFor="sensitivity-objective" className="text-xs font-bold text-[#00aeff]">Z-Axis Objective</label>
-                <select id="sensitivity-objective" aria-label="Z-Axis Objective" value={params.objective} onChange={(e) => setParams({ ...params, objective: e.target.value })} className="bg-[#0d0d0d] border border-[#00aeff]/40 text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-[#00aeff]/80 w-full">
-                  <option>Balanced (Comfort + Grip)</option>
-                  <option>Ride Comfort (ISO RMS)</option>
-                  <option>Grip (Tire RMS)</option>
-                </select>
-              </div>
-            </ParamSection>
-
-            <ParamSection title="Resolution">
-              <div className="pt-2">
-                <div className="flex justify-between items-center mb-1">
-                  <span className="text-xs text-zinc-400">Grid Density</span>
-                  <span className="text-xs font-mono text-signal">{params.grid_res}×{params.grid_res}</span>
-                </div>
-                <input type="range" min="10" max="40" step="1" value={params.grid_res} onChange={(e) => setParams({ ...params, grid_res: Number(e.target.value) })} className="w-full accent-signal" />
-                <p className="text-xs text-zinc-300 mt-2 leading-tight">Higher resolution increases solve time exponentially as {params.grid_res * params.grid_res} ODE simulations are executed concurrently.</p>
-              </div>
-            </ParamSection>
+              <input aria-label="Grid density" type="range" min="10" max="40" step="1" value={params.grid_res} onChange={(e) => setParams({ ...params, grid_res: Number(e.target.value) })} className="w-full accent-signal" />
+              <p className="mt-1 text-xs text-gray-500">Higher resolution increases solve time as {params.grid_res * params.grid_res} ODE simulations are executed.</p>
+            </div>
           </div>
-        </div>
+        </StudioCard>
 
-        <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
-          {!results && !isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-signal/5 border border-signal/10 flex items-center justify-center"><Activity size={32} strokeWidth={1} className="text-signal/40" /></div>
-              <div className="text-center"><p className="text-sm font-semibold text-gray-400 mb-1">Select parameters and click <span className="text-signal">Generate Surface</span></p><p className="text-xs text-zinc-300">Explores design space topography for optimal performance</p></div>
+        {isRunning ? (
+          <StudioCard title="Running" testId="sensitivity-running">
+            <p className="text-xs text-gray-400">Computing {params.grid_res * params.grid_res} points.</p>
+          </StudioCard>
+        ) : null}
+
+        {solved && r ? (
+          <StudioCard title="Results" bodyClassName="p-0" testId="sensitivity-results">
+            <div className="space-y-3 p-2" id="sim-report">
+              <section id="panel-sensitivity.panel.surface" data-testid="sensitivity-panel-surface" className={panelClassName(visibility, "sensitivity.panel.surface")}>
+                <Plot
+                  data={[
+                    { z: r.Z, x: r.X, y: r.Y, type: "surface" as never, colorscale: LIME_SCALE, showscale: false },
+                    ...(finite(r.min_x) && finite(r.min_y) && finite(r.min_z) ? [{ x: [r.min_x], y: [r.min_y], z: [r.min_z], mode: "markers+text" as never, type: "scatter3d" as never, marker: { size: 6, color: INK, symbol: "diamond" }, text: ["Minimum"], textposition: "top center", textfont: { color: INK, size: 10 } }] : []),
+                  ] as never}
+                  layout={limeLayout("Design space topography (3D)", "", "", {
+                    margin: { l: 0, r: 0, t: 40, b: 0 },
+                    scene: {
+                      xaxis: { title: { text: params.var_x }, gridcolor: GRID, showbackground: false },
+                      yaxis: { title: { text: params.var_y }, gridcolor: GRID, showbackground: false },
+                      zaxis: { title: { text: params.objective }, gridcolor: GRID, showbackground: false },
+                      camera: { eye: { x: 1.5, y: 1.5, z: 1.2 } },
+                    },
+                  })}
+                  useResizeHandler style={{ width: "100%", height: 400 }} config={plotCfg}
+                />
+              </section>
+              <section id="panel-sensitivity.panel.contour" data-testid="sensitivity-panel-contour" className={panelClassName(visibility, "sensitivity.panel.contour")}>
+                <Plot
+                  data={[
+                    { z: r.Z, x: r.X, y: r.Y, type: "contour" as never, colorscale: LIME_SCALE, colorbar: { title: { text: params.objective } } },
+                    ...(finite(r.min_x) && finite(r.min_y) ? [{ x: [r.min_x], y: [r.min_y], type: "scatter" as never, mode: "markers" as never, name: "Minimum", marker: { size: 9, color: INK, symbol: "diamond" } }] : []),
+                  ] as never}
+                  layout={limeLayout("Design space contour", params.var_x, params.var_y)}
+                  useResizeHandler style={{ width: "100%", height: 400 }} config={plotCfg}
+                />
+              </section>
             </div>
-          )}
-
-          {isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
-              <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
-              <div className="text-center"><p className="text-sm font-medium text-gray-400 mb-1">Running parameter sweep…</p></div>
-            </div>
-          )}
-
-          {results?.error && (
-            <div role="alert" className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
-              <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Sweep Error</p>
-              <pre className="text-xs text-red-600/70 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{results.message as string}</pre>
-            </div>
-          )}
-
-          {hasResults && r && Array.isArray(r.X) && Array.isArray(r.Y) && Array.isArray(r.Z) && (
-            <div id="sim-report" className="flex flex-col gap-3 flex-1 overflow-hidden">
-              <div className="bg-[#141416] border border-[#00ff87]/30 bg-[#00ff87]/5 rounded-xl p-3 shrink-0 flex items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="w-8 h-8 rounded-full bg-[#00ff87]/20 flex items-center justify-center"><Layers size={14} className="text-[#00ff87]" /></div>
-                  <div className="flex flex-col">
-                    <span className="text-xs font-bold text-[#00ff87] uppercase tracking-wider">Optimal Setup Located</span>
-                    <span className="text-xs text-gray-300">Minimum valley coordinate found on objective surface.</span>
-                  </div>
-                </div>
-                <div className="flex gap-4 font-mono text-sm">
-                  <div className="flex flex-col items-end"><span className="text-xs text-zinc-400 uppercase">{params.var_x}</span><span className="text-white">{r.min_x?.toFixed(0) ?? 0}</span></div>
-                  <div className="flex flex-col items-end"><span className="text-xs text-zinc-400 uppercase">{params.var_y}</span><span className="text-white">{r.min_y?.toFixed(0) ?? 0}</span></div>
-                  <div className="flex flex-col items-end"><span className="text-xs text-[#00aeff] uppercase">Objective Score</span><span className="text-[#00aeff] font-bold">{r.min_z?.toFixed(4) ?? 0}</span></div>
-                </div>
-              </div>
-
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
-                <div className="grid grid-cols-1 grid-rows-1 h-full gap-px bg-[#181818]">
-                  <PlotBox>
-                    <Plot
-                      data={[
-                        { z: r.Z, x: r.X, y: r.Y, type: "surface" as any, colorscale: "Viridis", showscale: false },
-                        { x: [r.min_x], y: [r.min_y], z: [r.min_z], mode: "markers+text" as any as any, type: "scatter3d" as any, marker: { size: 6, color: "#ff2d55", symbol: "diamond" }, text: ["Minimum"], textposition: "top center", textfont: { color: "#ff2d55", size: 10 } }
-                      ]}
-                      layout={{
-                        ...DARK_BASE,
-                        title: { text: "Design Space Topography (3D)", font: { color: "#888", size: 11 } },
-                        scene: {
-                          xaxis: { title: { text: params.var_x, font: { color: "#444", size: 10 } }, color: "#555", gridcolor: "#222", backgroundcolor: "transparent", showbackground: false },
-                          yaxis: { title: { text: params.var_y, font: { color: "#444", size: 10 } }, color: "#555", gridcolor: "#222", backgroundcolor: "transparent", showbackground: false },
-                          zaxis: { title: { text: params.objective, font: { color: "#444", size: 10 } }, color: "#555", gridcolor: "#222", backgroundcolor: "transparent", showbackground: false },
-                          camera: { eye: { x: 1.5, y: 1.5, z: 1.2 } }
-                        }
-                      }}
-                      useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
-                    />
-                  </PlotBox>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+            <PanelChips panels={SENSITIVITY_PANELS} activeId={activePanel} pinned={layers.pinned} onShow={showPanel} onPin={layers.pin} variant="in-card" />
+          </StudioCard>
+        ) : null}
       </div>
-    </div>
+    </StudioShell>
   );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="h-full flex items-center justify-center text-zinc-300 text-sm">Loading environment…</div>}>
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-gray-400">Loading environment&hellip;</div>}>
       <SensitivitySweepDashboard />
     </Suspense>
   );
 }
-

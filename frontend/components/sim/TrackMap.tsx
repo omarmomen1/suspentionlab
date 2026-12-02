@@ -60,11 +60,11 @@ export type ColorMode = "bottleneck" | "speed" | "lateral_g" | "utilization" | "
 
 export const BOTTLENECK_COLORS = {
   POWER: {
-    color: "#06B6D4", // Telemetry Cyan
+    color: "#C8F04B", // Signal Lime
     label: "Power Limited",
     desc: "Full Throttle / Drag Limited",
-    bg: "rgba(6, 182, 212, 0.12)",
-    border: "rgba(6, 182, 212, 0.35)",
+    bg: "rgba(200, 240, 75, 0.12)",
+    border: "rgba(200, 240, 75, 0.35)",
   },
   BRAKING: {
     color: "#F43F5E", // Racing Coral
@@ -74,18 +74,18 @@ export const BOTTLENECK_COLORS = {
     border: "rgba(244, 63, 94, 0.35)",
   },
   UNDERSTEER_FRONT: {
-    color: "#F59E0B", // Precision Amber
+    color: "#E4E4E7", // Neutral White
     label: "Understeer",
     desc: "Front Axle Grip Saturated",
-    bg: "rgba(200,240,75, 0.12)",
-    border: "rgba(200,240,75, 0.35)",
+    bg: "rgba(228, 228, 231, 0.10)",
+    border: "rgba(228, 228, 231, 0.35)",
   },
   OVERSTEER_REAR: {
-    color: "#10B981", // Emerald
+    color: "#A1A1AA", // Neutral Grey
     label: "Oversteer",
     desc: "Rear Axle Traction Saturated",
-    bg: "rgba(16, 185, 129, 0.12)",
-    border: "rgba(16, 185, 129, 0.35)",
+    bg: "rgba(161, 161, 170, 0.12)",
+    border: "rgba(161, 161, 170, 0.35)",
   },
 };
 
@@ -104,7 +104,7 @@ export function getBottleneckColor(factor?: string): string {
   if (upper.includes("OVERSTEER") || upper.includes("REAR")) {
     return BOTTLENECK_COLORS.OVERSTEER_REAR.color;
   }
-  return "#A855F7";
+  return "#A1A1AA";
 }
 
 function interpolateColor(val: number, min: number, max: number, palette: string[]): string {
@@ -129,10 +129,10 @@ function interpolateColor(val: number, min: number, max: number, palette: string
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-const SPEED_PALETTE = ["#3b82f6", "#C8F04B", "#C8F04B", "#C8F04B", "#ef4444"];
-const LAT_PALETTE = ["#C8F04B", "#C8F04B", "#C8F04B", "#ef4444", "#C8F04B"];
-const UTIL_PALETTE = ["#22c55e", "#84cc16", "#C8F04B", "#C8F04B", "#ef4444"];
-const DELTA_PALETTE = ["#ef4444", "#C8F04B", "#C8F04B", "#C8F04B", "#C8F04B"];
+const SPEED_PALETTE = ["#131A08", "#3F5117", "#7A9B2C", "#C8F04B", "#E3F89A"];
+const LAT_PALETTE = ["#131A08", "#3F5117", "#7A9B2C", "#C8F04B", "#E3F89A"];
+const UTIL_PALETTE = ["#131A08", "#3F5117", "#7A9B2C", "#C8F04B", "#F43F5E"];
+const DELTA_PALETTE = ["#F43F5E", "#6E333E", "#22262E", "#7A9B2C", "#C8F04B"];
 
 export default function TrackMap({
   x_m,
@@ -236,7 +236,7 @@ export default function TrackMap({
   }, [rawFactors]);
 
   // Transform coordinates to 800x520 SVG canvas preserving aspect ratio
-  const { segments, cornerMarkers, hoverPos, bounds, startFinishPos, sectorSplitMarkers } = useMemo(() => {
+  const { segments, cornerMarkers, hoverPos, bounds, startFinishPos, sectorSplitMarkers, viewBox } = useMemo(() => {
     if (!Array.isArray(rawX) || !Array.isArray(rawY) || rawX.length < 2 || rawY.length < 2) {
       return {
         segments: [],
@@ -245,6 +245,7 @@ export default function TrackMap({
         bounds: null,
         startFinishPos: null,
         sectorSplitMarkers: [],
+        viewBox: "0 0 800 500",
       };
     }
 
@@ -258,8 +259,8 @@ export default function TrackMap({
 
     const svgWidth = 800;
     const svgHeight = 500;
-    const padX = svgWidth * 0.14;
-    const padY = svgHeight * 0.14;
+    const padX = svgWidth * 0.05;
+    const padY = svgHeight * 0.05;
 
     const scale = Math.min((svgWidth - 2 * padX) / spanX, (svgHeight - 2 * padY) / spanY);
 
@@ -296,7 +297,7 @@ export default function TrackMap({
 
     const nPoints = Math.min(rawX.length, rawY.length);
     for (let i = 0; i < nPoints - 1; i++) {
-      let col = "#06B6D4";
+      let col = "#C8F04B";
       const factor = rawFactors?.[i];
 
       if (colorMode === "bottleneck" && factor) {
@@ -401,6 +402,15 @@ export default function TrackMap({
       }
     }
 
+    // Tight viewBox around the mapped track so the map fills its panel
+    const mappedXs = segs.flatMap((sg) => [sg.x1, sg.x2]);
+    const mappedYs = segs.flatMap((sg) => [sg.y1, sg.y2]);
+    const vbMargin = 34;
+    const vbX = Math.min(...mappedXs) - vbMargin;
+    const vbY = Math.min(...mappedYs) - vbMargin;
+    const vbW = Math.max(...mappedXs) - Math.min(...mappedXs) + vbMargin * 2;
+    const vbH = Math.max(...mappedYs) - Math.min(...mappedYs) + vbMargin * 2;
+
     return {
       segments: segs,
       cornerMarkers: markers,
@@ -408,6 +418,7 @@ export default function TrackMap({
       bounds: { minVal, maxVal },
       startFinishPos,
       sectorSplitMarkers: splits,
+      viewBox: `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`,
     };
   }, [
     rawX,
@@ -427,7 +438,7 @@ export default function TrackMap({
 
   if (!segments.length) {
     return (
-      <div className="w-full h-[460px] flex flex-col items-center justify-center bg-[#0D1017] border border-[#1f2430] rounded-xl text-zinc-400 text-xs p-6 text-center">
+      <div className="w-full h-[460px] flex flex-col items-center justify-center bg-[#0D1017] border border-[#1e1e22] rounded-xl text-zinc-400 text-xs p-6 text-center">
         <MapPin size={28} className="text-zinc-300 mb-2 opacity-50" />
         <span className="font-medium text-zinc-400">No Track Coordinates Loaded</span>
         <span className="text-xs text-zinc-300 mt-1">
@@ -440,12 +451,12 @@ export default function TrackMap({
   const trackLengthM = rawDistances[rawDistances.length - 1] ?? 0;
 
   return (
-    <div className="relative w-full bg-[#0D1017] border border-[#1f2430] rounded-xl p-3.5 flex flex-col space-y-3 shadow-2xl">
+    <div className="relative w-full bg-[#0D1017] border border-[#1e1e22] rounded-xl p-3.5 flex flex-col space-y-3 shadow-2xl">
       {/* Top Header & Colormap Mode Buttons */}
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#1f2430]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#1e1e22]">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-[#06B6D4]/15 border border-[#06B6D4]/40 flex items-center justify-center shadow-sm">
-            <MapPin size={13} className="text-[#06B6D4]" />
+          <div className="w-6 h-6 rounded-md bg-[#C8F04B]/15 border border-[#C8F04B]/40 flex items-center justify-center shadow-sm">
+            <MapPin size={13} className="text-[#C8F04B]" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -453,7 +464,7 @@ export default function TrackMap({
                 {circuitName ? `${circuitName} Circuit Map` : "Interactive 2D Circuit Map"}
               </span>
               <span className="text-xs font-mono text-signal bg-black/30 px-2 py-0.5 rounded border border-signal/40">
-                {trackLengthM.toFixed(0)} m
+                {trackLengthM.toFixed(0)} m (computed)
               </span>
             </div>
             <p className="text-xs text-zinc-400 font-sans">
@@ -463,12 +474,12 @@ export default function TrackMap({
         </div>
 
         {/* View toggles */}
-        <div className="flex items-center gap-1 bg-[#151922] p-1 rounded-lg border border-[#252c3b]">
+        <div className="flex items-center gap-1 bg-[#141418] p-1 rounded-lg border border-[#252528]">
           <button
             onClick={() => setColorMode("bottleneck")}
             className={`px-2.5 py-1 text-xs font-bold rounded transition-all cursor-pointer ${
               colorMode === "bottleneck"
-                ? "bg-[#06B6D4] text-black shadow-md"
+                ? "bg-[#C8F04B] text-black shadow-md"
                 : "text-zinc-400 hover:text-white"
             }`}
           >
@@ -494,7 +505,7 @@ export default function TrackMap({
             <button
               onClick={() => setColorMode("driver_delta")}
               className={`px-2 py-1 text-xs font-semibold rounded transition-all cursor-pointer ${
-                colorMode === "driver_delta" ? "bg-rose-500 text-white" : "text-zinc-400 hover:text-white"
+                colorMode === "driver_delta" ? "bg-signal text-carbon" : "text-zinc-400 hover:text-white"
               }`}
             >
               Driver Δv
@@ -514,13 +525,13 @@ export default function TrackMap({
 
       {/* Crisp Bottleneck Legend Bar showing % of lap spent in each regime */}
       {bottleneckStats && colorMode === "bottleneck" && (
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#121620] p-2 rounded-lg border border-[#1f2533]">
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#111114] p-2 rounded-lg border border-[#1e1e22]">
           {/* Power % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#06B6D4]/10 border border-[#06B6D4]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#06B6D4] shadow-sm shadow-[#06B6D4]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#C8F04B]/10 border border-[#C8F04B]/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#C8F04B] shadow-sm shadow-[#C8F04B]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Power %</div>
-              <div className="text-xs font-black text-[#06B6D4] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-[#C8F04B] font-mono leading-none mt-0.5">
                 {bottleneckStats.powerPct.toFixed(1)}%
               </div>
             </div>
@@ -538,22 +549,22 @@ export default function TrackMap({
           </div>
 
           {/* Understeer % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#F59E0B]/10 border border-[#F59E0B]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shadow-sm shadow-[#F59E0B]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#E4E4E7]/10 border border-[#E4E4E7]/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#E4E4E7] shadow-sm shadow-[#E4E4E7]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Understeer %</div>
-              <div className="text-xs font-black text-[#F59E0B] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-[#E4E4E7] font-mono leading-none mt-0.5">
                 {bottleneckStats.understeerPct.toFixed(1)}%
               </div>
             </div>
           </div>
 
           {/* Oversteer % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#10B981]/10 border border-[#10B981]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#10B981] shadow-sm shadow-[#10B981]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#A1A1AA]/10 border border-[#A1A1AA]/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#A1A1AA] shadow-sm shadow-[#A1A1AA]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Oversteer %</div>
-              <div className="text-xs font-black text-[#10B981] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-[#A1A1AA] font-mono leading-none mt-0.5">
                 {bottleneckStats.oversteerPct.toFixed(1)}%
               </div>
             </div>
@@ -564,9 +575,9 @@ export default function TrackMap({
       {/* Side-by-Side: 2D Bottleneck TrackMap (Left) & GGV / G-G Performance Envelope (Right) */}
       <div className="grid grid-cols-1 xl:grid-cols-2 gap-3 items-stretch">
         {/* Left: SVG Canvas on Carbon Background */}
-        <div className="relative w-full h-[410px] bg-[#0D1017] border border-[#1b202c] rounded-xl overflow-hidden flex items-center justify-center p-2">
+        <div className="relative w-full h-[410px] bg-[#0D1017] border border-[#17171b] rounded-xl overflow-hidden flex items-center justify-center p-2">
         <svg
-          viewBox="0 0 800 500"
+          viewBox={viewBox}
           className="w-full h-full select-none"
           style={{ filter: "drop-shadow(0 0 20px rgba(0,0,0,0.95))" }}
         >
@@ -578,7 +589,7 @@ export default function TrackMap({
               y1={seg.y1}
               x2={seg.x2}
               y2={seg.y2}
-              stroke="#151922"
+              stroke="#141418"
               strokeWidth={16}
               strokeLinecap="round"
             />
@@ -635,14 +646,14 @@ export default function TrackMap({
           {/* Sector 1 & Sector 2 Split Markers */}
           {sectorSplitMarkers.map((sp) => (
             <g key={sp.label} transform={`translate(${sp.svgX}, ${sp.svgY})`}>
-              <circle r={6} fill="#0D1017" stroke="#38BDF8" strokeWidth={2} />
-              <rect x={-18} y={-22} width={36} height={14} rx={3} fill="#0D1017" stroke="#38BDF8" strokeWidth={1} />
+              <circle r={6} fill="#0D1017" stroke="#E4E4E7" strokeWidth={2} />
+              <rect x={-18} y={-22} width={36} height={14} rx={3} fill="#0D1017" stroke="#E4E4E7" strokeWidth={1} />
               <text
                 textAnchor="middle"
                 dy={-12}
                 fontSize={7.5}
                 fontWeight="bold"
-                fill="#38BDF8"
+                fill="#E4E4E7"
                 className="font-mono pointer-events-none"
               >
                 {sp.label.split(" ")[0]}
@@ -690,8 +701,8 @@ export default function TrackMap({
 
         {/* Hover telemetry tooltip */}
         {hoverPos && (
-          <div className="absolute top-3 right-3 bg-[#0D1017]/95 border border-[#252c3b] backdrop-blur-md rounded-xl p-3 text-xs shadow-2xl pointer-events-none min-w-[200px]">
-            <div className="flex items-center justify-between border-b border-[#1f2533] pb-1.5 mb-1.5">
+          <div className="absolute top-3 right-3 bg-[#0D1017]/95 border border-[#252528] backdrop-blur-md rounded-xl p-3 text-xs shadow-2xl pointer-events-none min-w-[200px]">
+            <div className="flex items-center justify-between border-b border-[#1e1e22] pb-1.5 mb-1.5">
               <span className="text-xs text-zinc-400 font-mono">TRACK STATION</span>
               <span className="text-xs font-bold text-signal font-mono">
                 {hoverPos.dist.toFixed(0)} m
@@ -716,7 +727,7 @@ export default function TrackMap({
                 </div>
               )}
               {hoverPos.factor && (
-                <div className="pt-1.5 border-t border-[#1f2533] flex items-center justify-between">
+                <div className="pt-1.5 border-t border-[#1e1e22] flex items-center justify-between">
                   <span className="text-xs text-zinc-400 uppercase">Limit:</span>
                   <span
                     className="text-xs font-bold px-1.5 py-0.5 rounded font-mono"
@@ -735,15 +746,15 @@ export default function TrackMap({
         </div>
 
         {/* Right: GGV Performance Envelope & G-G Friction Circle */}
-        <div className="flex flex-col min-h-[420px] bg-[#0D1017] border border-[#1b202c] rounded-xl p-2.5">
-          <div className="flex items-center justify-between pb-1.5 border-b border-[#1f2533] mb-1.5 flex-shrink-0">
+        <div className="flex flex-col min-h-[420px] bg-[#0D1017] border border-[#17171b] rounded-xl p-2.5">
+          <div className="flex items-center justify-between pb-1.5 border-b border-[#1e1e22] mb-1.5 flex-shrink-0">
             <div className="flex items-center gap-1.5">
               <Activity size={12} className="text-signal" />
               <span className="text-xs font-bold text-white tracking-wide">
                 {rightPanelMode === "ggv" ? "GGV Performance Envelope vs Speed" : "G-G Friction Circle & Bottlenecks"}
               </span>
             </div>
-            <div className="flex items-center gap-1 bg-[#151922] p-0.5 rounded-lg border border-[#252c3b]">
+            <div className="flex items-center gap-1 bg-[#141418] p-0.5 rounded-lg border border-[#252528]">
               <button
                 type="button"
                 onClick={() => setRightPanelMode("ggv")}
@@ -757,7 +768,7 @@ export default function TrackMap({
                 type="button"
                 onClick={() => setRightPanelMode("gg")}
                 className={`px-2 py-0.5 text-xs font-bold rounded transition-all cursor-pointer ${
-                  rightPanelMode === "gg" ? "bg-[#06B6D4] text-black shadow" : "text-zinc-400 hover:text-white"
+                  rightPanelMode === "gg" ? "bg-[#C8F04B] text-black shadow" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 G-G Circle
@@ -775,7 +786,7 @@ export default function TrackMap({
                     type: "scatter",
                     mode: "lines",
                     name: "ay Cornering Limit",
-                    line: { color: "#F59E0B", width: 2 },
+                    line: { color: "#E4E4E7", width: 2 },
                   },
                   {
                     x: ggvSpeedValues,
@@ -783,7 +794,7 @@ export default function TrackMap({
                     type: "scatter",
                     mode: "lines",
                     name: "ax Accel (Powertrain)",
-                    line: { color: "#06B6D4", width: 1.8, dash: "dot" },
+                    line: { color: "#C8F04B", width: 1.8, dash: "dot" },
                   },
                   {
                     x: ggvSpeedValues,
@@ -815,7 +826,7 @@ export default function TrackMap({
                     name: "Vehicle Trajectory",
                     marker: {
                       color: rawFactors.length > 0 ? rawFactors.map(getBottleneckColor) : rawSpeeds,
-                      colorscale: rawFactors.length > 0 ? undefined : "Plasma",
+                      colorscale: rawFactors.length > 0 ? undefined : [[0, "#131A08"], [0.5, "#7A9B2C"], [1, "#C8F04B"]],
                       size: 3,
                       opacity: 0.75,
                     },
@@ -831,7 +842,7 @@ export default function TrackMap({
                       mode: "lines" as const,
                       name: `Limit @ ${vk} km/h (±${gTotal.toFixed(2)}g)`,
                       line: {
-                        color: idx === 0 ? "#06B6D4" : idx === 1 ? "#F59E0B" : "#F43F5E",
+                        color: idx === 0 ? "#C8F04B" : idx === 1 ? "#E4E4E7" : "#F43F5E",
                         dash: "dash" as const,
                         width: 1.2,
                       },

@@ -1290,6 +1290,9 @@ class TrialService:
         """
         await TrialService.assert_trial_access(db, user, action="decision")
 
+        # A demonstration decision echoes only what the user supplied and writes
+        # nothing, so absent fields can never fabricate a stored record; the
+        # frontend requires question and reason before it will submit.
         selected_option = data.get("selected_option") or {}
         return {
             "persisted": False,
@@ -1321,7 +1324,7 @@ class TrialService:
 
         title = data.get("title", "Custom Vehicle Dynamics Evaluation Question")
         question_text = data.get("question_text", "Investigating custom setup sensitivity.")
-        severity = data.get("severity", "MEDIUM")
+        severity = data.get("severity") or "UNRATED"
 
         q = EngineeringQuestion(
             question_id=f"Q-USER-{uuid.uuid4().hex[:6].upper()}",
