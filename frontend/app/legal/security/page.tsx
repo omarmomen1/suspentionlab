@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TriangleAlert } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Security & Trust — SuspensionLab",
@@ -53,9 +54,12 @@ export default function SecurityPage() {
           <h2 className="text-lg font-semibold text-white mb-4">Not claimed</h2>
           <div className="space-y-4">
             {NOT_YET.map(([title, text]) => (
-              <div key={title} className="rounded-xl border border-amber-500/25 bg-amber-950/15 p-4">
-                <div className="font-semibold text-amber-200 text-sm mb-1">{title}</div>
-                <p className="text-sm leading-relaxed text-amber-100/90">{text}</p>
+              <div key={title} className="rounded-xl border border-white/20 bg-white/[0.04] p-4">
+                <div className="font-semibold text-gray-100 text-sm mb-1 flex items-center gap-2">
+                  <TriangleAlert size={15} aria-hidden="true" />
+                  <span>Not claimed: {title}</span>
+                </div>
+                <p className="text-sm leading-relaxed text-gray-300">{text}</p>
               </div>
             ))}
           </div>

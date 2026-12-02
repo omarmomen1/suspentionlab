@@ -52,19 +52,21 @@ interface VerificationResult {
   verified_at: string;
 }
 
+const isEmptyLedger = (v: { total_records?: number } | null | undefined) => !!v && (v.total_records ?? 0) === 0;
+
 const EVENT_CATEGORIES: Record<string, { label: string; color: string; bg: string; border: string }> = {
-  VEHICLE:      { label: "Vehicle",      color: "text-blue-400",   bg: "bg-blue-950/40",   border: "border-blue-800/40" },
-  SETUP:        { label: "Setup",        color: "text-amber-400",  bg: "bg-amber-950/40",  border: "border-amber-800/40" },
-  SIMULATION:   { label: "Simulation",   color: "text-emerald-400",bg: "bg-emerald-950/40",border: "border-emerald-800/40" },
-  OPTIMIZATION: { label: "Optimization", color: "text-purple-400", bg: "bg-purple-950/40", border: "border-purple-800/40" },
-  VALIDATION:   { label: "Validation",   color: "text-cyan-400",   bg: "bg-cyan-950/40",   border: "border-cyan-800/40" },
-  APPROVAL:     { label: "Approval",     color: "text-green-400",  bg: "bg-green-950/40",  border: "border-green-800/40" },
-  REPORT:       { label: "Report",       color: "text-indigo-400", bg: "bg-indigo-950/40", border: "border-indigo-800/40" },
-  EXPORT:       { label: "CAE Export",   color: "text-rose-400",   bg: "bg-rose-950/40",   border: "border-rose-800/40" },
-  SHARE:        { label: "Share",        color: "text-teal-400",   bg: "bg-teal-950/40",   border: "border-teal-800/40" },
-  DELETION:     { label: "Deletion",     color: "text-red-400",    bg: "bg-red-950/40",    border: "border-red-800/40" },
-  ROLE:         { label: "Team / Role",  color: "text-orange-400", bg: "bg-orange-950/40", border: "border-orange-800/40" },
-  SECURITY:     { label: "Security",     color: "text-gray-300",   bg: "bg-gray-800/40",   border: "border-gray-700/40" },
+  VEHICLE: { label: "Vehicle", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  SETUP: { label: "Setup", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  SIMULATION: { label: "Simulation", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  OPTIMIZATION: { label: "Optimization", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  VALIDATION: { label: "Validation", color: "text-signal", bg: "bg-carbon", border: "border-signal/40" },
+  APPROVAL: { label: "Approval", color: "text-signal", bg: "bg-carbon", border: "border-signal/40" },
+  REPORT: { label: "Report", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  EXPORT: { label: "CAE Export", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  SHARE: { label: "Share", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  DELETION: { label: "Deletion", color: "text-red-400", bg: "bg-carbon", border: "border-red-800/40" },
+  ROLE: { label: "Team / Role", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
+  SECURITY: { label: "Security", color: "text-gray-300", bg: "bg-carbon", border: "border-white/15" },
 };
 
 function getCategoryForEvent(eventName: string): { label: string; color: string; bg: string; border: string } {
@@ -268,33 +270,39 @@ export default function AuditPage() {
           {/* Card 1: Chain Integrity Banner */}
           <div className={`p-5 rounded-2xl border ${
             verifyError
-              ? "bg-amber-950/20 border-amber-800/40"
+              ? "bg-white/[0.04] border-white/20"
               : verification === null
               ? "bg-zinc-900/40 border-zinc-700/40"
+              : isEmptyLedger(verification)
+              ? "bg-carbon border-white/20"
               : verification.is_valid
-              ? "bg-emerald-950/20 border-emerald-800/40"
+              ? "bg-carbon border-signal/40"
               : "bg-red-950/20 border-red-800/40"
           }`}>
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-gray-400">Chain Integrity</span>
               {verifyError ? (
-                <AlertTriangle size={18} className="text-amber-400" />
+                <AlertTriangle size={18} className="text-gray-200" />
               ) : verification === null ? (
                 <RefreshCw size={18} className="text-zinc-400 animate-spin" />
+              ) : isEmptyLedger(verification) ? (
+                <Layers size={18} className="text-gray-400" />
               ) : verification.is_valid ? (
-                <ShieldCheck size={18} className="text-emerald-400" />
+                <ShieldCheck size={18} className="text-signal" />
               ) : (
                 <AlertTriangle size={18} className="text-red-400 animate-pulse" />
               )}
             </div>
-            <div className={`text-xl font-bold mt-2 ${verifyError ? "text-amber-400" : verification === null ? "text-zinc-400" : verification.is_valid ? "text-emerald-400" : "text-red-400"}`}>
-              {verifyError ? "UNVERIFIED" : verification === null ? "VERIFYING..." : verification.chain_integrity || (verification.is_valid ? "VALID" : "BROKEN")}
+            <div className={`text-xl font-bold mt-2 ${verifyError ? "text-gray-200" : verification === null || isEmptyLedger(verification) ? "text-zinc-400" : verification.is_valid ? "text-signal" : "text-red-400"}`}>
+              {verifyError ? "WARNING: UNVERIFIED" : verification === null ? "VERIFYING..." : isEmptyLedger(verification) ? "No records yet" : verification.chain_integrity || (verification.is_valid ? "VALID" : "BROKEN")}
             </div>
             <p className="text-xs text-gray-400 mt-1">
               {verifyError
                 ? verifyError
                 : verification === null
                 ? "Checking sequential SHA-256 blocks..."
+                : isEmptyLedger(verification)
+                ? "Nothing to verify until the first event is recorded."
                 : verification.is_valid
                 ? "All sequential SHA-256 blocks cryptographically valid."
                 : "Tamper or sequence break detected in ledger."}
@@ -328,7 +336,7 @@ export default function AuditPage() {
                 className="text-zinc-400 hover:text-white shrink-0"
               >
                 {copiedHash === (verification?.head_hash || logs[0]?.hash) ? (
-                  <CheckCircle2 size={12} className="text-emerald-400" />
+                  <CheckCircle2 size={12} className="text-signal" />
                 ) : (
                   <Copy size={12} />
                 )}
@@ -498,7 +506,7 @@ export default function AuditPage() {
                         {/* Artifact */}
                         <td className="py-3.5 px-4 font-mono text-gray-300 text-xs max-w-[150px] truncate">
                           {entry.artifact_id ? (
-                            <span className="text-signal bg-signal/10 px-1.5 py-0.5 rounded border border-signal/20">
+                            <span className="text-signal bg-carbon px-1.5 py-0.5 rounded border border-signal/20">
                               {entry.artifact_id}
                             </span>
                           ) : (
@@ -534,7 +542,7 @@ export default function AuditPage() {
 
                         {/* Integrity Badge */}
                         <td className="py-3.5 px-4 text-center whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-400 bg-emerald-950/30 px-2 py-0.5 rounded-full border border-emerald-800/30">
+                          <span className="inline-flex items-center gap-1 text-xs font-bold text-signal bg-carbon px-2 py-0.5 rounded-full border border-signal/30">
                             <ShieldCheck size={11} /> VALID
                           </span>
                         </td>
@@ -574,7 +582,7 @@ export default function AuditPage() {
               {/* Modal Header */}
               <div className="p-5 border-b border-white/10 flex items-center justify-between">
                 <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-lg bg-signal/10 border border-signal/30 flex items-center justify-center text-signal font-bold text-xs">
+                  <div className="w-8 h-8 rounded-lg bg-carbon border border-signal/30 flex items-center justify-center text-signal font-bold text-xs">
                     #{selectedEntry.sequence_number}
                   </div>
                   <div>
@@ -602,7 +610,7 @@ export default function AuditPage() {
                   </div>
                   <div className="text-xs pt-1">
                     <span className="text-zinc-400">Block Hash (H_{selectedEntry.sequence_number}):</span>
-                    <div className="text-emerald-400 truncate mt-0.5 font-bold">{selectedEntry.hash}</div>
+                    <div className="text-signal truncate mt-0.5 font-bold">{selectedEntry.hash}</div>
                   </div>
                   <div className="text-xs text-zinc-400 pt-1 border-t border-white/5">
                     H_{selectedEntry.sequence_number} = SHA256(H_{selectedEntry.sequence_number - 1} || Canonical(Event_{selectedEntry.sequence_number}))

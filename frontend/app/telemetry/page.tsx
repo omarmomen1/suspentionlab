@@ -48,13 +48,21 @@ function fmt(value: unknown, digits = 2, fallback = "-"): string {
   return num.toFixed(digits);
 }
 
+function fmtWhen(v?: string | null): string {
+  if (!v) return "";
+  const d = new Date(v.includes("Z") || /[+-]\d\d:?\d\d$/.test(v) ? v : `${v}Z`);
+  return Number.isNaN(d.getTime())
+    ? v
+    : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
 function StatusPill({ status }: { status?: string | null }) {
   const ok = status === "ACCEPTED";
   const warn = status === "ACCEPTED_WITH_WARNINGS";
   const cls = ok
-    ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/40"
+    ? "bg-signal/15 text-signal border-signal/40"
     : warn
-    ? "bg-amber-500/15 text-amber-300 border-amber-500/40"
+    ? "bg-neutral-300/15 text-neutral-300 border-neutral-300/40"
     : "bg-rose-500/15 text-rose-300 border-rose-500/40";
   return (
     <span className={`px-2 py-0.5 rounded border text-xs font-bold font-mono ${cls}`}>
@@ -218,7 +226,7 @@ export default function TelemetrySessionsPage() {
     <div className="min-h-screen bg-neutral-950 text-neutral-200 p-6 space-y-6">
       <header className="flex flex-col md:flex-row md:items-end md:justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2 text-cyan-400 text-xs font-mono uppercase tracking-wider">
+          <div className="flex items-center gap-2 text-signal text-xs font-mono uppercase tracking-wider">
             <Database className="w-3.5 h-3.5" />
             Telemetry
           </div>
@@ -249,7 +257,7 @@ export default function TelemetrySessionsPage() {
       {/* Upload - same /telemetry/analyse contract the correlation cockpit uses */}
       <section className="bg-neutral-900/60 border border-neutral-800 rounded-xl p-5 space-y-3">
         <div className="flex items-center gap-2 text-sm font-semibold text-neutral-100">
-          <Upload className="w-4 h-4 text-cyan-400" />
+          <Upload className="w-4 h-4 text-signal" />
           Upload a telemetry session
         </div>
         <div className="flex flex-col sm:flex-row gap-3 sm:items-center">
@@ -263,7 +271,7 @@ export default function TelemetrySessionsPage() {
           <button
             onClick={() => fileInputRef.current?.click()}
             disabled={isUploading}
-            className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-cyan-600 hover:bg-cyan-500 disabled:opacity-50 text-white"
+            className="flex items-center justify-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-signal hover:bg-[#d6f56e] disabled:opacity-50 text-carbon"
           >
             <FileSpreadsheet className="w-4 h-4" />
             {isUploading ? "Analysing..." : "Choose CSV and analyse"}
@@ -284,7 +292,7 @@ export default function TelemetrySessionsPage() {
           </p>
         )}
         {uploadNote && (
-          <p className="text-xs text-emerald-400 flex items-start gap-1.5">
+          <p className="text-xs text-signal flex items-start gap-1.5">
             <CheckCircle2 className="w-3.5 h-3.5 mt-0.5 shrink-0" />
             {uploadNote}
           </p>
@@ -311,7 +319,7 @@ export default function TelemetrySessionsPage() {
                   onClick={() => void openSession(row.session_id)}
                   className={`w-full text-left px-3 py-2 rounded-lg border transition-colors ${
                     selectedId === row.session_id
-                      ? "border-cyan-500/60 bg-cyan-500/10"
+                      ? "border-signal/60 bg-signal/10"
                       : "border-neutral-800 bg-neutral-950 hover:border-neutral-700"
                   }`}
                 >
@@ -323,7 +331,7 @@ export default function TelemetrySessionsPage() {
                     <span>{row.n_channels} channels</span>
                     <span>{fmt(row.duration_s, 1)} s</span>
                     <span>{row.n_segments} segments</span>
-                    <span>{row.uploaded_at}</span>
+                    <span>{fmtWhen(row.uploaded_at)}</span>
                   </div>
                 </button>
               </li>
@@ -422,12 +430,12 @@ export default function TelemetrySessionsPage() {
                     <tbody>
                       {channelRows.map((row) => (
                         <tr key={row.key} className="border-t border-neutral-800/70">
-                          <td className="px-2 py-1.5 text-cyan-300">{row.standard_key}</td>
+                          <td className="px-2 py-1.5 text-signal">{row.standard_key}</td>
                           <td className="px-2 py-1.5 text-neutral-200">{row.raw_name}</td>
                           <td className="px-2 py-1.5 text-neutral-400">{row.unit}</td>
-                          <td className="px-2 py-1.5 text-neutral-500">{row.column_index ?? "-"}</td>
+                          <td className="px-2 py-1.5 text-neutral-500">{row.column_index ?? ""}</td>
                           <td className="px-2 py-1.5 text-neutral-400">{fmt(row.confidence, 2)}</td>
-                          <td className="px-2 py-1.5 text-amber-400">{(row.warnings || []).join("; ") || "-"}</td>
+                          <td className="px-2 py-1.5 text-neutral-300">{(row.warnings || []).join("; ") || ""}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -464,7 +472,7 @@ export default function TelemetrySessionsPage() {
                             {row.channel_name}
                             <span className="text-neutral-600"> ({row.units})</span>
                           </td>
-                          <td className={`px-2 py-1.5 ${row.quality_state === "GOOD" ? "text-emerald-300" : row.quality_state === "DEGRADED" ? "text-amber-300" : "text-rose-300"}`}>
+                          <td className={`px-2 py-1.5 ${row.quality_state === "GOOD" ? "text-signal" : row.quality_state === "DEGRADED" ? "text-neutral-300" : "text-rose-300"}`}>
                             {row.quality_state}
                           </td>
                           <td className="px-2 py-1.5 text-neutral-400">{row.sample_count ?? "-"}</td>
@@ -475,8 +483,8 @@ export default function TelemetrySessionsPage() {
                           <td className="px-2 py-1.5 text-neutral-400">{fmt(row.std_val, 3)}</td>
                           <td className="px-2 py-1.5 text-neutral-400">{row.flatline ? "yes" : "no"}</td>
                           <td className="px-2 py-1.5 text-neutral-400">{row.spikes ?? 0}</td>
-                          <td className="px-2 py-1.5 text-amber-400">
-                            {[...(row.warnings || []), ...(row.blockers || [])].join("; ") || "-"}
+                          <td className="px-2 py-1.5 text-neutral-300">
+                            {[...(row.warnings || []), ...(row.blockers || [])].join("; ") || ""}
                           </td>
                         </tr>
                       ))}

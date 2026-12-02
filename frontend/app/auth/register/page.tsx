@@ -6,7 +6,7 @@ import { useAuth } from "../../../contexts/AuthContext";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 const STRENGTH_LABELS = ["", "Weak", "Fair", "Good", "Strong"];
-const STRENGTH_COLORS = ["", "bg-red-500", "bg-orange-400", "bg-yellow-400", "bg-emerald-500"];
+const STRENGTH_COLORS = ["", "bg-red-500", "bg-gray-500", "bg-gray-300", "bg-signal"];
 
 function passwordChecks(p: string) {
   return {
@@ -131,16 +131,16 @@ export default function RegisterPage() {
                 ))}
               </div>
               <div className="grid grid-cols-2 gap-1 text-xs" role="status">
-                <span className={checks.length ? "text-emerald-400" : "text-gray-400"}>
+                <span className={checks.length ? "text-signal" : "text-gray-400"}>
                   {checks.length ? "✓" : "○"} 12+ characters
                 </span>
-                <span className={checks.upper ? "text-emerald-400" : "text-gray-400"}>
+                <span className={checks.upper ? "text-signal" : "text-gray-400"}>
                   {checks.upper ? "✓" : "○"} Uppercase (A-Z)
                 </span>
-                <span className={checks.lower ? "text-emerald-400" : "text-gray-400"}>
+                <span className={checks.lower ? "text-signal" : "text-gray-400"}>
                   {checks.lower ? "✓" : "○"} Lowercase (a-z)
                 </span>
-                <span className={checks.digit && checks.special ? "text-emerald-400" : "text-gray-400"}>
+                <span className={checks.digit && checks.special ? "text-signal" : "text-gray-400"}>
                   {checks.digit && checks.special ? "✓" : "○"} Number & Symbol
                 </span>
               </div>

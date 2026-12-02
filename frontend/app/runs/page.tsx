@@ -1,10 +1,11 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { AlertTriangle } from "lucide-react";
 import { apiJson } from "../../lib/api";
 import Plot from "../../components/sim/Plot";
 import ChartCard from "../../components/charts/ChartCard";
-import { LIME, MUTED, OK, WARN, FAULT, limeLayout } from "../../lib/chartTheme";
+import { LIME, MUTED, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
   EMPTY_BUDGET, EMPTY_SEAL, explainRunError, parseBudget, parseSeal, SAMPLE_BUDGET, SAMPLE_SEAL,
   type BudgetForm, type BudgetResult, type SealForm, type SealResult,
@@ -72,7 +73,7 @@ export default function RunsPage() {
         measure: [...budget.terms.map(() => "relative"), "total"], y: [...budget.terms.map((t) => t.delta_s), 0],
         text: [...budget.terms.map((t) => `${t.delta_s > 0 ? "+" : ""}${t.delta_s.toFixed(3)}`), `${budget.delta_s > 0 ? "+" : ""}${budget.delta_s.toFixed(3)}`],
         textposition: "outside", connector: { line: { color: "#5B6472" } },
-        increasing: { marker: { color: WARN } }, decreasing: { marker: { color: LIME } }, totals: { marker: { color: "#E5E7EB" } },
+        increasing: { marker: { color: MUTED } }, decreasing: { marker: { color: LIME } }, totals: { marker: { color: "#E5E7EB" } },
         hovertemplate: "%{x}: %{text} s<extra></extra>",
       }],
       layout: limeLayout("Where the lap time went", "", "Lap time change (s), negative is faster", { showlegend: false, margin: { l: 70, r: 20, t: 40, b: 70 } }),
@@ -99,7 +100,7 @@ export default function RunsPage() {
           <button onClick={runBudget} disabled={busy} className={btn}>Check budget</button>
           <button type="button" onClick={() => { setBf(SAMPLE_BUDGET); setBSample(true); }} className={ghost}>Load budget sample</button>
         </div>
-        {bErr && <div role="alert" className="text-sm text-rose-400">{bErr}</div>}
+        {bErr && <div role="alert" className="text-sm text-red-400">{bErr}</div>}
         {budget && waterfall && (
           <ChartCard title="Lap-time budget" dataLabel={`${budget.run_id} against ${budget.reference_run_id}`} sample={budgetSample}
             caption={`Terms add up to the delta within ${budget.tolerance_s} s (off by ${budget.conservation_check_s < 1e-9 ? "0" : budget.conservation_check_s.toFixed(4)} s). Biggest term first.`}>
@@ -129,14 +130,14 @@ export default function RunsPage() {
           <button type="button" onClick={() => { setSf(SAMPLE_SEAL); setSSample(true); }} className={ghost}>Load run sample</button>
           <span className="text-xs text-zinc-500">Sealing here only computes the hash. Nothing is stored.</span>
         </div>
-        {sErr && <div role="alert" className="text-sm text-rose-400">{sErr}</div>}
+        {sErr && <div role="alert" className="text-sm text-red-400">{sErr}</div>}
 
         {seal && (
           <div className="rounded-xl border border-white/10 p-4 space-y-2" aria-live="polite">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={"text-xs font-bold tracking-wider px-2 py-0.5 rounded border " + (sealSample ? "border-[#FFB84D]/50 text-[#FFB84D]" : "border-signal/50 text-signal")}>{sealSample ? "SAMPLE DATA, NOT A CAR" : "YOUR DATA"}</span>
+              <span className={"text-xs font-bold tracking-wider px-2 py-0.5 rounded border " + (sealSample ? "border-white/25 text-zinc-300" : "border-signal/50 text-signal")}>{sealSample ? <><AlertTriangle size={12} aria-hidden="true" className="inline mr-1 -mt-0.5" />SAMPLE DATA, NOT A CAR</> : "YOUR DATA"}</span>
               <span className="text-sm font-bold text-white">Label: {String(seal.record.label)}</span>
-              <span className="text-sm" style={{ color: seal.export_allowed_as_result ? OK : WARN }}>{seal.export_allowed_as_result ? "Can be exported as a result" : "Cannot be exported as a result"}</span>
+              <span className="text-sm" style={{ color: seal.export_allowed_as_result ? LIME : MUTED }}>{seal.export_allowed_as_result ? "Can be exported as a result" : "Cannot be exported as a result"}</span>
             </div>
             {seal.note && <p className="text-xs text-zinc-400">{seal.note}</p>}
             <p className="text-xs text-zinc-500">SHA-256 of the canonical record:</p>
@@ -153,9 +154,9 @@ export default function RunsPage() {
             <label className="space-y-1 block"><span className={lbl}>SHA-256</span>
               <input aria-label="Hash to verify" className={box} value={hash} onChange={(e) => { setHash(e.target.value); setIntact(null); }} /></label>
             <button onClick={runVerify} disabled={busy} className={btn}>Verify</button>
-            {vErr && <div role="alert" className="text-sm text-rose-400">{vErr}</div>}
+            {vErr && <div role="alert" className="text-sm text-red-400">{vErr}</div>}
             {intact !== null && (
-              <div role="status" className="text-sm font-bold" style={{ color: intact ? OK : FAULT }}>
+              <div role="status" className="text-sm font-bold" style={{ color: intact ? LIME : FAULT }}>
                 {intact ? "Intact: the record matches its hash." : "NOT intact: the record or the hash has changed."}
               </div>
             )}

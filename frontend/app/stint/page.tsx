@@ -9,7 +9,7 @@ import { buildRequest, cumulative, EMPTY_FORM, KINDS, mmss, SAMPLE_FORM, type Co
 
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
-const LINE_COLORS = [LIME, INK, MUTED, "#57C8DC"];
+const LINE_COLORS = [LIME, INK, MUTED, "#6B7280"];
 
 export default function StintPage() {
   const [form, setForm] = useState<StintForm>(EMPTY_FORM);
@@ -112,7 +112,7 @@ export default function StintPage() {
         <button type="button" onClick={() => { setForm(SAMPLE_FORM); setIsSample(true); }} className="px-4 py-2 rounded-lg border border-white/15 text-sm text-gray-200">Load illustrative sample</button>
         <span className="text-xs text-zinc-500">The sample is made-up round numbers to show the screen. It is marked as such on every chart.</span>
       </div>
-      {err && <div role="alert" className="text-sm text-rose-400">{err}</div>}
+      {err && <div role="alert" className="text-sm text-red-400">{err}</div>}
 
       {result && o && lapPlot && cumPlot && (
         <section className="space-y-5" aria-live="polite">

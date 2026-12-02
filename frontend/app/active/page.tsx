@@ -29,8 +29,8 @@ function darkLayout(overrides: Record<string, unknown> = {}) {
 type Status = "good" | "warn" | "bad" | "neutral";
 
 function KPICard({ label, value, unit, sub, status = "neutral" }: { label: string; value: number | string; unit?: string; sub?: string; status?: Status; }) {
-  const colours: Record<Status, string> = { good: "text-emerald-400", warn: "text-amber-400", bad: "text-red-400", neutral: "text-white" };
-  const borders: Record<Status, string> = { good: "border-emerald-900/40 bg-emerald-950/10", warn: "border-amber-900/40 bg-amber-950/10", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
+  const colours: Record<Status, string> = { good: "text-signal", warn: "text-zinc-200", bad: "text-red-400", neutral: "text-white" };
+  const borders: Record<Status, string> = { good: "border-signal/30 bg-signal/5", warn: "border-white/20 bg-white/5", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
   return (
     <div className={`bg-[#141416] border ${borders[status]} rounded-xl p-3 flex flex-col gap-0.5`}>
       <span className="text-xs font-bold tracking-[0.16em] text-zinc-300 uppercase">{label}</span>
@@ -70,7 +70,7 @@ function ParameterInput({ label, val, unit, step = 1, min, onChange }: { label: 
 }
 
 function PlotBox({ children }: { children: React.ReactNode }) {
-  return <div className="flex-1 min-w-0 min-h-0 relative">{children}</div>;
+  return <div className="flex-1 min-w-0 min-h-0 relative h-[320px] md:h-auto">{children}</div>;
 }
 
 interface ActiveResults {
@@ -192,8 +192,8 @@ function ActiveSuspensionDashboard() {
         </div>
       </div>
 
-      <div className="flex flex-1 gap-4 overflow-hidden min-h-0">
-        <div className="w-60 shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
+      <div className="flex flex-col md:flex-row flex-1 gap-4 overflow-y-auto md:overflow-hidden min-h-0">
+        <div className="w-full md:w-60 shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
           <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10"><h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2"><Settings2 size={13} className="text-signal" /> Parameters</h2></div>
           <div className="p-4 space-y-5">
             <ParamSection title="Skyhook Controller">
@@ -215,32 +215,32 @@ function ActiveSuspensionDashboard() {
 
         <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
           {!results && !isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
+            <div className="flex-1 min-h-[260px] bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
               <div className="w-16 h-16 rounded-2xl bg-signal/5 border border-signal/10 flex items-center justify-center"><Activity size={32} strokeWidth={1} className="text-signal/40" /></div>
               <div className="text-center"><p className="text-sm font-semibold text-gray-400 mb-1">Configure parameters and click <span className="text-signal">Run Skyhook</span></p><p className="text-xs text-zinc-300">Semi-Active MR Damper Control</p></div>
             </div>
           )}
 
           {isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
+            <div className="flex-1 min-h-[260px] bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
               <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
               <div className="text-center"><p className="text-sm font-medium text-gray-400 mb-1">Simulating Controller…</p></div>
             </div>
           )}
 
           {results?.error && (
-            <div className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
+            <div className="flex-1 min-h-[260px] bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
               <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Simulation Error</p>
               <pre className="text-xs text-red-600/70 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{results.message as string}</pre>
             </div>
           )}
 
           {hasResults && r && (
-            <div id="sim-report" className="flex flex-col gap-3 flex-1 overflow-hidden">
+            <div id="sim-report" className="flex flex-col gap-3 flex-1 md:overflow-hidden md:min-h-0">
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-                <KPICard label="Passive RMS Accel" value={r.passive_rms_accel ?? 0} unit="m/s²" status="neutral" />
-                <KPICard label="Active RMS Accel" value={r.active_rms_accel ?? 0} unit="m/s²" status="good" />
-                <KPICard label="Comfort Improvement" value={comfort_improvement} unit="%" status={comfort_improvement > 0 ? "good" : "bad"} />
+                {typeof r.passive_rms_accel === "number" && <KPICard label="Passive RMS Accel" value={r.passive_rms_accel} unit="m/s²" status="neutral" />}
+                {typeof r.active_rms_accel === "number" && <KPICard label="Active RMS Accel" value={r.active_rms_accel} unit="m/s²" status="good" />}
+                {typeof r.passive_rms_accel === "number" && typeof r.active_rms_accel === "number" && <KPICard label="Comfort Improvement" value={comfort_improvement} unit="%" status={comfort_improvement > 0 ? "good" : "bad"} />}
               </div>
 
               <div className="flex gap-1.5 shrink-0">
@@ -249,13 +249,13 @@ function ActiveSuspensionDashboard() {
                 </button>
               </div>
 
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
-                <div className="grid grid-cols-1 grid-rows-2 h-full gap-px bg-[#181818]">
+              <div className="flex-1 min-h-[260px] bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden md:min-h-0">
+                <div className="grid grid-cols-1 grid-rows-2 md:h-full gap-px bg-[#181818]">
                   <PlotBox>
                     <Plot
                       data={[
-                        { x: r.time, y: r.active_ddz_s, type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: "#00ff87", width: 2 } },
-                        { x: r.time, y: r.passive_ddz_s, type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: "#ff2d55", width: 1.5, dash: "dot" } }
+                        { x: r.time, y: r.active_ddz_s, type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: "#C8F04B", width: 2 } },
+                        { x: r.time, y: r.passive_ddz_s, type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: "#A1A1AA", width: 1.5, dash: "dot" } }
                       ]}
                       layout={darkLayout({ title: { text: "Body Acceleration (z̈_s)", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (m/s²)", font: { color: "#444", size: 10 } } } })}
                       useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
@@ -264,8 +264,8 @@ function ActiveSuspensionDashboard() {
                   <PlotBox>
                     <Plot
                       data={[
-                        { x: r.time, y: r.active_susp_travel?.map((v: number) => v * 1000) || [], type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: "#00ff87", width: 2 } },
-                        { x: r.time, y: r.passive_susp_travel?.map((v: number) => v * 1000) || [], type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: "#ff2d55", width: 1.5, dash: "dot" } }
+                        { x: r.time, y: r.active_susp_travel?.map((v: number) => v * 1000) || [], type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: "#C8F04B", width: 2 } },
+                        { x: r.time, y: r.passive_susp_travel?.map((v: number) => v * 1000) || [], type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: "#A1A1AA", width: 1.5, dash: "dot" } }
                       ]}
                       layout={darkLayout({ title: { text: "Suspension Travel", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Travel (mm)", font: { color: "#444", size: 10 } } } })}
                       useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}

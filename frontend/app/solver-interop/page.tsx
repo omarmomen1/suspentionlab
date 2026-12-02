@@ -5,8 +5,6 @@ import { SolverInteropWorkspace } from "../../components/engineering/SolverInter
 
 export default function SolverInteropPage() {
   return (
-    <main className="min-h-screen bg-slate-950">
-      <SolverInteropWorkspace />
-    </main>
+    <SolverInteropWorkspace />
   );
 }

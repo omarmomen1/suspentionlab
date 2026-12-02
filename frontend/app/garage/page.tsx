@@ -19,10 +19,25 @@ interface VehicleProfile {
 type Toast = { msg: string; type: "success" | "error" };
 
 // Vehicle type metadata
+// Same labels and units as /active and /quarter-car. A key without a known
+// unit shows its name only; no unit is guessed.
+const PARAM_META: Record<string, { label: string; unit: string }> = {
+  m_s: { label: "Sprung Mass", unit: "kg" },
+  m_u: { label: "Unsprung Mass", unit: "kg" },
+  k_s: { label: "Spring Rate", unit: "N/m" },
+  k_t: { label: "Tire Stiffness", unit: "N/m" },
+  c: { label: "Damping", unit: "Ns/m" },
+  MR: { label: "Motion Ratio", unit: "" },
+};
+function paramLabel(k: string) {
+  return PARAM_META[k]?.label ?? k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+function paramUnit(k: string) { return PARAM_META[k]?.unit ?? ""; }
+
 const VEHICLE_META: Record<string, { label: string; color: string; href: string }> = {
   QUARTER_CAR: { label: "Quarter Car (2-DOF)", color: "text-signal",          href: "/quarter-car" },
-  HALF_CAR:    { label: "Half Car (4-DOF)",    color: "text-[#57c8dc]",       href: "/half-car"    },
-  FULL_CAR:    { label: "Full Car (7-DOF)",    color: "text-[#bf5af2]",       href: "/full-car"    },
+  HALF_CAR:    { label: "Half Car (4-DOF)",    color: "text-zinc-200",       href: "/half-car"    },
+  FULL_CAR:    { label: "Full Car (7-DOF)",    color: "text-zinc-400",       href: "/full-car"    },
 };
 
 function SkeletonCard() {
@@ -127,7 +142,7 @@ export default function GarageDashboard() {
         <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl
           shadow-2xl border text-sm font-medium transition-all
           ${toast.type === "success"
-            ? "bg-[#0a1f12] border-emerald-800/50 text-emerald-300"
+            ? "bg-[#12150a] border-signal/40 text-signal"
             : "bg-[#1f0a0a] border-red-800/50 text-red-300"}`}>
           {toast.msg}
           <button onClick={() => setToast(null)} aria-label="Dismiss notification" className="opacity-50 hover:opacity-100 ml-1">
@@ -190,9 +205,9 @@ export default function GarageDashboard() {
         </div>
 
         {loadError && (
-          <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-sm text-amber-200">
+          <div role="alert" className="mb-6 flex items-center justify-between gap-3 rounded-xl border border-white/25 bg-white/5 px-4 py-3 text-sm text-zinc-200">
             <div className="flex items-center gap-2.5">
-              <AlertTriangle size={16} className="text-amber-400 shrink-0" />
+              <AlertTriangle size={16} className="text-zinc-200 shrink-0" />
               <span>{loadError}</span>
             </div>
             <button
@@ -269,7 +284,7 @@ export default function GarageDashboard() {
               return (
                 <div key={p.id}
                   className="bg-[#111113] border border-[#1e1e1e] rounded-xl p-5
-                    hover:border-[#333] transition-all group flex flex-col h-[280px]">
+                    hover:border-[#333] transition-all group flex flex-col">
                   <div className="flex justify-between items-start mb-3">
                     <div className="min-w-0 pr-2">
                       <h2 className="text-base font-bold text-white mb-0.5 truncate">{p.name}</h2>
@@ -290,16 +305,16 @@ export default function GarageDashboard() {
                   </div>
 
                   {/* Params preview */}
-                  <div className="flex-1 bg-black/40 rounded-lg p-3 border border-white/5 overflow-hidden mb-3">
-                    <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
+                  <div className="bg-black/40 rounded-lg p-3 border border-white/5 overflow-hidden mb-3">
+                    <div className="grid grid-cols-1 gap-y-1.5">
                       {Object.entries(p.params).slice(0, 8).map(([k, v]) => (
                         <div key={k} className="flex justify-between gap-1 min-w-0">
-                          <span className="text-xs text-zinc-300 truncate">{k}:</span>
-                          <span className="text-xs text-gray-300 font-mono shrink-0">{String(v)}</span>
+                          <span className="text-xs text-zinc-300">{paramLabel(k)}:</span>
+                          <span className="text-xs text-gray-300 font-mono shrink-0">{String(v)}{paramUnit(k) ? ` ${paramUnit(k)}` : ""}</span>
                         </div>
                       ))}
                       {Object.keys(p.params).length > 8 && (
-                        <div className="col-span-2 text-xs text-zinc-300 text-center mt-1 italic">
+                        <div className="text-xs text-zinc-300 text-center mt-1 italic">
                           +{Object.keys(p.params).length - 8} more parameters
                         </div>
                       )}

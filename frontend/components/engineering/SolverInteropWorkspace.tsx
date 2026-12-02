@@ -30,6 +30,14 @@ import {
   ShieldAlert,
   Zap,
 } from "lucide-react";
+import StudioShell from "../studio/StudioShell";
+import type { CockpitNumber } from "../studio/StudioShell";
+import StudioCard from "../studio/StudioCard";
+import PanelChips from "../studio/PanelChips";
+import { useStudioLayers } from "../studio/useStudioLayers";
+import { panelVisibility } from "../studio/viewMode";
+import VerdictRail from "../v2/VerdictRail";
+import { SOLVER_INTEROP_INVENTORY, SOLVER_INTEROP_PANELS } from "./solverInteropInventory";
 import {
   SolverInteropApi,
   AdapterCapabilityDTO,
@@ -570,49 +578,89 @@ export function SolverInteropWorkspace() {
     }
   };
 
-  return (
-    <div className="w-full max-w-7xl mx-auto p-6 space-y-8 bg-slate-950 text-slate-100 min-h-screen">
-      {/* Header */}
-      <div className="border-b border-slate-800 pb-5 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <Layers className="w-7 h-7 text-indigo-400" />
-            <h1 className="text-2xl font-bold tracking-tight">Solver Interoperability Workspace</h1>
-          </div>
-          <p className="text-sm text-slate-400 mt-1">
-            Controlled CAE solver execution, isolated sandbox environments, and rigorous numerical result reconciliation.
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => {
-              loadAdapters();
-              loadRuntimes();
-              loadJobs();
-              loadContracts();
-              loadCosimCapabilities();
-            }}
-            className="inline-flex items-center gap-2 px-3 py-1.5 text-xs font-medium rounded-md bg-slate-800 hover:bg-slate-700 text-slate-200 transition"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-            Refresh All
-          </button>
-        </div>
-      </div>
+  const layers = useStudioLayers("solver-interop");
+  type TabId = typeof activeTab;
+  const visibility = panelVisibility(layers.mode, SOLVER_INTEROP_PANELS, layers.pinned, `solver-interop.panel.${activeTab}`);
+  const isShown = (tab: TabId) => visibility.shown.includes(`solver-interop.panel.${tab}`);
+  const showPanel = (panelId: string) => setActiveTab(panelId.replace("solver-interop.panel.", "") as TabId);
 
-      {/* Epistemic Truth Banners (Phase 7.3 & 7.4) */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-        <div className="p-3 rounded-lg border border-signal/40 bg-black/30 flex items-start gap-2.5">
+  const cockpitNumbers: CockpitNumber[] = [];
+  if (adapters.length > 0) {
+    cockpitNumbers.push({ id: "solver-interop.number.adapters", label: "Registered adapters", value: String(adapters.length) });
+  }
+  if (runtimes.length > 0) {
+    cockpitNumbers.push({
+      id: "solver-interop.number.runtimes",
+      label: "Runtimes available",
+      value: `${runtimes.filter((r) => r.is_available).length} / ${runtimes.length}`,
+      tone: "plain",
+    });
+  }
+  cockpitNumbers.push(
+    { id: "solver-interop.number.jobs", label: "Solver jobs", value: String(jobs.length), tone: "plain" },
+    { id: "solver-interop.number.contracts", label: "Co-simulation contracts", value: String(contracts.length), tone: "plain" },
+  );
+
+  const numberRows: { label: string; value: string }[] = [];
+  if (selectedAdapter) {
+    numberRows.push(
+      { label: "Adapter", value: selectedAdapter.solver_name },
+      { label: "Adapter version", value: selectedAdapter.adapter_version },
+      { label: "Import", value: selectedAdapter.import_capability.replace(/_/g, " ") },
+      { label: "Export", value: selectedAdapter.export_capability.replace(/_/g, " ") },
+    );
+  }
+  for (const rt of runtimes) {
+    numberRows.push({ label: rt.solver_name, value: rt.is_available ? "available" : "unavailable" });
+  }
+
+  const interopVerdict = errorMsg ? "FAILED" : loading ? "RUNNING" : runtimes.length > 0 ? "VERIFIED" : "NOT_RUN";
+  const interopVerdictLabel = errorMsg ? "Error" : loading ? "Working" : runtimes.length > 0 ? "Runtimes audited" : undefined;
+
+  return (
+    <StudioShell
+      pageId="solver-interop"
+      title="Solver Interoperability Workspace"
+      subtitle="Controlled CAE solver execution, isolated sandbox environments and numerical result reconciliation"
+      numbers={cockpitNumbers}
+      primaryAction={{
+        label: loading && activeTab === "execute" ? "Executing in Sandbox…" : "Launch Isolated Solver",
+        onClick: () => (activeTab === "execute" ? handleExecuteJob() : setActiveTab("execute")),
+        disabled: activeTab === "execute" && !execArtifactId.trim(),
+        loading: loading && activeTab === "execute",
+      }}
+      secondaryActions={
+        <button
+          type="button"
+          onClick={() => {
+            loadAdapters();
+            loadRuntimes();
+            loadJobs();
+            loadContracts();
+            loadCosimCapabilities();
+          }}
+          className="inline-flex items-center gap-1.5 rounded border border-hairline bg-panel px-2.5 py-1 text-xs text-gray-300 hover:text-white"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+          Refresh All
+        </button>
+      }
+      leftCards={
+        <>
+          <VerdictRail status={interopVerdict} statusLabel={interopVerdictLabel} heroes={[]} />
+          <StudioCard title="Truth gates" testId="solver-interop-truth-gates" bodyClassName="p-2">
+      <div className="grid grid-cols-1 gap-2">
+        <div className="p-3 rounded-lg border border-signal/40 bg-carbon flex items-start gap-2.5">
           <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />
           <div className="text-xs">
-            <span className="font-semibold text-zinc-100 block">EXPORTED ≠ EXECUTED</span>
+            <span className="font-semibold text-signal block">EXPORTED ≠ EXECUTED</span>
             <span className="text-slate-400">Deck generation does not prove the external solver ran.</span>
           </div>
         </div>
-        <div className="p-3 rounded-lg border border-sky-900/40 bg-sky-950/20 flex items-start gap-2.5">
-          <ShieldCheck className="w-4 h-4 text-sky-400 shrink-0 mt-0.5" />
+        <div className="p-3 rounded-lg border border-signal/40 bg-carbon flex items-start gap-2.5">
+          <ShieldCheck className="w-4 h-4 text-signal shrink-0 mt-0.5" />
           <div className="text-xs">
-            <span className="font-semibold text-sky-300 block">EXECUTED ≠ VALIDATED</span>
+            <span className="font-semibold text-signal block">EXECUTED ≠ VALIDATED</span>
             <span className="text-slate-400">Zero exit code is not physical vehicle validation.</span>
           </div>
         </div>
@@ -630,7 +678,7 @@ export function SolverInteropWorkspace() {
             <span className="text-slate-400">Micro-VM/container sandbox unavailable. Untrusted FMUs fail closed.</span>
           </div>
         </div>
-        <div className="p-3 rounded-lg border border-slate-800 bg-slate-900/60 flex items-start gap-2.5">
+        <div className="p-3 rounded-lg border border-hairline bg-panel/60 flex items-start gap-2.5">
           <Cpu className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
           <div className="text-xs">
             <span className="font-semibold text-slate-300 block">THIRD-PARTY INDEPENDENCE: FALSE</span>
@@ -646,69 +694,12 @@ export function SolverInteropWorkspace() {
         </div>
       </div>
 
-      {/* Discovered Solver Runtimes Banner (Phase 7.3) */}
-      <div className="bg-slate-900 border border-slate-800 rounded-xl p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-            <Terminal className="w-4 h-4 text-indigo-400" />
-            Detected CAE Solver Runtimes
-          </h2>
-          <span className="text-xs text-slate-400">Audited via host sandbox discovery</span>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {runtimes.map((rt) => (
-            <div
-              key={rt.solver_name}
-              className={`p-3 rounded-lg border text-xs flex flex-col justify-between ${
-                rt.is_available
-                  ? "bg-slate-950/80 border-signal/50"
-                  : "bg-slate-950/40 border-slate-800 opacity-75"
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between mb-1">
-                  <span className="font-semibold text-slate-200">{rt.solver_name}</span>
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-xs font-bold ${
-                      rt.is_available
-                        ? "bg-signal text-signal border border-signal/40"
-                        : "bg-rose-950 text-rose-300 border border-rose-800"
-                    }`}
-                  >
-                    {rt.is_available ? "AVAILABLE" : "UNAVAILABLE"}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-400 line-clamp-2">{rt.notes}</p>
-              </div>
-              <div className="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between text-xs text-zinc-400 font-mono">
-                <span>{rt.licensing_model}</span>
-                <span>{rt.is_sandboxed ? "SANDBOXED" : "UNRESTRICTED"}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
 
-      {errorMsg && (
-        <div className="p-4 rounded-lg bg-red-950/40 border border-red-800 text-red-200 text-sm flex items-start gap-3">
-          <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
-          <div className="flex-1">
-            <span className="font-semibold block">Operation Error</span>
-            <span>{errorMsg}</span>
-          </div>
-          <button onClick={() => setErrorMsg(null)} className="text-red-400 hover:text-red-200">
-            &times;
-          </button>
-        </div>
-      )}
-
-      {/* Main Grid: Adapter Specs (Left) + Workflow Tabs (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-        {/* Left Column: Adapter Discovery & Specs */}
-        <div className="space-y-6">
-          <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          </StudioCard>
+          <div className="rounded border border-hairline bg-panel">
+          <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
             <h2 className="text-base font-semibold text-slate-200 flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-indigo-400" />
+              <Cpu className="w-4 h-4 text-signal" />
               Registered Solver Adapters
             </h2>
 
@@ -717,7 +708,7 @@ export function SolverInteropWorkspace() {
               <select
                 value={selectedAdapterId}
                 onChange={(e) => handleAdapterChange(e.target.value)}
-                className="w-full bg-slate-950 border border-slate-700 rounded-md p-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                className="w-full bg-carbon border border-slate-700 rounded-md p-2 text-sm text-slate-200 focus:outline-none focus:border-signal"
               >
                 {adapters.map((a) => (
                   <option key={a.adapter_id} value={a.adapter_id}>
@@ -729,11 +720,11 @@ export function SolverInteropWorkspace() {
 
             {selectedAdapter && (
               <div className="space-y-3 pt-2 text-xs">
-                <div className="flex justify-between py-1 border-b border-slate-800">
+                <div className="flex justify-between py-1 border-b border-hairline">
                   <span className="text-slate-400">Adapter Version</span>
                   <span className="font-mono text-slate-200">{selectedAdapter.adapter_version}</span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-slate-800">
+                <div className="flex justify-between py-1 border-b border-hairline">
                   <span className="text-slate-400">Import Capability</span>
                   <span
                     className={`font-semibold ${
@@ -747,7 +738,7 @@ export function SolverInteropWorkspace() {
                     {selectedAdapter.import_capability}
                   </span>
                 </div>
-                <div className="flex justify-between py-1 border-b border-slate-800">
+                <div className="flex justify-between py-1 border-b border-hairline">
                   <span className="text-slate-400">Export Capability</span>
                   <span
                     className={`font-semibold ${
@@ -759,12 +750,12 @@ export function SolverInteropWorkspace() {
                     {selectedAdapter.export_capability}
                   </span>
                 </div>
-                <div className="py-1 border-b border-slate-800">
+                <div className="py-1 border-b border-hairline">
                   <span className="text-slate-400 block mb-1">Supported Import Formats</span>
                   <div className="flex flex-wrap gap-1">
                     {selectedAdapter.supported_import_formats.length > 0 ? (
                       selectedAdapter.supported_import_formats.map((fmt) => (
-                        <span key={fmt} className="px-1.5 py-0.5 rounded bg-slate-800 text-indigo-300 font-mono text-xs">
+                        <span key={fmt} className="px-1.5 py-0.5 rounded bg-slate-800 text-signal font-mono text-xs">
                           {fmt}
                         </span>
                       ))
@@ -773,7 +764,7 @@ export function SolverInteropWorkspace() {
                     )}
                   </div>
                 </div>
-                <div className="py-1 border-b border-slate-800">
+                <div className="py-1 border-b border-hairline">
                   <span className="text-slate-400 block mb-1">Supported Export Formats</span>
                   <div className="flex flex-wrap gap-1">
                     {selectedAdapter.supported_export_formats.map((fmt) => (
@@ -785,10 +776,10 @@ export function SolverInteropWorkspace() {
                 </div>
 
                 {/* Host Dependency Status */}
-                <div className="py-2 border-b border-slate-800">
+                <div className="py-2 border-b border-hairline">
                   <span className="text-slate-400 block mb-1 font-semibold">Host Dependencies</span>
                   {selectedAdapter.required_dependencies.map((dep) => (
-                    <div key={dep.name} className="flex items-center justify-between py-1 bg-slate-950/60 px-2 rounded mt-1">
+                    <div key={dep.name} className="flex items-center justify-between py-1 bg-carbon/60 px-2 rounded mt-1">
                       <div>
                         <span className="text-slate-300 font-medium block">{dep.name}</span>
                         <span className="text-xs text-zinc-400">{dep.description}</span>
@@ -796,7 +787,7 @@ export function SolverInteropWorkspace() {
                       <span
                         className={`px-1.5 py-0.5 text-xs rounded font-semibold ${
                           dep.is_available
-                            ? "bg-signal text-signal border border-signal/40"
+                            ? "bg-signal text-carbon border border-signal"
                             : "bg-rose-950 text-rose-300 border border-rose-800"
                         }`}
                       >
@@ -820,83 +811,81 @@ export function SolverInteropWorkspace() {
               </div>
             )}
           </div>
-        </div>
 
-        {/* Right 2 Columns: Workflow Tabs */}
-        <div className="lg:col-span-2 space-y-6">
-          {/* Tabs Navigation */}
-          <div className="flex border-b border-slate-800 space-x-2 overflow-x-auto pb-1">
-            <button
-              onClick={() => setActiveTab("execute")}
-              className={`pb-2.5 px-3 text-sm font-medium transition flex items-center gap-1.5 border-b-2 whitespace-nowrap ${
-                activeTab === "execute"
-                  ? "border-indigo-500 text-indigo-400"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Play className="w-4 h-4 text-signal" />
-              Run External Solver
-            </button>
-            <button
-              onClick={() => setActiveTab("jobs")}
-              className={`pb-2.5 px-3 text-sm font-medium transition flex items-center gap-1.5 border-b-2 whitespace-nowrap ${
-                activeTab === "jobs"
-                  ? "border-indigo-500 text-indigo-400"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Activity className="w-4 h-4 text-indigo-400" />
-              Jobs & Reconciliation
-            </button>
-            <button
-              onClick={() => setActiveTab("import")}
-              className={`pb-2.5 px-3 text-sm font-medium transition flex items-center gap-1.5 border-b-2 whitespace-nowrap ${
-                activeTab === "import"
-                  ? "border-indigo-500 text-indigo-400"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Upload className="w-4 h-4" />
-              Import Solver Artifact
-            </button>
-            <button
-              onClick={() => setActiveTab("export")}
-              className={`pb-2.5 px-3 text-sm font-medium transition flex items-center gap-1.5 border-b-2 whitespace-nowrap ${
-                activeTab === "export"
-                  ? "border-indigo-500 text-indigo-400"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Download className="w-4 h-4" />
-              Export Engineering Model
-            </button>
-            <button
-              onClick={() => setActiveTab("inspect")}
-              className={`pb-2.5 px-3 text-sm font-medium transition flex items-center gap-1.5 border-b-2 whitespace-nowrap ${
-                activeTab === "inspect"
-                  ? "border-indigo-500 text-indigo-400"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Database className="w-4 h-4" />
-              Inspect Operation
-            </button>
-            <button
-              onClick={() => setActiveTab("cosim")}
-              className={`pb-2.5 px-3 text-sm font-medium transition flex items-center gap-1.5 border-b-2 whitespace-nowrap ${
-                activeTab === "cosim"
-                  ? "border-signal/40 text-signal"
-                  : "border-transparent text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              <Workflow className="w-4 h-4 text-signal" />
-              Co-Simulation Contracts
-            </button>
           </div>
+        </>
+      }
+      numbersColumn={numberRows.length > 0 ? { rows: numberRows } : undefined}
+      footer={{ build: selectedAdapter?.adapter_version ?? null, inputHash: null, runAt: null, acceptance: null }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={SOLVER_INTEROP_INVENTORY}
+    >
+      <div className="rounded border border-hairline bg-panel">
+        <div className="space-y-6 p-4">
+      {/* Discovered Solver Runtimes Banner (Phase 7.3) */}
+      <div className="bg-panel border border-hairline rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
+            <Terminal className="w-4 h-4 text-signal" />
+            Detected CAE Solver Runtimes
+          </h2>
+          <span className="text-xs text-slate-400">Audited via host sandbox discovery</span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {runtimes.map((rt) => (
+            <div
+              key={rt.solver_name}
+              className={`p-3 rounded-lg border text-xs flex flex-col justify-between ${
+                rt.is_available
+                  ? "bg-carbon/80 border-signal/50"
+                  : "bg-carbon/40 border-hairline opacity-75"
+              }`}
+            >
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
+                  <span className="font-semibold text-slate-200 break-all">{rt.solver_name}</span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-xs font-bold ${
+                      rt.is_available
+                        ? "bg-signal text-carbon border border-signal"
+                        : "bg-rose-950 text-rose-300 border border-rose-800"
+                    }`}
+                  >
+                    {rt.is_available ? "AVAILABLE" : "UNAVAILABLE"}
+                  </span>
+                </div>
+                <p className="text-xs text-slate-400">{rt.notes}</p>
+              </div>
+              <div className="mt-2 pt-2 border-t border-hairline/80 flex flex-col gap-1 text-xs text-zinc-400 font-mono">
+                <span className="break-words">{rt.licensing_model}</span>
+                <span>{rt.is_sandboxed ? "SANDBOXED" : "UNRESTRICTED"}</span>
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
+      {errorMsg && (
+        <div className="p-4 rounded-lg bg-red-950/40 border border-red-800 text-red-200 text-sm flex items-start gap-3">
+          <XCircle className="w-5 h-5 text-red-400 shrink-0 mt-0.5" />
+          <div className="flex-1">
+            <span className="font-semibold block">Operation Error</span>
+            <span>{errorMsg}</span>
+          </div>
+          <button onClick={() => setErrorMsg(null)} className="text-red-400 hover:text-red-200">
+            &times;
+          </button>
+        </div>
+      )}
+
+
+          <div className="space-y-6">
           {/* TAB: RUN EXTERNAL SOLVER (Phase 7.3) */}
-          {activeTab === "execute" && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
+          {isShown("execute") && (
+            <div className="bg-panel border border-hairline rounded-xl p-5 space-y-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
                   <Play className="w-4 h-4 text-signal" />
@@ -911,7 +900,7 @@ export function SolverInteropWorkspace() {
                   <select
                     value={execSolver}
                     onChange={(e) => setExecSolver(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-carbon border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-signal"
                   >
                     <option value="FMI_COSIMULATION">FMI Co-Simulation (FMPy 0.3.31)</option>
                     <option value="EXTERNAL_CAE_SOLVER">Standalone External CAE Solver (RK4)</option>
@@ -927,15 +916,15 @@ export function SolverInteropWorkspace() {
                     value={execArtifactId}
                     onChange={(e) => setExecArtifactId(e.target.value)}
                     placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                    className="w-full bg-carbon border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-signal"
                   />
                 </div>
               </div>
 
               {/* Execution Config Controls */}
-              <div className="p-3.5 bg-slate-950/60 rounded-lg border border-slate-800 space-y-3">
+              <div className="p-3.5 bg-carbon/60 rounded-lg border border-hairline space-y-3">
                 <span className="text-xs font-semibold text-slate-300 block flex items-center gap-1.5">
-                  <Sliders className="w-3.5 h-3.5 text-indigo-400" />
+                  <Sliders className="w-3.5 h-3.5 text-signal" />
                   Simulation Parameters & Sandbox Resource Limits
                 </span>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
@@ -946,7 +935,7 @@ export function SolverInteropWorkspace() {
                       step="0.5"
                       value={stopTime}
                       onChange={(e) => setStopTime(parseFloat(e.target.value) || 2.0)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 font-mono text-slate-200"
+                      className="w-full bg-panel border border-slate-700 rounded p-1.5 font-mono text-slate-200"
                     />
                   </div>
                   <div>
@@ -956,7 +945,7 @@ export function SolverInteropWorkspace() {
                       step="0.0005"
                       value={stepSize}
                       onChange={(e) => setStepSize(parseFloat(e.target.value) || 0.001)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 font-mono text-slate-200"
+                      className="w-full bg-panel border border-slate-700 rounded p-1.5 font-mono text-slate-200"
                     />
                   </div>
                   <div>
@@ -964,7 +953,7 @@ export function SolverInteropWorkspace() {
                     <select
                       value={roadType}
                       onChange={(e) => setRoadType(e.target.value)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 text-slate-200"
+                      className="w-full bg-panel border border-slate-700 rounded p-1.5 text-slate-200"
                     >
                       <option value="step">Step (0.05m)</option>
                       <option value="bump">Half-Sine Bump (0.05m)</option>
@@ -976,7 +965,7 @@ export function SolverInteropWorkspace() {
                       type="number"
                       value={timeoutSec}
                       onChange={(e) => setTimeoutSec(parseInt(e.target.value, 10) || 30)}
-                      className="w-full bg-slate-900 border border-slate-700 rounded p-1.5 font-mono text-slate-200"
+                      className="w-full bg-panel border border-slate-700 rounded p-1.5 font-mono text-slate-200"
                     />
                   </div>
                 </div>
@@ -1000,7 +989,7 @@ export function SolverInteropWorkspace() {
                     Preflight: {preflightResult.solver_name} ({preflightResult.licensing_model})
                   </div>
                   {preflightResult.warnings.length > 0 ? (
-                    <ul className="list-disc list-inside space-y-0.5 text-xs text-zinc-100">
+                    <ul className="list-disc list-inside space-y-0.5 text-xs text-signal">
                       {preflightResult.warnings.map((w, idx) => (
                         <li key={idx}>{w}</li>
                       ))}
@@ -1018,7 +1007,7 @@ export function SolverInteropWorkspace() {
                 <button
                   onClick={handlePreflight}
                   disabled={loading || !execArtifactId.trim()}
-                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:bg-slate-900 text-slate-200 rounded-md text-sm font-medium transition flex items-center gap-2"
+                  className="px-4 py-2 bg-slate-800 hover:bg-slate-700 disabled:bg-panel text-slate-200 rounded-md text-sm font-medium transition flex items-center gap-2"
                 >
                   <Check className="w-4 h-4" />
                   Preflight Check
@@ -1036,13 +1025,13 @@ export function SolverInteropWorkspace() {
           )}
 
           {/* TAB: JOBS & RECONCILIATION (Phase 7.3) */}
-          {activeTab === "jobs" && (
+          {isShown("jobs") && (
             <div className="space-y-6">
               {/* Jobs List */}
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
-                <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
+                <div className="flex items-center justify-between border-b border-hairline pb-3">
                   <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-                    <Activity className="w-4 h-4 text-indigo-400" />
+                    <Activity className="w-4 h-4 text-signal" />
                     Execution Jobs Monitor
                   </h3>
                   <div className="flex items-center gap-2">
@@ -1057,7 +1046,7 @@ export function SolverInteropWorkspace() {
                     </button>
                     <button
                       onClick={loadJobs}
-                      className="text-xs text-indigo-400 hover:text-indigo-300 flex items-center gap-1"
+                      className="text-xs text-signal hover:text-signal flex items-center gap-1"
                     >
                       <RefreshCw className="w-3 h-3" />
                       Refresh
@@ -1079,7 +1068,7 @@ export function SolverInteropWorkspace() {
                           setReconciliationReport(null);
                         }}
                         className={`py-3 px-2 flex items-center justify-between rounded cursor-pointer transition ${
-                          selectedJob?.id === j.id ? "bg-slate-800/80" : "hover:bg-slate-950/60"
+                          selectedJob?.id === j.id ? "bg-slate-800/80" : "hover:bg-carbon/60"
                         }`}
                       >
                         <div className="space-y-1">
@@ -1087,7 +1076,7 @@ export function SolverInteropWorkspace() {
                             <span className="font-mono text-xs font-semibold text-slate-200">
                               #{j.id.substring(0, 8)}
                             </span>
-                            <span className="text-xs px-1.5 py-0.2 rounded bg-slate-800 text-indigo-300 font-mono">
+                            <span className="text-xs px-1.5 py-0.2 rounded bg-slate-800 text-signal font-mono">
                               {j.solver_name}
                             </span>
                           </div>
@@ -1100,11 +1089,11 @@ export function SolverInteropWorkspace() {
                           <span
                             className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
                               j.state === "COMPLETED"
-                                ? "bg-signal text-signal border border-signal/40"
+                                ? "bg-signal text-carbon border border-signal"
                                 : j.state === "RUNNING"
-                                ? "bg-sky-950 text-sky-300 border border-sky-800 animate-pulse"
+                                ? "bg-signal text-signal border border-signal animate-pulse"
                                 : j.state === "QUEUED"
-                                ? "bg-signal text-zinc-100 border border-signal/40"
+                                ? "bg-signal text-carbon border border-signal"
                                 : j.state === "CANCELLED"
                                 ? "bg-slate-800 text-slate-300 border border-slate-700"
                                 : "bg-rose-950 text-rose-300 border border-rose-800"
@@ -1121,8 +1110,8 @@ export function SolverInteropWorkspace() {
 
               {/* Selected Job Inspection & Reconciliation View */}
               {selectedJob && (
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
-                  <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+                <div className="bg-panel border border-hairline rounded-xl p-5 space-y-5">
+                  <div className="flex items-center justify-between border-b border-hairline pb-3">
                     <div>
                       <span className="font-mono text-sm font-semibold text-slate-200">
                         Job #{selectedJob.id}
@@ -1149,7 +1138,7 @@ export function SolverInteropWorkspace() {
                           <select
                             value={selectedBenchmarkMethod}
                             onChange={(e) => setSelectedBenchmarkMethod(e.target.value)}
-                            className="bg-slate-900 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-indigo-500"
+                            className="bg-panel border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-signal"
                             title="Select independent reference solver benchmark formulation"
                           >
                             <option value="EXACT_ANALYTICAL_MATRIX_EXPONENTIAL">
@@ -1165,7 +1154,7 @@ export function SolverInteropWorkspace() {
                           <button
                             onClick={() => handleReconcileJob(selectedJob.id)}
                             disabled={reconcileLoading}
-                            className="px-3 py-1 text-xs rounded bg-indigo-600 hover:bg-indigo-500 text-white font-medium transition flex items-center gap-1.5 whitespace-nowrap"
+                            className="px-3 py-1 text-xs rounded bg-signal hover:bg-signal text-white font-medium transition flex items-center gap-1.5 whitespace-nowrap"
                           >
                             <Scale className="w-3.5 h-3.5" />
                             {reconcileLoading ? "Reconciling..." : "Reconcile Results"}
@@ -1177,7 +1166,7 @@ export function SolverInteropWorkspace() {
 
                   {/* Epistemic Badges Grid (Phase 7.3 & 7.4) */}
                   <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
-                    <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                    <div className="bg-carbon p-2 rounded border border-hairline">
                       <span className="text-zinc-400 block text-xs mb-0.5">Execution Status</span>
                       <span
                         className={`font-semibold text-xs ${
@@ -1187,29 +1176,29 @@ export function SolverInteropWorkspace() {
                         {selectedJob.is_executed ? "REAL EXECUTED" : "UNEXECUTED"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                    <div className="bg-carbon p-2 rounded border border-hairline">
                       <span className="text-zinc-400 block text-xs mb-0.5">Physical Validation</span>
                       <span className="font-semibold text-xs text-rose-400">FALSE (IMMUTABLE)</span>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                    <div className="bg-carbon p-2 rounded border border-hairline">
                       <span className="text-zinc-400 block text-xs mb-0.5">Execution Mode</span>
-                      <span className="font-semibold text-xs text-indigo-300">
+                      <span className="font-semibold text-xs text-signal">
                         {selectedJob.execution_mode || "TRUSTED_ALLOWLIST"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                    <div className="bg-carbon p-2 rounded border border-hairline">
                       <span className="text-zinc-400 block text-xs mb-0.5">Benchmark Ref</span>
-                      <span className="font-semibold text-xs text-sky-300 truncate block">
+                      <span className="font-semibold text-xs text-signal truncate block">
                         {selectedJob.benchmark_reference_type || "ANALYTICAL_RK4"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                    <div className="bg-carbon p-2 rounded border border-hairline">
                       <span className="text-zinc-400 block text-xs mb-0.5">Artifact SHA-256</span>
                       <span className="font-mono text-xs text-slate-300 truncate block">
                         {selectedJob.input_artifact_hash ? selectedJob.input_artifact_hash.substring(0, 10) + "..." : "N/A"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                    <div className="bg-carbon p-2 rounded border border-hairline">
                       <span className="text-zinc-400 block text-xs mb-0.5">Lease Status</span>
                       <span className="font-mono text-xs text-slate-300 truncate block">
                         {selectedJob.lease_expires_at ? new Date(selectedJob.lease_expires_at).toLocaleTimeString() : "N/A"}
@@ -1220,10 +1209,10 @@ export function SolverInteropWorkspace() {
                   {/* Output Logs Accordion */}
                   <div className="space-y-3 pt-2 text-xs">
                     <h4 className="font-semibold text-slate-300 flex items-center gap-1.5">
-                      <Terminal className="w-3.5 h-3.5 text-indigo-400" />
+                      <Terminal className="w-3.5 h-3.5 text-signal" />
                       Execution Process Standard Output
                     </h4>
-                    <div className="bg-slate-950 p-3 rounded border border-slate-800 font-mono text-xs overflow-x-auto max-h-40 text-slate-300">
+                    <div className="bg-carbon p-3 rounded border border-hairline font-mono text-xs overflow-x-auto max-h-40 text-slate-300">
                       <pre>{selectedJob.stdout_excerpt || "(No stdout emitted)"}</pre>
                     </div>
                   </div>
@@ -1242,10 +1231,10 @@ export function SolverInteropWorkspace() {
 
                   {/* RECONCILIATION REPORT PANEL */}
                   {reconciliationReport && (
-                    <div className="p-4 rounded-xl bg-slate-950 border border-indigo-900/40 space-y-4 pt-3">
-                      <div className="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div className="p-4 rounded-xl bg-carbon border border-signal/40 space-y-4 pt-3">
+                      <div className="flex items-center justify-between border-b border-hairline pb-2">
                         <div className="flex items-center gap-2">
-                          <Scale className="w-4 h-4 text-indigo-400" />
+                          <Scale className="w-4 h-4 text-signal" />
                           <h4 className="text-sm font-semibold text-slate-200">
                             Engineering Result Reconciliation
                           </h4>
@@ -1253,8 +1242,8 @@ export function SolverInteropWorkspace() {
                         <span
                           className={`text-xs px-2.5 py-0.5 rounded-full font-bold ${
                             reconciliationReport.overall_reconciliation_verdict === "CONCORDANT"
-                              ? "bg-signal text-signal border border-signal/40"
-                              : "bg-signal text-zinc-100 border border-signal/40"
+                              ? "bg-signal text-carbon border border-signal"
+                              : "bg-signal text-carbon border border-signal"
                           }`}
                         >
                           {reconciliationReport.overall_reconciliation_verdict}
@@ -1262,13 +1251,13 @@ export function SolverInteropWorkspace() {
                       </div>
 
                       {/* Prominent Epistemic Notice */}
-                      <div className="p-3 bg-indigo-950/30 border border-indigo-800/60 rounded text-xs text-indigo-300 flex items-start gap-2">
-                        <Info className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+                      <div className="p-3 bg-carbon border border-signal/60 rounded text-xs text-signal flex items-start gap-2">
+                        <Info className="w-4 h-4 text-signal shrink-0 mt-0.5" />
                         <span>{reconciliationReport.epistemic_notice}</span>
                       </div>
 
                       {/* Energy Consistency */}
-                      <div className="flex justify-between items-center py-1.5 px-3 bg-slate-900 rounded text-xs">
+                      <div className="flex justify-between items-center py-1.5 px-3 bg-panel rounded text-xs">
                         <span className="text-slate-400">Dynamic Energy Ratio (External / Analytical Ref)</span>
                         <span className="font-mono font-semibold text-slate-200">
                           {reconciliationReport.dynamic_energy_ratio.toFixed(4)}
@@ -1279,7 +1268,7 @@ export function SolverInteropWorkspace() {
                       <div className="overflow-x-auto">
                         <table className="w-full text-left text-xs border-collapse">
                           <thead>
-                            <tr className="border-b border-slate-800 text-slate-400 text-xs">
+                            <tr className="border-b border-hairline text-slate-400 text-xs">
                               <th className="py-2 px-2">Signal Channel</th>
                               <th className="py-2 px-2">Peak Ext.</th>
                               <th className="py-2 px-2">Peak Ref.</th>
@@ -1291,7 +1280,7 @@ export function SolverInteropWorkspace() {
                           </thead>
                           <tbody className="divide-y divide-slate-800/60 font-mono text-xs">
                             {Object.entries(reconciliationReport.signals).map(([sigKey, sig]) => (
-                              <tr key={sigKey} className="hover:bg-slate-900/50">
+                              <tr key={sigKey} className="hover:bg-panel/50">
                                 <td className="py-2 px-2 font-semibold text-slate-300">{sig.channel_name}</td>
                                 <td className="py-2 px-2 text-slate-400">{sig.peak_external.toFixed(4)} {sig.unit}</td>
                                 <td className="py-2 px-2 text-slate-400">{sig.peak_reference.toFixed(4)} {sig.unit}</td>
@@ -1303,7 +1292,7 @@ export function SolverInteropWorkspace() {
                                     className={`px-1.5 py-0.5 rounded text-xs font-bold ${
                                       sig.passed_tolerance
                                         ? "bg-signal text-signal"
-                                        : "bg-signal text-zinc-100"
+                                        : "bg-signal text-signal"
                                     }`}
                                   >
                                     {sig.passed_tolerance ? "PASS" : "WARN"}
@@ -1322,10 +1311,10 @@ export function SolverInteropWorkspace() {
           )}
 
           {/* TAB: IMPORT (Phase 7.2) */}
-          {activeTab === "import" && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          {isShown("import") && (
+            <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
               <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
-                <Upload className="w-4 h-4 text-indigo-400" />
+                <Upload className="w-4 h-4 text-signal" />
                 Ingest External CAE Dataset
               </h3>
 
@@ -1344,7 +1333,7 @@ export function SolverInteropWorkspace() {
                         value={importFilename}
                         onChange={(e) => setImportFilename(e.target.value)}
                         placeholder="e.g. model.adm"
-                        className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-carbon border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-signal"
                       />
                     </div>
                     <div>
@@ -1356,7 +1345,7 @@ export function SolverInteropWorkspace() {
                         value={expectedSha256}
                         onChange={(e) => setExpectedSha256(e.target.value)}
                         placeholder="e.g. a1b2c3..."
-                        className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                        className="w-full bg-carbon border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-signal"
                       />
                     </div>
                   </div>
@@ -1368,14 +1357,14 @@ export function SolverInteropWorkspace() {
                       value={importContent}
                       onChange={(e) => setImportContent(e.target.value)}
                       placeholder="Paste your .adm / .cmd / .fmu export here"
-                      className="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-indigo-500"
+                      className="w-full bg-carbon border border-slate-700 rounded p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-signal"
                     />
                   </div>
 
                   <button
                     onClick={handleRunImport}
                     disabled={loading || !importFilename.trim()}
-                    className="px-4 py-2 bg-indigo-600 hover:bg-indigo-500 disabled:bg-slate-800 text-white rounded-md text-sm font-medium transition flex items-center gap-2"
+                    className="px-4 py-2 bg-signal hover:bg-signal disabled:bg-slate-800 text-white rounded-md text-sm font-medium transition flex items-center gap-2"
                   >
                     <Upload className="w-4 h-4" />
                     {loading ? "Processing Ingestion..." : "Start Persistent Import"}
@@ -1386,8 +1375,8 @@ export function SolverInteropWorkspace() {
           )}
 
           {/* TAB: EXPORT (Phase 7.2) */}
-          {activeTab === "export" && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          {isShown("export") && (
+            <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
               <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
                 <Download className="w-4 h-4 text-signal" />
                 Export Engineering Model
@@ -1399,7 +1388,7 @@ export function SolverInteropWorkspace() {
                   <select
                     value={exportFormat}
                     onChange={(e) => setExportFormat(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-signal/40"
+                    className="w-full bg-carbon border border-slate-700 rounded p-2 text-sm text-slate-200 focus:outline-none focus:border-signal"
                   >
                     {selectedAdapter?.supported_export_formats.map((fmt) => (
                       <option key={fmt} value={fmt}>
@@ -1415,7 +1404,7 @@ export function SolverInteropWorkspace() {
                     rows={10}
                     value={exportManifestJson}
                     onChange={(e) => setExportManifestJson(e.target.value)}
-                    className="w-full bg-slate-950 border border-slate-700 rounded p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-signal/40"
+                    className="w-full bg-carbon border border-slate-700 rounded p-2.5 text-xs font-mono text-slate-200 focus:outline-none focus:border-signal"
                   />
                 </div>
 
@@ -1432,8 +1421,8 @@ export function SolverInteropWorkspace() {
           )}
 
           {/* TAB: INSPECT (Phase 7.2) */}
-          {activeTab === "inspect" && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+          {isShown("inspect") && (
+            <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
               <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
                 <Database className="w-4 h-4 text-signal" />
                 Inspect Historical Exchange Operation
@@ -1445,7 +1434,7 @@ export function SolverInteropWorkspace() {
                   value={operationIdInput}
                   onChange={(e) => setOperationIdInput(e.target.value)}
                   placeholder="Enter Operation UUID (e.g. 3fa85f64-5717-4562-b3fc-2c963f66afa6)"
-                  className="flex-1 bg-slate-950 border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-signal/40"
+                  className="flex-1 bg-carbon border border-slate-700 rounded p-2 text-sm font-mono text-slate-200 focus:outline-none focus:border-signal"
                 />
                 <button
                   onClick={handleInspectOperation}
@@ -1459,10 +1448,10 @@ export function SolverInteropWorkspace() {
           )}
 
           {/* TAB: CO-SIMULATION CONTRACTS & EXECUTION (Phase 7.5) */}
-          {activeTab === "cosim" && (
+          {isShown("cosim") && (
             <div className="space-y-6">
               {/* Truthful Status & FMI Capability Banner */}
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <Workflow className="w-5 h-5 text-signal" />
@@ -1476,25 +1465,25 @@ export function SolverInteropWorkspace() {
                 </div>
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                  <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                  <div className="bg-carbon p-2.5 rounded border border-hairline">
                     <span className="text-zinc-400 block mb-0.5">Real Coupled Execution</span>
                     <span className="font-semibold text-signal flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> VERIFIED
                     </span>
                   </div>
-                  <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                  <div className="bg-carbon p-2.5 rounded border border-hairline">
                     <span className="text-zinc-400 block mb-0.5">Two-FMU Co-Simulation</span>
                     <span className="font-semibold text-signal flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" /> VERIFIED (Instanced)
                     </span>
                   </div>
-                  <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                  <div className="bg-carbon p-2.5 rounded border border-hairline">
                     <span className="text-zinc-400 block mb-0.5">FMU State Rollback</span>
                     <span className="font-semibold text-rose-400 flex items-center gap-1">
                       <XCircle className="w-3.5 h-3.5" /> NOT SUPPORTED
                     </span>
                   </div>
-                  <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                  <div className="bg-carbon p-2.5 rounded border border-hairline">
                     <span className="text-zinc-400 block mb-0.5">Worker Fencing</span>
                     <span className="font-semibold text-signal flex items-center gap-1">
                       <ShieldCheck className="w-3.5 h-3.5" /> MONOTONIC LEASE
@@ -1503,7 +1492,7 @@ export function SolverInteropWorkspace() {
                 </div>
 
                 {fmiReport && (
-                  <div className="p-3 bg-slate-950/80 rounded border border-slate-800 text-xs space-y-2">
+                  <div className="p-3 bg-carbon/80 rounded border border-hairline text-xs space-y-2">
                     <div className="flex items-center justify-between">
                       <span className="text-slate-300 font-medium">
                         Audited FMU: <span className="font-mono text-signal">{fmiReport.model_name}</span> (FMI {fmiReport.fmi_version})
@@ -1521,7 +1510,7 @@ export function SolverInteropWorkspace() {
               </div>
 
               {/* Coupling Contracts Management */}
-              <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+              <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
                 <div className="flex items-center justify-between">
                   <h3 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
                     <Link2 className="w-4 h-4 text-signal" />
@@ -1536,7 +1525,7 @@ export function SolverInteropWorkspace() {
                           setSelectedContract(found || null);
                           setCosimPreflight(null);
                         }}
-                        className="bg-slate-950 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-signal/40"
+                        className="bg-carbon border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:border-signal"
                       >
                         {contracts.map((c) => (
                           <option key={c.id} value={c.id}>
@@ -1550,7 +1539,7 @@ export function SolverInteropWorkspace() {
 
                 {selectedContract ? (
                   <div className="space-y-4 text-xs">
-                    <div className="p-3 bg-slate-950 rounded border border-slate-800 flex items-center justify-between">
+                    <div className="p-3 bg-carbon rounded border border-hairline flex items-center justify-between">
                       <div>
                         <div className="font-semibold text-slate-200">{selectedContract.contract_name}</div>
                         <div className="text-slate-400 font-mono text-xs">
@@ -1591,9 +1580,9 @@ export function SolverInteropWorkspace() {
                     <div>
                       <span className="text-slate-400 font-semibold block mb-1.5">Coupling Topology & Signals</span>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left border-collapse border border-slate-800 text-xs">
+                        <table className="w-full text-left border-collapse border border-hairline text-xs">
                           <thead>
-                            <tr className="bg-slate-950 text-slate-400 border-b border-slate-800">
+                            <tr className="bg-carbon text-slate-400 border-b border-hairline">
                               <th className="p-2">Source Component</th>
                               <th className="p-2">Source Variable</th>
                               <th className="p-2">Direction</th>
@@ -1605,11 +1594,11 @@ export function SolverInteropWorkspace() {
                           </thead>
                           <tbody>
                             {selectedContract.signal_connections.map((sig, idx) => (
-                              <tr key={idx} className="border-b border-slate-800/60 font-mono text-slate-300">
+                              <tr key={idx} className="border-b border-hairline/60 font-mono text-slate-300">
                                 <td className="p-2 text-signal">{sig.source_component}</td>
                                 <td className="p-2">{sig.source_variable}</td>
                                 <td className="p-2 text-zinc-400">{"->"}</td>
-                                <td className="p-2 text-indigo-400">{sig.target_component}</td>
+                                <td className="p-2 text-signal">{sig.target_component}</td>
                                 <td className="p-2">{sig.target_variable}</td>
                                 <td className="p-2">{sig.source_unit}</td>
                                 <td className="p-2">{sig.delay_steps} steps</td>
@@ -1622,23 +1611,23 @@ export function SolverInteropWorkspace() {
 
                     {/* Time Sync Settings */}
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-                      <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                      <div className="bg-carbon p-2 rounded border border-hairline">
                         <span className="text-zinc-400 block">Sync Policy</span>
                         <span className="font-semibold text-slate-200">{selectedContract.time_sync_config.policy}</span>
                       </div>
-                      <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                      <div className="bg-carbon p-2 rounded border border-hairline">
                         <span className="text-zinc-400 block">Step Size (Hc)</span>
                         <span className="font-semibold text-signal font-mono">
                           {selectedContract.time_sync_config.communication_step_size} s
                         </span>
                       </div>
-                      <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                      <div className="bg-carbon p-2 rounded border border-hairline">
                         <span className="text-zinc-400 block">Interpolation</span>
                         <span className="font-semibold text-slate-200">
                           {selectedContract.time_sync_config.interpolation_mode}
                         </span>
                       </div>
-                      <div className="bg-slate-950 p-2 rounded border border-slate-800">
+                      <div className="bg-carbon p-2 rounded border border-hairline">
                         <span className="text-zinc-400 block">Failure Policy</span>
                         <span className="font-semibold text-slate-200">
                           {selectedContract.failure_propagation_policy}
@@ -1647,7 +1636,7 @@ export function SolverInteropWorkspace() {
                     </div>
                   </div>
                 ) : (
-                  <div className="p-4 bg-slate-950 rounded border border-slate-800 text-center space-y-3">
+                  <div className="p-4 bg-carbon rounded border border-hairline text-center space-y-3">
                     <p className="text-xs text-slate-400">
                       Select or create a verified co-simulation interface contract:
                     </p>
@@ -1674,7 +1663,7 @@ export function SolverInteropWorkspace() {
 
               {/* Preflight Validation Result */}
               {cosimPreflight && (
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-3">
+                <div className="bg-panel border border-hairline rounded-xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
                     <h4 className="text-sm font-semibold text-slate-200 flex items-center gap-2">
                       <ShieldCheck className="w-4 h-4 text-signal" />
@@ -1683,7 +1672,7 @@ export function SolverInteropWorkspace() {
                     <span
                       className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
                         cosimPreflight.valid
-                          ? "bg-signal text-signal border border-signal/40"
+                          ? "bg-signal text-carbon border border-signal"
                           : "bg-rose-950 text-rose-300 border border-rose-800"
                       }`}
                     >
@@ -1692,19 +1681,19 @@ export function SolverInteropWorkspace() {
                   </div>
 
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs">
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Algebraic Loops</span>
                       <span className="font-medium text-slate-200">
                         {cosimPreflight.algebraic_loops.length === 0 ? "None Detected (Pass)" : "Loops Detected"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Causality Check</span>
                       <span className="font-medium text-slate-200">
                         {cosimPreflight.causality_violations.length === 0 ? "Strict Output->Input (Pass)" : "Violations"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Unit Consistency</span>
                       <span className="font-medium text-slate-200">
                         {cosimPreflight.unit_mismatches.length === 0 ? "Dimensional Match (Pass)" : "Unit Mismatch"}
@@ -1727,7 +1716,7 @@ export function SolverInteropWorkspace() {
 
               {/* Co-Simulation Execution Diagnostics */}
               {cosimJobDiagnostics && (
-                <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-4">
+                <div className="bg-panel border border-hairline rounded-xl p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                       <Activity className="w-4 h-4 text-signal" />
@@ -1741,15 +1730,15 @@ export function SolverInteropWorkspace() {
                   </div>
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Macro Steps</span>
                       <span className="font-mono text-slate-200">{cosimJobDiagnostics.steps_completed}</span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Coupling Step Size (Hc)</span>
                       <span className="font-mono text-signal">{cosimJobDiagnostics.communication_step_size} s</span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Energy Conservation Ratio</span>
                       <span className="font-mono text-signal">
                         {cosimJobDiagnostics.final_energy_ratio !== undefined
@@ -1757,7 +1746,7 @@ export function SolverInteropWorkspace() {
                           : "1.0000"}
                       </span>
                     </div>
-                    <div className="bg-slate-950 p-2.5 rounded border border-slate-800">
+                    <div className="bg-carbon p-2.5 rounded border border-hairline">
                       <span className="text-zinc-400 block mb-0.5">Wallclock Time</span>
                       <span className="font-mono text-slate-200">
                         {cosimJobDiagnostics.wallclock_duration_seconds !== undefined
@@ -1768,7 +1757,7 @@ export function SolverInteropWorkspace() {
                   </div>
 
                   {cosimJobDiagnostics.feedback_metrics && (
-                    <div className="p-3 bg-slate-950 rounded border border-signal/50 space-y-2">
+                    <div className="p-3 bg-carbon rounded border border-signal/50 space-y-2">
                       <div className="flex items-center justify-between text-xs font-semibold text-signal">
                         <span className="flex items-center gap-1.5">
                           <CheckCircle2 className="w-3.5 h-3.5 text-signal" />
@@ -1779,7 +1768,7 @@ export function SolverInteropWorkspace() {
                         </span>
                       </div>
                       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
-                        <div className="bg-slate-900 p-2 rounded">
+                        <div className="bg-panel p-2 rounded">
                           <span className="text-zinc-400 block text-xs">Actuator Work (W_act)</span>
                           <span className="font-mono text-signal font-medium">
                             {cosimJobDiagnostics.feedback_metrics.accumulated_actuator_work_joules !== undefined
@@ -1787,7 +1776,7 @@ export function SolverInteropWorkspace() {
                               : "N/A"}
                           </span>
                         </div>
-                        <div className="bg-slate-900 p-2 rounded">
+                        <div className="bg-panel p-2 rounded">
                           <span className="text-zinc-400 block text-xs">Damper Dissipation (E_diss)</span>
                           <span className="font-mono text-signal font-medium">
                             {cosimJobDiagnostics.feedback_metrics.accumulated_dissipated_energy_joules !== undefined
@@ -1795,7 +1784,7 @@ export function SolverInteropWorkspace() {
                               : "N/A"}
                           </span>
                         </div>
-                        <div className="bg-slate-900 p-2 rounded">
+                        <div className="bg-panel p-2 rounded">
                           <span className="text-zinc-400 block text-xs">Energy Residual (ΔE/E_ref)</span>
                           <span className="font-mono text-signal font-medium">
                             {cosimJobDiagnostics.feedback_metrics.energy_residual_relative !== undefined
@@ -1803,7 +1792,7 @@ export function SolverInteropWorkspace() {
                               : "< 0.05%"}
                           </span>
                         </div>
-                        <div className="bg-slate-900 p-2 rounded">
+                        <div className="bg-panel p-2 rounded">
                           <span className="text-zinc-400 block text-xs">Execution Order</span>
                           <span className="font-mono text-slate-300 text-xs">
                             {Array.isArray(cosimJobDiagnostics.feedback_metrics.staggered_execution_order)
@@ -1816,7 +1805,7 @@ export function SolverInteropWorkspace() {
                   )}
 
                   {cosimJobDiagnostics.worker_fencing && (
-                    <div className="p-3 bg-slate-950 rounded border border-slate-800 text-xs flex items-center justify-between">
+                    <div className="p-3 bg-carbon rounded border border-hairline text-xs flex items-center justify-between">
                       <span className="text-slate-400">
                         Worker Fencing Token:{" "}
                         <span className="font-mono text-signal">
@@ -1837,9 +1826,9 @@ export function SolverInteropWorkspace() {
           )}
 
           {/* HISTORICAL OPERATION DETAILS (When inspecting Phase 7.2 operation) */}
-          {currentOperation && (activeTab === "import" || activeTab === "export" || activeTab === "inspect") && (
-            <div className="bg-slate-900 border border-slate-800 rounded-xl p-5 space-y-5">
-              <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+          {currentOperation && (isShown("import") || isShown("export") || isShown("inspect")) && (
+            <div className="bg-panel border border-hairline rounded-xl p-5 space-y-5">
+              <div className="flex items-center justify-between border-b border-hairline pb-3">
                 <div className="flex items-center gap-2">
                   <span className="font-semibold text-sm text-slate-200">
                     Operation #{currentOperation.id.substring(0, 8)}
@@ -1852,12 +1841,12 @@ export function SolverInteropWorkspace() {
                   <span
                     className={`text-xs px-2.5 py-0.5 rounded-full font-semibold ${
                       currentOperation.state === "COMPLETED"
-                        ? "bg-signal text-signal border border-signal/40"
+                        ? "bg-signal text-carbon border border-signal"
                         : currentOperation.state === "REJECTED"
                         ? "bg-rose-950 text-rose-300 border border-rose-800"
                         : currentOperation.state === "FAILED"
                         ? "bg-red-950 text-red-300 border border-red-800"
-                        : "bg-signal text-zinc-100 border border-signal/40"
+                        : "bg-signal text-carbon border border-signal"
                     }`}
                   >
                     {currentOperation.state}
@@ -1876,21 +1865,21 @@ export function SolverInteropWorkspace() {
 
               {/* Provenance Metadata Grid */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-xs">
-                <div className="bg-slate-950 p-2.5 rounded border border-slate-800/80">
+                <div className="bg-carbon p-2.5 rounded border border-hairline/80">
                   <span className="text-zinc-400 block mb-0.5">Adapter</span>
                   <span className="font-mono text-slate-300">{currentOperation.adapter_id}</span>
                 </div>
-                <div className="bg-slate-950 p-2.5 rounded border border-slate-800/80">
+                <div className="bg-carbon p-2.5 rounded border border-hairline/80">
                   <span className="text-zinc-400 block mb-0.5">Solver</span>
                   <span className="font-mono text-slate-300">{currentOperation.solver_name}</span>
                 </div>
-                <div className="bg-slate-950 p-2.5 rounded border border-slate-800/80">
+                <div className="bg-carbon p-2.5 rounded border border-hairline/80">
                   <span className="text-zinc-400 block mb-0.5">Manifest Hash</span>
                   <span className="font-mono text-slate-300 truncate block">
                     {currentOperation.manifest_hash ? currentOperation.manifest_hash.substring(0, 12) + "..." : "N/A"}
                   </span>
                 </div>
-                <div className="bg-slate-950 p-2.5 rounded border border-slate-800/80">
+                <div className="bg-carbon p-2.5 rounded border border-hairline/80">
                   <span className="text-zinc-400 block mb-0.5">Execution Status</span>
                   <span className="font-semibold text-rose-400">NOT EXECUTED</span>
                 </div>
@@ -1908,18 +1897,27 @@ export function SolverInteropWorkspace() {
               {diagnostics && (
                 <div className="space-y-3 pt-2 text-xs">
                   <h4 className="font-semibold text-slate-300 flex items-center gap-1.5">
-                    <FileText className="w-3.5 h-3.5 text-indigo-400" />
+                    <FileText className="w-3.5 h-3.5 text-signal" />
                     Diagnostics & Parameter Lineage
                   </h4>
-                  <div className="bg-slate-950 p-3 rounded border border-slate-800 font-mono text-xs overflow-x-auto max-h-48 text-slate-300">
+                  <div className="bg-carbon p-3 rounded border border-hairline font-mono text-xs overflow-x-auto max-h-48 text-slate-300">
                     <pre>{JSON.stringify(diagnostics.mapping_diagnostics, null, 2)}</pre>
                   </div>
                 </div>
               )}
             </div>
           )}
+          </div>
         </div>
+        <PanelChips
+          panels={SOLVER_INTEROP_PANELS}
+          activeId={`solver-interop.panel.${activeTab}`}
+          pinned={layers.pinned}
+          onShow={showPanel}
+          onPin={layers.pin}
+          variant="in-card"
+        />
       </div>
-    </div>
+    </StudioShell>
   );
 }
