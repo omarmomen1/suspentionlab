@@ -230,6 +230,7 @@ export default function EvaluationPage() {
   const [decArbF, setDecArbF] = useState("");
   const [decArbR, setDecArbR] = useState("");
   const [decReason, setDecReason] = useState("");
+  const [decQuestionTitle, setDecQuestionTitle] = useState("");
   const [decTradeoffs, setDecTradeoffs] = useState<{ parameter: string; delta_pct: string; status: string }[]>([
     { parameter: "", delta_pct: "", status: "IMPROVEMENT" },
   ]);
@@ -406,6 +407,11 @@ export default function EvaluationPage() {
 
   // Run Real Hero Experiment
   const handleRunExperiment = async () => {
+    const kArbF = workspace?.vehicle?.base_params?.k_arb_f;
+    if (!Number.isFinite(kArbF)) {
+      setExpError("Cannot run the prepared experiment: the active vehicle has no base k_arb_f, and we will not invent one. Load a vehicle with base parameters first.");
+      return;
+    }
     setExperimenting(true);
     setExpError(null);
     setLimitError(null);
@@ -417,7 +423,7 @@ export default function EvaluationPage() {
           question: workspace?.engineering_question?.title,
           hypothesis: hypothesisText,
           parent_setup: workspace?.vehicle?.base_params,
-          parameter_changes: { k_arb_f: (workspace?.vehicle?.base_params?.k_arb_f || 4500) * 1.1 },
+          parameter_changes: { k_arb_f: (workspace?.vehicle?.base_params?.k_arb_f as number) * 1.1 },
         }),
       });
       if (res.ok) {
@@ -477,6 +483,7 @@ export default function EvaluationPage() {
   const handleCreateDecision = async () => {
     const setupName = decSetupName.trim();
     const reason = decReason.trim();
+    const questionTitle = workspace?.engineering_question?.title || decQuestionTitle.trim();
     const params: Record<string, number> = {};
     const rawParams: [string, string][] = [["k_s", decKs], ["c", decC], ["k_arb_f", decArbF], ["k_arb_r", decArbR]];
     for (const [key, raw] of rawParams) {
@@ -486,6 +493,10 @@ export default function EvaluationPage() {
     const tradeoffs = decTradeoffs
       .filter((t) => t.parameter.trim() !== "" && t.delta_pct.trim() !== "")
       .map((t) => ({ parameter: t.parameter.trim(), delta_pct: parseFloat(t.delta_pct), status: t.status }));
+    if (!questionTitle) {
+      setDecisionFormError("Enter the question this decision answers.");
+      return;
+    }
     if (!setupName || !reason || Object.keys(params).length === 0) {
       setDecisionFormError("Setup name, at least one parameter value, and a justification are required - the record only stores what you enter.");
       return;
@@ -502,7 +513,7 @@ export default function EvaluationPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          question: workspace?.engineering_question?.title,
+          question: questionTitle,
           context: {
             vehicle: workspace?.vehicle?.car_ref ?? null,
             track: workspace?.vehicle?.track_ref ?? null,
@@ -1267,7 +1278,7 @@ export default function EvaluationPage() {
                   EVALUATION DATASET
                 </span>
                 <span className="text-xs text-zinc-400 font-mono">
-                  {workspace?.vehicle?.track_ref ? `Track: ${workspace.vehicle.track_ref} | ` : ""}Corner: Turn 4 Hairpin Entry
+                  {workspace?.vehicle?.track_ref ? `Track: ${workspace.vehicle.track_ref}` : ""}
                 </span>
               </div>
               <span className="text-xs text-gray-400 font-mono">
@@ -1857,7 +1868,17 @@ export default function EvaluationPage() {
 
             <div className="p-4 bg-[#0e0e11] border border-[#222] rounded-xl space-y-3 text-xs">
               <div className="font-bold text-white">Target Engineering Question:</div>
-              <div className="text-gray-300 font-medium">{workspace?.engineering_question?.title ? `"${workspace.engineering_question.title}"` : "Engineering question not available"}</div>
+              {workspace?.engineering_question?.title ? (
+                <div className="text-gray-300 font-medium">&quot;{workspace.engineering_question.title}&quot;</div>
+              ) : (
+                <input
+                  type="text"
+                  value={decQuestionTitle}
+                  onChange={(e) => setDecQuestionTitle(e.target.value)}
+                  placeholder="Enter the question this decision answers (required)"
+                  className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-3 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                />
+              )}
               <p className="text-xs text-zinc-400">The record stores only what you enter below. Nothing is pre-filled.</p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
@@ -1951,7 +1972,7 @@ export default function EvaluationPage() {
 
             <button
               onClick={handleCreateDecision}
-              disabled={creatingDecision || isExpired || !decSetupName.trim() || !decReason.trim()}
+              disabled={creatingDecision || isExpired || !decSetupName.trim() || !decReason.trim() || (!workspace?.engineering_question?.title && !decQuestionTitle.trim())}
               className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {creatingDecision ? "Generating Cryptographic Record…" : "Create Formal Engineering Decision"}

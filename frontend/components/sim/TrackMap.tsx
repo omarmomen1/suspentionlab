@@ -453,7 +453,7 @@ export default function TrackMap({
                 {circuitName ? `${circuitName} Circuit Map` : "Interactive 2D Circuit Map"}
               </span>
               <span className="text-xs font-mono text-signal bg-black/30 px-2 py-0.5 rounded border border-signal/40">
-                {trackLengthM.toFixed(0)} m
+                {trackLengthM.toFixed(0)} m (computed)
               </span>
             </div>
             <p className="text-xs text-zinc-400 font-sans">
