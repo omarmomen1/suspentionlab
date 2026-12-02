@@ -1,36 +1,28 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import { useState, useEffect, useCallback, Suspense } from "react";
 import Link from "next/link";
+import { AlertTriangle, CheckCircle2, XCircle, Lock, RefreshCw } from "lucide-react";
+import StudioShell from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import PanelChips from "../../components/studio/PanelChips";
+import { SecondaryButton } from "../../components/studio/analysis/FormField";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { SETUP_ENG_INVENTORY, SETUP_ENG_PANELS } from "../../components/studio/inventories-setup-analysis";
+import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { apiFetch } from "../../lib/api";
-import {
-  ShieldCheck,
-  CheckCircle2,
-  AlertTriangle,
-  XCircle,
-  Sliders,
-  Activity,
-  Layers,
-  FileText,
-  Lock,
-  ArrowRight,
-  TrendingDown,
-  TrendingUp,
-  RefreshCw,
-  GitBranch,
-  Terminal,
-  HelpCircle,
-  Sparkles,
-} from "lucide-react";
+
+// ─── Helpers ─────────────────────────────────────────────────────────────────
 
 function formatMetricName(metric: string): string {
   switch (metric) {
-    case "peak_roll_angle_deg": return "Peak Chassis Roll Angle";
+    case "peak_roll_angle_deg": return "Peak chassis roll angle";
     case "max_suspension_travel_mm":
-    case "front_susp_travel_mm": return "Front Suspension Travel";
+    case "front_susp_travel_mm": return "Front suspension travel";
     case "peak_lateral_accel_g":
-    case "front_lat_accel_g": return "Front Lateral Acceleration";
-    case "yaw_rate_rmse_radps": return "Yaw Rate Tracking RMSE";
+    case "front_lat_accel_g": return "Front lateral acceleration";
+    case "yaw_rate_rmse_radps": return "Yaw rate tracking RMSE";
     default: return metric.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
   }
 }
@@ -43,16 +35,46 @@ function formatMetricUnit(metric: string): string {
   return "";
 }
 
+const FAILURE_MODES = [
+  "unidentifiable_parameter_selected",
+  "partially_identifiable_without_uncertainty",
+  "setup_violates_physical_bounds",
+  "setup_violates_validity_domain",
+  "solver_failure",
+  "optimizer_failure",
+  "candidate_outside_model_envelope",
+  "validation_failure",
+  "holdout_leakage",
+  "missing_provenance",
+  "stale_model",
+  "conflicting_objectives",
+  "no_feasible_setup",
+  "track_prediction_unavailable",
+];
+
+// ─── Page ────────────────────────────────────────────────────────────────────
+
 export default function SetupEngineeringPage() {
+  return (
+    <Suspense fallback={null}>
+      <SetupEngineeringInner />
+    </Suspense>
+  );
+}
+
+function SetupEngineeringInner() {
   const [manifest, setManifest] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
+  const [running, setRunning] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<string>("workflow");
   const [selectedFailure, setSelectedFailure] = useState<string>("unidentifiable_parameter_selected");
   const [failureDiagnostic, setFailureDiagnostic] = useState<any>(null);
   const [diagnoseError, setDiagnoseError] = useState<string | null>(null);
+  const [ranAt, setRanAt] = useState<string | null>(null);
+  const layers = useStudioLayers("setup-engineering");
+  const [activePanel, setActivePanel] = useState<string>(SETUP_ENG_PANELS[0]?.id ?? "");
 
-  const fetchManifest = () => {
+  const fetchManifest = useCallback(() => {
     setLoading(true);
     setError(null);
     apiFetch("/api/v1/setup-engineering/manifest")
@@ -62,17 +84,37 @@ export default function SetupEngineeringPage() {
       })
       .then((data: any) => {
         setManifest(data);
+        setRanAt(data?.execution_timestamp_iso ?? null);
         setLoading(false);
       })
       .catch((err: any) => {
-        setError(err.message || "Failed to load setup engineering manifest");
+        setManifest(null);
+        setError(err?.message || "Failed to load the setup engineering manifest");
         setLoading(false);
       });
-  };
+  }, []);
 
   useEffect(() => {
     fetchManifest();
-  }, []);
+  }, [fetchManifest]);
+
+  const runWorkflow = useCallback(() => {
+    setRunning(true);
+    setError(null);
+    apiFetch("/api/v1/setup-engineering/execute-workflow", { method: "POST" })
+      .then((res: Response) => {
+        if (!res.ok) throw new Error(`Workflow execution failed (HTTP ${res.status})`);
+        return res.json();
+      })
+      .then(() => {
+        setRunning(false);
+        fetchManifest();
+      })
+      .catch(() => {
+        setRunning(false);
+        setError("The workflow could not run. No manifest was written; the server logged the cause.");
+      });
+  }, [fetchManifest]);
 
   const handleDiagnose = (failureType: string) => {
     setSelectedFailure(failureType);
@@ -83,602 +125,567 @@ export default function SetupEngineeringPage() {
       body: JSON.stringify({ failure_type: failureType }),
     })
       .then((res: Response) => {
-        if (!res.ok) throw new Error(`Diagnosis failed (${res.status})`);
+        if (!res.ok) throw new Error(`Diagnosis failed (HTTP ${res.status})`);
         return res.json();
       })
       .then((data: any) => setFailureDiagnostic(data))
-      .catch((err: any) => {
-        console.error("Diagnosis error:", err);
+      .catch(() => {
         setFailureDiagnostic(null);
         setDiagnoseError("The diagnosis could not be loaded. Select the failure again to retry.");
       });
   };
 
+  // The manifest is either an EMPTY placeholder (state: "EMPTY", all stages null)
+  // or a populated workflow bundle. Only a populated bundle drives the display.
+  const populated = !!manifest?.problem;
+  const busy = loading || running;
+
+  const base = manifest?.problem?.baseline_metric ?? {};
+  const simMetrics = manifest?.simulation?.metrics ?? manifest?.comparison?.candidate_metrics ?? {};
+  const validation = manifest?.validation ?? {};
+  const decision = manifest?.decision ?? {};
+  const approval = manifest?.approval ?? {};
+  const comparison = manifest?.comparison ?? {};
+  const prediction = manifest?.prediction ?? {};
+  const reconciliation = manifest?.reconciliation ?? {};
+  const gate = manifest?.parameter_gate ?? {};
+
+  const numbers: CockpitNumber[] = populated ? [
+    ...(typeof base.peak_lat_accel_g === "number"
+      ? [{ id: "setup-engineering.number.baseline_lat", label: "Observed peak lateral accel", value: base.peak_lat_accel_g.toFixed(2), unit: "G", tone: "ok" as const, hint: "Baseline, measured" }]
+      : []),
+    ...(typeof simMetrics.peak_roll_angle_deg === "number"
+      ? [{ id: "setup-engineering.number.sim_roll", label: "Simulated peak roll, candidate", value: simMetrics.peak_roll_angle_deg.toFixed(2), unit: "°", tone: "ok" as const, hint: "14-DOF ODE" }]
+      : []),
+    ...(typeof validation.holdout_r2 === "number"
+      ? [{ id: "setup-engineering.number.holdout_r2", label: "Holdout R²", value: validation.holdout_r2.toFixed(3), tone: "ok" as const, hint: validation.gate_verdict ? `Gate ${String(validation.gate_verdict).toLowerCase()}` : undefined }]
+      : []),
+    ...(decision.outcome
+      ? [{ id: "setup-engineering.number.decision", label: "Engineering decision", value: String(decision.outcome), tone: (decision.outcome === "ACCEPT" ? "ok" : "bad") as "ok" | "bad", hint: approval.status ? String(approval.status).toLowerCase() : undefined }]
+      : []),
+  ] : [];
+
+  const rows = populated ? [
+    ...(typeof base.peak_lat_accel_g === "number" ? [{ label: "Baseline peak lateral accel", value: base.peak_lat_accel_g.toFixed(2), unit: "G" }] : []),
+    ...(typeof base.peak_roll_angle_deg === "number" ? [{ label: "Baseline peak roll", value: base.peak_roll_angle_deg.toFixed(2), unit: "°" }] : []),
+    ...(typeof base.front_susp_travel_mm === "number" ? [{ label: "Baseline front travel", value: base.front_susp_travel_mm.toFixed(1), unit: "mm" }] : []),
+    ...(typeof simMetrics.peak_roll_angle_deg === "number" ? [{ label: "Candidate simulated roll", value: simMetrics.peak_roll_angle_deg.toFixed(2), unit: "°" }] : []),
+    ...(typeof simMetrics.max_suspension_travel_mm === "number" ? [{ label: "Candidate front jounce", value: simMetrics.max_suspension_travel_mm.toFixed(1), unit: "mm" }] : []),
+    ...(typeof validation.holdout_r2 === "number" ? [{ label: "Holdout R²", value: validation.holdout_r2.toFixed(3) }] : []),
+    ...(Array.isArray(validation.holdout_window) ? [{ label: "Holdout window", value: `${validation.holdout_window[0]} to ${validation.holdout_window[1]}`, unit: "s" }] : []),
+    ...(validation.is_zero_leakage !== undefined ? [{ label: "Zero data leakage", value: validation.is_zero_leakage ? "Verified disjoint" : "Unverified" }] : []),
+    ...(manifest?.simulation?.solver_version ? [{ label: "Solver", value: String(manifest.simulation.solver_version) }] : []),
+    ...(typeof manifest?.simulation?.runtime_s === "number" ? [{ label: "Solver runtime", value: manifest.simulation.runtime_s.toFixed(2), unit: "s" }] : []),
+    ...(decision.outcome ? [{ label: "Decision", value: String(decision.outcome) }] : []),
+    ...(approval.approver_name ? [{ label: "Approved by", value: String(approval.approver_name) }] : []),
+    ...(reconciliation.reconciliation_status ? [{ label: "Reconciliation", value: String(reconciliation.reconciliation_status).replace(/_/g, " ").toLowerCase() }] : []),
+  ] : [];
+
+  const visibility = panelVisibility(layers.mode, SETUP_ENG_PANELS, layers.pinned, activePanel);
+  const showPanel = (id: string) => {
+    setActivePanel(id);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const deltas: any[] = Array.isArray(comparison.deltas) ? comparison.deltas : [];
+  const treatments = manifest?.experiment?.treatment_variables ?? manifest?.setup?.changed_parameters ?? {};
+  const constraints: any[] = Array.isArray(manifest?.experiment?.constraints) ? manifest.experiment.constraints : [];
+  const eligible: string[] = Array.isArray(gate.eligible_parameters) ? gate.eligible_parameters : [];
+  const needsUncertainty: string[] = Array.isArray(gate.requires_uncertainty) ? gate.requires_uncertainty : [];
+  const prohibited: string[] = Array.isArray(gate.prohibited_parameters) ? gate.prohibited_parameters : [];
+  const numericallyFailed: string[] = Array.isArray(gate.numerically_failed_parameters) ? gate.numerically_failed_parameters : [];
+  const expectedDelta = prediction.expected_delta ?? {};
+  const uncertainty = prediction.uncertainty_interval ?? {};
+  const lineage: any[] = Array.isArray(manifest?.lineage) ? manifest.lineage : [];
+
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-100 p-6 md:p-10 font-sans">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center pb-6 border-b border-slate-800 gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 text-xs font-semibold uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded">
-              Phase 3L Ready
-            </span>
-            <span className="text-xs text-slate-400">NOT SET</span>
-          </div>
-          <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white mt-1">
-            Setup Engineering & Causal Experimentation
-          </h1>
-          <p className="text-sm text-slate-400 mt-1">
-            Closed-loop physical hypothesis formulation, isolated parameter interventions, and defensible track predictions.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-3">
-          <Link
-            href="/compare"
-            className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-md transition"
-          >
-            Telemetry Compare
-          </Link>
-          <Link
-            href="/timeline"
-            className="px-3 py-1.5 text-xs font-medium text-slate-300 hover:text-white bg-slate-800 hover:bg-slate-700 rounded-md transition"
-          >
-            Engineering Timeline
-          </Link>
-          <button
-            onClick={fetchManifest}
-            className="px-3 py-1.5 text-xs font-medium bg-emerald-600 hover:bg-emerald-500 text-white rounded-md flex items-center gap-1.5 transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Reload Artifacts
-          </button>
-        </div>
-      </div>
-
-      {/* Loading state */}
-      {loading && (
-        <div className="flex flex-col items-center justify-center p-20 space-y-4">
-          <RefreshCw className="w-8 h-8 text-emerald-400 animate-spin" />
-          <p className="text-sm text-slate-400">Loading setup engineering manifest & causal lineage...</p>
-        </div>
-      )}
-
-      {/* Error / Empty state */}
-      {!loading && (error || !manifest) && (
-        <div className="mt-8 p-8 border border-rose-500/30 bg-rose-950/20 rounded-xl text-center max-w-2xl mx-auto space-y-4">
-          <AlertTriangle className="w-10 h-10 text-rose-400 mx-auto" />
-          <h2 className="text-lg font-bold text-white">Setup Engineering Manifest Unavailable</h2>
-          <p className="text-xs text-slate-300 leading-relaxed">
-            {error || "No manifest was returned by the setup engineering pipeline."}
-          </p>
-          <p className="text-xs text-slate-400">
-            Please run the causal workflow (`/execute-workflow`) or verify your authentication permissions (`VEHICLE_READ`).
-          </p>
-          <button
-            onClick={fetchManifest}
-            className="px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold rounded-lg inline-flex items-center gap-2 transition"
-          >
-            <RefreshCw className="w-3.5 h-3.5" />
-            Retry Fetching Manifest
-          </button>
-        </div>
-      )}
-
-      {/* Live Manifest Content */}
-      {!loading && manifest && (
+    <StudioShell
+      pageId="setup-engineering"
+      title="Setup engineering"
+      subtitle="Closed-loop causal experimentation: hypothesis, isolated intervention, sealed validation, track prediction"
+      methodLabel="Phase 3L causal workflow"
+      status={{ label: busy ? "Working" : error ? "Failed" : populated ? "Computed" : "Not run", tone: busy ? "idle" : error ? "bad" : populated ? "ok" : "idle" }}
+      numbers={numbers}
+      primaryAction={{ label: "Run workflow", onClick: runWorkflow, loading: running }}
+      secondaryActions={
         <>
-          {manifest.benchmark?.label && (
-            <div data-testid="benchmark-banner" className="mt-6 border border-slate-500 bg-slate-900 rounded-lg p-3 text-sm font-semibold text-white">
-              BENCHMARK: {manifest.benchmark.label}
+          <Link href="/compare" className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-gray-300 transition hover:text-white">
+            Telemetry compare
+          </Link>
+          <Link href="/timeline" className="rounded-lg border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-gray-300 transition hover:text-white">
+            Engineering timeline
+          </Link>
+          <SecondaryButton onClick={fetchManifest} disabled={busy}>
+            <span className="inline-flex items-center gap-1.5"><RefreshCw size={12} /> Reload artifacts</span>
+          </SecondaryButton>
+        </>
+      }
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={busy && !manifest ? "RUNNING" : error ? "FAILED" : populated ? "OK" : "NOT_RUN"}
+            statusLabel={busy && !manifest ? "Working" : error ? "Failed" : populated ? "Computed" : "Not run"}
+            heroes={[]}
+            solverVersion="/setup-engineering/manifest"
+          >
+            <p data-testid="setup-engineering-scope-note" className="text-xs leading-relaxed text-gray-400">
+              Each setup claim traces through a sealed chain: observed telemetry, a physical hypothesis,
+              an isolated experiment, blind holdout validation, and an approved decision. Nothing here is
+              a track result until reconciliation confirms it.
+            </p>
+            {!populated && !busy && !error && manifest?.message && (
+              <p className="mt-3 text-xs leading-relaxed text-gray-400" data-testid="setup-engineering-empty">{manifest.message}</p>
+            )}
+            {!populated && !busy && !error && (
+              <p className="mt-3 text-xs leading-relaxed text-gray-400">
+                Running the workflow executes the full Phase 3L pipeline against the telemetry dataset installed on the server.
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error}</p>
+            )}
+          </VerdictRail>
+          {populated && (
+            <StudioCard title="Manifest" testId="setup-engineering-manifest-card">
+              <dl className="space-y-1 text-xs">
+                {manifest?.problem?.problem_id && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Problem</dt><dd className="font-mono text-gray-100">{manifest.problem.problem_id}</dd></div>
+                )}
+                {manifest?.hypothesis?.hypothesis_id && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Hypothesis</dt><dd className="font-mono text-gray-100">{manifest.hypothesis.hypothesis_id}</dd></div>
+                )}
+                {manifest?.experiment?.experiment_id && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Experiment</dt><dd className="font-mono text-gray-100">{manifest.experiment.experiment_id}</dd></div>
+                )}
+                {manifest?.setup?.setup_id && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Candidate setup</dt><dd className="font-mono text-gray-100">{manifest.setup.setup_id}</dd></div>
+                )}
+                {prediction.prediction_id && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Prediction</dt><dd className="font-mono text-gray-100">{prediction.prediction_id}</dd></div>
+                )}
+                {reconciliation.reconciliation_id && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Reconciliation</dt><dd className="font-mono text-gray-100">{reconciliation.reconciliation_id}</dd></div>
+                )}
+                {lineage.length > 0 && (
+                  <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Lineage steps</dt><dd className="font-mono text-gray-100">{lineage.length}</dd></div>
+                )}
+              </dl>
+            </StudioCard>
+          )}
+        </>
+      }
+      numbersColumn={populated ? { rows } : undefined}
+      footer={{ build: "/setup-engineering/manifest", runAt: ranAt, acceptance: null }}
+      inventory={SETUP_ENG_INVENTORY}
+    >
+      <div className="space-y-4">
+        {populated && manifest?.benchmark?.label && (
+          <div data-testid="benchmark-banner" className="rounded-lg border border-white/20 bg-white/5 p-3 text-sm font-semibold text-white">
+            BENCHMARK: {manifest.benchmark.label}
+          </div>
+        )}
+        <StudioCard title="Epistemic chain" testId="setup-engineering-epistemic">
+          {!populated ? (
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-xs text-gray-400">
+              <p>{busy ? "Loading the setup engineering manifest…" : "No workflow has run yet. Run the workflow to populate the causal chain."}</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Observed fact</p>
+                <p className="mt-1 text-xs font-medium text-gray-200">Direct sensor measurements</p>
+                <p className="mt-2 text-xs leading-relaxed text-gray-400">
+                  {[
+                    typeof base.peak_lat_accel_g === "number" ? `Peak lateral ${base.peak_lat_accel_g.toFixed(2)} G` : null,
+                    typeof base.peak_roll_angle_deg === "number" ? `roll ${base.peak_roll_angle_deg.toFixed(2)}°` : null,
+                    typeof base.front_susp_travel_mm === "number" ? `front travel ${base.front_susp_travel_mm.toFixed(1)} mm` : null,
+                  ].filter(Boolean).join(", ") || "Baseline metrics recorded."}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Causal hypothesis</p>
+                <p className="mt-1 text-xs font-medium text-gray-200">Physical mechanism</p>
+                <p className="mt-2 text-xs leading-relaxed text-gray-400">
+                  {manifest?.hypothesis?.hypothesis || manifest?.hypothesis?.mechanism || "Recorded in the manifest."}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Model inference</p>
+                <p className="mt-1 text-xs font-medium text-gray-200">{manifest?.simulation?.solver_version || "Production ODE"}</p>
+                {manifest?.benchmark?.label && (
+                  <span data-testid="benchmark-label" className="mt-2 inline-block rounded border border-white/20 px-2 py-1 text-xs font-semibold text-white">{manifest.benchmark.label}</span>
+                )}
+                <p className="mt-2 text-xs leading-relaxed text-gray-400">
+                  {[
+                    typeof simMetrics.peak_roll_angle_deg === "number" ? `Simulated roll ${simMetrics.peak_roll_angle_deg.toFixed(2)}°` : null,
+                    typeof simMetrics.max_suspension_travel_mm === "number" ? `front jounce ${simMetrics.max_suspension_travel_mm.toFixed(1)} mm` : null,
+                    typeof validation.holdout_r2 === "number" ? `holdout R² ${validation.holdout_r2.toFixed(3)}` : null,
+                  ].filter(Boolean).join(", ") || "Simulation metrics recorded."}
+                </p>
+              </div>
+              <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Engineering decision</p>
+                <p className="mt-1 text-xs font-medium text-gray-200">{manifest?.approval ? "Approved & track-sealed" : "No approval given"}</p>
+                <p className="mt-2 text-xs leading-relaxed text-gray-400">
+                  {manifest?.approval
+                    ? [
+                        decision.outcome ? `Decision ${String(decision.outcome).toLowerCase()}` : null,
+                        approval.approver_name || decision.author ? `signed by ${approval.approver_name || decision.author}` : null,
+                      ].filter(Boolean).join(", ") || "Decision recorded."
+                    : "Nobody approved this run and no track test took place."}
+                </p>
+              </div>
             </div>
           )}
-          {/* Epistemic Demarcation Banner */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-6">
-            <div className="bg-slate-900/80 border border-blue-500/30 p-4 rounded-lg">
-              <div className="text-xs font-semibold uppercase text-blue-400 tracking-wider">Observed Fact</div>
-              <div className="text-sm font-medium text-slate-200 mt-1">Direct Sensor Measurements</div>
-              <div className="text-xs text-slate-400 mt-2">
-                Peak Lateral: {manifest.problem?.baseline_metric?.peak_lat_accel_g ?? "—"} G | Roll: {manifest.problem?.baseline_metric?.peak_roll_angle_deg ?? "—"}° | Front Travel: {manifest.problem?.baseline_metric?.front_susp_travel_mm ?? "—"} mm (Limit: 55.0 mm)
-              </div>
-            </div>
+        </StudioCard>
 
-            <div className="bg-slate-900/80 border border-purple-500/30 p-4 rounded-lg">
-              <div className="text-xs font-semibold uppercase text-purple-400 tracking-wider">Causal Hypothesis</div>
-              <div className="text-sm font-medium text-slate-200 mt-1">Physical Mechanism</div>
-              <div className="text-xs text-slate-400 mt-2 truncate" title={manifest.hypothesis?.hypothesis}>
-                {manifest.hypothesis?.hypothesis || "—"}
-              </div>
-            </div>
+        <StudioCard title="Workflow detail" bodyClassName="p-0">
+          <div className="space-y-3 p-2">
+            {/* Panel: closed-loop workflow */}
+            <section
+              id="panel-setup-engineering.panel.workflow"
+              data-testid="setup-engineering-panel-workflow"
+              className={panelClassName(visibility, "setup-engineering.panel.workflow")}
+            >
+              {populated && (
+                <div className="space-y-3">
+                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">
+                      Setup delta{comparison.baseline_setup_id ? `, ${comparison.baseline_setup_id}` : ""}{comparison.candidate_setup_id ? ` vs ${comparison.candidate_setup_id}` : ""}
+                    </p>
+                    {deltas.length > 0 ? (
+                      <div className="mt-2 overflow-x-auto">
+                        <table className="w-full text-left text-xs text-gray-300">
+                          <thead className="border-b border-white/10 uppercase text-gray-500">
+                            <tr>
+                              <th className="py-2 px-2">Metric</th>
+                              <th className="py-2 px-2">Baseline</th>
+                              <th className="py-2 px-2">Candidate</th>
+                              <th className="py-2 px-2">Measured</th>
+                              <th className="py-2 px-2">Delta</th>
+                              <th className="py-2 px-2">Delta %</th>
+                              <th className="py-2 px-2">95% CI</th>
+                              <th className="py-2 px-2">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-white/5">
+                            {deltas.map((d: any, idx: number) => {
+                              const unit = formatMetricUnit(String(d.metric));
+                              const good = !!d.beneficial;
+                              return (
+                                <tr key={idx}>
+                                  <td className="py-2 px-2 font-medium text-gray-100">{formatMetricName(String(d.metric))}</td>
+                                  <td className="py-2 px-2 font-mono">{d.baseline !== undefined ? `${d.baseline}${unit}` : ""}</td>
+                                  <td className={`py-2 px-2 font-mono font-semibold ${good ? "text-[#C8F04B]" : "text-gray-200"}`}>{d.candidate !== undefined ? `${d.candidate}${unit}` : ""}</td>
+                                  <td className="py-2 px-2 font-mono">{d.measured !== undefined ? `${d.measured}${unit}` : ""}</td>
+                                  <td className={`py-2 px-2 font-mono ${good ? "text-[#C8F04B]" : "text-gray-200"}`}>{d.delta_abs !== undefined ? `${d.delta_abs > 0 ? "+" : ""}${d.delta_abs}${unit}` : ""}</td>
+                                  <td className={`py-2 px-2 font-mono font-semibold ${good ? "text-[#C8F04B]" : "text-gray-200"}`}>{d.delta_pct !== undefined ? `${d.delta_pct > 0 ? "+" : ""}${Number(d.delta_pct).toFixed(1)}%` : ""}</td>
+                                  <td className="py-2 px-2 font-mono text-gray-400">{Array.isArray(d.ci_95) ? `[${d.ci_95[0]}${unit}, ${d.ci_95[1]}${unit}]` : ""}</td>
+                                  <td className="py-2 px-2">
+                                    <span className={`rounded border px-2 py-0.5 text-xs ${good ? "border-[#C8F04B]/30 bg-[#C8F04B]/10 text-[#C8F04B]" : "border-white/10 bg-white/5 text-gray-300"}`}>
+                                      {good ? "Beneficial" : d.validity_status || "Valid"}
+                                    </span>
+                                  </td>
+                                </tr>
+                              );
+                            })}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <p className="mt-2 text-xs text-gray-400">No comparison deltas recorded.</p>
+                    )}
+                  </div>
 
-            <div className="bg-slate-900/80 border border-amber-500/30 p-4 rounded-lg">
-              <div className="text-xs font-semibold uppercase text-amber-400 tracking-wider">Model Inference</div>
-              <div className="text-sm font-medium text-slate-200 mt-1">14-DOF Production ODE</div>
-              <div className="text-xs text-slate-400 mt-2">
-                Simulated Roll: {manifest.simulation?.metrics?.peak_roll_angle_deg ?? manifest.comparison?.candidate_metrics?.peak_roll_angle_deg ?? "—"}° | Front Jounce: {manifest.simulation?.metrics?.max_suspension_travel_mm ?? manifest.comparison?.candidate_metrics?.max_suspension_travel_mm ?? "—"} mm | Holdout R² = {manifest.validation?.holdout_r2 ?? "—"}
-              </div>
-              {manifest.benchmark?.label && (
-                <div data-testid="benchmark-label" className="mt-2 text-xs font-semibold text-white border border-slate-500 rounded px-2 py-1">{manifest.benchmark.label}</div>
+                  <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                    <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Isolated treatment variables</p>
+                      <div className="mt-2 space-y-1.5 text-xs">
+                        {Object.entries(treatments).map(([key, val]: [string, any]) => (
+                          <div key={key} className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
+                            <span className="font-mono text-gray-300">{key}</span>
+                            <span className="font-mono font-semibold text-[#C8F04B]">
+                              {typeof val === "object" && val !== null
+                                ? `${val.candidate ?? val.baseline}${typeof val.delta_pct === "number" ? ` (${val.delta_pct > 0 ? "+" : ""}${val.delta_pct}%)` : ""}`
+                                : String(val)}
+                            </span>
+                          </div>
+                        ))}
+                        {Object.keys(treatments).length === 0 && <p className="text-gray-400">No treatment variables recorded.</p>}
+                        {manifest?.experiment?.isolation_verified && (
+                          <p className="pt-1 text-xs text-gray-400">Isolation verified: zero simultaneous changes elsewhere.</p>
+                        )}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Multi-objective constraints</p>
+                      <div className="mt-2 space-y-1.5 text-xs">
+                        {constraints.length > 0 ? constraints.slice(0, 6).map((c: any, i: number) => (
+                          <div key={i} className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
+                            <span className="text-gray-300">{c.name}</span>
+                            <span className="font-mono text-gray-200">{c.limit}</span>
+                          </div>
+                        )) : <p className="text-gray-400">No active constraints recorded.</p>}
+                      </div>
+                    </div>
+                    <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Sealed holdout validation</p>
+                      <div className="mt-2 space-y-1.5 text-xs">
+                        {Array.isArray(validation.holdout_window) && (
+                          <div className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
+                            <span className="text-gray-300">Holdout window</span>
+                            <span className="font-mono text-gray-200">t = [{validation.holdout_window[0]}, {validation.holdout_window[1]}] s</span>
+                          </div>
+                        )}
+                        {validation.is_zero_leakage !== undefined && (
+                          <div className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
+                            <span className="text-gray-300">Zero data leakage</span>
+                            <span className={`font-mono font-semibold ${validation.is_zero_leakage ? "text-[#C8F04B]" : "text-red-400"}`}>
+                              {validation.is_zero_leakage ? "Verified disjoint" : "Unverified"}
+                            </span>
+                          </div>
+                        )}
+                        {typeof validation.holdout_r2 === "number" && (
+                          <div className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
+                            <span className="text-gray-300">Holdout R² / gate</span>
+                            <span className="font-mono font-semibold text-gray-100">
+                              {validation.holdout_r2.toFixed(3)}{validation.gate_verdict ? ` (${validation.gate_verdict})` : ""}
+                            </span>
+                          </div>
+                        )}
+                        {manifest?.benchmark?.label && (
+                          <span data-testid="benchmark-label" className="mt-1 inline-block rounded border border-white/20 px-2 py-1 text-xs font-semibold text-white">{manifest.benchmark.label}</span>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                </div>
               )}
-            </div>
+            </section>
 
-            <div className="bg-slate-900/80 border border-emerald-500/30 p-4 rounded-lg">
-              <div className="text-xs font-semibold uppercase text-emerald-400 tracking-wider">Engineering Decision</div>
-              <div className="text-sm font-medium text-slate-200 mt-1">{manifest.approval ? "Approved & Track-Sealed" : "No approval given"}</div>
-              <div className="text-xs text-slate-400 mt-2">
-                Decision: {manifest.decision?.outcome ?? "—"} | {manifest.approval ? `Signee: ${manifest.approval.approver_name ?? "—"} | Status: ${manifest.approval.status ?? "—"}` : "Nobody approved this run and no track test took place."}
-              </div>
-            </div>
-          </div>
+            {/* Panel: parameter eligibility gate */}
+            <section
+              id="panel-setup-engineering.panel.gate"
+              data-testid="setup-engineering-panel-gate"
+              className={panelClassName(visibility, "setup-engineering.panel.gate")}
+            >
+              {populated && (
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                    <div className="flex items-center gap-2">
+                      <CheckCircle2 size={14} className="text-[#C8F04B]" />
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Identifiable, eligible</p>
+                    </div>
+                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-gray-300">
+                      {eligible.length > 0 ? eligible.map((param, i) => {
+                        const rec = gate.parameter_records?.[param]?.evidence;
+                        return (
+                          <li key={i}>
+                            <span className="font-mono text-gray-100">{param}</span>
+                            {rec && (
+                              <span className="text-gray-400">
+                                {rec.sensitivities !== undefined ? `, sens ${rec.sensitivities}` : ""}
+                                {rec.cross_window_cv_pct !== undefined ? `, CV ${rec.cross_window_cv_pct}%` : ""}
+                                {rec.std_error !== undefined ? `, SE ${rec.std_error}` : ""}
+                              </span>
+                            )}
+                          </li>
+                        );
+                      }) : <li>No identifiable parameters in the manifest.</li>}
+                    </ul>
+                  </div>
+                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                    <div className="flex items-center gap-2">
+                      <AlertTriangle size={14} className="text-gray-300" />
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Partially identifiable</p>
+                    </div>
+                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-gray-300">
+                      {needsUncertainty.length > 0 ? needsUncertainty.map((p, i) => (
+                        <li key={i}><span className="font-mono text-gray-100">{p}</span>: permitted only with explicit variance bounds.</li>
+                      )) : <li className="text-gray-400">Permitted only with explicit variance bounds or a regularizer penalty.</li>}
+                    </ul>
+                  </div>
+                  <div className="rounded-lg border border-red-500/30 bg-red-950/10 p-3">
+                    <div className="flex items-center gap-2">
+                      <XCircle size={14} className="text-red-400" />
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-300">Unidentifiable, prohibited</p>
+                    </div>
+                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-gray-300">
+                      {prohibited.length > 0 ? prohibited.map((p, i) => (
+                        <li key={i}><span className="font-mono text-gray-100">{p}</span>: prohibited from optimization.</li>
+                      )) : <li className="text-gray-400">None recorded in the manifest.</li>}
+                    </ul>
+                  </div>
+                  <div className="rounded-lg border border-red-500/30 bg-red-950/10 p-3">
+                    <div className="flex items-center gap-2">
+                      <Lock size={14} className="text-red-400" />
+                      <p className="text-xs font-bold uppercase tracking-[0.16em] text-red-300">Numerically failed, prohibited</p>
+                    </div>
+                    <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-gray-300">
+                      {numericallyFailed.length > 0 ? numericallyFailed.map((p, i) => (
+                        <li key={i}><span className="font-mono text-gray-100">{p}</span>: numerically failed, prohibited.</li>
+                      )) : <li className="text-gray-400">None recorded in the manifest.</li>}
+                    </ul>
+                  </div>
+                </div>
+              )}
+            </section>
 
-          {/* Navigation Tabs */}
-          <div className="flex border-b border-slate-800 mt-8 gap-6 text-sm font-medium">
-            <button
-              onClick={() => setActiveTab("workflow")}
-              className={`pb-3 transition ${
-                activeTab === "workflow" ? "text-emerald-400 border-b-2 border-emerald-400" : "text-slate-400 hover:text-slate-200"
-              }`}
+            {/* Panel: prediction and reconciliation */}
+            <section
+              id="panel-setup-engineering.panel.recon"
+              data-testid="setup-engineering-panel-recon"
+              className={panelClassName(visibility, "setup-engineering.panel.recon")}
             >
-              Closed-Loop Workflow
-            </button>
-            <button
-              onClick={() => setActiveTab("parameter_gate")}
-              className={`pb-3 transition ${
-                activeTab === "parameter_gate" ? "text-emerald-400 border-b-2 border-emerald-400" : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              Parameter Eligibility Gate
-            </button>
-            <button
-              onClick={() => setActiveTab("reconciliation")}
-              className={`pb-3 transition ${
-                activeTab === "reconciliation" ? "text-emerald-400 border-b-2 border-emerald-400" : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              Track Prediction & Reconciliation
-            </button>
-            <button
-              onClick={() => setActiveTab("failure_ux")}
-              className={`pb-3 transition ${
-                activeTab === "failure_ux" ? "text-emerald-400 border-b-2 border-emerald-400" : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              Failure Modes & Diagnostics (14)
-            </button>
-          </div>
+              {populated && !manifest?.prediction && !manifest?.reconciliation && (
+                <div data-testid="no-reconciliation" className="rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-gray-300">
+                  No track-test prediction or reconciliation exists for this run. Nobody approved it and no track test took place.
+                </div>
+              )}
+              {populated && (manifest?.prediction || manifest?.reconciliation) && (
+                <div className="space-y-3">
+                  {manifest?.prediction && (
+                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">
+                      Sealed track-test prediction{prediction.prediction_id ? `, ${prediction.prediction_id}` : ""}
+                    </p>
+                    <p className="mt-1 text-xs text-gray-400">Sealed before the track session; tamper-evident hash.</p>
+                    <div className="mt-2 grid grid-cols-1 gap-3 md:grid-cols-3">
+                      {[
+                        { key: "peak_roll_angle_deg", label: "Expected roll delta", unit: "°" },
+                        { key: "peak_lateral_accel_g", label: "Expected lateral accel delta", unit: " G" },
+                        { key: "front_susp_travel_mm", label: "Expected travel delta", unit: " mm" },
+                      ].map(({ key, label, unit }) => (
+                        expectedDelta[key] !== undefined ? (
+                          <div key={key} className="rounded-lg border border-white/10 bg-white/5 p-3">
+                            <p className="text-xs text-gray-400">{label}</p>
+                            <p className="mt-1 font-mono text-base font-bold text-white">{expectedDelta[key]}{unit}</p>
+                            {Array.isArray(uncertainty[key]) && (
+                              <p className="text-xs text-gray-400">95% CI [{uncertainty[key][0]}, {uncertainty[key][1]}]{unit}</p>
+                            )}
+                          </div>
+                        ) : null
+                      ))}
+                    </div>
+                  </div>
+                  )}
 
-          {/* Main Tab Content */}
-          <div className="mt-6">
-            {activeTab === "workflow" && (
-              <div className="space-y-6">
-                {/* Setup Comparison Section */}
-                <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
-                  <h2 className="text-base font-semibold text-white flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-emerald-400" />
-                    Comparative Setup Delta: Baseline ({manifest.comparison?.baseline_setup_id || "—"}) vs Candidate ({manifest.comparison?.candidate_setup_id || "—"}) vs Measured Telemetry
-                  </h2>
-                  <div className="overflow-x-auto mt-4">
-                    <table className="w-full text-left text-xs text-slate-300">
-                      <thead className="bg-slate-800/60 uppercase text-slate-400 border-b border-slate-700">
-                        <tr>
-                          <th className="py-2.5 px-3">Observable Metric</th>
-                          <th className="py-2.5 px-3">Baseline ({manifest.comparison?.baseline_setup_id || "—"})</th>
-                          <th className="py-2.5 px-3">Candidate ({manifest.comparison?.candidate_setup_id || "—"})</th>
-                          <th className="py-2.5 px-3">Measured Telemetry</th>
-                          <th className="py-2.5 px-3">Delta Abs</th>
-                          <th className="py-2.5 px-3">Delta %</th>
-                          <th className="py-2.5 px-3">95% Confidence Interval</th>
-                          <th className="py-2.5 px-3">Status</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800">
-                        {Array.isArray(manifest.comparison?.deltas) && manifest.comparison.deltas.length > 0 ? (
-                          manifest.comparison.deltas.map((d: any, idx: number) => {
-                            const unit = formatMetricUnit(d.metric);
-                            const isGood = d.beneficial || (d.delta_pct !== undefined && d.delta_pct < 0);
+                  {manifest?.reconciliation && (
+                  <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                    <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">
+                      Post-track reconciliation{reconciliation.reconciliation_id ? `, ${reconciliation.reconciliation_id}` : ""}
+                    </p>
+                    {reconciliation.actual_session_id && (
+                      <p className="mt-1 text-xs text-gray-400">Evaluated against session {reconciliation.actual_session_id}. The prediction was not altered retroactively.</p>
+                    )}
+                    <div className="mt-2 overflow-x-auto">
+                      <table className="w-full text-left text-xs text-gray-300">
+                        <thead className="border-b border-white/10 uppercase text-gray-500">
+                          <tr>
+                            <th className="py-2 px-2">Metric</th>
+                            <th className="py-2 px-2">Predicted</th>
+                            <th className="py-2 px-2">Measured</th>
+                            <th className="py-2 px-2">Prediction error</th>
+                            <th className="py-2 px-2">Direction</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-white/5">
+                          {[
+                            { key: "peak_roll_angle_deg", label: "Peak chassis roll", unit: "°" },
+                            { key: "peak_lateral_accel_g", label: "Peak lateral accel", unit: " G" },
+                            { key: "front_susp_travel_mm", label: "Front suspension travel", unit: " mm" },
+                          ].map(({ key, label, unit }) => {
+                            const pred = prediction.expected_candidate_metric?.[key];
+                            const err = reconciliation.prediction_error?.[key];
+                            if (pred === undefined && err === undefined) return null;
                             return (
-                              <tr key={idx}>
-                                <td className="py-2.5 px-3 font-medium text-slate-100">{formatMetricName(d.metric)}</td>
-                                <td className="py-2.5 px-3">{d.baseline !== undefined ? `${d.baseline}${unit}` : "—"}</td>
-                                <td className={`py-2.5 px-3 font-semibold ${isGood ? "text-emerald-400" : "text-slate-200"}`}>
-                                  {d.candidate !== undefined ? `${d.candidate}${unit}` : "—"}
-                                </td>
-                                <td className="py-2.5 px-3">{d.measured !== undefined ? `${d.measured}${unit}` : "—"}</td>
-                                <td className={`py-2.5 px-3 ${isGood ? "text-emerald-400" : "text-slate-200"}`}>
-                                  {d.delta_abs !== undefined ? `${d.delta_abs > 0 ? "+" : ""}${d.delta_abs}${unit}` : "—"}
-                                </td>
-                                <td className={`py-2.5 px-3 font-semibold ${isGood ? "text-emerald-400" : "text-slate-200"}`}>
-                                  {d.delta_pct !== undefined ? `${d.delta_pct > 0 ? "+" : ""}${d.delta_pct.toFixed(1)}%` : "—"}
-                                </td>
-                                <td className="py-2.5 px-3 text-slate-400">
-                                  {d.ci_95 ? `[${d.ci_95[0]}${unit}, ${d.ci_95[1]}${unit}]` : "—"}
-                                </td>
-                                <td className="py-2.5 px-3">
-                                  <span className={`px-2 py-0.5 rounded text-xs border ${
-                                    d.beneficial
-                                      ? "bg-emerald-500/20 text-emerald-400 border-emerald-500/30"
-                                      : "bg-slate-700/50 text-slate-300 border-slate-600"
-                                  }`}>
-                                    {d.beneficial ? "BENEFICIAL" : d.validity_status || "VALID"}
-                                  </span>
+                              <tr key={key}>
+                                <td className="py-2 px-2 font-medium text-gray-100">{label}</td>
+                                <td className="py-2 px-2 font-mono">{pred !== undefined ? `${pred}${unit}` : ""}</td>
+                                <td className="py-2 px-2 font-mono">{pred !== undefined && err !== undefined ? `${(pred + err).toFixed(2)}${unit}` : ""}</td>
+                                <td className="py-2 px-2 font-mono">{err !== undefined ? `+${err}${unit}` : ""}</td>
+                                <td className={`py-2 px-2 font-mono font-semibold ${reconciliation.directional_agreement ? "text-[#C8F04B]" : "text-red-400"}`}>
+                                  {reconciliation.directional_agreement ? "Match" : "Miss"}
                                 </td>
                               </tr>
                             );
-                          })
-                        ) : (
-                          <tr>
-                            <td colSpan={8} className="py-4 text-center text-slate-400">No comparison deltas available.</td>
-                          </tr>
-                        )}
-                      </tbody>
-                    </table>
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
+                  )}
                 </div>
+              )}
+            </section>
 
-                {/* Controlled Experiment Matrix */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg">
-                    <div className="text-xs font-semibold uppercase text-slate-400">Isolated Treatment Variables</div>
-                    <div className="mt-3 space-y-2 text-xs">
-                      {Object.entries(manifest.experiment?.treatment_variables || manifest.setup?.changed_parameters || {}).map(([key, val]: [string, any], i) => (
-                        <div key={i} className="flex justify-between border-b border-slate-800/80 pb-1">
-                          <span className="text-slate-300 font-mono">{key}:</span>
-                          <span className="text-emerald-400 font-semibold font-mono">
-                            {typeof val === "object" ? `${val.candidate ?? val.baseline} (${val.delta_pct > 0 ? "+" : ""}${val.delta_pct}%)` : String(val)}
-                          </span>
+            {/* Panel: failure diagnostics */}
+            <section
+              id="panel-setup-engineering.panel.failures"
+              data-testid="setup-engineering-panel-failures"
+              className={panelClassName(visibility, "setup-engineering.panel.failures")}
+            >
+              <div className="rounded-lg border border-white/10 bg-white/5 p-3">
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Failure-mode diagnostics, 14 modes</p>
+                <p className="mt-1 text-xs text-gray-400">Select a failure condition for the standardized five-section diagnostic.</p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {FAILURE_MODES.map((mode) => (
+                    <button
+                      key={mode}
+                      onClick={() => handleDiagnose(mode)}
+                      className={`rounded-lg border px-2.5 py-1 text-xs transition ${
+                        selectedFailure === mode
+                          ? "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]"
+                          : "border-white/10 bg-white/5 text-gray-400 hover:text-white"
+                      }`}
+                    >
+                      {mode.replace(/_/g, " ")}
+                    </button>
+                  ))}
+                </div>
+                {diagnoseError && (
+                  <p role="alert" className="mt-4 text-xs text-red-300">{diagnoseError}</p>
+                )}
+                {failureDiagnostic && (
+                  <div className="mt-4 space-y-3 rounded-lg border border-white/10 bg-white/5 p-4 text-xs">
+                    <p className="rounded border border-white/10 bg-white/5 px-2 py-1 text-xs italic text-gray-400" data-testid="setup-engineering-diagnostic-reference">
+                      Reference: what this failure mode means. Not a result from your run.
+                    </p>
+                    {[
+                      { key: "WHAT_FAILED", label: "What fails in this mode", cls: "text-gray-100" },
+                      { key: "WHY", label: "Why it happens", cls: "text-gray-300" },
+                      { key: "WHAT_CANNOT_BE_CLAIMED", label: "What cannot be claimed", cls: "text-red-300" },
+                      { key: "WHAT_CAN_BE_DONE_NEXT", label: "What can be done next", cls: "text-gray-100" },
+                    ].map(({ key, label, cls }) => (
+                      failureDiagnostic[key] ? (
+                        <div key={key}>
+                          <p className="font-bold uppercase tracking-[0.14em] text-zinc-300">{label}</p>
+                          <p className={`mt-0.5 leading-relaxed ${cls}`}>{failureDiagnostic[key]}</p>
                         </div>
-                      ))}
-                      <div className="text-xs text-emerald-500 mt-2">
-                        ✓ Isolation Verified: zero simultaneous changes to rear or aero.
-                      </div>
-                    </div>
+                      ) : null
+                    ))}
                   </div>
-
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg">
-                    <div className="text-xs font-semibold uppercase text-slate-400">Multi-Objective Constraints</div>
-                    <div className="mt-3 space-y-2 text-xs">
-                      {Array.isArray(manifest.experiment?.constraints) && manifest.experiment.constraints.length > 0 ? (
-                        manifest.experiment.constraints.slice(0, 4).map((c: any, i: number) => (
-                          <div key={i} className="flex justify-between border-b border-slate-800/80 pb-1">
-                            <span className="text-slate-300">{c.name}:</span>
-                            <span className="text-slate-200">{c.limit}</span>
-                          </div>
-                        ))
-                      ) : (
-                        <div className="text-zinc-400 py-1">No active constraints recorded.</div>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="bg-slate-900 border border-slate-800 p-4 rounded-lg">
-                    <div className="text-xs font-semibold uppercase text-slate-400">Sealed Holdout Validation</div>
-                    <div className="mt-3 space-y-2 text-xs">
-                      <div className="flex justify-between border-b border-slate-800/80 pb-1">
-                        <span className="text-slate-300">Holdout Window:</span>
-                        <span className="text-slate-200">
-                          t = [{manifest.validation?.holdout_window?.[0] ?? "—"}, {manifest.validation?.holdout_window?.[1] ?? "—"}] s
-                        </span>
-                      </div>
-                      <div className="flex justify-between border-b border-slate-800/80 pb-1">
-                        <span className="text-slate-300">Zero Data Leakage:</span>
-                        <span className="text-emerald-400 font-semibold">
-                          {manifest.validation?.is_zero_leakage ? "VERIFIED (Disjoint)" : "UNVERIFIED"}
-                        </span>
-                      </div>
-                      <div className="flex justify-between border-b border-slate-800/80 pb-1">
-                        <span className="text-slate-300">Holdout R² / Gate:</span>
-                        <span className="text-emerald-400 font-semibold">
-                          {manifest.validation?.holdout_r2 ?? "—"} ({manifest.validation?.gate_verdict ?? "—"})
-                        </span>
-                      {manifest.benchmark?.label && (
-                <div data-testid="benchmark-label" className="mt-1 text-xs font-semibold text-white border border-slate-500 rounded px-2 py-1">{manifest.benchmark.label}</div>
-              )}
-                      </div>
-                    </div>
-                  </div>
-                </div>
+                )}
               </div>
-            )}
+            </section>
 
-            {activeTab === "parameter_gate" && (
-              <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
-                <h2 className="text-base font-semibold text-white">Parameter Eligibility Gate (Phase 3J / 3J.1 Integration)</h2>
-                <p className="text-xs text-slate-400 mt-1">
-                  Parameters are mathematically audited before entering setup optimization. Unidentifiable parameters are strictly blocked.
-                </p>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4">
-                  <div className="border border-emerald-500/30 bg-emerald-950/20 p-4 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-400" />
-                      <span className="text-sm font-semibold text-emerald-400">IDENTIFIABLE (Eligible for Optimization)</span>
-                    </div>
-                    <ul className="text-xs text-slate-300 mt-3 space-y-1.5 list-disc list-inside">
-                      {manifest.parameter_gate?.eligible_parameters ? (
-                        manifest.parameter_gate.eligible_parameters.map((param: string, i: number) => {
-                          const rec = manifest.parameter_gate?.parameter_records?.[param]?.evidence;
-                          return (
-                            <li key={i}>
-                              <strong>{param}:</strong> {rec ? `Sens = ${rec.sensitivities ?? "—"}, CV = ${rec.cross_window_cv_pct ?? "—"}%, SE = ${rec.std_error ?? "—"}` : "Eligible in optimization"}
-                            </li>
-                          );
-                        })
-                      ) : (
-                        <li>No identifiable parameters in manifest.</li>
-                      )}
-                    </ul>
-                  </div>
-
-                  <div className="border border-amber-500/30 bg-amber-950/20 p-4 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-400" />
-                      <span className="text-sm font-semibold text-amber-400">PARTIALLY_IDENTIFIABLE (Requires Uncertainty Bounds)</span>
-                    </div>
-                    <ul className="text-xs text-slate-300 mt-3 space-y-1.5 list-disc list-inside">
-                      {manifest.parameter_gate?.requires_uncertainty && manifest.parameter_gate.requires_uncertainty.length > 0 ? (
-                        manifest.parameter_gate.requires_uncertainty.map((p: string, i: number) => (
-                          <li key={i}><strong>{p}:</strong> Permitted only with explicit variance bounds.</li>
-                        ))
-                      ) : (
-                        <li><em>Policy:</em> Permitted only with explicit variance bounds (e.g. ±1.5σ) or regularizer penalty.</li>
-                      )}
-                    </ul>
-                  </div>
-
-                  <div className="border border-rose-500/30 bg-rose-950/20 p-4 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <XCircle className="w-4 h-4 text-rose-400" />
-                      <span className="text-sm font-semibold text-rose-400">UNIDENTIFIABLE (Strictly Prohibited)</span>
-                    </div>
-                    <ul className="text-xs text-slate-300 mt-3 space-y-1.5 list-disc list-inside">
-                      {manifest.parameter_gate?.prohibited_parameters && manifest.parameter_gate.prohibited_parameters.length > 0 ? (
-                        manifest.parameter_gate.prohibited_parameters.map((p: string, i: number) => (
-                          <li key={i}><strong>{p}:</strong> Prohibited from optimization.</li>
-                        ))
-                      ) : (
-                        <>
-                          <li><strong>camber_stiffness_front:</strong> Sensitivity &lt; 1e-4</li>
-                          <li><strong>camber_stiffness_rear:</strong> Flat Hessian in pure lateral cornering</li>
-                          <li><em>Enforcement:</em> Optimization attempt raises <code>UnidentifiableParameterError</code>.</li>
-                        </>
-                      )}
-                    </ul>
-                  </div>
-
-                  <div className="border border-red-500/30 bg-red-950/20 p-4 rounded-lg">
-                    <div className="flex items-center gap-2">
-                      <Lock className="w-4 h-4 text-red-400" />
-                      <span className="text-sm font-semibold text-red-400">NUMERICALLY_FAILED (Strictly Prohibited)</span>
-                    </div>
-                    <ul className="text-xs text-slate-300 mt-3 space-y-1.5 list-disc list-inside">
-                      <li><strong>tire_load_degressivity:</strong> Ill-conditioned Hessian eigenvalues</li>
-                      <li><em>Enforcement:</em> Raises <code>NumericallyFailedParameterError</code>.</li>
-                    </ul>
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {activeTab === "reconciliation" && !manifest.prediction && !manifest.reconciliation && (
-              <div data-testid="no-reconciliation" className="bg-slate-900 border border-slate-800 rounded-lg p-5 text-sm text-slate-300">
-                No track-test prediction or reconciliation exists for this run. Nobody approved it and no track test took place.
-              </div>
-            )}
-
-            {activeTab === "reconciliation" && (manifest.prediction || manifest.reconciliation) && (
-              <div className="space-y-6">
-                <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
-                  <h2 className="text-base font-semibold text-white">
-                    Immutable Track-Test Prediction ({manifest.prediction?.prediction_id || "—"})
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Sealed prior to the subsequent track session. Guaranteed tamper-evident with SHA-256 hash.
-                  </p>
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4 text-xs">
-                    <div className="bg-slate-800/40 p-3 rounded border border-slate-700">
-                      <div className="text-slate-400">Expected Roll Angle Delta</div>
-                      <div className="text-base font-bold text-white mt-1">
-                        {manifest.prediction?.expected_delta?.peak_roll_angle_deg !== undefined
-                          ? `${manifest.prediction.expected_delta.peak_roll_angle_deg}°`
-                          : "—"}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {manifest.prediction?.uncertainty_interval?.peak_roll_angle_deg
-                          ? `95% CI: [${manifest.prediction.uncertainty_interval.peak_roll_angle_deg[0]}°, ${manifest.prediction.uncertainty_interval.peak_roll_angle_deg[1]}°]`
-                          : "—"}
-                      </div>
-                    </div>
-                    <div className="bg-slate-800/40 p-3 rounded border border-slate-700">
-                      <div className="text-slate-400">Expected Lateral Accel Delta</div>
-                      <div className="text-base font-bold text-white mt-1">
-                        {manifest.prediction?.expected_delta?.peak_lateral_accel_g !== undefined
-                          ? `+${manifest.prediction.expected_delta.peak_lateral_accel_g} G`
-                          : "—"}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {manifest.prediction?.uncertainty_interval?.peak_lateral_accel_g
-                          ? `95% CI: [+${manifest.prediction.uncertainty_interval.peak_lateral_accel_g[0]} G, +${manifest.prediction.uncertainty_interval.peak_lateral_accel_g[1]} G]`
-                          : "—"}
-                      </div>
-                    </div>
-                    <div className="bg-slate-800/40 p-3 rounded border border-slate-700">
-                      <div className="text-slate-400">Expected Suspension Travel Delta</div>
-                      <div className="text-base font-bold text-white mt-1">
-                        {manifest.prediction?.expected_delta?.front_susp_travel_mm !== undefined
-                          ? `${manifest.prediction.expected_delta.front_susp_travel_mm} mm`
-                          : "—"}
-                      </div>
-                      <div className="text-xs text-slate-400">
-                        {manifest.prediction?.uncertainty_interval?.front_susp_travel_mm
-                          ? `95% CI: [${manifest.prediction.uncertainty_interval.front_susp_travel_mm[0]}, ${manifest.prediction.uncertainty_interval.front_susp_travel_mm[1]}] mm`
-                          : "—"}
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
-                  <h2 className="text-base font-semibold text-white">
-                    Post-Track Telemetry Reconciliation ({manifest.reconciliation?.reconciliation_id || "—"})
-                  </h2>
-                  <p className="text-xs text-slate-400 mt-1">
-                    Evaluated against Session {manifest.reconciliation?.actual_session_id || "—"}. Prediction was not altered retroactively.
-                  </p>
-                  <div className="mt-4 overflow-x-auto">
-                    <table className="w-full text-left text-xs text-slate-300">
-                      <thead className="bg-slate-800/60 uppercase text-slate-400">
-                        <tr>
-                          <th className="py-2 px-3">Metric</th>
-                          <th className="py-2 px-3">Predicted Value</th>
-                          <th className="py-2 px-3">Actual Measured Value</th>
-                          <th className="py-2 px-3">Prediction Error</th>
-                          <th className="py-2 px-3">Directional Match</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-800">
-                        <tr>
-                          <td className="py-2.5 px-3 font-medium">Peak Chassis Roll</td>
-                          <td className="py-2.5 px-3">
-                            {manifest.prediction?.expected_candidate_metric?.peak_roll_angle_deg !== undefined
-                              ? `${manifest.prediction.expected_candidate_metric.peak_roll_angle_deg}°`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-400 font-semibold">
-                            {manifest.prediction?.expected_candidate_metric?.peak_roll_angle_deg !== undefined && manifest.reconciliation?.prediction_error?.peak_roll_angle_deg !== undefined
-                              ? `${(manifest.prediction.expected_candidate_metric.peak_roll_angle_deg + manifest.reconciliation.prediction_error.peak_roll_angle_deg).toFixed(2)}°`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {manifest.reconciliation?.prediction_error?.peak_roll_angle_deg !== undefined
-                              ? `+${manifest.reconciliation.prediction_error.peak_roll_angle_deg}°`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-400 font-semibold">
-                            {manifest.reconciliation?.directional_agreement ? "✓ YES" : "✗ NO"}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 px-3 font-medium">Peak Lateral Accel</td>
-                          <td className="py-2.5 px-3">
-                            {manifest.prediction?.expected_candidate_metric?.peak_lateral_accel_g !== undefined
-                              ? `${manifest.prediction.expected_candidate_metric.peak_lateral_accel_g} G`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-400 font-semibold">
-                            {manifest.prediction?.expected_candidate_metric?.peak_lateral_accel_g !== undefined && manifest.reconciliation?.prediction_error?.peak_lateral_accel_g !== undefined
-                              ? `${(manifest.prediction.expected_candidate_metric.peak_lateral_accel_g + manifest.reconciliation.prediction_error.peak_lateral_accel_g).toFixed(2)} G`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {manifest.reconciliation?.prediction_error?.peak_lateral_accel_g !== undefined
-                              ? `${manifest.reconciliation.prediction_error.peak_lateral_accel_g} G`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-400 font-semibold">
-                            {manifest.reconciliation?.directional_agreement ? "✓ YES" : "✗ NO"}
-                          </td>
-                        </tr>
-                        <tr>
-                          <td className="py-2.5 px-3 font-medium">Front Suspension Travel</td>
-                          <td className="py-2.5 px-3">
-                            {manifest.prediction?.expected_candidate_metric?.front_susp_travel_mm !== undefined
-                              ? `${manifest.prediction.expected_candidate_metric.front_susp_travel_mm} mm`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-400 font-semibold">
-                            {manifest.prediction?.expected_candidate_metric?.front_susp_travel_mm !== undefined && manifest.reconciliation?.prediction_error?.front_susp_travel_mm !== undefined
-                              ? `${(manifest.prediction.expected_candidate_metric.front_susp_travel_mm + manifest.reconciliation.prediction_error.front_susp_travel_mm).toFixed(1)} mm`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3">
-                            {manifest.reconciliation?.prediction_error?.front_susp_travel_mm !== undefined
-                              ? `+${manifest.reconciliation.prediction_error.front_susp_travel_mm} mm`
-                              : "—"}
-                          </td>
-                          <td className="py-2.5 px-3 text-emerald-400 font-semibold">
-                            {manifest.reconciliation?.directional_agreement ? "✓ YES" : "✗ NO"}
-                          </td>
-                        </tr>
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            )}
-
-        {activeTab === "failure_ux" && (
-          <div className="space-y-6">
-            <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
-              <h2 className="text-base font-semibold text-white">14 Mandatory Failure Modes UX Diagnostics</h2>
-              <p className="text-xs text-slate-400 mt-1">
-                Select a failure condition to inspect the standardized 5-section engineering diagnostic report:
-              </p>
-
-              <div className="flex flex-wrap gap-2 mt-4">
-                {[
-                  "unidentifiable_parameter_selected",
-                  "partially_identifiable_without_uncertainty",
-                  "setup_violates_physical_bounds",
-                  "setup_violates_validity_domain",
-                  "solver_failure",
-                  "optimizer_failure",
-                  "candidate_outside_model_envelope",
-                  "validation_failure",
-                  "holdout_leakage",
-                  "missing_provenance",
-                  "stale_model",
-                  "conflicting_objectives",
-                  "no_feasible_setup",
-                  "track_prediction_unavailable",
-                ].map((mode) => (
-                  <button
-                    key={mode}
-                    onClick={() => handleDiagnose(mode)}
-                    className={`px-2.5 py-1 text-xs rounded border transition ${
-                      selectedFailure === mode
-                        ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
-                        : "bg-slate-800 text-slate-400 border-slate-700 hover:text-white"
-                    }`}
-                  >
-                    {mode.replace(/_/g, " ")}
-                  </button>
-                ))}
-              </div>
-
-              {diagnoseError && (
-                <p role="alert" className="mt-6 text-xs text-rose-400">{diagnoseError}</p>
-              )}
-
-              {failureDiagnostic && (
-                <div className="mt-6 border border-rose-500/30 bg-rose-950/10 p-5 rounded-lg space-y-4 text-xs">
-                  <div>
-                    <span className="font-bold text-rose-400 uppercase tracking-wide">WHAT FAILED:</span>
-                    <p className="text-slate-200 mt-0.5">{failureDiagnostic.WHAT_FAILED}</p>
-                  </div>
-                  <div>
-                    <span className="font-bold text-amber-400 uppercase tracking-wide">WHY:</span>
-                    <p className="text-slate-300 mt-0.5">{failureDiagnostic.WHY}</p>
-                  </div>
-                  <div>
-                    <span className="font-bold text-blue-400 uppercase tracking-wide">WHAT REMAINS VALID:</span>
-                    <p className="text-slate-300 mt-0.5">{failureDiagnostic.WHAT_REMAINS_VALID}</p>
-                  </div>
-                  <div>
-                    <span className="font-bold text-red-400 uppercase tracking-wide">WHAT CANNOT BE CLAIMED:</span>
-                    <p className="text-rose-300 font-medium mt-0.5">{failureDiagnostic.WHAT_CANNOT_BE_CLAIMED}</p>
-                  </div>
-                  <div>
-                    <span className="font-bold text-emerald-400 uppercase tracking-wide">WHAT CAN BE DONE NEXT:</span>
-                    <p className="text-slate-200 mt-0.5">{failureDiagnostic.WHAT_CAN_BE_DONE_NEXT}</p>
-                  </div>
-                </div>
-              )}
-            </div>
+            <PanelChips
+              panels={SETUP_ENG_PANELS}
+              activeId={activePanel}
+              pinned={layers.pinned}
+              onShow={showPanel}
+              onPin={layers.pin}
+              variant="in-card"
+            />
           </div>
-        )}
+        </StudioCard>
       </div>
-      </>
-      )}
-    </div>
+    </StudioShell>
   );
 }
