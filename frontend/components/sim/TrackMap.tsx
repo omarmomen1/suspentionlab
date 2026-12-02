@@ -258,8 +258,8 @@ export default function TrackMap({
 
     const svgWidth = 800;
     const svgHeight = 500;
-    const padX = svgWidth * 0.14;
-    const padY = svgHeight * 0.14;
+    const padX = svgWidth * 0.05;
+    const padY = svgHeight * 0.05;
 
     const scale = Math.min((svgWidth - 2 * padX) / spanX, (svgHeight - 2 * padY) / spanY);
 
@@ -494,7 +494,7 @@ export default function TrackMap({
             <button
               onClick={() => setColorMode("driver_delta")}
               className={`px-2 py-1 text-xs font-semibold rounded transition-all cursor-pointer ${
-                colorMode === "driver_delta" ? "bg-rose-500 text-white" : "text-zinc-400 hover:text-white"
+                colorMode === "driver_delta" ? "bg-signal text-carbon" : "text-zinc-400 hover:text-white"
               }`}
             >
               Driver Δv
@@ -815,7 +815,7 @@ export default function TrackMap({
                     name: "Vehicle Trajectory",
                     marker: {
                       color: rawFactors.length > 0 ? rawFactors.map(getBottleneckColor) : rawSpeeds,
-                      colorscale: rawFactors.length > 0 ? undefined : "Plasma",
+                      colorscale: rawFactors.length > 0 ? undefined : [[0, "#131A08"], [0.5, "#7A9B2C"], [1, "#C8F04B"]],
                       size: 3,
                       opacity: 0.75,
                     },
