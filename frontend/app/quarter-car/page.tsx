@@ -428,6 +428,97 @@ function QuarterCarDashboard() {
       </div>
 
 
+      {/* Magic Wand Modal */}
+      {isMagicModalOpen ? (
+        <div
+          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="autotune-modal-title"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") setIsMagicModalOpen(false);
+          }}
+        >
+          <div className="w-full max-w-lg bg-panel border border-hairline rounded-2xl p-6 shadow-2xl">
+            <h3 id="autotune-modal-title" className="text-lg font-semibold text-white flex items-center gap-2 mb-2">
+              <Sparkles className="text-signal" size={20} /> Generative AI Auto-Tuner
+            </h3>
+            <p className="text-sm text-gray-400 mb-4">
+              Describe the vehicle dynamics problem you want to solve in plain English. The AI will mathematically optimize your parameters and re-run the simulation.
+            </p>
+            <label htmlFor="magic-goal-input" className="sr-only">Optimization goal description</label>
+            <textarea 
+              id="magic-goal-input"
+              autoFocus
+              className="w-full h-24 bg-carbon border border-hairline rounded-xl p-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-signal mb-4"
+              placeholder="e.g., 'Make the ride much softer over this bumpy road without letting the suspension bottom out.'"
+              value={magicGoal}
+              onChange={(e) => setMagicGoal(e.target.value)}
+            />
+            {aiProposal ? (
+              <div className="mb-4 rounded-xl border border-hairline bg-carbon p-3" data-testid="ai-proposal-panel">
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-gray-200">{aiProposal.label}</span>
+                  {aiProposal.badges.length > 0 ? (
+                    <span className="flex gap-1">
+                      {aiProposal.badges.map((b) => (
+                        <span key={b} className="text-xs px-1.5 py-0.5 rounded bg-carbon text-gray-300 border border-hairline">{b}</span>
+                      ))}
+                    </span>
+                  ) : null}
+                </div>
+                <table className="w-full text-xs font-mono text-gray-300">
+                  <tbody>
+                    {aiProposal.changes.map((c) => (
+                      <tr key={c.key}>
+                        <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
+                        <td className="py-0.5 pr-2 line-through text-fault">{c.from}</td>
+                        <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
+                        <td className="py-0.5 text-signal">{c.to}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <div className="flex justify-end gap-2 mt-3">
+                  <button
+                    type="button"
+                    onClick={() => setAiProposal(null)}
+                    className="px-3 py-1.5 text-xs text-gray-300 hover:text-white transition-colors"
+                  >
+                    Discard
+                  </button>
+                  <button
+                    type="button"
+                    onClick={applyAiProposal}
+                    data-testid="ai-proposal-apply"
+                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-signal text-black hover:opacity-90 transition-colors"
+                  >
+                    Apply changes
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            <div className="flex justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => { setIsMagicModalOpen(false); setAiProposal(null); }}
+                className="px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={autoTune}
+                disabled={isTuning || !magicGoal.trim()}
+                className="px-5 py-2 bg-signal text-black hover:opacity-90 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
+              >
+                {isTuning ? "Optimizing..." : "Optimize Setup"} <Sparkles size={14} />
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
       <StudioCockpit
         pageId="quarter-car"
         title="Quarter Car"
