@@ -236,7 +236,7 @@ export default function TrackMap({
   }, [rawFactors]);
 
   // Transform coordinates to 800x520 SVG canvas preserving aspect ratio
-  const { segments, cornerMarkers, hoverPos, bounds, startFinishPos, sectorSplitMarkers } = useMemo(() => {
+  const { segments, cornerMarkers, hoverPos, bounds, startFinishPos, sectorSplitMarkers, viewBox } = useMemo(() => {
     if (!Array.isArray(rawX) || !Array.isArray(rawY) || rawX.length < 2 || rawY.length < 2) {
       return {
         segments: [],
@@ -245,6 +245,7 @@ export default function TrackMap({
         bounds: null,
         startFinishPos: null,
         sectorSplitMarkers: [],
+        viewBox: "0 0 800 500",
       };
     }
 
@@ -401,6 +402,15 @@ export default function TrackMap({
       }
     }
 
+    // Tight viewBox around the mapped track so the map fills its panel
+    const mappedXs = segs.flatMap((sg) => [sg.x1, sg.x2]);
+    const mappedYs = segs.flatMap((sg) => [sg.y1, sg.y2]);
+    const vbMargin = 34;
+    const vbX = Math.min(...mappedXs) - vbMargin;
+    const vbY = Math.min(...mappedYs) - vbMargin;
+    const vbW = Math.max(...mappedXs) - Math.min(...mappedXs) + vbMargin * 2;
+    const vbH = Math.max(...mappedYs) - Math.min(...mappedYs) + vbMargin * 2;
+
     return {
       segments: segs,
       cornerMarkers: markers,
@@ -408,6 +418,7 @@ export default function TrackMap({
       bounds: { minVal, maxVal },
       startFinishPos,
       sectorSplitMarkers: splits,
+      viewBox: `${vbX.toFixed(1)} ${vbY.toFixed(1)} ${vbW.toFixed(1)} ${vbH.toFixed(1)}`,
     };
   }, [
     rawX,
@@ -566,7 +577,7 @@ export default function TrackMap({
         {/* Left: SVG Canvas on Carbon Background */}
         <div className="relative w-full h-[410px] bg-[#0D1017] border border-[#17171b] rounded-xl overflow-hidden flex items-center justify-center p-2">
         <svg
-          viewBox="0 0 800 500"
+          viewBox={viewBox}
           className="w-full h-full select-none"
           style={{ filter: "drop-shadow(0 0 20px rgba(0,0,0,0.95))" }}
         >
