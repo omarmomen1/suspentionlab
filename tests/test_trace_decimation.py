@@ -25,8 +25,8 @@ def test_budget_short_run_keeps_base():
 
 
 def test_budget_scales_with_duration_to_keep_effective_rate():
-    # 30 s run -> 3000 points keeps >= 100 Hz effective.
-    assert trace_point_budget(30000, 30.0) == 3000
+    # 30 s run -> 7500 points keeps >= 250 Hz effective.
+    assert trace_point_budget(30000, 30.0) == 7500
 
 
 def test_budget_caps_at_max():
