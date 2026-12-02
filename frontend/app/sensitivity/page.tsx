@@ -57,7 +57,7 @@ function SensitivitySweepDashboard() {
     setResults(null);
     setRanAt(null);
     try {
-      const res = await apiFetch("/simulate/sweep", {
+      const res = await apiFetch("/api/v1/simulate/sweep", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params)
