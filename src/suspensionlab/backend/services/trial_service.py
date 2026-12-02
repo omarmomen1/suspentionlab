@@ -1282,71 +1282,27 @@ class TrialService:
         data: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
-        Creates a formal audit-defensible EngineeringDecision for the trial evaluation user (Decision Workflow Demo).
+        Decision Workflow Demo. Returns an illustrative decision payload and writes NOTHING.
+
+        A demonstration decision must never become a row in the user's decision list or
+        timeline, where it would read like a real one. Nothing is stored, the evaluation
+        checklist is not ticked, and the response says so.
         """
         await TrialService.assert_trial_access(db, user, action="decision")
-        u_id = uuid.UUID(str(getattr(user, "user_id", None) or getattr(user, "id", None)))
 
-        dec_id = f"DEC-FS-{uuid.uuid4().hex[:6].upper()}"
-        question_text = data.get("question") or "Why is front tire-load variation increasing during aggressive corner entry?"
-        selected_option = data.get("selected_option") or {
-            "setup_name": "Setup A+ (Tuned Damping)",
-            "params": {"k_s": 35000.0, "c": 1650.0, "k_arb_f": 4500.0, "k_arb_r": 3800.0},
-        }
-        reason = data.get("reason") or "Damping reduction from 1,800 to 1,650 Ns/m attenuates initial contact patch spike by 14.2% while maintaining roll angle control."
-        tradeoffs = data.get("tradeoffs") or [
-            {"parameter": "tire_load_variation", "delta_pct": -14.2, "status": "IMPROVEMENT"},
-            {"parameter": "body_roll_pitch_compliance", "delta_pct": +2.1, "status": "ACCEPTABLE_REGRESSION"},
-        ]
-
-        decision = EngineeringDecision(
-            decision_id=dec_id,
-            question=question_text,
-            context={
-                "vehicle": "SLP-FS-EV-01",
-                "track": "FS-Michigan-Autocross",
-                "evaluation_badge": "PREPARED DEMONSTRATION",
-            },
-            candidates=data.get("candidates") or [
-                {"name": "Setup A — Baseline", "tire_load_var_n": 480.0},
-                {"name": "Setup B — High Roll Stiffness", "tire_load_var_n": 560.0},
-                {"name": "Setup A+ — Tuned Damping", "tire_load_var_n": 412.0},
-            ],
-            selected_option=selected_option,
-            reason=reason,
-            tradeoffs=tradeoffs,
-            risks=data.get("risks") or ["Operating near allowable bump travel envelope (24mm of 28mm limit) under max aero loading."],
-            simulation_evidence=data.get("simulation_evidence") or {"solver": "QCAR-ODE-RK45", "runs_evaluated": 25, "pareto_rank": 0},
-            telemetry_evidence=data.get("telemetry_evidence") or {"session": "FS-Michigan-Autocross-FP1", "correlation": 0.94},
-            validation_evidence=data.get("validation_evidence") or {"constraints_satisfied": True, "travel_limit_cleared": True},
-            status="RECOMMENDED",
-            author=getattr(user, "name", None) or "Evaluation Dynamics Engineer",
-            artifact_hashes={
-                "provenance_sha256": compute_reproducibility_hash(selected_option.get("params", {}), {"tire_load_variation": 412.0}),
-            },
-            user_id=u_id,
-            team_id=getattr(user, "team_id", None),
-        )
-        db.add(decision)
-        trial = await TrialService.get_trial_for_user(db, user_id=u_id)
-        if trial:
-            meta = dict(trial.metadata_json or {})
-            actions = dict(meta.get("completed_actions") or {})
-            actions["create_decision"] = True
-            meta["completed_actions"] = actions
-            trial.metadata_json = meta
-        await db.commit()
-        await db.refresh(decision)
+        selected_option = data.get("selected_option") or {}
         return {
-            "decision_id": decision.decision_id,
-            "status": decision.status,
-            "question": decision.question,
-            "selected_option": decision.selected_option,
-            "reason": decision.reason,
-            "tradeoffs": decision.tradeoffs,
-            "created_at": decision.created_at.isoformat(),
-            "provenance_hash": decision.artifact_hashes.get("provenance_sha256"),
-            "evaluation_label": "PREPARED DEMONSTRATION",
+            "persisted": False,
+            "demonstration": True,
+            "evaluation_label": "PREPARED DEMONSTRATION - not saved, not part of your records",
+            "decision_id": None,
+            "status": None,
+            "question": data.get("question"),
+            "selected_option": data.get("selected_option"),
+            "reason": data.get("reason"),
+            "tradeoffs": data.get("tradeoffs"),
+            "created_at": None,
+            "provenance_hash": compute_reproducibility_hash(selected_option.get("params", {}), {}),
         }
 
     @staticmethod

@@ -89,3 +89,18 @@ async def test_score_reports_assumed_inputs_and_uses_supplied_ones(db):
     given = await submit_score(SubmitScoreRequest(**base, static_load_per_corner_n=4200.0, travel_window_mm=80.0), user=None, db=db)
     assert given["assumptions"] == []
     assert given["inputs"]["static_load_per_corner_n"] == 4200.0
+
+
+@pytest.mark.asyncio
+async def test_trial_decision_demo_writes_no_decision_row(db, monkeypatch):
+    from sqlalchemy import select, func
+    from suspensionlab.backend.services.trial_service import TrialService
+    from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
+
+    async def _allow(*a, **k):
+        return None
+    monkeypatch.setattr(TrialService, "assert_trial_access", staticmethod(_allow))  # access is not what this test is about
+    out = await TrialService.create_trial_decision(db, object(), {"question": "q", "selected_option": {"params": {"k_s": 1.0}}})
+    assert out["persisted"] is False and out["decision_id"] is None
+    n = (await db.execute(select(func.count()).select_from(EngineeringDecision))).scalar_one()
+    assert n == 0
