@@ -39,6 +39,13 @@ import {
 import SampleDemoTelemetryBadge from "../../components/engineering/SampleDemoTelemetryBadge";
 import GGFrictionCircle from "../../components/GGFrictionCircle";
 import PlanGate from "../../components/PlanGate";
+import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { CORRELATION_INVENTORY, CORRELATION_NUMBERS, CORRELATION_PANELS } from "../../components/studio/inventories";
+import VerdictRail from "../../components/v2/VerdictRail";
 import {
   SAMPLE_TELEMETRY_DATASETS,
   fetchSampleCsvText,
@@ -321,6 +328,7 @@ function CorrelationCockpitContent() {
   const router = useRouter();
   const { vehicle, setup } = useWorkspace();
 
+  const layers = useStudioLayers("correlation");
   const [activeTab, setActiveTab] = useState<CockpitTab>("model_comparison");
   const [loading, setLoading] = useState(false);
 
@@ -687,126 +695,291 @@ function CorrelationCockpitContent() {
     return counts;
   }, [activeChannelData?.residual]);
 
+  const TAB_TO_PANEL: Record<string, string> = {
+    ingestion: "correlation.panel.ingestion",
+    health: "correlation.panel.health",
+    events: "correlation.panel.events",
+    model_comparison: "correlation.panel.model_comparison",
+    residuals: "correlation.panel.residuals",
+    session_comparison: "correlation.panel.session_comparison",
+  };
+  const activePanel = TAB_TO_PANEL[activeTab] ?? "correlation.panel.model_comparison";
+  const visibility = panelVisibility(layers.mode, CORRELATION_PANELS, layers.pinned, activePanel);
+  const showPanel = (panelId: string) => {
+    const tab = Object.keys(TAB_TO_PANEL).find((k) => TAB_TO_PANEL[k] === panelId);
+    if (tab) {
+      setActiveTab(tab as CockpitTab);
+      if (tab === "session_comparison" && !sessionCompData) {
+        runSessionComparison();
+      }
+    }
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("resize"));
+    }
+  };
+
+  const cockpitStatus = !modelComparisonData
+    ? { label: "NO DATA", tone: "idle" as const }
+    : referenceIsSynthetic
+      ? { label: "SAMPLE DATA", tone: "warn" as const }
+      : verdictAllowed
+        ? { label: "CORRELATED", tone: "ok" as const }
+        : { label: "UNVERIFIED", tone: "bad" as const };
+
+  const modelLabel =
+    [
+      { id: "quarter_car", label: "Quarter Car (2-DOF)" },
+      { id: "half_car", label: "Half Car (4-DOF Pitch)" },
+      { id: "full_car", label: "Full Car (7-DOF Ride)" },
+      { id: "handling", label: "Handling Dynamics" },
+      { id: "lap_sim", label: "Lap Time Simulation" },
+      { id: "digital_twin", label: "Calibrated Digital Twin" },
+    ].find((m) => m.id === selectedModel)?.label ?? selectedModel;
+
+  const datasetRate = Number(auditTrail.sample_rate_hz) || 100;
+  const datasetDuration =
+    typeof auditTrail.duration_s === "number" ? auditTrail.duration_s : auditTrail.raw_line_count / datasetRate;
+
+  const numberValue = (id: string): CockpitNumber | null => {
+    switch (id) {
+      case "correlation.number.samples":
+        return { id, label: "Raw Samples", value: `${auditTrail.raw_line_count}`, tone: "plain" };
+      case "correlation.number.channels":
+        return { id, label: "Mapped Channels", value: `${auditTrail.identified_channels.length}`, tone: "plain" };
+      case "correlation.number.events":
+        return { id, label: "Events Detected", value: `${eventsList.length}`, tone: eventsList.length > 0 ? "warn" : "plain" };
+      case "correlation.number.max_g":
+        return { id, label: "Peak Combined G", value: gCircleStats.maxG.toFixed(2), unit: "G" };
+      case "correlation.number.sample_rate":
+        return { id, label: "Sample Rate", value: datasetRate.toFixed(0), unit: "Hz", tone: "plain" };
+      case "correlation.number.duration":
+        return { id, label: "Dataset Duration", value: datasetDuration.toFixed(1), unit: "s", tone: "plain" };
+      case "correlation.number.max_lat_g":
+        return { id, label: "Peak Lateral G", value: gCircleStats.latG.toFixed(2), unit: "G", tone: "plain" };
+      case "correlation.number.max_long_g":
+        return { id, label: "Peak Longitudinal G", value: gCircleStats.longG.toFixed(2), unit: "G", tone: "plain" };
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = cockpitNumberIds(CORRELATION_NUMBERS, layers.pinned)
+    .map(numberValue)
+    .filter((n): n is CockpitNumber => Boolean(n));
+
+  const row = (label: string, value: string | null | undefined, unit?: string) =>
+    value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
+  const correlationNumbersRows = [
+    row("Active dataset", activeDatasetName),
+    row("Dataset kind", isSampleDataset ? "Built-in sample" : "Uploaded CSV"),
+    row("Raw samples", `${auditTrail.raw_line_count}`),
+    row("Mapped channels", `${auditTrail.identified_channels.length}`),
+    row("Rejected channels", `${auditTrail.rejected_channels?.length ?? 0}`),
+    row("Sample rate", datasetRate.toFixed(1), "Hz"),
+    row("Duration", datasetDuration.toFixed(1), "s"),
+    row("Timestamp quality", "Strictly monotonic"),
+    row("Resampling grid", "100.0 Hz PCHIP"),
+    row("Events detected", `${eventsList.length}`),
+    row("Peak combined G", gCircleStats.maxG.toFixed(2), "G"),
+    row("Peak lateral G", gCircleStats.latG.toFixed(2), "G"),
+    row("Peak longitudinal G", gCircleStats.longG.toFixed(2), "G"),
+    row("Physics model", modelLabel),
+    row("Compared channel", activeChannelData?.name ?? null),
+    row(
+      "R2",
+      activeChannelData?.metrics?.r_squared != null ? `${activeChannelData.metrics.r_squared}` : null,
+    ),
+    row(
+      "RMSE",
+      activeChannelData?.metrics?.rmse != null
+        ? `${activeChannelData.metrics.rmse} ${activeChannelData.unit}`
+        : null,
+    ),
+    row("Bias diagnosis", activeChannelData?.metrics?.systematic_bias?.status ?? null),
+    row("Epistemic label", displayEpistemicLabel ?? null),
+  ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
+
   return (
-    <div className="min-h-screen bg-[#090a0d] text-white flex flex-col font-sans">
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6 space-y-6">
-
-        {/* Cockpit Header */}
-        <div className="bg-[#0e0e12] border border-[#222536] rounded-xl p-6 shadow-xl backdrop-blur-md">
-          <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-mono text-cyan-400 uppercase tracking-wider mb-2">
-                <ShieldCheck className="w-4 h-4 text-cyan-400" />
-                <span>SuspensionLab PRO &bull; Engineering Investigation Cockpit</span>
+    <StudioCockpit
+      pageId="correlation"
+      title="Telemetry & Correlation Cockpit"
+      subtitle="Measured data vs independent physics models, anti-tautology enforced"
+      methodLabel={modelLabel}
+      status={cockpitStatus}
+      numbers={cockpitNumbers}
+      primaryAction={{
+        label: loading ? "Recalculating Models" : "Recalculate Models",
+        onClick: () => loadModelComparison(selectedModel),
+        loading,
+      }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={
+              !modelComparisonData
+                ? null
+                : referenceIsSynthetic
+                  ? "WARNING"
+                  : verdictAllowed
+                    ? "VERIFIED"
+                    : "FAILED"
+            }
+            statusLabel={
+              !modelComparisonData
+                ? undefined
+                : referenceIsSynthetic
+                  ? "SAMPLE - NO VERDICT"
+                  : verdictAllowed
+                    ? "CORRELATED"
+                    : "UNVERIFIED (R2 < 0.70)"
+            }
+            solverVersion="Deterministic detector + ODE models"
+            runId={null}
+            heroes={[
+              {
+                label: "R2",
+                value:
+                  activeChannelData?.metrics?.r_squared != null
+                    ? Number(activeChannelData.metrics.r_squared)
+                    : null,
+                decimals: 3,
+              },
+              {
+                label: "RMSE",
+                value: activeChannelData?.metrics?.rmse ?? null,
+                unit: activeChannelData?.unit,
+              },
+              { label: "Peak Combined", value: gCircleStats.maxG, unit: "G", decimals: 2 },
+            ]}
+          />
+          <StudioCard title="Active dataset" testId="correlation-dataset">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Dataset</dt>
+                <dd className="truncate font-mono text-gray-100">{activeDatasetName}</dd>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight flex flex-wrap items-center gap-3">
-                <span>Telemetry &amp; Correlation Cockpit</span>
-                {!isSampleDataset && (
-                  <span className="text-xs px-2.5 py-1 rounded bg-cyan-500/10 border border-cyan-500/30 text-cyan-300 font-mono font-normal">
-                    ANTI-TAUTOLOGY VERIFIED
-                  </span>
-                )}
-                {isSampleDataset && <SampleDemoTelemetryBadge size="sm" />}
-              </h1>
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400 mt-2">
-                <span className="text-cyan-400 font-bold">MEASURED DATA</span>
-                <span>&rarr;</span>
-                <span className="text-slate-300 font-bold">EVENT</span>
-                <span>&rarr;</span>
-                <span className="text-slate-300 font-bold">EVIDENCE</span>
-                <span>&rarr;</span>
-                <span className="text-amber-400 font-bold">MODEL COMPARISON</span>
-                <span>&rarr;</span>
-                <span className="text-slate-300 font-bold">HYPOTHESIS</span>
-                <span>&rarr;</span>
-                <span className="text-emerald-400 font-bold">EXPERIMENT</span>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Kind</dt>
+                <dd className="font-mono text-gray-100">{isSampleDataset ? "Built-in sample" : "Uploaded CSV"}</dd>
               </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Samples</dt>
+                <dd className="font-mono text-gray-100">
+                  {auditTrail.raw_line_count} ({datasetDuration.toFixed(1)}s @ {datasetRate.toFixed(0)} Hz)
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Model</dt>
+                <dd className="truncate font-mono text-gray-100">{modelLabel}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Channel</dt>
+                <dd className="truncate font-mono text-gray-100">{activeChannelData?.name ?? "Not available"}</dd>
+              </div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={{
+        rows: correlationNumbersRows,
+        allInputs: (
+          <div className="space-y-2.5">
+            <div className="font-mono text-xs font-bold uppercase tracking-wider text-zinc-400">
+              Telemetry Dataset
             </div>
-
-            <div className="flex items-center gap-3">
-              <button
-                onClick={() => loadModelComparison(selectedModel)}
-                disabled={loading}
-                className="flex items-center gap-2 px-3 py-2 text-xs font-mono bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 text-neutral-200 rounded-lg transition-colors"
-              >
-                <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} />
-                <span>Recalculate Models</span>
-              </button>
-            </div>
-          </div>
-
-          {/* Cockpit Navigation Tabs */}
-          <div className="mt-6 flex flex-wrap gap-2 pt-4 border-t border-neutral-800/80">
-            {[
-              { id: "ingestion", label: "1. Ingestion & Audit", icon: FileSpreadsheet },
-              { id: "health", label: "2. Channel Health", icon: ShieldAlert },
-              { id: "events", label: "3. Event Detector", icon: Zap },
-              { id: "model_comparison", label: "4. Measured vs Model", icon: Activity },
-              { id: "residuals", label: "5. Residual Analysis", icon: BarChart3 },
-              { id: "session_comparison", label: "6. Lap A vs Lap B", icon: Layers },
-            ].map((tab) => {
-              const Icon = tab.icon;
-              const isActive = activeTab === tab.id;
-              return (
+            <p className="text-xs text-gray-400">
+              Pick a built-in sample or upload your own CSV. Every panel recomputes from the loaded dataset.
+            </p>
+            <div className="flex flex-col gap-1.5">
+              {SAMPLE_TELEMETRY_DATASETS.map((ds) => (
                 <button
-                  key={tab.id}
-                  onClick={() => {
-                    setActiveTab(tab.id as CockpitTab);
-                    if (tab.id === "session_comparison" && !sessionCompData) {
-                      runSessionComparison();
-                    }
-                  }}
-                  className={`flex items-center gap-2 px-4 py-2 text-xs font-semibold rounded-lg transition-all ${
-                    isActive
-                      ? "bg-blue-600 text-white shadow-lg shadow-blue-500/20 border border-blue-400"
-                      : "bg-neutral-900/60 hover:bg-neutral-800 text-neutral-400 hover:text-white border border-neutral-800"
+                  key={ds.id}
+                  type="button"
+                  onClick={() => handleLoadSampleDataset(ds)}
+                  disabled={loadingSampleId === ds.id}
+                  title={ds.formatNote}
+                  className={`rounded border px-2.5 py-1.5 text-left font-mono text-xs font-bold ${
+                    activeDatasetName === ds.filename
+                      ? "border-signal bg-signal text-carbon"
+                      : "border-hairline bg-carbon text-zinc-300 hover:border-signal hover:text-signal"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
-                  <span>{tab.label}</span>
+                  {loadingSampleId === ds.id ? "Loading..." : ds.shortLabel}
                 </button>
-              );
-            })}
+              ))}
+              <label className="flex cursor-pointer items-center gap-2 rounded border border-signal/40 bg-signal/10 px-2.5 py-1.5 font-mono text-xs font-bold text-signal hover:bg-signal/20">
+                <Upload size={12} />
+                <span>Upload New CSV</span>
+                <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
+              </label>
+            </div>
+          </div>
+        ),
+      }}
+      footer={{
+        build: "Correlation API (deterministic event detector)",
+        inputHash: null,
+        runAt: null,
+        acceptance: null,
+      }}
+      inventory={CORRELATION_INVENTORY}
+    >
+      <div className="flex flex-col gap-3 p-3">
+        {/* Dataset truthfulness banner: what the numbers are computed from. */}
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded border border-hairline bg-panel px-4 py-2 text-xs">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="font-mono text-zinc-300">
+              Active dataset: <strong className="text-white">{activeDatasetName}</strong>
+            </span>
+            {!isSampleDataset && (
+              <span className="rounded border border-signal/40 bg-signal/10 px-2 py-0.5 font-mono text-xs text-signal">
+                ANTI-TAUTOLOGY VERIFIED
+              </span>
+            )}
+            {isSampleDataset && <SampleDemoTelemetryBadge size="sm" />}
+          </div>
+          <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
+            <span className="font-bold text-zinc-200">MEASURED DATA</span>
+            <span>-&gt;</span>
+            <span>EVENT</span>
+            <span>-&gt;</span>
+            <span>EVIDENCE</span>
+            <span>-&gt;</span>
+            <span className="font-bold text-signal">MODEL COMPARISON</span>
+            <span>-&gt;</span>
+            <span>HYPOTHESIS</span>
+            <span>-&gt;</span>
+            <span className="font-bold text-emerald-400">EXPERIMENT</span>
           </div>
         </div>
 
-        {/* ── TAB 1: INGESTION & AUDIT ────────────────────────────────────────── */}
-        {activeTab === "ingestion" && (
-          <div className="space-y-6">
+        {/* Panels: the six investigation stages, switched by the chips inside the card. */}
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-3 p-2">
+          <section
+            id="panel-correlation.panel.ingestion"
+            data-testid="correlation-panel-ingestion"
+            data-panel-state={visibility.shown.includes("correlation.panel.ingestion") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "correlation.panel.ingestion")}
+          >
+<div className="space-y-6">
             <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h2 className="text-lg font-bold text-white flex flex-wrap items-center gap-2">
-                    <FileSpreadsheet className="w-5 h-5 text-blue-400" />
+                    <FileSpreadsheet className="w-5 h-5 text-signal" />
                     <span>Telemetry Ingestion &amp; Audit Trail</span>
                     {isSampleDataset && <SampleDemoTelemetryBadge size="xs" />}
                   </h2>
                   <p className="text-xs text-neutral-400 mt-0.5 font-sans leading-relaxed">
                     Active Dataset: <span className="text-neutral-200">{activeDatasetName}</span> &bull; Parsing &rarr; Channel Mapping &rarr; Monotonic Resampling
                   </p>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {SAMPLE_TELEMETRY_DATASETS.map((ds) => (
-                    <button
-                      key={ds.id}
-                      type="button"
-                      onClick={() => handleLoadSampleDataset(ds)}
-                      disabled={loadingSampleId === ds.id}
-                      className={`px-2.5 py-1.5 text-xs font-mono rounded-lg border transition-colors ${
-                        activeDatasetName === ds.filename
-                          ? "bg-signal/20 border-signal/50 text-signal"
-                          : "bg-neutral-950 border-neutral-800 text-neutral-300 hover:border-amber-500/40 hover:text-amber-300"
-                      }`}
-                      title={ds.formatNote}
-                    >
-                      {loadingSampleId === ds.id ? "Loading…" : ds.shortLabel}
-                    </button>
-                  ))}
-                  <label className="flex items-center gap-2 px-3 py-1.5 text-xs font-mono bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 rounded-lg cursor-pointer transition-colors">
-                    <Upload className="w-3.5 h-3.5" />
-                    <span>Upload New CSV</span>
-                    <input type="file" accept=".csv" onChange={handleCsvUpload} className="hidden" />
-                  </label>
                 </div>
               </div>
 
@@ -896,8 +1069,8 @@ function CorrelationCockpitContent() {
                     <div className="text-rose-400 font-bold uppercase text-xs">What Failed &amp; Why</div>
                     <div className="text-neutral-300 mt-1">Non-monotonic timestamp jump detected at row 412 (&Delta;t = -0.04s). Raw timestamps out of order.</div>
                   </div>
-                  <div className="bg-neutral-950/80 border border-amber-900/60 rounded-lg p-3">
-                    <div className="text-amber-400 font-bold uppercase text-xs">What Cannot Be Claimed</div>
+                  <div className="bg-neutral-950/80 border border-signal/30 rounded-lg p-3">
+                    <div className="text-signal font-bold uppercase text-xs">What Cannot Be Claimed</div>
                     <div className="text-neutral-300 mt-1">Transient frequency response (FFT) and damper velocity derivatives cannot be validated.</div>
                   </div>
                   <div className="bg-neutral-950/80 border border-emerald-900/60 rounded-lg p-3">
@@ -908,11 +1081,14 @@ function CorrelationCockpitContent() {
               </div>
             )}
           </div>
-        )}
-
-        {/* ── TAB 2: CHANNEL HEALTH MATRIX ───────────────────────────────────── */}
-        {activeTab === "health" && (
-          <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-4">
+          </section>
+          <section
+            id="panel-correlation.panel.health"
+            data-testid="correlation-panel-health"
+            data-panel-state={visibility.shown.includes("correlation.panel.health") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "correlation.panel.health")}
+          >
+<div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
                 <h2 className="text-lg font-bold text-white flex items-center gap-2">
@@ -932,7 +1108,7 @@ function CorrelationCockpitContent() {
                     onClick={() => setHealthFilter(st)}
                     className={`px-2.5 py-1 rounded transition-colors ${
                       healthFilter === st
-                        ? "bg-blue-600 text-white font-bold"
+                        ? "bg-signal text-carbon font-bold"
                         : "text-neutral-400 hover:text-white"
                     }`}
                   >
@@ -975,7 +1151,7 @@ function CorrelationCockpitContent() {
                               ch.state === "VALID"
                                 ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
                                 : ch.state === "WARNING"
-                                ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                ? "bg-signal/10 text-signal border border-signal/40"
                                 : ch.state === "INVALID"
                                 ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                 : "bg-neutral-700/40 text-neutral-400 border border-neutral-700"
@@ -1004,11 +1180,14 @@ function CorrelationCockpitContent() {
               </table>
             </div>
           </div>
-        )}
-
-        {/* ── TAB 3: EVENT & ANOMALY DETECTOR ─────────────────────────────────── */}
-        {activeTab === "events" && (
-          <div className="space-y-6">
+          </section>
+          <section
+            id="panel-correlation.panel.events"
+            data-testid="correlation-panel-events"
+            data-panel-state={visibility.shown.includes("correlation.panel.events") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "correlation.panel.events")}
+          >
+<div className="space-y-6">
             {/* Created Question Notification */}
             {createdQuestionInfo && (
               <div className="bg-emerald-950/40 border border-emerald-500/60 rounded-xl p-4 flex items-center justify-between shadow-lg">
@@ -1036,7 +1215,7 @@ function CorrelationCockpitContent() {
               <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-4 lg:col-span-1">
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-white flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-amber-400" />
+                    <Zap className="w-4 h-4 text-signal" />
                     <span>Detected Events ({eventsList.length})</span>
                   </h2>
                   <span className="text-xs font-mono text-neutral-400">11 Categories</span>
@@ -1056,7 +1235,7 @@ function CorrelationCockpitContent() {
                         onClick={() => setSelectedEvent(ev)}
                         className={`p-3 rounded-lg border cursor-pointer transition-all ${
                           isSelected
-                            ? "bg-blue-950/40 border-cyan-400 shadow-md"
+                            ? "bg-signal/10 border-signal"
                             : "bg-neutral-950 border-neutral-800 hover:border-neutral-700"
                         }`}
                       >
@@ -1067,8 +1246,8 @@ function CorrelationCockpitContent() {
                               ev.severity === "CRITICAL"
                                 ? "bg-rose-500/20 text-rose-300"
                                 : ev.severity === "WARNING"
-                                ? "bg-amber-500/20 text-amber-300"
-                                : "bg-blue-500/20 text-blue-300"
+                                ? "bg-signal/10 text-signal"
+                                : "bg-neutral-700/40 text-neutral-300"
                             }`}
                           >
                             {ev.severity}
@@ -1104,7 +1283,7 @@ function CorrelationCockpitContent() {
                       <button
                         onClick={() => handleInvestigateEvent(selectedEvent)}
                         disabled={investigatingEvent}
-                        className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-cyan-500 hover:bg-cyan-400 text-black rounded-lg shadow-md transition-all"
+                        className="flex items-center gap-2 px-5 py-2.5 text-xs font-bold uppercase tracking-wider bg-signal hover:bg-[#d6f56e] text-carbon rounded-lg shadow-md transition-all"
                       >
                         <Search className={`w-4 h-4 ${investigatingEvent ? "animate-spin" : ""}`} />
                         <span>Investigate This Event &rarr;</span>
@@ -1125,8 +1304,8 @@ function CorrelationCockpitContent() {
                       </div>
                     </div>
 
-                    <div className="bg-blue-950/20 border border-blue-800/40 rounded-xl p-4 text-xs text-neutral-300 space-y-1">
-                      <div className="text-blue-400 font-bold uppercase text-xs flex items-center gap-1.5">
+                    <div className="bg-carbon border border-hairline rounded-xl p-4 text-xs text-neutral-300 space-y-1">
+                      <div className="text-signal font-bold uppercase text-xs flex items-center gap-1.5">
                         <Info className="w-3.5 h-3.5" />
                         <span>Traceable Engineering Question Ingestion</span>
                       </div>
@@ -1143,11 +1322,14 @@ function CorrelationCockpitContent() {
               </div>
             </div>
           </div>
-        )}
-
-        {/* ── TAB 4: MEASURED VS MODEL COMPARISON ─────────────────────────────── */}
-        {activeTab === "model_comparison" && (
-          <div className="space-y-6">
+          </section>
+          <section
+            id="panel-correlation.panel.model_comparison"
+            data-testid="correlation-panel-model-comparison"
+            data-panel-state={visibility.shown.includes("correlation.panel.model_comparison") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "correlation.panel.model_comparison")}
+          >
+<div className="space-y-6">
             {/* Model Architecture Selector */}
             <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 shadow-xl flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-center gap-2">
@@ -1219,23 +1401,23 @@ function CorrelationCockpitContent() {
 
                 {/* Wave 19 item 4: with a synthetic reference, ask for the real file. */}
                 {referenceIsSynthetic ? (
-                  <div className="text-xs font-mono text-amber-300" data-testid="correlation-upload-cta">
+                  <div className="text-xs font-mono text-signal" data-testid="correlation-upload-cta">
                     Upload your CSV to run a real correlation
                   </div>
                 ) : null}
 
-                {/* SVG Visual Graph: MEASURED (solid blue), MODEL (dashed purple), RESIDUAL (dotted amber) */}
+                {/* SVG Visual Graph: MEASURED (cyan solid), MODEL (lime dashed), RESIDUAL (rose dotted) */}
                 <div className="bg-neutral-950/80 border border-neutral-800 rounded-xl p-4 space-y-3">
                   <div className="flex items-center justify-between text-xs font-mono">
                     <div className="flex items-center gap-4">
                       <span className="flex items-center gap-1 text-cyan-400">
                         <span className="w-3 h-0.5 bg-cyan-400 inline-block" /> {referenceIsSynthetic ? "SAMPLE (Demo CSV)" : "UPLOADED CSV"}
                       </span>
-                      <span className="flex items-center gap-1 text-amber-400">
-                        <span className="w-3 h-0.5 bg-amber-400 inline-block border-t border-dashed" /> MODEL (ODE)
+                      <span className="flex items-center gap-1 text-signal">
+                        <span className="w-3 h-0.5 bg-signal inline-block border-t border-dashed" /> MODEL (ODE)
                       </span>
-                      <span className="flex items-center gap-1 text-rose-400">
-                        <span className="w-3 h-0.5 bg-rose-400 inline-block border-t border-dotted" /> RESIDUAL
+                      <span className="flex items-center gap-1 text-zinc-300">
+                        <span className="w-3 h-0.5 bg-zinc-400 inline-block border-t border-dotted" /> RESIDUAL
                       </span>
                       {activeChannelData.uncertainty_upper && (
                         <span className="flex items-center gap-1 text-neutral-400">
@@ -1244,7 +1426,7 @@ function CorrelationCockpitContent() {
                       )}
                     </div>
                     <div className="text-neutral-400">
-                      R² = <strong className={r2Ok ? "text-emerald-400" : "text-amber-400"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
+                      R² = <strong className={r2Ok ? "text-emerald-400" : "text-signal"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
                       <strong className="text-cyan-400">
                         {activeChannelData.metrics.rmse} {activeChannelData.unit}
                       </strong>
@@ -1287,7 +1469,7 @@ function CorrelationCockpitContent() {
                         strokeWidth="2"
                       />
 
-                      {/* Model trace (Amber dashed) */}
+                      {/* Model trace (lime dashed) */}
                       <path
                         d={(activeChannelData.simulated || []).slice(0, 100).map((val: number, i: number, arr: number[]) => {
                           const x = (i / Math.max(arr.length - 1, 1)) * 600;
@@ -1295,7 +1477,7 @@ function CorrelationCockpitContent() {
                           return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
                         }).join(" ")}
                         fill="none"
-                        stroke="#F59E0B"
+                        stroke="#C8F04B"
                         strokeWidth="2"
                         strokeDasharray="4,2"
                       />
@@ -1308,7 +1490,7 @@ function CorrelationCockpitContent() {
                           return `${i === 0 ? "M" : "L"} ${x.toFixed(1)} ${y.toFixed(1)}`;
                         }).join(" ")}
                         fill="none"
-                        stroke="#F43F5E"
+                        stroke="#A1A1AA"
                         strokeWidth="1.5"
                         strokeDasharray="2,2"
                       />
@@ -1353,16 +1535,20 @@ function CorrelationCockpitContent() {
               </div>
             )}
           </div>
-        )}
-
-        {/* ── TAB 5: RESIDUAL ANALYSIS TOOLS ──────────────────────────────────── */}
-        {activeTab === "residuals" && activeChannelData && (
-          <div className="space-y-6">
+          </section>
+          <section
+            id="panel-correlation.panel.residuals"
+            data-testid="correlation-panel-residuals"
+            data-panel-state={visibility.shown.includes("correlation.panel.residuals") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "correlation.panel.residuals")}
+          >
+{activeChannelData ? (
+<div className="space-y-6">
             <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
                 <div>
                   <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                    <BarChart3 className="w-5 h-5 text-amber-400" />
+                    <BarChart3 className="w-5 h-5 text-signal" />
                     <span>Residual Analysis &amp; Bias Diagnosis &bull; {activeChannelData.name}</span>
                   </h2>
                   <p className="text-xs text-neutral-400 font-sans leading-relaxed">
@@ -1384,7 +1570,7 @@ function CorrelationCockpitContent() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-mono">
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Residual RMSE</div>
-                  <div className="text-lg font-bold text-amber-400 mt-0.5">
+                  <div className="text-lg font-bold text-signal mt-0.5">
                     {activeChannelData.metrics.rmse} {activeChannelData.unit}
                   </div>
                 </div>
@@ -1437,11 +1623,19 @@ function CorrelationCockpitContent() {
               </div>
             </div>
           </div>
-        )}
-
-        {/* ── TAB 6: SESSION / LAP COMPARISON ─────────────────────────────────── */}
-        {activeTab === "session_comparison" && (
-          <div className="space-y-6">
+          ) : (
+            <div className="flex h-40 items-center justify-center rounded border border-hairline bg-carbon px-4 text-center font-mono text-xs text-zinc-400">
+              Residual analysis appears once a model comparison has run.
+            </div>
+          )}
+          </section>
+          <section
+            id="panel-correlation.panel.session_comparison"
+            data-testid="correlation-panel-session-comparison"
+            data-panel-state={visibility.shown.includes("correlation.panel.session_comparison") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "correlation.panel.session_comparison")}
+          >
+<div className="space-y-6">
             <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-6">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-800">
                 <div>
@@ -1474,7 +1668,7 @@ function CorrelationCockpitContent() {
                           return (
                             <>
                               Lap Time Delta:{" "}
-                              <span className={`${dt <= 0 ? "text-emerald-400" : "text-amber-400"} font-mono font-bold`}>
+                              <span className={`${dt <= 0 ? "text-emerald-400" : "text-signal"} font-mono font-bold`}>
                                 {fmtNum(dt, 3, true)} s
                               </span>{" "}
                               ({dt <= 0 ? "Stint B is faster" : "Stint A is faster"})
@@ -1548,7 +1742,7 @@ function CorrelationCockpitContent() {
                         <div key={i} className="bg-neutral-950 border border-neutral-800 rounded-lg p-3.5 space-y-2">
                           <div className="flex items-center justify-between">
                             <span className="text-xs font-bold text-cyan-400">{exp.phenomenon}</span>
-                            <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-300 text-xs font-bold">
+                            <span className="px-2 py-0.5 rounded bg-neutral-700/40 text-neutral-300 text-xs font-bold">
                               {exp.magnitude}
                             </span>
                           </div>
@@ -1592,10 +1786,19 @@ function CorrelationCockpitContent() {
               )}
             </div>
           </div>
-        )}
-
-      </main>
-    </div>
+          </section>
+          </div>
+          <PanelChips
+            panels={CORRELATION_PANELS}
+            activeId={activePanel}
+            pinned={layers.pinned}
+            onShow={showPanel}
+            onPin={layers.pin}
+            variant="in-card"
+          />
+        </div>
+      </div>
+    </StudioCockpit>
   );
 }
 
