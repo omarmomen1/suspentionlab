@@ -747,7 +747,7 @@ Eigenfrequency and damping ratio verify within recommended vehicle dynamics oper
     # ── Tool 12: query_telemetry ─────────────────────────────────────────────
     @staticmethod
     def query_telemetry(
-        session_id: str = "SESS-LIVE-001",
+        session_id: Optional[str] = None,
         channels: Optional[List[str]] = None,
         lap: Optional[int] = None,
         lap_number: Optional[int] = None,

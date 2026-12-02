@@ -46,3 +46,20 @@ async def test_timeline_event_without_refs_or_author_stores_null(db):
     assert ev["setup_ref"] is None
     assert ev["model_version"] is None
     assert not any(t in str(ev) for t in INVENTED)
+
+
+@pytest.mark.asyncio
+async def test_search_returns_no_invented_sessions_or_vehicles(db):
+    from suspensionlab.backend.services.universal_search_service import UniversalSearchService
+    uid = str(uuid.uuid4())
+    for q in ("silverstone", "spa", "fp2", "amr24", "mcl38", "gt3", "session"):
+        res = await UniversalSearchService.search(db=db, query=q, user_id=uid)
+        cats = {r["category"] for r in res["results"]}
+        assert "telemetry" not in cats, q
+        assert "vehicles" not in cats, q
+
+
+def test_ai_engineer_object_ids_skip_missing():
+    from suspensionlab.backend.api.routes.ai_engineer_routes import _object_ids
+    assert _object_ids({"object_id": "A"}, {"object_id": None}, {}) == ["A"]
+    assert _object_ids({}, {}) == []
