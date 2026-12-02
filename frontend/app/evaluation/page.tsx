@@ -224,6 +224,16 @@ export default function EvaluationPage() {
   // Decision Workflow Demo state
   const [creatingDecision, setCreatingDecision] = useState(false);
   const [decisionRecord, setDecisionRecord] = useState<any>(null);
+  const [decSetupName, setDecSetupName] = useState("");
+  const [decKs, setDecKs] = useState("");
+  const [decC, setDecC] = useState("");
+  const [decArbF, setDecArbF] = useState("");
+  const [decArbR, setDecArbR] = useState("");
+  const [decReason, setDecReason] = useState("");
+  const [decTradeoffs, setDecTradeoffs] = useState<{ parameter: string; delta_pct: string; status: string }[]>([
+    { parameter: "", delta_pct: "", status: "IMPROVEMENT" },
+  ]);
+  const [decisionFormError, setDecisionFormError] = useState<string | null>(null);
 
   // Custom Question Modal
   const [showCustomModal, setShowCustomModal] = useState(false);
@@ -461,8 +471,29 @@ export default function EvaluationPage() {
     }
   };
 
-  // Create Formal Engineering Decision (Decision Workflow Demo)
+  // Create Formal Engineering Decision (Decision Workflow Demo).
+  // The record carries only what the user typed; empty required fields refuse.
   const handleCreateDecision = async () => {
+    const setupName = decSetupName.trim();
+    const reason = decReason.trim();
+    const params: Record<string, number> = {};
+    const rawParams: [string, string][] = [["k_s", decKs], ["c", decC], ["k_arb_f", decArbF], ["k_arb_r", decArbR]];
+    for (const [key, raw] of rawParams) {
+      const v = parseFloat(raw);
+      if (raw.trim() !== "" && Number.isFinite(v)) params[key] = v;
+    }
+    const tradeoffs = decTradeoffs
+      .filter((t) => t.parameter.trim() !== "" && t.delta_pct.trim() !== "")
+      .map((t) => ({ parameter: t.parameter.trim(), delta_pct: parseFloat(t.delta_pct), status: t.status }));
+    if (!setupName || !reason || Object.keys(params).length === 0) {
+      setDecisionFormError("Setup name, at least one parameter value, and a justification are required - the record only stores what you enter.");
+      return;
+    }
+    if (tradeoffs.length === 0) {
+      setDecisionFormError("Add at least one tradeoff (parameter and delta %) - a decision without its tradeoffs is not audit-defensible.");
+      return;
+    }
+    setDecisionFormError(null);
     setCreatingDecision(true);
     setLimitError(null);
     try {
@@ -471,16 +502,13 @@ export default function EvaluationPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           question: workspace?.engineering_question?.title,
-          selected_option: {
-            setup_name: "Setup A+ (Tuned Damping)",
-            params: { k_s: 35000.0, c: 1650.0, k_arb_f: 4500.0, k_arb_r: 3800.0 },
+          context: {
+            vehicle: workspace?.vehicle?.car_ref ?? null,
+            track: workspace?.vehicle?.track_ref ?? null,
           },
-          reason:
-            "Rebound damping reduction from 1,800 to 1,650 Ns/m attenuates initial contact patch normal force spike by 14.2% while retaining 94% of steady-state roll resistance.",
-          tradeoffs: [
-            { parameter: "tire_load_variation", delta_pct: -14.2, status: "IMPROVEMENT" },
-            { parameter: "body_roll_compliance", delta_pct: +1.8, status: "ACCEPTABLE_REGRESSION" },
-          ],
+          selected_option: { setup_name: setupName, params },
+          reason,
+          tradeoffs,
         }),
       });
       if (res.ok) {
@@ -491,9 +519,13 @@ export default function EvaluationPage() {
         if (err.detail && err.detail.error === "TRIAL_LIMIT_EXCEEDED") {
           setLimitError(err.detail);
         }
+      } else {
+        const err = await res.json().catch(() => ({}));
+        setDecisionFormError(typeof err.detail === "string" ? err.detail : "Decision creation failed.");
       }
     } catch (err) {
       console.error("Decision creation failed:", err);
+      setDecisionFormError("Decision creation failed.");
     } finally {
       setCreatingDecision(false);
     }
@@ -502,7 +534,7 @@ export default function EvaluationPage() {
   // Submit Custom Question
   const handleCreateCustomQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!customQuestionTitle.trim()) return;
+    if (!customQuestionTitle.trim() || customQuestionText.trim().length < 10) return;
     setSubmittingCustomQ(true);
     try {
       const res = await fetchWithAuth("/api/v1/trials/questions", {
@@ -510,7 +542,7 @@ export default function EvaluationPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           title: customQuestionTitle,
-          question_text: customQuestionText || "Investigating custom dynamics sensitivity.",
+          question_text: customQuestionText.trim(),
           severity: "HIGH",
         }),
       });
@@ -1820,22 +1852,100 @@ export default function EvaluationPage() {
             <div className="p-4 bg-[#0e0e11] border border-[#222] rounded-xl space-y-3 text-xs">
               <div className="font-bold text-white">Target Engineering Question:</div>
               <div className="text-gray-300 font-medium">&quot;{workspace?.engineering_question?.title}&quot;</div>
+              <p className="text-xs text-zinc-400">The record stores only what you enter below. Nothing is pre-filled.</p>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
-                <div className="bg-[#17171b] p-3 rounded-lg border border-[#252528]">
-                  <div className="text-xs text-zinc-400 uppercase font-bold">Selected Setup Option</div>
-                  <div className="text-white font-mono font-bold mt-1">Setup A+ (Tuned Damping: c = 1,650 Ns/m)</div>
-                </div>
-                <div className="bg-[#17171b] p-3 rounded-lg border border-[#252528]">
-                  <div className="text-xs text-zinc-400 uppercase font-bold">Engineering Tradeoff</div>
-                  <div className="text-signal font-mono font-bold mt-1">-14.2% tire load variation vs +1.8% pitch compliance</div>
+                <label className="block">
+                  <span className="text-xs text-zinc-400 uppercase font-bold">Selected setup name *</span>
+                  <input
+                    type="text"
+                    value={decSetupName}
+                    onChange={(e) => setDecSetupName(e.target.value)}
+                    placeholder="e.g. Setup B - High Roll Stiffness"
+                    className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-3 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                  />
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  {([
+                    ["k_s", "Spring k_s (N/m)", decKs, setDecKs],
+                    ["c", "Damper c (Ns/m)", decC, setDecC],
+                    ["k_arb_f", "ARB front (N/mm)", decArbF, setDecArbF],
+                    ["k_arb_r", "ARB rear (N/mm)", decArbR, setDecArbR],
+                  ] as const).map(([key, label, val, setter]) => (
+                    <label className="block" key={key}>
+                      <span className="text-xs text-zinc-400 uppercase font-bold">{label}</span>
+                      <input
+                        type="number"
+                        value={val}
+                        onChange={(e) => setter(e.target.value)}
+                        placeholder="0"
+                        className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                      />
+                    </label>
+                  ))}
                 </div>
               </div>
+
+              <label className="block">
+                <span className="text-xs text-zinc-400 uppercase font-bold">Engineering justification *</span>
+                <textarea
+                  value={decReason}
+                  onChange={(e) => setDecReason(e.target.value)}
+                  rows={3}
+                  placeholder="Why this option, in your own words, referencing the evidence you actually ran."
+                  className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-3 py-2 text-gray-200 placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                />
+              </label>
+
+              <div className="space-y-2">
+                <div className="text-xs text-zinc-400 uppercase font-bold">Tradeoffs *</div>
+                {decTradeoffs.map((t, i) => (
+                  <div className="grid grid-cols-1 sm:grid-cols-[1fr_110px_170px] gap-2" key={i}>
+                    <input
+                      type="text"
+                      value={t.parameter}
+                      onChange={(e) => setDecTradeoffs(decTradeoffs.map((x, j) => (j === i ? { ...x, parameter: e.target.value } : x)))}
+                      placeholder="parameter, e.g. tire_load_variation"
+                      className="rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      value={t.delta_pct}
+                      onChange={(e) => setDecTradeoffs(decTradeoffs.map((x, j) => (j === i ? { ...x, delta_pct: e.target.value } : x)))}
+                      placeholder="delta %"
+                      className="rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                    />
+                    <select
+                      value={t.status}
+                      onChange={(e) => setDecTradeoffs(decTradeoffs.map((x, j) => (j === i ? { ...x, status: e.target.value } : x)))}
+                      className="rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white focus:border-signal/60 focus:outline-none"
+                    >
+                      <option value="IMPROVEMENT">IMPROVEMENT</option>
+                      <option value="ACCEPTABLE_REGRESSION">ACCEPTABLE_REGRESSION</option>
+                      <option value="REGRESSION">REGRESSION</option>
+                    </select>
+                  </div>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => setDecTradeoffs([...decTradeoffs, { parameter: "", delta_pct: "", status: "IMPROVEMENT" }])}
+                  className="rounded-lg border border-hairline bg-carbon px-2.5 py-1.5 text-xs text-zinc-300 hover:border-signal hover:text-signal"
+                >
+                  + Add tradeoff
+                </button>
+              </div>
+
+              {decisionFormError && (
+                <div role="alert" className="rounded-lg border border-white/15 bg-panel px-3 py-2 text-xs text-zinc-200 flex items-center gap-2">
+                  <AlertTriangle size={12} className="shrink-0 text-zinc-400" />
+                  {decisionFormError}
+                </div>
+              )}
             </div>
 
             <button
               onClick={handleCreateDecision}
-              disabled={creatingDecision || isExpired}
+              disabled={creatingDecision || isExpired || !decSetupName.trim() || !decReason.trim()}
               className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {creatingDecision ? "Generating Cryptographic Record…" : "Create Formal Engineering Decision"}

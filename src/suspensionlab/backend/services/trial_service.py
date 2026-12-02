@@ -1287,41 +1287,43 @@ class TrialService:
         u_id = uuid.UUID(str(getattr(user, "user_id", None) or getattr(user, "id", None)))
 
         dec_id = f"DEC-FS-{uuid.uuid4().hex[:6].upper()}"
-        question_text = data.get("question") or "Why is front tire-load variation increasing during aggressive corner entry?"
-        selected_option = data.get("selected_option") or {
-            "setup_name": "Setup A+ (Tuned Damping)",
-            "params": {"k_s": 35000.0, "c": 1650.0, "k_arb_f": 4500.0, "k_arb_r": 3800.0},
-        }
-        reason = data.get("reason") or "Damping reduction from 1,800 to 1,650 Ns/m attenuates initial contact patch spike by 14.2% while maintaining roll angle control."
-        tradeoffs = data.get("tradeoffs") or [
-            {"parameter": "tire_load_variation", "delta_pct": -14.2, "status": "IMPROVEMENT"},
-            {"parameter": "body_roll_pitch_compliance", "delta_pct": +2.1, "status": "ACCEPTABLE_REGRESSION"},
-        ]
+        # A decision record carries only what the user actually supplied. Required
+        # fields are rejected when absent; optional fields stay empty instead of
+        # being filled with demonstration content (P0 truthfulness).
+        question_text = (data.get("question") or "").strip()
+        if not question_text:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="question is required: a decision record cannot be created without the engineering question it answers.",
+            )
+        reason = (data.get("reason") or "").strip()
+        if not reason:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="reason is required: a decision record cannot be created without the engineer's justification.",
+            )
+        selected_option = data.get("selected_option") or {}
+        tradeoffs = data.get("tradeoffs") or []
 
         decision = EngineeringDecision(
             decision_id=dec_id,
             question=question_text,
-            context={
-                "vehicle": "SLP-FS-EV-01",
-                "track": "FS-Michigan-Autocross",
-                "evaluation_badge": "PREPARED DEMONSTRATION",
-            },
-            candidates=data.get("candidates") or [
-                {"name": "Setup A — Baseline", "tire_load_var_n": 480.0},
-                {"name": "Setup B — High Roll Stiffness", "tire_load_var_n": 560.0},
-                {"name": "Setup A+ — Tuned Damping", "tire_load_var_n": 412.0},
-            ],
+            context=data.get("context") or {},
+            candidates=data.get("candidates") or [],
             selected_option=selected_option,
             reason=reason,
             tradeoffs=tradeoffs,
-            risks=data.get("risks") or ["Operating near allowable bump travel envelope (24mm of 28mm limit) under max aero loading."],
-            simulation_evidence=data.get("simulation_evidence") or {"solver": "QCAR-ODE-RK45", "runs_evaluated": 25, "pareto_rank": 0},
-            telemetry_evidence=data.get("telemetry_evidence") or {"session": "FS-Michigan-Autocross-FP1", "correlation": 0.94},
-            validation_evidence=data.get("validation_evidence") or {"constraints_satisfied": True, "travel_limit_cleared": True},
+            risks=data.get("risks") or [],
+            simulation_evidence=data.get("simulation_evidence") or {},
+            telemetry_evidence=data.get("telemetry_evidence") or {},
+            validation_evidence=data.get("validation_evidence") or {},
             status="RECOMMENDED",
-            author=getattr(user, "name", None) or "Evaluation Dynamics Engineer",
+            author=getattr(user, "name", None) or getattr(user, "email", None) or "Unknown author",
             artifact_hashes={
-                "provenance_sha256": compute_reproducibility_hash(selected_option.get("params", {}), {"tire_load_variation": 412.0}),
+                "provenance_sha256": compute_reproducibility_hash(
+                    selected_option.get("params", {}) if isinstance(selected_option, dict) else {},
+                    {},
+                ),
             },
             user_id=u_id,
             team_id=getattr(user, "team_id", None),
