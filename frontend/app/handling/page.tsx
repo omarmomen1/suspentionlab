@@ -31,9 +31,13 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PDFExport from "../../components/PDFExport";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
-import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
-import { verdictStatus } from "../../lib/v2/status";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { StudioItem } from "../../components/studio/viewMode";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { verdictStatus, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
 import PlanGate from "../../components/PlanGate";
@@ -60,12 +64,21 @@ const TABS = [
   { label: "Sensitivity", icon: Sliders },
 ];
 
+/** The six analyses this page can show, in the cockpit's own vocabulary. */
+const HANDLING_PANELS: StudioItem[] = TABS.map((t, i) => ({
+  id: `handling-${i}`,
+  label: t.label,
+  kind: "panel",
+  layer: 2,
+}));
+
 type Toast = { msg: string; type: "success" | "error" };
 
 function HandlingDashboard() {
   const { fetchWithAuth } = useAuth();
   const [isRunning, setIsRunning] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  const layers = useStudioLayers("handling");
   const [toast, setToast] = useState<Toast | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [telemetryData, setTelemetryData] = useState<any | null>(null);
@@ -356,6 +369,9 @@ function HandlingDashboard() {
 
   // V2 verdict. The handling model reports UNVALIDATED | PROVISIONAL | VALIDATED.
   const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier: validityData?.model_validation_status ?? null });
+  // The shell needs one label for the header pill and the footer receipt; the verdict helper
+  // only sets one for the special cases, so fall back to the canonical state name.
+  const verdictText = isRunning ? "Solving" : verdict.label ?? V2_LABEL[verdict.status];
 
   return (
     <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0 bg-[#0a0a0c] text-white">
@@ -376,123 +392,106 @@ function HandlingDashboard() {
         </div>
       )}
 
-      {/* Top Header Bar */}
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">
-              Handling & Understeer Cockpit
-            </span>
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold text-emerald-400">
-              Pacejka MF 5.2 Canonical
-            </span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight flex items-center gap-2">
-            Vehicle Dynamics & Load Transfer
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Validity Badge */}
-          {validityData && (
-            <button
-              onClick={() => setShowValidityModal(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#2a2a2e] bg-[#141416] hover:bg-[#1e1e22] text-xs font-medium transition-colors"
-              title="Click to view full mathematical & physical validity checks"
-            >
-              <ShieldCheck size={13} className="text-emerald-400" />
-              <span className="text-gray-300">Validity:</span>
-              <span className="text-emerald-400 font-bold">{validityData.model_validation_status}</span>
-            </button>
-          )}
-
-          {/* Provenance Badge */}
-          {provenanceData && (
-            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#222] bg-[#111] text-xs text-gray-400 font-mono">
-              <span>LUT: {provenanceData.kinematics_study_id}</span>
-              <span className="text-zinc-300">|</span>
-              <span>{provenanceData.solver_versions.handling_dynamics}</span>
-            </div>
-          )}
-
-          <SimHistory
-            storageKey="sl_sim_history_handling"
-            renderParams={(p) => [
-              ["Speed", `${p.v_init_kph} km/h`],
-              ["RollDist", `${p.roll_dist * 100}%`],
-              ["Maneuver", p.maneuver_type],
-            ]}
-            onRestore={(p) => {
-              setParams((prev) => ({ ...prev, ...p }));
-              showToast("Restored from history", "success");
-            }}
-          />
-
-          {/* Undo/Redo/Reset */}
-          <div className="flex items-center bg-[#141416] border border-[#252525] rounded-lg overflow-hidden">
-            <button
-              onClick={undo}
-              disabled={!canUndo}
-              title="Undo (Ctrl+Z)"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 disabled:opacity-30 transition-colors"
-            >
-              <Undo2 size={14} />
-            </button>
-            <button
-              onClick={redo}
-              disabled={!canRedo}
-              title="Redo (Ctrl+Y)"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 border-l border-[#252525] disabled:opacity-30 transition-colors"
-            >
-              <Redo2 size={14} />
-            </button>
-            <button
-              onClick={reset}
-              title="Reset to Defaults"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-red-400 border-l border-[#252525] transition-colors"
-            >
-              <RotateCcw size={14} />
-            </button>
-          </div>
-
-          <button
-            onClick={saveProfile}
-            disabled={isSaving}
-            className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40"
-          >
-            <Save size={13} className="text-signal" /> Save Setup
-          </button>
-
-          <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`} />
-          <DataExport results={diagramData} fileName={`Handling_Analysis`} />
-
-          <button
-            onClick={runFullAnalysis}
-            disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              isRunning
-                ? "bg-[#222] text-zinc-400 cursor-not-allowed"
-                : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"
-            }`}
-          >
-            {isRunning ? (
-              <>
-                <div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />
-                Solving ODE...
-              </>
-            ) : (
-              <>
-                <Play size={13} fill="currentColor" /> Solve Handling
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Workspace Layout */}
-      <StudioShell>
-        {/* Left Parameter Drawer */}
-        <ShellLeft className="lg:w-60">
+      <StudioCockpit
+        pageId="handling"
+        title="Vehicle Dynamics & Load Transfer"
+        subtitle="Handling and understeer cockpit · Pacejka MF 5.2 canonical"
+        methodLabel="Pacejka MF 5.2"
+        status={{
+          label: verdictText,
+          tone: isRunning ? "idle" : verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : "warn",
+        }}
+        numbers={[
+          { id: "kus", label: "Understeer gradient", value: isRunning ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
+          { id: "ay", label: "Peak lateral grip", value: isRunning ? "\u2014" : peakAy.toFixed(2), unit: "G" },
+          { id: "tau", label: "Yaw time constant", value: isRunning ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
+          { id: "axle", label: "Limiting axle", value: isRunning ? "\u2014" : limitingAxle },
+        ]}
+        primaryAction={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning, disabled: isRunning }}
+        onUndo={canUndo ? undo : undefined}
+        onRedo={canRedo ? redo : undefined}
+        onReset={reset}
+        secondaryActions={
+          <>
+            {validityData ? (
+              <button
+                onClick={() => setShowValidityModal(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-hairline bg-panel text-xs text-gray-300 hover:text-white"
+                title="Click to view full mathematical and physical validity checks"
+              >
+                <ShieldCheck size={12} className="text-emerald-400" />
+                <span>Validity</span>
+                <span className="font-bold text-emerald-400">{validityData.model_validation_status}</span>
+              </button>
+            ) : null}
+            {provenanceData ? (
+              <span className="flex items-center gap-1.5 rounded border border-hairline bg-panel px-2 py-1 font-mono text-xs text-gray-400">
+                LUT {provenanceData.kinematics_study_id} | {provenanceData.solver_versions.handling_dynamics}
+              </span>
+            ) : null}
+            <SimHistory
+              storageKey="sl_sim_history_handling"
+              renderParams={(p) => [
+                ["Speed", `${p.v_init_kph} km/h`],
+                ["RollDist", `${p.roll_dist * 100}%`],
+                ["Maneuver", p.maneuver_type],
+              ]}
+              onRestore={(p) => {
+                setParams((prev) => ({ ...prev, ...p }));
+                showToast("Restored from history", "success");
+              }}
+            />
+            <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`} />
+            <DataExport results={diagramData} fileName="Handling_Analysis" />
+          </>
+        }
+        leftCards={
+          <>
+            <VerdictRail
+              status={isRunning ? "UNVERIFIED" : verdict.status}
+              statusLabel={verdictText}
+              heroes={[
+                { label: "Understeer gradient", value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
+                { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
+                { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
+              ]}
+              solverVersion={provenanceData?.solver_versions?.handling_dynamics}
+            />
+            <StudioCard title="Test conditions" testId="handling-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Vehicle speed</dt>
+                  <dd className="font-mono text-gray-100">{params.v_init_kph} km/h</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Maneuver</dt>
+                  <dd className="truncate font-mono text-gray-100">{params.maneuver_type}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Roll distribution</dt>
+                  <dd className="font-mono text-gray-100">{(computedRollDist * 100).toFixed(1)}%</dd>
+                </div>
+              </dl>
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: [
+            { label: "Mass", value: params.m.toFixed(0), unit: "kg" },
+            { label: "CG height", value: params.h_cg.toFixed(2), unit: "m" },
+            { label: "Track width F", value: params.tw_f.toFixed(2), unit: "m" },
+            { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
+            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: "N/m" },
+            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: "N/m" },
+            { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: "N/m" },
+            { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: "N/m" },
+            { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
+            { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
+            { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
+            { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
+          ],
+          allInputs: (
+            <div className="space-y-4">
         <div className="w-full lg:w-64 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
           <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
@@ -603,39 +602,21 @@ function HandlingDashboard() {
             </ParamSection>
           </div>
         </div>
-        </ShellLeft>
-
-        {/* Right Dashboard Area */}
-        <ShellCenter>
-        <div id="sim-report" className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
-          {/* Top KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-            <KPICard
-              label="Understeer Gradient"
-              value={kusLinear}
-              unit="deg/G"
-              status={kusLinear > 0.1 ? "good" : kusLinear < -0.1 ? "bad" : "neutral"}
-            />
-            <KPICard
-              label="Peak Lateral Grip"
-              value={peakAy}
-              unit="G"
-              status={peakAy >= 1.05 ? "good" : "warn"}
-            />
-            <KPICard
-              label="Yaw Time Constant"
-              value={yawTau}
-              unit="ms"
-              status={yawTau <= 220 ? "good" : "warn"}
-            />
-            <KPICard
-              label="Limiting Axle"
-              value={limitingAxle}
-              unit=""
-              status={limitingAxle === "BALANCED" ? "good" : "neutral"}
-            />
-          </div>
-
+            </div>
+          ),
+        }}
+        footer={{
+          build: provenanceData?.solver_versions?.handling_dynamics ?? null,
+          acceptance: verdictText,
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={HANDLING_PANELS}
+      >
+          {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
+          <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
           {assumptionsWarnings.length > 0 && (
             <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
               <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
@@ -646,28 +627,9 @@ function HandlingDashboard() {
             </div>
           )}
 
-          {/* Navigation Tabs */}
-          <div className="flex gap-1.5 shrink-0 border-b border-[#1e1e22] pb-1.5">
-            {TABS.map((tab, i) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.label}
-                  onClick={() => setActiveTab(i)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    activeTab === i
-                      ? "bg-signal text-carbon border border-signal"
-                      : "bg-[#111113] border border-[#1e1e1e] text-zinc-300 hover:text-white hover:border-[#2a2a2a]"
-                  }`}
-                >
-                  <Icon size={12} /> {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tab Content Container */}
-          <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
+          {/* The panel card: one analysis at a time, the rest named in the chips below it. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-hairline bg-panel">
+          <div className="min-h-0 flex-1 overflow-hidden">
             {/* TAB 0: Handling Diagram */}
             {activeTab === 0 && diagramData && (
               <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
@@ -1412,22 +1374,17 @@ function HandlingDashboard() {
               limits={{ latG: diagramData.ay_peak_g }}
             />
           )}
-        </div>
-        </ShellCenter>
-        <ShellRight>
-          <VerdictRail
-            status={isRunning ? "UNVERIFIED" : verdict.status}
-            statusLabel={isRunning ? "Solving..." : verdict.label}
-            heroes={[
-              { label: "Understeer gradient", value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
-              { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
-              { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
-            ]}
-            solverVersion={provenanceData?.solver_versions?.handling_dynamics}
-            action={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning }}
+          </div>
+          <PanelChips
+            panels={HANDLING_PANELS}
+            activeId={`handling-${activeTab}`}
+            pinned={layers.pinned}
+            onShow={(id) => setActiveTab(Number(id.replace("handling-", "")))}
+            onPin={layers.pin}
+            variant="in-card"
           />
-        </ShellRight>
-      </StudioShell>
+          </div>
+      </StudioCockpit>
 
       {/* Model Validity Modal */}
       {showValidityModal && validityData && (
