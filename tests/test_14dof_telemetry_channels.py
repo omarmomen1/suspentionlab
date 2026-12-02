@@ -30,6 +30,7 @@ from suspensionlab.physics.dynamic_lap_sim import (
 )
 from suspensionlab.physics.dynamic_lap_telemetry import (
     CORNERS,
+    THIN_FACTOR,
     RecordingLapSimulator,
     build_recording_simulator,
     merge_channels_into_payload,
@@ -92,24 +93,35 @@ def lap() -> tuple[DynamicLapResult, dict]:
 
 
 def test_every_channel_is_present_and_sample_aligned(lap):
+    """Channels are thinned on the wire: kept sample k is record sample THIN_FACTOR*k."""
+    import math
+
     result, channels = lap
     n = len(result.times)
     assert n > 100, "a completed lap should log more than a hundred samples"
+    n_kept = math.ceil(n / THIN_FACTOR)
     for key in EXPECTED_CHANNELS:
         assert key in channels, f"{key} missing from the recorded channels"
         values = np.asarray(channels[key], dtype=float)
-        assert values.shape == (n,), f"{key} has {values.shape}, expected ({n},)"
+        assert values.shape == (n_kept,), f"{key} has {values.shape}, expected ({n_kept},)"
         assert not np.any(np.isnan(values)), f"{key} contains NaN"
         assert not np.any(np.isinf(values)), f"{key} contains inf"
+    assert channels["channels_thinning"]["factor"] == THIN_FACTOR
+    # Peak channels carry exact per-bucket extrema, aligned with the kept samples.
+    for corner in CORNERS:
+        for prefix, unit in (("unsprung_travel_", "_mm"), ("unsprung_velocity_", "_ms")):
+            base = f"{prefix}{corner}{unit}"
+            assert len(channels[f"{base}_min"]) == n_kept
+            assert len(channels[f"{base}_max"]) == n_kept
 
 
 def test_recorder_lines_up_with_the_solvers_own_arrays(lap):
-    """Sample k of the channels must be the same instant as sample k of the lap trace."""
+    """Kept sample k of the channels is the same instant as sample THIN_FACTOR*k of the lap trace."""
     result, channels = lap
     # Wheel speed is the state that also shows up in the solver's speed trace through
     # the rolling radius. If the recorder were off by one step, this correlation breaks.
     omega = np.asarray(channels["wheel_speed_rl_rads"], dtype=float)
-    speed = np.asarray(result.speeds, dtype=float)
+    speed = np.asarray(result.speeds, dtype=float)[::THIN_FACTOR]
     assert omega.shape == speed.shape
     correlation = float(np.corrcoef(omega, speed)[0, 1])
     assert correlation > 0.98, f"wheel speed and vehicle speed do not line up (r={correlation:.4f})"
@@ -128,7 +140,7 @@ def test_unsprung_channels_carry_real_motion(lap):
 
 def test_wheel_speeds_track_vehicle_speed(lap):
     result, channels = lap
-    speeds_kmh = np.asarray(result.speeds, dtype=float) * 3.6
+    speeds_kmh = np.asarray(result.speeds, dtype=float)[::THIN_FACTOR] * 3.6
     assert speeds_kmh.min() > 0.0
     for corner in CORNERS:
         omega = np.asarray(channels[f"wheel_speed_{corner}_rads"], dtype=float)
@@ -203,8 +215,9 @@ def test_merge_leaves_existing_telemetry_intact(lap):
 
 
 def test_unrecorded_simulator_yields_empty_channels():
-    """A simulator that never stepped has nothing to report, and must not raise."""
-    assert RecordingLapSimulator().channels_payload() == {}
-    payload = merge_channels_into_payload({"telemetry": {}}, RecordingLapSimulator().channels_payload())
-    assert payload["telemetry"] == {}
+    """A simulator that never stepped reports only the thinning note, and must not raise."""
+    empty = RecordingLapSimulator().channels_payload()
+    assert set(empty) == {"channels_thinning"}
+    payload = merge_channels_into_payload({"telemetry": {}}, empty)
+    assert set(payload["telemetry"]) == {"channels_thinning"}
     assert DynamicLapResult().to_dict()["telemetry"]["speeds_ms"] == []

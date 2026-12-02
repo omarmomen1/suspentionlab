@@ -1,0 +1,225 @@
+/**
+ * lib/v2/lap14.ts
+ *
+ * The data layer for the 14-DOF lap page. Two contracts live here:
+ *
+ * 1. The run contract. POST /api/v1/lapsim/run answers synchronously today: a
+ *    completed run returns 200 with the payload, so runLap14 resolves on the
+ *    first response. If a future worker answers 202 with a run id, the same
+ *    call polls every 2 s. The page code never changes when that day comes.
+ *    Synchronous runs are bounded by the platform's per-request time limit
+ *    (measured: 300 s, HTTP 504 FUNCTION_INVOCATION_TIMEOUT, 2026-12-02), and
+ *    the page says so next to the run button.
+ *
+ * 2. The thinned channel contract. The 14-DOF state channels arrive at
+ *    100 / factor Hz (factor 5, so 20 Hz): kept sample k is record sample
+ *    5k of the lap loop's own 100 Hz log. Peak channels (unsprung travel and
+ *    hop velocity) carry exact per-bucket _min/_max arrays, so the peak a
+ *    marker shows is a true solver extremum even though the line is thinned.
+ *    Wheel loads stay at full rate (existing consumers) and add their own
+ *    _min/_max buckets. channels_thinning in the payload documents all of it.
+ */
+
+export const LAP14_CORNERS = ["fl", "fr", "rl", "rr"] as const;
+export type Lap14Corner = (typeof LAP14_CORNERS)[number];
+export const CORNER_LABEL: Record<Lap14Corner, "FL" | "FR" | "RL" | "RR"> = {
+  fl: "FL",
+  fr: "FR",
+  rl: "RL",
+  rr: "RR",
+};
+
+/** Platform cap measured in production on 2026-12-02: 504 after 300.65 s. */
+export const SYNC_RUN_LIMIT_S = 300;
+
+export interface ThinMeta {
+  source_hz: number;
+  kept_hz: number;
+  factor: number;
+  alignment: string;
+  peaks: string;
+}
+
+export interface Lap14Payload {
+  status?: string;
+  model_version?: string;
+  lap_completed?: boolean;
+  total_time_s?: number | null;
+  sector_times_s?: number[];
+  max_speed_kmh?: number;
+  min_speed_kmh?: number;
+  avg_speed_kmh?: number;
+  energy_used_kj?: number;
+  avg_power_kw?: number;
+  telemetry?: Record<string, unknown>;
+}
+
+export function numArray(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((x): x is number => typeof x === "number" && Number.isFinite(x));
+}
+
+export function thinMeta(tel: Record<string, unknown> | undefined): ThinMeta | null {
+  const meta = tel?.channels_thinning as Partial<ThinMeta> | undefined;
+  if (!meta || typeof meta.factor !== "number") return null;
+  return meta as ThinMeta;
+}
+
+export interface Channel {
+  values: number[];
+  /** Exact per-bucket extrema of the full-rate record; null when the channel has none. */
+  min: number[] | null;
+  max: number[] | null;
+}
+
+export function channel(tel: Record<string, unknown> | undefined, name: string): Channel {
+  if (!tel) return { values: [], min: null, max: null };
+  const values = numArray(tel[name]);
+  const min = tel[`${name}_min`] !== undefined ? numArray(tel[`${name}_min`]) : null;
+  const max = tel[`${name}_max`] !== undefined ? numArray(tel[`${name}_max`]) : null;
+  return { values, min, max };
+}
+
+export interface Peak {
+  /** The exact extremum, from the per-bucket min/max record. Never a resampled value. */
+  value: number;
+  /** The bucket it happened in. Kept sample index === bucket index. */
+  bucket: number;
+  side: "min" | "max";
+}
+
+/**
+ * The true peak of a channel: the largest entry of the exact bucket extrema.
+ * Returns null when the channel carries no extrema, so a caller never mistakes
+ * a thinned line sample for the peak.
+ */
+export function exactPeak(ch: Channel, side: "min" | "max"): Peak | null {
+  const extrema = side === "max" ? ch.max : ch.min;
+  if (!extrema || extrema.length === 0) return null;
+  let bucket = 0;
+  for (let i = 1; i < extrema.length; i++) {
+    if (side === "max" ? extrema[i] > extrema[bucket] : extrema[i] < extrema[bucket]) bucket = i;
+  }
+  return { value: extrema[bucket], bucket, side };
+}
+
+/** The bucket where |travel| peaks across the four corners, for the 3D view. */
+export function peakTravelBucket(tel: Record<string, unknown> | undefined): number | null {
+  let best: { mag: number; bucket: number } | null = null;
+  for (const c of LAP14_CORNERS) {
+    const ch = channel(tel, `unsprung_travel_${c}_mm`);
+    for (const side of ["min", "max"] as const) {
+      const peak = exactPeak(ch, side);
+      if (peak && (best === null || Math.abs(peak.value) > best.mag)) {
+        best = { mag: Math.abs(peak.value), bucket: peak.bucket };
+      }
+    }
+  }
+  return best?.bucket ?? null;
+}
+
+export interface CornerStateAt {
+  label: "FL" | "FR" | "RL" | "RR";
+  travelMm: number;
+  loadN: number;
+  wheelSpeedRads: number;
+}
+
+/**
+ * The corner states the 3D view draws at one kept sample. Travel and wheel
+ * speed are thinned (index = bucket); wheel load is full rate, so its record
+ * index is bucket * factor. This is the only mapping the 3D component sees:
+ * every number on screen is a solver number.
+ */
+export function cornerStatesAt(
+  tel: Record<string, unknown> | undefined,
+  bucket: number,
+  factor: number,
+): CornerStateAt[] {
+  return LAP14_CORNERS.map((c) => {
+    const travel = channel(tel, `unsprung_travel_${c}_mm`).values;
+    const speed = channel(tel, `wheel_speed_${c}_rads`).values;
+    const load = channel(tel, `wheel_load_${c}_n`).values;
+    return {
+      label: CORNER_LABEL[c],
+      travelMm: travel[bucket] ?? 0,
+      loadN: load[Math.min(bucket * factor, Math.max(load.length - 1, 0))] ?? 0,
+      wheelSpeedRads: speed[bucket] ?? 0,
+    };
+  });
+}
+
+/** Body attitude at one kept sample, for the 3D view. Pitch/roll are full rate. */
+export function attitudeAt(
+  tel: Record<string, unknown> | undefined,
+  bucket: number,
+  factor: number,
+): { pitchDeg: number; rollDeg: number } {
+  const pitch = numArray(tel?.pitch_deg);
+  const roll = numArray(tel?.roll_deg);
+  const i = Math.min(bucket * factor, Math.max(pitch.length - 1, 0));
+  return { pitchDeg: pitch[i] ?? 0, rollDeg: roll[i] ?? 0 };
+}
+
+export type AuthFetcher = (url: string, options?: RequestInit) => Promise<Response>;
+
+export class LapRunError extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+    this.name = "LapRunError";
+  }
+}
+
+/**
+ * Run a lap against the async contract. A synchronous backend answers 200 with
+ * the finished payload and this resolves at once. A 202 with a run id switches
+ * to a 2 s poll until the run is done, failed, or ten minutes have passed.
+ */
+export async function runLap14(
+  fetcher: AuthFetcher,
+  body: unknown,
+  onPhase?: (phase: "running" | "queued" | "polling") => void,
+): Promise<Lap14Payload> {
+  onPhase?.("running");
+  const res = await fetcher("/api/v1/lapsim/run", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+
+  if (res.status === 202) {
+    const accepted = (await res.json().catch(() => ({}))) as { run_id?: string; id?: string };
+    const runId = accepted.run_id ?? accepted.id;
+    if (!runId) throw new LapRunError(202, "Run accepted but the response carried no run id.");
+    onPhase?.("queued");
+    const deadline = Date.now() + 10 * 60 * 1000;
+    for (;;) {
+      await new Promise((r) => setTimeout(r, 2000));
+      onPhase?.("polling");
+      const s = await fetcher(`/api/v1/lapsim/runs/${encodeURIComponent(runId)}`);
+      if (s.ok) {
+        const j = (await s.json()) as { status?: string; payload?: Lap14Payload; error?: string } & Lap14Payload;
+        if (j.status === "failed") throw new LapRunError(200, j.error || "The run failed.");
+        if (j.status === "done" || j.payload) return j.payload ?? j;
+        if (j.total_time_s !== undefined || j.telemetry) return j;
+      }
+      if (Date.now() > deadline) throw new LapRunError(0, "The run did not finish within ten minutes.");
+    }
+  }
+
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    const detail = text.length > 0 && text.length < 400 ? `: ${text}` : "";
+    if (res.status === 504) {
+      throw new LapRunError(
+        504,
+        `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit. The lap needs more integration time than one request allows today.`,
+      );
+    }
+    throw new LapRunError(res.status, `Run failed (${res.status})${detail}`);
+  }
+  return (await res.json()) as Lap14Payload;
+}

@@ -802,7 +802,23 @@ async def run_lap_sim(
 
     payload = _result_to_dict(result)
     if "dyn_channels" in locals():
-        payload.setdefault("telemetry", {}).update(dyn_channels)
+        telemetry = payload.setdefault("telemetry", {})
+        telemetry.update(dyn_channels)
+        # The new 14-DOF channels are thinned (see dynamic_lap_telemetry.THIN_META).
+        # Give the page the matching time base and the same exact-peak treatment
+        # for wheel loads, which stay at full rate for existing consumers.
+        from suspensionlab.physics.dynamic_lap_telemetry import THIN_FACTOR, bucket_extrema
+
+        times = result.times if hasattr(result, "times") else None
+        if times is not None and len(times):
+            telemetry["channel_times_s"] = [float(t) for t in list(times)[::THIN_FACTOR]]
+        for corner, key in enumerate(("fl", "fr", "rl", "rr")):
+            loads = list(result.wheel_loads_n[corner])
+            if not loads:
+                continue
+            mins, maxs = bucket_extrema(loads)
+            telemetry[f"wheel_load_{key}_n_min"] = mins
+            telemetry[f"wheel_load_{key}_n_max"] = maxs
     return payload
 
 
