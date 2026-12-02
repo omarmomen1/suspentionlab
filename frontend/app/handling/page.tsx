@@ -55,6 +55,14 @@ import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 
+/** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
+const handlingLayout = (spec: Record<string, unknown>) => {
+  const l = darkLayout(spec as any) as any;
+  l.title = { ...(l.title ?? {}), x: 0, xanchor: "left", xref: "paper" };
+  l.margin = { ...(l.margin ?? {}), t: 44, r: 12 };
+  return l;
+};
+
 const TABS = [
   { label: "Handling Diagram", icon: TrendingUp },
   { label: "Load Transfer", icon: Layers },
@@ -489,6 +497,11 @@ function HandlingDashboard() {
             { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
             { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
+            { label: "Roll stiffness F", value: kRollFront.toFixed(0), unit: "Nm/rad" },
+            { label: "Roll stiffness R", value: kRollRear.toFixed(0), unit: "Nm/rad" },
+            { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
+            { label: "Vehicle speed", value: params.v_init_kph.toFixed(0), unit: "km/h" },
+            { label: "Maneuver", value: params.maneuver_type },
           ],
           allInputs: (
             <div className="space-y-4">
@@ -618,10 +631,10 @@ function HandlingDashboard() {
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
           {assumptionsWarnings.length > 0 && (
-            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
-              <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
+              <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-semibold text-amber-300">Geometry Assumption Notice: </span>
+                <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
                 <span>{assumptionsWarnings.join(" • ")}</span>
               </div>
             </div>
@@ -655,8 +668,8 @@ function HandlingDashboard() {
                         line: { color: "#888", width: 1.5, dash: "dash" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Steering Angle vs Lateral Accel (Ay)", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Steering Angle vs Lateral Accel (Ay)", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Steering Wheel Angle (deg)", font: { color: "#777", size: 10 } } },
                     })}
@@ -697,8 +710,8 @@ function HandlingDashboard() {
                         line: { color: "#ff2d55", width: 1.5, dash: "dot" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Understeer Gradient Kus vs Lateral Accel", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Understeer Gradient Kus vs Lateral Accel", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Kus (deg/G)", font: { color: "#777", size: 10 } } },
                     })}
@@ -729,8 +742,8 @@ function HandlingDashboard() {
                         line: { color: "#bf5af2", width: 2 },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Axle Friction Utilization (Front vs Rear)", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Axle Friction Utilization (Front vs Rear)", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Friction Coefficient Demand μ", font: { color: "#777", size: 10 } } },
                     })}
@@ -750,13 +763,13 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Body Sideslip β",
-                        line: { color: "#ff9f0a", width: 2 },
+                        line: { color: "#a78bfa", width: 2 },
                         fill: "tozeroy",
                         fillcolor: "rgba(255,159,10,0.05)",
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Vehicle Body Sideslip Angle β vs Ay", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Vehicle Body Sideslip Angle β vs Ay", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Sideslip Angle (deg)", font: { color: "#777", size: 10 } } },
                     })}
@@ -803,8 +816,8 @@ function HandlingDashboard() {
                         line: { color: "#C8F04B" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Front Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Front Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Load Transfer ΔFz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -843,11 +856,11 @@ function HandlingDashboard() {
                         mode: "lines",
                         name: "Unsprung Inertial",
                         stackgroup: "one",
-                        line: { color: "#ff9f0a" },
+                        line: { color: "#a78bfa" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Rear Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Rear Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Load Transfer ΔFz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -866,8 +879,8 @@ function HandlingDashboard() {
                       { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_rl), type: "scatter", mode: "lines", name: "RL (Inner)", line: { color: "#bf5af2", dash: "dash" } },
                       { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_rr), type: "scatter", mode: "lines", name: "RR (Outer)", line: { color: "#bf5af2", width: 2 } },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "4-Corner Wheel Vertical Loads Fz", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "4-Corner Wheel Vertical Loads Fz", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Normal Force Fz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -931,7 +944,7 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Front Right (Outer)</span>
-                          <span className="text-amber-400 font-mono">Near Saturation</span>
+                          <span className="text-signal font-mono">Near Saturation</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_fr} N</span></div>
@@ -994,8 +1007,8 @@ function HandlingDashboard() {
                         line: { color: "#bf5af2", width: 2 },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Pacejka MF 5.2 Lateral Force Curve Fy vs Slip Angle", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Pacejka MF 5.2 Lateral Force Curve Fy vs Slip Angle", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Tire Slip Angle α (deg)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Force Fy (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1031,8 +1044,8 @@ function HandlingDashboard() {
                         line: { color: "#C8F04B", width: 1.5, dash: "dash" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Yaw Response Transient vs Steering Input", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Yaw Response Transient vs Steering Input", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Yaw Rate (°/s) / Steer (°)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1060,11 +1073,11 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Sideslip β (deg)",
-                        line: { color: "#ff9f0a", width: 1.5 },
+                        line: { color: "#a78bfa", width: 1.5 },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Lateral Acceleration & Vehicle Sideslip", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Lateral Acceleration & Vehicle Sideslip", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Ay (G) / Sideslip (°)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1083,8 +1096,8 @@ function HandlingDashboard() {
                       { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_rl, type: "scatter", mode: "lines", name: "Fz RL", line: { color: "#bf5af2", dash: "dot" } },
                       { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_rr, type: "scatter", mode: "lines", name: "Fz RR", line: { color: "#bf5af2", width: 2 } },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Dynamic Wheel Load Transfer During Maneuver", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Dynamic Wheel Load Transfer During Maneuver", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Vertical Load Fz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1178,8 +1191,8 @@ function HandlingDashboard() {
                           line: { color: "#C8F04B", width: 2.5, dash: "dash" },
                         },
                       ]}
-                      layout={darkLayout({
-                        title: { text: "Steering Angle Comparison (Setup A vs Setup B)", font: { color: "#ddd", size: 12 } },
+                      layout={handlingLayout({
+                        title: { x: 0, xanchor: "left", text: "Steering Angle Comparison (Setup A vs Setup B)", font: { color: "#ddd", size: 12 } },
                         xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                         yaxis: { ...DARK_BASE.yaxis, title: { text: "Steering Wheel Angle (deg)", font: { color: "#777", size: 10 } } },
                       })}
@@ -1209,8 +1222,8 @@ function HandlingDashboard() {
                           line: { color: "#C8F04B", width: 2.5, dash: "dash" },
                         },
                       ]}
-                      layout={darkLayout({
-                        title: { text: "Understeer Gradient Kus Comparison", font: { color: "#ddd", size: 12 } },
+                      layout={handlingLayout({
+                        title: { x: 0, xanchor: "left", text: "Understeer Gradient Kus Comparison", font: { color: "#ddd", size: 12 } },
                         xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                         yaxis: { ...DARK_BASE.yaxis, title: { text: "Kus (deg/G)", font: { color: "#777", size: 10 } } },
                       })}
@@ -1323,8 +1336,8 @@ function HandlingDashboard() {
                             marker: { size: 6 },
                           },
                         ]}
-                        layout={darkLayout({
-                          title: { text: `Understeer Sensitivity vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
+                        layout={handlingLayout({
+                          title: { x: 0, xanchor: "left", text: `Understeer Sensitivity vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: sweepData.parameter_name, font: { color: "#777", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "K_us (deg/G)", font: { color: "#777", size: 10 } } },
                         })}
@@ -1347,8 +1360,8 @@ function HandlingDashboard() {
                             marker: { size: 6 },
                           },
                         ]}
-                        layout={darkLayout({
-                          title: { text: `Peak Lateral Grip vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
+                        layout={handlingLayout({
+                          title: { x: 0, xanchor: "left", text: `Peak Lateral Grip vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: sweepData.parameter_name, font: { color: "#777", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Peak Ay (G)", font: { color: "#777", size: 10 } } },
                         })}
@@ -1416,7 +1429,7 @@ function HandlingDashboard() {
                     className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
                       check.status === "pass"
                         ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                        : "bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                        : "bg-signal/10 text-signal border border-signal/30"
                     }`}
                   >
                     {check.status}
