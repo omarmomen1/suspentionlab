@@ -94,7 +94,7 @@ export default function WorkspaceStatusBar() {
               label="Active Vehicle"
               value={vehicle.name}
               max={28}
-              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] overflow-hidden whitespace-nowrap align-middle"
+              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] truncate min-w-[5ch] inline-block align-middle"
             />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {vehicle.version}
@@ -111,7 +111,7 @@ export default function WorkspaceStatusBar() {
               label="Active Setup"
               value={setup.name}
               max={26}
-              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] overflow-hidden whitespace-nowrap align-middle"
+              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] truncate min-w-[5ch] inline-block align-middle"
             />
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
@@ -133,7 +133,7 @@ export default function WorkspaceStatusBar() {
               label={describeTrackLike(track.name).kind}
               value={track.name}
               max={24}
-              className="font-medium text-gray-200 max-w-[130px] overflow-hidden whitespace-nowrap align-middle"
+              className="font-medium text-gray-200 max-w-[130px] truncate min-w-[5ch] inline-block align-middle"
             />
             {trackIsDefault ? (
               <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>
