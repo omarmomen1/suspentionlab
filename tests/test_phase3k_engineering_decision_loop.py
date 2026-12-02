@@ -98,287 +98,168 @@ async def async_test_db():
 @pytest.mark.asyncio
 async def test_complete_phase3k_engineering_decision_loop(async_test_db: AsyncSession):
     """
-    Executes the entire Phase 3K engineering workflow end-to-end:
-    Session #381 -> Investigation #91 -> Question #17 -> Experiment #52 ->
-    Simulation #1844 -> Setup #92 -> Comparison #31 -> Optimization #18 ->
-    Validation #31 -> Decision #12 -> Approval #8 -> Timeline -> Session #382.
+    Runs the workflow end to end with inputs the test supplies. The service invents
+    nothing: telemetry, baselines, parameters, predictions and approver all come from here.
     """
     uid = str(uuid.uuid4())
     tid = str(uuid.uuid4())
+    S = EngineeringDecisionLoopService
 
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 1 & 2: Track Session & Telemetry (#381)
-    # ──────────────────────────────────────────────────────────────────────────
-    track_session = await EngineeringDecisionLoopService.create_track_session(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        session_number=381,
-        session_code="TS-381",
-        track_name="Silverstone GP",
-        vehicle_id="CAR-2026-07",
-        setup_id="SETUP-91",
-        duration_s=8.0,
-    )
-    assert track_session["session_number"] == 381
-    assert track_session["session_code"] == "TS-381"
-    assert track_session["sample_count"] == 800
-    assert len(track_session["artifact_hash"]) == 64
-    assert track_session["summary_metrics"]["peak_lat_g"] > 1.5
+    n = 400
+    t = np.linspace(0.0, 4.0, n)
+    lat = (1.5 * np.sin(2 * np.pi * 0.5 * t)).tolist()
+    channels = {
+        "time": t.tolist(),
+        "speed_ms": [30.0] * n,
+        "lat_g": lat,
+        "slip_angle_f_deg": [abs(x) * 3.0 for x in lat],
+    }
 
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 3: Detection & Investigation (#91)
-    # ──────────────────────────────────────────────────────────────────────────
-    investigation = await EngineeringDecisionLoopService.detect_anomaly(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        session_id_or_code="TS-381",
-        investigation_number=91,
-    )
-    assert investigation["investigation_number"] == 91
-    assert investigation["investigation_code"] == "INV-91"
-    assert investigation["session_code"] == "TS-381"
-    assert "Front axle lateral performance decreased" in investigation["symptom"]
-    assert investigation["severity"] == "CRITICAL"
-    assert investigation["evidence_snapshot"]["residual_deficit_g"] == 0.20
-    assert len(investigation["artifact_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 4: Engineering Question (#17)
-    # ──────────────────────────────────────────────────────────────────────────
-    question_text = "Why did front axle lateral performance decrease in Session 381?"
-    question = await EngineeringDecisionLoopService.create_engineering_question(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        investigation_code="INV-91",
-        question_number=17,
-        question_text=question_text,
-        vehicle_id="CAR-2026-07",
-        setup_id="SETUP-91",
-    )
-    assert question["question_id"] == "Q-17"
-    assert question["question_text"] == question_text
-    assert question["context"]["investigation_code"] == "INV-91"
-    assert question["context"]["session_code"] == "TS-381"
-    assert len(question["linked_evidence"]) >= 2
-    assert question["status"] == "INVESTIGATING"
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 5: Multi-Pillar Evidence
-    # ──────────────────────────────────────────────────────────────────────────
-    evidence = await EngineeringDecisionLoopService.gather_evidence(
-        db=async_test_db,
-        question_id="Q-17",
-        previous_session_code="TS-380",
-    )
-    assert evidence["question_id"] == "Q-17"
-    assert evidence["telemetry_session"] == "TS-381"
-    assert evidence["baseline_setup"]["setup_id"] == "SETUP-91"
-    assert "scipy.integrate.solve_ivp" in evidence["baseline_simulation"]["solver"]
-    assert evidence["residuals"]["r2_correlation"] > 0.85
-    assert evidence["previous_session_comparison"]["previous_session"] == "TS-380"
-    assert len(evidence["provenance_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 6 & 7: Hypothesis & Experiment (#52)
-    # ──────────────────────────────────────────────────────────────────────────
-    hypothesis_text = (
-        "Increasing front roll stiffness from 14,000 N/m to 18,500 N/m and damper rate c by +12% "
-        "shifts lateral load transfer forward, arresting front slip angle expansion and restoring Turn 8 apex lateral grip."
-    )
-    experiment = await EngineeringDecisionLoopService.create_experiment(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        question_id="Q-17",
-        experiment_number=52,
-        hypothesis=hypothesis_text,
-    )
-    assert experiment["experiment_number"] == 52
-    assert experiment["experiment_code"] == "EXP-52"
-    assert experiment["changed_parameters"]["k_arb_f"] == 18500.0
-    assert experiment["changed_parameters"]["c"] == 2464.0
-    assert "m_s" in experiment["unchanged_parameters"]
-    assert "k_t" in experiment["unchanged_parameters"]
-    assert len(experiment["constraints"]) >= 3
-    assert len(experiment["result_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 8: Real Physics Simulation (#1844)
-    # ──────────────────────────────────────────────────────────────────────────
-    simulation = await EngineeringDecisionLoopService.execute_simulation(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        experiment_code="EXP-52",
-        simulation_number=1844,
-        params={"m_s": 320.0, "m_u": 45.0, "k_s": 35000.0, "c": 2464.0, "k_t": 220000.0, "MR": 0.85, "k_arb_f": 18500.0, "k_arb_r": 16000.0},
-    )
-    assert simulation["seq"] == 1844
-    assert simulation["label"] == "RUN-001844"
-    assert "RK45" in simulation["solver_version"]
-    assert simulation["result"]["damping_ratio"] >= 0.25  # Within operating envelope [0.25, 0.85]
-    assert len(simulation["params_hash"]) == 64
-    assert len(simulation["result_hash"]) == 64
-    assert simulation["compute_seconds"] >= 0.0
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 9: Deep Setup Comparison (#31)
-    # ──────────────────────────────────────────────────────────────────────────
-    comparison = await EngineeringDecisionLoopService.compare_setups(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        comparison_number=31,
-        baseline_setup_id="SETUP-91",
-        candidate_setup_id="SETUP-92",
-        simulation_run_id="RUN-001844",
-        measured_session_code="TS-381",
-    )
-    assert comparison["comparison_number"] == 31
-    assert comparison["comparison_code"] == "COMP-31"
-    assert comparison["baseline_setup_id"] == "SETUP-91"
-    assert comparison["candidate_setup_id"] == "SETUP-92"
-    assert len(comparison["deltas"]) >= 5
-    # Verify delta calculation
-    ay_delta = next(d for d in comparison["deltas"] if d["metric"] == "peak_lateral_accel_g")
-    assert ay_delta["baseline"] == 1.88
-    assert ay_delta["candidate"] == 2.04
-    assert ay_delta["delta_abs"] == 0.16
-    assert ay_delta["delta_pct"] == 8.5
-    assert "confidence_interval_95" in comparison["uncertainty"]
-    assert comparison["validity"]["numerically_valid"] is True
-    assert comparison["validity"]["model_validity_status"] == "VALIDATED"
-    assert len(comparison["artifact_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 10: Optimization Calling Real Simulation Engine (#18)
-    # ──────────────────────────────────────────────────────────────────────────
-    optimization = await EngineeringDecisionLoopService.run_optimization(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        experiment_code="EXP-52",
-        optimization_number=18,
-        sweep_steps=4,
-    )
-    assert optimization["optimization_number"] == 18
-    assert optimization["optimization_code"] == "OPT-18"
-    assert optimization["optimal_setup_id"] == "SETUP-92"
-    assert optimization["solver_calls"] == 16  # 4 x 4 live ODE solver calls
-    assert optimization["status"] == "CONVERGED"
-    assert len(optimization["artifact_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 11: Blind Validation (Zero Data Leakage) (#31)
-    # ──────────────────────────────────────────────────────────────────────────
-    validation = await EngineeringDecisionLoopService.execute_blind_validation(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        setup_id="SETUP-92",
-        telemetry_session_code="TS-381",
-        validation_number=31,
-    )
-    assert validation["validation_number"] == 31
-    assert validation["validation_code"] == "VAL-31"
-    assert validation["is_zero_leakage"] is True  # Mathematical disjoint proof
-    assert validation["holdout_r2"] >= 0.85
-    assert validation["gate_verdict"] == "PASSED"
-    assert len(validation["artifact_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 12: Engineering Decision Record (#12)
-    # ──────────────────────────────────────────────────────────────────────────
-    decision = await EngineeringDecisionLoopService.create_engineering_decision(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        decision_number=12,
-        selected_setup_id="SETUP-92",
-        question=question_text,
-        author="Lead Dynamics Specialist",
-    )
-    assert decision["decision_id"] == "DEC-12"
-    assert decision["selected_setup"] == "SETUP-92"
-    assert len(decision["candidates"]) == 3
-    assert len(decision["tradeoffs"]) >= 2
-    assert decision["simulation_evidence"]["peak_lateral_accel_g"] == 2.04
-    assert decision["status"] == "VALIDATED"  # Pre-approval uncertainty state
-    assert len(decision["artifact_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 13: Human Approval with Cryptographic Signature (#8)
-    # ──────────────────────────────────────────────────────────────────────────
-    approval = await EngineeringDecisionLoopService.approve_decision(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        decision_code="DEC-12",
-        approval_number=8,
-        approver_name="James Wilson",
-        approver_role="Chief Race Engineer",
-    )
-    assert approval["approval_number"] == 8
-    assert approval["approval_code"] == "APPR-8"
-    assert approval["approver_name"] == "James Wilson"
-    assert approval["approver_role"] == "Chief Race Engineer"
-    assert approval["status"] == "APPROVED"
-    assert len(approval["approval_signature"]) == 64  # HMAC-SHA256
-    assert len(approval["artifact_hash"]) == 64
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 14: Timeline Event & Institutional Memory Reconstruction
-    # ──────────────────────────────────────────────────────────────────────────
-    timeline_event = await EngineeringDecisionLoopService.record_timeline_event(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        decision_code="DEC-12",
-    )
-    assert "Approved Decision: DEC-12" in timeline_event["title"]
-    assert timeline_event["setup_ref"] == "SETUP-92"
-    assert timeline_event["approval_status"] == "APPROVED"
-
-    # Reconstruct complete 11-step lineage from multiple query identifiers
-    for q_id in ("DEC-12", "SETUP-92", "12"):
-        reconstructed = await EngineeringDecisionLoopService.reconstruct_complete_lineage(
-            db=async_test_db,
-            identifier=q_id,
+    # No telemetry supplied: rejected, nothing generated.
+    with pytest.raises(ValueError):
+        await S.create_track_session(
+            db=async_test_db, user_id=uid, team_id=tid, session_number=1, session_code="TS-T1",
+            track_name="Test Track", vehicle_id="VEH-T", setup_id="SET-A",
         )
-        assert reconstructed["provenance_verified"] is True
-        assert len(reconstructed["lineage"]) == 11
-        steps = reconstructed["lineage"]
 
-        assert steps[0]["stage"] == "TRACK_SESSION" and steps[0]["id"] == "TS-381"
-        assert steps[1]["stage"] == "DETECTION" and steps[1]["id"] == "INV-91"
-        assert steps[2]["stage"] == "ENGINEERING_QUESTION" and steps[2]["id"] == "Q-17"
-        assert steps[3]["stage"] == "EXPERIMENT" and steps[3]["id"] == "EXP-52"
-        assert steps[4]["stage"] == "SIMULATION" and steps[4]["id"] == "RUN-001844"
-        assert steps[5]["stage"] == "SETUP" and steps[5]["id"] == "SETUP-92"
-        assert steps[6]["stage"] == "COMPARISON" and steps[6]["id"] == "COMP-31"
-        assert steps[7]["stage"] == "OPTIMIZATION" and steps[7]["id"] == "OPT-18"
-        assert steps[8]["stage"] == "BLIND_VALIDATION" and steps[8]["id"] == "VAL-31"
-        assert steps[9]["stage"] == "ENGINEERING_DECISION" and steps[9]["id"] == "DEC-12"
-        assert steps[10]["stage"] == "APPROVAL" and steps[10]["id"] == "APPR-8"
-
-    # ──────────────────────────────────────────────────────────────────────────
-    # Stage 15: Next Track Session Verification (Closing the Loop) (#382)
-    # ──────────────────────────────────────────────────────────────────────────
-    next_session = await EngineeringDecisionLoopService.execute_next_track_session(
-        db=async_test_db,
-        user_id=uid,
-        team_id=tid,
-        approved_decision_code="DEC-12",
-        next_session_number=382,
+    sess = await S.create_track_session(
+        db=async_test_db, user_id=uid, team_id=tid, session_number=1, session_code="TS-T1",
+        track_name="Test Track", vehicle_id="VEH-T", setup_id="SET-A", telemetry_channels=channels,
     )
-    assert next_session["status"] == "TRACK_LOOP_CLOSED"
-    assert next_session["decision_verified_on_track"] is True
-    assert next_session["deployed_setup"] == "SETUP-92"
-    assert next_session["gain_lat_g"] == 0.18
-    assert next_session["measured_apex_lateral_g"] == 2.03
+    assert sess["sample_count"] == n
+    assert sess["duration_s"] == pytest.approx(4.0)
+    assert "corner_apex_regime" not in sess["summary_metrics"]
+
+    inv = await S.detect_anomaly(
+        db=async_test_db, user_id=uid, team_id=tid, session_id_or_code="TS-T1",
+        investigation_number=1, detection_type="LAT_G_BELOW_EXPECTED", expected_peak_lat_g=1.8,
+    )
+    assert inv["severity"] == "UNRATED"
+    assert inv["evidence_snapshot"]["expected_baseline"] == 1.8
+    assert inv["evidence_snapshot"]["residual_deficit_g"] == pytest.approx(1.8 - max(lat), abs=1e-3)
+
+    with pytest.raises(LookupError):
+        await S.create_engineering_question(
+            db=async_test_db, user_id=uid, team_id=tid, investigation_code="INV-NOPE",
+            question_number=1, question_text="q",
+        )
+    q = await S.create_engineering_question(
+        db=async_test_db, user_id=uid, team_id=tid, investigation_code="INV-1",
+        question_number=1, question_text="Why is peak lateral g below expectation?",
+        vehicle_id="VEH-T", setup_id="SET-A", author="Test Engineer",
+    )
+    assert q["question_id"] == "Q-1"
+    assert q["severity"] == "UNRATED"
+    assert len(q["linked_evidence"]) == 2
+
+    ev = await S.gather_evidence(db=async_test_db, question_id="Q-1")
+    assert ev["telemetry_session"] == "TS-T1"
+    assert ev["baseline_simulation"] is None and ev["residuals"] is None
+    assert ev["previous_session_comparison"] is None
+    assert ev["baseline_setup"]["parameters"] is None
+
+    parent = {"m_s": 300.0, "m_u": 40.0, "k_s": 30000.0, "c": 2000.0, "k_t": 200000.0, "MR": 1.0}
+    with pytest.raises(ValueError):
+        await S.create_experiment(
+            db=async_test_db, user_id=uid, team_id=tid, question_id="Q-1", experiment_number=1,
+            hypothesis="h", parent_setup=parent, changed_parameters={"not_a_param": 1.0},
+        )
+    exp = await S.create_experiment(
+        db=async_test_db, user_id=uid, team_id=tid, question_id="Q-1", experiment_number=1,
+        hypothesis="Stiffer damper reduces peak transmissibility", parent_setup=parent,
+        changed_parameters={"c": 2400.0}, author="Test Engineer",
+    )
+    assert exp["parameter_changes"][0]["baseline"] == 2000.0
+    assert exp["parameter_changes"][0]["delta_pct"] == 20.0
+    assert exp["constraints"] == []
+
+    with pytest.raises(ValueError):
+        await S.execute_simulation(
+            db=async_test_db, user_id=uid, team_id=tid, experiment_code="EXP-1",
+            simulation_number=1, params={"m_s": 300.0},
+        )
+    base_run = await S.execute_simulation(
+        db=async_test_db, user_id=uid, team_id=tid, experiment_code="EXP-NONE",
+        simulation_number=1, params=parent,
+    )
+    cand_run = await S.execute_simulation(
+        db=async_test_db, user_id=uid, team_id=tid, experiment_code="EXP-1",
+        simulation_number=2, params={**parent, "c": 2400.0},
+    )
+    assert cand_run["label"] == "RUN-000002"
+    assert cand_run["solver_version"] == "not recorded"
+    assert "peak_lateral_accel_g" not in cand_run["result"]
+
+    comp = await S.compare_setups(
+        db=async_test_db, user_id=uid, team_id=tid, comparison_number=1,
+        baseline_setup_id="SET-A", candidate_setup_id="SET-B",
+        baseline_simulation_run_id=base_run["label"], simulation_run_id=cand_run["label"],
+    )
+    d = next(x for x in comp["deltas"] if x["metric"] == "damping_ratio")
+    assert d["baseline"] == base_run["result"]["damping_ratio"]
+    assert d["candidate"] == cand_run["result"]["damping_ratio"]
+    assert comp["uncertainty"] == {"estimated": False}
+    assert comp["validity"]["model_validity_status"] == "UNVALIDATED"
+
+    opt = await S.run_optimization(
+        db=async_test_db, user_id=uid, team_id=tid, experiment_code="EXP-1", optimization_number=1,
+        base_params=parent, sweep_ranges={"c": [1500.0, 3000.0]}, sweep_steps=4,
+    )
+    assert opt["solver_calls"] == 4
+    assert opt["optimal_setup_id"] == "OPT-1-BEST"
+    assert 1500.0 <= opt["optimal_parameters"]["c"] <= 3000.0
+
+    with pytest.raises(ValueError):
+        await S.execute_blind_validation(
+            db=async_test_db, user_id=uid, team_id=tid, setup_id="SET-B",
+            telemetry_session_code="TS-T1", validation_number=1, predicted_lat_g=[0.0, 1.0],
+        )
+    good = await S.execute_blind_validation(
+        db=async_test_db, user_id=uid, team_id=tid, setup_id="SET-B", telemetry_session_code="TS-T1",
+        validation_number=1, predicted_lat_g=lat,
+    )
+    assert good["fit_r2"] is None
+    assert good["holdout_r2"] == pytest.approx(1.0)
+    bad = await S.execute_blind_validation(
+        db=async_test_db, user_id=uid, team_id=tid, setup_id="SET-B", telemetry_session_code="TS-T1",
+        validation_number=2, predicted_lat_g=[0.0] * n,
+    )
+    assert bad["gate_verdict"] == "FAILED"
+
+    with pytest.raises(ValueError):
+        await S.create_engineering_decision(
+            db=async_test_db, user_id=uid, team_id=tid, decision_number=1, selected_setup_id="SET-B",
+            question="", reason="", candidates=[], selected_option={},
+        )
+    dec = await S.create_engineering_decision(
+        db=async_test_db, user_id=uid, team_id=tid, decision_number=1, selected_setup_id="SET-B",
+        question="Which damper rate?", reason="Lower transmissibility in the sweep",
+        candidates=[{"setup_id": "SET-A"}, {"setup_id": "SET-B"}], selected_option={"setup_id": "SET-B", "c": 2400.0},
+        simulation_run_id=cand_run["label"], validation_code="VAL-1", telemetry_session_code="TS-T1",
+        author="Test Engineer",
+    )
+    assert dec["status"] == "PROPOSED"
+    assert dec["tradeoffs"] == []
+    assert dec["validation_evidence"]["holdout_r2"] == pytest.approx(1.0)
+    assert dec["simulation_evidence"]["simulation_run"] == "RUN-000002"
+
+    appr = await S.approve_decision(
+        db=async_test_db, user_id=uid, team_id=tid, decision_code="DEC-1", approval_number=1,
+        approver_name="Test Approver", approver_role="Test Role",
+    )
+    assert appr["approver_name"] == "Test Approver"
+    assert appr["notes"] is None
+    assert len(appr["approval_signature"]) == 64
+
+    ev_t = await S.record_timeline_event(
+        db=async_test_db, user_id=uid, team_id=tid, decision_code="DEC-1", author="Test Engineer",
+    )
+    assert ev_t["approval_status"] == "APPROVED"
+
+    rec = await S.reconstruct_complete_lineage(db=async_test_db, identifier="DEC-1")
+    assert len(rec["lineage"]) == 11
+    assert not hasattr(S, "execute_next_track_session")
+
 
 
 # ── ZERO DATA LEAKAGE MATHEMATICAL PROOF TEST ──────────────────────────────────
@@ -501,16 +382,22 @@ async def test_decision_loop_api_routes():
 
     client = TestClient(app)
 
-    # 1. Test POST /api/v1/decision-loop/track-session
-    resp = client.post(
-        "/api/v1/decision-loop/track-session",
-        json={"session_number": 381, "session_code": "TS-381", "track_name": "Silverstone GP",
-              "vehicle_id": "CAR-TEST", "setup_id": "SETUP-TEST"},
-    )
+    # 1. POST /api/v1/decision-loop/track-session: rejected without telemetry, accepted with it
+    body = {"session_number": 1, "session_code": "TS-T1", "track_name": "Test Track",
+            "vehicle_id": "VEH-T", "setup_id": "SET-A"}
+    no_tel = client.post("/api/v1/decision-loop/track-session", json=body)
+    assert no_tel.status_code == 422
+    chans = {"time": [i * 0.01 for i in range(50)], "speed_ms": [30.0] * 50,
+             "lat_g": [0.02 * i for i in range(50)], "slip_angle_f_deg": [0.1 * i for i in range(50)]}
+    resp = client.post("/api/v1/decision-loop/track-session", json={**body, "telemetry_channels": chans})
     assert resp.status_code == 201
     data = resp.json()
-    assert data["session_number"] == 381
-    assert data["session_code"] == "TS-381"
+    assert data["session_code"] == "TS-T1"
+    assert data["sample_count"] == 50
+
+    # Requests with no identifiers are refused, not filled from a script
+    assert client.post("/api/v1/decision-loop/track-session", json={"session_number": 381}).status_code == 422
+    assert client.post("/api/v1/decision-loop/next-track-session", json={}).status_code in (404, 405)
 
     # 2. Test POST /api/v1/decision-loop/diagnose-failure
     fail_resp = client.post(

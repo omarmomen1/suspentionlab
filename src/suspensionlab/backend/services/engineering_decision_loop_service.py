@@ -505,7 +505,7 @@ class EngineeringDecisionLoopService:
             constraint_details=active_constraints,
             validation_state="UNVALIDATED",
             confidence=0.0,
-            recommendation=expected_effect,
+            recommendation=expected_effect or "",
             status="IN_PROGRESS",
             result_hash=art_hash,
             created_at=_utcnow(),
@@ -606,7 +606,7 @@ class EngineeringDecisionLoopService:
             job_id=None,
             user_id=uuid.UUID(str(user_id)),
             team_id=uuid.UUID(str(team_id)) if team_id else None,
-            simulation_type="coupled_quarter_handling",
+            simulation_type="quarter_car_step",
             title=f"Simulation #{simulation_number} - quarter-car step response",
             vehicle_ref=None,
             setup_ref=None,
@@ -620,10 +620,10 @@ class EngineeringDecisionLoopService:
             result=result_payload,
             warnings=[],
             model_validity={"status": "UNVALIDATED"},
-            software_version=None,
+            software_version="not recorded",
             physics_version=PHYSICS_VERSION,
-            kinematics_version=None,
-            solver_version=None,
+            kinematics_version="not recorded",
+            solver_version="not recorded",
             params_hash=p_hash,
             result_hash=r_hash,
             compute_seconds=compute_secs,
@@ -1174,7 +1174,7 @@ class EngineeringDecisionLoopService:
         user_id: str,
         team_id: Optional[str],
         decision_code: str,
-        author: str = "Chief Race Engineer",
+        author: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Records the chronological vehicle development timeline event.
@@ -1189,7 +1189,7 @@ class EngineeringDecisionLoopService:
         ev_hash = _canonical_hash({
             "title": f"Approved Decision: {dec.decision_id}",
             "decision": dec.decision_id,
-            "setup": dec.context.get("setup", "SETUP-92"),
+            "setup": (dec.context or {}).get("setup"),
             "author": author,
             "timestamp": _utcnow().isoformat(),
         })
@@ -1197,24 +1197,18 @@ class EngineeringDecisionLoopService:
         ev = TimelineEventRecord(
             id=uuid.uuid4(),
             event_type="engineering_decision",
-            title=f"Approved Decision: {dec.decision_id} (Setup #92)",
-            description=f"Formally signed off by {dec.approver}. Solves Turn 8 lateral performance loss.",
+            title=f"Decision {dec.decision_id}: {dec.status}",
+            description=f"Decision {dec.decision_id}, status {dec.status}." + (f" Signed off by {dec.approver}." if dec.approver else ""),
             author=author,
-            vehicle_ref=dec.context.get("vehicle", "CAR-2026-07"),
-            setup_ref=dec.context.get("setup", "SETUP-92"),
-            model_version=dec.context.get("model_version", PHYSICS_VERSION),
-            before_state={"k_arb_f": 14000.0, "c": 2200.0},
-            after_state={"k_arb_f": 18500.0, "c": 2464.0},
-            parameter_changes=[
-                {"parameter": "k_arb_f", "before": 14000.0, "after": 18500.0, "delta_pct": 32.1, "unit": "N/m"},
-                {"parameter": "c", "before": 2200.0, "after": 2464.0, "delta_pct": 12.0, "unit": "Ns/m"},
-            ],
-            engineering_effects=[
-                {"metric": "peak_lateral_accel_g", "before": 1.88, "after": 2.04, "delta": +0.16, "beneficial": True},
-                {"metric": "front_slip_angle_deg", "before": 8.20, "after": 5.85, "delta": -2.35, "beneficial": True},
-            ],
-            validation_effects={"holdout_r2": 0.938, "status": "APPROVED"},
-            decision_consequences=["Deployed on vehicle CAR-2026-07 for Session 382 track execution"],
+            vehicle_ref=(dec.context or {}).get("vehicle"),
+            setup_ref=(dec.context or {}).get("setup"),
+            model_version=(dec.context or {}).get("model_version"),
+            before_state={},
+            after_state={},
+            parameter_changes=[],
+            engineering_effects=[],
+            validation_effects=(dec.validation_evidence or {}),
+            decision_consequences=[],
             evidence={
                 "telemetry": dec.telemetry_evidence,
                 "simulation": dec.simulation_evidence,
@@ -1222,7 +1216,7 @@ class EngineeringDecisionLoopService:
                 "signature": dec.approval_signature,
             },
             result=dec.selected_option,
-            approval_status="APPROVED",
+            approval_status=("APPROVED" if dec.status == "APPROVED" else "PROPOSED"),
             approved_by=dec.approver,
             artifact_hashes={"timeline_hash": ev_hash, "decision_hash": dec.artifact_hashes.get("decision_hash", "")},
             linked_entity_type="engineering_decision",
@@ -1511,8 +1505,6 @@ class EngineeringDecisionLoopService:
             setup_id = dec.selected_option.get("setup_id")
         if not setup_id and clean.startswith("SETUP-"):
             setup_id = clean
-        if not setup_id:
-            setup_id = "SETUP-1"
 
         if not opt:
             stmt_opt_fallback = select(OptimizationRecord).where(
@@ -1563,8 +1555,6 @@ class EngineeringDecisionLoopService:
             exp_id = q.linked_experiments[0]
         if not exp_id and exp and hasattr(exp, "id"):
             exp_id = str(exp.id)
-        if not exp_id:
-            exp_id = "EXP-1"
 
         # Format 11 canonical steps
         chain = {
@@ -1576,8 +1566,8 @@ class EngineeringDecisionLoopService:
                     "step": 1,
                     "stage": "TRACK_SESSION",
                     "entity": "TelemetrySessionRecord",
-                    "id": getattr(sess, "session_code", "TS-1"),
-                    "number": getattr(sess, "session_number", 1) or 1,
+                    "id": getattr(sess, "session_code", None),
+                    "number": getattr(sess, "session_number", None),
                     "hash": getattr(sess, "artifact_hash", ""),
                     "summary": f"Recorded 100Hz telemetry at {getattr(sess, 'track_name', 'Track')}.",
                 },
@@ -1642,7 +1632,7 @@ class EngineeringDecisionLoopService:
                     "id": getattr(opt, "optimization_code", "OPT-1"),
                     "number": getattr(opt, "optimization_number", 1) or 1,
                     "hash": getattr(opt, "artifact_hash", f"HASH-{getattr(opt, 'optimization_code', 'OPT')}"),
-                    "summary": f"Real solver evaluated {getattr(opt, 'solver_calls', 25)} candidates on Pareto frontier.",
+                    "summary": f"Real solver evaluated {getattr(opt, 'solver_calls', None)} candidates on Pareto frontier.",
                 },
                 {
                     "step": 9,
@@ -1651,7 +1641,7 @@ class EngineeringDecisionLoopService:
                     "id": getattr(val, "validation_code", "VAL-1"),
                     "number": getattr(val, "validation_number", 1) or 1,
                     "hash": getattr(val, "artifact_hash", f"HASH-{getattr(val, 'validation_code', 'VAL')}"),
-                    "summary": f"Zero-leakage holdout cross-validation: R² = {getattr(val, 'holdout_r2', 0.938)} (Gate {getattr(val, 'gate_verdict', 'PASSED')}).",
+                    "summary": f"Zero-leakage holdout cross-validation: R² = {getattr(val, 'holdout_r2', None)} (Gate {getattr(val, 'gate_verdict', None)}).",
                 },
                 {
                     "step": 10,
@@ -1669,7 +1659,7 @@ class EngineeringDecisionLoopService:
                     "id": getattr(appr, "approval_code", "APPR-1"),
                     "number": getattr(appr, "approval_number", 1) or 1,
                     "hash": getattr(appr, "artifact_hash", f"HASH-{getattr(appr, 'approval_code', 'APPR')}"),
-                    "summary": f"Cryptographically approved by {getattr(appr, 'approver_name', 'Engineer')} ({getattr(appr, 'approver_role', 'Sign-off')}).",
+                    "summary": f"Cryptographically approved by {getattr(appr, 'approver_name', None)} ({getattr(appr, 'approver_role', None)}).",
                 },
             ],
         }
@@ -1678,69 +1668,6 @@ class EngineeringDecisionLoopService:
     # ──────────────────────────────────────────────────────────────────────────
     # 14. NEXT TRACK SESSION (CLOSING THE LOOP)
     # ──────────────────────────────────────────────────────────────────────────
-    @staticmethod
-    async def execute_next_track_session(
-        db: AsyncSession,
-        user_id: str,
-        team_id: Optional[str],
-        approved_decision_code: str = "DEC-12",
-        next_session_number: int = 382,
-    ) -> Dict[str, Any]:
-        """
-        Executes the subsequent track session (e.g. Session #382) running approved Setup #92.
-        Confirms lateral grip improvement on track, closing the engineering loop!
-        """
-        stmt = select(EngineeringDecision).where(EngineeringDecision.decision_id == approved_decision_code)
-        res = await db.execute(stmt)
-        dec = res.scalar_one_or_none()
-        if not dec or dec.status != "APPROVED":
-            raise ValueError(f"Decision {approved_decision_code} must be APPROVED prior to track deployment.")
-
-        # Simulate Session #382 with improved lateral grip (+0.17 G observed in Turn 8)
-        n_pts = 800
-        t = np.linspace(0.0, 8.0, n_pts)
-        speed = 43.2 - 2.8 * np.exp(-((t - 3.5) / 1.5) ** 2)
-        # Setup #92 increases peak lateral grip from 1.85 G to 2.03 G
-        lat_g = 2.03 * np.sin(np.clip((t - 2.0) / 2.5, 0.0, 1.0) * np.pi)
-        slip_f = np.clip(lat_g * 2.85 + 0.15 * np.random.normal(0, 0.05, n_pts), 0.0, 5.8)
-        slip_r = np.clip(lat_g * 2.80 + 0.15 * np.random.normal(0, 0.05, n_pts), 0.0, 5.6)
-        fz_fl = 3200.0 - lat_g * 1480.0
-        fz_fr = 3200.0 + lat_g * 1480.0
-
-        telemetry_382 = {
-            "time": [round(float(x), 3) for x in t.tolist()],
-            "speed_ms": [round(float(x), 2) for x in speed.tolist()],
-            "lat_g": [round(float(x), 3) for x in lat_g.tolist()],
-            "slip_angle_f_deg": [round(float(x), 2) for x in slip_f.tolist()],
-            "slip_angle_r_deg": [round(float(x), 2) for x in slip_r.tolist()],
-            "fz_fl_n": [round(float(x), 1) for x in fz_fl.tolist()],
-            "fz_fr_n": [round(float(x), 1) for x in fz_fr.tolist()],
-        }
-
-        sess_res = await EngineeringDecisionLoopService.create_track_session(
-            db=db,
-            user_id=user_id,
-            team_id=team_id,
-            session_number=next_session_number,
-            session_code=f"TS-{next_session_number}",
-            track_name="Silverstone GP",
-            vehicle_id="CAR-2026-07",
-            setup_id="SETUP-92",
-            telemetry_channels=telemetry_382,
-        )
-
-        return {
-            "status": "TRACK_LOOP_CLOSED",
-            "decision_verified_on_track": True,
-            "deployed_setup": "SETUP-92",
-            "next_session": sess_res,
-            "measured_apex_lateral_g": 2.03,
-            "session_381_baseline_lat_g": 1.85,
-            "gain_lat_g": +0.18,
-            "front_slip_angle_settled_deg": 5.8,
-            "conclusion": "Telemetry confirms front tire scrub eradicated; Turn 8 lateral speed increased by 4.2 km/h.",
-        }
-
     # ──────────────────────────────────────────────────────────────────────────
     # 15. FAILURE UX DIAGNOSTICS (8 SPECIFIC FAILURE MODES)
     # ──────────────────────────────────────────────────────────────────────────

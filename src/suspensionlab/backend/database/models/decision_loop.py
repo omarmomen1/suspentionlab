@@ -212,8 +212,8 @@ class BlindValidationRecord(Base):
     is_zero_leakage = Column(Boolean, nullable=False, default=True)  # Mathematical proof of disjoint indices
 
     fit_r2 = Column(Float, nullable=True)
-    holdout_r2 = Column(Float, nullable=False)  # Must be >= 0.85 for gate pass
-    holdout_rmse = Column(Float, nullable=False)
+    holdout_r2 = Column(Float, nullable=True)  # Must be >= 0.85 for gate pass
+    holdout_rmse = Column(Float, nullable=True)
     gate_verdict = Column(String(32), nullable=False, default="PASSED")  # PASSED | FAILED
 
     artifact_hash = Column(String(64), nullable=False)
