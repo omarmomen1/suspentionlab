@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, Suspense } from "react";
+import { AlertTriangle } from "lucide-react";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -266,7 +267,8 @@ function DurabilityDashboard() {
                       <h3 className="text-sm font-semibold text-zinc-200">Relative durability index (higher = longer life)</h3>
                       <p className="text-xs text-zinc-400">Palmgren-Miner cumulative damage proxy (D = sum n_i/N_i) using schematic body-RMS scaling constants</p>
                     </div>
-                    <span className="rounded border border-[#C8F04B]/40 bg-[#C8F04B]/10 px-2.5 py-1 font-mono text-xs text-[#C8F04B]">
+                    <span className="flex items-center gap-1.5 rounded border border-white/20 bg-white/5 px-2.5 py-1 font-mono text-xs text-gray-200">
+                      <AlertTriangle size={12} aria-hidden />
                       SCHEMATIC / PLACEHOLDER CONSTANTS
                     </span>
                   </div>

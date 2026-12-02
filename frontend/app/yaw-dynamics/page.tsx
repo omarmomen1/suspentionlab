@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useCallback, useRef, useEffect, Suspense } from "react";
+import { AlertTriangle } from "lucide-react";
 import Plot from "../../components/sim/Plot";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
@@ -331,10 +332,11 @@ function YawDynamicsDashboard() {
               {/* Wave 13 item 1: flagged while either value is still the generic default. */}
               {genericCAlpha && (
                 <div
-                  className="rounded border border-[#C8F04B]/40 bg-[#C8F04B]/10 px-2 py-1.5 text-xs leading-snug text-[#C8F04B]"
+                  className="flex items-start gap-1.5 rounded border border-white/20 bg-white/5 px-2 py-1.5 text-xs leading-snug text-gray-200"
                   data-testid="generic-c-alpha-warning"
                 >
-                  {GENERIC_C_ALPHA_WARNING}
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
+                  <span>{GENERIC_C_ALPHA_WARNING}</span>
                 </div>
               )}
             </ParamGroup>
@@ -376,10 +378,11 @@ function YawDynamicsDashboard() {
                 {/* Wave 13 item 1: the diagram itself says what drives it. */}
                 {genericCAlpha && (
                   <div
-                    className="mt-2 text-xs leading-snug text-[#C8F04B]/90"
+                    className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-gray-300"
                     data-testid="generic-c-alpha-diagram-note"
                   >
-                    {GENERIC_C_ALPHA_WARNING}
+                    <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
+                    <span>{GENERIC_C_ALPHA_WARNING}</span>
                   </div>
                 )}
               </>
