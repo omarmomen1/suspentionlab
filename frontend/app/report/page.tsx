@@ -751,10 +751,10 @@ function ReportContent() {
               {/* Approval Box */}
               <div className={`mt-6 p-4 rounded-xl border ${
                 isApproved
-                  ? "bg-emerald-950/30 border-emerald-500/40 text-signal"
+                  ? "bg-panel border-signal text-gray-100"
                   : isRejected
                   ? "bg-rose-950/30 border-rose-500/40 text-rose-300"
-                  : "bg-amber-950/30 border-amber-500/40 text-amber-300"
+                  : "bg-panel border-hairline text-gray-100"
               }`}>
                 <div className="flex items-center justify-between">
                   <span className="font-bold flex items-center gap-1.5">
