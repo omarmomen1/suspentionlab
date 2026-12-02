@@ -1,20 +1,20 @@
-
-// Half Car Page
-
 "use client";
-import { useState, useRef, Suspense, useMemo, useEffect } from "react";
+
+import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
-import dynamic from "next/dynamic";
+import Plot from "../../components/sim/Plot";
+import StudioShell from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import PanelChips from "../../components/studio/PanelChips";
+import ParamInput, { ParamGroup } from "../../components/studio/analysis/ParamInput";
+import { SecondaryButton } from "../../components/studio/analysis/FormField";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { HALF_CAR_INVENTORY, HALF_CAR_PANELS } from "../../components/studio/inventories-setup-analysis";
+import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useJobPolling } from "../../hooks/useJobPolling";
 import { promptModal } from "../../components/sim/ModalHost";
-import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
-
-import {
-  Play, Settings2, AlertTriangle,
-  Activity, Save, X, TrendingUp, BarChart3,
-  GitBranch, Crosshair, Undo2, Redo2, RotateCcw
-} from "lucide-react";
-import { useUndoRedo } from "../../hooks/useUndoRedo";
 import PDFExport from "../../components/PDFExport";
 import DataExport from "../../components/DataExport";
 import ComparePanel from "../../components/ComparePanel";
@@ -24,33 +24,8 @@ import DamperLUTInput from "../../components/DamperLUTInput";
 import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
-
-import Plot from "../../components/sim/Plot";
-import KPICard from "../../components/sim/KPICard";
-import PlotBox from "../../components/sim/PlotBox";
-import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { computePsd } from "../../lib/fft";
-
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
-
-const ROAD_PROFILES = [
-  { label: "Step Input",        value: "step"    },
-  { label: "Pothole",           value: "pothole" },
-  { label: "Sine Wave",         value: "sine"    },
-  { label: "Random (ISO 8608)", value: "random"  },
-  { label: "Impulse",           value: "impulse" },
-];
-
-const TABS = [
-  { label: "Time Domain",       icon: TrendingUp  },
-  { label: "Pitch-Heave",       icon: GitBranch   },
-  { label: "Phase Space",       icon: BarChart3   },
-  { label: "PSD Analysis",      icon: Crosshair   },
-];
-
-// ─── Plotly dark-theme base ──────────────────────────────────────────────────
-type Status = "good" | "warn" | "bad" | "neutral";
-type Toast  = { msg: string; type: "success" | "error" };
+import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 
 interface HalfCarResults {
   f_n_heave: number;
@@ -59,6 +34,17 @@ interface HalfCarResults {
 }
 
 type HalfCarState = HalfCarResults | { error: boolean; message: string; [key: string]: any };
+type Toast = { msg: string; type: "success" | "error" };
+
+const DEFAULT_PARAMS = {
+  m_s: 1200.0, I_y: 1800.0, m_uf: 40.0, m_ur: 40.0, k_sf: 30000.0, k_sr: 35000.0, c_f: 2500.0, c_r: 3000.0,
+  k_tf: 250000.0, k_tr: 250000.0, L: 2.6, weight_dist: 50.0, speed_kph: 72.0, road_profile: "step", amplitude: 0.05, frequency: 2.0, duration: 5.0,
+  damper_curve_v_f: null as number[] | null, damper_curve_f_f: null as number[] | null,
+  damper_curve_v_r: null as number[] | null, damper_curve_f_r: null as number[] | null,
+};
+
+const fmt = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 
 function HalfCarDashboard() {
   const searchParams = useSearchParams();
@@ -68,15 +54,12 @@ function HalfCarDashboard() {
   const [isRunning, setIsRunning] = useState(false);
   const [isSaving,  setIsSaving]  = useState(false);
   const [results,   setResults]   = useState<HalfCarState | null>(null);
-  const [activeTab, setActiveTab] = useState(0);
   const [toast,     setToast]     = useState<Toast | null>(null);
+  const [ranAt,     setRanAt]     = useState<string | null>(null);
+  const layers = useStudioLayers("half-car");
+  const [activePanel, setActivePanel] = useState(HALF_CAR_PANELS[0].id);
 
-  const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo({
-    m_s: 1200.0, I_y: 1800.0, m_uf: 40.0, m_ur: 40.0, k_sf: 30000.0, k_sr: 35000.0, c_f: 2500.0, c_r: 3000.0,
-    k_tf: 250000.0, k_tr: 250000.0, L: 2.6, weight_dist: 50.0, speed_kph: 72.0, road_profile: "step", amplitude: 0.05, frequency: 2.0, duration: 5.0,
-    damper_curve_v_f: null as number[] | null, damper_curve_f_f: null as number[] | null,
-    damper_curve_v_r: null as number[] | null, damper_curve_f_r: null as number[] | null,
-  });
+  const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo(DEFAULT_PARAMS);
 
   const showToast = (msg: string, type: Toast["type"]) => { setToast({ msg, type }); setTimeout(() => setToast(null), 3500); };
 
@@ -118,13 +101,14 @@ function HalfCarDashboard() {
         setIsRunning(false);
         return;
       }
-      
+      const stamp = () => setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
       if (data.job_id) {
         pollJob({
           jobId: data.job_id,
           authHeader,
           onCompleted: (result) => {
             setResults(result);
+            stamp();
             saveSimulationToHistory("sl_sim_history_hcar", params, result);
             setIsRunning(false);
           },
@@ -135,6 +119,7 @@ function HalfCarDashboard() {
         });
       } else {
         setResults(data);
+        stamp();
         saveSimulationToHistory("sl_sim_history_hcar", params, data);
         setIsRunning(false);
       }
@@ -193,109 +178,126 @@ function HalfCarDashboard() {
     return { freqs, psd: psdOneSided };
   }, [results]);
 
-  const hasResults = results && !results.error;
-  const r = results;
+  const hasResults = Boolean(results && !results.error);
+  const r = hasResults ? (results as HalfCarResults) : null;
+
+  const numbers: CockpitNumber[] = r ? [
+    ...(finite(r.f_n_heave) ? [{ id: "half-car.number.heave_freq", label: "Heave natural frequency", value: fmt(r.f_n_heave, 2), unit: "Hz" }] : []),
+    ...(finite(r.f_n_pitch) ? [{ id: "half-car.number.pitch_freq", label: "Pitch natural frequency", value: fmt(r.f_n_pitch, 2), unit: "Hz" }] : []),
+    ...(finite(r.rms_heave_accel) ? [{ id: "half-car.number.rms_heave", label: "RMS heave acceleration", value: fmt(r.rms_heave_accel, 3), unit: "m/s2" }] : []),
+    ...(finite(r.rms_susp_travel_f) ? [{ id: "half-car.number.rms_travel_f", label: "RMS front suspension travel", value: fmt(r.rms_susp_travel_f * 1000, 1), unit: "mm" }] : []),
+  ] : [];
+
+  const rows = r ? [
+    ...(finite(r.f_n_uf) ? [{ label: "Front wheel-hop frequency", value: fmt(r.f_n_uf, 2), unit: "Hz" }] : []),
+    ...(finite(r.f_n_ur) ? [{ label: "Rear wheel-hop frequency", value: fmt(r.f_n_ur, 2), unit: "Hz" }] : []),
+    ...(finite(r.rms_pitch_accel) ? [{ label: "RMS pitch acceleration", value: fmt(r.rms_pitch_accel, 3), unit: "rad/s2" }] : []),
+    ...(finite(r.rms_susp_travel_r) ? [{ label: "RMS rear suspension travel", value: fmt(r.rms_susp_travel_r * 1000, 1), unit: "mm" }] : []),
+    { label: "Road profile", value: params.road_profile },
+    { label: "Speed", value: fmt(params.speed_kph, 0), unit: "km/h" },
+    { label: "Sprung mass", value: fmt(params.m_s, 0), unit: "kg" },
+    { label: "Wheelbase", value: fmt(params.L, 2), unit: "m" },
+    { label: "Front weight bias", value: fmt(params.weight_dist, 0), unit: "%" },
+    ...(params.damper_curve_v_f ? [{ label: "Front damper", value: "non-linear curve" }] : []),
+    ...(params.damper_curve_v_r ? [{ label: "Rear damper", value: "non-linear curve" }] : []),
+  ] : [];
+
+  const visibility = panelVisibility(layers.mode, HALF_CAR_PANELS, layers.pinned, activePanel);
+  const showPanel = (id: string) => {
+    setActivePanel(id);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const plotCfg = { responsive: true, displayModeBar: false };
+  const mm = (arr: number[] | undefined) => arr?.map((v) => v * 1000);
+  const deg = (arr: number[] | undefined) => arr?.map((v) => v * 180 / Math.PI);
 
   return (
-    <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0">
-      {toast && (
-        <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium transition-all ${toast.type === "success" ? "bg-[#0a1f12] border-emerald-800/50 text-emerald-300" : "bg-[#1f0a0a] border-red-800/50 text-red-300"}`}>
-          {toast.msg} <button onClick={() => setToast(null)} className="opacity-50 hover:opacity-100 ml-1"><X size={13} /></button>
-        </div>
-      )}
-
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">4-DOF Pitch Plane · RK45 ODE</span>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Half Car</h1>
-        </div>
-
-        <div className="flex items-center gap-2">
+    <StudioShell
+      pageId="half-car"
+      title="Half car"
+      subtitle="4-DOF pitch plane, heave and pitch coupling, RK45 ODE"
+      methodLabel="4-DOF pitch plane"
+      status={{ label: isRunning ? "Working" : results?.error ? "Failed" : r ? "Computed" : "Not run", tone: isRunning ? "idle" : results?.error ? "bad" : r ? "ok" : "idle" }}
+      numbers={numbers}
+      primaryAction={{ label: "Run solver", onClick: runSimulation, loading: isRunning }}
+      secondaryActions={
+        <>
           <SimHistory storageKey="sl_sim_history_hcar" renderParams={(p, m) => [["m_s", p.m_s], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["RMS", m?.rms_body_accel], ["TX", m?.peak_transmissibility], ["fₙ", m?.f_n_s]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
-          {/* Undo/Redo/Reset Controls */}
-          <div className="flex items-center bg-[#141416] border border-[#252525] rounded-lg overflow-hidden mr-2">
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!canUndo}
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo parameter change"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-            >
-              <Undo2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={!canRedo}
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo parameter change"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 hover:text-white border-l border-[#252525] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-            >
-              <Redo2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={reset}
-              title="Reset to Defaults"
-              aria-label="Reset parameters to defaults"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-red-400/80 hover:text-red-400 border-l border-[#252525] transition-colors"
-            >
-              <RotateCcw size={14} />
-            </button>
-          </div>
-          <button onClick={saveProfile} disabled={isSaving} className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40">
-            <Save size={13} className="text-signal" /> Save Setup
-          </button>
+          <SecondaryButton onClick={saveProfile} disabled={isSaving}>Save setup</SecondaryButton>
           <PDFExport captureId="sim-report" fileName={`HCar_${params.m_s}`} />
           <DataExport results={results} fileName={`HCar_${params.m_s}`} />
-
-          <button id="btn-run" onClick={runSimulation} disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${isRunning ? "bg-[#222] text-zinc-400 cursor-not-allowed" : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"}`}>
-            {isRunning ? <><div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />Solving…</> : <><Play size={13} fill="currentColor" /> Run Solver</>}
-          </button>
-        </div>
-      </div>
-
-      {/* Screen Reader Live Solver Announcer */}
-      <div className="sr-only" role="status" aria-live="polite">
-        {isRunning
-          ? "Solving 4-DOF half car ODE system..."
-          : results
-          ? `Simulation completed. Heave frequency: ${(results as any).f_n_heave?.toFixed(2) ?? "N/A"} Hertz, Pitch frequency: ${(results as any).f_n_pitch?.toFixed(2) ?? "N/A"} Hertz`
-          : ""}
-      </div>
-
-      <div className="flex flex-1 gap-4 overflow-hidden min-h-0">
-        <div className="w-60 shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10"><h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2"><Settings2 size={13} className="text-signal" /> Parameters</h2></div>
-          <div className="p-4 space-y-5">
+        </>
+      }
+      onUndo={canUndo ? undo : undefined}
+      onRedo={canRedo ? redo : undefined}
+      onReset={reset}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={isRunning ? "RUNNING" : results?.error ? "FAILED" : r ? "OK" : "NOT_RUN"}
+            statusLabel={isRunning ? "Working" : results?.error ? "Failed" : r ? "Computed" : "Not run"}
+            heroes={[]}
+            solverVersion="/simulate/half-car"
+          >
+            <p data-testid="half-car-scope-note" className="text-xs leading-relaxed text-gray-400">
+              4-DOF pitch-plane model (heave, pitch, two wheel hops) with linear springs and optional
+              non-linear damper curves, solved with RK45. Ride and body-control trends over the chosen
+              road profile, not a lap-time statement.
+            </p>
+            {results?.error && (
+              <p role="alert" className="mt-3 whitespace-pre-wrap text-xs leading-snug text-red-300">{results.message as string}</p>
+            )}
+          </VerdictRail>
+          <StudioCard title="Test conditions" testId="half-car-test-conditions">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Road profile</dt><dd className="font-mono text-gray-100">{params.road_profile}</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Amplitude</dt><dd className="font-mono text-gray-100">{fmt(params.amplitude * 1000, 0)} mm</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Duration</dt><dd className="font-mono text-gray-100">{fmt(params.duration, 1)} s</dd></div>
+              {params.road_profile === "sine" && (
+                <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Frequency</dt><dd className="font-mono text-gray-100">{fmt(params.frequency, 1)} Hz</dd></div>
+              )}
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Speed</dt><dd className="font-mono text-gray-100">{fmt(params.speed_kph, 0)} km/h</dd></div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={r ? {
+        rows,
+        allInputs: (
+          <div className="space-y-4" data-testid="half-car-all-inputs">
             <VehiclePresets onSelect={(p) => setParams(prev => ({ ...prev, ...p.params, road_profile: p.road_profile.profile_type, amplitude: p.road_profile.amplitude, frequency: p.road_profile.frequency, duration: p.road_profile.duration }))} />
-            <ParamSection title="Sprung Mass">
-              <ParameterInput label="Total Mass" val={params.m_s} unit="kg" min={1} onChange={(v) => setParams({ ...params, m_s: v })} />
-              <ParameterInput label="Pitch Inertia Iy" val={params.I_y} unit="kg·m²" min={1} onChange={(v) => setParams({ ...params, I_y: v })} />
-              <ParameterInput label="Wheelbase L" val={params.L} unit="m" step={0.1} min={0.1} onChange={(v) => setParams({ ...params, L: v })} />
-              <ParameterInput label="Weight Dist (F)" val={params.weight_dist} unit="%" step={1} min={10} onChange={(v) => setParams({ ...params, weight_dist: v })} />
-            </ParamSection>
-            <ParamSection title="Front Axle">
-              <ParameterInput label="Unsprung Mass (F)" val={params.m_uf} unit="kg" onChange={(v) => setParams({ ...params, m_uf: v })} />
-              <ParameterInput label="Spring Rate (F)" val={params.k_sf} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sf: v })} />
-              <ParameterInput label="Damping (F)" val={params.c_f} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_f: v })} />
-              <ParameterInput label="Tire Stiffness (F)" val={params.k_tf} unit="N/m" step={5000} onChange={(v) => setParams({ ...params, k_tf: v })} />
-              <DamperLUTInput label="Non-Linear Front Damper" isActive={params.damper_curve_v_f !== null} onApply={(v, f) => setParams({ ...params, damper_curve_v_f: v, damper_curve_f_f: f })} onClear={() => setParams({ ...params, damper_curve_v_f: null, damper_curve_f_f: null })} />
-            </ParamSection>
-            <ParamSection title="Rear Axle">
-              <ParameterInput label="Unsprung Mass (R)" val={params.m_ur} unit="kg" onChange={(v) => setParams({ ...params, m_ur: v })} />
-              <ParameterInput label="Spring Rate (R)" val={params.k_sr} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sr: v })} />
-              <ParameterInput label="Damping (R)" val={params.c_r} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_r: v })} />
-              <ParameterInput label="Tire Stiffness (R)" val={params.k_tr} unit="N/m" step={5000} onChange={(v) => setParams({ ...params, k_tr: v })} />
-              <DamperLUTInput label="Non-Linear Rear Damper" isActive={params.damper_curve_v_r !== null} onApply={(v, f) => setParams({ ...params, damper_curve_v_r: v, damper_curve_f_r: f })} onClear={() => setParams({ ...params, damper_curve_v_r: null, damper_curve_f_r: null })} />
-            </ParamSection>
-            <ParamSection title="Road Profile">
-              <div className="flex justify-between items-center gap-2">
-                <label htmlFor="half-car-road-profile" className="text-xs text-gray-400 flex-1">Profile Type</label>
+            <ParamGroup title="Sprung mass">
+              <ParamInput id="hc-m-s" label="Total mass" unit="kg" step={10} value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />
+              <ParamInput id="hc-i-y" label="Pitch inertia Iy" unit="kg m2" step={50} value={params.I_y} onChange={(v) => setParams({ ...params, I_y: v })} />
+              <ParamInput id="hc-l" label="Wheelbase L" unit="m" step={0.1} value={params.L} onChange={(v) => setParams({ ...params, L: v })} />
+              <ParamInput id="hc-wd" label="Weight dist (front)" unit="%" step={1} value={params.weight_dist} onChange={(v) => setParams({ ...params, weight_dist: v })} />
+            </ParamGroup>
+            <ParamGroup title="Front axle">
+              <ParamInput id="hc-m-uf" label="Unsprung mass" unit="kg" step={1} value={params.m_uf} onChange={(v) => setParams({ ...params, m_uf: v })} />
+              <ParamInput id="hc-k-sf" label="Spring rate" unit="N/m" step={500} value={params.k_sf} onChange={(v) => setParams({ ...params, k_sf: v })} />
+              <ParamInput id="hc-c-f" label="Damping" unit="Ns/m" step={50} value={params.c_f} onChange={(v) => setParams({ ...params, c_f: v })} />
+              <ParamInput id="hc-k-tf" label="Tire stiffness" unit="N/m" step={5000} value={params.k_tf} onChange={(v) => setParams({ ...params, k_tf: v })} />
+              <DamperLUTInput label="Non-linear front damper" isActive={params.damper_curve_v_f !== null} onApply={(v, f) => setParams({ ...params, damper_curve_v_f: v, damper_curve_f_f: f })} onClear={() => setParams({ ...params, damper_curve_v_f: null, damper_curve_f_f: null })} />
+            </ParamGroup>
+            <ParamGroup title="Rear axle">
+              <ParamInput id="hc-m-ur" label="Unsprung mass" unit="kg" step={1} value={params.m_ur} onChange={(v) => setParams({ ...params, m_ur: v })} />
+              <ParamInput id="hc-k-sr" label="Spring rate" unit="N/m" step={500} value={params.k_sr} onChange={(v) => setParams({ ...params, k_sr: v })} />
+              <ParamInput id="hc-c-r" label="Damping" unit="Ns/m" step={50} value={params.c_r} onChange={(v) => setParams({ ...params, c_r: v })} />
+              <ParamInput id="hc-k-tr" label="Tire stiffness" unit="N/m" step={5000} value={params.k_tr} onChange={(v) => setParams({ ...params, k_tr: v })} />
+              <DamperLUTInput label="Non-linear rear damper" isActive={params.damper_curve_v_r !== null} onApply={(v, f) => setParams({ ...params, damper_curve_v_r: v, damper_curve_f_r: f })} onClear={() => setParams({ ...params, damper_curve_v_r: null, damper_curve_f_r: null })} />
+            </ParamGroup>
+            <ParamGroup title="Road profile">
+              <div className="flex items-center justify-between gap-2">
+                <label htmlFor="half-car-road-profile" className="flex-1 text-xs text-gray-400">Profile type</label>
                 <select id="half-car-road-profile" aria-label="Road profile type" value={params.road_profile} onChange={(e) => setParams({ ...params, road_profile: e.target.value })}
-                  className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-28 focus:outline-none focus:border-signal/60">
+                  className="w-32 rounded border border-[#252525] bg-[#0d0d0d] px-2 py-1.5 text-xs text-white focus:border-[#C8F04B]/60 focus:outline-none">
                   <option value="step">Step</option>
                   <option value="sine">Sine Wave</option>
                   {/* canonical Wave 5A enum for the single half-sine bump */}
@@ -304,227 +306,201 @@ function HalfCarDashboard() {
                   <option value="random">Random Rough</option>
                 </select>
               </div>
-              <ParameterInput label="Amplitude" val={params.amplitude} unit="m" step={0.005} min={0.001} onChange={(v) => setParams({ ...params, amplitude: v })} />
-              <ParameterInput label="Duration" val={params.duration} unit="s" step={0.5} min={0.5} onChange={(v) => setParams({ ...params, duration: v })} />
-              {params.road_profile === "sine" && <ParameterInput label="Frequency" val={params.frequency} unit="Hz" step={0.5} min={0.1} onChange={(v) => setParams({ ...params, frequency: v })} />}
-            </ParamSection>
+              <ParamInput id="hc-amp" label="Amplitude" unit="m" step={0.005} value={params.amplitude} onChange={(v) => setParams({ ...params, amplitude: v })} />
+              <ParamInput id="hc-dur" label="Duration" unit="s" step={0.5} value={params.duration} onChange={(v) => setParams({ ...params, duration: v })} />
+              {params.road_profile === "sine" && (
+                <ParamInput id="hc-freq" label="Frequency" unit="Hz" step={0.5} value={params.frequency} onChange={(v) => setParams({ ...params, frequency: v })} />
+              )}
+              <ParamInput id="hc-speed" label="Speed" unit="km/h" step={5} value={params.speed_kph} onChange={(v) => setParams({ ...params, speed_kph: v })} />
+            </ParamGroup>
           </div>
+        ),
+      } : undefined}
+      footer={{ build: "/simulate/half-car", runAt: ranAt, acceptance: null }}
+      inventory={HALF_CAR_INVENTORY}
+    >
+      {toast && (
+        <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-2xl ${toast.type === "success" ? "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]" : "border-red-500/40 bg-red-500/10 text-red-300"}`}>
+          {toast.msg} <button onClick={() => setToast(null)} className="ml-1 opacity-50 hover:opacity-100">x</button>
         </div>
-
-        <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
-          {!results && !isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-signal/5 border border-signal/10 flex items-center justify-center"><Activity size={32} strokeWidth={1} className="text-signal/40" /></div>
-              <div className="text-center"><p className="text-sm font-semibold text-gray-400 mb-1">Configure parameters and click <span className="text-signal">Run Solver</span></p><p className="text-xs text-gray-400">4-DOF half car · RK45 ODE · Pitch & Heave coupling</p></div>
-            </div>
-          )}
-
-          {isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
-              <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
-              <div className="text-center"><p className="text-sm font-medium text-gray-400 mb-1">Running RK45 ODE solver…</p></div>
-            </div>
-          )}
-
-          {results && results.error ? (
-            <div role="alert" aria-live="assertive" className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
-              <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Simulation Error</p>
-              <pre className="text-xs text-red-400 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{results.message as string}</pre>
-            </div>
-          ) : null}
-
-          {hasResults && r && (
-            <div id="sim-report" className="flex flex-col gap-3 flex-1 overflow-hidden">
-              <ComparePanel current={r as unknown as React.ComponentProps<typeof ComparePanel>["current"]} />
-
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 shrink-0">
-                <KPICard label="Heave Freq ƒₙ" value={r.f_n_heave} unit="Hz" status={r.f_n_heave >= 1.0 && r.f_n_heave <= 1.5 ? "good" : "warn"} />
-                <KPICard label="Pitch Freq ƒₙ" value={r.f_n_pitch} unit="Hz" status={r.f_n_pitch >= 1.2 && r.f_n_pitch <= 1.8 ? "good" : "warn"} />
-                <KPICard label="F. Wheel-Hop" value={r.f_n_uf} unit="Hz" status="neutral" />
-                <KPICard label="R. Wheel-Hop" value={r.f_n_ur} unit="Hz" status="neutral" />
-                <KPICard label="RMS Heave" value={r.rms_heave_accel} unit="m/s²" status={r.rms_heave_accel < 0.315 ? "good" : r.rms_heave_accel < 1.0 ? "warn" : "bad"} />
-                <KPICard label="RMS Pitch" value={r.rms_pitch_accel} unit="rad/s²" status="neutral" />
-                <KPICard label="RMS Susp F" value={r.rms_susp_travel_f * 1000} unit="mm" status="neutral" />
-                <KPICard label="RMS Susp R" value={r.rms_susp_travel_r * 1000} unit="mm" status="neutral" />
-              </div>
-
-              <div className="flex gap-1.5 shrink-0" role="tablist" aria-label="Half-car simulation views">
-                {TABS.map((tab, i) => {
-                  const Icon = tab.icon;
-                  return (
-                    <button
-                      key={tab.label}
-                      role="tab"
-                      aria-selected={activeTab === i}
-                      onClick={() => setActiveTab(i)}
-                      className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                        activeTab === i
-                          ? "bg-signal text-carbon shadow-[0_0_12px_rgba(242,169,0,0.2)]"
-                          : "bg-[#111113] border border-[#1e1e1e] text-gray-400 hover:text-white hover:border-[#2a2a2a]"
-                      }`}
-                    >
-                      <Icon size={12} aria-hidden="true" /> {tab.label}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
-                {/* ── TAB 0: TIME DOMAIN ── */}
-                {activeTab === 0 && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
-                    <PlotBox>
-                      <Plot
-                        data={[
-                          { x: r.time, y: r.z_s?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "CG Heave z_s", line: { color: "#C8F04B", width: 2 } },
-                          { x: r.time, y: r.z_uf?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Front z_uf", line: { color: "#00aeff", width: 1.5 } },
-                          { x: r.time, y: r.z_ur?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Rear z_ur", line: { color: "#ff2d55", width: 1.5 } },
-                          { x: r.time, y: r.z_rf?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Road Front", line: { color: "#555", width: 1, dash: "dash" as any } },
-                          { x: r.time, y: r.z_rr?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Road Rear", line: { color: "#333", width: 1, dash: "dash" as any } },
-                        ]}
-                        layout={darkLayout({ title: { text: "Vertical Displacements", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Displacement (mm)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.time, y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter" as any, mode: "lines" as any, name: "Pitch Angle θ", line: { color: "#00ff87", width: 2 } } ]}
-                        layout={darkLayout({ title: { text: "Pitch Angle", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Pitch (°)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.time, y: r.ddz_s, type: "scatter" as any, mode: "lines" as any, name: "Heave Accel z̈_s", line: { color: "#bf5af2", width: 2 }, fill: "tozeroy", fillcolor: "rgba(191,90,242,0.05)" } ]}
-                        layout={darkLayout({ title: { text: "Heave Acceleration", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (m/s²)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.time, y: r.ddtheta, type: "scatter" as any, mode: "lines" as any, name: "Pitch Accel θ̈", line: { color: "#ff9f0a", width: 2 }, fill: "tozeroy", fillcolor: "rgba(255,159,10,0.05)" } ]}
-                        layout={darkLayout({ title: { text: "Pitch Acceleration", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (rad/s²)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                  </div>
-                )}
-
-                {/* ── TAB 1: PITCH-HEAVE COUPLING ── */}
-                {activeTab === 1 && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.z_s?.map((v: number) => v * 1000), y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter" as any, mode: "lines" as any, name: "Coupling", line: { color: "#C8F04B", width: 1.5 } } ]}
-                        layout={darkLayout({ title: { text: "Heave vs Pitch Coupling", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Heave z_s (mm)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Pitch θ (°)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[
-                          { x: r.time, y: r.susp_travel_f?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Front Travel", line: { color: "#00aeff", width: 1.5 } },
-                          { x: r.time, y: r.susp_travel_r?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Rear Travel", line: { color: "#ff2d55", width: 1.5 } }
-                        ]}
-                        layout={darkLayout({ title: { text: "Suspension Travels", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Travel (mm)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[
-                          { x: r.time, y: r.tire_load_f, type: "scatter" as any, mode: "lines" as any, name: "Front Tire ΔFz", line: { color: "#00aeff", width: 1.5 } },
-                          { x: r.time, y: r.tire_load_r, type: "scatter" as any, mode: "lines" as any, name: "Rear Tire ΔFz", line: { color: "#ff2d55", width: 1.5 } }
-                        ]}
-                        layout={darkLayout({ title: { text: "Dynamic Tire Load Variation", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "ΔFz (N)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <div className="h-full p-5 flex flex-col justify-center gap-4">
-                        <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Pitch Center Geometry</p>
-                        <div className="space-y-3 font-mono text-xs">
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Static Pitch Center</span><span className="text-[#00ff87]">Analytic</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Wheelbase (L)</span><span className="text-white">{params.L} m</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front weight bias</span><span className="text-[#C8F04B]">{params.weight_dist}%</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Olcott Bounce Ratio</span><span className="text-gray-400">{((params.k_sf * (params.L - params.L * params.weight_dist / 100.0) ** 2) / (params.k_sr * (params.L * params.weight_dist / 100.0) ** 2)).toFixed(2)}</span></div>
-                        </div>
-                      </div>
-                    </PlotBox>
-                  </div>
-                )}
-
-                {/* ── TAB 2: PHASE SPACE ── */}
-                {activeTab === 2 && (
-                  <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.z_s?.map((v: number) => v * 1000), y: r.dz_s?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Heave Phase", line: { color: "#C8F04B", width: 1.5 } } ]}
-                        layout={darkLayout({ title: { text: "Heave Phase Portrait", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "z_s (mm)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "ż_s (mm/s)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.theta?.map((v: number) => v * 180 / Math.PI), y: r.dtheta?.map((v: number) => v * 180 / Math.PI), type: "scatter" as any, mode: "lines" as any, name: "Pitch Phase", line: { color: "#00ff87", width: 1.5 } } ]}
-                        layout={darkLayout({ title: { text: "Pitch Phase Portrait", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "θ (°)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "θ̇ (°/s)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: r.z_uf?.map((v: number) => v * 1000), y: r.z_ur?.map((v: number) => v * 1000), type: "scatter" as any, mode: "lines" as any, name: "Wheel Tracking", line: { color: "#00aeff", width: 1.5 } } ]}
-                        layout={darkLayout({ title: { text: "Front vs Rear Wheel Tracking", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Front z_uf (mm)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Rear z_ur (mm)", font: { color: "#444", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <div className="h-full p-5 flex flex-col justify-center gap-4">
-                        <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">State-Space Eigenvalues</p>
-                        <div className="space-y-3 font-mono text-xs">
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Heave Mode</span><span className="text-[#C8F04B]">{r.f_n_heave.toFixed(2)} Hz</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Pitch Mode</span><span className="text-[#00ff87]">{r.f_n_pitch.toFixed(2)} Hz</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front Hop</span><span className="text-[#00aeff]">{r.f_n_uf.toFixed(2)} Hz</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Rear Hop</span><span className="text-[#ff2d55]">{r.f_n_ur.toFixed(2)} Hz</span></div>
-                        </div>
-                      </div>
-                    </PlotBox>
-                  </div>
-                )}
-
-                {/* ── TAB 3: PSD ANALYSIS ── */}
-                {activeTab === 3 && psdData && psdPitch && (
-                  <div className="grid grid-cols-2 grid-rows-1 h-full gap-px bg-[#181818]">
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: psdData.freqs, y: psdData.psd, type: "scatter" as any, mode: "lines" as any, name: "PSD Heave", fill: "tozeroy", fillcolor: "rgba(242,169,0,0.06)", line: { color: "#C8F04B", width: 2 } } ]}
-                        layout={darkLayout({ title: { text: "PSD — Heave Acceleration", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#444", size: 10 } }, type: "log", range: [Math.log10(0.1), Math.log10(50)] }, yaxis: { ...DARK_BASE.yaxis, title: { text: "PSD ((m/s²)²/Hz)", font: { color: "#444", size: 10 } }, type: "log" } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                    <PlotBox>
-                      <Plot
-                        data={[ { x: psdPitch.freqs, y: psdPitch.psd, type: "scatter" as any, mode: "lines" as any, name: "PSD Pitch", fill: "tozeroy", fillcolor: "rgba(0,255,135,0.06)", line: { color: "#00ff87", width: 2 } } ]}
-                        layout={darkLayout({ title: { text: "PSD — Pitch Acceleration", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#444", size: 10 } }, type: "log", range: [Math.log10(0.1), Math.log10(50)] }, yaxis: { ...DARK_BASE.yaxis, title: { text: "PSD ((rad/s²)²/Hz)", font: { color: "#444", size: 10 } }, type: "log" } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
-                    </PlotBox>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+      )}
+      {/* Screen Reader Live Solver Announcer */}
+      <div className="sr-only" role="status" aria-live="polite">
+        {isRunning
+          ? "Solving 4-DOF half car ODE system..."
+          : r
+          ? `Simulation completed. Heave frequency: ${r.f_n_heave?.toFixed(2) ?? "N/A"} Hertz, Pitch frequency: ${r.f_n_pitch?.toFixed(2) ?? "N/A"} Hertz`
+          : ""}
       </div>
-    </div>
+      <StudioCard title="Results" bodyClassName="p-0">
+        <div id="sim-report" className="space-y-3 p-2">
+          {r && <ComparePanel current={r as unknown as React.ComponentProps<typeof ComparePanel>["current"]} />}
+          {!r && !isRunning && (
+            <div className="flex h-60 flex-col items-center justify-center gap-2 text-xs text-gray-400">
+              <p>Configure the inputs and run the solver.</p>
+              <p>4-DOF half car, RK45 ODE, pitch and heave coupling.</p>
+            </div>
+          )}
+          <section
+            id="panel-half-car.panel.time"
+            data-testid="half-car-panel-time"
+            className={panelClassName(visibility, "half-car.panel.time")}
+          >
+            {r && (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <Plot
+                  data={[
+                    { x: r.time, y: mm(r.z_s), type: "scatter", mode: "lines", name: "CG heave z_s", line: { color: LIME, width: 2 } },
+                    { x: r.time, y: mm(r.z_uf), type: "scatter", mode: "lines", name: "Front z_uf", line: { color: INK, width: 1.5 } },
+                    { x: r.time, y: mm(r.z_ur), type: "scatter", mode: "lines", name: "Rear z_ur", line: { color: MUTED, width: 1.5 } },
+                    { x: r.time, y: mm(r.z_rf), type: "scatter", mode: "lines", name: "Road front", line: { color: "#555", width: 1, dash: "dash" } },
+                    { x: r.time, y: mm(r.z_rr), type: "scatter", mode: "lines", name: "Road rear", line: { color: "#333", width: 1, dash: "dash" } },
+                  ]}
+                  layout={limeLayout("Vertical displacements", "Time (s)", "Displacement (mm)", {})}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[{ x: r.time, y: deg(r.theta), type: "scatter", mode: "lines", name: "Pitch angle", line: { color: LIME, width: 2 } }]}
+                  layout={limeLayout("Pitch angle", "Time (s)", "Pitch (deg)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[{ x: r.time, y: r.ddz_s, type: "scatter", mode: "lines", name: "Heave accel", line: { color: LIME, width: 2 } }]}
+                  layout={limeLayout("Heave acceleration", "Time (s)", "Acceleration (m/s2)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[{ x: r.time, y: r.ddtheta, type: "scatter", mode: "lines", name: "Pitch accel", line: { color: LIME, width: 2 } }]}
+                  layout={limeLayout("Pitch acceleration", "Time (s)", "Acceleration (rad/s2)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+              </div>
+            )}
+          </section>
+          <section
+            id="panel-half-car.panel.coupling"
+            data-testid="half-car-panel-coupling"
+            className={panelClassName(visibility, "half-car.panel.coupling")}
+          >
+            {r && (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <Plot
+                  data={[{ x: mm(r.z_s), y: deg(r.theta), type: "scatter", mode: "lines", name: "Coupling", line: { color: LIME, width: 1.5 } }]}
+                  layout={limeLayout("Heave vs pitch coupling", "Heave z_s (mm)", "Pitch (deg)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[
+                    { x: r.time, y: mm(r.susp_travel_f), type: "scatter", mode: "lines", name: "Front travel", line: { color: LIME, width: 1.5 } },
+                    { x: r.time, y: mm(r.susp_travel_r), type: "scatter", mode: "lines", name: "Rear travel", line: { color: INK, width: 1.5 } },
+                  ]}
+                  layout={limeLayout("Suspension travels", "Time (s)", "Travel (mm)", {})}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[
+                    { x: r.time, y: r.tire_load_f, type: "scatter", mode: "lines", name: "Front tire delta Fz", line: { color: LIME, width: 1.5 } },
+                    { x: r.time, y: r.tire_load_r, type: "scatter", mode: "lines", name: "Rear tire delta Fz", line: { color: INK, width: 1.5 } },
+                  ]}
+                  layout={limeLayout("Dynamic tire load variation", "Time (s)", "delta Fz (N)", {})}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <div className="flex flex-col justify-center gap-4 p-5">
+                  <p className="text-xs font-bold uppercase tracking-widest text-zinc-300">Pitch center geometry</p>
+                  <div className="space-y-3 font-mono text-xs">
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Static pitch center</span><span className="text-[#C8F04B]">Analytic</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Wheelbase (L)</span><span className="text-white">{params.L} m</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front weight bias</span><span className="text-[#C8F04B]">{params.weight_dist}%</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Olcott bounce ratio</span><span className="text-gray-400">{((params.k_sf * (params.L - params.L * params.weight_dist / 100.0) ** 2) / (params.k_sr * (params.L * params.weight_dist / 100.0) ** 2)).toFixed(2)}</span></div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+          <section
+            id="panel-half-car.panel.phase"
+            data-testid="half-car-panel-phase"
+            className={panelClassName(visibility, "half-car.panel.phase")}
+          >
+            {r && (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <Plot
+                  data={[{ x: mm(r.z_s), y: mm(r.dz_s), type: "scatter", mode: "lines", name: "Heave phase", line: { color: LIME, width: 1.5 } }]}
+                  layout={limeLayout("Heave phase portrait", "z_s (mm)", "dz_s (mm/s)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[{ x: deg(r.theta), y: deg(r.dtheta), type: "scatter", mode: "lines", name: "Pitch phase", line: { color: LIME, width: 1.5 } }]}
+                  layout={limeLayout("Pitch phase portrait", "theta (deg)", "dtheta (deg/s)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[{ x: mm(r.z_uf), y: mm(r.z_ur), type: "scatter", mode: "lines", name: "Wheel tracking", line: { color: LIME, width: 1.5 } }]}
+                  layout={limeLayout("Front vs rear wheel tracking", "Front z_uf (mm)", "Rear z_ur (mm)", { showlegend: false })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <div className="flex flex-col justify-center gap-4 p-5">
+                  <p className="text-xs font-bold uppercase tracking-widest text-zinc-300">State-space eigenvalues</p>
+                  <div className="space-y-3 font-mono text-xs">
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Heave mode</span><span className="text-[#C8F04B]">{r.f_n_heave.toFixed(2)} Hz</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Pitch mode</span><span className="text-[#C8F04B]">{r.f_n_pitch.toFixed(2)} Hz</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front hop</span><span className="text-white">{r.f_n_uf.toFixed(2)} Hz</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Rear hop</span><span className="text-white">{r.f_n_ur.toFixed(2)} Hz</span></div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+          <section
+            id="panel-half-car.panel.psd"
+            data-testid="half-car-panel-psd"
+            className={panelClassName(visibility, "half-car.panel.psd")}
+          >
+            {r && psdData && psdPitch ? (
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <Plot
+                  data={[{ x: psdData.freqs, y: psdData.psd, type: "scatter", mode: "lines", name: "PSD heave", line: { color: LIME, width: 2 } }]}
+                  layout={limeLayout("PSD, heave acceleration", "Frequency (Hz)", "PSD ((m/s2)2/Hz)", {
+                    showlegend: false,
+                    xaxis: { title: { text: "Frequency (Hz)" }, type: "log", range: [Math.log10(0.1), Math.log10(50)], gridcolor: GRID },
+                    yaxis: { title: { text: "PSD ((m/s2)2/Hz)" }, type: "log", gridcolor: GRID },
+                  })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+                <Plot
+                  data={[{ x: psdPitch.freqs, y: psdPitch.psd, type: "scatter", mode: "lines", name: "PSD pitch", line: { color: LIME, width: 2 } }]}
+                  layout={limeLayout("PSD, pitch acceleration", "Frequency (Hz)", "PSD ((rad/s2)2/Hz)", {
+                    showlegend: false,
+                    xaxis: { title: { text: "Frequency (Hz)" }, type: "log", range: [Math.log10(0.1), Math.log10(50)], gridcolor: GRID },
+                    yaxis: { title: { text: "PSD ((rad/s2)2/Hz)" }, type: "log", gridcolor: GRID },
+                  })}
+                  useResizeHandler style={{ width: "100%", height: 320 }} config={plotCfg}
+                />
+              </div>
+            ) : r ? (
+              <div className="flex h-40 items-center justify-center text-xs text-gray-400">
+                The run is too short for a PSD (needs at least 64 samples).
+              </div>
+            ) : null}
+          </section>
+        </div>
+        <PanelChips
+          panels={HALF_CAR_PANELS}
+          activeId={activePanel}
+          pinned={layers.pinned}
+          onShow={showPanel}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </StudioCard>
+    </StudioShell>
   );
 }
 
 export default function Page() {
   return (
-    <Suspense fallback={<div className="h-full flex items-center justify-center text-zinc-300 text-sm">Loading simulation environment…</div>}>
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-gray-400">Loading environment&hellip;</div>}>
       <HalfCarDashboard />
     </Suspense>
   );
 }
-

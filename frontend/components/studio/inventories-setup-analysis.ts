@@ -126,3 +126,31 @@ export const YAW_DETAILS: StudioItem[] = [
   item("yaw.detail.scope_note", "Model scope note", "detail", 3),
 ];
 export const YAW_INVENTORY: StudioItem[] = [...YAW_NUMBERS, ...YAW_PANELS, ...YAW_DETAILS];
+
+export const HALF_CAR_NUMBERS: StudioItem[] = [
+  item("half-car.number.heave_freq", "Heave natural frequency", "number", 1),
+  item("half-car.number.pitch_freq", "Pitch natural frequency", "number", 1),
+  item("half-car.number.rms_heave", "RMS heave acceleration", "number", 1),
+  item("half-car.number.rms_travel_f", "RMS front suspension travel", "number", 1),
+];
+export const HALF_CAR_PANELS: StudioItem[] = [
+  item("half-car.panel.time", "Time domain", "panel", 2),
+  item("half-car.panel.coupling", "Pitch-heave coupling", "panel", 2),
+  item("half-car.panel.phase", "Phase space", "panel", 2),
+  item("half-car.panel.psd", "PSD analysis", "panel", 2),
+];
+export const HALF_CAR_DETAILS: StudioItem[] = [
+  item("half-car.action.run", "Run solver", "action", 1),
+  item("half-car.action.save", "Save setup", "action", 1),
+  item("half-car.action.history", "Simulation history", "action", 1),
+  item("half-car.action.export", "PDF and data export", "action", 1),
+  item("half-car.control.presets", "Vehicle presets", "control", 3),
+  item("half-car.control.sprung", "Sprung mass inputs", "control", 3),
+  item("half-car.control.front", "Front axle inputs", "control", 3),
+  item("half-car.control.rear", "Rear axle inputs", "control", 3),
+  item("half-car.control.damper_curves", "Non-linear damper curves", "control", 3),
+  item("half-car.control.road", "Road profile inputs", "control", 3),
+  item("half-car.detail.compare", "Compare panel", "detail", 2),
+  item("half-car.detail.scope_note", "Model scope note", "detail", 3),
+];
+export const HALF_CAR_INVENTORY: StudioItem[] = [...HALF_CAR_NUMBERS, ...HALF_CAR_PANELS, ...HALF_CAR_DETAILS];
