@@ -20,6 +20,7 @@ Enforces:
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import uuid
 import math
 import logging
@@ -577,7 +578,7 @@ class TrialService:
             author="Evaluation Dynamics Engineer",
             vehicle_version="SLP-FS-EV-01",
             setup_version="Setup A — Baseline",
-            model_version="FS-QCAR-ODE-RK45-v2.2",
+            model_version=PHYSICS_VERSION,
             solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=run_label,
@@ -2000,7 +2001,7 @@ class TrialService:
             author="Evaluation Dynamics Engineer",
             vehicle_version="SLP-FS-EV-01",
             setup_version="Setup A — Baseline",
-            model_version="FS-QCAR-ODE-RK45-v2.2",
+            model_version=PHYSICS_VERSION,
             solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=run_label,

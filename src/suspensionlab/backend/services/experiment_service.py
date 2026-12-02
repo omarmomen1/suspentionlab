@@ -15,6 +15,7 @@ Principles:
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import math
 import uuid
 import hashlib
@@ -505,9 +506,9 @@ class ExperimentService:
             question=question,
             hypothesis=hypo_text,
             author=author or None,
-            vehicle_version="v2026.1-Aero",
-            setup_version="rev-04",
-            model_version="QCAR-ODE-RK45-v2.1",
+            vehicle_version=None,
+            setup_version=None,
+            model_version=PHYSICS_VERSION,
             solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=f"RUN-EXP-{str(exp_id)[:8].upper()}",

@@ -13,6 +13,7 @@ Core Mandates:
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import hashlib
 import json
 import logging
@@ -442,7 +443,7 @@ class TelemetryCorrelationService:
             "verdict_allowed": reference_source == "uploaded",
             "vehicle_id": "CAR-2026-07",
             "setup_id": "SETUP-HIGH-DF-R4",
-            "model_version": "QCAR-ODE-RK45-v2.4",
+            "model_version": PHYSICS_VERSION,
             "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
             "channels": channels_data,
             "correlation_health": {

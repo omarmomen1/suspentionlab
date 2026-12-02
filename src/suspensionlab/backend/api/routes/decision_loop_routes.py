@@ -12,6 +12,7 @@ Also exposes the authoritative Failure UX Diagnostics endpoint for all 8 failure
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import json
 import logging
 from pathlib import Path
@@ -101,7 +102,7 @@ class CreateLoopDecisionRequest(BaseModel):
     decision_number: int = Field(12)
     selected_setup_id: str = Field("SETUP-92")
     question: Optional[str] = ""
-    model_version: Optional[str] = "QCAR-ODE-RK45-v2.8"
+    model_version: Optional[str] = PHYSICS_VERSION
 
 
 class ApproveLoopDecisionRequest(BaseModel):
@@ -347,7 +348,7 @@ async def create_decision_endpoint(
             selected_setup_id=req.selected_setup_id,
             question=req.question or "Why did front axle lateral performance decrease in Session 381?",
             author=user.name or user.email or "Lead Dynamics Specialist",
-            model_version=req.model_version or "QCAR-ODE-RK45-v2.8",
+            model_version=req.model_version or PHYSICS_VERSION,
         )
     except Exception as exc:
         logger.error("Failed creating engineering decision: %s", exc)
