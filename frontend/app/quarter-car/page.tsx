@@ -870,12 +870,12 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (m/s²)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  0.315, y1:  0.315, line: { color: "rgba(52,211,153,0.3)", dash: "dot", width: 1 } },
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -0.315, y1: -0.315, line: { color: "rgba(52,211,153,0.3)", dash: "dot", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  0.315, y1:  0.315, line: { color: "rgba(156,163,175,0.3)", dash: "dot", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -0.315, y1: -0.315, line: { color: "rgba(156,163,175,0.3)", dash: "dot", width: 1 } },
                             ...cursorShape,
                           ],
                           annotations: [{ x: 0.02, xref: "paper", y: 0.315, yref: "y",
-                            text: "ISO 0.315 m/s²", showarrow: false, font: { color: "#22c55e80", size: 9 }, xanchor: "left" }],
+                            text: "ISO 0.315 m/s²", showarrow: false, font: { color: "#9CA3AF80", size: 9 }, xanchor: "left" }],
                         })}
                         onHover={onTimePlotHover}
                         useResizeHandler style={{ width: "100%", height: "100%" }}
@@ -900,13 +900,13 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Deflection (mm)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  60, y1:  60, line: { color: "rgba(245,158,11,0.4)", dash: "dash", width: 1 } },
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -40, y1: -40, line: { color: "rgba(245,158,11,0.4)", dash: "dash", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  60, y1:  60, line: { color: "rgba(156,163,175,0.4)", dash: "dash", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -40, y1: -40, line: { color: "rgba(156,163,175,0.4)", dash: "dash", width: 1 } },
                             ...cursorShape,
                           ],
                           annotations: [
-                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Jounce Stop (+60mm)", showarrow: false, font: { color: "#C8F04B90", size: 8.5 }, xanchor: "left" },
-                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Rebound Stop (-40mm)", showarrow: false, font: { color: "#C8F04B90", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Jounce Stop (+60mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Rebound Stop (-40mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
                           ],
                         })}
                         onHover={onTimePlotHover}
@@ -929,7 +929,7 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Transmissibility (–)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [{ type: "line", x0: r.freq_at_peak_tx, x1: r.freq_at_peak_tx, y0: 0, y1: 1, yref: "paper",
-                            line: { color: "rgba(242,169,0,0.2)", dash: "dot", width: 1 } }],
+                            line: { color: "rgba(156,163,175,0.2)", dash: "dot", width: 1 } }],
                           annotations: [{ x: Math.log10(r.freq_at_peak_tx), xref: "x", y: 0.98, yref: "paper",
                             text: `${r.freq_at_peak_tx.toFixed(2)} Hz`, showarrow: false, font: { color: "#888", size: 9 }, xanchor: "left", xshift: 4 }],
                         })}
@@ -1159,7 +1159,7 @@ function QuarterCarDashboard() {
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "PSD ((m/s²)²/Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" },
                           shapes: [
                             { type: "rect", x0: 1, x1: 1.5, y0: 0, y1: 1, yref: "paper", xref: "x",
-                              fillcolor: "rgba(242,169,0,0.04)", line: { width: 0 } },
+                              fillcolor: "rgba(156,163,175,0.04)", line: { width: 0 } },
                           ],
                           annotations: [{ x: Math.log10(1.25), xref: "x", y: 0.95, yref: "paper",
                             text: "Ride band", showarrow: false, font: { color: "#C8F04B60", size: 9 } }],
@@ -1183,12 +1183,12 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "|H(jω)| (–)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "rect", x0: 1, x1: 2, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(52,211,153,0.04)", line: { width: 0 } },
-                            { type: "rect", x0: 8, x1: 15, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(0,174,255,0.04)", line: { width: 0 } },
+                            { type: "rect", x0: 1, x1: 2, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(156,163,175,0.04)", line: { width: 0 } },
+                            { type: "rect", x0: 8, x1: 15, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(156,163,175,0.04)", line: { width: 0 } },
                           ],
                           annotations: [
-                            { x: Math.log10(1.4), xref: "x", y: 0.92, yref: "paper", text: "Ride", showarrow: false, font: { color: "#34d39960", size: 9 } },
-                            { x: Math.log10(11), xref: "x", y: 0.92, yref: "paper", text: "Wheel-hop", showarrow: false, font: { color: "#00aeff60", size: 9 } },
+                            { x: Math.log10(1.4), xref: "x", y: 0.92, yref: "paper", text: "Ride", showarrow: false, font: { color: "#C8F04B60", size: 9 } },
+                            { x: Math.log10(11), xref: "x", y: 0.92, yref: "paper", text: "Wheel-hop", showarrow: false, font: { color: "#E5E7EB60", size: 9 } },
                           ],
                         })}
                         useResizeHandler style={{ width: "100%", height: "100%" }}
@@ -1261,7 +1261,7 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Cum. RMS (m/s²)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: 0.315, y1: 0.315, line: { color: "rgba(52,211,153,0.3)", dash: "dot", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: 0.315, y1: 0.315, line: { color: "rgba(156,163,175,0.3)", dash: "dot", width: 1 } },
                           ],
                         })}
                         useResizeHandler style={{ width: "100%", height: "100%" }}
@@ -1313,6 +1313,7 @@ function QuarterCarDashboard() {
           {hasResults && r && (
             <div className="space-y-3 shrink-0">
               <DamperScope
+                palette={{ cloud: "#E5E7EB", loop: "#C8F04B", histogram: "#C8F04B" }}
                 time={r.time}
                 zS={r.z_s}
                 zU={r.z_u}

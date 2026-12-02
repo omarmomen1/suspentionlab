@@ -766,7 +766,7 @@ function HandlingDashboard() {
                         name: "Body Sideslip β",
                         line: { color: "#E5E7EB", width: 2 },
                         fill: "tozeroy",
-                        fillcolor: "rgba(255,159,10,0.05)",
+                        fillcolor: "rgba(156,163,175,0.05)",
                       },
                     ]}
                     layout={handlingLayout({
@@ -1163,7 +1163,7 @@ function HandlingDashboard() {
                   <button
                     onClick={createExperimentFromComparison}
                     disabled={isCreatingQuestion}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(242,169,0,0.2)] disabled:opacity-50 transition-all"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)] disabled:opacity-50 transition-all"
                   >
                     <FlaskConical size={14} />
                     {isCreatingQuestion ? "Creating Experiment..." : "Create Experiment from Comparison"}
@@ -1316,7 +1316,7 @@ function HandlingDashboard() {
                   </div>
                   <button
                     onClick={runSensitivitySweep}
-                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(242,169,0,0.2)]"
+                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)]"
                   >
                     Calculate Sweep
                   </button>
