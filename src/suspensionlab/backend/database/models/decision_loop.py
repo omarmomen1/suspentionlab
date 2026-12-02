@@ -211,7 +211,7 @@ class BlindValidationRecord(Base):
     holdout_dataset_ref = Column(String(128), nullable=False)  # e.g. "TS-381-HOLDOUT [Lap 5, t: 70-100%]"
     is_zero_leakage = Column(Boolean, nullable=False, default=True)  # Mathematical proof of disjoint indices
 
-    fit_r2 = Column(Float, nullable=False)
+    fit_r2 = Column(Float, nullable=True)
     holdout_r2 = Column(Float, nullable=False)  # Must be >= 0.85 for gate pass
     holdout_rmse = Column(Float, nullable=False)
     gate_verdict = Column(String(32), nullable=False, default="PASSED")  # PASSED | FAILED

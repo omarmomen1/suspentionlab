@@ -81,15 +81,18 @@ class ExecuteLoopSimulationRequest(BaseModel):
 class CompareLoopSetupsRequest(BaseModel):
     comparison_number: int = Field(..., description="Comparison sequence number")
     baseline_setup_id: str = Field(...)
+    baseline_simulation_run_id: str = Field(...)
     candidate_setup_id: str = Field(...)
     simulation_run_id: str = Field(...)
-    measured_session_code: str = Field(...)
+    measured_session_code: Optional[str] = None
 
 
 class RunLoopOptimizationRequest(BaseModel):
     experiment_code: str = Field(...)
     optimization_number: int = Field(...)
-    objective: Optional[str] = "MAXIMIZE_LATERAL_GRIP_MINIMIZE_SLIP_SATURATION"
+    base_params: Dict[str, float] = Field(..., description="m_s, m_u, k_s, c, k_t, MR")
+    sweep_ranges: Dict[str, List[float]] = Field(..., description="[min, max] per design variable")
+    objective: Optional[str] = "MINIMIZE_PEAK_TRANSMISSIBILITY"
     design_variables: Optional[List[str]] = None
     sweep_steps: int = Field(..., ge=3, le=10)
 
@@ -98,6 +101,8 @@ class ExecuteBlindValidationRequest(BaseModel):
     validation_number: int = Field(...)
     setup_id: str = Field(...)
     telemetry_session_code: str = Field(...)
+    predicted_lat_g: List[float] = Field(..., description="Model prediction per recorded sample")
+    decision_id: Optional[str] = None
 
 
 class CreateLoopDecisionRequest(BaseModel):
@@ -290,6 +295,7 @@ async def compare_setups_endpoint(
             candidate_setup_id=req.candidate_setup_id,
             simulation_run_id=req.simulation_run_id,
             measured_session_code=req.measured_session_code,
+            baseline_simulation_run_id=req.baseline_simulation_run_id,
         )
     except Exception as exc:
         logger.error("Failed comparing setups: %s", exc)
@@ -310,7 +316,9 @@ async def run_optimization_endpoint(
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
             experiment_code=req.experiment_code,
             optimization_number=req.optimization_number,
-            objective=req.objective or "MAXIMIZE_LATERAL_GRIP_MINIMIZE_SLIP_SATURATION",
+            base_params=req.base_params,
+            sweep_ranges=req.sweep_ranges,
+            objective=req.objective or "MINIMIZE_PEAK_TRANSMISSIBILITY",
             design_variables=req.design_variables,
             sweep_steps=req.sweep_steps,
         )
@@ -334,6 +342,8 @@ async def execute_blind_validation_endpoint(
             setup_id=req.setup_id,
             telemetry_session_code=req.telemetry_session_code,
             validation_number=req.validation_number,
+            predicted_lat_g=req.predicted_lat_g,
+            decision_id=req.decision_id,
         )
     except Exception as exc:
         logger.error("Failed executing blind validation: %s", exc)
