@@ -32,7 +32,7 @@ function ChartCard({ title, dataLabel, caption, children }: { title: string; dat
     <div className="rounded-xl border border-white/10 p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-white font-semibold">{title}</h2>
-        <span className="text-[10px] font-bold uppercase tracking-wider rounded border border-white/20 px-2 py-0.5 text-zinc-300">Test track, default vehicle</span>
+        <span className="text-xs font-bold uppercase tracking-wider rounded border border-white/20 px-2 py-0.5 text-zinc-300">Test track, default vehicle</span>
         <span className="text-xs text-zinc-400">{dataLabel}</span>
       </div>
       {children}
