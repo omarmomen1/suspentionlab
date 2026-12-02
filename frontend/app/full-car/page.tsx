@@ -26,8 +26,9 @@ import { fullCarLedgerRows } from "../../lib/v2/ledgers";
 import StudioCockpit from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import PanelChips from "../../components/studio/PanelChips";
-import { StudioItem } from "../../components/studio/viewMode";
+import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { FCAR_INVENTORY, FCAR_PANELS } from "./inventory";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
@@ -66,12 +67,17 @@ const TABS = [
 ];
 
 /** The five views this page can show, in the cockpit's own vocabulary. */
-const FCAR_PANELS: StudioItem[] = TABS.map((t, i) => ({
-  id: `fcar-${i}`,
-  label: t.label,
-  kind: "panel",
-  layer: 2,
-}));
+/**
+ * Tab index -> panel id. The ids live in ./inventory so the checklist the tests run and the
+ * sections this page mounts cannot drift apart.
+ */
+const PANEL_FOR_TAB: string[] = [
+  "fcar.panel.footprints",
+  "fcar.panel.time_domain",
+  "fcar.panel.pitch_roll",
+  "fcar.panel.load_transfer",
+  "fcar.panel.psd_analysis",
+];
 
 // ─── Plotly dark-theme base ──────────────────────────────────────────────────
 type Status = "good" | "warn" | "bad" | "neutral";
@@ -221,6 +227,9 @@ function FullCarDashboard() {
   const [validity, setValidity] = useState<ValidityReport | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const layers = useStudioLayers("full-car");
+  // Every panel stays mounted: the mode only decides which one carries the hidden class, so a
+  // solved run and the scrub position survive the Compact/Full toggle.
+  const visibility = panelVisibility(layers.mode, FCAR_PANELS, layers.pinned, PANEL_FOR_TAB[activeTab]);
   const [scrubIdx, setScrubIdx] = useState(0);
   // Load-relevant parameters of the run that produced the current results (k_t is the value the payload sends).
   const runLoadParamsRef = useRef<FullCarLoadParams | null>(null);
@@ -426,10 +435,10 @@ function FullCarDashboard() {
           tone: verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : verdict.status === "NOT_RUN" ? "idle" : "warn",
         }}
         numbers={[
-          { id: "heave", label: "Heave ƒₙ", value: fcNum((r as any)?.f_n_heave, 2), unit: "Hz" },
-          { id: "roll", label: "Roll ƒₙ", value: fcNum((r as any)?.f_n_roll, 2), unit: "Hz" },
-          { id: "pitch", label: "Pitch ƒₙ", value: fcNum((r as any)?.f_n_pitch, 2), unit: "Hz" },
-          { id: "rms", label: "RMS heave accel", value: fcNum((r as any)?.rms_heave_accel, 3), unit: "m/s²" },
+          { id: "fcar.number.heave_fn", label: "Heave ƒₙ", value: fcNum((r as any)?.f_n_heave, 2), unit: "Hz" },
+          { id: "fcar.number.roll_fn", label: "Roll ƒₙ", value: fcNum((r as any)?.f_n_roll, 2), unit: "Hz" },
+          { id: "fcar.number.pitch_fn", label: "Pitch ƒₙ", value: fcNum((r as any)?.f_n_pitch, 2), unit: "Hz" },
+          { id: "fcar.number.rms_heave_accel", label: "RMS heave accel", value: fcNum((r as any)?.rms_heave_accel, 3), unit: "m/s²" },
         ]}
         primaryAction={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning }}
         onUndo={canUndo ? undo : undefined}
@@ -545,7 +554,7 @@ function FullCarDashboard() {
         onModeChange={layers.setMode}
         pinned={layers.pinned}
         onPin={layers.pin}
-        inventory={FCAR_PANELS}
+        inventory={FCAR_INVENTORY}
       >
         <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
           {!results && !isRunning && (
@@ -636,11 +645,17 @@ function FullCarDashboard() {
 
               <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
                 {/* ── TAB 0: FOOTPRINTS & ATTITUDE (Primary View) ── */}
-                {activeTab === 0 && (() => {
+                {(() => {
                   const n = Array.isArray(r.time) ? r.time.length : 0;
                   const idx = Math.min(scrubIdx, Math.max(0, n - 1));
                   const lp = runLoadParamsRef.current;
                   return (
+                    <section
+                      id="panel-fcar.panel.footprints"
+                      data-testid="fcar-panel-footprints"
+                      data-panel-state={visibility.shown.includes("fcar.panel.footprints") ? "shown" : "hidden"}
+                      className={`${panelClassName(visibility, "fcar.panel.footprints")} h-full min-h-0`}
+                    >
                     <div className="h-full overflow-y-auto p-4 flex flex-col gap-4" data-testid="footprints-attitude-tab">
                       <label className="text-xs text-[#8a909a] flex items-center gap-3">
                         Time
@@ -654,11 +669,19 @@ function FullCarDashboard() {
                         <AttitudeModel3D result={r as any} index={idx} loadParams={lp} />
                       </div>
                     </div>
+                    </section>
                   );
                 })()}
 
                 {/* ── TAB 1: TIME DOMAIN ── */}
-                {activeTab === 1 && (
+
+                {(
+                  <section
+                    id="panel-fcar.panel.time_domain"
+                    data-testid="fcar-panel-time_domain"
+                    data-panel-state={visibility.shown.includes("fcar.panel.time_domain") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "fcar.panel.time_domain")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     <PlotBox>
                       <Plot
@@ -699,10 +722,18 @@ function FullCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* ── TAB 2: PITCH & ROLL ── */}
-                {activeTab === 2 && (
+
+                {(
+                  <section
+                    id="panel-fcar.panel.pitch_roll"
+                    data-testid="fcar-panel-pitch_roll"
+                    data-panel-state={visibility.shown.includes("fcar.panel.pitch_roll") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "fcar.panel.pitch_roll")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     <PlotBox>
                       {(() => {
@@ -761,10 +792,19 @@ function FullCarDashboard() {
                       </div>
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* ── TAB 3: LOAD TRANSFER ── */}
-                {activeTab === 3 && (!hasLateral ? (
+
+                {(
+                  <section
+                    id="panel-fcar.panel.load_transfer"
+                    data-testid="fcar-panel-load_transfer"
+                    data-panel-state={visibility.shown.includes("fcar.panel.load_transfer") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "fcar.panel.load_transfer")} h-full min-h-0`}
+                  >
+                  {!hasLateral ? (
                   <div className="h-full p-5 flex flex-col justify-center gap-4" data-testid="no-lateral-load">
                     <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Load Transfer Summary</p>
                     <p className="text-sm text-gray-300">No lateral acceleration is applied in this run, so there is no lateral load transfer to report.</p>
@@ -797,10 +837,19 @@ function FullCarDashboard() {
                       </div>
                     </PlotBox>
                   </div>
-                ))}
+                  )}
+                  </section>
+                )}
 
                 {/* ── TAB 4: PSD ANALYSIS ── */}
-                {activeTab === 4 && psdRoll && (
+
+                {psdRoll && (
+                  <section
+                    id="panel-fcar.panel.psd_analysis"
+                    data-testid="fcar-panel-psd_analysis"
+                    data-panel-state={visibility.shown.includes("fcar.panel.psd_analysis") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "fcar.panel.psd_analysis")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-1 grid-rows-1 h-full gap-px bg-[#181818]">
                     <PlotBox>
                       <Plot
@@ -810,6 +859,7 @@ function FullCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
               </div>
             </div>
@@ -818,9 +868,12 @@ function FullCarDashboard() {
         </div>
         <PanelChips
           panels={FCAR_PANELS}
-          activeId={`fcar-${activeTab}`}
+          activeId={PANEL_FOR_TAB[activeTab]}
           pinned={layers.pinned}
-          onShow={(id) => setActiveTab(Number(id.replace("fcar-", "")))}
+          onShow={(id) => {
+            const index = PANEL_FOR_TAB.indexOf(id);
+            if (index >= 0) setActiveTab(index);
+          }}
           onPin={layers.pin}
           variant="in-card"
         />
