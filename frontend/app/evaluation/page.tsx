@@ -731,7 +731,7 @@ export default function EvaluationPage() {
 
               <div className="bg-[#17171b] p-3 rounded-xl border border-[#222]">
                 <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
-                  <Mail size={12} className="text-blue-400" /> HOW TO REQUEST CONTINUATION
+                  <Mail size={12} className="text-signal" /> HOW TO REQUEST CONTINUATION
                 </div>
                 <p className="text-gray-300 leading-relaxed">
                   {limitError?.how_to_request_continuation ||
@@ -923,18 +923,18 @@ export default function EvaluationPage() {
       inventory={EVALUATION_INVENTORY}
     >
       <div className="flex flex-col gap-3 p-3">
-        {/* Expiration warning (fewer than 2 days remaining): warning treatment, lime border on dark card. */}
+        {/* Expiration warning (fewer than 2 days remaining): neutral caution treatment, no hue. */}
         {trial && daysLeft < 2.0 && !isExpired && (
           <div
             role="alert"
-            className="flex flex-col justify-between gap-3 rounded border border-signal/40 bg-panel p-4 sm:flex-row sm:items-center"
+            className="flex flex-col justify-between gap-3 rounded border border-zinc-500/40 bg-panel p-4 sm:flex-row sm:items-center"
           >
             <div className="flex items-center gap-3">
-              <div className="shrink-0 rounded border border-signal/30 bg-signal/10 p-2 text-signal">
+              <div className="shrink-0 rounded border border-zinc-600/40 bg-white/5 p-2 text-zinc-300">
                 <AlertTriangle size={20} />
               </div>
               <div>
-                <div className="text-xs font-bold uppercase tracking-wider text-signal">
+                <div className="text-xs font-bold uppercase tracking-wider text-zinc-100">
                   Evaluation Ending Soon, fewer than 2 days remaining
                 </div>
                 <p className="mt-0.5 text-xs text-zinc-300">
@@ -1078,7 +1078,7 @@ export default function EvaluationPage() {
                     </span>
                     <Icon size={13} className={isCurrent ? "text-signal" : stage.isDone ? "text-signal" : "text-zinc-400"} />
                   </div>
-                  <div className="mt-0.5 truncate text-xs text-gray-400">{stage.desc}</div>
+                  <div className="mt-0.5 text-xs leading-snug text-gray-400">{stage.desc}</div>
                 </button>
               );
             })}
@@ -1308,7 +1308,7 @@ export default function EvaluationPage() {
 
               {/* Pillar 4: WHAT SHOULD WE TEST? */}
               <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-blue-400 flex items-center gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-signal flex items-center gap-2">
                   <Target size={14} /> 4. WHAT SHOULD WE TEST?
                 </div>
                 <ul className="space-y-2 text-xs text-gray-300">
@@ -1891,7 +1891,7 @@ export default function EvaluationPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
-                <span className="px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-blue-950/40 text-blue-300 border border-blue-800/40">
+                <span className="px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-signal/10 text-signal border border-signal/40">
                   SYNTHETIC EVALUATION DATA
                 </span>
                 <span className="text-xs text-gray-400 font-mono">

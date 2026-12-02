@@ -13,6 +13,7 @@ import {
   Activity,
   TrendingDown,
   AlertCircle,
+  AlertTriangle,
   Loader2,
   Layers,
   MapPin,
@@ -1039,7 +1040,7 @@ function Section({
 }) {
   const [open, setOpen] = useState(defaultOpen);
   return (
-    <div className="mb-3 pb-2 border-b border-[#1f2430]">
+    <div className="mb-3 pb-2 border-b border-[#1e1e22]">
       <button
         onClick={() => setOpen(!open)}
         className="w-full flex items-center justify-between py-1 mb-1.5 group text-left cursor-pointer"
@@ -2219,17 +2220,21 @@ export default function LapSimPage() {
             </div>
           )}
           {result && lapNotConverged && !lapIncomplete && (
-            <div className="flex items-center gap-2 rounded border border-signal/40 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
+            <div className="flex items-center gap-2 rounded border border-white/15 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
+              <AlertTriangle size={12} className="shrink-0 text-zinc-400" />
               SOLVER NOT CONVERGED - the cyclic boundary never closed, so this is not a converged lap time.
             </div>
           )}
           {result && solverWarnings.length > 0 && (
             <div
-              className="space-y-0.5 rounded border border-signal/30 bg-panel px-3 py-1.5 font-mono text-xs text-zinc-300"
+              className="space-y-0.5 rounded border border-white/15 bg-panel px-3 py-1.5 font-mono text-xs text-zinc-300"
               data-testid="solver-warnings"
             >
               {solverWarnings.map((w, i) => (
-                <div key={i}>* {w}</div>
+                <div key={i} className="flex items-start gap-1.5">
+                  <AlertTriangle size={11} className="mt-0.5 shrink-0 text-zinc-400" />
+                  <span>{w}</span>
+                </div>
               ))}
             </div>
           )}
@@ -2242,14 +2247,14 @@ export default function LapSimPage() {
             </div>
           )}
           {result && !lapIncomplete && (result.bottoming_events_count ?? 0) > 0 && (
-            <div className="flex items-center gap-2 rounded border border-signal/40 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
+            <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/60 px-3 py-2 font-mono text-xs font-bold text-red-300">
               BOTTOMING DETECTED - {result.bottoming_events_count} event(s). Increase ride height or bump-stop rate.
             </div>
           )}
           {result && !lapIncomplete && (result.bottoming_events_count ?? 0) === 0 &&
             result.min_rh_front_mm != null && result.min_rh_rear_mm != null &&
             (result.min_rh_front_mm <= 1.0 || result.min_rh_rear_mm <= 1.0) && (
-            <div className="flex items-center gap-2 rounded border border-signal/40 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
+            <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/60 px-3 py-2 font-mono text-xs font-bold text-red-300">
               BOTTOMING DETECTED - minimum ride height at or below 1.0 mm.
             </div>
           )}
@@ -2337,11 +2342,11 @@ export default function LapSimPage() {
                             : []),
                         ]}
                         layout={darkLayout({
-                          title: { text: "Speed Trace [km/h]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
+                          title: { text: "Speed Trace [km/h]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
                           yaxis: { title: { text: "Speed [km/h]", font: { color: "#C8F04B" } } },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
-                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                         })}
                         config={{ displayModeBar: false, responsive: true }}
                         style={{ width: "100%", height: "100%" }}
@@ -2371,11 +2376,11 @@ export default function LapSimPage() {
                           },
                         ]}
                         layout={darkLayout({
-                          title: { text: "Lateral & Longitudinal G [g]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
+                          title: { text: "Lateral & Longitudinal G [g]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
                           yaxis: { title: { text: "Accel [g]", font: { color: "#71717a" } } },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
-                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                         })}
                         config={{ displayModeBar: false, responsive: true }}
                         style={{ width: "100%", height: "100%" }}
@@ -2405,11 +2410,11 @@ export default function LapSimPage() {
                           },
                         ]}
                         layout={darkLayout({
-                          title: { text: "Driver Pedals: Throttle & Brake [%]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
+                          title: { text: "Driver Pedals: Throttle & Brake [%]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
                           yaxis: { title: { text: "Pedal %", font: { color: "#71717a" } }, range: [0, 105] },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
-                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                         })}
                         config={{ displayModeBar: false, responsive: true }}
                         style={{ width: "100%", height: "100%" }}
@@ -2442,11 +2447,11 @@ export default function LapSimPage() {
                           },
                         ]}
                         layout={darkLayout({
-                          title: { text: "Aerodynamic Downforce & Drag [N]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
+                          title: { text: "Aerodynamic Downforce & Drag [N]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
                           yaxis: { title: { text: "Force [N]", font: { color: "#C8F04B" } } },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
-                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                         })}
                         config={{ displayModeBar: false, responsive: true }}
                         style={{ width: "100%", height: "100%" }}
@@ -2484,11 +2489,11 @@ export default function LapSimPage() {
                           },
                         ]}
                         layout={darkLayout({
-                          title: { text: "Dynamic Ride Height & Pitch [mm]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
+                          title: { text: "Dynamic Ride Height & Pitch [mm]", font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
                           yaxis: { title: { text: "Ride Height [mm]", font: { color: "#71717a" } }, range: [0, 92] },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
-                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                          legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                         })}
                         config={{ displayModeBar: false, responsive: true }}
                         style={{ width: "100%", height: "100%" }}
@@ -2554,8 +2559,8 @@ export default function LapSimPage() {
                                 [1.0, "#F43F5E"],
                               ],
                               colorbar: {
-                                title: { text: "Lap [s]", font: { size: 9, color: "#94A3B8" } },
-                                tickfont: { size: 8, color: "#94A3B8" },
+                                title: { text: "Lap [s]", font: { size: 9, color: "#A1A1AA" } },
+                                tickfont: { size: 8, color: "#A1A1AA" },
                                 len: 0.9,
                                 thickness: 12,
                                 outlinewidth: 0,
@@ -2603,7 +2608,7 @@ export default function LapSimPage() {
                               text: "2D Setup Response Surface: ARB vs. Aero [s]",
                               x: 0.02,
                               xanchor: "left",
-                              font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" },
+                              font: { size: 12, color: "#A1A1AA", family: "JetBrains Mono, monospace" },
                             },
                             xaxis: {
                               title: { text: "Front ARB Wheel Rate [N/mm]", font: { color: "#71717a", size: 10 } },
@@ -2614,7 +2619,7 @@ export default function LapSimPage() {
                               tickvals: result.setup_surface.aero_balance_front_pct,
                             },
                             margin: { t: 48, r: 20, b: 42, l: 54 },
-                            legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
+                            legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#A1A1AA" }, bgcolor: "transparent" },
                             showlegend: false,
                           })}
                           config={{ displayModeBar: false, responsive: true }}
@@ -2635,7 +2640,7 @@ export default function LapSimPage() {
                             </button>
                           )}
                           {surfaceBusy && <p className="text-xs text-zinc-400">Computing the surface...</p>}
-                          {surfaceMsg && <p role="status" className="text-xs text-warning">{surfaceMsg}</p>}
+                          {surfaceMsg && <p role="status" className="text-xs text-zinc-300">{surfaceMsg}</p>}
                         </div>
                       )}
                     </div>
@@ -2736,7 +2741,7 @@ export default function LapSimPage() {
                       {cornerOpportunities.map((opp) => (
                         <div
                           key={opp.corner_id}
-                          className="flex flex-col justify-between space-y-1.5 rounded-xl border border-[#202737] bg-[#121620] p-2.5 transition-all hover:border-signal/40"
+                          className="flex flex-col justify-between space-y-1.5 rounded-xl border border-[#1e1e22] bg-[#111114] p-2.5 transition-all hover:border-signal/40"
                         >
                           <div className="flex items-center justify-between">
                             <span className="font-mono text-xs font-bold text-white">{opp.name}</span>
@@ -2748,7 +2753,7 @@ export default function LapSimPage() {
                             <span>Driver: {opp.driver_speed_kmh.toFixed(1)} km/h</span>
                             <span className="text-signal">Opt: {opp.optimal_speed_kmh.toFixed(1)} km/h</span>
                           </div>
-                          <div className="rounded border border-[#252E3E] bg-[#161C28] p-1.5 text-xs text-zinc-300">
+                          <div className="rounded border border-[#252528] bg-[#141418] p-1.5 text-xs text-zinc-300">
                             {opp.recommendation}
                           </div>
                         </div>
@@ -2793,7 +2798,7 @@ export default function LapSimPage() {
                     {architectSegments.map((seg, idx) => (
                       <div
                         key={seg.id}
-                        className="min-w-[130px] flex-shrink-0 space-y-1 rounded-lg border border-[#222938] bg-[#141A25] p-2 text-xs"
+                        className="min-w-[130px] flex-shrink-0 space-y-1 rounded-lg border border-[#1e1e22] bg-[#111114] p-2 text-xs"
                       >
                         <div className="flex items-center justify-between">
                           <span className="font-mono font-bold text-white">
@@ -2817,7 +2822,7 @@ export default function LapSimPage() {
                         <button
                           key={t}
                           onClick={() => handleAddSegment(t)}
-                          className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-zinc-700 bg-[#161D2B] px-2 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:border-signal hover:text-signal"
+                          className="flex items-center gap-1 whitespace-nowrap rounded-lg border border-zinc-700 bg-[#141418] px-2 py-1.5 font-mono text-xs text-zinc-300 transition-colors hover:border-signal hover:text-signal"
                         >
                           <Plus size={10} />
                           {t.split(" ")[0]}
