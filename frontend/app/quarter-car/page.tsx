@@ -15,7 +15,11 @@ import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import DamperScope from "../../components/v2/instruments/DamperScope";
 import type { LedgerRow } from "../../components/v2/instruments/LedgerTable";
 import { quarterCarLedgerRows } from "../../lib/v2/ledgers";
-import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { StudioItem } from "../../components/studio/viewMode";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
@@ -80,6 +84,14 @@ const TABS: PlotTabDef[] = [
   { label: "Sensitivity",       icon: FlaskConical },
 ];
 
+/** The seven analyses this page can show, in the cockpit's own vocabulary. */
+const QCAR_PANELS: StudioItem[] = TABS.map((t, i) => ({
+  id: `qcar-${i}`,
+  label: t.label,
+  kind: "panel",
+  layer: 2,
+}));
+
 // ──────── Plotly dark-theme base ───────────
 type SimResult = 
   | { error: true; message: string; detail?: string }
@@ -114,6 +126,7 @@ function QuarterCarDashboard() {
   const [traces,    setTraces]    = useState<Trace[]>([]);
   const [deltaMode, setDeltaMode] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<number>(0);
+  const layers = useStudioLayers("quarter-car");
   const [toast,     setToast]     = useState<Toast | null>(null);
   const [autoRun, setAutoRun] = useState(false);
   const [customRoad, setCustomRoad] = useState<{
@@ -413,157 +426,92 @@ function QuarterCarDashboard() {
       </div>
 
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">
-            2-DOF Vertical Dynamics · <SolverBadge />
-          </span>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Quarter Car</h1>
-          <NextStepLink />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <SimHistory storageKey="sl_sim_history_qcar" onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
-          <button onClick={saveProfile} disabled={isSaving}
-            className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg
-              text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40">
-            <Save size={13} className="text-signal" />
-            {isSaving ? "Saving…" : "Save Setup"}
-          </button>
-          <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows} />
-          <DataExport results={results} fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} />
-
-          <button id="btn-run" onClick={() => runSimulation()} disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
-              isRunning
-                ? "bg-[#222] text-zinc-400 cursor-not-allowed"
-                : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"
-            }`}>
-            {isRunning ? (
-              <><div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />Solving…</>
-            ) : (
-              <><Play size={13} fill="currentColor" /> Run Solver</>
-            )}
-          </button>
-
-          <button onClick={() => setAutoRun(!autoRun)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              autoRun 
-                ? "bg-emerald-950/60 text-emerald-400 border border-emerald-900/50" 
-                : "bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] text-gray-400"
-            }`}>
-            <RefreshCw size={13} className={autoRun ? "animate-spin-slow" : ""} />
-            {autoRun ? "Live Update: ON" : "Live Update"}
-          </button>
-
-          <PlanGate required="PRO" compact feature="AI Auto-Tune">
-            <button onClick={() => setIsMagicModalOpen(true)} disabled={isTuning}
-              className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold
-                flex items-center gap-1.5 transition-colors border border-cyan-400/30
-                disabled:opacity-50 disabled:cursor-not-allowed">
-              <Sparkles size={13} /> AI Auto-Tune
+      <StudioCockpit
+        pageId="quarter-car"
+        title="Quarter Car"
+        subtitle="2-DOF vertical dynamics · impedance matrix FRF · ISO 2631-1 Wk weighting"
+        methodLabel="2-DOF"
+        status={{
+          label: verdict.label ?? (hasResults ? "Run" : "Not run"),
+          tone: verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : verdict.status === "NOT_RUN" ? "idle" : "warn",
+        }}
+        numbers={[
+          { id: "fn", label: "Sprung ƒₙ (coupled)", value: hasResults ? Number((r as any)?.f_n_s ?? NaN).toFixed(2) : "\u2014", unit: "Hz" },
+          { id: "zeta", label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s.toFixed(3) : "\u2014" },
+          { id: "rms", label: "RMS body accel (Wk)", value: hasResults ? Number((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel ?? NaN).toFixed(3) : "\u2014", unit: "m/s2" },
+          { id: "travel", label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? ((r as any).peak_susp_travel * 1000).toFixed(1) : "\u2014", unit: "mm" },
+        ]}
+        primaryAction={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning, disabled: Boolean(paramValidationError) }}
+        secondaryActions={
+          <>
+            <SimHistory storageKey="sl_sim_history_qcar" onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
+            <button onClick={saveProfile} disabled={isSaving}
+              className="rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-gray-200 hover:border-signal hover:text-signal disabled:opacity-40">
+              {isSaving ? "Saving..." : "Save Setup"}
             </button>
-          </PlanGate>
-        </div>
-      </div>
-
-      {/* Magic Wand Modal */}
-      {isMagicModalOpen ? (
-        <div
-          className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="autotune-modal-title"
-          onKeyDown={(e) => {
-            if (e.key === "Escape") setIsMagicModalOpen(false);
-          }}
-        >
-          <div className="w-full max-w-lg bg-[#111113] border border-[#222] rounded-2xl p-6 shadow-2xl">
-            <h3 id="autotune-modal-title" className="text-lg font-semibold text-white flex items-center gap-2 mb-2">
-              <Sparkles className="text-[#5e17eb]" size={20} /> Generative AI Auto-Tuner
-            </h3>
-            <p className="text-sm text-gray-400 mb-4">
-              Describe the vehicle dynamics problem you want to solve in plain English. The AI will mathematically optimize your parameters and re-run the simulation.
-            </p>
-            <label htmlFor="magic-goal-input" className="sr-only">Optimization goal description</label>
-            <textarea 
-              id="magic-goal-input"
-              autoFocus
-              className="w-full h-24 bg-[#0d0d0f] border border-[#2a2a2a] rounded-xl p-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#5e17eb] focus:ring-1 focus:ring-[#5e17eb]/30 mb-4"
-              placeholder="e.g., 'Make the ride much softer over this bumpy road without letting the suspension bottom out.'"
-              value={magicGoal}
-              onChange={(e) => setMagicGoal(e.target.value)}
+            <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows} />
+            <DataExport results={results} fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} />
+            <button onClick={() => setAutoRun(!autoRun)}
+              className={`rounded border px-2.5 py-1 font-mono text-xs ${autoRun ? "border-signal/40 bg-signal/10 text-signal" : "border-hairline bg-carbon text-gray-300 hover:border-signal"}`}>
+              {autoRun ? "Live update on" : "Live update"}
+            </button>
+            <PlanGate required="PRO" compact feature="AI Auto-Tune">
+              <button onClick={() => setIsMagicModalOpen(true)} disabled={isTuning}
+                className="rounded border border-signal/40 bg-signal/10 px-2.5 py-1 font-mono text-xs text-signal disabled:opacity-40">
+                AI Auto-Tune
+              </button>
+            </PlanGate>
+          </>
+        }
+        leftCards={
+          <>
+            <VerdictRail
+              status={verdict.status}
+              statusLabel={verdict.label}
+              heroes={[
+                { label: "Sprung ƒₙ (coupled)", value: hasResults ? (r as any)?.f_n_s : null, unit: "Hz", decimals: 2 },
+                { label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s : null, decimals: 3 },
+                { label: "RMS body accel (Wk)", value: hasResults ? ((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel) : null, unit: "m/s2", decimals: 3 },
+                { label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? (r as any).peak_susp_travel * 1000 : null, unit: "mm", decimals: 1 },
+              ]}
+              solverVersion={(hasResults ? (results as any)?.solver_version : null)}
+              runId={(hasResults ? (results as any)?.run_id : null)}
+              inputSha256={(hasResults ? (results as any)?.input_sha256 : null)}
             />
-            {aiProposal ? (
-              <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3" data-testid="ai-proposal-panel">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-amber-300">{aiProposal.label}</span>
-                  {aiProposal.badges.length > 0 ? (
-                    <span className="flex gap-1">
-                      {aiProposal.badges.map((b) => (
-                        <span key={b} className="text-xs px-1.5 py-0.5 rounded bg-[#1a1a1a] text-gray-300 border border-[#2a2a2a]">{b}</span>
-                      ))}
-                    </span>
-                  ) : null}
+            <StudioCard title="Test conditions" testId="qcar-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Road profile</dt>
+                  <dd className="truncate font-mono text-gray-100">{params.road_profile}</dd>
                 </div>
-                <table className="w-full text-xs font-mono text-gray-300">
-                  <tbody>
-                    {aiProposal.changes.map((c) => (
-                      <tr key={c.key}>
-                        <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
-                        <td className="py-0.5 pr-2 line-through text-red-300">{c.from}</td>
-                        <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
-                        <td className="py-0.5 text-emerald-300">{c.to}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                <div className="flex justify-end gap-2 mt-3">
-                  <button
-                    type="button"
-                    onClick={() => setAiProposal(null)}
-                    className="px-3 py-1.5 text-xs text-gray-300 hover:text-white transition-colors"
-                  >
-                    Discard
-                  </button>
-                  <button
-                    type="button"
-                    onClick={applyAiProposal}
-                    data-testid="ai-proposal-apply"
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
-                  >
-                    Apply changes
-                  </button>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Amplitude</dt>
+                  <dd className="font-mono text-gray-100">{params.amplitude} m</dd>
                 </div>
-              </div>
-            ) : null}
-            <div className="flex justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => { setIsMagicModalOpen(false); setAiProposal(null); }}
-                className="px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={autoTune}
-                disabled={isTuning || !magicGoal.trim()}
-                className="px-5 py-2 bg-[#5e17eb] hover:bg-[#7c3aed] text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50 shadow-[0_0_15px_rgba(94,23,235,0.4)]"
-              >
-                {isTuning ? "Optimizing..." : "Optimize Setup"} <Sparkles size={14} />
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {/* Body */}
-      <StudioShell>
-
-        {/* Left Panel */}
-        <ShellLeft className="lg:w-60">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Duration</dt>
+                  <dd className="font-mono text-gray-100">{params.duration} s</dd>
+                </div>
+              </dl>
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: [
+            { label: "Sprung mass", value: Number(params.m_s).toFixed(0), unit: "kg" },
+            { label: "Unsprung mass", value: Number(params.m_u).toFixed(0), unit: "kg" },
+            { label: "Spring rate", value: Number(params.k_s).toFixed(0), unit: "N/m" },
+            { label: "Damping", value: Number(params.c).toFixed(0), unit: "Ns/m" },
+            { label: "Tire stiffness", value: Number(params.k_t).toFixed(0), unit: "N/m" },
+            { label: "Motion ratio", value: Number(params.MR).toFixed(2) },
+            { label: "Wheel rate", value: (Number(params.k_s) * Number(params.MR) ** 2).toFixed(0), unit: "N/m" },
+            { label: "Road profile", value: String(params.road_profile) },
+            { label: "Amplitude", value: String(params.amplitude), unit: "m" },
+            { label: "Frequency", value: String(params.frequency ?? "\u2014"), unit: "Hz" },
+            { label: "Duration", value: String(params.duration), unit: "s" },
+          ],
+          allInputs: (
+            <div className="space-y-4">
         <div className="w-full lg:w-60 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
           <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
@@ -691,11 +639,21 @@ function QuarterCarDashboard() {
             </ParamSection>
           </div>
         </div>
-        </ShellLeft>
-
-        {/* Main Content */}
-        <ShellCenter>
-        <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
+            </div>
+          ),
+        }}
+        footer={{
+          build: (hasResults ? (results as any)?.solver_version : null) ?? null,
+          inputHash: (hasResults ? (results as any)?.input_sha256 : null) ?? null,
+          acceptance: verdict.label ?? (hasResults ? "run" : "not run"),
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={QCAR_PANELS}
+      >
+        <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
 
           {/* Instant Analytical Modal Strip */}
           {(() => {
@@ -1372,24 +1330,15 @@ function QuarterCarDashboard() {
             </div>
           )}
         </div>
-        </ShellCenter>
-        <ShellRight>
-          <VerdictRail
-            status={verdict.status}
-            statusLabel={verdict.label}
-            heroes={[
-              { label: "Sprung ƒₙ (coupled)", value: hasResults ? (r as any)?.f_n_s : null, unit: "Hz", decimals: 2 },
-              { label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s : null, decimals: 3 },
-              { label: "RMS body accel (Wk)", value: hasResults ? ((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel) : null, unit: "m/s²", decimals: 3 },
-              { label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? (r as any).peak_susp_travel * 1000 : null, unit: "mm", decimals: 1 },
-            ]}
-            solverVersion={(hasResults ? (results as any)?.solver_version : null)}
-            runId={(hasResults ? (results as any)?.run_id : null)}
-            inputSha256={(hasResults ? (results as any)?.input_sha256 : null)}
-            action={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning, disabled: Boolean(paramValidationError) }}
-          />
-        </ShellRight>
-      </StudioShell>
+        <PanelChips
+          panels={QCAR_PANELS}
+          activeId={`qcar-${activeTab}`}
+          pinned={layers.pinned}
+          onShow={(id) => setActiveTab(Number(id.replace("qcar-", "")))}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </StudioCockpit>
     </div>
   );
 }
