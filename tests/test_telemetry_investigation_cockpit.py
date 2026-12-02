@@ -88,6 +88,7 @@ def test_cockpit_real_aim_silverstone_dataset():
 def test_cockpit_multi_model_comparison(model_type):
     report = TelemetryCorrelationService.compare_measured_vs_model(
         model_type=model_type,
+        use_synthetic=True,
     )
     assert report["model_type"] == model_type
     assert "sensor_alignment_manifest" in report

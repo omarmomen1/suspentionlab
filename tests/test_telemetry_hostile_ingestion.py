@@ -224,7 +224,7 @@ def test_hostile_cross_tenant_isolation():
 # ── 12. Stale Data Detection ──────────────────────────────────────────────────
 def test_hostile_stale_data_detection():
     """Check that correlation health flags data freshness when data is stale."""
-    report = TelemetryCorrelationService.get_correlation_cockpit(session_id="SESS-STALE-TEST")
+    report = TelemetryCorrelationService.get_correlation_cockpit(session_id="SESS-STALE-TEST", use_synthetic=True)
     assert "data_freshness_s" in report["correlation_health"]
     assert report["correlation_health"]["data_freshness_s"] < 5.0  # Live limit
 

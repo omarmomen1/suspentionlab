@@ -378,12 +378,12 @@ async def get_command_center_kpis(
 
     from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
     try:
-        report = TelemetryCorrelationService.get_correlation_cockpit(session_id="SESS-LIVE-001")
+        report = TelemetryCorrelationService.get_correlation_cockpit()
         corr = report.get("correlation_health", {}).get("overall_correlation_r2")
         if corr is None or corr <= 0:
             raise ValueError("No valid overall_correlation_r2 in correlation_health")
         corr_pct = round(corr * 100, 1)
-        session_id = report.get("session_id", "SESS-LIVE-001")
+        session_id = report.get("session_id")
         channels = report.get("channels", [])
         n_channels = len(channels) if channels else 0
         v_state = report.get("correlation_health", {}).get("validation_state", "CORRELATED")
