@@ -5,6 +5,13 @@ import Link from "next/link";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { useRouter } from "next/navigation";
+import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { EVALUATION_INVENTORY, EVALUATION_NUMBERS, EVALUATION_PANELS } from "../../components/studio/inventories";
+import VerdictRail from "../../components/v2/VerdictRail";
 import {
   Clock,
   ShieldCheck,
@@ -521,6 +528,8 @@ export default function EvaluationPage() {
     }
   };
 
+  const layers = useStudioLayers("evaluation");
+
   if (loading || authLoading) {
     return (
       <div className="min-h-screen bg-[#0a0a0c] text-white flex items-center justify-center pt-16">
@@ -544,6 +553,116 @@ export default function EvaluationPage() {
   const telemData = workspace?.telemetry_dataset?.channels || [];
   const currentTelemPoint = telemData[telemetryIndex] || telemData[0];
   const investigation = workspace?.investigation;
+
+  const TAB_TO_PANEL: Record<string, string> = {
+    question: "evaluation.panel.question",
+    vehicle: "evaluation.panel.vehicle",
+    experiment: "evaluation.panel.experiment",
+    optimize: "evaluation.panel.optimize",
+    decision: "evaluation.panel.decision",
+    telemetry: "evaluation.panel.telemetry",
+    simulate: "evaluation.panel.simulate",
+  };
+  const activePanel = TAB_TO_PANEL[activeTab] ?? "evaluation.panel.question";
+  const visibility = panelVisibility(layers.mode, EVALUATION_PANELS, layers.pinned, activePanel);
+  const showPanel = (panelId: string) => {
+    const tab = Object.keys(TAB_TO_PANEL).find((k) => TAB_TO_PANEL[k] === panelId);
+    if (tab) setActiveTab(tab as "question");
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("resize"));
+    }
+  };
+
+  const stageFull = getStageLabel(activeTab);
+  const stageShort = activeTab === "simulate" ? "ODE" : stageFull.split(" — ")[0];
+  const checklistDone = workspace?.checklist?.completed_count ?? 0;
+
+  const cockpitStatus = isExpired
+    ? { label: "EXPIRED", tone: "bad" as const }
+    : limitError
+      ? { label: "LIMIT REACHED", tone: "warn" as const }
+      : trial && daysLeft < 2.0
+        ? { label: "ENDING SOON", tone: "warn" as const }
+        : { label: !trial ? "STANDARD" : "ACTIVE", tone: "ok" as const };
+
+  const numberValue = (id: string): CockpitNumber | null => {
+    switch (id) {
+      case "evaluation.number.days_left":
+        return {
+          id,
+          label: "Days Remaining",
+          value: !trial ? "Not available" : `${daysLeft}`,
+          tone: !trial ? "plain" : daysLeft < 2 ? "warn" : "ok",
+        };
+      case "evaluation.number.simulations":
+        return {
+          id,
+          label: "Simulations Left",
+          value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`,
+          tone: simsUsed >= simsLimit ? "bad" : "ok",
+        };
+      case "evaluation.number.checklist":
+        return {
+          id,
+          label: "Checklist",
+          value: `${checklistDone} / 6`,
+          tone: checklistDone >= 6 ? "ok" : "plain",
+        };
+      case "evaluation.number.stage":
+        return { id, label: "Current Stage", value: stageShort, hint: stageFull, tone: "plain" };
+      case "evaluation.number.storage":
+        return { id, label: "Telemetry Storage Used", value: "Not available", tone: "plain" };
+      case "evaluation.number.projects":
+        return { id, label: "Vehicle Projects", value: "Not available", tone: "plain" };
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = cockpitNumberIds(EVALUATION_NUMBERS, layers.pinned)
+    .map(numberValue)
+    .filter((n): n is CockpitNumber => Boolean(n));
+
+  const numOrNull = (v: number | null | undefined, digits = 1): string | null =>
+    v == null || !Number.isFinite(v) ? null : v.toFixed(digits);
+  const row = (label: string, value: string | null | undefined, unit?: string) =>
+    value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
+  const simKpiRows = simResult
+    ? Object.entries(simResult)
+        .slice(0, 6)
+        .map(([k, v]) => row(k.replace(/_/g, " "), typeof v === "number" ? v.toFixed(3) : String(v)))
+    : [];
+  const evaluationNumbersRows = [
+    row(
+      "Trial status",
+      !trial
+        ? "Standard Workspace"
+        : isExpired
+          ? "Trial expired"
+          : `${workspace?.trial?.day_label || `Day ${Math.min(7, Math.max(1, 8 - Math.ceil(daysLeft)))} of 7`}${daysLeft > 0 ? ` (${daysLeft} days left)` : ""}`,
+    ),
+    row("Simulations remaining", `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`),
+    row("Checklist", `${checklistDone} / 6 completed`),
+    row("Current stage", stageFull),
+    row("Vehicle", workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"),
+    row("Track", workspace?.vehicle?.track_ref || "FS-Michigan-Autocross"),
+    row("Question severity", workspace?.engineering_question?.severity || "CRITICAL"),
+    row("Question status", workspace?.engineering_question?.status || "INVESTIGATING"),
+    row("Telemetry session", workspace?.telemetry_session?.name ?? null),
+    row("Tire load spike", investigation ? numOrNull(investigation.evidence.peak_tire_load_variation_n, 0) : null, "N"),
+    row("Peak damper velocity", investigation ? numOrNull(investigation.evidence.max_damper_velocity_mms, 0) : null, "mm/s"),
+    row("Lat accel ramp rate", investigation ? numOrNull(investigation.evidence.lateral_accel_rate_gs, 2) : null, "G/s"),
+    row(
+      "Settle delay vs target",
+      investigation
+        ? `${investigation.evidence.transient_settle_delay_s}s / ${investigation.evidence.target_settle_s}s`
+        : null,
+    ),
+    ...simKpiRows,
+    row("Feedback", feedbackSuccess ? "Submitted" : "Not submitted"),
+  ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
 
   if (isExpired) {
     return (
@@ -630,536 +749,477 @@ export default function EvaluationPage() {
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a0c] text-white pt-16 pb-20 px-4 sm:px-8 max-w-[1540px] mx-auto">
-      {/* ── Expiration Warning (< 2 days remaining) ── */}
-      {trial && daysLeft < 2.0 && !isExpired && (
-        <div
-          role="alert"
-          className="mb-6 p-4 bg-amber-950/40 border border-amber-500/50 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-lg"
-        >
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-amber-500/20 border border-amber-500/40 rounded-xl text-amber-400 shrink-0">
-              <AlertTriangle size={20} />
-            </div>
-            <div>
-              <div className="text-xs font-bold text-amber-400 uppercase tracking-wider">
-                Evaluation Ending Soon — Fewer than 2 days remaining
-              </div>
-              <p className="text-xs text-gray-300 mt-0.5">
-                {daysLeft} days remaining. Your evaluation data and provenance ledger will be preserved according to the trial policy.
-              </p>
-            </div>
-          </div>
-          <a
-            href="mailto:enterprise@suspensionlab.pro?subject=Trial%20Extension%20Request"
-            className="px-4 py-2 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 shrink-0 self-start sm:self-auto cursor-pointer"
+    <StudioCockpit
+      pageId="evaluation"
+      title="7-Day Engineering Evaluation"
+      subtitle="SuspensionLab PRO evaluation workspace: Investigate, Experiment, Compare, Optimize, Decide"
+      methodLabel="Formula Student EV"
+      status={cockpitStatus}
+      numbers={cockpitNumbers}
+      primaryAction={{
+        label: "Start Engineering Investigation",
+        onClick: () => {
+          setActiveTab("question");
+          trackEvent("question_opened", { question_id: workspace?.engineering_question?.id });
+          showPanel("evaluation.panel.question");
+        },
+      }}
+      secondaryActions={
+        <>
+          <button
+            type="button"
+            onClick={() => setShowCustomModal(true)}
+            className="inline-flex items-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-zinc-200 hover:border-signal hover:text-signal"
           >
-            REQUEST EXTENDED EVALUATION
-          </a>
-        </div>
-      )}
-
-      {/* ── 1. EVALUATION LANDING SCREEN HEADER ── */}
-      <div className="border-b border-[#222] pb-6 mb-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div>
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-signal/15 text-signal border border-signal/30">
-                Evaluation Workspace
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-950/40 text-purple-300 border border-purple-800/40">
-                EVALUATION DATASET
-              </span>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-blue-950/40 text-blue-300 border border-blue-800/40">
-                SYNTHETIC EVALUATION DATA
-              </span>
-              <span className="text-xs text-zinc-400">|</span>
-              <span className="text-xs text-gray-400 font-mono">
-                Vehicle: {workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"}
-              </span>
-            </div>
-            <h1 className="text-3xl font-extrabold tracking-tight text-white">
-              SuspensionLab PRO
-            </h1>
-            <h2 className="text-lg font-bold text-signal mt-0.5">
-              7-Day Engineering Evaluation
-            </h2>
-            <p className="text-xs text-gray-300 font-sans leading-relaxed mt-1 flex items-center gap-1.5">
-              Investigate → Experiment → Compare → Optimize → Decide
-            </p>
-          </div>
-
-          {/* Top Trial Status Counters */}
-          <div className="flex flex-wrap items-center gap-3 bg-[#111114] border border-[#222] p-3 rounded-2xl shadow-xl">
-            {/* Days Remaining / Day label */}
-            <div className="px-3 py-2 bg-[#17171b] border border-[#26262a] rounded-xl flex items-center gap-2.5">
-              <Clock size={16} className="text-signal" />
-              <div>
-                <div className="text-xs uppercase font-bold tracking-wider text-zinc-400">Trial Status</div>
-                <div className="text-xs font-mono font-bold text-white">
+            <PlusCircle size={11} className="text-signal" />
+            Try Your Own Question
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("vehicle");
+              trackEvent("explore_platform");
+              showPanel("evaluation.panel.vehicle");
+            }}
+            className="inline-flex items-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-zinc-200 hover:border-signal hover:text-signal"
+          >
+            <Compass size={11} className="text-signal" />
+            Explore the Platform
+          </button>
+          <button
+            type="button"
+            onClick={() => logout()}
+            title="Sign Out"
+            className="inline-flex items-center gap-1.5 rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-zinc-400 hover:border-signal hover:text-signal"
+          >
+            <LogOut size={11} />
+            Sign Out
+          </button>
+        </>
+      }
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={
+              isExpired ? "FAILED" : limitError ? "WARNING" : checklistDone >= 6 ? "VERIFIED" : null
+            }
+            statusLabel={
+              isExpired
+                ? "TRIAL EXPIRED"
+                : limitError
+                  ? "LIMIT REACHED"
+                  : checklistDone >= 6
+                    ? "EVALUATION COMPLETE"
+                    : undefined
+            }
+            solverVersion="Quarter-Car ODE (scipy solve_ivp)"
+            runId={workspace?.experiment_history?.[0]?.simulation_run_id ?? null}
+            heroes={[
+              { label: "Days Left", value: !trial ? null : daysLeft },
+              { label: "Simulations Left", value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}` },
+              { label: "Checklist", value: `${checklistDone} / 6` },
+            ]}
+          />
+          <StudioCard title="Evaluation status" testId="evaluation-status">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Trial status</dt>
+                <dd className="truncate font-mono text-gray-100">
                   {!trial
                     ? "Standard Workspace"
                     : isExpired
-                    ? "Trial expired"
-                    : `${workspace?.trial?.day_label || `Day ${Math.min(7, Math.max(1, 8 - Math.ceil(daysLeft)))} of 7`}${daysLeft > 0 ? ` (${daysLeft} days left)` : ""}`}
-                </div>
+                      ? "Trial expired"
+                      : `${workspace?.trial?.day_label || `Day ${Math.min(7, Math.max(1, 8 - Math.ceil(daysLeft)))} of 7`}${daysLeft > 0 ? ` (${daysLeft} days left)` : ""}`}
+                </dd>
               </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Simulations</dt>
+                <dd className="font-mono text-gray-100">
+                  {Math.max(0, simsLimit - simsUsed)} / {simsLimit} remaining
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Active vehicle</dt>
+                <dd className="truncate font-mono text-gray-100">
+                  {workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Current stage</dt>
+                <dd className="truncate font-mono text-signal">{stageFull}</dd>
+              </div>
+            </dl>
+          </StudioCard>
+          <StudioCard title="Active engineering question" testId="evaluation-question">
+            <div className="space-y-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="rounded border border-red-500/40 bg-red-950/60 px-2 py-0.5 font-mono text-xs font-bold text-red-300">
+                  SEVERITY: {workspace?.engineering_question?.severity || "CRITICAL"}
+                </span>
+                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 font-mono text-xs text-zinc-300">
+                  {workspace?.vehicle?.track_ref || "FS-Michigan-Autocross"}
+                </span>
+              </div>
+              <p className="font-bold text-white">
+                {workspace?.engineering_question?.title ||
+                  "Why is front tire-load variation increasing during aggressive corner entry?"}
+              </p>
             </div>
-
-            {/* Simulations Remaining */}
-            <div className="px-3 py-2 bg-[#17171b] border border-[#26262a] rounded-xl flex items-center gap-2.5">
-              <Gauge size={16} className={simsUsed >= simsLimit ? "text-red-400" : "text-emerald-400"} />
+          </StudioCard>
+        </>
+      }
+      numbersColumn={{
+        rows: evaluationNumbersRows,
+        allInputs: (
+          <div className="space-y-2.5">
+            <div className="font-mono text-xs font-bold uppercase tracking-wider text-zinc-400">
+              Quarter-Car ODE Solver
+            </div>
+            <p className="text-xs text-gray-400">
+              Transient quarter-car 2-DOF solver over a high-speed turn-in disturbance. Results land in the
+              Quarter-Car ODE Solver panel.
+            </p>
+            <div className="space-y-2 text-xs">
               <div>
-                <div className="text-xs uppercase font-bold tracking-wider text-zinc-400">Simulations</div>
-                <div className="text-xs font-mono font-bold text-white">
-                  {Math.max(0, simsLimit - simsUsed)} / {simsLimit} simulations remaining
-                </div>
+                <label className="mb-1 block text-gray-400">Spring Rate k_s (N/m)</label>
+                <input
+                  type="number"
+                  value={params.k_s || 35000}
+                  onChange={(e) => setParams({ ...params, k_s: parseFloat(e.target.value) })}
+                  className="w-full rounded border border-hairline bg-carbon px-2.5 py-1.5 font-mono text-white"
+                />
               </div>
-            </div>
-
-            {/* Active Vehicle */}
-            <div className="px-3 py-2 bg-[#17171b] border border-[#26262a] rounded-xl flex items-center gap-2.5">
-              <Car size={16} className="text-blue-400" />
               <div>
-                <div className="text-xs uppercase font-bold tracking-wider text-zinc-400">Active Vehicle</div>
-                <div className="text-xs font-mono font-bold text-white">{workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"}</div>
+                <label className="mb-1 block text-gray-400">Damper Damping c (Ns/m)</label>
+                <input
+                  type="number"
+                  value={params.c || 1800}
+                  onChange={(e) => setParams({ ...params, c: parseFloat(e.target.value) })}
+                  className="w-full rounded border border-hairline bg-carbon px-2.5 py-1.5 font-mono text-white"
+                />
               </div>
             </div>
-
-            {/* Current Evaluation Stage */}
-            <div className="px-3 py-2 bg-[#17171b] border border-[#26262a] rounded-xl flex items-center gap-2.5">
-              <Activity size={16} className="text-purple-400" />
-              <div>
-                <div className="text-xs uppercase font-bold tracking-wider text-zinc-400">Current Stage</div>
-                <div className="text-xs font-mono font-bold text-signal">{getStageLabel(activeTab)}</div>
-              </div>
-            </div>
-
             <button
-              onClick={() => logout()}
-              title="Sign Out"
-              className="p-2 text-zinc-400 hover:text-white rounded-lg hover:bg-white/5 transition-colors cursor-pointer"
+              type="button"
+              onClick={handleRunSimulation}
+              disabled={simulating || isExpired || simsUsed >= simsLimit}
+              className="w-full rounded border border-signal bg-signal py-2 font-mono text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50"
             >
-              <LogOut size={16} />
+              {simulating ? "Executing ODE Solution..." : "Run Simulation"}
             </button>
           </div>
-        </div>
-
-        {/* Active Question Banner */}
-        <div className="mt-4 bg-[#111114] border border-[#222] rounded-2xl p-4 flex flex-col md:flex-row md:items-center justify-between gap-3 shadow-md">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-red-500/20 text-red-400 border border-red-500/30 rounded-xl shrink-0">
-              <Target size={18} />
-            </div>
-            <div>
-              <div className="text-xs font-mono uppercase tracking-wider text-red-400 font-bold">
-                Active Engineering Question
+        ),
+      }}
+      footer={{
+        build: "Trials API / Quarter-Car ODE (scipy solve_ivp)",
+        inputHash: null,
+        runAt: null,
+        acceptance: null,
+      }}
+      inventory={EVALUATION_INVENTORY}
+    >
+      <div className="flex flex-col gap-3 p-3">
+        {/* Expiration warning (fewer than 2 days remaining): warning treatment, lime border on dark card. */}
+        {trial && daysLeft < 2.0 && !isExpired && (
+          <div
+            role="alert"
+            className="flex flex-col justify-between gap-3 rounded border border-signal/40 bg-panel p-4 sm:flex-row sm:items-center"
+          >
+            <div className="flex items-center gap-3">
+              <div className="shrink-0 rounded border border-signal/30 bg-signal/10 p-2 text-signal">
+                <AlertTriangle size={20} />
               </div>
-              <div className="text-sm font-bold text-white">
-                {workspace?.engineering_question?.title || "Why is front tire-load variation increasing during aggressive corner entry?"}
-              </div>
-            </div>
-          </div>
-          <div className="flex items-center gap-2 shrink-0">
-            <span className="px-2.5 py-1 bg-red-950/60 border border-red-500/40 text-red-300 font-mono text-xs font-bold rounded-lg">
-              SEVERITY: {workspace?.engineering_question?.severity || "CRITICAL"}
-            </span>
-            <span className="px-2.5 py-1 bg-[#1a1a20] border border-[#333] text-gray-300 font-mono text-xs rounded-lg">
-              {workspace?.vehicle?.track_ref || "FS-Michigan-Autocross"}
-            </span>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 2. PRIMARY ACTION BUTTONS (CTAs) ── */}
-      <div className="flex flex-wrap items-center gap-3 mb-6">
-        <button
-          onClick={() => {
-            setActiveTab("question");
-            trackEvent("question_opened", { question_id: workspace?.engineering_question?.id });
-          }}
-          className="px-6 py-3.5 bg-signal text-carbon font-extrabold text-xs sm:text-sm rounded-xl hover:brightness-110 shadow-lg shadow-signal/20 flex items-center gap-2.5 transition-all cursor-pointer"
-        >
-          <Play size={16} fill="black" /> START ENGINEERING INVESTIGATION
-        </button>
-        <button
-          onClick={() => setShowCustomModal(true)}
-          className="px-5 py-3.5 bg-[#17171b] border border-[#26262a] text-xs font-bold text-white rounded-xl hover:border-signal/50 flex items-center gap-2 transition-all cursor-pointer"
-        >
-          <PlusCircle size={15} className="text-signal" /> TRY YOUR OWN QUESTION
-        </button>
-        <button
-          onClick={() => {
-            setActiveTab("vehicle");
-            trackEvent("explore_platform");
-          }}
-          className="px-5 py-3.5 bg-[#17171b] border border-[#26262a] text-xs font-bold text-gray-400 hover:text-white rounded-xl flex items-center gap-2 transition-all cursor-pointer"
-        >
-          <Compass size={15} className="text-blue-400" /> EXPLORE THE PLATFORM
-        </button>
-      </div>
-
-      {/* ── FULL APPLICATION STUDIOS (Unrestricted Normal App Access) ── */}
-      <div className="mb-6 p-4 bg-[#111114] border border-[#222] rounded-2xl shadow-lg">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 font-extrabold text-xs uppercase tracking-wider rounded">
-              FULL APPLICATION ACCESS
-            </span>
-            <span className="text-xs font-bold text-white">Full Application Studios — Identical to Enterprise License</span>
-          </div>
-          <span className="text-xs text-zinc-400 font-mono">Formula Student EV Pre-loaded • 50 Runs Quota</span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
-          <Link
-            href="/kinematics"
-            className="p-3.5 bg-[#17171b] border border-[#26262a] rounded-xl hover:border-signal/50 hover:bg-[#1c1c22] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs uppercase font-bold text-gray-400 group-hover:text-signal">Kinematics</span>
-              <ExternalLink size={12} className="text-zinc-400 group-hover:text-signal" />
-            </div>
-            <div className="text-xs font-bold text-white">3D Hardpoints</div>
-            <div className="text-xs text-gray-400 mt-0.5 font-mono">Double Wishbone CAE</div>
-          </Link>
-          <Link
-            href="/handling"
-            className="p-3.5 bg-[#17171b] border border-[#26262a] rounded-xl hover:border-signal/50 hover:bg-[#1c1c22] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs uppercase font-bold text-gray-400 group-hover:text-signal">Handling</span>
-              <ExternalLink size={12} className="text-zinc-400 group-hover:text-signal" />
-            </div>
-            <div className="text-xs font-bold text-white">Yaw & Balance</div>
-            <div className="text-xs text-gray-400 mt-0.5 font-mono">Kus & Magic Formula</div>
-          </Link>
-          <Link
-            href="/lap-sim"
-            className="p-3.5 bg-[#17171b] border border-[#26262a] rounded-xl hover:border-signal/50 hover:bg-[#1c1c22] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs uppercase font-bold text-gray-400 group-hover:text-signal">Lap Sim</span>
-              <ExternalLink size={12} className="text-zinc-400 group-hover:text-signal" />
-            </div>
-            <div className="text-xs font-bold text-white">Lap Simulation</div>
-            <div className="text-xs text-gray-400 mt-0.5 font-mono">Sectors & Velocity Map</div>
-          </Link>
-          <Link
-            href="/correlation"
-            className="p-3.5 bg-[#17171b] border border-[#26262a] rounded-xl hover:border-signal/50 hover:bg-[#1c1c22] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs uppercase font-bold text-gray-400 group-hover:text-signal">Telemetry</span>
-              <ExternalLink size={12} className="text-zinc-400 group-hover:text-signal" />
-            </div>
-            <div className="text-xs font-bold text-white">Investigation</div>
-            <div className="text-xs text-gray-400 mt-0.5 font-mono">Sim vs Logged Overlays</div>
-          </Link>
-          <Link
-            href="/quarter-car"
-            className="p-3.5 bg-[#17171b] border border-[#26262a] rounded-xl hover:border-signal/50 hover:bg-[#1c1c22] transition-all group"
-          >
-            <div className="flex items-center justify-between mb-1.5">
-              <span className="text-xs uppercase font-bold text-gray-400 group-hover:text-signal">Quarter Car</span>
-              <ExternalLink size={12} className="text-zinc-400 group-hover:text-signal" />
-            </div>
-            <div className="text-xs font-bold text-white">Dynamic Ride</div>
-            <div className="text-xs text-gray-400 mt-0.5 font-mono">2-DOF Solver & Freq</div>
-          </Link>
-        </div>
-      </div>
-
-      {/* ── 4. EXPLAIN THE VALUE (Engineering Language) ── */}
-      <div className="mb-6 p-5 bg-gradient-to-r from-[#141418] via-[#101014] to-[#141418] border border-signal/25 rounded-2xl shadow-lg">
-        <div className="flex items-start gap-3.5">
-          <div className="p-2 bg-signal/15 border border-signal/30 rounded-xl shrink-0 mt-0.5">
-            <Sparkles size={18} className="text-signal" />
-          </div>
-          <div className="space-y-1 text-xs">
-            <div className="font-mono text-xs font-bold text-signal uppercase tracking-wider">
-              Connected Vehicle Dynamics Architecture
-            </div>
-            <p className="text-gray-200 leading-relaxed font-sans text-xs">
-              Instead of manually moving setup values between simulation, telemetry and spreadsheets, SuspensionLab keeps the engineering question, evidence, experiment, comparison and decision connected.
-            </p>
-            <div className="pt-2 flex flex-wrap items-center gap-2 text-xs font-mono text-gray-400">
-              <span className="px-2 py-0.5 bg-[#1a1a20] rounded border border-[#282830] text-gray-300">QUESTION</span>
-              <span>→</span>
-              <span className="px-2 py-0.5 bg-[#1a1a20] rounded border border-[#282830] text-gray-300">EVIDENCE</span>
-              <span>→</span>
-              <span className="px-2 py-0.5 bg-[#1a1a20] rounded border border-[#282830] text-gray-300">EXPERIMENT</span>
-              <span>→</span>
-              <span className="px-2 py-0.5 bg-[#1a1a20] rounded border border-[#282830] text-gray-300">COMPARE</span>
-              <span>→</span>
-              <span className="px-2 py-0.5 bg-[#1a1a20] rounded border border-[#282830] text-gray-300">OPTIMIZE</span>
-              <span>→</span>
-              <span className="px-2 py-0.5 bg-[#1a1a20] rounded border border-[#282830] text-signal font-bold">DECISION</span>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── 3. GUIDED HERO WORKFLOW (Progress Path) ── */}
-      <div className="mb-6 p-4 bg-[#111114] border border-[#222] rounded-2xl shadow-lg">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 bg-signal text-carbon font-extrabold text-xs uppercase tracking-wider rounded">
-              TRY THIS FIRST
-            </span>
-            <span className="text-xs font-bold text-white">10-Minute Formula Student Evaluation Path</span>
-          </div>
-          <span className="text-xs font-mono text-gray-400">Click any stage to inspect real backend state</span>
-        </div>
-
-        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
-          {[
-            { key: "question", step: "1. QUESTION", desc: "Hero Question & Cause", icon: Target, isDone: Boolean(workspace?.checklist?.items?.investigate_question) },
-            { key: "telemetry", step: "2. EVIDENCE", desc: "Turn 4 Telemetry (101 pts)", icon: Activity, isDone: true },
-            { key: "experiment", step: "3. EXPERIMENT", desc: "+10% Front Roll Stiffness", icon: Play, isDone: Boolean(workspace?.checklist?.items?.run_experiment) },
-            { key: "vehicle", step: "4. COMPARE", desc: "Setup A vs B vs C", icon: Layers, isDone: Boolean(workspace?.checklist?.items?.compare_setups) },
-            { key: "optimize", step: "5. OPTIMIZE", desc: "Pareto Frontier Sweep", icon: Sliders, isDone: Boolean(workspace?.checklist?.items?.run_optimization) },
-            { key: "decision", step: "6. DECISION", desc: "Audit Provenance Hash", icon: Award, isDone: Boolean(workspace?.checklist?.items?.create_decision) },
-          ].map((stage) => {
-            const Icon = stage.icon;
-            const isCurrent = activeTab === stage.key;
-            return (
-              <button
-                key={stage.key}
-                onClick={() => {
-                  setActiveTab(stage.key as any);
-                  trackEvent(`nav_${stage.key}`);
-                }}
-                className={`p-3 rounded-xl border text-left transition-all flex flex-col justify-between cursor-pointer ${
-                  isCurrent
-                    ? "bg-signal/15 border-signal text-white shadow-md shadow-signal/10"
-                    : stage.isDone
-                    ? "bg-emerald-950/20 border-emerald-500/30 text-white hover:border-emerald-500"
-                    : "bg-[#16161b] border-[#252528] text-gray-400 hover:text-white hover:border-gray-600"
-                }`}
-              >
-                <div className="flex items-center justify-between mb-1">
-                  <span className={`text-xs font-mono font-bold tracking-wider ${isCurrent ? "text-signal" : stage.isDone ? "text-emerald-400" : "text-gray-400"}`}>
-                    {stage.step}
-                  </span>
-                  <Icon size={13} className={isCurrent ? "text-signal" : stage.isDone ? "text-emerald-400" : "text-zinc-400"} />
+              <div>
+                <div className="text-xs font-bold uppercase tracking-wider text-signal">
+                  Evaluation Ending Soon, fewer than 2 days remaining
                 </div>
-                <div className="text-xs text-gray-400 truncate mt-0.5">{stage.desc}</div>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* ── 5. EVALUATION CHECKLIST (Backend-Derived) ── */}
-      <div className="mb-6 p-5 bg-[#111114] border border-[#222] rounded-2xl shadow-xl">
-        <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-          <div>
-            <div className="flex items-center gap-2">
-              <CheckCircle2 size={16} className="text-signal" />
-              <h3 className="text-xs font-bold text-white uppercase tracking-wider">Evaluation Checklist</h3>
+                <p className="mt-0.5 text-xs text-zinc-300">
+                  {daysLeft} days remaining. Your evaluation data and provenance ledger will be preserved according to the trial policy.
+                </p>
+              </div>
             </div>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Automatically verified against actual backend database state.
-            </p>
-          </div>
-          <span className="px-3 py-1 rounded-full text-xs font-mono font-bold bg-[#18181d] text-signal border border-signal/30">
-            {workspace?.checklist?.completed_count ?? 0} / 6 Completed
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
-          {[
-            {
-              id: "investigate_question",
-              label: "Investigate the prepared question",
-              isDone: Boolean(workspace?.checklist?.items?.investigate_question),
-              tab: "question",
-            },
-            {
-              id: "run_experiment",
-              label: "Run one experiment",
-              isDone: Boolean(workspace?.checklist?.items?.run_experiment),
-              tab: "experiment",
-            },
-            {
-              id: "compare_setups",
-              label: "Compare two setups",
-              isDone: Boolean(workspace?.checklist?.items?.compare_setups),
-              tab: "vehicle",
-            },
-            {
-              id: "run_optimization",
-              label: "Run optimization",
-              isDone: Boolean(workspace?.checklist?.items?.run_optimization),
-              tab: "optimize",
-            },
-            {
-              id: "create_decision",
-              label: "Create a decision",
-              isDone: Boolean(workspace?.checklist?.items?.create_decision),
-              tab: "decision",
-            },
-            {
-              id: "try_own_question",
-              label: "Try your own question",
-              isDone: Boolean(workspace?.checklist?.items?.try_own_question),
-              action: () => setShowCustomModal(true),
-            },
-          ].map((item) => (
-            <div
-              key={item.id}
-              onClick={() => {
-                if (item.tab) setActiveTab(item.tab as any);
-                if (item.action) item.action();
-              }}
-              className={`p-3 rounded-xl border flex items-center justify-between gap-3 cursor-pointer transition-all ${
-                item.isDone
-                  ? "bg-emerald-950/20 border-emerald-500/30 text-white"
-                  : "bg-[#151519] border-[#252528] text-gray-400 hover:text-white hover:border-gray-600"
-              }`}
+            <a
+              href="mailto:enterprise@suspensionlab.pro?subject=Trial%20Extension%20Request"
+              className="shrink-0 cursor-pointer self-start rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon hover:bg-[#d6f56e] sm:self-auto"
             >
-              <div className="flex items-center gap-2.5">
-                <div
-                  className={`w-4 h-4 rounded-md flex items-center justify-center text-xs font-bold ${
-                    item.isDone ? "bg-emerald-500 text-black" : "border border-gray-600"
+              REQUEST EXTENDED EVALUATION
+            </a>
+          </div>
+        )}
+
+        {/* Limit reached or expired notification banner */}
+        {limitError && (
+          <div
+            role="alert"
+            className="rounded border-2 border-red-500/50 bg-panel p-6"
+          >
+            <div className="flex items-start gap-4">
+              <div className="mt-0.5 shrink-0 rounded border border-red-500/40 bg-red-500/20 p-2.5">
+                <AlertTriangle className="text-red-400" size={24} />
+              </div>
+              <div className="flex-1 space-y-4">
+                <div>
+                  <div className="font-mono text-xs font-bold uppercase tracking-wider text-red-400">
+                    Evaluation Policy Limit Reached
+                  </div>
+                  <h2 className="mt-0.5 text-lg font-bold text-white">
+                    {limitError.what_limit_was_reached}
+                  </h2>
+                </div>
+
+                <div className="grid grid-cols-1 gap-4 border-t border-red-500/20 pt-2 text-xs md:grid-cols-3">
+                  <div className="rounded border border-hairline bg-carbon p-3.5">
+                    <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
+                      <Gauge size={12} className="text-signal" /> CURRENT USAGE
+                    </div>
+                    <div className="space-y-1 font-mono text-zinc-300">
+                      <div>
+                        Simulations:{" "}
+                        <span className="font-bold text-white">
+                          {limitError.current_usage?.simulations_used ?? simsUsed} /{" "}
+                          {limitError.current_usage?.simulations_limit ?? simsLimit}
+                        </span>
+                      </div>
+                      <div>
+                        Days Left:{" "}
+                        <span className="font-bold text-white">
+                          {limitError.current_usage?.days_remaining ?? daysLeft}
+                        </span>
+                      </div>
+                      <div>
+                        Status:{" "}
+                        <span className="font-bold uppercase text-red-400">{isExpired ? "EXPIRED" : "ACTIVE"}</span>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded border border-hairline bg-carbon p-3.5">
+                    <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
+                      <CheckCircle2 size={12} className="text-emerald-400" /> WHAT REMAINS AVAILABLE
+                    </div>
+                    <ul className="list-inside list-disc space-y-1 text-zinc-400">
+                      {(limitError.what_remains_available || []).map((item, idx) => (
+                        <li key={idx} className="truncate">
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="flex flex-col justify-between rounded border border-hairline bg-carbon p-3.5">
+                    <div>
+                      <div className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
+                        <ExternalLink size={12} className="text-signal" /> HOW TO REQUEST CONTINUATION
+                      </div>
+                      <p className="text-xs leading-relaxed text-zinc-400">
+                        {limitError.how_to_request_continuation}
+                      </p>
+                    </div>
+                    <div className="mt-3 flex gap-2">
+                      <a
+                        href="mailto:enterprise@suspensionlab.pro?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
+                        className="flex items-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]"
+                      >
+                        <Mail size={12} /> Contact Engineering Team
+                      </a>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Guided hero workflow (10-minute evaluation path) */}
+        <div className="rounded border border-hairline bg-panel p-4">
+          <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2">
+              <span className="rounded bg-signal px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-carbon">
+                TRY THIS FIRST
+              </span>
+              <span className="text-xs font-bold text-white">10-Minute Formula Student Evaluation Path</span>
+            </div>
+            <span className="font-mono text-xs text-zinc-400">Click any stage to inspect real backend state</span>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+            {[
+              { key: "question", step: "1. QUESTION", desc: "Hero Question & Cause", icon: Target, isDone: Boolean(workspace?.checklist?.items?.investigate_question) },
+              { key: "telemetry", step: "2. EVIDENCE", desc: "Turn 4 Telemetry (101 pts)", icon: Activity, isDone: true },
+              { key: "experiment", step: "3. EXPERIMENT", desc: "+10% Front Roll Stiffness", icon: Play, isDone: Boolean(workspace?.checklist?.items?.run_experiment) },
+              { key: "vehicle", step: "4. COMPARE", desc: "Setup A vs B vs C", icon: Layers, isDone: Boolean(workspace?.checklist?.items?.compare_setups) },
+              { key: "optimize", step: "5. OPTIMIZE", desc: "Pareto Frontier Sweep", icon: Sliders, isDone: Boolean(workspace?.checklist?.items?.run_optimization) },
+              { key: "decision", step: "6. DECISION", desc: "Audit Provenance Hash", icon: Award, isDone: Boolean(workspace?.checklist?.items?.create_decision) },
+            ].map((stage) => {
+              const Icon = stage.icon;
+              const isCurrent = activeTab === stage.key;
+              return (
+                <button
+                  key={stage.key}
+                  onClick={() => {
+                    setActiveTab(stage.key as "question");
+                    trackEvent(`nav_${stage.key}`);
+                  }}
+                  className={`flex cursor-pointer flex-col justify-between rounded border p-3 text-left transition-all ${
+                    isCurrent
+                      ? "border-signal bg-signal/15 text-white"
+                      : stage.isDone
+                        ? "border-emerald-500/30 bg-emerald-950/20 text-white hover:border-emerald-500"
+                        : "border-hairline bg-carbon text-zinc-400 hover:border-gray-600 hover:text-white"
                   }`}
                 >
-                  {item.isDone ? "✓" : ""}
-                </div>
-                <span className="font-medium text-xs">{item.label}</span>
+                  <div className="mb-1 flex items-center justify-between">
+                    <span className={`font-mono text-xs font-bold tracking-wider ${isCurrent ? "text-signal" : stage.isDone ? "text-emerald-400" : "text-gray-400"}`}>
+                      {stage.step}
+                    </span>
+                    <Icon size={13} className={isCurrent ? "text-signal" : stage.isDone ? "text-emerald-400" : "text-zinc-400"} />
+                  </div>
+                  <div className="mt-0.5 truncate text-xs text-gray-400">{stage.desc}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Evaluation checklist (backend-derived) */}
+        <div className="rounded border border-hairline bg-panel p-5">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="flex items-center gap-2">
+                <CheckCircle2 size={16} className="text-signal" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-white">Evaluation Checklist</h3>
               </div>
-              <span
-                className={`text-xs font-mono px-1.5 py-0.5 rounded font-bold uppercase tracking-wider ${
-                  item.isDone ? "bg-emerald-500/20 text-emerald-400" : "bg-gray-800 text-gray-400"
+              <p className="mt-0.5 text-xs text-gray-400">
+                Automatically verified against actual backend database state.
+              </p>
+            </div>
+            <span className="rounded-full border border-signal/30 bg-carbon px-3 py-1 font-mono text-xs font-bold text-signal">
+              {workspace?.checklist?.completed_count ?? 0} / 6 Completed
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5 text-xs sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { id: "investigate_question", label: "Investigate the prepared question", isDone: Boolean(workspace?.checklist?.items?.investigate_question), tab: "question" },
+              { id: "run_experiment", label: "Run one experiment", isDone: Boolean(workspace?.checklist?.items?.run_experiment), tab: "experiment" },
+              { id: "compare_setups", label: "Compare two setups", isDone: Boolean(workspace?.checklist?.items?.compare_setups), tab: "vehicle" },
+              { id: "run_optimization", label: "Run optimization", isDone: Boolean(workspace?.checklist?.items?.run_optimization), tab: "optimize" },
+              { id: "create_decision", label: "Create a decision", isDone: Boolean(workspace?.checklist?.items?.create_decision), tab: "decision" },
+              { id: "try_own_question", label: "Try your own question", isDone: Boolean(workspace?.checklist?.items?.try_own_question), action: () => setShowCustomModal(true) },
+            ].map((item) => (
+              <div
+                key={item.id}
+                onClick={() => {
+                  if (item.tab) setActiveTab(item.tab as "question");
+                  if (item.action) item.action();
+                }}
+                className={`flex cursor-pointer items-center justify-between gap-3 rounded border p-3 transition-all ${
+                  item.isDone
+                    ? "border-emerald-500/30 bg-emerald-950/20 text-white"
+                    : "border-hairline bg-carbon text-zinc-400 hover:border-gray-600 hover:text-white"
                 }`}
               >
-                {item.isDone ? "COMPLETED" : "PENDING"}
-              </span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Limit Reached or Expired Notification Banner (Requirement 2) ── */}
-      {limitError && (
-        <div
-          role="alert"
-          className="mb-8 p-6 bg-gradient-to-r from-red-950/40 via-[#181114] to-[#121215] border-2 border-red-500/50 rounded-2xl shadow-2xl animate-in fade-in duration-200"
-        >
-          <div className="flex items-start gap-4">
-            <div className="p-2.5 bg-red-500/20 border border-red-500/40 rounded-xl shrink-0 mt-0.5">
-              <AlertTriangle className="text-red-400" size={24} />
-            </div>
-            <div className="flex-1 space-y-4">
-              <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-red-400 font-bold">
-                  Evaluation Policy Limit Reached
+                <div className="flex items-center gap-2.5">
+                  <div
+                    className={`flex h-4 w-4 items-center justify-center rounded text-xs font-bold ${
+                      item.isDone ? "bg-emerald-500 text-black" : "border border-gray-600"
+                    }`}
+                  >
+                    {item.isDone ? "✓" : ""}
+                  </div>
+                  <span className="text-xs font-medium">{item.label}</span>
                 </div>
-                <h2 className="text-lg font-bold text-white mt-0.5">
-                  {limitError.what_limit_was_reached}
-                </h2>
+                <span
+                  className={`rounded px-1.5 py-0.5 font-mono text-xs font-bold uppercase tracking-wider ${
+                    item.isDone ? "bg-emerald-500/20 text-emerald-400" : "bg-gray-800 text-gray-400"
+                  }`}
+                >
+                  {item.isDone ? "COMPLETED" : "PENDING"}
+                </span>
               </div>
+            ))}
+          </div>
+        </div>
 
-              {/* 4 Required Sections Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2 border-t border-red-500/20 text-xs">
-                {/* 1. Current Usage */}
-                <div className="bg-[#111114] p-3.5 rounded-xl border border-[#222]">
-                  <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
-                    <Gauge size={12} className="text-signal" /> CURRENT USAGE
-                  </div>
-                  <div className="space-y-1 font-mono text-gray-300">
-                    <div>
-                      Simulations:{" "}
-                      <span className="font-bold text-white">
-                        {limitError.current_usage?.simulations_used ?? simsUsed} /{" "}
-                        {limitError.current_usage?.simulations_limit ?? simsLimit}
-                      </span>
-                    </div>
-                    <div>
-                      Days Left:{" "}
-                      <span className="font-bold text-white">
-                        {limitError.current_usage?.days_remaining ?? daysLeft}
-                      </span>
-                    </div>
-                    <div>
-                      Status:{" "}
-                      <span className="font-bold text-red-400 uppercase">{isExpired ? "EXPIRED" : "ACTIVE"}</span>
-                    </div>
-                  </div>
+        {/* Full application studios (unrestricted normal app access) */}
+        <div className="rounded border border-hairline bg-panel p-4">
+          <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
+            <div className="flex items-center gap-2">
+              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+                FULL APPLICATION ACCESS
+              </span>
+              <span className="text-xs font-bold text-white">Full Application Studios, identical to Enterprise License</span>
+            </div>
+            <span className="font-mono text-xs text-zinc-400">Formula Student EV Pre-loaded | 50 Runs Quota</span>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
+            {[
+              { href: "/kinematics", name: "Kinematics", title: "3D Hardpoints", sub: "Double Wishbone CAE" },
+              { href: "/handling", name: "Handling", title: "Yaw & Balance", sub: "Kus & Magic Formula" },
+              { href: "/lap-sim", name: "Lap Sim", title: "Lap Simulation", sub: "Sectors & Velocity Map" },
+              { href: "/correlation", name: "Telemetry", title: "Investigation", sub: "Sim vs Logged Overlays" },
+              { href: "/quarter-car", name: "Quarter Car", title: "Dynamic Ride", sub: "2-DOF Solver & Freq" },
+            ].map((s) => (
+              <Link
+                key={s.href}
+                href={s.href}
+                className="group rounded border border-hairline bg-carbon p-3.5 transition-all hover:border-signal/50"
+              >
+                <div className="mb-1.5 flex items-center justify-between">
+                  <span className="text-xs font-bold uppercase text-gray-400 group-hover:text-signal">{s.name}</span>
+                  <ExternalLink size={12} className="text-zinc-400 group-hover:text-signal" />
                 </div>
+                <div className="text-xs font-bold text-white">{s.title}</div>
+                <div className="mt-0.5 font-mono text-xs text-gray-400">{s.sub}</div>
+              </Link>
+            ))}
+          </div>
+        </div>
 
-                {/* 2. What Remains Available */}
-                <div className="bg-[#111114] p-3.5 rounded-xl border border-[#222]">
-                  <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
-                    <CheckCircle2 size={12} className="text-emerald-400" /> WHAT REMAINS AVAILABLE
-                  </div>
-                  <ul className="space-y-1 text-gray-400 list-disc list-inside">
-                    {(limitError.what_remains_available || []).map((item, idx) => (
-                      <li key={idx} className="truncate">
-                        {item}
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-
-                {/* 3. How to Request Continuation */}
-                <div className="bg-[#111114] p-3.5 rounded-xl border border-[#222] flex flex-col justify-between">
-                  <div>
-                    <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-1.5 flex items-center gap-1.5">
-                      <ExternalLink size={12} className="text-purple-400" /> HOW TO REQUEST CONTINUATION
-                    </div>
-                    <p className="text-gray-400 leading-relaxed text-xs">
-                      {limitError.how_to_request_continuation}
-                    </p>
-                  </div>
-                  <div className="mt-3 flex gap-2">
-                    <a
-                      href="mailto:enterprise@suspensionlab.pro?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
-                      className="px-3 py-1.5 bg-signal text-carbon font-bold rounded-lg text-xs hover:brightness-110 flex items-center gap-1.5"
-                    >
-                      <Mail size={12} /> Contact Engineering Team
-                    </a>
-                  </div>
-                </div>
+        {/* Value explainer */}
+        <div className="rounded border border-signal/25 bg-panel p-5">
+          <div className="flex items-start gap-3.5">
+            <div className="mt-0.5 shrink-0 rounded border border-signal/30 bg-signal/15 p-2">
+              <Sparkles size={18} className="text-signal" />
+            </div>
+            <div className="space-y-1 text-xs">
+              <div className="font-mono text-xs font-bold uppercase tracking-wider text-signal">
+                Connected Vehicle Dynamics Architecture
+              </div>
+              <p className="font-sans text-xs leading-relaxed text-zinc-200">
+                Instead of manually moving setup values between simulation, telemetry and spreadsheets, SuspensionLab keeps the engineering question, evidence, experiment, comparison and decision connected.
+              </p>
+              <div className="flex flex-wrap items-center gap-2 pt-2 font-mono text-xs text-gray-400">
+                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 text-zinc-300">QUESTION</span>
+                <span>-&gt;</span>
+                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 text-zinc-300">EVIDENCE</span>
+                <span>-&gt;</span>
+                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 text-zinc-300">EXPERIMENT</span>
+                <span>-&gt;</span>
+                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 text-zinc-300">COMPARE</span>
+                <span>-&gt;</span>
+                <span className="rounded border border-hairline bg-carbon px-2 py-0.5 text-zinc-300">OPTIMIZE</span>
+                <span>-&gt;</span>
+                <span className="rounded border border-signal/40 bg-carbon px-2 py-0.5 font-bold text-signal">DECISION</span>
               </div>
             </div>
           </div>
         </div>
-      )}
 
-      {/* ── Main Navigation Tabs ── */}
-      <div className="flex border-b border-[#222] mb-6 overflow-x-auto gap-1">
-        {[
-          { id: "question", label: "1. Engineering Question & Investigation", icon: HelpCircle },
-          { id: "vehicle", label: "2. Vehicle & Setups (Compare A, B, C)", icon: Car },
-          { id: "experiment", label: "3. Hypothesis Experiments", icon: Sparkles },
-          { id: "optimize", label: "4. Multi-Objective Pareto Optimizer", icon: Target },
-          { id: "decision", label: "5. Decision Workflow Demo", icon: Award },
-          { id: "telemetry", label: "6. On-Track Telemetry (100Hz)", icon: Activity },
-          { id: "simulate", label: "7. Quarter-Car ODE Solver", icon: Play },
-        ].map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              onClick={() => setActiveTab(tab.id as any)}
-              className={`px-4 py-3 text-xs font-semibold rounded-t-xl transition-all flex items-center gap-2 border-b-2 -mb-px whitespace-nowrap ${
-                active
-                  ? "border-signal text-white bg-[#151518]"
-                  : "border-transparent text-gray-400 hover:text-white"
-              }`}
-            >
-              <Icon size={14} className={active ? "text-signal" : "text-zinc-400"} />
-              {tab.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* ── TAB 1: Engineering Question & Prebuilt Investigation ── */}
-      {activeTab === "question" && (
-        <div className="space-y-6">
+        {/* Panels: the seven workflow stages, switched by the chips inside the card. */}
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-3 p-2">
+          <section
+            id="panel-evaluation.panel.question"
+            data-testid="evaluation-panel-question"
+            data-panel-state={visibility.shown.includes("evaluation.panel.question") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.question")}
+          >
+<div className="space-y-6">
           {/* Question Banner */}
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1280,11 +1340,14 @@ export default function EvaluationPage() {
             </button>
           </div>
         </div>
-      )}
-
-      {/* ── TAB 2: Vehicle & Setups Comparator (Setup A, B, C) ── */}
-      {activeTab === "vehicle" && (
-        <div className="space-y-6">
+          </section>
+          <section
+            id="panel-evaluation.panel.vehicle"
+            data-testid="evaluation-panel-vehicle"
+            data-panel-state={visibility.shown.includes("evaluation.panel.vehicle") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.vehicle")}
+          >
+<div className="space-y-6">
           {/* Vehicle Specifications Card */}
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1464,11 +1527,14 @@ export default function EvaluationPage() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* ── TAB 3: Prepared Experiment (+10% Front Roll Stiffness) ── */}
-      {activeTab === "experiment" && (
-        <div className="space-y-6">
+          </section>
+          <section
+            id="panel-evaluation.panel.experiment"
+            data-testid="evaluation-panel-experiment"
+            data-panel-state={visibility.shown.includes("evaluation.panel.experiment") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.experiment")}
+          >
+<div className="space-y-6">
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -1604,11 +1670,14 @@ export default function EvaluationPage() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* ── TAB 4: Multi-Objective Pareto Optimizer ── */}
-      {activeTab === "optimize" && (
-        <div className="space-y-6">
+          </section>
+          <section
+            id="panel-evaluation.panel.optimize"
+            data-testid="evaluation-panel-optimize"
+            data-panel-state={visibility.shown.includes("evaluation.panel.optimize") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.optimize")}
+          >
+<div className="space-y-6">
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -1656,7 +1725,7 @@ export default function EvaluationPage() {
 
               {/* Best Compromise Banner */}
               {paretoData.pareto_result?.best_compromise && (
-                <div className="bg-gradient-to-r from-[#172017] to-[#121612] p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between">
+                <div className="bg-[#101912] p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between">
                   <div>
                     <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
                       Recommended Best Compromise Point
@@ -1726,11 +1795,14 @@ export default function EvaluationPage() {
             </div>
           )}
         </div>
-      )}
-
-      {/* ── TAB 5: Decision Workflow Demo ── */}
-      {activeTab === "decision" && (
-        <div className="space-y-6">
+          </section>
+          <section
+            id="panel-evaluation.panel.decision"
+            data-testid="evaluation-panel-decision"
+            data-panel-state={visibility.shown.includes("evaluation.panel.decision") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.decision")}
+          >
+<div className="space-y-6">
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="text-base font-bold text-white flex items-center gap-2">
@@ -1771,7 +1843,7 @@ export default function EvaluationPage() {
           </div>
 
           {decisionRecord && (
-            <div className="bg-gradient-to-br from-[#121612] to-[#0c0f0c] border-2 border-emerald-500/50 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="bg-panel border-2 border-emerald-500/50 rounded-2xl p-6 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={20} className="text-emerald-400" />
@@ -1808,11 +1880,14 @@ export default function EvaluationPage() {
             </div>
           )}
         </div>
-      )}
-
-      {/* ── TAB 6: On-Track Telemetry (100Hz) ── */}
-      {activeTab === "telemetry" && (
-        <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-6">
+          </section>
+          <section
+            id="panel-evaluation.panel.telemetry"
+            data-testid="evaluation-panel-telemetry"
+            data-panel-state={visibility.shown.includes("evaluation.panel.telemetry") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.telemetry")}
+          >
+<div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <div className="flex items-center gap-2">
@@ -1904,49 +1979,14 @@ export default function EvaluationPage() {
             </div>
           </div>
         </div>
-      )}
-
-      {/* ── TAB 7: Quarter-Car ODE Solver ── */}
-      {activeTab === "simulate" && (
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="lg:col-span-1 bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <Sliders size={16} className="text-signal" /> Solver Configuration
-            </h3>
-            <p className="text-xs text-gray-400">
-              Transient quarter-car 2-DOF ODE solver over high-speed turn-in disturbance.
-            </p>
-
-            <div className="space-y-3 pt-2 text-xs">
-              <div>
-                <label className="text-gray-400 block mb-1">Spring Rate k_s (N/m)</label>
-                <input
-                  type="number"
-                  value={params.k_s || 35000}
-                  onChange={(e) => setParams({ ...params, k_s: parseFloat(e.target.value) })}
-                  className="w-full bg-[#17171b] border border-[#252528] rounded-xl px-3 py-2 text-white font-mono"
-                />
-              </div>
-              <div>
-                <label className="text-gray-400 block mb-1">Damper Damping c (Ns/m)</label>
-                <input
-                  type="number"
-                  value={params.c || 1800}
-                  onChange={(e) => setParams({ ...params, c: parseFloat(e.target.value) })}
-                  className="w-full bg-[#17171b] border border-[#252528] rounded-xl px-3 py-2 text-white font-mono"
-                />
-              </div>
-            </div>
-
-            <button
-              onClick={handleRunSimulation}
-              disabled={simulating || isExpired || simsUsed >= simsLimit}
-              className="w-full mt-4 py-3 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-            >
-              {simulating ? "Executing ODE Solution…" : "Run Simulation"}
-            </button>
-          </div>
-
+          </section>
+          <section
+            id="panel-evaluation.panel.simulate"
+            data-testid="evaluation-panel-simulate"
+            data-panel-state={visibility.shown.includes("evaluation.panel.simulate") ? "shown" : "hidden"}
+            className={panelClassName(visibility, "evaluation.panel.simulate")}
+          >
+<div className="space-y-6">
           {/* KPI Output Table */}
           <div className="lg:col-span-2 bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex items-center justify-between">
@@ -1978,63 +2018,73 @@ export default function EvaluationPage() {
             )}
           </div>
         </div>
-      )}
-
-      {/* ── 8. CUSTOMER FEEDBACK (Customer Discovery) ── */}
-      <div id="feedback-section" className="mt-12 p-6 bg-gradient-to-r from-[#141419] via-[#101014] to-[#141419] border border-[#26262a] rounded-2xl shadow-xl space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h3 className="text-base font-bold text-white flex items-center gap-2">
-              <MessageSquare size={18} className="text-signal" /> Evaluation Feedback & Customer Discovery
-            </h3>
-            <p className="text-xs text-gray-400 mt-0.5">
-              Help us tailor SuspensionLab PRO. Responses are saved directly to your evaluation organization.
-            </p>
+          </section>
           </div>
-          {feedbackSuccess && (
-            <span className="px-3 py-1 bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 rounded-full text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
-              <Check size={14} /> Feedback saved to organization
-            </span>
-          )}
+          <PanelChips
+            panels={EVALUATION_PANELS}
+            activeId={activePanel}
+            pinned={layers.pinned}
+            onShow={showPanel}
+            onPin={layers.pin}
+            variant="in-card"
+          />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-          <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-              What was the most valuable part?
-            </label>
-            <textarea
-              rows={3}
-              value={feedbackValuable}
-              onChange={(e) => setFeedbackValuable(e.target.value)}
-              placeholder="e.g. Real-time Pareto frontier linking the Turn 4 telemetry spike directly to setup tradeoffs..."
-              className="w-full bg-[#17171b] border border-[#28282c] rounded-xl p-3 text-white text-xs placeholder:text-zinc-300 focus:border-signal/60 outline-none"
-            />
+        {/* Customer feedback (customer discovery) */}
+        <div id="feedback-section" className="space-y-4 rounded border border-hairline bg-panel p-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <h3 className="flex items-center gap-2 text-base font-bold text-white">
+                <MessageSquare size={18} className="text-signal" /> Evaluation Feedback & Customer Discovery
+              </h3>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Help us tailor SuspensionLab PRO. Responses are saved directly to your evaluation organization.
+              </p>
+            </div>
+            {feedbackSuccess && (
+              <span className="flex items-center gap-1.5 self-start rounded-full border border-emerald-500/40 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-400 sm:self-auto">
+                <Check size={14} /> Feedback saved to organization
+              </span>
+            )}
           </div>
-          <div>
-            <label className="block text-xs font-semibold text-gray-300 mb-1.5">
-              What prevented you from using this more?
-            </label>
-            <textarea
-              rows={3}
-              value={feedbackPrevented}
-              onChange={(e) => setFeedbackPrevented(e.target.value)}
-              placeholder="e.g. Would like custom CSV telemetry upload or multi-body suspension CAD kinematic geometry import..."
-              className="w-full bg-[#17171b] border border-[#28282c] rounded-xl p-3 text-white text-xs placeholder:text-zinc-300 focus:border-signal/60 outline-none"
-            />
-          </div>
-        </div>
 
-        <div className="flex justify-end pt-1">
-          <button
-            onClick={handleSubmitFeedback}
-            disabled={submittingFeedback || (!feedbackValuable.trim() && !feedbackPrevented.trim())}
-            className="px-6 py-2.5 bg-signal text-carbon font-bold text-xs rounded-xl hover:brightness-110 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2 cursor-pointer shadow-md shadow-signal/10"
-          >
-            {submittingFeedback ? "Saving Feedback…" : "Submit Engineering Feedback"} <ArrowRight size={14} />
-          </button>
+          <div className="grid grid-cols-1 gap-4 text-xs md:grid-cols-2">
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-gray-300">
+                What was the most valuable part?
+              </label>
+              <textarea
+                rows={3}
+                value={feedbackValuable}
+                onChange={(e) => setFeedbackValuable(e.target.value)}
+                placeholder="e.g. Real-time Pareto frontier linking the Turn 4 telemetry spike directly to setup tradeoffs..."
+                className="w-full rounded border border-hairline bg-carbon p-3 text-xs text-white outline-none placeholder:text-zinc-300 focus:border-signal/60"
+              />
+            </div>
+            <div>
+              <label className="mb-1.5 block text-xs font-semibold text-gray-300">
+                What prevented you from using this more?
+              </label>
+              <textarea
+                rows={3}
+                value={feedbackPrevented}
+                onChange={(e) => setFeedbackPrevented(e.target.value)}
+                placeholder="e.g. Would like custom CSV telemetry upload or multi-body suspension CAD kinematic geometry import..."
+                className="w-full rounded border border-hairline bg-carbon p-3 text-xs text-white outline-none placeholder:text-zinc-300 focus:border-signal/60"
+              />
+            </div>
+          </div>
+
+          <div className="flex justify-end pt-1">
+            <button
+              onClick={handleSubmitFeedback}
+              disabled={submittingFeedback || (!feedbackValuable.trim() && !feedbackPrevented.trim())}
+              className="flex cursor-pointer items-center gap-2 rounded border border-signal bg-signal px-6 py-2.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {submittingFeedback ? "Saving Feedback..." : "Submit Engineering Feedback"} <ArrowRight size={14} />
+            </button>
+          </div>
         </div>
-      </div>
 
       {/* ── Custom Question Modal ("TRY YOUR OWN ENGINEERING QUESTION") ── */}
       {showCustomModal && (
@@ -2096,6 +2146,8 @@ export default function EvaluationPage() {
           </div>
         </div>
       )}
-    </div>
+
+      </div>
+    </StudioCockpit>
   );
 }

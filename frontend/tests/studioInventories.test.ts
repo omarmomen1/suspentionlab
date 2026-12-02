@@ -8,6 +8,9 @@ import {
   KINEMATICS_INVENTORY,
   KINEMATICS_NUMBERS,
   KINEMATICS_PANELS,
+  EVALUATION_INVENTORY,
+  EVALUATION_NUMBERS,
+  EVALUATION_PANELS,
   LAPSIM_INVENTORY,
   LAPSIM_NUMBERS,
   LAPSIM_PANELS,
@@ -29,6 +32,7 @@ const PAGES: { page: string; file: string; inventory: typeof APEXSIM_INVENTORY; 
   { page: "apexsim", file: "app/apexsim/page.tsx", inventory: APEXSIM_INVENTORY, panels: APEXSIM_PANELS, numbers: APEXSIM_NUMBERS },
   { page: "kinematics", file: "app/kinematics/page.tsx", inventory: KINEMATICS_INVENTORY, panels: KINEMATICS_PANELS, numbers: KINEMATICS_NUMBERS },
   { page: "lap-sim", file: "app/lap-sim/page.tsx", inventory: LAPSIM_INVENTORY, panels: LAPSIM_PANELS, numbers: LAPSIM_NUMBERS },
+  { page: "evaluation", file: "app/evaluation/page.tsx", inventory: EVALUATION_INVENTORY, panels: EVALUATION_PANELS, numbers: EVALUATION_NUMBERS },
 ];
 
 describe("page inventory checklist", () => {
@@ -36,10 +40,11 @@ describe("page inventory checklist", () => {
     expect(validateInventory(APEXSIM_INVENTORY)).toEqual([]);
     expect(validateInventory(KINEMATICS_INVENTORY)).toEqual([]);
     expect(validateInventory(LAPSIM_INVENTORY)).toEqual([]);
+    expect(validateInventory(EVALUATION_INVENTORY)).toEqual([]);
   });
 
   it("uses ids that are unique across every page", () => {
-    const ids = [...APEXSIM_INVENTORY, ...KINEMATICS_INVENTORY, ...LAPSIM_INVENTORY].map((i) => i.id);
+    const ids = [...APEXSIM_INVENTORY, ...KINEMATICS_INVENTORY, ...LAPSIM_INVENTORY, ...EVALUATION_INVENTORY].map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
