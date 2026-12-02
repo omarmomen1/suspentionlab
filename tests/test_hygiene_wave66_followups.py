@@ -59,8 +59,7 @@ def test_outbox_fk_migration_is_the_single_head_after_wave53():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["a5b6c7d8e9f0"]
-    assert script.get_revision("e3f4a5b6c7d8").down_revision == "d2e3f4a5b6c7"
+    assert script.get_heads() == ["f1a2b3c4d5e6"]    assert script.get_revision("e3f4a5b6c7d8").down_revision == "d2e3f4a5b6c7"
 
 
 def test_orm_has_no_organization_fk_on_audit_ledgers():
