@@ -2,6 +2,12 @@
 import { useState, useCallback } from "react";
 import { FileDown, Loader2 } from "lucide-react";
 import PlanGate from "./PlanGate";
+import {
+  NOT_SET,
+  buildMetricEntries,
+  metricSectionTitle,
+  generatedDocId,
+} from "../lib/reportHonesty";
 
 interface ParamChange {
   parameter: string;
@@ -88,20 +94,20 @@ export default function PDFExport({
   fileName = "SuspensionLab-PRO-Engineering-Report",
 
   title = "Engineering Decision & Compliance Report",
-  docId = "DOC-2026-SL-0001",
-  vehicleRef = "CAR-07",
-  setupRef = "REV-01",
-  trackRef = "SPA-FRANCORCHAMPS",
-  tireRef = "TIRE-MF52-COMPOUND-SOFT",
-  telemetryRef = "TELEMETRY-SYNC-Q2",
+  docId,
+  vehicleRef,
+  setupRef,
+  trackRef,
+  tireRef,
+  telemetryRef,
   // SL-20: matches SOLVER_CONTRACTS["quarter_car"] (RK45 primary, BDF fallback).
-  solverVersion = "RK45 (BDF fallback)",
-  physicsVersion = "quarter-car-v2",
+  solverVersion,
+  physicsVersion,
   softwareBuild = "UNSET",
   inputHash,
   resultHash,
   artifactHash,
-  validationStatus = "UNVALIDATED",
+  validationStatus,
   correlationPct,
   comfortCategory = "UNEVALUATED",
   metrics,
@@ -124,11 +130,12 @@ export default function PDFExport({
         return;
       }
       // jsPDF throws on undefined/null text args - coerce provenance strings once.
-      const S = (v: unknown): string => (typeof v === "string" && v.trim() ? v : "\u2014");
+      const S = (v: unknown): string => (typeof v === "string" && v.trim() ? v : NOT_SET);
+      const docId_ = (typeof docId === "string" && docId.trim()) ? docId.trim() : generatedDocId();
       const vehicleRef_ = S(vehicleRef), setupRef_ = S(setupRef), tireRef_ = S(tireRef),
             trackRef_ = S(trackRef), telemetryRef_ = S(telemetryRef),
             solverVersion_ = S(solverVersion), physicsVersion_ = S(physicsVersion),
-            validationStatus_ = S(validationStatus), title_ = S(title), docId_ = S(docId);
+            validationStatus_ = S(validationStatus), title_ = S(title);
 
       const EMPTY_SHA256 = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855";
       const isProvidedHash = (h?: string): boolean => Boolean(h && h !== "—" && h !== EMPTY_SHA256);
@@ -175,7 +182,7 @@ export default function PDFExport({
 
         pdf.setFontSize(7.5);
         pdf.setTextColor(100, 116, 139);
-        pdf.text(`Doc: ${docId} | Page ${pageNum} of ${totalPages}`, pageW - margin - 55, 12);
+        pdf.text(`Doc: ${docId_} | Page ${pageNum} of ${totalPages}`, pageW - margin - 55, 12);
         pdf.setDrawColor(242, 169, 0);
         pdf.setLineWidth(0.6);
         pdf.line(margin, 24, pageW - margin, 24);
@@ -276,7 +283,7 @@ export default function PDFExport({
 
       // Column 2
       pdf.setTextColor(100, 116, 139); pdf.text("Validation Status:", col2X, y + 12);
-      const isPass = validationStatus.toUpperCase().includes("PASS") || validationStatus.toUpperCase().includes("VALIDATED");
+      const isPass = validationStatus_.toUpperCase().includes("PASS") || validationStatus_.toUpperCase().includes("VALIDATED");
       if (isPass) {
         pdf.setTextColor(21, 128, 61); pdf.setFont("helvetica", "bold");
       } else {
@@ -315,18 +322,11 @@ export default function PDFExport({
       pdf.setTextColor(15, 23, 42);
       pdf.setFontSize(8.5);
       pdf.setFont("helvetica", "bold");
-      pdf.text("2. Key Simulated Metrics & Performance Indicators (Actual Simulation Output)", margin + 4, y + 6);
+      pdf.text(metricSectionTitle(metrics), margin + 4, y + 6);
 
-      const metricEntries = metrics ? Object.entries(metrics) : [
-        ["Simulated Lap Delta", "Baseline run (no comparison)"],
-        ["Front Turn-in Grip", "Baseline run (no comparison)"],
-        ["Rear Platform Stability", "Baseline run (no comparison)"],
-        ["Telemetry Correlation", typeof correlationPct === "number" ? `${correlationPct.toFixed(1)} %` : "UNVALIDATED (No empirical dataset)"],
-        ["Wk-Weighted RMS Accel", "N/A"],
-        ["Vibration Dose Value (VDV)", "N/A"],
-        ["Heave Natural Frequency", "N/A"],
-        ["Damping Ratio", "N/A"],
-      ];
+      // Only the run's own numbers are printed. With no run the block says
+      // NOT_RUN instead of a page of N/A placeholders.
+      const metricEntries = buildMetricEntries(metrics as Record<string, unknown> | undefined);
 
       let rowY = y + 12;
       let colIdx = 0;

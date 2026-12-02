@@ -210,7 +210,7 @@ function NVHDashboard() {
           >
             <Plot
               data={[{ x: freqs, y: Array.from(results.a_weighted_db), type: "scatter", mode: "lines", name: "A-weighted transfer gain", line: { color: INK, width: 2 } }]}
-              layout={limeLayout("Relative A-weighted response, 0 to 250 Hz", "Frequency (Hz)", "dB (relative, not SPL)", {
+              layout={limeLayout("A-Weighted Transfer Gain (dB), 0 to 250 Hz", "Frequency (Hz)", "dB (relative, not SPL)", {
                 shapes: bandShapes,
                 annotations: bandNotes,
                 showlegend: false,

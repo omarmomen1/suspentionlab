@@ -322,11 +322,11 @@ function YawDynamicsDashboard() {
               <ParamInput id="yaw-wheelbase" label="Wheelbase" unit="m" step={0.05} value={params.wheelbase} onChange={(v) => setParams({ ...params, wheelbase: v })} />
               <ParamInput id="yaw-cog" label="CoG to front" unit="m" step={0.05} value={params.cog_dist_front} onChange={(v) => setParams({ ...params, cog_dist_front: v })} />
               <ParamInput id="yaw-caf" label="Ca front (axle)" unit="kN/rad" step={5} value={params.C_alpha_front / 1000} onChange={(v) => setParams({ ...params, C_alpha_front: v * 1000 })} />
-              <div className="text-right font-mono text-[11px] text-gray-500 -mt-2" data-testid="c-alpha-front-source">
+              <div className="text-right font-mono text-xs text-gray-500 -mt-2" data-testid="c-alpha-front-source">
                 {sourceLabel("front")}
               </div>
               <ParamInput id="yaw-car" label="Ca rear (axle)" unit="kN/rad" step={5} value={params.C_alpha_rear / 1000} onChange={(v) => setParams({ ...params, C_alpha_rear: v * 1000 })} />
-              <div className="text-right font-mono text-[11px] text-gray-500 -mt-2" data-testid="c-alpha-rear-source">
+              <div className="text-right font-mono text-xs text-gray-500 -mt-2" data-testid="c-alpha-rear-source">
                 {sourceLabel("rear")}
               </div>
               {/* Wave 13 item 1: flagged while either value is still the generic default. */}
