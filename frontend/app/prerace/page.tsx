@@ -7,10 +7,11 @@ import Plot from "../../components/sim/Plot";
 import ChartCard from "../../components/charts/ChartCard";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
 import { item } from "../../components/records/items";
-import { LIME, WARN, limeLayout } from "../../lib/chartTheme";
+import { LIME, limeLayout } from "../../lib/chartTheme";
 import { isSampleDraft, rankedChanges, SAMPLE_DRAFT } from "../../lib/preraceCharts";
 
 type Row = { parameter: string; unit: string; baseline: number | null; candidate: number | null; delta: number | null; changed: boolean; note?: string };
@@ -179,9 +180,9 @@ export default function PreRacePage() {
       </ChartCard>) } : null,
     ranked.length > 0 ? { item: PANELS[1], body: (
       <ChartCard title="Known effects, fastest first" dataLabel="effects you entered" sample={snap?.sample ?? false}
-        caption="Lap time change you entered for each known effect. Lime is faster, amber is slower. The service ranks them; confidence is in the lists below.">
+        caption="Lap time change you entered for each known effect. Lime is faster, grey is slower. The service ranks them; confidence is in the lists below.">
         <Plot
-          data={[{ type: "bar", orientation: "h", y: ranked.map((r) => r.label), x: ranked.map((r) => r.delta), marker: { color: ranked.map((r) => (r.delta < 0 ? LIME : WARN)) }, text: ranked.map((r) => `${r.delta > 0 ? "+" : ""}${r.delta.toFixed(3)} s`), textposition: "auto", hovertemplate: "%{y}: %{x:.3f} s<extra></extra>" }] as never}
+          data={[{ type: "bar", orientation: "h", y: ranked.map((r) => r.label), x: ranked.map((r) => r.delta), marker: { color: ranked.map((r) => (r.delta < 0 ? LIME : "#5B6472")) }, text: ranked.map((r) => `${r.delta > 0 ? "+" : ""}${r.delta.toFixed(3)} s`), textposition: "auto", hovertemplate: "%{y}: %{x:.3f} s<extra></extra>" }] as never}
           layout={limeLayout("Effect on lap time", "Lap time change (s), negative is faster", "", { yaxis: { autorange: "reversed", gridcolor: "rgba(255,255,255,0.07)" }, margin: { l: 150, r: 20, t: 40, b: 50 } })}
           style={{ width: "100%", height: 60 + 56 * ranked.length }} useResizeHandler />
       </ChartCard>) } : null,
@@ -206,7 +207,7 @@ export default function PreRacePage() {
       pageId="prerace"
       title="Pre-race brief"
       subtitle="What changed, did it help, what to change first. Only the evidence you enter is used."
-      status={brief ? { label: brief.label, tone: brief.label.toUpperCase().includes("PREDICTION") ? "warn" : "ok" } : { label: "Not run", tone: "idle" }}
+      status={brief ? { label: brief.label, tone: "idle" } : { label: "Not run", tone: "idle" }}
       numbers={numbers}
       primaryAction={{ label: "Build brief", onClick: run, loading: busy }}
       secondaryActions={
@@ -222,16 +223,16 @@ export default function PreRacePage() {
       }
       leftCards={brief && c ? (
         <>
-          <StudioCard title="Change first" testId="prerace-change-first" aside={<span className="text-xs text-signal">{brief.recommendations.change_first?.label}</span>}>
-            {brief.recommendations.change_first ? (
-              <p className="text-sm font-semibold text-white">
-                {brief.recommendations.change_first.change}
-                <span className="mt-1 block font-mono text-xs font-normal text-gray-400">{brief.recommendations.change_first.expected_delta_lap_s.toFixed(3)} s, {brief.recommendations.change_first.confidence.level} confidence</span>
-              </p>
-            ) : (
-              <p className="text-xs text-zinc-300">No recommendation. {brief.recommendations.reason_empty ?? "No supplied effect has enough spread data to rank."}</p>
-            )}
-          </StudioCard>
+          <VerdictRail
+            status="NOT_RUN"
+            statusLabel={brief.label}
+            heroes={[
+              { label: "Change first", value: brief.recommendations.change_first ? brief.recommendations.change_first.change : null },
+              ...(brief.recommendations.change_first ? [{ label: "Expected lap time change", value: brief.recommendations.change_first.expected_delta_lap_s.toFixed(3), unit: "s" }, { label: "Confidence", value: `${brief.recommendations.change_first.confidence.level}, ${brief.recommendations.change_first.label}` }] : []),
+            ]}
+          >
+            {!brief.recommendations.change_first && <p className="text-xs text-zinc-300">No recommendation. {brief.recommendations.reason_empty ?? "No supplied effect has enough spread data to rank."}</p>}
+          </VerdictRail>
           <StudioCard title="Session comparison" testId="prerace-comparison">
             <p className="text-xs text-zinc-300">
               {brief.setup_sheet.baseline_label}: {c.baseline.n} laps, mean {f3(c.baseline.mean_s)} s. {brief.setup_sheet.candidate_label}: {c.candidate.n} laps, mean {f3(c.candidate.mean_s)} s.

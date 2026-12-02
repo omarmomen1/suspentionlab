@@ -4,12 +4,39 @@ import { useMemo, useState } from "react";
 import { apiJson } from "../../lib/api";
 import Plot from "../../components/sim/Plot";
 import ChartCard from "../../components/charts/ChartCard";
-import { LIME, MUTED, OK, WARN, FAULT, limeLayout } from "../../lib/chartTheme";
+import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
+import { item } from "../../components/records/items";
+import { LIME, MUTED, OK, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
   EMPTY_BUDGET, EMPTY_SEAL, explainRunError, parseBudget, parseSeal, SAMPLE_BUDGET, SAMPLE_SEAL,
   type BudgetForm, type BudgetResult, type SealForm, type SealResult,
 } from "../../lib/runsModel";
 
+const PANELS = [
+  item("runs.panel.budget", "Lap-time budget", "panel", 2),
+  item("runs.panel.seal", "Seal a run", "panel", 2),
+  item("runs.panel.verify", "Verify a sealed run", "panel", 2),
+];
+const INVENTORY = [
+  item("runs.number.delta", "Lap time delta", "number", 1),
+  item("runs.number.off_by", "Budget off by", "number", 1),
+  item("runs.number.label", "Run label", "number", 1),
+  item("runs.number.export", "Export as a result", "number", 1),
+  item("runs.number.tolerance", "Budget tolerance", "number", 3),
+  item("runs.number.hash", "SHA-256 (short)", "number", 3),
+  item("runs.number.intact", "Seal check", "number", 3),
+  ...PANELS,
+  item("runs.action.budget", "Check budget", "action", 1),
+  item("runs.action.seal", "Seal run", "action", 1),
+  item("runs.action.verify", "Verify", "action", 1),
+  item("runs.action.sample_budget", "Load budget sample", "action", 2),
+  item("runs.action.sample_seal", "Load run sample", "action", 2),
+  item("runs.detail.hash", "SHA-256 of the canonical record", "detail", 3),
+];
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 const btn = "px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50";
@@ -33,12 +60,14 @@ export default function RunsPage() {
   const [intact, setIntact] = useState<boolean | null>(null);
   const [vErr, setVErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [runAt, setRunAt] = useState<string | null>(null);
+  const stamp = () => setRunAt(new Date().toISOString().slice(0, 16).replace("T", " "));
 
   async function runBudget() {
     setBErr(null); setBusy(true);
     try {
       const out = await apiJson<BudgetResult>("/api/v1/runs/budget", { method: "POST", body: JSON.stringify(parseBudget(bf)) });
-      setBudget(out); setBudgetSample(bSample);
+      setBudget(out); setBudgetSample(bSample); stamp();
     } catch (e) { setBudget(null); setBErr(e instanceof Error ? explainRunError(e.message) : "Could not check the budget."); }
     finally { setBusy(false); }
   }
@@ -47,7 +76,7 @@ export default function RunsPage() {
     setSErr(null); setBusy(true); setIntact(null); setVErr(null);
     try {
       const out = await apiJson<SealResult>("/api/v1/runs/seal", { method: "POST", body: JSON.stringify(parseSeal(sf)) });
-      setSeal(out); setSealSample(sSample);
+      setSeal(out); setSealSample(sSample); stamp();
       setRecText(JSON.stringify(out.record, null, 1)); setHash(out.sha256);
     } catch (e) { setSeal(null); setSErr(e instanceof Error ? explainRunError(e.message) : "Could not seal the run."); }
     finally { setBusy(false); }
@@ -72,22 +101,46 @@ export default function RunsPage() {
         measure: [...budget.terms.map(() => "relative"), "total"], y: [...budget.terms.map((t) => t.delta_s), 0],
         text: [...budget.terms.map((t) => `${t.delta_s > 0 ? "+" : ""}${t.delta_s.toFixed(3)}`), `${budget.delta_s > 0 ? "+" : ""}${budget.delta_s.toFixed(3)}`],
         textposition: "outside", connector: { line: { color: "#5B6472" } },
-        increasing: { marker: { color: WARN } }, decreasing: { marker: { color: LIME } }, totals: { marker: { color: "#E5E7EB" } },
+        increasing: { marker: { color: "#8B93A1" } }, decreasing: { marker: { color: LIME } }, totals: { marker: { color: "#E5E7EB" } },
         hovertemplate: "%{x}: %{text} s<extra></extra>",
       }],
       layout: limeLayout("Where the lap time went", "", "Lap time change (s), negative is faster", { showlegend: false, margin: { l: 70, r: 20, t: 40, b: 70 } }),
     };
   }, [budget]);
 
-  return (
-    <main id="main-content" className="p-4 md:p-8 overflow-y-auto h-full space-y-10">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold text-white">Run registry</h1>
-        <p className="text-sm text-zinc-400 max-w-3xl">Three checks on a run. A lap-time budget must add up to the lap delta and every term must cite its sensitivity. A sealed run carries a hash, so an edit is caught. A run stays labelled PREDICTION until it is correlated against a logged lap.</p>
-      </header>
-
-      <section className="space-y-3" aria-labelledby="budget-h">
-        <h2 id="budget-h" className="text-lg font-bold text-white">Lap-time budget</h2>
+  const layers = useStudioLayers("runs");
+  const deck = usePanelDeck(layers, PANELS);
+  const dash = (x: number) => (x < 1e-9 ? "0" : x.toFixed(4));
+  const numbers: CockpitNumber[] = [
+    ...(budget ? [
+      { id: "runs.number.delta", label: "Lap time delta", value: `${budget.delta_s > 0 ? "+" : ""}${budget.delta_s.toFixed(3)}`, unit: "s", tone: (budget.delta_s <= 0 ? "ok" : "plain") as "ok" | "plain" },
+      { id: "runs.number.off_by", label: "Budget off by", value: dash(budget.conservation_check_s), unit: "s", tone: (budget.conservation_check_s <= budget.tolerance_s ? "ok" : "plain") as "ok" | "plain" },
+    ] : []),
+    ...(seal ? [
+      { id: "runs.number.label", label: "Run label", value: String(seal.record.label), tone: "plain" as const },
+      { id: "runs.number.export", label: "Export as a result", value: seal.export_allowed_as_result ? "allowed" : "not allowed", tone: (seal.export_allowed_as_result ? "ok" : "plain") as "ok" | "plain" },
+    ] : []),
+    ...(intact !== null ? [{ id: "runs.number.intact", label: "Seal check", value: intact ? "intact" : "broken", tone: (intact ? "ok" : "plain") as "ok" | "plain" }] : []),
+  ];
+  if (numbers.length % 2 === 1) {
+    if (budget) numbers.push({ id: "runs.number.tolerance", label: "Budget tolerance", value: String(budget.tolerance_s), unit: "s", tone: "plain" });
+    else if (seal) numbers.push({ id: "runs.number.hash", label: "SHA-256", value: seal.sha256.slice(0, 8), tone: "plain" });
+  }
+  const filled = (v: string) => v.trim() !== "" && v.trim() !== "{}";
+  const rows = [
+    ...(filled(bf.runId) ? [{ label: "Budget run", value: bf.runId }] : []),
+    ...(filled(bf.refId) ? [{ label: "Reference run", value: bf.refId }] : []),
+    ...(filled(bf.delta) ? [{ label: "Lap time delta", value: bf.delta, unit: "s" }] : []),
+    ...(budget ? [{ label: "Budget terms", value: String(budget.terms.length) }] : []),
+    ...(filled(sf.runId) ? [{ label: "Sealed run", value: sf.runId }] : []),
+    ...(filled(sf.tire) ? [{ label: "Tyre data", value: sf.tire }] : []),
+    ...(filled(sf.logged) ? [{ label: "Logged lap", value: sf.logged }] : []),
+    ...(filled(sf.tol) ? [{ label: "Tolerance", value: sf.tol, unit: "s" }] : []),
+    ...(filled(sf.achieved) ? [{ label: "Achieved difference", value: sf.achieved, unit: "s" }] : []),
+  ];
+  const panels = [
+    { item: PANELS[0], body: (
+      <div className="space-y-3">
         <div className="grid md:grid-cols-3 gap-3">
           <label className="space-y-1 block"><span className={lbl}>Run id</span><input aria-label="Budget run id" className={box} value={bf.runId} onChange={(e) => { setBf({ ...bf, runId: e.target.value }); setBSample(false); }} /></label>
           <label className="space-y-1 block"><span className={lbl}>Reference run id</span><input aria-label="Reference run id" className={box} value={bf.refId} onChange={(e) => { setBf({ ...bf, refId: e.target.value }); setBSample(false); }} /></label>
@@ -106,10 +159,10 @@ export default function RunsPage() {
             <Plot data={waterfall.data as never} layout={waterfall.layout} style={{ width: "100%", height: 340 }} useResizeHandler />
           </ChartCard>
         )}
-      </section>
-
-      <section className="space-y-3" aria-labelledby="seal-h">
-        <h2 id="seal-h" className="text-lg font-bold text-white">Seal and verify a run</h2>
+      </div>
+    ) },
+    { item: PANELS[1], body: (
+      <div className="space-y-3">
         <div className="grid md:grid-cols-3 gap-3">
           <label className="space-y-1 block"><span className={lbl}>Run id</span><input aria-label="Seal run id" className={box} value={sf.runId} onChange={(e) => { setSf({ ...sf, runId: e.target.value }); setSSample(false); }} /></label>
           <label className="space-y-1 block"><span className={lbl}>Created at</span><input aria-label="Created at" className={box} value={sf.createdAt} onChange={(e) => { setSf({ ...sf, createdAt: e.target.value }); setSSample(false); }} /></label>
@@ -134,9 +187,9 @@ export default function RunsPage() {
         {seal && (
           <div className="rounded-xl border border-white/10 p-4 space-y-2" aria-live="polite">
             <div className="flex flex-wrap items-center gap-2">
-              <span className={"text-xs font-bold tracking-wider px-2 py-0.5 rounded border " + (sealSample ? "border-[#FFB84D]/50 text-[#FFB84D]" : "border-signal/50 text-signal")}>{sealSample ? "SAMPLE DATA, NOT A CAR" : "YOUR DATA"}</span>
+              <span className={"text-xs font-bold tracking-wider px-2 py-0.5 rounded border " + (sealSample ? "border-white/30 text-gray-300" : "border-signal/50 text-signal")}>{sealSample ? "SAMPLE DATA, NOT A CAR" : "YOUR DATA"}</span>
               <span className="text-sm font-bold text-white">Label: {String(seal.record.label)}</span>
-              <span className="text-sm" style={{ color: seal.export_allowed_as_result ? OK : WARN }}>{seal.export_allowed_as_result ? "Can be exported as a result" : "Cannot be exported as a result"}</span>
+              <span className="text-sm" style={{ color: seal.export_allowed_as_result ? OK : MUTED }}>{seal.export_allowed_as_result ? "Can be exported as a result" : "Cannot be exported as a result"}</span>
             </div>
             {seal.note && <p className="text-xs text-zinc-400">{seal.note}</p>}
             <p className="text-xs text-zinc-500">SHA-256 of the canonical record:</p>
@@ -144,10 +197,11 @@ export default function RunsPage() {
           </div>
         )}
 
-        {seal && (
-          <div className="space-y-2">
-            <h3 className="text-sm font-bold text-white">Verify</h3>
-            <p className="text-xs text-zinc-400">The sealed record is filled in below. Edit one character and verify again to see the seal break.</p>
+      </div>
+    ) },
+    { item: PANELS[2], body: (
+        <div className="space-y-2">
+            <p className="text-xs text-zinc-400">Seal a run above and its record is filled in here, or paste a record and its hash. Edit one character and verify again to see the seal break.</p>
             <label className="space-y-1 block"><span className={lbl}>Record (JSON)</span>
               <textarea aria-label="Record to verify" rows={8} className={box} value={recText} onChange={(e) => { setRecText(e.target.value); setIntact(null); }} /></label>
             <label className="space-y-1 block"><span className={lbl}>SHA-256</span>
@@ -160,9 +214,43 @@ export default function RunsPage() {
               </div>
             )}
           </div>
-        )}
-      </section>
-      <p className="text-xs" style={{ color: MUTED }}>Correlating a run against a logged lap is a separate step. This page seals and checks; it does not grade a run.</p>
-    </main>
+    ) },
+  ];
+  return (
+    <StudioShell
+      pageId="runs"
+      title="Run registry"
+      subtitle="A lap-time budget must add up. A sealed run carries a hash. A run stays PREDICTION until it is correlated against a logged lap."
+      status={seal ? { label: String(seal.record.label), tone: "idle" } : { label: "Nothing sealed", tone: "idle" }}
+      numbers={numbers}
+      leftCards={
+        <>
+        <VerdictRail
+          status={intact === false ? "FAILED" : "NOT_RUN"}
+          statusLabel={intact === null ? (seal ? String(seal.record.label) : "Nothing sealed") : intact ? "Seal intact" : "Seal broken"}
+          heroes={[
+            ...(budget ? [{ label: "Budget", value: budget.ok ? "adds up" : "does not add up" }] : []),
+            ...(seal ? [{ label: "Export as a result", value: seal.export_allowed_as_result ? "allowed" : "not allowed" }] : []),
+          ]}
+        />
+        <StudioCard title="What this page does" testId="runs-scope">
+          <p className="text-xs text-gray-300">Sealing here only computes the hash. Nothing is stored.</p>
+          <p className="mt-2 text-xs text-gray-500">Correlating a run against a logged lap is a separate step. This page seals and checks; it does not grade a run.</p>
+          {(budgetSample || sealSample) && <p className="mt-2 text-xs text-signal">Showing illustrative sample data, not a car.</p>}
+        </StudioCard>
+        </>
+      }
+      numbersColumn={rows.length ? { rows } : undefined}
+      footer={{ runAt, inputHash: seal?.sha256 ? seal.sha256.slice(0, 12) + "..." : null, acceptance: null }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={INVENTORY}
+    >
+      <div className="flex flex-col gap-3">
+        <PanelDeck layers={layers} deck={deck} panels={panels} caption="Click any panel to bring it into the cockpit. The budget, the seal and the verify check each live in their own panel." />
+      </div>
+    </StudioShell>
   );
 }

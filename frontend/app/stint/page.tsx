@@ -6,6 +6,7 @@ import Plot from "../../components/sim/Plot";
 import ChartCard from "../../components/charts/ChartCard";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
 import { item } from "../../components/records/items";
@@ -99,7 +100,7 @@ export default function StintPage() {
   const numbers: CockpitNumber[] = o && result ? [
     { id: "stint.number.no_stop", label: "Best without a stop", value: mmss(result.best_no_stop.total_s) },
     { id: "stint.number.one_stop", label: "Best one stop", value: mmss(o.total_s) },
-    { id: "stint.number.gain", label: o.stops_worth_it ? "Stopping gains" : "Stopping costs", value: Math.abs(o.gain_vs_best_no_stop_s).toFixed(2), unit: "s", tone: o.stops_worth_it ? "ok" : "warn" },
+    { id: "stint.number.gain", label: o.stops_worth_it ? "Stopping gains" : "Stopping costs", value: Math.abs(o.gain_vs_best_no_stop_s).toFixed(2), unit: "s", tone: o.stops_worth_it ? "ok" : "plain" },
     { id: "stint.number.stop_lap", label: "Stop after lap", value: String(o.stop_after_lap) },
   ] : [];
 
@@ -169,7 +170,7 @@ export default function StintPage() {
       pageId="stint"
       title="Stint and fuel"
       subtitle="Lap time lap by lap from the fuel burn and tire wear you supply. Every rate is yours and carries its source."
-      status={result ? { label: resultSample ? "Illustrative sample" : "Plan built", tone: resultSample ? "warn" : "ok" } : { label: "Not run", tone: "idle" }}
+      status={result ? { label: resultSample ? "Illustrative sample" : "Plan built", tone: resultSample ? "idle" : "ok" } : { label: "Not run", tone: "idle" }}
       numbers={numbers}
       primaryAction={{ label: "Build stint plan", onClick: run, loading: busy }}
       secondaryActions={
@@ -179,10 +180,17 @@ export default function StintPage() {
         </>
       }
       leftCards={result && o ? (
-        <StudioCard title="Verdict" testId="stint-verdict" aside={<span className={`text-xs font-semibold uppercase ${o.stops_worth_it ? "text-signal" : "text-warning"}`}>{o.stops_worth_it ? "Stop pays" : "No stop"}</span>}>
-          <p className="text-xs text-gray-200">{o.stops_worth_it ? `Stopping gains ${o.gain_vs_best_no_stop_s.toFixed(2)} s on the rates you entered.` : `A stop costs ${Math.abs(o.gain_vs_best_no_stop_s).toFixed(2)} s on the rates you entered.`}</p>
-          <p className="mt-2 text-xs text-gray-400">{o.first_compound} to {o.second_compound}, stop after lap {o.stop_after_lap}. Best no stop: {result.best_no_stop.compound}.</p>
-        </StudioCard>
+        <VerdictRail
+          status="NOT_RUN"
+          statusLabel={resultSample ? "Illustrative sample" : "Plan built"}
+          heroes={[
+            { label: o.stops_worth_it ? "Stopping gains" : "A stop costs", value: Math.abs(o.gain_vs_best_no_stop_s).toFixed(2), unit: "s" },
+            { label: "Best one stop", value: `${o.first_compound} to ${o.second_compound}, after lap ${o.stop_after_lap}` },
+            { label: "Best without a stop", value: result.best_no_stop.compound },
+          ]}
+        >
+          <p className="text-xs text-gray-400">{o.stops_worth_it ? "Stopping pays on the rates you entered." : "A stop does not pay on the rates you entered."}</p>
+        </VerdictRail>
       ) : undefined}
       numbersColumn={{ rows }}
       footer={{ runAt, acceptance: null }}

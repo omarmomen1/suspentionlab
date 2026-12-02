@@ -6,10 +6,11 @@ import Plot from "../../components/sim/Plot";
 import ChartCard from "../../components/charts/ChartCard";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
 import { item } from "../../components/records/items";
-import { LIME, MUTED, WARN, limeLayout } from "../../lib/chartTheme";
+import { LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 import { EMPTY_WEEKEND, OBJECTIVE_NAMES, parseWeekend, SAMPLE_WEEKEND, type WeekendForm, type WeekendResult } from "../../lib/weekendModel";
 
 const PANELS = [
@@ -87,7 +88,7 @@ export default function WeekendPage() {
     const p = res?.plan[key];
     if (!p || p.status !== "OK" || !p.pick) return null;
     const top = p.setups.find((r) => r.trade_vs_pick_s === 0) ?? p.setups[0];
-    return { id: `weekend.number.${key}`, label: `${OBJECTIVE_NAMES[key]} pick`, value: p.pick, unit: top ? `${top.lap_s.toFixed(3)} s` : undefined, tone: p.pick_label === "PREDICTION" ? "warn" : "ok", hint: p.pick_label };
+    return { id: `weekend.number.${key}`, label: `${OBJECTIVE_NAMES[key]} pick`, value: p.pick, unit: top ? `${top.lap_s.toFixed(3)} s` : undefined, tone: "ok", hint: p.pick_label };
   };
   const numbers: CockpitNumber[] = res ? [
     pickNumber("quali"), pickNumber("race"), pickNumber("wet"),
@@ -147,7 +148,7 @@ export default function WeekendPage() {
       pageId="weekend"
       title="Weekend plan"
       subtitle="Which setup is fastest for qualifying, the race and the wet, and which two changes give the most lap time per garage minute."
-      status={res ? { label: resSample ? "Illustrative sample" : "Plan built", tone: resSample ? "warn" : "ok" } : { label: "Not run", tone: "idle" }}
+      status={res ? { label: resSample ? "Illustrative sample" : "Plan built", tone: resSample ? "idle" : "ok" } : { label: "Not run", tone: "idle" }}
       numbers={numbers}
       primaryAction={{ label: "Build plan", onClick: run, loading: busy }}
       secondaryActions={
@@ -157,14 +158,13 @@ export default function WeekendPage() {
         </>
       }
       leftCards={res ? (
-        <StudioCard title="Basis" testId="weekend-basis">
-          <ul className="space-y-1 text-xs text-gray-200">
-            {objectives.map(([name, p]) => (
-              <li key={name} className="flex justify-between gap-2"><span className="text-gray-400">{OBJECTIVE_NAMES[name] ?? name}</span><span className="font-mono">{p.status === "OK" ? p.pick_label : "no data entered"}</span></li>
-            ))}
-          </ul>
-          <p className="mt-2 text-xs text-gray-500">It ranks only the lap times and changes you enter. Nothing is estimated.</p>
-        </StudioCard>
+        <VerdictRail
+          status="NOT_RUN"
+          statusLabel={resSample ? "Illustrative sample" : "Plan built"}
+          heroes={objectives.map(([name, p]) => ({ label: `${OBJECTIVE_NAMES[name] ?? name} basis`, value: p.status === "OK" ? (p.pick_label ?? "") : null }))}
+        >
+          <p className="text-xs text-gray-400">It ranks only the lap times and changes you enter. An objective with no entries says so. Nothing is estimated.</p>
+        </VerdictRail>
       ) : undefined}
       numbersColumn={rows.length ? { rows } : undefined}
       footer={{ runAt, acceptance: null }}
