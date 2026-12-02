@@ -49,7 +49,7 @@ export interface StudioShellProps {
 
 const TONE: Record<string, string> = {
   ok: "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]",
-  warn: "border-amber-500/40 bg-amber-500/10 text-amber-300",
+  warn: "border-signal/40 bg-signal/10 text-signal",
   bad: "border-red-500/40 bg-red-500/10 text-red-300",
   idle: "border-white/15 bg-white/5 text-zinc-400",
 };
