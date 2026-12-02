@@ -905,8 +905,8 @@ function QuarterCarDashboard() {
                             ...cursorShape,
                           ],
                           annotations: [
-                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Jounce Stop (+60mm)", showarrow: false, font: { color: "#f59e0b90", size: 8.5 }, xanchor: "left" },
-                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Rebound Stop (-40mm)", showarrow: false, font: { color: "#f59e0b90", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Jounce Stop (+60mm)", showarrow: false, font: { color: "#C8F04B90", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Rebound Stop (-40mm)", showarrow: false, font: { color: "#C8F04B90", size: 8.5 }, xanchor: "left" },
                           ],
                         })}
                         onHover={onTimePlotHover}
@@ -1112,7 +1112,7 @@ function QuarterCarDashboard() {
                         <div className="space-y-3 font-mono text-xs">
                           {[
                             { label: "Sprung ωₙ (coupled)",   val: `${r.omega_n_s.toFixed(4)} rad/s`, color: "#C8F04B" },
-                            { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#34d399" : "#f59e0b" },
+                            { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#34d399" : "#C8F04B" },
                             { label: "Sprung ωd (coupled)",   val: typeof r.zeta_s === "number" ? `${(r.omega_n_s * Math.sqrt(Math.max(0, 1 - r.zeta_s**2))).toFixed(4)} rad/s` : "Not available (overdamped)", color: "#D4D4D8" },
                             { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#00aeff" },
                             { label: "Unsprung ζ (coupled)",  val: (r.zeta_u as number).toFixed(4),  color: "#D4D4D8" },
