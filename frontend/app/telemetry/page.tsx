@@ -449,7 +449,6 @@ export default function TelemetrySessionsPage() {
         </>
       }
       numbersColumn={col.length ? { rows: col, title: "Session numbers" } : undefined}
-      footer={detail ? { runAt: detail.uploaded_at ?? null, acceptance: vstatus === "ACCEPTED" ? "session accepted" : null } : undefined}
       mode={layers.mode}
       onModeChange={layers.setMode}
       pinned={layers.pinned}

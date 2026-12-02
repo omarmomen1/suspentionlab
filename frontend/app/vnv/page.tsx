@@ -255,7 +255,6 @@ export default function VnVPage() {
         </>
       }
       numbersColumn={rows.length ? { rows, title: "Cases passing by model" } : undefined}
-      footer={{ runAt, acceptance: sm ? (sm.all_passed ? "analytical suite passed" : null) : null }}
       mode={layers.mode}
       onModeChange={layers.setMode}
       pinned={layers.pinned}

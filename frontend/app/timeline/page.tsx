@@ -105,31 +105,42 @@ export default function TimelinePage() {
   const [approvalNotes, setApprovalNotes] = useState("");
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
+  const [loadError, setLoadError] = useState<string | null>(null);
   const loadData = async () => {
     setLoading(true);
+    setLoadError(null);
+    const errs: string[] = [];
     try {
       const carRef = vehicle?.name || vehicle?.id || "UNASSIGNED-VEHICLE";
-      const [eventsRes, decisionsRes] = await Promise.all([
-        TimelineDecisionApi.listEvents({
-          vehicle_ref: carRef,
-          event_type: selectedEventType === "all" ? undefined : selectedEventType,
-        }),
-        TimelineDecisionApi.listDecisions({
-          vehicle_ref: carRef,
-        }),
+      // The timeline endpoint returns every event for the account and ignores event_type, so the
+      // type filter is applied here. Events and decisions load independently.
+      const [eventsRes, decisionsRes] = await Promise.allSettled([
+        TimelineDecisionApi.listEvents({ vehicle_ref: carRef }),
+        TimelineDecisionApi.listDecisions({ vehicle_ref: carRef }),
       ]);
-      setEvents(eventsRes.events || []);
-      setDecisions(decisionsRes.decisions || []);
-      if (eventsRes.events && eventsRes.events.length >= 2) {
-        setCompareEventA(eventsRes.events[eventsRes.events.length - 2].id);
-        setCompareEventB(eventsRes.events[eventsRes.events.length - 1].id);
+      if (eventsRes.status === "fulfilled") {
+        const evs = eventsRes.value.events || [];
+        setEvents(evs);
+        if (evs.length >= 2) {
+          setCompareEventA(evs[evs.length - 2].id);
+          setCompareEventB(evs[evs.length - 1].id);
+        }
+      } else {
+        setEvents([]);
+        errs.push(`Timeline events: ${(eventsRes.reason as any)?.message || "request failed"}`);
       }
-      if (decisionsRes.decisions && decisionsRes.decisions.length > 0) {
-        setSelectedDecision(decisionsRes.decisions[0]);
+      if (decisionsRes.status === "fulfilled") {
+        const ds = decisionsRes.value.decisions || [];
+        setDecisions(ds);
+        if (ds.length > 0) setSelectedDecision((cur) => cur ?? ds[0]);
+      } else {
+        setDecisions([]);
+        errs.push(`Decisions: ${(decisionsRes.reason as any)?.message || "request failed"}`);
       }
-    } catch (err) {
-      console.error("Failed to load timeline and decisions:", err);
+    } catch (err: any) {
+      errs.push(err?.message || "request failed");
     } finally {
+      setLoadError(errs.length ? errs.join(" | ") : null);
       setLoading(false);
     }
   };
@@ -167,8 +178,9 @@ export default function TimelinePage() {
 
   useEffect(() => {
     loadData();
-  }, [vehicle?.id, selectedEventType]);
+  }, [vehicle?.id]);
 
+  const shownEvents = selectedEventType === "all" ? events : events.filter((e) => e.event_type === selectedEventType);
   const signed = decisions.filter((d) => d.status === "APPROVED").length;
   const typeCounts = events.reduce<Record<string, number>>((acc, e) => {
     acc[e.event_type] = (acc[e.event_type] ?? 0) + 1;
@@ -187,10 +199,11 @@ export default function TimelinePage() {
 
   const feedPanel = (
     <div>
-      <div className="mb-3 text-xs text-gray-400 font-mono">Displaying <strong className="text-white">{events.length}</strong> authenticated events</div>
-      {events.length === 0 && !loading && <p className="text-xs text-gray-400">No events recorded for this vehicle.</p>}
+      <div className="mb-3 text-xs text-gray-400 font-mono">Displaying <strong className="text-white">{shownEvents.length}</strong> of {events.length} authenticated events</div>
+      {loadError && <p role="alert" className="mb-3 rounded border border-red-500/40 bg-panel p-2 text-xs text-red-300">Could not load: {loadError}</p>}
+      {shownEvents.length === 0 && !loading && !loadError && <p className="text-xs text-gray-400">No events recorded.</p>}
       <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-2.5 before:top-3 before:w-0.5 before:bg-white/10">
-        {events.map((ev) => {
+        {shownEvents.map((ev) => {
           const isExpanded = expandedEventId === ev.id;
           return (
             <div key={ev.id} className="relative">
@@ -456,7 +469,7 @@ export default function TimelinePage() {
       pageId="timeline"
       title="Engineering History and Decision Records"
       subtitle="Immutable audit trail connecting setup evolutions, telemetry validation, and engineering decisions. HMAC-SHA256 signed."
-      status={loading ? { label: "Loading", tone: "idle" } : { label: `${events.length} events`, tone: "idle" }}
+      status={loading ? { label: "Loading", tone: "idle" } : loadError ? { label: "Load failed", tone: "bad" } : { label: `${events.length} events`, tone: "idle" }}
       numbers={numbers}
       primaryAction={{ label: "Refresh history", onClick: loadData, loading }}
       secondaryActions={

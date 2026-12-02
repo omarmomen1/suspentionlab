@@ -380,7 +380,6 @@ export default function AuditPage() {
         </>
       }
       numbersColumn={col.length ? { rows: col, title: "Entries by category" } : undefined}
-      footer={{ runAt: verification?.verified_at ?? null, acceptance: verification ? (verification.is_valid ? "hash chain valid" : null) : null }}
       mode={layers.mode}
       onModeChange={layers.setMode}
       pinned={layers.pinned}

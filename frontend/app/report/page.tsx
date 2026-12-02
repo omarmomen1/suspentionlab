@@ -346,7 +346,16 @@ function ReportContent() {
 
   const p = report.params || {};
   const r = report.result || {};
-  const metrics = report.metrics || {};
+  // The backend turns a missing weighted body acceleration into 0.0000 and then grades it
+  // "NOT UNCOMFORTABLE". Only treat the ride numbers as measured when the solver produced them.
+  const comfortValid = typeof r.rms_body_accel_wk === "number" && r.rms_body_accel_wk > 0;
+  const metrics: Record<string, any> = { ...(report.metrics || {}) };
+  if (!comfortValid) {
+    delete metrics["Wk-Weighted RMS Accel"];
+    delete metrics["Vibration Dose Value (VDV)"];
+  }
+  const comfortCategory: string | undefined = comfortValid ? report.comfort_category : undefined;
+  const hasSeries = Array.isArray(report.plot_data?.time) && report.plot_data.time.length > 1 && Array.isArray(report.plot_data?.z_s) && report.plot_data.z_s.length > 1;
   const plotData = report.plot_data || {};
   const isApproved = report.status === "APPROVED" || report.status === "EXPORTED";
   const isRejected = report.status === "REJECTED";
@@ -358,14 +367,18 @@ function ReportContent() {
     kpi("report.number.grip", "Front turn-in grip", metrics["Front Turn-in Grip"]),
     kpi("report.number.stability", "Rear platform stability", metrics["Rear Platform Stability"]),
     typeof report.correlation_pct === "number" ? { id: "report.number.correlation", label: "Telemetry correlation", value: report.correlation_pct.toFixed(1), unit: "%" } : null,
+    kpi("report.number.freq", "Heave natural frequency", metrics["Heave Natural Frequency"]),
+    kpi("report.number.zeta", "Damping ratio", metrics["Damping Ratio"]),
   ].filter((n): n is CockpitNumber => n !== null);
   const col = ([
+    ["Sprung mass (kg)", p.m_s],
+    ["Spring rate (N/m)", p.k_s],
+    ["Damping (Ns/m)", p.c],
+    ["Tire stiffness (N/m)", p.k_t],
     ["Wk-weighted RMS accel", metrics["Wk-Weighted RMS Accel"]],
     ["Vibration dose value", metrics["Vibration Dose Value (VDV)"]],
-    ["Heave natural frequency", metrics["Heave Natural Frequency"]],
-    ["Damping ratio", metrics["Damping Ratio"]],
-    ["Comfort category", report.comfort_category],
-  ] as [string, unknown][]).filter(([, v]) => hasText(v)).map(([label, v]) => ({ label, value: String(v) }));
+    ["Comfort category", comfortCategory],
+  ] as [string, unknown][]).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "").map(([label, v]) => ({ label, value: String(v) }));
   const refs = [["Vehicle", report.vehicle_ref], ["Track", report.track_ref], ["Setup", report.setup_ref], ["Run", report.run_id]].filter(([, v]) => hasText(v));
   const btn = "inline-flex items-center gap-1.5 rounded border border-hairline px-2.5 py-1 text-xs font-semibold text-gray-200 hover:text-signal";
   const sel = "rounded border border-hairline bg-carbon px-2 py-1 font-mono text-xs text-gray-200 focus:border-signal focus:outline-none";
@@ -416,7 +429,7 @@ function ReportContent() {
             artifactHash={report.artifact_hash}
             validationStatus={report.validation_status}
             correlationPct={report.correlation_pct}
-            comfortCategory={report.comfort_category}
+            comfortCategory={comfortCategory}
             metrics={metrics}
             paramChanges={report.param_changes}
             plotData={plotData}
@@ -444,8 +457,8 @@ function ReportContent() {
           )}
         </>
       }
-      numbersColumn={col.length ? { rows: col, title: "Ride and comfort" } : undefined}
-      footer={{ build: report.software_build, runAt: report.approval?.timestamp ?? null, acceptance: isApproved ? "signed off" : null }}
+      numbersColumn={col.length ? { rows: col, title: "Run parameters and ride" } : undefined}
+      footer={report.software_build && report.software_build !== "UNSET" ? { build: report.software_build } : undefined}
       mode={layers.mode}
       onModeChange={layers.setMode}
       pinned={layers.pinned}
@@ -468,22 +481,22 @@ function ReportContent() {
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
               <div className="lg:col-span-2 bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black flex items-center gap-2">
-                  Engineering Causal Chain & Real Simulation Transient
+                  Run summary and simulated transient
                 </h3>
                 <div className="space-y-2 text-xs text-gray-300 print:text-gray-800 leading-relaxed font-mono bg-black/40 print:bg-gray-50 p-4 rounded-xl border border-[#1b1b20] print:border-gray-200">
-                  <p>
-                    <strong className="text-gray-100 print:text-black">[1. Measured Problem]:</strong> Platform transient pitch oscillations on road disturbance input.
-                  </p>
-                  <p>
-                    <strong className="text-gray-100 print:text-black">[2. Physical Root Cause]:</strong> Damping ratio ζ_s = {Number(report.result.zeta_s).toFixed(2)} allows heave travel to unload wheel load before aerodynamic platform stabilizes.
-                  </p>
-                  <p>
-                    <strong className="text-signal print:text-black">[3. Validated Action]:</strong> Configured suspension stiffness to {p.k_s} N/m and damping to {p.c} Ns/m to achieve optimal compromise between ISO 2631 Wk comfort ({metrics["Wk-Weighted RMS Accel"]}) and road holding.
-                  </p>
+                  {r.zeta_s != null && (
+                    <p><strong className="text-gray-100 print:text-black">Damping ratio</strong> ζ_s = {Number(r.zeta_s).toFixed(2)}</p>
+                  )}
+                  {(p.k_s != null || p.c != null) && (
+                    <p><strong className="text-gray-100 print:text-black">Configured</strong> {p.k_s != null ? `suspension stiffness ${p.k_s} N/m` : ""}{p.k_s != null && p.c != null ? " and " : ""}{p.c != null ? `damping ${p.c} Ns/m` : ""}</p>
+                  )}
+                  {comfortValid && metrics["Wk-Weighted RMS Accel"] && (
+                    <p><strong className="text-signal print:text-black">ISO 2631 Wk-weighted RMS</strong> {metrics["Wk-Weighted RMS Accel"]}</p>
+                  )}
                 </div>
 
                 <div className="h-[220px]">
-                  {Array.isArray(plotData?.time) && plotData.time.length > 0 ? (
+                  {hasSeries ? (
                     <Plot
                       data={[
                         {
@@ -512,7 +525,7 @@ function ReportContent() {
                     />
                   ) : (
                     <div className="h-full flex items-center justify-center text-xs text-zinc-400 font-mono">
-                      No time-series data available for this run.
+                      The solver returned no time series for this run, so there is no transient to plot.
                     </div>
                   )}
                 </div>
@@ -679,6 +692,9 @@ function ReportContent() {
               <Activity size={16} className="text-signal print:text-black" />
               4. ISO 2631-1 Ride Comfort & Vibration Exposure
             </h2>
+            {!comfortValid && (
+              <p className="text-xs text-gray-400">Ride comfort was not computed for this run: the solver returned no weighted body acceleration, so no comfort category is claimed.</p>
+            )}
 
             <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -688,7 +704,7 @@ function ReportContent() {
                     {metrics["Wk-Weighted RMS Accel"]}
                   </p>
                   <p className="text-xs text-gray-400 print:text-gray-600 mt-0.5">
-                    {report.comfort_category ? `Category: ${report.comfort_category}` : null}
+                    {comfortCategory ? `Category: ${comfortCategory}` : null}
                   </p>
                 </div>
                 <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
