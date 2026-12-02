@@ -56,6 +56,13 @@ export function resolveValidityTier(report: ValidityReport): ModelValidityTier {
   return "OUT-OF-DOMAIN";
 }
 
+/** What the percentage is: the share of this model's own checks that passed. */
+function checkSummary(report: ValidityReport): string {
+  const total = report.checks.length;
+  const passed = report.checks.filter((c) => c.status === "pass").length;
+  return `${passed} of ${total} model checks passed.`;
+}
+
 const TIER_CONFIG: Record<
   ModelValidityTier,
   { label: string; color: string; bg: string; border: string; desc: string; icon: typeof ShieldCheck }
@@ -65,7 +72,7 @@ const TIER_CONFIG: Record<
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Within calibrated test domain. Safe to base track setup decisions on.",
+    desc: "Domain checks passed. This is not a comparison against measured data.",
     icon: ShieldCheck,
   },
   CONDITIONAL: {
@@ -73,7 +80,7 @@ const TIER_CONFIG: Record<
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Approximation in effect. Directionally accurate; validate on car.",
+    desc: "Domain checks mostly passed, with approximations in effect. Check changes on the car.",
     icon: AlertTriangle,
   },
   EXPERIMENTAL: {
@@ -139,7 +146,7 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
                 {Math.round(report.score)}%
               </span>
               <span className="text-xs text-gray-300 font-medium sm:truncate min-w-0">
-                — {cfg.desc}
+                — {checkSummary(report)} {cfg.desc}
               </span>
             </div>
           </div>
