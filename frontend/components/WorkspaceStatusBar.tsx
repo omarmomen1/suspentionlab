@@ -178,7 +178,7 @@ export default function WorkspaceStatusBar() {
             aria-label="Toggle Workspace Context Panel"
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold border transition-all ${
               isExpanded
-                ? "bg-signal/15 border-signal/40 text-signal shadow-[0_0_12px_rgba(242,169,0,0.12)]"
+                ? "bg-signal/15 border-signal/40 text-signal shadow-[0_0_12px_rgba(200,240,75,0.12)]"
                 : "bg-white/[0.04] border-white/[0.08] text-gray-300 hover:text-white hover:bg-white/[0.08]"
             }`}
           >

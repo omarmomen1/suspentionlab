@@ -159,7 +159,7 @@ export default function ApprovalState({
               data-testid="btn-approve-signoff"
               onClick={() => handleAction("APPROVED")}
               disabled={loading}
-              className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold hover:brightness-110 transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(242,169,0,0.2)]"
+              className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold hover:brightness-110 transition-all disabled:opacity-50 shadow-[0_0_12px_rgba(200,240,75,0.2)]"
             >
               Approve & Sign-Off
             </button>
