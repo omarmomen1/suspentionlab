@@ -8,6 +8,9 @@ import {
   KINEMATICS_INVENTORY,
   KINEMATICS_NUMBERS,
   KINEMATICS_PANELS,
+  LAPSIM_INVENTORY,
+  LAPSIM_NUMBERS,
+  LAPSIM_PANELS,
   STUDIO_INVENTORIES,
 } from "../components/studio/inventories";
 import {
@@ -25,16 +28,18 @@ const read = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 const PAGES: { page: string; file: string; inventory: typeof APEXSIM_INVENTORY; panels: typeof APEXSIM_PANELS; numbers: typeof APEXSIM_NUMBERS }[] = [
   { page: "apexsim", file: "app/apexsim/page.tsx", inventory: APEXSIM_INVENTORY, panels: APEXSIM_PANELS, numbers: APEXSIM_NUMBERS },
   { page: "kinematics", file: "app/kinematics/page.tsx", inventory: KINEMATICS_INVENTORY, panels: KINEMATICS_PANELS, numbers: KINEMATICS_NUMBERS },
+  { page: "lap-sim", file: "app/lap-sim/page.tsx", inventory: LAPSIM_INVENTORY, panels: LAPSIM_PANELS, numbers: LAPSIM_NUMBERS },
 ];
 
 describe("page inventory checklist", () => {
   it("passes validateInventory for every wired page", () => {
     expect(validateInventory(APEXSIM_INVENTORY)).toEqual([]);
     expect(validateInventory(KINEMATICS_INVENTORY)).toEqual([]);
+    expect(validateInventory(LAPSIM_INVENTORY)).toEqual([]);
   });
 
   it("uses ids that are unique across every page", () => {
-    const ids = [...APEXSIM_INVENTORY, ...KINEMATICS_INVENTORY].map((i) => i.id);
+    const ids = [...APEXSIM_INVENTORY, ...KINEMATICS_INVENTORY, ...LAPSIM_INVENTORY].map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
   });
 
