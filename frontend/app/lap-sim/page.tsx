@@ -2331,7 +2331,7 @@ export default function LapSimPage() {
                                   type: "scatter" as const,
                                   mode: "lines" as const,
                                   name: "Uploaded Driver Speed",
-                                  line: { color: "#C8F04B", width: 1.6, dash: "dot" as const },
+                                  line: { color: "#E4E4E7", width: 1.6, dash: "dot" as const },
                                 },
                               ]
                             : []),
@@ -2438,7 +2438,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Aero Drag (Fx)",
-                            line: { color: "#C8F04B", width: 1.6 },
+                            line: { color: "#A1A1AA", width: 1.6, dash: "dot" as const },
                           },
                         ]}
                         layout={darkLayout({
@@ -2472,7 +2472,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Rear Ride Height",
-                            line: { color: "#F43F5E", width: 1.6 },
+                            line: { color: "#E4E4E7", width: 1.6 },
                           },
                           {
                             x: [0, Math.max(...(tel?.s_m ?? [5000]))],
@@ -2480,7 +2480,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Plank Limit (3mm)",
-                            line: { color: "#C8F04B", width: 1.2, dash: "dash" },
+                            line: { color: "#F43F5E", width: 1.2, dash: "dash" },
                           },
                         ]}
                         layout={darkLayout({
@@ -2550,8 +2550,7 @@ export default function LapSimPage() {
                               },
                               colorscale: [
                                 [0.0, "#C8F04B"],
-                                [0.35, "#0D1017"],
-                                [0.7, "#C8F04B"],
+                                [0.5, "#0D1017"],
                                 [1.0, "#F43F5E"],
                               ],
                               colorbar: {
