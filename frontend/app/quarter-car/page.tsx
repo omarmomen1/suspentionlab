@@ -386,7 +386,7 @@ function QuarterCarDashboard() {
   } | null;
 
   // V2 verdict, ledger and pinned PDF rows.
-  const verdict = verdictStatus({ isRunning, error: effectiveError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null });
+  const verdict = verdictStatus({ isRunning, error: effectiveError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null, hasBaseline: false });
   const ledgerSource = (results as any)?.run_id ? `solver run ${(results as any).run_id}` : "this session's solver run";
   const ledgerRows = useMemo(
     () => (hasResults ? quarterCarLedgerRows(r as any, (simParams ?? params) as any, verdict.status, ledgerSource) : []),

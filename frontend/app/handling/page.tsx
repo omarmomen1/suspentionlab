@@ -378,7 +378,7 @@ function HandlingDashboard() {
   }, [diagramData]);
 
   // V2 verdict. The handling model reports UNVALIDATED | PROVISIONAL | VALIDATED.
-  const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier: validityData?.model_validation_status ?? null });
+  const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier: validityData?.model_validation_status ?? null, hasBaseline: false });
   // The shell needs one label for the header pill and the footer receipt; the verdict helper
   // only sets one for the special cases, so fall back to the canonical state name.
   const verdictText = isRunning ? "Solving" : verdict.label ?? V2_LABEL[verdict.status];

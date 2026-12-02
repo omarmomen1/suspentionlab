@@ -36,7 +36,7 @@ const TIER_CONFIG: Record<
     text: "text-signal",
     icon: ShieldCheck,
     label: "VALIDATED",
-    meaning: "Safe to base track suspension and aero decisions on.",
+    meaning: "Passed this model's domain checks. Not a comparison against a real car.",
   },
   CONDITIONAL: {
     bg: "bg-black/30",
@@ -44,7 +44,7 @@ const TIER_CONFIG: Record<
     text: "text-signal",
     icon: AlertTriangle,
     label: "CONDITIONAL",
-    meaning: "Directionally useful; validate setup changes on car before race.",
+    meaning: "Approximations in effect. Check setup changes on the car.",
   },
   EXPERIMENTAL: {
     bg: "bg-black/30",

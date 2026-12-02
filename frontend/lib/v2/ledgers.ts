@@ -5,7 +5,7 @@ const num = (v: unknown): number | null => (typeof v === "number" && Number.isFi
 /** Ledger rows for a quarter-car result. Input rows are marked as user input; solver rows carry the run source. */
 export function quarterCarLedgerRows(r: Record<string, any> | null, params: Record<string, any> | null, runStatus: string, source: string): LedgerRow[] {
   if (!r) return [];
-  const solver = (id: string, parameter: string, value: unknown, unit: string, decimals = 2): LedgerRow => ({ id, parameter, value: num(value), unit, status: runStatus, source, decimals });
+  const solver = (id: string, parameter: string, value: unknown, unit: string, decimals = 2): LedgerRow => ({ id, parameter, value: num(value), unit, ...solverStatus(runStatus), source, decimals });
   const input = (id: string, parameter: string, value: unknown, unit: string, decimals = 0): LedgerRow => ({ id, parameter, value: num(value), unit, status: "NOT_RUN", source: "user input", decimals });
   const rmsAccel = r.rms_body_accel_wk ?? r.rms_body_accel;
   return [
@@ -24,9 +24,17 @@ export function quarterCarLedgerRows(r: Record<string, any> | null, params: Reco
   ];
 }
 
+/**
+ * A solver row is never stamped VERIFIED here: the ledger has no baseline or measured
+ * reference to verify against. A passing run shows as "No baseline" instead.
+ */
+function solverStatus(runStatus: string): { status: string; statusLabel?: string } {
+  return runStatus === "VERIFIED" || runStatus === "NOT_RUN" ? { status: "NOT_RUN", statusLabel: "No baseline" } : { status: runStatus };
+}
+
 export function fullCarLedgerRows(r: Record<string, any> | null, params: Record<string, any> | null, runStatus: string, source: string): LedgerRow[] {
   if (!r) return [];
-  const solver = (id: string, parameter: string, value: unknown, unit: string, decimals = 2): LedgerRow => ({ id, parameter, value: num(value), unit, status: runStatus, source, decimals });
+  const solver = (id: string, parameter: string, value: unknown, unit: string, decimals = 2): LedgerRow => ({ id, parameter, value: num(value), unit, ...solverStatus(runStatus), source, decimals });
   const input = (id: string, parameter: string, value: unknown, unit: string, decimals = 0): LedgerRow => ({ id, parameter, value: num(value), unit, status: "NOT_RUN", source: "user input", decimals });
   return [
     solver("f_heave", "Heave natural frequency", r.f_n_heave, "Hz"),

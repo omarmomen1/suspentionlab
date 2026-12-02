@@ -399,3 +399,18 @@ describe("motion-ratio band single source", () => {
     expect(DEFAULT_TARGET_BANDS.motion_ratio).not.toBe(GT3_MOTION_RATIO_BAND); // copy, not shared mutable
   });
 });
+
+describe("verdict without a baseline", () => {
+  it("never reads VERIFIED from a validity tier alone when no baseline exists", async () => {
+    const { verdictStatus } = await import("../lib/v2/status");
+    expect(verdictStatus({ hasResults: true, validityTier: "VALIDATED", hasBaseline: false })).toEqual({ status: "NOT_RUN", label: "No baseline" });
+    expect(verdictStatus({ hasResults: true, validityTier: "VALIDATED" }).status).toBe("VERIFIED");
+  });
+  it("ledger solver rows say No baseline instead of VERIFIED", async () => {
+    const { fullCarLedgerRows } = await import("../lib/v2/ledgers");
+    const rows = fullCarLedgerRows({ f_n_heave: 1, f_n_roll: 2, f_n_pitch: 3 }, {}, "VERIFIED", "x");
+    const solver = rows.filter((r) => r.source === "x");
+    expect(solver.length).toBe(3);
+    for (const r of solver) { expect(r.status).toBe("NOT_RUN"); expect(r.statusLabel).toBe("No baseline"); }
+  });
+});

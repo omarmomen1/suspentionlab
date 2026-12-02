@@ -388,7 +388,7 @@ function FullCarDashboard() {
   const hasLateral = Number((params as any)?.lateral_accel_g ?? 0) > 0;
 
   // V2 verdict, ledger and pinned PDF rows.
-  const verdict = verdictStatus({ isRunning, error: simError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null });
+  const verdict = verdictStatus({ isRunning, error: simError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null, hasBaseline: false });
   const ledgerSource = (r as any)?.run_id ? `solver run ${(r as any).run_id}` : "this session's solver run";
   const ledgerRows = useMemo(
     () => (hasResults ? fullCarLedgerRows(r as any, params as any, verdict.status, ledgerSource) : []),
