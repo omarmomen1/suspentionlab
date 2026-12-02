@@ -13,6 +13,7 @@ import {
 import Plot from "../../components/sim/Plot";
 import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
+import { classifyReportLoadError } from "../../lib/reportLoadError";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { alertModal } from "../../components/sim/ModalHost";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
@@ -105,7 +106,11 @@ function ReportContent() {
       setError(null);
       try {
         let activeRun = queryRunId;
-        const runsRes = await ReportsApi.listRuns(20).catch(() => ({ total: 0, runs: [] }));
+        const runsRes = await ReportsApi.listRuns(20).catch((e: any) => {
+          // A signed-out or plan error must reach the access state, not be read as "no runs".
+          if (classifyReportLoadError(e?.message) !== "other") throw e;
+          return { total: 0, runs: [] };
+        });
         setRunsList(runsRes.runs || []);
 
         if (!activeRun && runsRes.runs && runsRes.runs.length > 0) {
@@ -328,6 +333,26 @@ function ReportContent() {
   }
 
   if (error || !report) {
+    const errKind = classifyReportLoadError(error);
+    if (errKind === "signed_out" || errKind === "plan") {
+      return (
+        <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white flex flex-col items-center justify-center p-8 space-y-4" data-testid="report-access-state">
+          <AlertCircle className="text-gray-400" size={36} />
+          <h1 className="text-lg font-bold text-white">{errKind === "signed_out" ? "Sign in again to open this report" : "Reports need a Pro plan"}</h1>
+          <p className="text-xs text-gray-400 max-w-md text-center">
+            {errKind === "signed_out"
+              ? "Your session has expired or is no longer valid. Nothing was lost. Sign in and the report will load."
+              : "Your plan does not include decision reports."}
+          </p>
+          <Link
+            href={errKind === "signed_out" ? "/auth/login?redirect=/report" : "/pricing"}
+            className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl hover:bg-[#d6f56e] transition-colors"
+          >
+            {errKind === "signed_out" ? "Sign in" : "See plans"}
+          </Link>
+        </div>
+      );
+    }
     return (
       <div className="min-h-[calc(100vh-44px)] bg-[#08080a] text-white flex flex-col items-center justify-center p-8 space-y-4">
         <AlertCircle className="text-red-400" size={36} />
