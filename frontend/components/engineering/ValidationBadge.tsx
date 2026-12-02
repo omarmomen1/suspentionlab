@@ -35,7 +35,7 @@ const TIER_CONFIG: Record<
     border: "border-signal/50",
     text: "text-signal",
     icon: ShieldCheck,
-    label: "VALIDATED",
+    label: "MODEL CHECKS: PASS",
     meaning: "Passed this model's domain checks. Not a comparison against a real car.",
   },
   CONDITIONAL: {
@@ -43,7 +43,7 @@ const TIER_CONFIG: Record<
     border: "border-signal/50",
     text: "text-signal",
     icon: AlertTriangle,
-    label: "CONDITIONAL",
+    label: "MODEL CHECKS: PARTIAL",
     meaning: "Approximations in effect. Check setup changes on the car.",
   },
   EXPERIMENTAL: {

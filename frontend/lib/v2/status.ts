@@ -95,7 +95,10 @@ export function verdictStatus(v: VerdictInput): { status: V2Status; label?: stri
   if (v.isRunning) return { status: "RUNNING" };
   if (v.error) return { status: "FAILED" };
   if (!v.hasResults) return { status: "NOT_RUN" };
-  if (v.backendStatus) return { status: mapBackendStatusToV2(v.backendStatus) };
+  if (v.backendStatus) {
+    const m = mapBackendStatusToV2(v.backendStatus);
+    return m === "VERIFIED" && v.hasBaseline === false ? { status: "NOT_RUN", label: "No baseline" } : { status: m };
+  }
   switch ((v.validityTier ?? "").toUpperCase()) {
     case "VALIDATED":
       return v.hasBaseline === false ? { status: "NOT_RUN", label: "No baseline" } : { status: "VERIFIED" };
