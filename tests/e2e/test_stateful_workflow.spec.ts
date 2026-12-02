@@ -1,15 +1,5 @@
+import { login } from './helpers/login';
 import { test, expect } from '@playwright/test';
-
-// Helper for authenticating as Enterprise Admin
-async function login(page: any) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', process.env.SL_E2E_EMAIL!);
-  await page.fill('#login-password', process.env.SL_E2E_PASSWORD!);
-  await page.click('button[type="submit"]');
-  // Wait for login redirection (Next.js client-side navigation)
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('SuspensionLab PRO - Engineering Decision OS Stateful Workflow', () => {
   test.setTimeout(90000);
@@ -73,7 +63,12 @@ test.describe('SuspensionLab PRO - Engineering Decision OS Stateful Workflow', (
     await expect(testInCompareBtn).toBeVisible({ timeout: 25000 });
   });
 
+  // Diagnosis (local, 1 CPU): POST /twins/active/propose runs about 10 quarter-car simulations one after
+  // another (baseline + 8 k_s/c candidates + 1 focus combo), about 2.4 s each (scipy LSODA, ~53k steps), so it
+  // takes 24 s or more, and 41 s was measured under load. The approval container only mounts after the POST
+  // returns, so the old 35 s wait raced the endpoint. Raised to 90 s. If CI still fails this goes back to fixme.
   test('Test C: Investigation -> Governance Approval Sign-Off with HMAC Signature', async ({ page }) => {
+    test.setTimeout(180000);
     await login(page);
 
     // 1. Navigate to Investigation
@@ -94,7 +89,7 @@ test.describe('SuspensionLab PRO - Engineering Decision OS Stateful Workflow', (
     if (await noProposalCard.isVisible()) {
       const genBtn = page.locator('[data-testid="btn-generate-proposal"]');
       await genBtn.click();
-      await expect(approvalContainer).toBeVisible({ timeout: 35000 });
+      await expect(approvalContainer).toBeVisible({ timeout: 90000 });
     }
 
     // 4. If currently pending sign-off, execute approval
