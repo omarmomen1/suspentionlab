@@ -356,7 +356,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.model_confidence.status === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
+                <span className={gateState(healthData?.model_confidence.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
                   {healthData?.model_confidence.band || "UNVALIDATED"}
                 </span>
                 <span className="text-zinc-400">

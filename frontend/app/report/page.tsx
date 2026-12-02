@@ -879,7 +879,7 @@ function ReportContent() {
           <div className="bg-[#111114] border border-[#25252d] rounded-2xl max-w-md w-full p-6 space-y-4">
             <h3 className="text-base font-bold text-white flex items-center gap-2">
               <Share2 size={18} className="text-signal" />
-              Genuine Backend Share Token Generated
+              Backend Share Token Generated
             </h3>
             <p className="text-xs text-gray-400">
               This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:

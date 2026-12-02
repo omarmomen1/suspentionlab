@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { resolveValidityTier, ValidityReport } from "../components/ModelValidity";
 
 describe("4-Tier Model Validity Engine", () => {
-  it("should classify high score without fatal checks as VALIDATED", () => {
+  it("should classify high score without measured data as PROVISIONAL, not VALIDATED", () => {
     const report: ValidityReport = {
       score: 92,
       checks: [
@@ -11,7 +11,19 @@ describe("4-Tier Model Validity Engine", () => {
       ],
     };
 
-    expect(resolveValidityTier(report)).toBe("VALIDATED");
+    expect(resolveValidityTier(report)).toBe("PROVISIONAL");
+    expect(resolveValidityTier(report, true)).toBe("VALIDATED");
+  });
+
+  it("should not pass a stored VALIDATED tier through without measured data", () => {
+    const report: ValidityReport = {
+      score: 92,
+      status_tier: "VALIDATED",
+      checks: [{ label: "Tire Slip Envelope", status: "pass", detail: "alpha < 6 deg" }],
+    };
+
+    expect(resolveValidityTier(report)).toBe("PROVISIONAL");
+    expect(resolveValidityTier(report, true)).toBe("VALIDATED");
   });
 
   it("should classify medium score (60-79) as CONDITIONAL", () => {

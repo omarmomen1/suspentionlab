@@ -205,7 +205,9 @@ export interface ValidityReportResponse {
   model: string;
   score: number;
   band: "High" | "Medium" | "Low";
-  status_tier: "VALIDATED" | "CONDITIONAL" | "EXPERIMENTAL" | "OUT-OF-DOMAIN";
+  status_tier: "VALIDATED" | "PROVISIONAL" | "CONDITIONAL" | "EXPERIMENTAL" | "OUT-OF-DOMAIN";
+  /** True only when a measured dataset backs this report (telemetry correlation at or above 0.85). */
+  measured_backed?: boolean;
   summary: string;
   checks: ValidityCheckItem[];
   provenance?: {
@@ -1174,7 +1176,7 @@ export class ModelValidityApi {
     });
 
     // Map backend response into 4 enterprise status tiers
-    let statusTier: "VALIDATED" | "CONDITIONAL" | "EXPERIMENTAL" | "OUT-OF-DOMAIN" = "CONDITIONAL";
+    let statusTier: "VALIDATED" | "PROVISIONAL" | "CONDITIONAL" | "EXPERIMENTAL" | "OUT-OF-DOMAIN" = "CONDITIONAL";
     const score = raw.score ?? 0;
     const hasFatalCheck = raw.checks?.some((c: any) => c.status === "fail");
 
@@ -1193,6 +1195,7 @@ export class ModelValidityApi {
       score: raw.score ?? 0,
       band: raw.band || "Medium",
       status_tier: statusTier,
+      measured_backed: statusTier === "VALIDATED",
       summary: raw.summary || "",
       checks: raw.checks || [],
       provenance: {
