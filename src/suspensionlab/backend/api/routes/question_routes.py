@@ -30,6 +30,17 @@ from suspensionlab.backend.services.engineering_question_service import Engineer
 
 logger = logging.getLogger(__name__)
 
+def gate_kpi_validation_state(state: Optional[str], correlation_pct: Optional[float]) -> str:
+    """KPI validation state, from measured backing only.
+
+    VALIDATED requires a telemetry correlation of 85% or better. A stored VALIDATED state
+    below that threshold, or with no correlation at all, is shown as CORRELATED.
+    """
+    if state == "VALIDATED" and (correlation_pct is None or correlation_pct < 85.0):
+        return "CORRELATED"
+    return state if state in ("CORRELATED", "VALIDATED") else "CORRELATED"
+
+
 router = APIRouter(prefix="/questions", tags=["engineering-questions"])
 
 
@@ -391,7 +402,7 @@ async def get_command_center_kpis(
             "label": "Model Correlation",
             "value": f"{corr_pct}",
             "unit": "%",
-            "state": v_state if v_state in ("CORRELATED", "VALIDATED") else "CORRELATED",
+            "state": gate_kpi_validation_state(v_state, corr_pct),
             "delta": None,
             "empty_reason": None,
             "provenance": {
