@@ -20,8 +20,9 @@ import { quarterCarLedgerRows } from "../../lib/v2/ledgers";
 import StudioCockpit from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import PanelChips from "../../components/studio/PanelChips";
-import { StudioItem } from "../../components/studio/viewMode";
+import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { QCAR_INVENTORY, QCAR_PANELS } from "./inventory";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
@@ -86,13 +87,19 @@ const TABS: PlotTabDef[] = [
   { label: "Sensitivity",       icon: FlaskConical },
 ];
 
-/** The seven analyses this page can show, in the cockpit's own vocabulary. */
-const QCAR_PANELS: StudioItem[] = TABS.map((t, i) => ({
-  id: `qcar-${i}`,
-  label: t.label,
-  kind: "panel",
-  layer: 2,
-}));
+/**
+ * Tab index -> panel id. The ids live in ./inventory so the checklist the tests run and the
+ * sections this page mounts cannot drift apart.
+ */
+const PANEL_FOR_TAB: string[] = [
+  "qcar.panel.time_domain",
+  "qcar.panel.bode_frf",
+  "qcar.panel.forces_energy",
+  "qcar.panel.phase_space",
+  "qcar.panel.psd_analysis",
+  "qcar.panel.smart_insights",
+  "qcar.panel.sensitivity",
+];
 
 // ──────── Plotly dark-theme base ───────────
 type SimResult = 
@@ -129,6 +136,9 @@ function QuarterCarDashboard() {
   const [deltaMode, setDeltaMode] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<number>(0);
   const layers = useStudioLayers("quarter-car");
+  // Every panel stays mounted: the mode only decides which one carries the hidden class, so a
+  // solved run, a scroll position and the trace manager survive the Compact/Full toggle.
+  const visibility = panelVisibility(layers.mode, QCAR_PANELS, layers.pinned, PANEL_FOR_TAB[activeTab]);
   const [toast,     setToast]     = useState<Toast | null>(null);
   const [autoRun, setAutoRun] = useState(false);
   const [customRoad, setCustomRoad] = useState<{
@@ -529,10 +539,10 @@ function QuarterCarDashboard() {
           tone: verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : verdict.status === "NOT_RUN" ? "idle" : "warn",
         }}
         numbers={[
-          { id: "fn", label: "Sprung ƒₙ (coupled)", value: hasResults ? Number((r as any)?.f_n_s ?? NaN).toFixed(2) : "\u2014", unit: "Hz" },
-          { id: "zeta", label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s.toFixed(3) : "\u2014" },
-          { id: "rms", label: "RMS body accel (Wk)", value: hasResults ? Number((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel ?? NaN).toFixed(3) : "\u2014", unit: "m/s2" },
-          { id: "travel", label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? ((r as any).peak_susp_travel * 1000).toFixed(1) : "\u2014", unit: "mm" },
+          { id: "qcar.number.sprung_fn", label: "Sprung ƒₙ (coupled)", value: hasResults ? Number((r as any)?.f_n_s ?? NaN).toFixed(2) : "\u2014", unit: "Hz" },
+          { id: "qcar.number.sprung_zeta", label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s.toFixed(3) : "\u2014" },
+          { id: "qcar.number.rms_body_accel_wk", label: "RMS body accel (Wk)", value: hasResults ? Number((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel ?? NaN).toFixed(3) : "\u2014", unit: "m/s2" },
+          { id: "qcar.number.peak_susp_travel", label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? ((r as any).peak_susp_travel * 1000).toFixed(1) : "\u2014", unit: "mm" },
         ]}
         primaryAction={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning, disabled: Boolean(paramValidationError) }}
         secondaryActions={
@@ -745,7 +755,7 @@ function QuarterCarDashboard() {
         onModeChange={layers.setMode}
         pinned={layers.pinned}
         onPin={layers.pin}
-        inventory={QCAR_PANELS}
+        inventory={QCAR_INVENTORY}
       >
         <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
 
@@ -898,7 +908,14 @@ function QuarterCarDashboard() {
               <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-[480px]">
 
                 {/* ── TAB 0: TIME DOMAIN — 2×2 grid ── */}
-                {activeTab === 0 && (
+
+                {(
+                  <section
+                    id="panel-qcar.panel.time_domain"
+                    data-testid="qcar-panel-time_domain"
+                    data-panel-state={visibility.shown.includes("qcar.panel.time_domain") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.time_domain")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     {/* Displacement */}
                     <PlotBox
@@ -1012,10 +1029,18 @@ function QuarterCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* ── TAB 1: BODE / FRF — 2×2 ── */}
-                {activeTab === 1 && (
+
+                {(
+                  <section
+                    id="panel-qcar.panel.bode_frf"
+                    data-testid="qcar-panel-bode_frf"
+                    data-panel-state={visibility.shown.includes("qcar.panel.bode_frf") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.bode_frf")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     {/* Transmissibility linear */}
                     <PlotBox>
@@ -1099,10 +1124,18 @@ function QuarterCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* — TAB 2: FORCES & ENERGY — 2×2 — */}
-                {activeTab === 2 && forces && (
+
+                {forces && (
+                  <section
+                    id="panel-qcar.panel.forces_energy"
+                    data-testid="qcar-panel-forces_energy"
+                    data-panel-state={visibility.shown.includes("qcar.panel.forces_energy") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.forces_energy")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-2 grid-rows-2 h-full gap-px bg-[#181818]">
                     {/* Spring + Damper force */}
                     <PlotBox>
@@ -1169,10 +1202,18 @@ function QuarterCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* — TAB 3: PHASE SPACE — */}
-                {activeTab === 3 && (
+
+                {(
+                  <section
+                    id="panel-qcar.panel.phase_space"
+                    data-testid="qcar-panel-phase_space"
+                    data-panel-state={visibility.shown.includes("qcar.panel.phase_space") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.phase_space")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-1 auto-rows-[400px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     {/* Phase portrait: body velocity vs displacement */}
                     <PlotBox>
@@ -1241,10 +1282,18 @@ function QuarterCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* — TAB 4: PSD ANALYSIS — */}
-                {activeTab === 4 && psdData && (
+
+                {psdData && (
+                  <section
+                    id="panel-qcar.panel.psd_analysis"
+                    data-testid="qcar-panel-psd_analysis"
+                    data-panel-state={visibility.shown.includes("qcar.panel.psd_analysis") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.psd_analysis")} h-full min-h-0`}
+                  >
                   <div className="grid grid-cols-2 grid-rows-2 h-full gap-px bg-[#181818]">
                     {/* PSD of body acceleration */}
                     <PlotBox>
@@ -1366,10 +1415,18 @@ function QuarterCarDashboard() {
                       />
                     </PlotBox>
                   </div>
+                  </section>
                 )}
 
                 {/* ── TAB 5: SMART ENGINEERING INSIGHTS ── */}
-                {activeTab === 5 && (
+
+                {(
+                  <section
+                    id="panel-qcar.panel.smart_insights"
+                    data-testid="qcar-panel-smart_insights"
+                    data-panel-state={visibility.shown.includes("qcar.panel.smart_insights") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.smart_insights")} h-full min-h-0`}
+                  >
                   <div className="p-4 h-full overflow-y-auto custom-scrollbar">
                     <SmartInsights 
                       result={r} 
@@ -1382,16 +1439,25 @@ function QuarterCarDashboard() {
                       }}
                     />
                   </div>
+                  </section>
                 )}
 
                 {/* ── TAB 6: PARAMETRIC SENSITIVITY ANALYSIS ── */}
-                {activeTab === 6 && (
+
+                {(
+                  <section
+                    id="panel-qcar.panel.sensitivity"
+                    data-testid="qcar-panel-sensitivity"
+                    data-panel-state={visibility.shown.includes("qcar.panel.sensitivity") ? "shown" : "hidden"}
+                    className={`${panelClassName(visibility, "qcar.panel.sensitivity")} h-full min-h-0`}
+                  >
                   <div className="p-4 h-full overflow-y-auto custom-scrollbar">
                     <SensitivityTornado
                       payload={buildPayload()}
                       authHeader={authHeader}
                     />
                   </div>
+                  </section>
                 )}
 
               </div>
@@ -1431,9 +1497,12 @@ function QuarterCarDashboard() {
         </div>
         <PanelChips
           panels={QCAR_PANELS}
-          activeId={`qcar-${activeTab}`}
+          activeId={PANEL_FOR_TAB[activeTab]}
           pinned={layers.pinned}
-          onShow={(id) => setActiveTab(Number(id.replace("qcar-", "")))}
+          onShow={(id) => {
+            const index = PANEL_FOR_TAB.indexOf(id);
+            if (index >= 0) setActiveTab(index);
+          }}
           onPin={layers.pin}
           variant="in-card"
         />
