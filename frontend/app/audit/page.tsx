@@ -534,7 +534,7 @@ export default function AuditPage() {
 
                         {/* Event Category Badge */}
                         <td className="py-3.5 px-1.5 sm:px-4 max-w-[112px] sm:max-w-none">
-                          <span className={`inline-flex items-start gap-1 px-2 sm:px-2.5 py-0.5 rounded-xl text-[11px] sm:text-xs font-semibold border text-left leading-tight ${cat.bg} ${cat.color} ${cat.border}`}>
+                          <span className={`inline-flex items-start gap-1 px-2 sm:px-2.5 py-0.5 rounded-xl text-xs font-semibold border text-left leading-tight ${cat.bg} ${cat.color} ${cat.border}`}>
                             <span className="min-w-0">{eventNameWithBreaks(entry.event)}</span>
                           </span>
                         </td>
