@@ -442,6 +442,7 @@ export default function ApexSimStudioPage() {
   };
 
   const [lastRunAt, setLastRunAt] = useState<string | null>(null);
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
 
   const fmtQuantity = (key: string): string => {
     const q = activeManifest?.quantities?.[key];
@@ -596,6 +597,7 @@ export default function ApexSimStudioPage() {
         ),
       }}
       footer={{
+        provenance: { label: "Provenance & warnings", onClick: () => setProvenanceOpen(true) },
         build: "ApexSim 2.0",
         inputHash: run?.run_hash ?? null,
         runAt: lastRunAt,
@@ -627,6 +629,9 @@ export default function ApexSimStudioPage() {
           simResult={simResult}
           activeValidation={selectedVehicleEntry?.validation ?? null}
           isRunning={simLoading}
+          warningsOpen={provenanceOpen}
+          onWarningsOpenChange={setProvenanceOpen}
+          hideWarningsTrigger
         />
 
         {presetsError ? <ErrorCard error={presetsError} context="Loading ApexSim Presets" /> : null}
