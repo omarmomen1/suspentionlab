@@ -80,3 +80,22 @@ export const AERO_DETAILS: StudioItem[] = [
   item("aero.detail.model_note", "Model and lap-time note", "detail", 3),
 ];
 export const AERO_INVENTORY: StudioItem[] = [...AERO_NUMBERS, ...AERO_PANELS, ...AERO_DETAILS];
+
+export const SENSITIVITY_NUMBERS: StudioItem[] = [
+  item("sensitivity.number.best_x", "Best X value", "number", 1),
+  item("sensitivity.number.best_y", "Best Y value", "number", 1),
+  item("sensitivity.number.score", "Objective score at the minimum", "number", 1),
+  item("sensitivity.number.points", "Grid points solved", "number", 1),
+];
+export const SENSITIVITY_PANELS: StudioItem[] = [
+  item("sensitivity.panel.surface", "Design space topography (3D)", "panel", 2),
+  item("sensitivity.panel.contour", "Design space contour (2D)", "panel", 2),
+];
+export const SENSITIVITY_DETAILS: StudioItem[] = [
+  item("sensitivity.action.run", "Generate surface", "action", 1),
+  item("sensitivity.control.var_x", "X-axis variable", "control", 3),
+  item("sensitivity.control.var_y", "Y-axis variable", "control", 3),
+  item("sensitivity.control.objective", "Z-axis objective", "control", 3),
+  item("sensitivity.control.grid_res", "Grid density", "control", 3),
+];
+export const SENSITIVITY_INVENTORY: StudioItem[] = [...SENSITIVITY_NUMBERS, ...SENSITIVITY_PANELS, ...SENSITIVITY_DETAILS];
