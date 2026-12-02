@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import { Pin, PinOff, X } from "lucide-react";
 import { StudioItem, buildInventory, isPinned, isPinnable } from "./viewMode";
 
@@ -27,8 +28,8 @@ export default function EverythingDrawer({
 }: EverythingDrawerProps) {
   if (!open) return null;
   const groups = buildInventory(items);
-  return (
-    <div className="fixed inset-0 z-50 flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
+  const overlay = (
+    <div className="fixed inset-0 z-[100] flex justify-end" role="dialog" aria-modal="true" aria-label={title}>
       <button type="button" aria-label="Close" onClick={onClose} className="flex-1 bg-black/60" />
       <aside
         data-testid="everything-drawer"
@@ -75,4 +76,8 @@ export default function EverythingDrawer({
       </aside>
     </div>
   );
+  // Portalled to the body: the app's fixed nav bar is a sibling stacking context and
+  // would otherwise paint over the drawer's own header.
+  if (typeof document === "undefined") return overlay;
+  return createPortal(overlay, document.body);
 }
