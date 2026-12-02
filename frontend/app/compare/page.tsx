@@ -15,6 +15,8 @@ import { COMPARE_INVENTORY, COMPARE_NUMBERS, COMPARE_PANELS } from "./inventory"
 import { ExperimentApi, DeepComparisonResponse, MetricDeltaEntry, formatApiError } from "../../lib/api_client";
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A unit the run reports as "-" is dimensionless, so it is left off rather than printed as a dash. */
+const unitText = (u?: string): string => (u && u.trim() !== "-" && u.trim() !== "" ? u : "");
 
 interface PresetComparison {
   id: string;
@@ -147,7 +149,7 @@ function CompareContent() {
   );
 
   const deltaCard = (d: MetricDeltaEntry, good: boolean) => (
-    <div key={d.key ?? d.metric} className="rounded border border-hairline bg-panel p-2">
+    <div key={d.key ?? d.metric} className="w-full rounded border border-hairline bg-panel p-2 sm:w-[calc(50%-0.25rem)]">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs font-semibold text-gray-200">{d.metric}</span>
         <span className={`font-mono text-xs font-bold ${good ? "text-signal" : "text-rose-400"}`}>
@@ -155,7 +157,8 @@ function CompareContent() {
         </span>
       </div>
       <div className="font-mono text-xs text-gray-400">
-        A {finite(d.baseline) ? d.baseline.toFixed(3) : ""} to B {finite(d.candidate) ? d.candidate.toFixed(3) : ""} {d.unit}
+        A {finite(d.baseline) ? d.baseline.toFixed(3) : ""} to B {finite(d.candidate) ? d.candidate.toFixed(3) : ""}
+        {unitText(d.unit) ? ` ${unitText(d.unit)}` : ""}
       </div>
       {d.reason ? <p className="mt-1 text-xs leading-relaxed text-gray-400">{d.reason}</p> : null}
     </div>
@@ -293,7 +296,7 @@ function CompareContent() {
               "2. What improved",
               result ? (
                 result.what_improved?.length ? (
-                  <div className="grid gap-2 md:grid-cols-2">{result.what_improved.map((d) => deltaCard(d, true))}</div>
+                  <div className="flex flex-wrap gap-2">{result.what_improved.filter((d) => (d.metric ?? "").trim() !== "").map((d) => deltaCard(d, true))}</div>
                 ) : (
                   <p className="text-xs text-gray-400">The run reported no improvement in setup B.</p>
                 )
@@ -308,7 +311,7 @@ function CompareContent() {
               "3. What got worse",
               result ? (
                 result.what_got_worse?.length ? (
-                  <div className="grid gap-2 md:grid-cols-2">{result.what_got_worse.map((d) => deltaCard(d, false))}</div>
+                  <div className="flex flex-wrap gap-2">{result.what_got_worse.filter((d) => (d.metric ?? "").trim() !== "").map((d) => deltaCard(d, false))}</div>
                 ) : (
                   <p className="text-xs text-gray-400">The run reported no regression in setup B.</p>
                 )
