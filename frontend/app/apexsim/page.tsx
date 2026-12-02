@@ -22,9 +22,9 @@ import {
   type TireIn,
   type TireParseResponse,
 } from "../../lib/apexsimClient";
-import StudioShell, { ShellCenter, ShellLeft, ShellRight } from "../../components/v2/StudioShell";
 import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { APEXSIM_INVENTORY, APEXSIM_NUMBERS, APEXSIM_PANELS } from "../../components/studio/inventories";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
@@ -200,6 +200,7 @@ export default function ApexSimStudioPage() {
         tire_rear: tirePayload,
       });
       setSimResult(res);
+      setLastRunAt(new Date().toISOString().slice(0, 19).replace("T", " "));
       setActiveNodeIndex(0);
     } catch (err) {
       setSimError(err);
@@ -347,7 +348,6 @@ export default function ApexSimStudioPage() {
   const cockpitNumbers = cockpitNumberIds(APEXSIM_NUMBERS, layers.pinned)
     .map((id) => cockpitNumberValue(id, run, simResult))
     .filter((n): n is CockpitNumber => Boolean(n));
-  const hiddenPanels = APEXSIM_PANELS.filter((panel) => visibility.hidden.includes(panel.id));
 
   const showPanel = (panelId: string) => {
     const tab = (Object.keys(PANEL_FOR_TAB) as CenterTab[]).find(
@@ -441,6 +441,60 @@ export default function ApexSimStudioPage() {
     );
   };
 
+  const [lastRunAt, setLastRunAt] = useState<string | null>(null);
+  const [provenanceOpen, setProvenanceOpen] = useState(false);
+
+  const fmtQuantity = (key: string): string => {
+    const q = activeManifest?.quantities?.[key];
+    if (!q || !Number.isFinite(q.value)) return "\u2014";
+    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(q.value);
+  };
+
+  // The right-hand column carries the setup the lap was actually solved on, not a short
+  // summary. Every row is read out of the manifest, so a value this run does not have is
+  // dropped rather than shown as a dash or a guess.
+  const manifestValue = (key: string, scale = 1): string | null => {
+    const q = activeManifest?.quantities?.[key];
+    if (!q || !Number.isFinite(q.value)) return null;
+    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(q.value * scale);
+  };
+  const setupRow = (
+    label: string,
+    key: string,
+    unit: string,
+    scale = 1,
+  ): { label: string; value: string; unit: string } | null => {
+    const value = manifestValue(key, scale);
+    return value === null ? null : { label, value, unit };
+  };
+  const radToDeg = 180 / Math.PI;
+  const apexNumbersRows = [
+    setupRow("Mass", "mass_kg", "kg"),
+    setupRow("Unsprung mass", "unsprung_mass_kg", "kg"),
+    setupRow("Wheelbase", "wheelbase_m", "m"),
+    setupRow("CG height", "cg_height_m", "m"),
+    setupRow("Track width F", "track_width_front_m", "m"),
+    setupRow("Track width R", "track_width_rear_m", "m"),
+    setupRow("Weight dist front", "weight_dist_front", "%", 100),
+    setupRow("Front spring", "spring_rate_front_n_per_m", "N/m"),
+    setupRow("Rear spring", "spring_rate_rear_n_per_m", "N/m"),
+    setupRow("Front roll / ARB", "roll_stiffness_front_nm_per_rad", "Nm/rad"),
+    setupRow("Rear roll / ARB", "roll_stiffness_rear_nm_per_rad", "Nm/rad"),
+    setupRow("Ride height F", "ride_height_front_m", "m"),
+    setupRow("Ride height R", "ride_height_rear_m", "m"),
+    setupRow("Camber F", "camber_front_rad", "deg", radToDeg),
+    setupRow("Camber R", "camber_rear_rad", "deg", radToDeg),
+    setupRow("Damper bump F", "damper_bump_front_n_s_per_m", "N s/m"),
+    setupRow("Damper rebound F", "damper_rebound_front_n_s_per_m", "N s/m"),
+    setupRow("Damper bump R", "damper_bump_rear_n_s_per_m", "N s/m"),
+    setupRow("Damper rebound R", "damper_rebound_rear_n_s_per_m", "N s/m"),
+    setupRow("Aero ClA front", "aero_cla_front_m2", "m2"),
+    setupRow("Aero ClA rear", "aero_cla_rear_m2", "m2"),
+    setupRow("Aero CdA", "aero_cda_m2", "m2"),
+    setupRow("Bumpstop travel F", "bumpstop_travel_front_m", "m"),
+    setupRow("Bumpstop travel R", "bumpstop_travel_rear_m", "m"),
+  ].filter((r): r is { label: string; value: string; unit: string } => r !== null);
+
   return (
     <StudioCockpit
       pageId="apexsim"
@@ -476,40 +530,73 @@ export default function ApexSimStudioPage() {
       onModeChange={layers.setMode}
       pinned={layers.pinned}
       onPin={layers.pin}
-      inventory={APEXSIM_INVENTORY}
-    >
-      <div className="flex flex-col gap-3 p-3">
-        {!hasPro && (
-          <div
-            data-testid="apexsim-preview-banner"
-            className="flex flex-wrap items-center justify-between gap-3 rounded border border-warning/40 bg-panel px-4 py-2.5 text-xs"
+      methodLabel="Pacejka MF 5.2"
+      secondaryActions={
+        <>
+          <button
+            type="button"
+            onClick={handleExportManifestJson}
+            disabled={!simResult}
+            className="rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-gray-200 hover:border-signal hover:text-signal disabled:opacity-40"
           >
-            <span className="text-gray-200">
-              {user
-                ? "Read-only / Baseline Preview (FREE plan): explore published vehicle presets and baseline runs. Upgrade to PRO for custom .tir parsing, Trackside Setup Card sensitivity, and Telemetry Diagnosis."
-                : "Public Preset Preview: explore published FSAE & GT3 manifests and 3D reference circuits. Sign in to run live simulations."}
-            </span>
-            <Link
-              href={user ? "/pricing" : "/auth/login"}
-              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:bg-[#d6f56e]"
-            >
-              {user ? "Upgrade to PRO" : "Sign In"}
-            </Link>
-          </div>
-        )}
-
-        <ApexSimHeader
-          simResult={simResult}
-          activeValidation={selectedVehicleEntry?.validation ?? null}
-          isRunning={simLoading}
-        />
-
-        {presetsError ? <ErrorCard error={presetsError} context="Loading ApexSim Presets" /> : null}
-        {simError ? <ErrorCard error={simError} context="ApexSim Lap Simulation" /> : null}
-
-        <StudioShell defaultPane="canvas">
-          <ShellLeft>
-            <SetupControlRail
+            Export JSON
+          </button>
+          <button
+            type="button"
+            onClick={handleExportTraceCsv}
+            disabled={!simResult}
+            className="rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-gray-200 hover:border-signal hover:text-signal disabled:opacity-40"
+          >
+            Export CSV
+          </button>
+        </>
+      }
+      leftCards={
+        <>
+          <VerdictRail
+              status={verdictStatus}
+              statusLabel={verdictLabel}
+              solverVersion="ApexSim 2.0"
+              runId={run ? run.run_hash.slice(0, 12) : null}
+              inputSha256={run?.run_hash ?? selectedVehicleEntry?.validation.run_hash ?? null}
+              heroes={[
+                {
+                  label: "Understeer Gradient",
+                  value: run?.understeer_gradient_deg_per_g ?? null,
+                  unit: "deg/g",
+                  decimals: 2,
+                },
+                {
+                  label: "LLTD Front / Aero Front",
+                  value: run
+                    ? `${(run.lltd_used * 100).toFixed(1)}% / ${(run.aero_balance_front * 100).toFixed(1)}%`
+                    : null,
+                },
+                { label: "Conservation Check", value: simResult?.conservation?.verdict ?? null },
+              ]}
+            />
+          <StudioCard title="Test conditions" testId="apexsim-test-conditions">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Vehicle</dt>
+                <dd className="truncate font-mono text-gray-100">{selectedVehicleEntry?.label ?? "None"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Reference circuit</dt>
+                <dd className="truncate font-mono text-gray-100">{selectedTrack?.name ?? "None"}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-gray-400">Setup overrides</dt>
+                <dd className="font-mono text-gray-100">{Object.keys(overrides).length}</dd>
+              </div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={{
+        rows: apexNumbersRows,
+        allInputs: (
+          <SetupControlRail
               presets={presets}
               selectedVehicleId={selectedVehicleId}
               selectedTrackId={selectedTrackId}
@@ -543,63 +630,51 @@ export default function ApexSimStudioPage() {
               }}
               onRunSimulation={handleRunSimulation}
             />
-          </ShellLeft>
+        ),
+      }}
+      footer={{
+        provenance: { label: "Provenance & warnings", onClick: () => setProvenanceOpen(true) },
+        build: "ApexSim 2.0",
+        inputHash: run?.run_hash ?? null,
+        runAt: lastRunAt,
+        acceptance: simResult?.conservation?.verdict ?? null,
+      }}
+      inventory={APEXSIM_INVENTORY}
+    >
+      <div className="flex flex-col gap-3 p-3">
+        {!hasPro && (
+          <div
+            data-testid="apexsim-preview-banner"
+            className="flex flex-wrap items-center justify-between gap-3 rounded border border-warning/40 bg-panel px-4 py-2.5 text-xs"
+          >
+            <span className="text-gray-200">
+              {user
+                ? "Read-only / Baseline Preview (FREE plan): explore published vehicle presets and baseline runs. Upgrade to PRO for custom .tir parsing, Trackside Setup Card sensitivity, and Telemetry Diagnosis."
+                : "Public Preset Preview: explore published FSAE & GT3 manifests and 3D reference circuits. Sign in to run live simulations."}
+            </span>
+            <Link
+              href={user ? "/pricing" : "/auth/login"}
+              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:bg-[#d6f56e]"
+            >
+              {user ? "Upgrade to PRO" : "Sign In"}
+            </Link>
+          </div>
+        )}
 
-          <ShellCenter className="gap-3">
-            {/* Workspace Tab Bar + Export Toolbar */}
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded border border-hairline bg-panel p-1.5">
-              <nav aria-label="ApexSim Studio Tabs" className="flex flex-wrap gap-1">
-                {TABS.map((tab) => {
-                  const active = activeTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      data-testid={`apexsim-tab-${tab.id}`}
-                      onClick={() => showPanel(PANEL_FOR_TAB[tab.id])}
-                      className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
-                        active
-                          ? "bg-signal text-carbon"
-                          : "text-gray-300 hover:bg-carbon hover:text-white"
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      {tab.proBadge && (
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-xs font-mono ${
-                            active ? "bg-carbon/20 text-carbon" : "bg-warning/15 text-warning"
-                          }`}
-                        >
-                          PRO
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </nav>
+        <ApexSimHeader
+          simResult={simResult}
+          activeValidation={selectedVehicleEntry?.validation ?? null}
+          isRunning={simLoading}
+          warningsOpen={provenanceOpen}
+          onWarningsOpenChange={setProvenanceOpen}
+          hideWarningsTrigger
+        />
 
-              {simResult && (
-                <div className="flex items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={handleExportManifestJson}
-                    className="rounded border border-hairline bg-carbon px-2.5 py-1 text-xs font-mono text-gray-200 hover:border-signal hover:text-signal"
-                  >
-                    Export JSON
-                  </button>
-                  <button
-                    type="button"
-                    onClick={handleExportTraceCsv}
-                    className="rounded border border-hairline bg-carbon px-2.5 py-1 text-xs font-mono text-gray-200 hover:border-signal hover:text-signal"
-                  >
-                    Export CSV
-                  </button>
-                </div>
-              )}
-            </div>
+        {presetsError ? <ErrorCard error={presetsError} context="Loading ApexSim Presets" /> : null}
+        {simError ? <ErrorCard error={simError} context="ApexSim Lap Simulation" /> : null}
 
-            {/* Every panel is mounted. Compact hides the unpinned ones with a class, so a
-                solved run and a scroll position survive the toggle. */}
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-3 p-2">
             {TABS.map((tab) => {
               const panelId = PANEL_FOR_TAB[tab.id];
               const onScreen = visibility.shown.includes(panelId);
@@ -615,40 +690,16 @@ export default function ApexSimStudioPage() {
                 </section>
               );
             })}
-
-            <PanelChips
-              panels={hiddenPanels}
-              pinned={layers.pinned}
-              onShow={showPanel}
-              onPin={layers.pin}
-            />
-          </ShellCenter>
-
-          <ShellRight>
-            <VerdictRail
-              status={verdictStatus}
-              statusLabel={verdictLabel}
-              solverVersion="ApexSim 2.0"
-              runId={run ? run.run_hash.slice(0, 12) : null}
-              inputSha256={run?.run_hash ?? selectedVehicleEntry?.validation.run_hash ?? null}
-              heroes={[
-                {
-                  label: "Understeer Gradient",
-                  value: run?.understeer_gradient_deg_per_g ?? null,
-                  unit: "deg/g",
-                  decimals: 2,
-                },
-                {
-                  label: "LLTD Front / Aero Front",
-                  value: run
-                    ? `${(run.lltd_used * 100).toFixed(1)}% / ${(run.aero_balance_front * 100).toFixed(1)}%`
-                    : null,
-                },
-                { label: "Conservation Check", value: simResult?.conservation?.verdict ?? null },
-              ]}
-            />
-          </ShellRight>
-        </StudioShell>
+          </div>
+          <PanelChips
+            panels={APEXSIM_PANELS}
+            activeId={PANEL_FOR_TAB[activeTab]}
+            pinned={layers.pinned}
+            onShow={showPanel}
+            onPin={layers.pin}
+            variant="in-card"
+          />
+        </div>
       </div>
     </StudioCockpit>
   );

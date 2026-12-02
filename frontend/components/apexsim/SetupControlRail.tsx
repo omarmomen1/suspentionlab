@@ -87,7 +87,7 @@ export default function SetupControlRail({
   onRunSimulation,
 }: SetupControlRailProps) {
   const { vehicle: wsVehicle, setup: wsSetup } = useWorkspace();
-  const [tirOpen, setTirOpen] = useState(false);
+  const [tirOpen, setTirOpen] = useState(true);
 
   const handleLoadWorkspaceVehicle = () => {
     const mapped = mapWorkspaceToApexSimOverrides(wsVehicle, wsSetup);
@@ -200,7 +200,7 @@ export default function SetupControlRail({
         <div className="text-xs font-semibold uppercase tracking-wider text-gray-400">
           Chassis, Aero &amp; Kinematics
         </div>
-        <div className="max-h-72 space-y-2 overflow-y-auto pr-1">
+        <div className="space-y-2 pr-1">
           {EDITABLE_FIELDS.map((field) => {
             const q = activeManifest?.quantities[field.key];
             const currentVal = overrides[field.key] ?? q?.value ?? 0;
