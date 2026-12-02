@@ -782,8 +782,14 @@ async def run_lap_sim(
             dyn_params = _build_dynamic_vehicle_params(
                 vehicle, v_input, tire_model=request_data.get("tire_model") or request_data.get("tire_model_type")
             )
-            dyn_sim = DynamicLapSimulator(params=dyn_params)
+            # The frozen solver integrates 22 states but only logs some of them.
+            # RecordingLapSimulator lives outside the frozen file, reads the states the
+            # solver already has, and changes no trajectory.
+            from suspensionlab.physics.dynamic_lap_telemetry import build_recording_simulator
+
+            dyn_sim = build_recording_simulator(params=dyn_params)
             result = await loop.run_in_executor(None, solve_dynamic_lap, dyn_sim, dyn_track)
+            dyn_channels = dyn_sim.channels_payload()
         else:
             result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
     except HTTPException:
@@ -794,7 +800,10 @@ async def run_lap_sim(
         logger.error(f"Lap simulation failed: {e}")
         raise HTTPException(500, "Simulation failed due to numerical convergence or invalid input parameters.")
 
-    return _result_to_dict(result)
+    payload = _result_to_dict(result)
+    if "dyn_channels" in locals():
+        payload.setdefault("telemetry", {}).update(dyn_channels)
+    return payload
 
 
 @router.post("/lapsim/cross_validate")
