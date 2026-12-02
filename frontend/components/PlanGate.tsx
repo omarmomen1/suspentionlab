@@ -22,7 +22,7 @@ const PLAN_COPY = {
   ENTERPRISE: {
     badge: "ENTERPRISE",
     color: "text-signal border-signal/30 bg-black/30",
-    desc: "This capability is included with the Race Team & Consultancy Pass ($499/yr — Up to 10 Seats) for institutional setup lineage and signed approvals.",
+    desc: "This capability is included with Team Pass ($499 per seat/yr, 3 seats minimum) for institutional setup lineage and signed approvals.",
   },
 };
 
@@ -142,7 +142,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
             {required === "ENTERPRISE" ? "$499 / yr" : "$79 / mo"}
           </div>
           <div className="text-xs text-slate-400">
-            {required === "ENTERPRISE" ? "Up to 10 Seats" : "License key required"}
+            {required === "ENTERPRISE" ? "$499 per seat / yr, 3 min" : "License key required"}
           </div>
         </div>
       </div>
@@ -175,14 +175,14 @@ export default function PlanGate({ required, children, overlay = false, compact 
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
             >
-              Unlock Race Team Pass ($499/yr) -&gt;
+              Unlock Team Pass ($499 per seat/yr) -&gt;
             </a>
           ) : (
             <Link
               href="/pricing"
               className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
             >
-              Unlock Race Team Pass ($499/yr) -&gt;
+              Unlock Team Pass ($499 per seat/yr) -&gt;
             </Link>
           )
         ) : process.env.NEXT_PUBLIC_GUMROAD_PRO_URL ? (

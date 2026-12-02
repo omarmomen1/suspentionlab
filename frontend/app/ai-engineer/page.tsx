@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
+import PlanGate from "../../components/PlanGate";
 import {
   Brain,
   Send,
@@ -132,7 +133,7 @@ const TARGET_WORKFLOWS = [
   },
 ];
 
-export default function AIEngineerPage() {
+function AIEngineerDashboard() {
   const { user } = useAuth();
   const workspace = useWorkspace();
 
@@ -1108,5 +1109,13 @@ export default function AIEngineerPage() {
         )}
       </div>
     </div>
+  );
+}
+
+export default function AIEngineerPage() {
+  return (
+    <PlanGate required="PRO" feature="AI Engineer">
+      <AIEngineerDashboard />
+    </PlanGate>
   );
 }

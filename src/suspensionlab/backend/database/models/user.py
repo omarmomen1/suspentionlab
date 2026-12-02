@@ -2,7 +2,7 @@
 backend/database/models/user.py  (upgraded)
 Added: email, password_hash, name, plan, team_id, billing_customer_id, billing_subscription_id
 """
-from sqlalchemy import String, Boolean, DateTime, func, Column, Text, ForeignKey, BigInteger
+from sqlalchemy import String, Boolean, DateTime, Integer, func, Column, Text, ForeignKey, BigInteger
 from sqlalchemy import UUID
 from sqlalchemy.orm import synonym, relationship
 import uuid
@@ -33,6 +33,14 @@ class User(Base):
     billing_subscription_id = Column(String(255), nullable=True)
     # Pass B: entitlement provenance & Stripe event ordering guard.
     plan_source            = Column(String(32), nullable=True)   # stripe | gumroad | license_key | None
+    # Team Pass: when a Gumroad subscription is cancelled, the buyer keeps the plan
+    # until the end of the paid period. That end date lives here (NULL = no expiry).
+    # auth.py treats a paid plan as FREE once this timestamp passes.
+    plan_ends_at           = Column(DateTime(timezone=True), nullable=True)
+    # Team Pass: seats purchased with the Gumroad team product at activation
+    # (purchase["quantity"]). NULL = no seat cap (Pro, SLPRO direct-invoice keys,
+    # entitlements predating per-seat Team Pass). Copied onto the team at creation.
+    team_pass_seats        = Column(Integer, nullable=True)
     billing_last_event_created = Column(BigInteger, nullable=True)  # last applied Stripe event.created (epoch s)
     trial_ends_at          = Column(DateTime(timezone=True), nullable=True)
 

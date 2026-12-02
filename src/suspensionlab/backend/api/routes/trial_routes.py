@@ -112,7 +112,7 @@ class TrialDecisionRequest(BaseModel):
 class TrialCustomQuestionRequest(BaseModel):
     title: str = Field(..., min_length=5)
     question_text: str = Field(..., min_length=10)
-    severity: str = "MEDIUM"
+    severity: Optional[str] = None
     setup_id: Optional[str] = "Setup A — Baseline"
     context: Optional[Dict[str, Any]] = None
 

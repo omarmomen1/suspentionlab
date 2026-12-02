@@ -125,6 +125,43 @@ describe("Engineering Memory is Enterprise on both sides", () => {
   });
 });
 
+describe("the AI Engineer is Pro on both sides", () => {
+  it("gates the page at PRO", () => {
+    expect(read("app/ai-engineer/page.tsx")).toContain('PlanGate required="PRO"');
+  });
+
+  it("and chat plus tool execution carry the PRO dependency", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/ai_engineer_routes.py");
+    expect(src).toContain('@router.post("/chat", response_model=AIChatResponse, dependencies=_PRO_ONLY)');
+    expect(src).toContain('@router.post("/tools/execute", dependencies=_PRO_ONLY)');
+    expect(src).toContain('@router.get("/tools")');
+  });
+});
+
+describe("the experiment lab is Pro on both sides", () => {
+  it("gates the page at PRO", () => {
+    expect(read("app/experiment/page.tsx")).toContain('PlanGate required="PRO"');
+  });
+
+  it("and running an experiment carries the PRO dependency", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/experiment_routes.py");
+    expect(src).toContain('@router.post("/run", status_code=status.HTTP_201_CREATED, dependencies=_PRO_ONLY)');
+  });
+});
+
+describe("the 14-DOF setup engineering surface is Pro on both sides", () => {
+  it("gates the page at PRO", () => {
+    expect(read("app/setup-engineering/page.tsx")).toContain('PlanGate required="PRO"');
+  });
+
+  it("and every route that executes the engine carries PRO", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/setup_engineering_routes.py");
+    for (const route of ['"/simulate"', '"/validate-holdout"', '"/execute-workflow"']) {
+      expect(src).toContain(`@router.post(${route}, dependencies=_PRO_ONLY)`);
+    }
+  });
+});
+
 describe("server and page agree, route by route", () => {
   const cases: Array<[string, string, string]> = [
     ["app/full-car/page.tsx", 'PlanGate required="PRO"', "src/suspensionlab/backend/api/routes/simulate/full_car.py"],
