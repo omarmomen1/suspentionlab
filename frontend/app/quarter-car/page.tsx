@@ -12,6 +12,8 @@ import { Play, Settings2, AlertTriangle,
 import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
+import { quarterCarExportMetrics } from "../../lib/exportMetrics";
+import { formatSimulationToast } from "../../lib/reportHonesty";
 import DamperScope from "../../components/v2/instruments/DamperScope";
 import type { LedgerRow } from "../../components/v2/instruments/LedgerTable";
 import { quarterCarLedgerRows } from "../../lib/v2/ledgers";
@@ -408,7 +410,7 @@ function QuarterCarDashboard() {
         {isRunning
           ? "Solving 2-DOF quarter car ODE system..."
           : results && !("error" in results && results.error)
-          ? `Simulation completed. Natural frequency: ${(results as any).metrics?.fn_hz?.toFixed(2) ?? "N/A"} Hertz, damping ratio: ${(results as any).metrics?.zeta_s?.toFixed(2) ?? "N/A"}`
+          ? formatSimulationToast(results as { f_n_s?: number; zeta_s?: number } | null)
           : ""}
       </div>
 
@@ -431,7 +433,8 @@ function QuarterCarDashboard() {
             <Save size={13} className="text-signal" />
             {isSaving ? "Saving…" : "Save Setup"}
           </button>
-          <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows} />
+          <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows}
+            metrics={quarterCarExportMetrics(results)} />
           <DataExport results={results} fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} />
 
           <button id="btn-run" onClick={() => runSimulation()} disabled={isRunning}
