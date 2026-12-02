@@ -60,7 +60,7 @@ export default function StructuredErrorCard({
 
         {/* 2. WHY */}
         <div className="p-3 rounded-xl bg-black/40 border border-white/5">
-          <div className="text-amber-400 font-bold font-mono text-xs mb-1">
+          <div className="text-signal font-bold font-mono text-xs mb-1">
             2. WHY
           </div>
           <p className="text-gray-300 text-xs leading-relaxed font-mono" data-testid="error-why">
@@ -70,8 +70,8 @@ export default function StructuredErrorCard({
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {/* 3. WHAT REMAINS VALID */}
-          <div className="p-3 rounded-xl bg-black/40 border border-emerald-500/20">
-            <div className="flex items-center gap-1.5 text-emerald-400 font-bold font-mono text-xs mb-1">
+          <div className="p-3 rounded-xl bg-black/40 border border-signal/40">
+            <div className="flex items-center gap-1.5 text-signal font-bold font-mono text-xs mb-1">
               <CheckCircle2 size={13} className="shrink-0" />
               <span>3. WHAT REMAINS VALID</span>
             </div>

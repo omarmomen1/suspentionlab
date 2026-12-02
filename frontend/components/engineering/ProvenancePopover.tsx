@@ -72,11 +72,11 @@ export default function ProvenancePopover({
         </div>
 
         {!hasEvidence ? (
-          <div className="p-8 rounded-xl bg-amber-950/20 border border-amber-500/30 text-center space-y-3 font-mono">
-            <div className="w-12 h-12 rounded-full bg-amber-500/10 text-amber-400 flex items-center justify-center mx-auto">
+          <div className="p-8 rounded-xl bg-black/30 border border-signal/30 text-center space-y-3 font-mono">
+            <div className="w-12 h-12 rounded-full bg-black/30 text-signal flex items-center justify-center mx-auto">
               <AlertTriangle size={24} />
             </div>
-            <h4 className="text-sm font-bold text-amber-300 uppercase tracking-wider">
+            <h4 className="text-sm font-bold text-zinc-100 uppercase tracking-wider">
               EVIDENCE UNAVAILABLE
             </h4>
             <p className="text-xs text-gray-400 max-w-md mx-auto">
@@ -144,7 +144,7 @@ export default function ProvenancePopover({
               {/* Model Version */}
               <div className="p-3 rounded-xl bg-white/[0.03] border border-white/[0.06]">
                 <div className="text-zinc-400 text-xs uppercase font-bold">MODEL VERSION</div>
-                <div className="text-emerald-400 font-semibold mt-0.5">{data!.modelVersion}</div>
+                <div className="text-signal font-semibold mt-0.5">{data!.modelVersion}</div>
               </div>
 
               {/* Solver & Backend */}
@@ -163,7 +163,7 @@ export default function ProvenancePopover({
                 </div>
                 <div className="text-white font-semibold mt-0.5">{data!.validation}</div>
                 {data!.confidence !== undefined && data!.confidence !== null && (
-                  <div className="text-xs text-purple-400">Confidence: {data!.confidence}</div>
+                  <div className="text-xs text-signal">Confidence: {data!.confidence}</div>
                 )}
               </div>
             </div>
@@ -186,7 +186,7 @@ export default function ProvenancePopover({
             {Array.isArray(data?.limitations) && data.limitations.length > 0 && (
               <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.06]">
                 <div className="text-zinc-400 text-xs uppercase font-bold mb-1.5 flex items-center gap-1">
-                  <AlertTriangle size={12} className="text-amber-400" /> KNOWN LIMITATIONS
+                  <AlertTriangle size={12} className="text-signal" /> KNOWN LIMITATIONS
                 </div>
                 <ul className="list-disc list-inside space-y-1 text-xs text-gray-300">
                   {data.limitations.map((lim, i) => (

@@ -149,8 +149,10 @@ describe("Sample Telemetry Renames, Badge & Legacy Route Cleanup", () => {
     const demoChartHtml = renderToStaticMarkup(
       React.createElement(TelemetryChart, { title: "Demo Trace" })
     );
-    expect(demoChartHtml).toContain("Sample Demo Telemetry");
-    expect(demoChartHtml).not.toContain("MEASURED (MoTeC)");
+    // No data means no curve: the chart shows an empty state, never an invented trace.
+    expect(demoChartHtml).toContain("telemetry-chart-empty");
+    expect(demoChartHtml).not.toContain("viewBox=\"0 0 700 220\"");
+    expect(demoChartHtml).not.toContain("Peak residual: +");
 
     const realChartHtml = renderToStaticMarkup(
       React.createElement(TelemetryChart, {

@@ -39,29 +39,23 @@ export default function TelemetryChart({
       };
     }
 
-    // High-resolution trail-braking corner entry profile (100 points)
-    const n = 100;
-    const tArr: number[] = [];
-    const mArr: number[] = [];
-    const sArr: number[] = [];
-
-    for (let i = 0; i < n; i++) {
-      const t = i * 0.04; // 0 to 4.0s
-      tArr.push(t);
-      // Realistic damper displacement curve through corner entry (bump + weight transfer)
-      const baseDisp = 18 + 12 * Math.sin(t * 2.2) * Math.exp(-t * 0.4);
-      const bump = t > 1.2 && t < 1.6 ? 8.5 * Math.sin((t - 1.2) * Math.PI / 0.4) : 0;
-      const simVal = baseDisp + bump;
-      // Physical measurement has high-frequency tire hash + slight residual
-      const noise = 0.8 * Math.sin(t * 18.0);
-      const measuredVal = simVal + (t > 1.8 ? 3.4 : 0.4) + noise; // +3.4mm residual in Turn 9-11
-
-      mArr.push(Number(measuredVal.toFixed(2)));
-      sArr.push(Number(simVal.toFixed(2)));
-    }
-
-    return { t: tArr, m: mArr, s: sArr };
+    // No run behind this chart: nothing is generated.
+    return { t: [] as number[], m: [] as number[], s: [] as number[] };
   }, [isUsingDemoTrace, timestamps, measured, simulated]);
+
+  if (isUsingDemoTrace) {
+    return (
+      <div data-testid="telemetry-chart-empty" className={`p-5 rounded-3xl bg-[#0e0e13] border border-white/[0.08] ${className}`}>
+        <div className="text-xs font-mono text-signal uppercase tracking-wider font-bold flex items-center gap-1.5">
+          <Activity size={12} /> High-Resolution Trace Overlay
+        </div>
+        <h4 className="text-sm font-bold text-white tracking-tight mt-0.5">{title}</h4>
+        <p className="mt-4 text-sm text-zinc-400">
+          No telemetry loaded for {channelName}. Import a session and run the correlation to see measured and simulated traces here.
+        </p>
+      </div>
+    );
+  }
 
   // Compute bounding box
   const minVal = Math.min(...data.m, ...data.s, 0);
@@ -96,6 +90,27 @@ export default function TelemetryChart({
     .map((v, i) => `L ${toX(data.s.length - 1 - i).toFixed(1)} ${toY(data.s[data.s.length - 1 - i]).toFixed(1)}`)
     .join(" ") + " Z";
 
+  // Footer values come from the supplied traces only. A demo trace has no run behind it.
+  let residualLabel = "Peak residual: not available (no measured vs simulated run)";
+  let samplingLabel = "Sampling rate: not available";
+  if (!isUsingDemoTrace && data.m.length > 0 && data.m.length === data.s.length) {
+    let peak = 0;
+    let at = 0;
+    data.m.forEach((v, i) => {
+      const r = v - data.s[i];
+      if (Math.abs(r) > Math.abs(peak)) {
+        peak = r;
+        at = data.t[i];
+      }
+    });
+    residualLabel = `Peak residual: ${peak >= 0 ? "+" : ""}${peak.toFixed(2)} ${unit} @ T = ${at.toFixed(2)}s`;
+  }
+  if (!isUsingDemoTrace && data.t.length > 1) {
+    const dts = data.t.slice(1).map((v, i) => v - data.t[i]).sort((a, b) => a - b);
+    const dt = dts[Math.floor(dts.length / 2)];
+    if (dt > 0) samplingLabel = `Sampling rate: ${(1 / dt).toFixed(0)} Hz (median step)`;
+  }
+
   return (
     <div className={`p-5 rounded-3xl bg-[#0e0e13] border border-white/[0.08] shadow-2xl flex flex-col justify-between ${className}`}>
       {/* Header */}
@@ -112,8 +127,8 @@ export default function TelemetryChart({
 
         {/* Legend */}
         <div className="flex items-center gap-4 text-xs font-mono">
-          <div className="flex items-center gap-1.5 text-cyan-400">
-            <span className="w-2.5 h-1 bg-cyan-400 rounded-full" />
+          <div className="flex items-center gap-1.5 text-zinc-200">
+            <span className="w-2.5 h-1 bg-zinc-200 rounded-full" />
             <span>{isUsingDemoTrace ? "DEMO TRACE (SYNTHETIC)" : "MEASURED"}</span>
           </div>
           <div className="flex items-center gap-1.5 text-signal">
@@ -121,8 +136,8 @@ export default function TelemetryChart({
             <span>SIMULATED (RK45)</span>
           </div>
           {showResiduals && (
-            <div className="flex items-center gap-1.5 text-amber-400">
-              <span className="w-2 h-2 bg-amber-500/20 border border-amber-500/40 rounded-sm" />
+            <div className="flex items-center gap-1.5 text-signal">
+              <span className="w-2 h-2 bg-black/30 border border-signal/40 rounded-sm" />
               <span>RESIDUAL DIVERGENCE</span>
             </div>
           )}
@@ -160,13 +175,13 @@ export default function TelemetryChart({
             y={padTop}
             width={plotWidth * 0.4}
             height={plotHeight}
-            fill="#f59e0b"
+            fill="#C8F04B"
             fillOpacity="0.05"
           />
           <text
             x={padLeft + plotWidth * 0.3 + 10}
             y={padTop + 14}
-            fill="#fbbf24"
+            fill="#C8F04B"
             fontSize="9"
             fontFamily="monospace"
           >
@@ -178,13 +193,13 @@ export default function TelemetryChart({
             y={padTop}
             width={plotWidth * 0.3}
             height={plotHeight}
-            fill="#10b981"
+            fill="#C8F04B"
             fillOpacity="0.04"
           />
           <text
             x={padLeft + plotWidth * 0.7 + 10}
             y={padTop + 14}
-            fill="#34d399"
+            fill="#C8F04B"
             fontSize="9"
             fontFamily="monospace"
           >
@@ -222,7 +237,7 @@ export default function TelemetryChart({
 
           {/* Residual Shaded Area */}
           {showResiduals && (
-            <path d={residualArea} fill="#f59e0b" fillOpacity="0.12" stroke="none" />
+            <path d={residualArea} fill="#C8F04B" fillOpacity="0.12" stroke="none" />
           )}
 
           {/* Simulated Trace */}
@@ -238,7 +253,7 @@ export default function TelemetryChart({
           <path
             d={measuredPath}
             fill="none"
-            stroke="#22d3ee"
+            stroke="#e5e7eb"
             strokeWidth="1.8"
             strokeLinecap="round"
           />
@@ -259,7 +274,7 @@ export default function TelemetryChart({
                 cx={toX(hoverIndex)}
                 cy={toY(data.m[hoverIndex])}
                 r="3.5"
-                fill="#22d3ee"
+                fill="#e5e7eb"
               />
               <circle
                 cx={toX(hoverIndex)}
@@ -275,13 +290,13 @@ export default function TelemetryChart({
         {hoverIndex !== null && (
           <div className="absolute top-2 right-2 p-2 rounded-xl bg-black/90 border border-white/20 font-mono text-xs shadow-xl space-y-0.5 pointer-events-none">
             <div className="text-gray-400">Time: {data.t[hoverIndex].toFixed(2)} s</div>
-            <div className="text-cyan-400 font-bold">
+            <div className="text-signal font-bold">
               Measured: {data.m[hoverIndex]} {unit}
             </div>
             <div className="text-signal font-bold">
               Simulated: {data.s[hoverIndex]} {unit}
             </div>
-            <div className="text-amber-400 font-bold">
+            <div className="text-signal font-bold">
               Residual: {(data.m[hoverIndex] - data.s[hoverIndex]).toFixed(2)} {unit}
             </div>
           </div>
@@ -291,8 +306,8 @@ export default function TelemetryChart({
       {/* Footer / Operating Band Callout */}
       <div className="mt-3 pt-2.5 border-t border-white/[0.06] flex items-center justify-between text-xs font-mono text-zinc-400">
         <span>Channel: {channelName} ({unit})</span>
-        <span>Sampling Rate: 100 Hz (Fixed-Step Synchronous)</span>
-        <span className="text-amber-400">Peak Residual: +3.4 mm @ T = 2.16s</span>
+        <span>{samplingLabel}</span>
+        <span className="text-signal">{residualLabel}</span>
       </div>
     </div>
   );
