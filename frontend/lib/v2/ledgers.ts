@@ -50,9 +50,9 @@ export function fullCarLedgerRows(r: Record<string, any> | null, params: Record<
 export function kinematicsLedgerRows(result: Record<string, any> | null, idx: number, runStatus: string, source: string): LedgerRow[] {
   if (!result) return [];
   const at = (a: unknown): number | null => (Array.isArray(a) ? num(a[idx]) : null);
-  const row = (id: string, parameter: string, arr: unknown, unit: string, decimals = 2): LedgerRow => ({ id, parameter, value: at(arr), unit, status: runStatus, source, decimals });
+  const row = (id: string, parameter: string, arr: unknown, unit: string, decimals = 2): LedgerRow => ({ id, parameter, value: at(arr), unit, ...solverStatus(runStatus), source, decimals });
   return [
-    { id: "travel", parameter: "Wheel travel", value: at(result.wheel_travel_mm), unit: "mm", status: runStatus, source, decimals: 1 },
+    { id: "travel", parameter: "Wheel travel", value: at(result.wheel_travel_mm), unit: "mm", ...solverStatus(runStatus), source, decimals: 1 },
     row("camber", "Camber", result.camber_deg, "deg", 3),
     row("toe", "Toe", result.toe_deg, "deg", 3),
     row("caster", "Caster", result.caster_deg, "deg", 3),

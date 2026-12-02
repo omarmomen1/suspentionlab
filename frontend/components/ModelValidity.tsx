@@ -58,9 +58,12 @@ export function resolveValidityTier(report: ValidityReport): ModelValidityTier {
 
 /** What the percentage is: the share of this model's own checks that passed. */
 function checkSummary(report: ValidityReport): string {
-  const total = report.checks.length;
-  const passed = report.checks.filter((c) => c.status === "pass").length;
-  return `${passed} of ${total} model checks passed.`;
+  const n = report.checks.length;
+  const pass = report.checks.filter((c) => c.status === "pass").length;
+  const warn = report.checks.filter((c) => c.status === "warn").length;
+  const fail = n - pass - warn;
+  const halfWarn = n > 0 && Math.round((pass * 100 + warn * 50) / n) === Math.round(report.score);
+  return `${pass} pass, ${warn} warning, ${fail} fail of ${n} model checks${halfWarn ? " (a warning counts half)" : ""}.`;
 }
 
 const TIER_CONFIG: Record<
@@ -68,7 +71,7 @@ const TIER_CONFIG: Record<
   { label: string; color: string; bg: string; border: string; desc: string; icon: typeof ShieldCheck }
 > = {
   VALIDATED: {
-    label: "VALIDATED",
+    label: "MODEL CHECKS: PASS",
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
@@ -76,7 +79,7 @@ const TIER_CONFIG: Record<
     icon: ShieldCheck,
   },
   CONDITIONAL: {
-    label: "CONDITIONAL",
+    label: "MODEL CHECKS: PARTIAL",
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
