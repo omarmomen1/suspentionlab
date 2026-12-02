@@ -33,7 +33,7 @@ interface TelemetryChannelDef {
 const AVAILABLE_CHANNELS: TelemetryChannelDef[] = [
   { id: "speed_kmh", name: "Vehicle Speed", unit: "km/h", color: "#22d3ee", nominalMin: 0, nominalMax: 340 },
   { id: "lat_g", name: "Lateral Acceleration", unit: "g", color: "#c084fc", nominalMin: -4.5, nominalMax: 4.5 },
-  { id: "long_g", name: "Longitudinal Acceleration", unit: "g", color: "#fbbf24", nominalMin: -5.0, nominalMax: 2.0 },
+  { id: "long_g", name: "Longitudinal Acceleration", unit: "g", color: "#C8F04B", nominalMin: -5.0, nominalMax: 2.0 },
   { id: "damper_vel_fl", name: "Damper Vel FL", unit: "mm/s", color: "#34d399", nominalMin: -600, nominalMax: 600 },
   { id: "ride_height_f", name: "Ride Height Front", unit: "mm", color: "#f472b6", nominalMin: 15, nominalMax: 60 },
   { id: "steer_deg", name: "Steering Angle", unit: "deg", color: "#60a5fa", nominalMin: -90, nominalMax: 90 },
@@ -169,8 +169,8 @@ export default function TelemetrySyncView() {
     const t = hoverTime ?? 0;
     if (t < 5.0) return { phase: "STRAIGHT", label: "Kemmel Straight (Terminal Vmax)", color: "text-blue-400 bg-blue-950/40 border-blue-500/30" };
     if (t < 8.2) return { phase: "BRAKING", label: "Turn 5 Braking Zone (-4.2G)", color: "text-rose-400 bg-rose-950/40 border-rose-500/30" };
-    if (t < 11.5) return { phase: "CORNER_ENTRY", label: "Turn 5 Entry (Trail Braking)", color: "text-amber-400 bg-amber-950/40 border-amber-500/30" };
-    if (t < 14.8) return { phase: "APEX", label: "Turn 6 Apex (Inner Curb Strike)", color: "text-purple-400 bg-purple-950/40 border-purple-500/30" };
+    if (t < 11.5) return { phase: "CORNER_ENTRY", label: "Turn 5 Entry (Trail Braking)", color: "text-signal bg-signal/40 border-signal/30" };
+    if (t < 14.8) return { phase: "APEX", label: "Turn 6 Apex (Inner Curb Strike)", color: "text-signal bg-signal/40 border-signal/30" };
     return { phase: "CORNER_EXIT", label: "Turn 7 Exit (Full Throttle Acceleration)", color: "text-emerald-400 bg-emerald-950/40 border-emerald-500/30" };
   }, [hoverTime]);
 
@@ -348,7 +348,7 @@ export default function TelemetrySyncView() {
           {/* Detected Event Overlays */}
           <div className="p-4 rounded-2xl bg-[#111116] border border-white/[0.08] space-y-3">
             <div className="text-xs font-mono font-bold text-white uppercase tracking-wider flex items-center gap-1.5">
-              <Zap size={14} className="text-amber-400" />
+              <Zap size={14} className="text-signal" />
               Detected Anomaly Events ({allEvents.length})
             </div>
 
@@ -362,9 +362,9 @@ export default function TelemetrySyncView() {
                   <div
                     key={i}
                     onClick={() => setHoverTime(evt.time_s)}
-                    className="p-2.5 rounded-xl bg-amber-950/20 border border-amber-500/30 text-xs font-mono cursor-pointer hover:bg-amber-950/40 transition-colors"
+                    className="p-2.5 rounded-xl bg-signal/20 border border-signal/30 text-xs font-mono cursor-pointer hover:bg-signal/40 transition-colors"
                   >
-                    <div className="flex items-center justify-between font-bold text-amber-300">
+                    <div className="flex items-center justify-between font-bold text-zinc-100">
                       <span>{evt.type}</span>
                       <span>t = {evt.time_s.toFixed(2)}s</span>
                     </div>

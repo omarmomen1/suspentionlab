@@ -70,17 +70,17 @@ const TIER_CONFIG: Record<
   },
   CONDITIONAL: {
     label: "CONDITIONAL",
-    color: "#f59e0b",
-    bg: "bg-amber-950/60",
-    border: "border-amber-500/40",
+    color: "#C8F04B",
+    bg: "bg-signal/60",
+    border: "border-signal/40",
     desc: "Approximation in effect. Directionally accurate; validate on car.",
     icon: AlertTriangle,
   },
   EXPERIMENTAL: {
     label: "EXPERIMENTAL",
-    color: "#a855f7",
-    bg: "bg-purple-950/60",
-    border: "border-purple-500/40",
+    color: "#C8F04B",
+    bg: "bg-signal/60",
+    border: "border-signal/40",
     desc: "Exploratory formulation. Simplified assumptions or uncalibrated tire.",
     icon: Info,
   },
@@ -96,7 +96,7 @@ const TIER_CONFIG: Record<
 
 const STATUS_ICONS: Record<string, React.ReactElement> = {
   pass: <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />,
-  warn: <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />,
+  warn: <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />,
   fail: <XCircle className="w-4 h-4 text-rose-400 shrink-0 mt-0.5" />,
 };
 

@@ -39,29 +39,23 @@ export default function TelemetryChart({
       };
     }
 
-    // High-resolution trail-braking corner entry profile (100 points)
-    const n = 100;
-    const tArr: number[] = [];
-    const mArr: number[] = [];
-    const sArr: number[] = [];
-
-    for (let i = 0; i < n; i++) {
-      const t = i * 0.04; // 0 to 4.0s
-      tArr.push(t);
-      // Realistic damper displacement curve through corner entry (bump + weight transfer)
-      const baseDisp = 18 + 12 * Math.sin(t * 2.2) * Math.exp(-t * 0.4);
-      const bump = t > 1.2 && t < 1.6 ? 8.5 * Math.sin((t - 1.2) * Math.PI / 0.4) : 0;
-      const simVal = baseDisp + bump;
-      // Physical measurement has high-frequency tire hash + slight residual
-      const noise = 0.8 * Math.sin(t * 18.0);
-      const measuredVal = simVal + (t > 1.8 ? 3.4 : 0.4) + noise; // +3.4mm residual in Turn 9-11
-
-      mArr.push(Number(measuredVal.toFixed(2)));
-      sArr.push(Number(simVal.toFixed(2)));
-    }
-
-    return { t: tArr, m: mArr, s: sArr };
+    // No run behind this chart: nothing is generated.
+    return { t: [] as number[], m: [] as number[], s: [] as number[] };
   }, [isUsingDemoTrace, timestamps, measured, simulated]);
+
+  if (isUsingDemoTrace) {
+    return (
+      <div data-testid="telemetry-chart-empty" className={`p-5 rounded-3xl bg-[#0e0e13] border border-white/[0.08] ${className}`}>
+        <div className="text-xs font-mono text-signal uppercase tracking-wider font-bold flex items-center gap-1.5">
+          <Activity size={12} /> High-Resolution Trace Overlay
+        </div>
+        <h4 className="text-sm font-bold text-white tracking-tight mt-0.5">{title}</h4>
+        <p className="mt-4 text-sm text-zinc-400">
+          No telemetry loaded for {channelName}. Import a session and run the correlation to see measured and simulated traces here.
+        </p>
+      </div>
+    );
+  }
 
   // Compute bounding box
   const minVal = Math.min(...data.m, ...data.s, 0);

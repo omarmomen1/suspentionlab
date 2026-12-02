@@ -56,9 +56,9 @@ export default function WorkspaceStatusBar() {
       case "VALIDATED":
         return "bg-emerald-950/60 border-emerald-500/40 text-emerald-400";
       case "CONDITIONAL":
-        return "bg-amber-950/60 border-amber-500/40 text-amber-400";
+        return "bg-signal/60 border-signal/40 text-signal";
       case "EXPERIMENTAL":
-        return "bg-purple-950/60 border-purple-500/40 text-purple-400";
+        return "bg-signal/60 border-signal/40 text-signal";
       case "SIMULATION ONLY (UNCORRELATED)":
       case "SIMULATION ONLY":
         return "bg-sky-950/60 border-sky-500/40 text-sky-400";
@@ -105,7 +105,7 @@ export default function WorkspaceStatusBar() {
 
           {/* Active Setup (md+) */}
           <div className="hidden md:flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name} (${setup.version})`}>
-            <Wrench size={12} className="text-purple-400 shrink-0" />
+            <Wrench size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Setup:</span>
             <TruncatedLabel
               label="Active Setup"
@@ -113,7 +113,7 @@ export default function WorkspaceStatusBar() {
               max={26}
               className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] overflow-hidden whitespace-nowrap align-middle"
             />
-            <span className="px-1.5 py-0.2 rounded bg-purple-950/50 border border-purple-500/30 text-xs text-purple-300 font-bold shrink-0">
+            <span className="px-1.5 py-0.2 rounded bg-signal/50 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
             </span>
           </div>
@@ -239,9 +239,9 @@ export default function WorkspaceStatusBar() {
                 <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
                     <span className="text-gray-400 font-bold uppercase flex items-center gap-1.5 text-xs tracking-wider">
-                      <Wrench size={13} className="text-purple-400" /> Active Setup
+                      <Wrench size={13} className="text-signal" /> Active Setup
                     </span>
-                    <span className="px-1.5 py-0.2 rounded bg-purple-950/50 border border-purple-500/30 text-xs text-purple-300 font-bold">
+                    <span className="px-1.5 py-0.2 rounded bg-signal/50 border border-signal/30 text-xs text-signal font-bold">
                       {setup.version}
                     </span>
                   </div>
@@ -254,7 +254,7 @@ export default function WorkspaceStatusBar() {
                 </div>
                 <Link
                   href="/quarter-car"
-                  className="mt-3 text-xs text-purple-400 hover:underline font-semibold flex items-center gap-1"
+                  className="mt-3 text-xs text-signal hover:underline font-semibold flex items-center gap-1"
                 >
                   Tune in Simulation <ExternalLink size={10} />
                 </Link>

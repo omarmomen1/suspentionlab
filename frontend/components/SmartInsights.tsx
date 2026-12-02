@@ -58,8 +58,8 @@ const SEVERITY_CONFIG = {
     label: "Critical",
   },
   warning: {
-    bg: "bg-amber-950/30 border-amber-800/30",
-    text: "text-amber-400",
+    bg: "bg-signal/30 border-signal/30",
+    text: "text-signal",
     icon: <AlertTriangle size={13} />,
     label: "Warning",
   },
@@ -339,7 +339,7 @@ export default function SmartInsights({ result, onApplyRecommendation }: SmartIn
             </span>
           )}
           {warnCount > 0 && (
-            <span className="flex items-center gap-1 text-xs font-semibold text-amber-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-signal">
               <AlertTriangle size={11} /> {warnCount} Warning{warnCount > 1 ? "s" : ""}
             </span>
           )}
