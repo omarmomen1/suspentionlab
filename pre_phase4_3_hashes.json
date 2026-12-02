@@ -19,7 +19,7 @@
     "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
     "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae",
     "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-    "src/suspensionlab/physics/dynamic_lap_sim.py": "d0416a08de614faa6ad1e335fce3e9bef2fdd389a115c5c4708922b8ffbeb682",
+    "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
     "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
     "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
     "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -85,11 +85,11 @@
   "manifests": {
     "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
     "docs/phase3e_frozen_phase3d_manifest.json": "d09b85e233dd6c0b1b3db1bb264487c79176b9173107dd41d7b9628374ce80b8",
-    "docs/phase3g_frozen_phase3f1_manifest.json": "df944b6c46ead05e1d4774118d4f466098e9ffb2d6db1a6bbebfbe486dad2bd9",
-    "docs/phase3h1_frozen_phase3h_manifest.json": "09a1f3bc1b22c8433db3d2d55b02d6df161e44d9ddf3d8494dca227584e80fd1",
-    "docs/phase3h_frozen_phase3g1_manifest.json": "66270e0b0d4e778b29aba1f518fd8de550edd5b42989b1b388a4be58282a7679",
-    "docs/phase3o_preregistration_manifest.json": "b7446728485f1574bf1cdcedaddcd8369ba5711459d41f2fa6ae5685e72f47b7",
-    "docs/phase3p_preregistration_manifest.json": "85d8b72df994b5cd78494aa050db1b2a609b041c053bb19f72d45f35850f2fff"
+    "docs/phase3g_frozen_phase3f1_manifest.json": "aa04546c5c0356cedfedb061842c2a6cb249677dff6130bccf3a3a0189ef0085",
+    "docs/phase3h1_frozen_phase3h_manifest.json": "ec4bbfa7e17bf6e7947057952b25c5d4531f93b25121a7db6416190edd0f3813",
+    "docs/phase3h_frozen_phase3g1_manifest.json": "03749f604fb3df6d6723f79e8b66f5aa295ac40b7ca2507c0e557c7b0bb6a529",
+    "docs/phase3o_preregistration_manifest.json": "dd4344c16e71b5020b494bcbf0818eda7f89970e866f26403d0e3a9a08972e72",
+    "docs/phase3p_preregistration_manifest.json": "8caf9f2ef317922e5cb7a9198f32558f5da850c84f22ba9dbfee0070e6897c8f"
   },
   "provenance": {
     "recertification_cycle": "V2_PHASE_3_PHYSICS_ENGINES",
@@ -159,6 +159,10 @@
     "wave_aero_ride_height_sign_notes": "Re-certification, single-purpose (stacked after the lateral-transfer re-cert): dynamic_lap_sim.py aero ride-height input sign. The ride height seen by the aero map now rises with body height (z up): rh = ref + (heave -/+ a,b x pitch). Independent test: tests/test_aero_ride_height_sign.py. Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and pinned manifest SHA-256 values in tests. Previous hash preserved in wave_aero_ride_height_sign_previous_hashes.",
     "wave_aero_ride_height_sign_previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "f43baa0c8aa02d44874b98acd106b795240c990fc1e1583ba649b01c30511bba"
+    },
+    "wave_corner_exit_driver_notes": "Re-certification, single-purpose (after the aero ride-height re-cert on master): dynamic_lap_sim.py CORNER_EXIT maneuver gets a closed-loop driver option (sideslip countersteer, default) and an explicit maneuver_outcome (CLEAN_EXIT / LARGE_SIDESLIP / SPIN_OR_TRACTION_LOSS) so a spun car is never reported as an exit; open_loop keeps the old fixed input as a traction-limit probe. Independent test: tests/test_corner_exit_stability.py. Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and pinned manifest SHA-256 values in tests. Previous hash preserved in wave_corner_exit_driver_previous_hashes.",
+    "wave_corner_exit_driver_previous_hashes": {
+      "src/suspensionlab/physics/dynamic_lap_sim.py": "d0416a08de614faa6ad1e335fce3e9bef2fdd389a115c5c4708922b8ffbeb682"
     }
   }
 }

@@ -2535,11 +2535,22 @@ def solve_transient_maneuver(
         steer_target_deg = kwargs.get("steer_amplitude_deg", 25.0)
         t_throttle = kwargs.get("t_throttle_s", 1.0)
         throttle_target = kwargs.get("throttle_demand", 0.85)
+        # Driver model. "closed_loop" (default): the programmed steering unwind plus a sideslip
+        # countersteer (steer toward the velocity direction, steering-wheel deg = gain * beta_deg * steer_ratio).
+        # This is a minimal stabilising driver, not a racing driver. "open_loop": the fixed input with no
+        # correction; with full power on a loaded rear axle it is expected to spin the car (a traction-limit probe).
+        driver_model = str(kwargs.get("driver_model", "closed_loop")).lower()
+        if driver_model not in ("closed_loop", "open_loop"):
+            raise ValueError("driver_model must be 'closed_loop' or 'open_loop'")
+        countersteer_gain = float(kwargs.get("countersteer_gain", 1.0))
         def get_ctrl(t: float, st: DynamicVehicleState) -> DriverControls:
             if t < t_throttle:
                 return DriverControls(throttle=0.15, brake=0.0, steering_deg=steer_target_deg, gear=p.select_optimal_gear(st.u_mps))
             dt_exit = t - t_throttle
-            st_deg = max(0.0, steer_target_deg * (1.0 - dt_exit / 1.5))
+            st_deg = max(0.0, steer_target_deg * (1.0 - dt_exit / 1.5)) if steer_target_deg >= 0.0 else min(0.0, steer_target_deg * (1.0 - dt_exit / 1.5))
+            if driver_model == "closed_loop":
+                beta_deg = math.degrees(math.atan2(st.v_mps, max(st.u_mps, 1.0)))
+                st_deg += countersteer_gain * beta_deg * p.steer_ratio
             thr = min(throttle_target, 0.15 + dt_exit * 1.0)
             return DriverControls(throttle=thr, brake=0.0, steering_deg=st_deg, gear=p.select_optimal_gear(st.u_mps))
 
@@ -2615,6 +2626,7 @@ def solve_transient_maneuver(
 
     log_t, log_u, log_str, log_r, log_ay, log_ax = [], [], [], [], [], []
     log_roll, log_pitch = [], []
+    log_beta_deg = []
     log_fz_fl, log_fz_fr, log_fz_rl, log_fz_rr = [], [], [], []
     log_fy_front, log_fy_rear = [], []
     log_alpha_front, log_tire_util = [], []
@@ -2631,6 +2643,7 @@ def solve_transient_maneuver(
             log_r.append(state.yaw_rate_rads)
             log_ay.append(d["Fy_total"] / (p.mass_kg * 9.81))
             log_ax.append(d["du"] / 9.81)
+            log_beta_deg.append(abs(math.degrees(math.atan2(state.v_mps, max(state.u_mps, 0.5)))))
             log_roll.append(math.degrees(state.roll_phi))
             log_pitch.append(math.degrees(state.pitch_theta))
             log_fz_fl.append(d["wheel_loads"][0])
@@ -2757,10 +2770,15 @@ def solve_transient_maneuver(
         t_thr = kwargs.get("t_throttle_s", 1.0)
         exit_mask = arr_t >= t_thr
         exit_ax = float(np.max(arr_ax[exit_mask])) if np.any(exit_mask) else 0.0
+        max_beta = float(np.max(log_beta_deg)) if log_beta_deg else 0.0
+        spun = bool(max_beta > 30.0 or float(arr_u[-1]) < 5.0)
         metrics.update({
             "exit_acceleration_g": round(exit_ax, 3),
             "exit_speed_kmh": round(float(arr_u[-1] * 3.6), 1),
             "traction_limit_reached": bool(pk_util >= 0.95),
+            "driver_model": driver_model,
+            "max_sideslip_deg": round(max_beta, 2),
+            "maneuver_outcome": "SPIN_OR_TRACTION_LOSS" if spun else ("CLEAN_EXIT" if max_beta <= 15.0 else "LARGE_SIDESLIP"),
         })
 
     elif mtype in ("RAPID_STEERING_REVERSAL", "STEERING_REVERSAL", "SLALOM_REVERSAL"):
