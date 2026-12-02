@@ -52,7 +52,7 @@ def test_real_data_forward_model_anti_tautology():
     Model outputs must come from independent forward-model ODE calculation.
     Distinct MEASURED, SIMULATED, ESTIMATED channels are maintained.
     """
-    cockpit = TelemetryCorrelationService.get_correlation_cockpit()
+    cockpit = TelemetryCorrelationService.get_correlation_cockpit(use_synthetic=True)
     
     assert "channels" in cockpit
     assert len(cockpit["channels"]) >= 5
@@ -103,7 +103,7 @@ def test_holdout_leakage_prevention():
     """
     Verify 20% holdout window is evaluated strictly out-of-sample.
     """
-    cockpit = TelemetryCorrelationService.get_correlation_cockpit()
+    cockpit = TelemetryCorrelationService.get_correlation_cockpit(use_synthetic=True)
     health = cockpit["correlation_health"]
 
     assert "holdout_r2" in health
@@ -170,7 +170,8 @@ def test_model_divergence_detection_and_investigation():
     """
     # Force a parameter mismatch
     cockpit = TelemetryCorrelationService.get_correlation_cockpit(
-        model_params={"k_s": 80000.0, "c": 5000.0}  # Grossly over-stiffened
+        model_params={"k_s": 80000.0, "c": 5000.0},  # Grossly over-stiffened
+        use_synthetic=True,
     )
     
     assert "divergence" in cockpit
@@ -193,7 +194,7 @@ def test_model_divergence_detection_and_investigation():
 
 def test_stale_telemetry_freshness_flag():
     """Verify data freshness metric correctly indicates recent packet latency."""
-    cockpit = TelemetryCorrelationService.get_correlation_cockpit()
+    cockpit = TelemetryCorrelationService.get_correlation_cockpit(use_synthetic=True)
     freshness = cockpit["correlation_health"]["data_freshness_s"]
     assert freshness >= 0.0
     assert freshness < 10.0  # Live fresh session
@@ -374,7 +375,7 @@ def test_channel_detail_fft_frequency_and_events():
     """
     Verify channel detail extracts raw, filtered, model, residual, and FFT frequency content.
     """
-    detail = TelemetryCorrelationService.get_channel_detail("ride_accel")
+    detail = TelemetryCorrelationService.get_channel_detail("ride_accel", use_synthetic=True)
 
     assert detail["channel_key"] == "ride_accel"
     assert "raw_signal" in detail

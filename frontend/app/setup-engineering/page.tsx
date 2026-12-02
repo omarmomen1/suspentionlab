@@ -103,7 +103,7 @@ export default function SetupEngineeringPage() {
             <span className="px-2 py-0.5 text-xs font-semibold uppercase bg-emerald-500/20 text-emerald-400 border border-emerald-500/30 rounded">
               Phase 3L Ready
             </span>
-            <span className="text-xs text-slate-400">DOC-P3L-SETUP-ENG-01</span>
+            <span className="text-xs text-slate-400">NOT SET</span>
           </div>
           <h1 className="text-2xl md:text-3xl font-bold tracking-tight text-white mt-1">
             Setup Engineering & Causal Experimentation
@@ -168,6 +168,11 @@ export default function SetupEngineeringPage() {
       {/* Live Manifest Content */}
       {!loading && manifest && (
         <>
+          {manifest.benchmark?.label && (
+            <div data-testid="benchmark-banner" className="mt-6 border border-slate-500 bg-slate-900 rounded-lg p-3 text-sm font-semibold text-white">
+              BENCHMARK: {manifest.benchmark.label}
+            </div>
+          )}
           {/* Epistemic Demarcation Banner */}
           <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mt-6">
             <div className="bg-slate-900/80 border border-blue-500/30 p-4 rounded-lg">
@@ -182,7 +187,7 @@ export default function SetupEngineeringPage() {
               <div className="text-xs font-semibold uppercase text-purple-400 tracking-wider">Causal Hypothesis</div>
               <div className="text-sm font-medium text-slate-200 mt-1">Physical Mechanism</div>
               <div className="text-xs text-slate-400 mt-2 truncate" title={manifest.hypothesis?.hypothesis}>
-                {manifest.hypothesis?.hypothesis || "Front ARB (+32%) accelerates load transfer, reducing roll compliance to ≤ 2.50°"}
+                {manifest.hypothesis?.hypothesis || "—"}
               </div>
             </div>
 
@@ -192,13 +197,16 @@ export default function SetupEngineeringPage() {
               <div className="text-xs text-slate-400 mt-2">
                 Simulated Roll: {manifest.simulation?.metrics?.peak_roll_angle_deg ?? manifest.comparison?.candidate_metrics?.peak_roll_angle_deg ?? "—"}° | Front Jounce: {manifest.simulation?.metrics?.max_suspension_travel_mm ?? manifest.comparison?.candidate_metrics?.max_suspension_travel_mm ?? "—"} mm | Holdout R² = {manifest.validation?.holdout_r2 ?? "—"}
               </div>
+              {manifest.benchmark?.label && (
+                <div data-testid="benchmark-label" className="mt-2 text-xs font-semibold text-white border border-slate-500 rounded px-2 py-1">{manifest.benchmark.label}</div>
+              )}
             </div>
 
             <div className="bg-slate-900/80 border border-emerald-500/30 p-4 rounded-lg">
               <div className="text-xs font-semibold uppercase text-emerald-400 tracking-wider">Engineering Decision</div>
-              <div className="text-sm font-medium text-slate-200 mt-1">Approved & Track-Sealed</div>
+              <div className="text-sm font-medium text-slate-200 mt-1">{manifest.approval ? "Approved & Track-Sealed" : "No approval given"}</div>
               <div className="text-xs text-slate-400 mt-2">
-                Decision: {manifest.decision?.outcome ?? "—"} | Signee: {manifest.approval?.approver_name || manifest.decision?.author || "—"} | Status: {manifest.approval?.status ?? "—"}
+                Decision: {manifest.decision?.outcome ?? "—"} | {manifest.approval ? `Signee: ${manifest.approval.approver_name ?? "—"} | Status: ${manifest.approval.status ?? "—"}` : "Nobody approved this run and no track test took place."}
               </div>
             </div>
           </div>
@@ -247,15 +255,15 @@ export default function SetupEngineeringPage() {
                 <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
                   <h2 className="text-base font-semibold text-white flex items-center gap-2">
                     <Sliders className="w-4 h-4 text-emerald-400" />
-                    Comparative Setup Delta: Baseline ({manifest.comparison?.baseline_setup_id || "SETUP-GTI-BASE"}) vs Candidate ({manifest.comparison?.candidate_setup_id || "SETUP-P3L-CAND-01"}) vs Measured Telemetry
+                    Comparative Setup Delta: Baseline ({manifest.comparison?.baseline_setup_id || "—"}) vs Candidate ({manifest.comparison?.candidate_setup_id || "—"}) vs Measured Telemetry
                   </h2>
                   <div className="overflow-x-auto mt-4">
                     <table className="w-full text-left text-xs text-slate-300">
                       <thead className="bg-slate-800/60 uppercase text-slate-400 border-b border-slate-700">
                         <tr>
                           <th className="py-2.5 px-3">Observable Metric</th>
-                          <th className="py-2.5 px-3">Baseline ({manifest.comparison?.baseline_setup_id || "SETUP-GTI-BASE"})</th>
-                          <th className="py-2.5 px-3">Candidate ({manifest.comparison?.candidate_setup_id || "SETUP-P3L-CAND-01"})</th>
+                          <th className="py-2.5 px-3">Baseline ({manifest.comparison?.baseline_setup_id || "—"})</th>
+                          <th className="py-2.5 px-3">Candidate ({manifest.comparison?.candidate_setup_id || "—"})</th>
                           <th className="py-2.5 px-3">Measured Telemetry</th>
                           <th className="py-2.5 px-3">Delta Abs</th>
                           <th className="py-2.5 px-3">Delta %</th>
@@ -360,8 +368,11 @@ export default function SetupEngineeringPage() {
                       <div className="flex justify-between border-b border-slate-800/80 pb-1">
                         <span className="text-slate-300">Holdout R² / Gate:</span>
                         <span className="text-emerald-400 font-semibold">
-                          {manifest.validation?.holdout_r2 ?? "—"} ({manifest.validation?.gate_verdict ?? "PASSED"})
+                          {manifest.validation?.holdout_r2 ?? "—"} ({manifest.validation?.gate_verdict ?? "—"})
                         </span>
+                      {manifest.benchmark?.label && (
+                <div data-testid="benchmark-label" className="mt-1 text-xs font-semibold text-white border border-slate-500 rounded px-2 py-1">{manifest.benchmark.label}</div>
+              )}
                       </div>
                     </div>
                   </div>
@@ -448,11 +459,17 @@ export default function SetupEngineeringPage() {
               </div>
             )}
 
-            {activeTab === "reconciliation" && (
+            {activeTab === "reconciliation" && !manifest.prediction && !manifest.reconciliation && (
+              <div data-testid="no-reconciliation" className="bg-slate-900 border border-slate-800 rounded-lg p-5 text-sm text-slate-300">
+                No track-test prediction or reconciliation exists for this run. Nobody approved it and no track test took place.
+              </div>
+            )}
+
+            {activeTab === "reconciliation" && (manifest.prediction || manifest.reconciliation) && (
               <div className="space-y-6">
                 <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
                   <h2 className="text-base font-semibold text-white">
-                    Immutable Track-Test Prediction ({manifest.prediction?.prediction_id || "PRED-P3L-01"})
+                    Immutable Track-Test Prediction ({manifest.prediction?.prediction_id || "—"})
                   </h2>
                   <p className="text-xs text-slate-400 mt-1">
                     Sealed prior to the subsequent track session. Guaranteed tamper-evident with SHA-256 hash.
@@ -502,10 +519,10 @@ export default function SetupEngineeringPage() {
 
                 <div className="bg-slate-900 border border-slate-800 rounded-lg p-5">
                   <h2 className="text-base font-semibold text-white">
-                    Post-Track Telemetry Reconciliation ({manifest.reconciliation?.reconciliation_id || "RECON-P3L-01"})
+                    Post-Track Telemetry Reconciliation ({manifest.reconciliation?.reconciliation_id || "—"})
                   </h2>
                   <p className="text-xs text-slate-400 mt-1">
-                    Evaluated against Session {manifest.reconciliation?.actual_session_id || "TS-STANFORD-02"}. Prediction was not altered retroactively.
+                    Evaluated against Session {manifest.reconciliation?.actual_session_id || "—"}. Prediction was not altered retroactively.
                   </p>
                   <div className="mt-4 overflow-x-auto">
                     <table className="w-full text-left text-xs text-slate-300">

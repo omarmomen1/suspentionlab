@@ -117,7 +117,7 @@ async def get_lineage_graph(
     """
     Build real engineering evidence graph of lineage nodes & relationships.
     Queries actual database entities: simulation runs, vehicle twins, setup proposals,
-    telemetry datasets, and audit logs.
+    and decisions. Nothing is invented.
     """
     from sqlalchemy import select, desc, or_
     import uuid as _uuid
@@ -179,34 +179,8 @@ async def get_lineage_graph(
             "metadata": metadata or {},
         })
 
-    # 1. Root Vehicle, Setup, and Track Nodes
-    v_name = vehicle_ref or "Formula 1 2026 Spec (CAR 07)"
-    v_ver = "v2.8"
-    s_name = setup_ref or "Spa Aero Rev 28"
-    s_ver = "Rev 28"
-
-    veh_id = f"veh-{v_name.lower().replace(' ', '-').replace('(', '').replace(')', '')}"
-    veh_ver_id = f"{veh_id}-{v_ver}"
-    setup_id = f"setup-{s_name.lower().replace(' ', '-')}"
-    setup_ver_id = f"{setup_id}-{s_ver.lower().replace(' ', '-')}"
-    track_id = "track-spa"
-    session_id = "sess-live-fp2"
-    telem_ds_id = "telem-motec-spa-csv"
-
-    add_node(veh_id, "Vehicle", v_name, "VALIDATED", {"mass_kg": 798, "wheelbase_m": 3.6})
-    add_node(veh_ver_id, "Vehicle Version", f"{v_name} ({v_ver})", "VALIDATED", {"version": v_ver})
-    add_edge(veh_ver_id, veh_id, "GENERATED_FROM", "GENERATED_FROM")
-
-    add_node(setup_id, "Setup", s_name, "VALIDATED", {"k_spring_front": 32000, "c_damper_front": 2400})
-    add_node(setup_ver_id, "Setup Version", f"{s_name} ({s_ver})", "VALIDATED", {"version": s_ver})
-    add_edge(setup_ver_id, setup_id, "DERIVED_FROM", "DERIVED_FROM")
-
-    add_node(track_id, "Track Session", "Circuit de Spa-Francorchamps (FP2)", "MEASURED", {"grip": 1.0, "temp_c": 28.5})
-    add_node(session_id, "Telemetry Session", "MoTeC Session FP2 #381", "MEASURED", {"sample_rate_hz": 100, "channels": 32})
-    add_edge(session_id, track_id, "OBSERVED_IN", "OBSERVED_IN")
-
-    add_node(telem_ds_id, "Telemetry Dataset", "motec_spa_session.csv", "MEASURED", {"channels_found": 32, "format": "CSV/CAN"})
-    add_edge(telem_ds_id, session_id, "GENERATED_FROM", "GENERATED_FROM")
+    # Only records that exist in the database become nodes. There are no fixed
+    # vehicle, setup, track, session or dataset nodes.
 
     # 2. Real VehicleTwins from DB
     twin_stmt = _apply_scope(select(VehicleTwin), VehicleTwin)
@@ -225,8 +199,6 @@ async def get_lineage_graph(
             "track_ref": tw.track_ref,
             "last_identification": tw.last_identification,
         }, tw.created_at.isoformat() if tw.created_at else None)
-        add_edge(tw_id, veh_ver_id, "DERIVED_FROM", "DERIVED_FROM")
-        add_edge(tw_id, session_id, "CALIBRATED_FROM", "CALIBRATED_FROM")
 
     # 3. Real SimulationRuns from DB
     run_stmt = _apply_scope(select(SimulationRun), SimulationRun)
@@ -249,12 +221,9 @@ async def get_lineage_graph(
             "metrics": {k: v for k, v in (r.result or {}).items() if isinstance(v, (int, float))},
         }, r.created_at.isoformat() if r.created_at else None)
 
-        add_edge(r_id, setup_ver_id, "SIMULATED_WITH", "SIMULATED_WITH")
-        add_edge(r_id, veh_ver_id, "GENERATED_FROM", "GENERATED_FROM")
-        add_edge(r_id, telem_ds_id, "VALIDATED_AGAINST", "VALIDATED_AGAINST")
 
         if prev_run_id:
-            add_edge(r_id, prev_run_id, "SUPERSEDES", "SUPERSEDES")
+            add_edge(prev_run_id, r_id, "SUPERSEDES", "SUPERSEDES")
         prev_run_id = r_id
 
     # 4. Real SetupProposals from DB
@@ -285,13 +254,6 @@ async def get_lineage_graph(
                 "approval_signature": p.approval_signature,
             }, p.approved_at.isoformat() if p.approved_at else None)
             add_edge(dec_id, p_id, "APPROVED_AS", "APPROVED_AS")
-
-    # 5. Connect baseline active experiment if runs exist
-    if runs:
-        active_r = runs[0]
-        act_run_id = f"run-{active_r.label}"
-        add_node("exp-active", "Experiment", "Active Damping Sweep", "SIMULATED", {"target": "Rear LSC -4.6%"})
-        add_edge("exp-active", act_run_id, "DERIVED_FROM", "DERIVED_FROM")
 
     return {
         "nodes": nodes,

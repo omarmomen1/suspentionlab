@@ -56,24 +56,34 @@ export function resolveValidityTier(report: ValidityReport): ModelValidityTier {
   return "OUT-OF-DOMAIN";
 }
 
+/** What the percentage is: the share of this model's own checks that passed. */
+function checkSummary(report: ValidityReport): string {
+  const n = report.checks.length;
+  const pass = report.checks.filter((c) => c.status === "pass").length;
+  const warn = report.checks.filter((c) => c.status === "warn").length;
+  const fail = n - pass - warn;
+  const halfWarn = n > 0 && Math.round((pass * 100 + warn * 50) / n) === Math.round(report.score);
+  return `${pass} pass, ${warn} warning, ${fail} fail of ${n} model checks${halfWarn ? " (a warning counts half)" : ""}.`;
+}
+
 const TIER_CONFIG: Record<
   ModelValidityTier,
   { label: string; color: string; bg: string; border: string; desc: string; icon: typeof ShieldCheck }
 > = {
   VALIDATED: {
-    label: "VALIDATED",
+    label: "MODEL CHECKS: PASS",
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Within calibrated test domain. Safe to base track setup decisions on.",
+    desc: "Not a comparison against measured data.",
     icon: ShieldCheck,
   },
   CONDITIONAL: {
-    label: "CONDITIONAL",
+    label: "MODEL CHECKS: PARTIAL",
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Approximation in effect. Directionally accurate; validate on car.",
+    desc: "Approximations in effect. Not compared against measured data.",
     icon: AlertTriangle,
   },
   EXPERIMENTAL: {
@@ -138,8 +148,8 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
               <span className="text-xl font-extrabold font-mono" style={{ color: cfg.color }}>
                 {Math.round(report.score)}%
               </span>
-              <span className="text-xs text-gray-300 font-medium sm:truncate min-w-0">
-                — {cfg.desc}
+              <span className="text-xs text-gray-300 font-medium min-w-0">
+                — {checkSummary(report)} {cfg.desc}
               </span>
             </div>
           </div>

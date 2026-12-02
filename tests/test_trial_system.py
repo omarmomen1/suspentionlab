@@ -248,7 +248,9 @@ async def test_trial_decision_and_custom_question(client: AsyncClient):
     )
     assert dec_resp.status_code == 200
     dec_data = dec_resp.json()
-    assert dec_data["decision_id"].startswith("DEC-FS-")
+    # The demo returns a payload and stores nothing.
+    assert dec_data["persisted"] is False and dec_data["demonstration"] is True
+    assert dec_data["decision_id"] is None
     assert dec_data["provenance_hash"] is not None
 
     # 2. Custom Question Creation
@@ -702,6 +704,9 @@ async def test_trial_checklist_backend_verification(client: AsyncClient):
         headers={"Authorization": f"Bearer {token}"},
     )
     assert dec_resp.status_code == 200
+    assert dec_resp.json()["persisted"] is False
+    assert dec_resp.json()["demonstration"] is True
+    assert dec_resp.json()["decision_id"] is None
 
     # 4. Create Custom Question
     q_resp = await client.post(
@@ -720,7 +725,8 @@ async def test_trial_checklist_backend_verification(client: AsyncClient):
     u_data = updated_chk.json()
     assert u_data["items"]["compare_setups"] is True
     assert u_data["items"]["run_optimization"] is True
-    assert u_data["items"]["create_decision"] is True
+    # The decision demo stores nothing, so it does not tick the checklist.
+    assert u_data["items"]["create_decision"] is False
     assert u_data["items"]["try_own_question"] is True
     assert u_data["completed_count"] >= 4
 

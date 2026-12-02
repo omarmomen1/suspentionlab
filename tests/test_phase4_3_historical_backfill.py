@@ -768,38 +768,54 @@ async def test_19_legacy_reconstruct_complete_lineage_preserved(p43_db: AsyncSes
     user_id = str(uuid.uuid4())
     team_id = str(uuid.uuid4())
 
+    # Every input below is supplied by the test, as a real caller would. Nothing is generated.
+    D = dict(db=p43_db, user_id=user_id, team_id=team_id)
+    lat = [0.1 * i for i in range(1, 41)]
+    setup = {"m_s": 300.0, "m_u": 40.0, "k_s": 30000.0, "c": 2200.0, "k_t": 200000.0, "MR": 1.0}
     await EngineeringDecisionLoopService.create_track_session(
-        db=p43_db, user_id=user_id, team_id=team_id, session_number=381, session_code="TS-381"
+        **D, session_number=381, session_code="TS-381", track_name="Test track",
+        vehicle_id="VEH-T", setup_id="SETUP-91", telemetry_channels={"time": [0.5 * i for i in range(40)], "speed_ms": [30.0] * 40, "lat_g": lat, "slip_angle_f_deg": [1.0] * 40},
     )
     await EngineeringDecisionLoopService.detect_anomaly(
-        db=p43_db, user_id=user_id, team_id=team_id, session_id_or_code="TS-381", investigation_number=91
+        **D, session_id_or_code="TS-381", investigation_number=91,
+        detection_type="LAT_G_DEVIATION", expected_peak_lat_g=1.0,
     )
     await EngineeringDecisionLoopService.create_engineering_question(
-        db=p43_db, user_id=user_id, team_id=team_id, investigation_code="INV-91", question_number=17, question_text="Why did front axle roll increase?"
+        **D, investigation_code="INV-91", question_number=17, question_text="Why did front axle roll increase?", author="Test Engineer"
     )
     await EngineeringDecisionLoopService.create_experiment(
-        db=p43_db, user_id=user_id, team_id=team_id, question_id="Q-17", experiment_number=52
+        **D, question_id="Q-17", experiment_number=52, hypothesis="Stiffer spring reduces roll",
+        parent_setup=setup, changed_parameters={"k_s": 32000.0},
     )
     await EngineeringDecisionLoopService.execute_simulation(
-        db=p43_db, user_id=user_id, team_id=team_id, experiment_code="EXP-52", simulation_number=1844
+        **D, experiment_code="EXP-52", simulation_number=1843, params=setup,
+    )
+    await EngineeringDecisionLoopService.execute_simulation(
+        **D, experiment_code="EXP-52", simulation_number=1844, params={**setup, "k_s": 32000.0},
     )
     await EngineeringDecisionLoopService.compare_setups(
-        db=p43_db, user_id=user_id, team_id=team_id, comparison_number=31, candidate_setup_id="SETUP-92", simulation_run_id="RUN-001844", measured_session_code="TS-381"
+        **D, comparison_number=31, baseline_setup_id="SETUP-91", candidate_setup_id="OPT-18-BEST",
+        simulation_run_id="RUN-001844", baseline_simulation_run_id="RUN-001843",
+        measured_session_code="TS-381",
     )
     await EngineeringDecisionLoopService.run_optimization(
-        db=p43_db, user_id=user_id, team_id=team_id, experiment_code="EXP-52", optimization_number=18
+        **D, experiment_code="EXP-52", optimization_number=18, base_params=setup,
+        sweep_ranges={"k_s": [28000.0, 34000.0]},
     )
     await EngineeringDecisionLoopService.execute_blind_validation(
-        db=p43_db, user_id=user_id, team_id=team_id, setup_id="SETUP-92", validation_number=31, telemetry_session_code="TS-381"
+        **D, setup_id="OPT-18-BEST", validation_number=31, telemetry_session_code="TS-381",
+        predicted_lat_g=[0.1 * i for i in range(1, 41)],
     )
     await EngineeringDecisionLoopService.create_engineering_decision(
-        db=p43_db, user_id=user_id, team_id=team_id, decision_number=12, selected_setup_id="SETUP-92"
+        **D, decision_number=12, selected_setup_id="OPT-18-BEST", question="Which spring rate?",
+        reason="Test input", candidates=[{"setup_id": "OPT-18-BEST"}], selected_option={"setup_id": "OPT-18-BEST"},
+        simulation_run_id="RUN-001844", validation_code="VAL-31", telemetry_session_code="TS-381",
     )
     await EngineeringDecisionLoopService.approve_decision(
-        db=p43_db, user_id=user_id, team_id=team_id, decision_code="DEC-12", approval_number=8
+        **D, decision_code="DEC-12", approval_number=8, approver_name="Test Approver", approver_role="Test role",
     )
 
-    for q_id in ("DEC-12", "SETUP-92", "12"):
+    for q_id in ("DEC-12", "OPT-18-BEST", "12"):
         res = await EngineeringDecisionLoopService.reconstruct_complete_lineage(p43_db, q_id)
         assert res["provenance_verified"] is True
         assert len(res["lineage"]) == 11
@@ -808,8 +824,8 @@ async def test_19_legacy_reconstruct_complete_lineage_preserved(p43_db: AsyncSes
         assert steps[1]["stage"] == "DETECTION" and steps[1]["id"] == "INV-91"
         assert steps[2]["stage"] == "ENGINEERING_QUESTION" and steps[2]["id"] == "Q-17"
         assert steps[3]["stage"] == "EXPERIMENT" and steps[3]["id"] == "EXP-52"
-        assert steps[4]["stage"] == "SIMULATION" and steps[4]["id"] == "RUN-001844"
-        assert steps[5]["stage"] == "SETUP" and steps[5]["id"] == "SETUP-92"
+        assert steps[4]["stage"] == "SIMULATION" and str(steps[4]["id"]).startswith("RUN-")
+        assert steps[5]["stage"] == "SETUP" and steps[5]["id"] == "OPT-18-BEST"
         assert steps[6]["stage"] == "COMPARISON" and steps[6]["id"] == "COMP-31"
         assert steps[7]["stage"] == "OPTIMIZATION" and steps[7]["id"] == "OPT-18"
         assert steps[8]["stage"] == "BLIND_VALIDATION" and steps[8]["id"] == "VAL-31"

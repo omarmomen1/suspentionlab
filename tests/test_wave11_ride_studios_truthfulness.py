@@ -63,7 +63,7 @@ async def test_full_car_response_echoes_asymmetry(monkeypatch):
     assert res2["metadata"]["road_asymmetry_note"] == "Road asymmetry: 1.00 (right = 100% of left)"
 
     page = open(os.path.join(os.path.dirname(__file__), "..", "frontend", "app", "full-car", "page.tsx"), encoding="utf-8").read()
-    assert "Ride-and-attitude model: roll and load transfer are computed from the lateral g you enter" in page
+    assert "Ride-and-attitude model: roll and load transfer are computed from the lateral g applied in this run, not solved." in page
 
 
 def test_ai_tune_requires_confirmation_before_apply():

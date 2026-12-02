@@ -39,12 +39,12 @@ class ExperimentRecord(Base):
     # ── Engineering Intent & Context ──────────────────────────────────────────
     question = Column(Text, nullable=False)          # e.g. "What happens if I increase front roll stiffness by 10%?"
     hypothesis = Column(Text, nullable=False)        # Physical hypothesis to test
-    author = Column(String(100), nullable=False, default="Lead Dynamics Engineer")
+    author = Column(String(100), nullable=True)
 
     # ── Versions & Traceability ───────────────────────────────────────────────
-    vehicle_version = Column(String(50), nullable=False, default="v2026.1-Aero")
-    setup_version = Column(String(50), nullable=False, default="rev-04")
-    model_version = Column(String(50), nullable=False, default="QCAR-ODE-RK45-v2.1")
+    vehicle_version = Column(String(50), nullable=True)
+    setup_version = Column(String(50), nullable=True)
+    model_version = Column(String(50), nullable=True)
     solver = Column(String(100), nullable=False, default="scipy.integrate.solve_ivp(RK45, rtol=1e-6)")
     backend = Column(String(100), nullable=False, default="NumPy 1.26 / SciPy Vectorized C-Extension")
     simulation_id = Column(String(50), nullable=True)

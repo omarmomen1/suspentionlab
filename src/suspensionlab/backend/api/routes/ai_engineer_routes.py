@@ -332,6 +332,11 @@ def _has_groq_key() -> Optional[str]:
     return os.getenv("GROQ_API_KEY")
 
 
+
+def _object_ids(*envelopes: Dict[str, Any]) -> List[str]:
+    """Ids of the tool results that actually returned one. No placeholder ids."""
+    return [e["object_id"] for e in envelopes if isinstance(e, dict) and e.get("object_id")]
+
 async def _call_llm_with_failover(
     prompt: str,
     max_tokens: int = 4096,
@@ -800,11 +805,11 @@ async def _handle_understeer_and_ride_height(
     t_delta_s = round(t_cand - t_base, 3)
     t_delta_pct = round((t_delta_s / max(t_base, 1.0)) * 100.0, 3)
 
-    session_id = base_params.get("session_id") or base_params.get("telemetry_session_id") or "telemetry_session_spa"
+    session_id = base_params.get("session_id") or base_params.get("telemetry_session_id") 
     lap_num = int(base_params.get("lap_number", 8))
-    corner_name = base_params.get("corner") or "Understeer Compression Zone"
-    run_id = base_params.get("telemetry_run_id") or base_params.get("run_id") or "run_spa_stint1"
-    base_run_id = base_params.get("baseline_run_id") or "run_spa_baseline"
+    corner_name = base_params.get("corner") 
+    run_id = base_params.get("telemetry_run_id") or base_params.get("run_id") 
+    base_run_id = base_params.get("baseline_run_id") 
 
     # 1. Real DAQ Telemetry Query
     t_tel = AIEngineeringToolRegistry.execute_tool(
@@ -876,8 +881,8 @@ async def _handle_understeer_and_ride_height(
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Coordinated Front Spring / Ride Height & ARB Roll Couple Revision",
         target_metric="Front Lateral Grip & Dynamic Ride Height Clearance",
-        evidence_runs=[t_sim.get("object_id", "RUN-QSS-SPA-01")],
-        evidence_sessions=[t_tel.get("object_id", "SESS-SPA-GT3")],
+        evidence_runs=_object_ids(t_sim),
+        evidence_sessions=_object_ids(t_tel),
         sim_count=2,
         correlation_pct=None,
         confidence_score=conf,
@@ -1022,11 +1027,11 @@ async def _handle_turn7_tire_saturation(
     executed_tools = []
     evidence_store = GroundingEvidenceStore()
 
-    session_id = base_params.get("session_id") or base_params.get("telemetry_session_id") or "telemetry_session_turn7"
+    session_id = base_params.get("session_id") or base_params.get("telemetry_session_id") 
     lap_num = int(base_params.get("lap_number", 12))
-    corner_name = base_params.get("corner") or "Turn 7"
-    run_id = base_params.get("telemetry_run_id") or base_params.get("run_id") or "run_turn7_lap12"
-    base_run_id = base_params.get("baseline_run_id") or "run_turn7_lap10"
+    corner_name = base_params.get("corner")
+    run_id = base_params.get("telemetry_run_id") or base_params.get("run_id") 
+    base_run_id = base_params.get("baseline_run_id") 
 
     # 1. Real DAQ Telemetry Query
     t_tel = AIEngineeringToolRegistry.execute_tool(
@@ -1089,8 +1094,8 @@ async def _handle_turn7_tire_saturation(
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Reduce front anti-roll bar stiffness by 10% to alleviate Turn 7 front tire saturation",
         target_metric="Front Tire Saturation Margin",
-        evidence_runs=[t_sim.get("object_id", "SIM-T7"), t_exp.get("object_id", "EXP-T7")],
-        evidence_sessions=[t_tel.get("object_id", "TEL-T7-L12")],
+        evidence_runs=_object_ids(t_sim, t_exp),
+        evidence_sessions=_object_ids(t_tel),
         sim_count=2,
         correlation_pct=None,
         confidence_score=conf,
@@ -1295,11 +1300,7 @@ async def _handle_lap_time_worse(
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation=f"Adjust damping coefficient c from {base_c:.0f} to {rec_c:.0f} N*s/m ({c_delta_pct:+.1f}%)",
         target_metric="Body Acceleration RMS & Tire Load Consistency",
-        evidence_runs=[
-            str(t_sim_base.get("object_id", "SIM-BASE")),
-            str(t_sim_cand.get("object_id", "SIM-CAND")),
-            str(t_exp.get("object_id", "EXP-DAMPING")),
-        ],
+        evidence_runs=_object_ids(t_sim_base, t_sim_cand, t_exp),
         evidence_sessions=evidence_sessions,
         sim_count=2,
         correlation_pct=None,
@@ -1470,7 +1471,7 @@ async def _handle_reduce_rear_roll(
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Reduce rear roll stiffness by 10% (15.0 kN/m -> 13.5 kN/m)",
         target_metric="Roll Stiffness Distribution & Understeer Gradient",
-        evidence_runs=[t_sim.get("object_id", "SIM-REAR-ROLL"), t_exp.get("object_id", "EXP-REAR-ROLL")],
+        evidence_runs=_object_ids(t_sim, t_exp),
         evidence_sessions=[],
         sim_count=2,
         correlation_pct=None,
@@ -1616,8 +1617,8 @@ async def _handle_model_correlation_poor(
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Calibrate non-linear digressive damper curve to restore model correlation above 0.90",
         target_metric="Model Correlation R-squared",
-        evidence_runs=[t_cal.get("object_id", "CALIB-RUN")],
-        evidence_sessions=[t_tel.get("object_id", "TEL-VAL-RUN")],
+        evidence_runs=_object_ids(t_cal),
+        evidence_sessions=_object_ids(t_tel),
         sim_count=2,
         correlation_pct=None,
         confidence_score=conf,
@@ -1794,7 +1795,7 @@ async def _handle_setup_diff(
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Promote Setup 23 to active configuration following validation against Setup 17 baseline",
         target_metric="Setup Differential & Aero Stability",
-        evidence_runs=[t_cae.get("object_id", "RUN-CAE-SETUP23")],
+        evidence_runs=_object_ids(t_cae),
         evidence_sessions=[],
         sim_count=2,
         correlation_pct=None,

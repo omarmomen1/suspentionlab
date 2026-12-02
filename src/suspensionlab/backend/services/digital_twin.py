@@ -24,6 +24,7 @@ THIS platform.
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import logging
 import math
 from datetime import datetime, timezone
@@ -550,7 +551,7 @@ async def get_twin_operational_state(
             "last_telemetry_update": datetime.now(timezone.utc).isoformat(),
             "last_calibration_at": twin.last_calibration_at.isoformat() if twin.last_calibration_at else None,
             "calibration_count": twin.calibration_count,
-            "model_version": "QCAR-ODE-RK45-v2.4",
+            "model_version": PHYSICS_VERSION,
             "model_confidence": round(conf * 100, 1),
             "operating_envelope": {
                 "safe": within_envelope,
@@ -630,7 +631,7 @@ async def execute_track_loop_closure(
             author="Track Operations Engineering",
             vehicle_ref=twin.car_ref,
             setup_ref=twin.setup_ref,
-            model_version="QCAR-ODE-RK45-v2.4",
+            model_version=PHYSICS_VERSION,
             before_state={"params": cal_result["changed_from"]},
             after_state={"params": cal_result["calibrated_params"]},
             engineering_effects=[m.to_dict() for m in report.metric_comparisons],

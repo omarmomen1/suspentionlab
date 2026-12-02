@@ -6,19 +6,19 @@ import { useAuth } from "../contexts/AuthContext";
 /**
  * Setup Score fleet benchmark badge (Tier A1).
  *
- * Given the current simulation metrics, asks the backend to score the setup
- * and place it in the anonymous fleet distribution. Submission is anonymous
- * server-side (no user identifiers stored) — that is stated in the UI because
- * it is the reason engineers opt in.
+ * Given the current simulation metrics, asks the backend to score the setup.
+ * Scoring never stores anything and no fleet percentile is shown: the fleet is
+ * only past submissions, not a real population, so a percentile would be invented.
  */
 
 export interface SetupScoreResult {
   score: number;
   band: string;
-  percentile: number;
-  fleet_size: number;
-  message: string;
+  percentile: number | null;
+  fleet_size: number | null;
+  message: string | null;
   components: { comfort: number; grip: number; control: number };
+  assumptions?: { name: string; value: number; unit: string }[];
 }
 
 interface SetupScoreBadgeProps {
@@ -28,6 +28,10 @@ interface SetupScoreBadgeProps {
   rmsTireLoadN: number;
   /** Peak suspension travel [m] (converted to mm internally) */
   peakSuspTravelM: number;
+  /** Static vertical tire load of this run [N]. Omit only if unknown; the score then says it assumed a reference value. */
+  staticLoadN?: number;
+  /** Working travel window of this run [mm]. Omit only if unknown; the score then says it assumed a reference value. */
+  travelWindowMm?: number;
   /** Trigger: changes whenever a new simulation completes */
   runKey: string;
 }
@@ -40,7 +44,7 @@ const BAND_STYLES: Record<string, string> = {
 };
 
 export default function SetupScoreBadge({
-  rmsBodyAccel, rmsTireLoadN, peakSuspTravelM, runKey,
+  rmsBodyAccel, rmsTireLoadN, peakSuspTravelM, staticLoadN, travelWindowMm, runKey,
 }: SetupScoreBadgeProps) {
   const { fetchWithAuth } = useAuth();
   const [result, setResult] = useState<SetupScoreResult | null>(null);
@@ -60,6 +64,9 @@ export default function SetupScoreBadge({
         rms_body_accel_ms2: rmsBodyAccel,
         rms_tire_load_var_n: rmsTireLoadN,
         peak_susp_travel_mm: peakSuspTravelM * 1000,
+        ...(staticLoadN && staticLoadN > 0 ? { static_load_per_corner_n: staticLoadN } : {}),
+        ...(travelWindowMm && travelWindowMm > 0 ? { travel_window_mm: travelWindowMm } : {}),
+        submit_to_fleet: false,
       }),
     })
       .then(async (res) => {
@@ -76,7 +83,7 @@ export default function SetupScoreBadge({
   if (loading) {
     return (
       <div className="flex items-center gap-2 text-xs text-zinc-300 px-3 py-2">
-        <Loader2 size={12} className="animate-spin" /> Scoring vs fleet…
+        <Loader2 size={12} className="animate-spin" /> Scoring setup…
       </div>
     );
   }
@@ -91,9 +98,13 @@ export default function SetupScoreBadge({
         <span className="text-sm font-bold">{result.score.toFixed(0)}</span>
         <span className="text-xs uppercase tracking-wider ml-1.5 opacity-80">{result.band}</span>
         <p className="text-xs text-zinc-400">
-          Beats {result.percentile.toFixed(0)}% of the road-car fleet
-          {result.fleet_size > 1 ? ` (n=${result.fleet_size})` : ""} · anonymous
+          Comfort {Math.round(result.components.comfort)} · Grip {Math.round(result.components.grip)} · Control {Math.round(result.components.control)}
         </p>
+        {result.assumptions && result.assumptions.length > 0 && (
+          <p data-testid="setup-score-assumptions" className="text-xs text-zinc-400">
+            Assumes {result.assumptions.map((a) => `${a.value} ${a.unit} ${a.name}`).join(" and ")}, not taken from your car.
+          </p>
+        )}
       </div>
     </div>
   );

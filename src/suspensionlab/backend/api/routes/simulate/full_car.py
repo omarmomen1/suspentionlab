@@ -4,15 +4,15 @@ import logging
 import numpy as np
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import verify_api_key, require_permission
+from suspensionlab.backend.security.auth import verify_api_key, require_permission, require_plan
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.core.compute_governance import bounded_run, assert_user_concurrency, meter_simulation
-from suspensionlab.shared.models import FullCarSimulateRequest
+from suspensionlab.shared.models import FullCarSimulateRequest, PlanTier
 from suspensionlab.physics.full_car import FullCarParams, run_full_car_analysis, FourCornerRoadProfile, FullCarDivergedError
 from suspensionlab.physics.quarter_car import RoadProfile, _road_profile_fn
 from typing import Any
 
-router = APIRouter()
+router = APIRouter(dependencies=[Depends(require_plan(PlanTier.PRO))])
 logger = logging.getLogger(__name__)
 
 from suspensionlab.backend.workers.unified_worker import _serialize_for_json

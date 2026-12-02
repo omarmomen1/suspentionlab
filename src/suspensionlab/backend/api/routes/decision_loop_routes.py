@@ -12,6 +12,7 @@ Also exposes the authoritative Failure UX Diagnostics endpoint for all 8 failure
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import json
 import logging
 from pathlib import Path
@@ -36,85 +37,95 @@ router = APIRouter(prefix="/decision-loop", tags=["engineering-decision-loop"])
 # ── Request Models ─────────────────────────────────────────────────────────────
 
 class CreateTrackSessionRequest(BaseModel):
-    session_number: int = Field(381, description="Sequential track session number")
-    session_code: Optional[str] = Field("TS-381", description="Unique session code")
-    track_name: str = Field("Silverstone GP", description="Track name")
-    vehicle_id: str = Field("CAR-2026-07", description="Vehicle identifier")
-    setup_id: str = Field("SETUP-91", description="Baseline setup identifier")
+    session_number: int = Field(..., description="Sequential track session number")
+    session_code: Optional[str] = Field(..., description="Unique session code")
+    track_name: str = Field(..., description="Track name")
+    vehicle_id: str = Field(..., description="Vehicle identifier")
+    setup_id: str = Field(..., description="Baseline setup identifier")
     telemetry_channels: Optional[Dict[str, List[float]]] = None
-    duration_s: float = Field(8.0, ge=1.0, le=60.0)
+    duration_s: Optional[float] = Field(None, ge=0.0, description="Defaults to the span of the time channel")
 
 
 class DetectAnomalyRequest(BaseModel):
-    session_code: str = Field("TS-381", description="Source telemetry session code")
-    investigation_number: int = Field(91, description="Investigation sequence number")
-    detection_type: str = Field("FRONT_AXLE_LATERAL_PERFORMANCE_DROP")
+    session_code: str = Field(..., description="Source telemetry session code")
+    investigation_number: int = Field(..., description="Investigation sequence number")
+    detection_type: str = Field(...)
+    expected_peak_lat_g: float = Field(..., gt=0, description="Expected peak lateral g, supplied by the engineer")
 
 
 class CreateLoopQuestionRequest(BaseModel):
-    investigation_code: str = Field("INV-91", description="Linked investigation code")
-    question_number: int = Field(17, description="Question sequence number")
+    investigation_code: str = Field(..., description="Linked investigation code")
+    question_number: int = Field(..., description="Question sequence number")
     question_text: str = Field("", description="Engineering question for the current session")
-    vehicle_id: Optional[str] = "CAR-2026-07"
-    setup_id: Optional[str] = "SETUP-91"
+    vehicle_id: Optional[str] = None
+    setup_id: Optional[str] = None
 
 
 class CreateLoopExperimentRequest(BaseModel):
-    question_id: str = Field("Q-17", description="Linked question identifier")
-    experiment_number: int = Field(52, description="Experiment sequence number")
+    question_id: str = Field(..., description="Linked question identifier")
+    experiment_number: int = Field(..., description="Experiment sequence number")
     hypothesis: Optional[str] = None
-    changed_parameters: Optional[Dict[str, Any]] = None
+    parent_setup: Dict[str, float] = Field(..., description="Full parent setup the change is measured against")
+    changed_parameters: Dict[str, float] = Field(...)
     unchanged_parameters: Optional[Dict[str, Any]] = None
     expected_effect: Optional[str] = None
     constraints: Optional[List[Dict[str, Any]]] = None
 
 
 class ExecuteLoopSimulationRequest(BaseModel):
-    experiment_code: str = Field("EXP-52", description="Originating experiment code")
-    simulation_number: int = Field(1844, description="Sequential simulation run number")
+    experiment_code: str = Field(..., description="Originating experiment code")
+    simulation_number: int = Field(..., description="Sequential simulation run number")
     params: Optional[Dict[str, Any]] = None
 
 
 class CompareLoopSetupsRequest(BaseModel):
-    comparison_number: int = Field(31, description="Comparison sequence number")
-    baseline_setup_id: str = Field("SETUP-91")
-    candidate_setup_id: str = Field("SETUP-92")
-    simulation_run_id: str = Field("RUN-001844")
-    measured_session_code: str = Field("TS-381")
+    comparison_number: int = Field(..., description="Comparison sequence number")
+    baseline_setup_id: str = Field(...)
+    baseline_simulation_run_id: str = Field(...)
+    candidate_setup_id: str = Field(...)
+    simulation_run_id: str = Field(...)
+    measured_session_code: Optional[str] = None
 
 
 class RunLoopOptimizationRequest(BaseModel):
-    experiment_code: str = Field("EXP-52")
-    optimization_number: int = Field(18)
-    objective: Optional[str] = "MAXIMIZE_LATERAL_GRIP_MINIMIZE_SLIP_SATURATION"
+    experiment_code: str = Field(...)
+    optimization_number: int = Field(...)
+    base_params: Dict[str, float] = Field(..., description="m_s, m_u, k_s, c, k_t, MR")
+    sweep_ranges: Dict[str, List[float]] = Field(..., description="[min, max] per design variable")
+    objective: Optional[str] = "MINIMIZE_PEAK_TRANSMISSIBILITY"
     design_variables: Optional[List[str]] = None
-    sweep_steps: int = Field(5, ge=3, le=10)
+    sweep_steps: int = Field(..., ge=3, le=10)
 
 
 class ExecuteBlindValidationRequest(BaseModel):
-    validation_number: int = Field(31)
-    setup_id: str = Field("SETUP-92")
-    telemetry_session_code: str = Field("TS-381")
+    validation_number: int = Field(...)
+    setup_id: str = Field(...)
+    telemetry_session_code: str = Field(...)
+    predicted_lat_g: List[float] = Field(..., description="Model prediction per recorded sample")
+    decision_id: Optional[str] = None
 
 
 class CreateLoopDecisionRequest(BaseModel):
-    decision_number: int = Field(12)
-    selected_setup_id: str = Field("SETUP-92")
-    question: Optional[str] = ""
-    model_version: Optional[str] = "QCAR-ODE-RK45-v2.8"
+    decision_number: int = Field(...)
+    selected_setup_id: str = Field(...)
+    question: str = Field(...)
+    reason: str = Field(...)
+    candidates: List[Dict[str, Any]] = Field(...)
+    selected_option: Dict[str, Any] = Field(...)
+    tradeoffs: Optional[List[Dict[str, Any]]] = None
+    risks: Optional[List[str]] = None
+    simulation_run_id: Optional[str] = None
+    validation_code: Optional[str] = None
+    telemetry_session_code: Optional[str] = None
+    model_version: Optional[str] = PHYSICS_VERSION
 
 
 class ApproveLoopDecisionRequest(BaseModel):
-    decision_code: str = Field("DEC-12")
-    approval_number: int = Field(8)
+    decision_code: str = Field(...)
+    approval_number: int = Field(...)
     approver_name: str = Field("", description="Approver full name")
-    approver_role: str = Field("Chief Race Engineer")
+    approver_role: str = Field(..., description="Approver role as stated by the approver")
     notes: Optional[str] = ""
-
-
-class NextTrackSessionRequest(BaseModel):
-    approved_decision_code: str = Field("DEC-12")
-    next_session_number: int = Field(382)
 
 
 class FailureDiagnosticRequest(BaseModel):
@@ -144,6 +155,12 @@ async def create_track_session_endpoint(
             telemetry_channels=req.telemetry_channels,
             duration_s=req.duration_s,
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed creating track session: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -164,9 +181,14 @@ async def detect_anomaly_endpoint(
             session_id_or_code=req.session_code,
             investigation_number=req.investigation_number,
             detection_type=req.detection_type,
+            expected_peak_lat_g=req.expected_peak_lat_g,
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed detecting anomaly: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -187,10 +209,14 @@ async def create_question_endpoint(
             investigation_code=req.investigation_code,
             question_number=req.question_number,
             question_text=req.question_text,
-            vehicle_id=req.vehicle_id or "CAR-2026-07",
-            setup_id=req.setup_id or "SETUP-91",
-            author=user.name or user.email or "Lead Performance Specialist",
+            vehicle_id=req.vehicle_id,
+            setup_id=req.setup_id,
+            author=user.name or user.email or str(user.user_id),
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed creating engineering question: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -199,7 +225,7 @@ async def create_question_endpoint(
 @router.get("/evidence/{question_id}")
 async def gather_evidence_endpoint(
     question_id: str,
-    previous_session: str = Query("TS-380"),
+    previous_session: Optional[str] = Query(None),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -212,6 +238,10 @@ async def gather_evidence_endpoint(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed gathering evidence: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -231,13 +261,20 @@ async def create_experiment_endpoint(
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
             question_id=req.question_id,
             experiment_number=req.experiment_number,
-            hypothesis=req.hypothesis or "Increasing front roll stiffness from 14,000 N/m to 18,500 N/m and damper rate c by +12% shifts lateral load transfer forward, arresting front slip angle expansion and restoring Turn 8 apex lateral grip.",
+            hypothesis=req.hypothesis or "",
+            parent_setup=req.parent_setup,
             changed_parameters=req.changed_parameters,
             unchanged_parameters=req.unchanged_parameters,
-            expected_effect=req.expected_effect or "Reduce dynamic front slip angle from 8.2° to < 6.0°, raising apex lateral acceleration from 1.85 G to 2.02 G.",
+            expected_effect=req.expected_effect,
             constraints=req.constraints,
-            author=user.name or user.email or "Senior Vehicle Dynamics Engineer",
+            author=user.name or user.email or str(user.user_id),
         )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed creating experiment: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -259,6 +296,10 @@ async def execute_simulation_endpoint(
             simulation_number=req.simulation_number,
             params=req.params,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed executing simulation: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -281,7 +322,12 @@ async def compare_setups_endpoint(
             candidate_setup_id=req.candidate_setup_id,
             simulation_run_id=req.simulation_run_id,
             measured_session_code=req.measured_session_code,
+            baseline_simulation_run_id=req.baseline_simulation_run_id,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed comparing setups: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -301,10 +347,16 @@ async def run_optimization_endpoint(
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
             experiment_code=req.experiment_code,
             optimization_number=req.optimization_number,
-            objective=req.objective or "MAXIMIZE_LATERAL_GRIP_MINIMIZE_SLIP_SATURATION",
+            base_params=req.base_params,
+            sweep_ranges=req.sweep_ranges,
+            objective=req.objective or "MINIMIZE_PEAK_TRANSMISSIBILITY",
             design_variables=req.design_variables,
             sweep_steps=req.sweep_steps,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed running optimization: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -325,7 +377,13 @@ async def execute_blind_validation_endpoint(
             setup_id=req.setup_id,
             telemetry_session_code=req.telemetry_session_code,
             validation_number=req.validation_number,
+            predicted_lat_g=req.predicted_lat_g,
+            decision_id=req.decision_id,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed executing blind validation: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -345,10 +403,22 @@ async def create_decision_endpoint(
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
             decision_number=req.decision_number,
             selected_setup_id=req.selected_setup_id,
-            question=req.question or "Why did front axle lateral performance decrease in Session 381?",
-            author=user.name or user.email or "Lead Dynamics Specialist",
-            model_version=req.model_version or "QCAR-ODE-RK45-v2.8",
+            question=req.question,
+            reason=req.reason,
+            candidates=req.candidates,
+            selected_option=req.selected_option,
+            tradeoffs=req.tradeoffs,
+            risks=req.risks,
+            simulation_run_id=req.simulation_run_id,
+            validation_code=req.validation_code,
+            telemetry_session_code=req.telemetry_session_code,
+            author=user.name or user.email or str(user.user_id),
+            model_version=req.model_version or PHYSICS_VERSION,
         )
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed creating engineering decision: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -374,6 +444,10 @@ async def approve_decision_endpoint(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed approving decision: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
@@ -396,30 +470,12 @@ async def reconstruct_lineage_endpoint(
         )
     except LookupError as exc:
         raise HTTPException(status_code=404, detail=str(exc))
+    except LookupError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
     except Exception as exc:
         logger.error("Failed reconstructing lineage: %s", exc)
-        raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
-
-
-@router.post("/next-track-session", status_code=status.HTTP_201_CREATED)
-async def next_track_session_endpoint(
-    req: NextTrackSessionRequest,
-    user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
-    db: AsyncSession = Depends(get_db_dependency),
-):
-    """Stage 15: Execute next track session (Session #382) to confirm on-track improvement and close loop."""
-    try:
-        return await EngineeringDecisionLoopService.execute_next_track_session(
-            db=db,
-            user_id=str(user.user_id),
-            team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
-            approved_decision_code=req.approved_decision_code,
-            next_session_number=req.next_session_number,
-        )
-    except ValueError as val_err:
-        raise HTTPException(status_code=400, detail=str(val_err))
-    except Exception as exc:
-        logger.error("Failed executing next track session: %s", exc)
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
 
 
@@ -450,8 +506,6 @@ class Phase3K1AuditRequest(BaseModel):
 
 @router.post("/phase3k1/execute", status_code=status.HTTP_201_CREATED)
 async def execute_phase3k1_case_endpoint(
-    approver_name: str = Query("Elena Rostova"),
-    approver_role: str = Query("Chief Race Engineer & Technical Director"),
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -465,8 +519,6 @@ async def execute_phase3k1_case_endpoint(
             db=db,
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
-            approver_name=approver_name,
-            approver_role=approver_role,
         )
         Phase3K1CaseService.export_case_json(bundle)
         return bundle
@@ -533,8 +585,6 @@ async def reconstruct_phase3k1_lineage(
 
 @router.post("/phase3l/execute")
 async def execute_phase3l_workflow_endpoint(
-    approver_name: str = Query("Elena Rostova", description="Approver full name"),
-    approver_role: str = Query("Chief Race Engineer & Technical Director", description="Approver seat title"),
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -547,8 +597,6 @@ async def execute_phase3l_workflow_endpoint(
             db=db,
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
-            approver_name=approver_name,
-            approver_role=approver_role,
         )
         Phase3LSetupEngineeringService.export_manifest(bundle)
         return bundle

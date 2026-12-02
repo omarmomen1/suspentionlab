@@ -80,6 +80,24 @@ export function formatSimulationToast(
 }
 
 /**
+ * Completion text for the body-mode studios (heave, roll, pitch). It names only the
+ * frequencies the run returned. If none came back it says so, never "N/A".
+ */
+export function formatModesToast(
+  result: { f_n_heave?: number; f_n_roll?: number; f_n_pitch?: number } | null | undefined,
+  modes: Array<"heave" | "roll" | "pitch"> = ["heave", "roll", "pitch"]
+): string {
+  const fields = { heave: result?.f_n_heave, roll: result?.f_n_roll, pitch: result?.f_n_pitch };
+  const parts = modes
+    .filter((m) => typeof fields[m] === "number" && Number.isFinite(fields[m] as number))
+    .map((m) => `${m} frequency: ${(fields[m] as number).toFixed(2)} Hz`);
+  if (parts.length === 0) {
+    return `Simulation completed. This run did not return a ${modes.join(", ")} natural frequency.`;
+  }
+  return `Simulation completed. ${parts.join(", ").replace(/^./, (c) => c.toUpperCase())}`;
+}
+
+/**
  * Document id for an export with none supplied. Derived from the export
  * timestamp and clearly a generated reference, not an invented project code.
  */

@@ -38,8 +38,8 @@ router = APIRouter(prefix="/questions", tags=["engineering-questions"])
 class CreateQuestionRequest(BaseModel):
     title: str = Field(..., min_length=3, max_length=256, description="Concise engineering problem title")
     question_text: str = Field(..., min_length=5, description="Detailed hypothesis or observed symptom")
-    vehicle_id: Optional[str] = Field("Formula 1 2026 Spec (CAR 07)", description="Target vehicle reference")
-    setup_id: Optional[str] = Field("Spa-Francorchamps Aero Rev 28", description="Target setup reference")
+    vehicle_id: Optional[str] = Field(None, description="Target vehicle reference; null when not chosen")
+    setup_id: Optional[str] = Field(None, description="Target setup reference; null when not chosen")
     severity: Optional[str] = Field("CRITICAL", description="CRITICAL | WARNING | INFO")
     source: Optional[str] = Field("ENGINEER_INPUT", description="TELEMETRY_ANOMALY | DRIVER_FEEDBACK | SIMULATION_DISCREPANCY | ENGINEER_INPUT")
     context: Optional[Dict[str, Any]] = None
@@ -78,8 +78,8 @@ async def create_question_endpoint(
             user_name=user.name or user.email,
             title=req.title,
             question_text=req.question_text,
-            vehicle_id=req.vehicle_id or "Formula 1 2026 Spec (CAR 07)",
-            setup_id=req.setup_id or "Spa-Francorchamps Aero Rev 28",
+            vehicle_id=req.vehicle_id or None,
+            setup_id=req.setup_id or None,
             severity=req.severity or "CRITICAL",
             source=req.source or "ENGINEER_INPUT",
             organization_id=getattr(user, "organization_id", None),
@@ -378,12 +378,12 @@ async def get_command_center_kpis(
 
     from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
     try:
-        report = TelemetryCorrelationService.get_correlation_cockpit(session_id="SESS-LIVE-001")
+        report = TelemetryCorrelationService.get_correlation_cockpit()
         corr = report.get("correlation_health", {}).get("overall_correlation_r2")
         if corr is None or corr <= 0:
             raise ValueError("No valid overall_correlation_r2 in correlation_health")
         corr_pct = round(corr * 100, 1)
-        session_id = report.get("session_id", "SESS-LIVE-001")
+        session_id = report.get("session_id")
         channels = report.get("channels", [])
         n_channels = len(channels) if channels else 0
         v_state = report.get("correlation_health", {}).get("validation_state", "CORRELATED")
