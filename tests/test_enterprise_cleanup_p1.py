@@ -58,8 +58,11 @@ def test_matlab_export_notes_coupled_eigenvalues():
 
 
 def test_schema_defaults_do_not_expose_fabricated_identities():
-    assert ApproveLoopDecisionRequest().approver_name == ""
-    assert CreateLoopQuestionRequest().question_text == ""
+    assert ApproveLoopDecisionRequest.model_fields["approver_name"].default == ""
+    for model, field in ((ApproveLoopDecisionRequest, "approver_role"), (ApproveLoopDecisionRequest, "decision_code"),
+                         (CreateLoopQuestionRequest, "investigation_code")):
+        assert model.model_fields[field].is_required()
+    assert CreateLoopQuestionRequest.model_fields["question_text"].default == ""
     assert EngineeringDecisionRequest().author == ""
     assert ApprovalRequest().approver_name == ""
 

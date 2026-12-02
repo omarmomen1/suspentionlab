@@ -37,32 +37,32 @@ router = APIRouter(prefix="/decision-loop", tags=["engineering-decision-loop"])
 # ── Request Models ─────────────────────────────────────────────────────────────
 
 class CreateTrackSessionRequest(BaseModel):
-    session_number: int = Field(381, description="Sequential track session number")
-    session_code: Optional[str] = Field("TS-381", description="Unique session code")
-    track_name: str = Field("Silverstone GP", description="Track name")
-    vehicle_id: str = Field("CAR-2026-07", description="Vehicle identifier")
-    setup_id: str = Field("SETUP-91", description="Baseline setup identifier")
+    session_number: int = Field(..., description="Sequential track session number")
+    session_code: Optional[str] = Field(..., description="Unique session code")
+    track_name: str = Field(..., description="Track name")
+    vehicle_id: str = Field(..., description="Vehicle identifier")
+    setup_id: str = Field(..., description="Baseline setup identifier")
     telemetry_channels: Optional[Dict[str, List[float]]] = None
     duration_s: float = Field(8.0, ge=1.0, le=60.0)
 
 
 class DetectAnomalyRequest(BaseModel):
-    session_code: str = Field("TS-381", description="Source telemetry session code")
-    investigation_number: int = Field(91, description="Investigation sequence number")
-    detection_type: str = Field("FRONT_AXLE_LATERAL_PERFORMANCE_DROP")
+    session_code: str = Field(..., description="Source telemetry session code")
+    investigation_number: int = Field(..., description="Investigation sequence number")
+    detection_type: str = Field(...)
 
 
 class CreateLoopQuestionRequest(BaseModel):
-    investigation_code: str = Field("INV-91", description="Linked investigation code")
-    question_number: int = Field(17, description="Question sequence number")
+    investigation_code: str = Field(..., description="Linked investigation code")
+    question_number: int = Field(..., description="Question sequence number")
     question_text: str = Field("", description="Engineering question for the current session")
-    vehicle_id: Optional[str] = "CAR-2026-07"
-    setup_id: Optional[str] = "SETUP-91"
+    vehicle_id: Optional[str] = None
+    setup_id: Optional[str] = None
 
 
 class CreateLoopExperimentRequest(BaseModel):
-    question_id: str = Field("Q-17", description="Linked question identifier")
-    experiment_number: int = Field(52, description="Experiment sequence number")
+    question_id: str = Field(..., description="Linked question identifier")
+    experiment_number: int = Field(..., description="Experiment sequence number")
     hypothesis: Optional[str] = None
     changed_parameters: Optional[Dict[str, Any]] = None
     unchanged_parameters: Optional[Dict[str, Any]] = None
@@ -71,51 +71,51 @@ class CreateLoopExperimentRequest(BaseModel):
 
 
 class ExecuteLoopSimulationRequest(BaseModel):
-    experiment_code: str = Field("EXP-52", description="Originating experiment code")
-    simulation_number: int = Field(1844, description="Sequential simulation run number")
+    experiment_code: str = Field(..., description="Originating experiment code")
+    simulation_number: int = Field(..., description="Sequential simulation run number")
     params: Optional[Dict[str, Any]] = None
 
 
 class CompareLoopSetupsRequest(BaseModel):
-    comparison_number: int = Field(31, description="Comparison sequence number")
-    baseline_setup_id: str = Field("SETUP-91")
-    candidate_setup_id: str = Field("SETUP-92")
-    simulation_run_id: str = Field("RUN-001844")
-    measured_session_code: str = Field("TS-381")
+    comparison_number: int = Field(..., description="Comparison sequence number")
+    baseline_setup_id: str = Field(...)
+    candidate_setup_id: str = Field(...)
+    simulation_run_id: str = Field(...)
+    measured_session_code: str = Field(...)
 
 
 class RunLoopOptimizationRequest(BaseModel):
-    experiment_code: str = Field("EXP-52")
-    optimization_number: int = Field(18)
+    experiment_code: str = Field(...)
+    optimization_number: int = Field(...)
     objective: Optional[str] = "MAXIMIZE_LATERAL_GRIP_MINIMIZE_SLIP_SATURATION"
     design_variables: Optional[List[str]] = None
-    sweep_steps: int = Field(5, ge=3, le=10)
+    sweep_steps: int = Field(..., ge=3, le=10)
 
 
 class ExecuteBlindValidationRequest(BaseModel):
-    validation_number: int = Field(31)
-    setup_id: str = Field("SETUP-92")
-    telemetry_session_code: str = Field("TS-381")
+    validation_number: int = Field(...)
+    setup_id: str = Field(...)
+    telemetry_session_code: str = Field(...)
 
 
 class CreateLoopDecisionRequest(BaseModel):
-    decision_number: int = Field(12)
-    selected_setup_id: str = Field("SETUP-92")
+    decision_number: int = Field(...)
+    selected_setup_id: str = Field(...)
     question: Optional[str] = ""
     model_version: Optional[str] = PHYSICS_VERSION
 
 
 class ApproveLoopDecisionRequest(BaseModel):
-    decision_code: str = Field("DEC-12")
-    approval_number: int = Field(8)
+    decision_code: str = Field(...)
+    approval_number: int = Field(...)
     approver_name: str = Field("", description="Approver full name")
-    approver_role: str = Field("Chief Race Engineer")
+    approver_role: str = Field(..., description="Approver role as stated by the approver")
     notes: Optional[str] = ""
 
 
 class NextTrackSessionRequest(BaseModel):
-    approved_decision_code: str = Field("DEC-12")
-    next_session_number: int = Field(382)
+    approved_decision_code: str = Field(...)
+    next_session_number: int = Field(...)
 
 
 class FailureDiagnosticRequest(BaseModel):
@@ -189,7 +189,7 @@ async def create_question_endpoint(
             question_number=req.question_number,
             question_text=req.question_text,
             vehicle_id=req.vehicle_id or "CAR-2026-07",
-            setup_id=req.setup_id or "SETUP-91",
+            setup_id=req.setup_id,
             author=user.name or user.email or "Lead Performance Specialist",
         )
     except Exception as exc:
@@ -346,7 +346,7 @@ async def create_decision_endpoint(
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
             decision_number=req.decision_number,
             selected_setup_id=req.selected_setup_id,
-            question=req.question or "Why did front axle lateral performance decrease in Session 381?",
+            question=req.question or "",
             author=user.name or user.email or "Lead Dynamics Specialist",
             model_version=req.model_version or PHYSICS_VERSION,
         )
