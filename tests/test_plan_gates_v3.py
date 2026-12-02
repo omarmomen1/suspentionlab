@@ -92,3 +92,59 @@ def test_the_ai_tool_catalogue_stays_open_to_everyone():
     finally:
         app.dependency_overrides.pop(verify_api_key, None)
     assert response.status_code == 200, response.text[:200]
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# A deployment without the Stanford reference trace answered a generic 500 for
+# every plan on these three routes. It now says what is missing.
+# ─────────────────────────────────────────────────────────────────────────────
+
+SETUP_ENGINE_PATHS = [c[1] for c in CASES if "setup-engineering" in c[1]]
+
+
+@pytest.mark.parametrize("path", SETUP_ENGINE_PATHS)
+def test_missing_reference_dataset_is_a_503_that_says_so(path, monkeypatch, tmp_path):
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
+
+    monkeypatch.setattr(Phase3LSetupEngineeringService, "DATASET_PATH", tmp_path / "absent.csv")
+    client = _client(PlanTier.PRO.value)
+    try:
+        response = client.post(path, json={})
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)
+    assert response.status_code == 503, f"{path}: {response.status_code} {response.text[:200]}"
+    assert "Reference dataset not installed" in response.json()["detail"]
+
+
+@pytest.mark.parametrize("path", SETUP_ENGINE_PATHS)
+def test_free_account_still_gets_403_not_503_when_dataset_missing(path, monkeypatch, tmp_path):
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
+
+    monkeypatch.setattr(Phase3LSetupEngineeringService, "DATASET_PATH", tmp_path / "absent.csv")
+    client = _client(PlanTier.FREE.value)
+    try:
+        response = client.post(path, json={})
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)
+    assert response.status_code == 403, f"{path}: {response.status_code} {response.text[:200]}"
+
+
+@pytest.mark.parametrize("path", SETUP_ENGINE_PATHS)
+def test_present_dataset_passes_the_check(path, monkeypatch, tmp_path):
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
+
+    present = tmp_path / "present.csv"
+    present.write_text("t_s\n0.0\n")
+    monkeypatch.setattr(Phase3LSetupEngineeringService, "DATASET_PATH", present)
+    client = _client(PlanTier.PRO.value)
+    try:
+        response = client.post(path, json={})
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)
+    assert response.status_code != 503, f"{path}: {response.status_code} {response.text[:200]}"

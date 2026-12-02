@@ -58,6 +58,25 @@ router = APIRouter(prefix="/setup-engineering", tags=["setup-engineering"])
 _PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 
 
+def _require_reference_dataset() -> None:
+    """The engine runs against the Stanford Thunderhill reference trace.
+
+    The file is licensed CC-BY-SA, kept out of tracked code (data/ is
+    gitignored) and fetched by scripts/validation/fetch_stanford_thunderhill.py.
+    A deployment without it used to answer a generic 500 for every plan. Say what
+    is missing instead. This checks the exact path the service reads.
+    """
+    if not Phase3LSetupEngineeringService.DATASET_PATH.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Reference dataset not installed on this server. Setup engineering cannot run until it is provided.",
+        )
+
+
+# Plan gate first, so a FREE account still gets 403 and not a statement about the server.
+_PRO_AND_DATASET = _PRO_ONLY + [Depends(_require_reference_dataset)]
+
+
 # ── Wave 5A: Manifest baseline state ──────────────────────────────────────────
 
 @router.get("/manifest")
@@ -349,7 +368,7 @@ async def create_setup_candidate_endpoint(
         raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
 
 
-@router.post("/simulate", dependencies=_PRO_ONLY)
+@router.post("/simulate", dependencies=_PRO_AND_DATASET)
 async def simulate_candidate_endpoint(
     req: SimulateCandidateRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
@@ -386,7 +405,7 @@ async def compare_setups_endpoint(
     )
 
 
-@router.post("/validate-holdout", dependencies=_PRO_ONLY)
+@router.post("/validate-holdout", dependencies=_PRO_AND_DATASET)
 async def validate_holdout_endpoint(
     req: BlindValidationRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
@@ -550,7 +569,7 @@ async def diagnose_failure_endpoint(
     )
 
 
-@router.post("/execute-workflow", dependencies=_PRO_ONLY)
+@router.post("/execute-workflow", dependencies=_PRO_AND_DATASET)
 async def execute_full_workflow_endpoint(
     approver_name: str = Query("", description="Ignored: the server sets the approver from the authenticated user"),
     approver_role: str = Query("", description="Ignored: the server sets the role from the authenticated user"),
