@@ -30,6 +30,7 @@ import {
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PDFExport from "../../components/PDFExport";
+import { handlingExportMetrics } from "../../lib/exportMetrics";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -450,7 +451,8 @@ function HandlingDashboard() {
                 showToast("Restored from history", "success");
               }}
             />
-            <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`} />
+            <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`}
+              metrics={handlingExportMetrics(diagramData, scenarioData)} />
             <DataExport results={diagramData} fileName="Handling_Analysis" />
           </>
         }
