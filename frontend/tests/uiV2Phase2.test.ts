@@ -430,3 +430,17 @@ describe("VALIDATED tier gate", () => {
     expect(gateValidatedTier("VALIDATED", true)).toBe("VALIDATED");
   });
 });
+
+describe("EvidenceBadge states", () => {
+  it("renders PROVISIONAL with its own label, not the unknown-state fallback", async () => {
+    const { default: EvidenceBadge } = await import("../components/engineering/EvidenceBadge");
+    const html = renderToStaticMarkup(React.createElement(EvidenceBadge, { state: "PROVISIONAL" }));
+    expect(html).toContain("PROVISIONAL");
+    expect(html).toContain("not validated against measured data");
+  });
+  it("keeps VALIDATED available for a state that really is validated", async () => {
+    const { default: EvidenceBadge } = await import("../components/engineering/EvidenceBadge");
+    const html = renderToStaticMarkup(React.createElement(EvidenceBadge, { state: "VALIDATED" }));
+    expect(html).toContain("VALIDATED");
+  });
+});
