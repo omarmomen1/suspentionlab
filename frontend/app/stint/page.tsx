@@ -4,11 +4,33 @@ import { useMemo, useState } from "react";
 import { apiJson } from "../../lib/api";
 import Plot from "../../components/sim/Plot";
 import ChartCard from "../../components/charts/ChartCard";
+import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
+import { item } from "../../components/records/items";
 import { FAULT, GRID, INK, LIME, LIME_FILL, MUTED, limeLayout } from "../../lib/chartTheme";
 import { buildRequest, cumulative, EMPTY_FORM, KINDS, mmss, SAMPLE_FORM, type Compound, type StintForm, type StintResult } from "../../lib/stintModel";
 
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
+const PANELS = [
+  item("stint.panel.laps", "Lap time by lap", "panel", 2),
+  item("stint.panel.gap", "Gap between compounds", "panel", 2),
+];
+const INVENTORY = [
+  item("stint.number.no_stop", "Best without a stop", "number", 1),
+  item("stint.number.one_stop", "Best one stop", "number", 1),
+  item("stint.number.gain", "Stop gain or cost", "number", 1),
+  item("stint.number.stop_lap", "Stop after lap", "number", 1),
+  item("stint.control.inputs", "Race inputs: laps, base lap, fuel, pit loss, fuel source", "control", 2),
+  item("stint.control.compounds", "Compounds with wear bands and sources", "control", 2),
+  item("stint.action.build", "Build stint plan", "action", 1),
+  item("stint.action.sample", "Load illustrative sample", "action", 2),
+  item("stint.control.scrub", "Inspect lap scrubber", "control", 2),
+  ...PANELS,
+  item("stint.detail.note", "Service note", "detail", 3),
+];
 const LINE_COLORS = [LIME, INK, MUTED, "#57C8DC"];
 
 export default function StintPage() {
@@ -19,6 +41,7 @@ export default function StintPage() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [lap, setLap] = useState(1);
+  const [runAt, setRunAt] = useState<string | null>(null);
 
   const edit = (patch: Partial<StintForm>) => { setForm((f) => ({ ...f, ...patch })); setIsSample(false); };
   const editCompound = (i: number, patch: Partial<Compound>) => {
@@ -30,7 +53,7 @@ export default function StintPage() {
     setErr(null); setBusy(true);
     try {
       const res = await apiJson<StintResult>("/api/v1/apexsim/stint-plan", { method: "POST", body: JSON.stringify(buildRequest(form)) });
-      setResult(res); setResultSample(isSample); setLap(1);
+      setResult(res); setResultSample(isSample); setLap(1); setRunAt(new Date().toISOString().slice(0, 16).replace("T", " "));
     } catch (e) {
       setResult(null);
       setErr(e instanceof Error ? e.message : "The stint plan could not be built.");
@@ -71,14 +94,25 @@ export default function StintPage() {
   const at = result?.curves.map((c) => c.laps[Math.min(lap, c.laps.length) - 1]);
   const o = result?.best_one_stop;
 
-  return (
-    <main id="main-content" className="p-4 md:p-8 overflow-y-auto h-full space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-bold text-white">Stint and fuel</h1>
-        <p className="text-sm text-zinc-400 max-w-3xl">Lap time lap by lap from the fuel burn and tire wear you supply, and whether one stop beats none. Every rate is yours and carries its source. Nothing here is estimated for you.</p>
-      </header>
+  const layers = useStudioLayers("stint");
+  const deck = usePanelDeck(layers, PANELS);
+  const numbers: CockpitNumber[] = o && result ? [
+    { id: "stint.number.no_stop", label: "Best without a stop", value: mmss(result.best_no_stop.total_s) },
+    { id: "stint.number.one_stop", label: "Best one stop", value: mmss(o.total_s) },
+    { id: "stint.number.gain", label: o.stops_worth_it ? "Stopping gains" : "Stopping costs", value: Math.abs(o.gain_vs_best_no_stop_s).toFixed(2), unit: "s", tone: o.stops_worth_it ? "ok" : "warn" },
+    { id: "stint.number.stop_lap", label: "Stop after lap", value: String(o.stop_after_lap) },
+  ] : [];
 
-      <section className="grid md:grid-cols-3 gap-3">
+  const filled = (v: string) => v.trim() !== "";
+  const rows = [
+    ...([["Laps", form.laps, ""], ["Base lap", form.baseLap, "s"], ["Start fuel", form.startFuel, "kg"], ["Burn per lap", form.burn, "kg"], ["Fuel effect", form.fuelSPerKg, "s/kg"], ["Pit loss", form.pitLoss, "s"]] as [string, string, string][])
+      .filter(([, v]) => filled(v)).map(([label, value, unit]) => ({ label, value, unit })),
+    ...form.compounds.filter((c) => filled(c.name) && filled(c.deg)).map((c) => ({ label: `${c.name} wear`, value: c.deg, unit: "s/lap" })),
+  ];
+
+  const inputs = (
+    <div className="space-y-4">
+      <section className="grid gap-3 md:grid-cols-3">
         {([["Laps", "laps"], ["Base lap (s)", "baseLap"], ["Start fuel (kg)", "startFuel"], ["Burn per lap (kg)", "burn"], ["Fuel effect (s per kg)", "fuelSPerKg"], ["Pit loss (s)", "pitLoss"]] as [string, keyof StintForm][]).map(([t, k]) => (
           <label key={k} className="space-y-1 block"><span className={lbl}>{t}</span>
             <input aria-label={t} inputMode="decimal" className={box} value={form[k] as string} onChange={(e) => edit({ [k]: e.target.value } as Partial<StintForm>)} /></label>
@@ -88,11 +122,10 @@ export default function StintPage() {
         <label className="space-y-1 block"><span className={lbl}>Source kind</span>
           <select aria-label="Fuel source kind" className={box} value={form.fuelKind} onChange={(e) => edit({ fuelKind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></label>
       </section>
-
       <section className="space-y-2">
         <div className={lbl}>Compounds (wear in seconds per lap, optional low and high for a band)</div>
         {form.compounds.map((c, i) => (
-          <div key={i} className="grid grid-cols-2 md:grid-cols-7 gap-2 p-2 rounded-lg border border-white/10">
+          <div key={i} className="grid grid-cols-2 gap-2 rounded border border-hairline p-2 md:grid-cols-7">
             <input aria-label={`Compound ${i + 1} name`} placeholder="Name" className={box} value={c.name} onChange={(e) => editCompound(i, { name: e.target.value })} />
             <input aria-label={`Compound ${i + 1} wear`} placeholder="Wear s/lap" inputMode="decimal" className={box} value={c.deg} onChange={(e) => editCompound(i, { deg: e.target.value })} />
             <input aria-label={`Compound ${i + 1} low`} placeholder="Low" inputMode="decimal" className={box} value={c.low} onChange={(e) => editCompound(i, { low: e.target.value })} />
@@ -102,51 +135,68 @@ export default function StintPage() {
           </div>
         ))}
         <div className="flex gap-2">
-          {form.compounds.length < 4 && <button type="button" onClick={() => edit({ compounds: [...form.compounds, { name: "", deg: "", low: "", high: "", source: "", kind: "USER_SUPPLIED" }] })} className="px-3 py-1.5 rounded-lg border border-white/15 text-sm text-gray-200">Add compound</button>}
-          {form.compounds.length > 1 && <button type="button" onClick={() => edit({ compounds: form.compounds.slice(0, -1) })} className="px-3 py-1.5 rounded-lg border border-white/15 text-sm text-gray-200">Remove last</button>}
+          {form.compounds.length < 4 && <button type="button" onClick={() => edit({ compounds: [...form.compounds, { name: "", deg: "", low: "", high: "", source: "", kind: "USER_SUPPLIED" }] })} className="rounded border border-hairline px-3 py-1.5 text-sm text-gray-200">Add compound</button>}
+          {form.compounds.length > 1 && <button type="button" onClick={() => edit({ compounds: form.compounds.slice(0, -1) })} className="rounded border border-hairline px-3 py-1.5 text-sm text-gray-200">Remove last</button>}
         </div>
       </section>
+    </div>
+  );
 
-      <div className="flex flex-wrap gap-2 items-center">
-        <button onClick={run} disabled={busy} className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50">{busy ? "Working" : "Build stint plan"}</button>
-        <button type="button" onClick={() => { setForm(SAMPLE_FORM); setIsSample(true); }} className="px-4 py-2 rounded-lg border border-white/15 text-sm text-gray-200">Load illustrative sample</button>
-        <span className="text-xs text-zinc-500">The sample is made-up round numbers to show the screen. It is marked as such on every chart.</span>
+  const panels = result && o && lapPlot && cumPlot ? [
+    { item: PANELS[0], body: (
+      <ChartCard title="Lap time by lap" dataLabel={`${result.fuel_label}; compounds: ${result.curves.map((c) => c.label).join(" | ")}`} sample={resultSample}
+        caption="Bands show your low and high wear. The red dashed line is the best one-stop lap. Fuel burns off, so lap time falls while wear pushes it up.">
+        <Plot data={lapPlot.data as never} layout={lapPlot.layout} style={{ width: "100%", height: 340 }} useResizeHandler />
+        <div className="flex items-center gap-3 text-xs text-zinc-300">
+          <label htmlFor="lapscrub" className={lbl}>Inspect lap</label>
+          <input id="lapscrub" type="range" min={1} max={nLaps} value={lap} onChange={(e) => setLap(Number(e.target.value))} className="flex-1 accent-[#C8F04B]" />
+          <span className="font-mono">{lap}</span>
+        </div>
+        <div className="flex flex-wrap gap-x-5 font-mono text-xs text-zinc-300">
+          {result.curves.map((c, i) => <span key={c.compound}>{c.compound}: {at?.[i]?.lap_s.toFixed(3)} s</span>)}
+          <span>fuel {at?.[0]?.fuel_kg.toFixed(1)} kg</span>
+        </div>
+      </ChartCard>) },
+    ...(result.curves.length > 1 ? [{ item: PANELS[1], body: (
+      <ChartCard title="Gap between compounds over the race" dataLabel="running sum of the lap times above" sample={resultSample}
+        caption="Below zero means that compound is ahead of the first one at that lap. Where the lines cross is where the wear catches up.">
+        <Plot data={cumPlot.data as never} layout={cumPlot.layout} style={{ width: "100%", height: 280 }} useResizeHandler />
+      </ChartCard>) }] : []),
+  ] : [];
+
+  return (
+    <StudioShell
+      pageId="stint"
+      title="Stint and fuel"
+      subtitle="Lap time lap by lap from the fuel burn and tire wear you supply. Every rate is yours and carries its source."
+      status={result ? { label: resultSample ? "Illustrative sample" : "Plan built", tone: resultSample ? "warn" : "ok" } : { label: "Not run", tone: "idle" }}
+      numbers={numbers}
+      primaryAction={{ label: "Build stint plan", onClick: run, loading: busy }}
+      secondaryActions={
+        <>
+          <button type="button" onClick={() => { setForm(SAMPLE_FORM); setIsSample(true); }} className="rounded border border-hairline px-2.5 py-1 text-xs text-gray-200 hover:text-signal">Load illustrative sample</button>
+          <span className="text-xs text-zinc-500">The sample is made-up round numbers to show the screen. It is marked as such on every chart.</span>
+        </>
+      }
+      leftCards={result && o ? (
+        <StudioCard title="Verdict" testId="stint-verdict" aside={<span className={`text-xs font-semibold uppercase ${o.stops_worth_it ? "text-signal" : "text-warning"}`}>{o.stops_worth_it ? "Stop pays" : "No stop"}</span>}>
+          <p className="text-xs text-gray-200">{o.stops_worth_it ? `Stopping gains ${o.gain_vs_best_no_stop_s.toFixed(2)} s on the rates you entered.` : `A stop costs ${Math.abs(o.gain_vs_best_no_stop_s).toFixed(2)} s on the rates you entered.`}</p>
+          <p className="mt-2 text-xs text-gray-400">{o.first_compound} to {o.second_compound}, stop after lap {o.stop_after_lap}. Best no stop: {result.best_no_stop.compound}.</p>
+        </StudioCard>
+      ) : undefined}
+      numbersColumn={{ rows }}
+      footer={{ runAt, acceptance: null }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={INVENTORY}
+    >
+      <div className="flex flex-col gap-3 p-0">
+        <StudioCard title="Race inputs" testId="stint-inputs">{inputs}</StudioCard>
+        {err && <div role="alert" className="rounded border border-fault/50 bg-panel px-3 py-2 text-sm text-fault">{err}</div>}
+        {panels.length > 0 ? <div aria-live="polite" className="space-y-3"><PanelDeck layers={layers} deck={deck} panels={panels} />{result ? <p className="text-xs text-zinc-500">{result.note}</p> : null}</div> : null}
       </div>
-      {err && <div role="alert" className="text-sm text-rose-400">{err}</div>}
-
-      {result && o && lapPlot && cumPlot && (
-        <section className="space-y-5" aria-live="polite">
-          <div className="grid md:grid-cols-3 gap-3">
-            <div className="p-4 rounded-xl border border-white/10"><div className={lbl}>Best without a stop</div><div className="text-white text-lg font-semibold font-mono">{mmss(result.best_no_stop.total_s)}</div><div className="text-xs text-zinc-400">{result.best_no_stop.compound}</div></div>
-            <div className="p-4 rounded-xl border border-white/10"><div className={lbl}>Best one stop</div><div className="text-white text-lg font-semibold font-mono">{mmss(o.total_s)}</div><div className="text-xs text-zinc-400">{o.first_compound} to {o.second_compound}, stop after lap {o.stop_after_lap}</div></div>
-            <div className={"p-4 rounded-xl border " + (o.stops_worth_it ? "border-signal/50 bg-signal/5" : "border-white/10")}><div className={lbl}>Verdict</div>
-              <div className="text-white text-lg font-semibold">{o.stops_worth_it ? `Stopping gains ${o.gain_vs_best_no_stop_s.toFixed(2)} s` : "A stop does not pay"}</div>
-              <div className="text-xs text-zinc-400">{o.stops_worth_it ? "on the rates you entered" : `it costs ${Math.abs(o.gain_vs_best_no_stop_s).toFixed(2)} s on the rates you entered`}</div></div>
-          </div>
-
-          <ChartCard title="Lap time by lap" dataLabel={`${result.fuel_label}; compounds: ${result.curves.map((c) => c.label).join(" | ")}`} sample={resultSample}
-            caption="Bands show your low and high wear. The red dashed line is the best one-stop lap. Fuel burns off, so lap time falls while wear pushes it up.">
-            <Plot data={lapPlot.data as never} layout={lapPlot.layout} style={{ width: "100%", height: 340 }} useResizeHandler />
-            <div className="flex items-center gap-3 text-xs text-zinc-300">
-              <label htmlFor="lapscrub" className={lbl}>Inspect lap</label>
-              <input id="lapscrub" type="range" min={1} max={nLaps} value={lap} onChange={(e) => setLap(Number(e.target.value))} className="flex-1 accent-[#C8F04B]" />
-              <span className="font-mono">{lap}</span>
-            </div>
-            <div className="text-xs font-mono text-zinc-300 flex flex-wrap gap-x-5">
-              {result.curves.map((c, i) => <span key={c.compound}>{c.compound}: {at?.[i]?.lap_s.toFixed(3)} s</span>)}
-              <span>fuel {at?.[0]?.fuel_kg.toFixed(1)} kg</span>
-            </div>
-          </ChartCard>
-
-          {result.curves.length > 1 && (
-            <ChartCard title="Gap between compounds over the race" dataLabel="running sum of the lap times above" sample={resultSample}
-              caption="Below zero means that compound is ahead of the first one at that lap. Where the lines cross is where the wear catches up.">
-              <Plot data={cumPlot.data as never} layout={cumPlot.layout} style={{ width: "100%", height: 280 }} useResizeHandler />
-            </ChartCard>
-          )}
-          <p className="text-xs text-zinc-500">{result.note}</p>
-        </section>
-      )}
-    </main>
+    </StudioShell>
   );
 }
