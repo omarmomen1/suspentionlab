@@ -288,7 +288,7 @@ export default function AuditPage() {
               : verification === null
               ? "bg-zinc-900/40 border-zinc-700/40"
               : verification.is_valid
-              ? "bg-emerald-950/20 border-emerald-800/40"
+              ? "bg-signal/[0.06] border-signal/40"
               : "bg-red-950/20 border-red-800/40"
           }`}>
             <div className="flex items-center justify-between">
@@ -298,12 +298,12 @@ export default function AuditPage() {
               ) : verification === null ? (
                 <RefreshCw size={18} className="text-zinc-400 animate-spin" />
               ) : verification.is_valid ? (
-                <ShieldCheck size={18} className="text-emerald-400" />
+                <ShieldCheck size={18} className="text-signal" />
               ) : (
                 <AlertTriangle size={18} className="text-red-400 animate-pulse" />
               )}
             </div>
-            <div className={`text-xl font-bold mt-2 ${verifyError ? "text-amber-400" : verification === null ? "text-zinc-400" : verification.is_valid ? "text-emerald-400" : "text-red-400"}`}>
+            <div className={`text-xl font-bold mt-2 ${verifyError ? "text-amber-400" : verification === null ? "text-zinc-400" : verification.is_valid ? "text-signal" : "text-red-400"}`}>
               {verifyError ? "UNVERIFIED" : verification === null ? "VERIFYING..." : verification.chain_integrity || (verification.is_valid ? "VALID" : "BROKEN")}
             </div>
             <p className="text-xs text-gray-400 mt-1">
@@ -346,7 +346,7 @@ export default function AuditPage() {
                 className="text-zinc-400 hover:text-white shrink-0"
               >
                 {copiedHash === (verification?.head_hash || logs[0]?.hash) ? (
-                  <CheckCircle2 size={12} className="text-emerald-400" />
+                  <CheckCircle2 size={12} className="text-signal" />
                 ) : (
                   <Copy size={12} />
                 )}
@@ -647,7 +647,7 @@ export default function AuditPage() {
                   </div>
                   <div className="text-xs pt-1">
                     <span className="text-zinc-400">Block Hash (H_{selectedEntry.sequence_number}):</span>
-                    <div className="text-emerald-400 truncate mt-0.5 font-bold">{selectedEntry.hash}</div>
+                    <div className="text-signal truncate mt-0.5 font-bold">{selectedEntry.hash}</div>
                   </div>
                   <div className="text-xs text-zinc-400 pt-1 border-t border-white/5">
                     H_{selectedEntry.sequence_number} = SHA256(H_{selectedEntry.sequence_number - 1} || Canonical(Event_{selectedEntry.sequence_number}))
