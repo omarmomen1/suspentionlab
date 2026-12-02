@@ -107,7 +107,7 @@ def test_incomplete_lap_response_reaches_banner():
     assert 'data-testid="solver-warnings"' in page
     assert "const lapNotConverged = !!result && result.solver_converged === false;" in page
     assert '? "NOT CONVERGED"' in page
-    assert "accent={!lapIncomplete && !lapNotConverged}" in page
+    assert 'tone: !result ? "plain" : !lapIncomplete && !lapNotConverged ? "ok" : "bad"' in page
 
 
 def test_sample_csv_never_produces_correlated_verdict():

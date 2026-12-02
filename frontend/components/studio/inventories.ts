@@ -121,7 +121,154 @@ export const KINEMATICS_INVENTORY: StudioItem[] = [
   ...KINEMATICS_DETAILS,
 ];
 
+
+/**
+ * Lap Sim, the legacy QSS lap studio (app/lap-sim/page.tsx).
+ * Numbers are declared in cockpit order: the first four are the headline numbers.
+ */
+export const LAPSIM_NUMBERS: StudioItem[] = [
+  item("lapsim.number.lap_time", "Lap time", "number", 1),
+  item("lapsim.number.top_speed", "Top speed", "number", 1),
+  item("lapsim.number.max_lat_g", "Max cornering", "number", 1),
+  item("lapsim.number.max_braking_g", "Max braking", "number", 1),
+  item("lapsim.number.sectors", "Sector times S1/S2/S3", "number", 3),
+  item("lapsim.number.front_lltd", "Front LLTD", "number", 3),
+  item("lapsim.number.min_ride_height", "Min ride height F/R", "number", 3),
+  item("lapsim.number.energy", "Mechanical energy", "number", 3),
+  item("lapsim.number.bottoming", "Bottoming events", "number", 3),
+];
+
+export const LAPSIM_PANELS: StudioItem[] = [
+  item("lapsim.panel.trackmap", "Track Map & Sectors", "panel", 2),
+  item("lapsim.panel.traces", "Telemetry Traces", "panel", 2),
+  item("lapsim.panel.surface", "Setup Response Surface", "panel", 2),
+  item("lapsim.panel.terrain", "3D Terrain Elevation", "panel", 2),
+  item("lapsim.panel.envelope", "GG Envelope", "panel", 2),
+  item("lapsim.panel.delta", "Setup A vs B Delta", "panel", 2),
+  item("lapsim.panel.opportunities", "Corner Opportunity Finder", "panel", 2),
+  item("lapsim.panel.architect", "Custom Track Architect", "panel", 2),
+];
+
+export const LAPSIM_DETAILS: StudioItem[] = [
+  item("lapsim.action.run", "Run lap simulation", "action", 1),
+  item("lapsim.action.pin_baseline", "Pin as baseline (Setup A)", "action", 3),
+  item("lapsim.action.compute_surface", "Compute setup grid", "action", 3),
+  item("lapsim.action.apply_optimal", "Apply optimal balance", "action", 3),
+  item("lapsim.control.track_input", "Track input: preset / architect / CSV", "control", 3),
+  item("lapsim.control.circuit", "Championship circuit selector", "control", 3),
+  item("lapsim.control.elevation", "Include elevation (Spa)", "control", 3),
+  item("lapsim.control.overrides_lock", "Manual overrides lock", "control", 3),
+  item("lapsim.control.csv_upload", "Upload CSV / GPX / KML telemetry", "control", 3),
+  item("lapsim.control.sample_csv", "Sample MoTeC CSV", "control", 3),
+  item("lapsim.control.vehicle_sliders", "Vehicle, aero and suspension setup sliders", "control", 3),
+  item("lapsim.control.architect_segments", "Architect segment editor", "control", 3),
+  item("lapsim.detail.legacy_banner", "Legacy QSS notice and ApexSim 2.0 link", "detail", 3),
+  item("lapsim.detail.solver_warnings", "Solver warnings and truthfulness banners", "detail", 3),
+  item("lapsim.detail.next_step", "Next step link", "detail", 3),
+];
+
+export const LAPSIM_INVENTORY: StudioItem[] = [
+  ...LAPSIM_NUMBERS,
+  ...LAPSIM_PANELS,
+  ...LAPSIM_DETAILS,
+];
+
+/**
+ * Telemetry & Correlation Cockpit (app/correlation/page.tsx).
+ */
+export const CORRELATION_NUMBERS: StudioItem[] = [
+  item("correlation.number.samples", "Raw samples", "number", 1),
+  item("correlation.number.channels", "Mapped channels", "number", 1),
+  item("correlation.number.events", "Events detected", "number", 1),
+  item("correlation.number.max_g", "Peak combined G", "number", 1),
+  item("correlation.number.sample_rate", "Sample rate", "number", 3),
+  item("correlation.number.duration", "Dataset duration", "number", 3),
+  item("correlation.number.max_lat_g", "Peak lateral G", "number", 3),
+  item("correlation.number.max_long_g", "Peak longitudinal G", "number", 3),
+];
+
+export const CORRELATION_PANELS: StudioItem[] = [
+  item("correlation.panel.ingestion", "Ingestion & Audit", "panel", 2),
+  item("correlation.panel.health", "Channel Health Matrix", "panel", 2),
+  item("correlation.panel.events", "Event & Anomaly Detector", "panel", 2),
+  item("correlation.panel.model_comparison", "Measured vs Model", "panel", 2),
+  item("correlation.panel.residuals", "Residual Analysis", "panel", 2),
+  item("correlation.panel.session_comparison", "Lap A vs Lap B", "panel", 2),
+];
+
+export const CORRELATION_DETAILS: StudioItem[] = [
+  item("correlation.action.recalculate", "Recalculate models", "action", 1),
+  item("correlation.control.sample_datasets", "Built-in sample datasets", "control", 3),
+  item("correlation.control.upload_csv", "Upload telemetry CSV", "control", 3),
+  item("correlation.control.model_selector", "Model architecture selector", "control", 3),
+  item("correlation.control.channel_selector", "Compared channel selector", "control", 3),
+  item("correlation.control.health_filter", "Channel health state filter", "control", 3),
+  item("correlation.action.investigate_event", "Investigate this event", "action", 3),
+  item("correlation.action.investigate_residual", "Investigate residual", "action", 3),
+  item("correlation.detail.audit_log", "Audit modifications and rejections log", "detail", 3),
+  item("correlation.detail.failure_ux", "Deterministic failure UX card", "detail", 3),
+  item("correlation.detail.sensor_manifest", "Sensor alignment manifest and G-G circle", "detail", 3),
+];
+
+export const CORRELATION_INVENTORY: StudioItem[] = [
+  ...CORRELATION_NUMBERS,
+  ...CORRELATION_PANELS,
+  ...CORRELATION_DETAILS,
+];
+
+/**
+ * 7-Day Engineering Evaluation workspace (app/evaluation/page.tsx).
+ */
+export const EVALUATION_NUMBERS: StudioItem[] = [
+  item("evaluation.number.days_left", "Days remaining", "number", 1),
+  item("evaluation.number.simulations", "Simulations remaining", "number", 1),
+  item("evaluation.number.checklist", "Checklist completed", "number", 1),
+  item("evaluation.number.stage", "Current stage", "number", 1),
+  item("evaluation.number.storage", "Telemetry storage used", "number", 3),
+  item("evaluation.number.projects", "Vehicle projects", "number", 3),
+];
+
+export const EVALUATION_PANELS: StudioItem[] = [
+  item("evaluation.panel.question", "Engineering Question & Investigation", "panel", 2),
+  item("evaluation.panel.vehicle", "Vehicle & Setups Compare", "panel", 2),
+  item("evaluation.panel.experiment", "Hypothesis Experiments", "panel", 2),
+  item("evaluation.panel.optimize", "Pareto Optimizer", "panel", 2),
+  item("evaluation.panel.decision", "Decision Workflow", "panel", 2),
+  item("evaluation.panel.telemetry", "On-Track Telemetry", "panel", 2),
+  item("evaluation.panel.simulate", "Quarter-Car ODE Solver", "panel", 2),
+];
+
+export const EVALUATION_DETAILS: StudioItem[] = [
+  item("evaluation.action.start_investigation", "Start engineering investigation", "action", 1),
+  item("evaluation.action.custom_question", "Try your own question", "action", 3),
+  item("evaluation.action.explore_platform", "Explore the platform", "action", 3),
+  item("evaluation.action.run_experiment", "Run prepared experiment", "action", 3),
+  item("evaluation.action.run_pareto", "Execute Pareto optimizer", "action", 3),
+  item("evaluation.action.create_decision", "Create formal engineering decision", "action", 3),
+  item("evaluation.action.run_simulation", "Run quarter-car simulation", "action", 3),
+  item("evaluation.action.submit_feedback", "Submit engineering feedback", "action", 3),
+  item("evaluation.control.setup_selectors", "Setup A / Setup B selectors", "control", 3),
+  item("evaluation.control.solver_params", "Solver k_s / c inputs", "control", 3),
+  item("evaluation.control.telemetry_scrubber", "Telemetry time scrubber", "control", 3),
+  item("evaluation.detail.studios_grid", "Full application studios links", "detail", 3),
+  item("evaluation.detail.value_explainer", "Connected architecture explainer", "detail", 3),
+  item("evaluation.detail.guided_path", "Guided 10-minute evaluation path", "detail", 3),
+  item("evaluation.detail.checklist", "Backend-verified evaluation checklist", "detail", 3),
+  item("evaluation.detail.feedback", "Evaluation feedback form", "detail", 3),
+  item("evaluation.detail.limit_banner", "Limit reached banner", "detail", 3),
+  item("evaluation.detail.sign_out", "Sign out", "detail", 3),
+];
+
+export const EVALUATION_INVENTORY: StudioItem[] = [
+  ...EVALUATION_NUMBERS,
+  ...EVALUATION_PANELS,
+  ...EVALUATION_DETAILS,
+];
+
 export const STUDIO_INVENTORIES: Record<string, StudioItem[]> = {
   apexsim: APEXSIM_INVENTORY,
   kinematics: KINEMATICS_INVENTORY,
+  "lap-sim": LAPSIM_INVENTORY,
+  correlation: CORRELATION_INVENTORY,
+  evaluation: EVALUATION_INVENTORY,
 };

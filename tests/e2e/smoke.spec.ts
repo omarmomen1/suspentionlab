@@ -173,6 +173,8 @@ test.describe('E2E Smoke Gate: 3D scenes render', () => {
     await page.goto('/lap-sim');
     // Spa with Include Elevation is the default; the terrain view only exists once a lap has run.
     await page.getByRole('button', { name: /run lap simulation/i }).first().click();
+    // The compact cockpit keeps panels behind their chips; bring the terrain panel into view.
+    await page.getByTestId('panel-chip-lapsim.panel.terrain').click();
     await expectRenderedCanvas(page, '[data-testid="terrain-3d"]');
     await page.waitForTimeout(1500);
     expect(problems, problems.join('\n')).toEqual([]);
