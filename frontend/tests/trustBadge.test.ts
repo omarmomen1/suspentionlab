@@ -14,7 +14,8 @@ describe("Wave 6 Trust Badge & Solver Provenance", () => {
     expect(src).toContain("solverVersion");
     expect(src).toContain("runId");
     expect(src).toContain("inputSha256");
-    expect(src).toContain("Verified provenance");
+    expect(src).toContain("Run provenance");
+    expect(src).not.toContain("Verified provenance");
     expect(src).toContain('data-testid="trust-badge"');
   });
 

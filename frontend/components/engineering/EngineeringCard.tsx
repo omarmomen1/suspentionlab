@@ -73,8 +73,8 @@ export default function EngineeringCard({
         )}
 
         {status === "processing" && (
-          <div className="py-12 flex flex-col items-center justify-center gap-3 text-purple-300 font-mono text-xs">
-            <Loader2 size={24} className="animate-spin text-purple-400" />
+          <div className="py-12 flex flex-col items-center justify-center gap-3 text-signal font-mono text-xs">
+            <Loader2 size={24} className="animate-spin text-signal" />
             <span>{statusMessage || "Executing numerical simulation..."}</span>
           </div>
         )}
@@ -97,8 +97,8 @@ export default function EngineeringCard({
 
         {status === "permission_denied" && (
           <div className="py-8 px-4 rounded-2xl bg-zinc-900 border border-zinc-700 text-center space-y-2.5 font-mono text-xs">
-            <Lock size={24} className="text-amber-400 mx-auto" />
-            <div className="font-bold text-amber-300">PERMISSION DENIED (RBAC)</div>
+            <Lock size={24} className="text-signal mx-auto" />
+            <div className="font-bold text-zinc-100">PERMISSION DENIED (RBAC)</div>
             <p className="text-zinc-400 max-w-md mx-auto">{statusMessage || "Requires Chief Engineer seat role to modify setup parameters."}</p>
           </div>
         )}
@@ -111,7 +111,7 @@ export default function EngineeringCard({
         )}
 
         {status === "stale" && (
-          <div className="mb-4 p-2.5 rounded-xl bg-amber-950/30 border border-amber-500/30 flex items-center justify-between text-xs font-mono text-amber-300">
+          <div className="mb-4 p-2.5 rounded-xl bg-black/30 border border-signal/30 flex items-center justify-between text-xs font-mono text-zinc-100">
             <span className="flex items-center gap-2">
               <AlertTriangle size={14} /> Telemetry data is stale (&gt; 30s since DAQ heartbeat)
             </span>
@@ -130,7 +130,7 @@ export default function EngineeringCard({
         )}
 
         {status === "degraded" && (
-          <div className="mb-4 p-2.5 rounded-xl bg-orange-950/30 border border-orange-500/30 flex items-center gap-2 text-xs font-mono text-orange-300">
+          <div className="mb-4 p-2.5 rounded-xl bg-black/30 border border-signal/30 flex items-center gap-2 text-xs font-mono text-zinc-100">
             <AlertTriangle size={14} /> Degraded telemetry: sensor dropouts detected in Rear Ride Height channel.
           </div>
         )}

@@ -17,6 +17,8 @@ export interface DamperScopeProps {
   damper: DamperModel;
   /** Shared design travel limit [mm]. Not a modelled bump stop. */
   travelLimitMm?: number;
+  /** Optional colours. Defaults are the original ApexSim colours. */
+  palette?: { cloud?: string; loop?: string; histogram?: string };
 }
 
 const W = 300;
@@ -51,7 +53,7 @@ function Frame({ title, xLabel, yLabel, children }: { title: string; xLabel: str
  * travel budget, and the work loop (damper force against displacement), whose enclosed area
  * is the energy dissipated per cycle in joules.
  */
-export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, damper, travelLimitMm = 80 }: DamperScopeProps) {
+export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, damper, travelLimitMm = 80, palette }: DamperScopeProps) {
   const a = useMemo(() => {
     const loop = damperWorkLoop(zS, zU, dzS, dzU, damper);
     return { loop, hist: shaftSpeedHistogram(loop.v_mps, 24), budget: travelBudget(time, suspTravelM, travelLimitMm) };
@@ -90,18 +92,18 @@ export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, dampe
 
       <Frame title="Force-velocity and operating cloud" xLabel="Shaft velocity (m/s)" yLabel="Damper force (N)">
         <polyline fill="none" stroke="#C8F04B" strokeWidth={1} points={curve.map(([v, f]) => `${px(v, vLo, vHi).toFixed(1)},${py(f, fLo, fHi).toFixed(1)}`).join(" ")} />
-        {cloud.map(([v, f], i) => <circle key={i} cx={px(v, vLo, vHi)} cy={py(f, fLo, fHi)} r={1.1} fill="#57C8DC" />)}
+        {cloud.map(([v, f], i) => <circle key={i} cx={px(v, vLo, vHi)} cy={py(f, fLo, fHi)} r={1.1} fill={palette?.cloud ?? "#57C8DC"} />)}
       </Frame>
 
       <Frame title="Work loop: force vs displacement" xLabel="Shaft displacement (mm)" yLabel="Damper force (N)">
-        <path d={path} fill="none" stroke="#FFB84D" strokeWidth={1} />
+        <path d={path} fill="none" stroke={palette?.loop ?? "#FFB84D"} strokeWidth={1} />
       </Frame>
 
       <Frame title="Shaft-speed histogram" xLabel="Shaft velocity (m/s)" yLabel="Share of samples">
         {hist.centers.map((c, i) => {
           const bw = (W - PAD - 8) / hist.centers.length;
           const h = (hist.fraction[i] / hMax) * (H - PAD - 8);
-          return <rect key={i} x={PAD + i * bw + 0.5} y={H - PAD - h} width={Math.max(0.5, bw - 1)} height={h} fill="#57C8DC" />;
+          return <rect key={i} x={PAD + i * bw + 0.5} y={H - PAD - h} width={Math.max(0.5, bw - 1)} height={h} fill={palette?.histogram ?? "#57C8DC"} />;
         })}
       </Frame>
 

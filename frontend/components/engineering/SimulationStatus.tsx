@@ -34,7 +34,7 @@ export default function SimulationStatus({
         </div>
         <div className="flex items-center gap-1.5">
           {isRunning ? (
-            <span className="px-2 py-0.5 rounded bg-purple-950/60 border border-purple-500/40 text-purple-300 font-bold text-xs flex items-center gap-1">
+            <span className="px-2 py-0.5 rounded bg-black/30 border border-signal/40 text-signal font-bold text-xs flex items-center gap-1">
               <Loader2 size={10} className="animate-spin" /> RUNNING
             </span>
           ) : isFailed ? (
@@ -42,7 +42,7 @@ export default function SimulationStatus({
               <AlertCircle size={10} /> DIVERGED
             </span>
           ) : (
-            <span className="px-2 py-0.5 rounded bg-emerald-950/60 border border-emerald-500/40 text-emerald-400 font-bold text-xs flex items-center gap-1">
+            <span className="px-2 py-0.5 rounded bg-black/30 border border-signal/40 text-signal font-bold text-xs flex items-center gap-1">
               <CheckCircle2 size={10} /> CONVERGED
             </span>
           )}
@@ -54,7 +54,7 @@ export default function SimulationStatus({
           <span className="text-zinc-400">Solver:</span> <span className="text-white font-semibold">{solverName}</span>
         </div>
         <div>
-          <span className="text-zinc-400">Convergence:</span> <span className="text-emerald-400">{convergence}</span>
+          <span className="text-zinc-400">Convergence:</span> <span className="text-signal">{convergence}</span>
         </div>
         <div className="flex items-center justify-between">
           <span><span className="text-zinc-400">Compute Time:</span> <span className="text-white">{executionTimeMs} ms</span></span>
@@ -64,7 +64,7 @@ export default function SimulationStatus({
 
       {isRunning && (
         <div className="mt-2 w-full bg-white/10 h-1 rounded-full overflow-hidden">
-          <div className="h-full bg-purple-500 rounded-full transition-all" style={{ width: `${progress}%` }} />
+          <div className="h-full bg-signal rounded-full transition-all" style={{ width: `${progress}%` }} />
         </div>
       )}
     </div>

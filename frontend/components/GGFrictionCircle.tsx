@@ -25,8 +25,8 @@ export default function GGFrictionCircle({ maxG, latG, longG, points }: GGFricti
     y0: -maxG,
     x1: maxG,
     y1: maxG,
-    line: { color: "rgba(242, 169, 0, 0.5)", width: 2, dash: "dot" },
-    fillcolor: "rgba(242, 169, 0, 0.05)"
+    line: { color: "rgba(200,240,75, 0.5)", width: 2, dash: "dot" },
+    fillcolor: "rgba(200,240,75, 0.05)"
   };
 
   return (
@@ -46,7 +46,7 @@ export default function GGFrictionCircle({ maxG, latG, longG, points }: GGFricti
                 y: points.longG,
                 type: "scatter" as const,
                 mode: "markers" as const,
-                marker: { color: "rgba(242, 169, 0, 0.35)", size: 3, symbol: "circle" },
+                marker: { color: "rgba(200,240,75, 0.35)", size: 3, symbol: "circle" },
                 name: "Sampled G-G points",
                 hoverinfo: "skip" as const,
               }]

@@ -38,16 +38,16 @@ export default function ConfidenceIndicator({
 
   if (normVal >= 0.8) {
     band = "HIGH";
-    color = "text-emerald-400";
-    barColor = "bg-emerald-400";
-    borderColor = "border-emerald-500/30";
-    bgColor = "bg-emerald-950/20";
+    color = "text-signal";
+    barColor = "bg-signal";
+    borderColor = "border-signal/30";
+    bgColor = "bg-black/30";
   } else if (normVal >= 0.55) {
     band = "MEDIUM";
-    color = "text-amber-400";
-    barColor = "bg-amber-400";
-    borderColor = "border-amber-500/30";
-    bgColor = "bg-amber-950/20";
+    color = "text-signal";
+    barColor = "bg-signal";
+    borderColor = "border-signal/30";
+    bgColor = "bg-black/30";
   }
 
   return (

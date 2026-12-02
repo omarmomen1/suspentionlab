@@ -7,7 +7,7 @@ import { Settings, LogOut, CreditCard, Key, ChevronDown, ShieldCheck } from "luc
 const PLAN_STYLES: Record<string, string> = {
   FREE:       "text-zinc-400 bg-[#1e1e1e]",
   PRO:        "text-signal bg-signal/10",
-  ENTERPRISE: "text-purple-400 bg-purple-900/20",
+  ENTERPRISE: "text-signal bg-black/30",
 };
 
 interface UsageInfo {
@@ -121,7 +121,7 @@ export default function UserMenu() {
                 aria-valuenow={Math.round(usage.utilization_pct)} aria-valuemin={0} aria-valuemax={100}
                 aria-label="Monthly simulation quota usage">
                 <div
-                  className={`h-full rounded-full transition-all ${usage.utilization_pct >= 100 ? "bg-red-500" : usage.utilization_pct >= 80 ? "bg-amber-400" : "bg-amber-500"}`}
+                  className={`h-full rounded-full transition-all ${usage.utilization_pct >= 100 ? "bg-red-500" : usage.utilization_pct >= 80 ? "bg-signal" : "bg-signal"}`}
                   style={{ width: `${Math.min(100, usage.utilization_pct)}%` }}
                 />
               </div>

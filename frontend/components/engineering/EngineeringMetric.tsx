@@ -87,10 +87,10 @@ export default function EngineeringMetric({
             className={`flex items-center gap-1 font-bold ${
               delta.beneficial === undefined
                 ? delta.value > 0
-                  ? "text-emerald-400"
+                  ? "text-signal"
                   : "text-rose-400"
                 : delta.beneficial
-                ? "text-emerald-400"
+                ? "text-signal"
                 : "text-rose-400"
             }`}
           >

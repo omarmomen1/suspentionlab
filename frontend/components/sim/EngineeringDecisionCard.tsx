@@ -107,18 +107,18 @@ export default function EngineeringDecisionCard({
     if (accelRms < 0.315) {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "EXCELLENT (ISO COMFORT)";
       verdictColor = isOutOfDomain
-        ? "text-rose-400 border-rose-500/40 bg-rose-950/40"
-        : "text-emerald-400 border-emerald-500/40 bg-emerald-950/40";
+        ? "text-rose-400 border-rose-500/40 bg-black/30"
+        : "text-signal border-signal/40 bg-black/30";
       verdictDesc = `Comfort vibration is below ISO 2631-1 comfortable limit (RMS: ${accelRms.toFixed(3)} m/s²).`;
     } else if (accelRms < 0.63) {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "GOOD (MODERATE COMFORT)";
       verdictColor = isOutOfDomain
-        ? "text-rose-400 border-rose-500/40 bg-rose-950/40"
-        : "text-cyan-400 border-cyan-500/40 bg-cyan-950/40";
+        ? "text-rose-400 border-rose-500/40 bg-black/30"
+        : "text-signal border-signal/40 bg-black/30";
       verdictDesc = `Vibration level is moderate (RMS: ${accelRms.toFixed(3)} m/s²).`;
     } else {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN · HARSH" : "WARNING (HARSH)";
-      verdictColor = "text-rose-400 border-rose-500/40 bg-rose-950/40";
+      verdictColor = "text-rose-400 border-rose-500/40 bg-black/30";
       verdictDesc = `Vibration level exceeds uncomfortable threshold (RMS: ${accelRms.toFixed(3)} m/s²).`;
     }
   }
@@ -194,8 +194,8 @@ export default function EngineeringDecisionCard({
       </div>
 
       {isCollapsed ? (
-        <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-emerald-950/25 border border-emerald-500/30 text-xs">
-          <span className="text-emerald-300 font-semibold text-xs truncate flex-1">{recommendation}</span>
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-black/30 border border-signal/30 text-xs">
+          <span className="text-signal font-semibold text-xs truncate flex-1">{recommendation}</span>
           <div className="flex items-center gap-2 text-xs font-mono text-zinc-400 shrink-0">
             {accelRms !== null && <span>ISO RMS: <strong className="text-white">{accelRms.toFixed(3)}</strong> m/s²</span>}
             {travelMaxMm !== null && <span>| Travel: <strong className="text-white">{travelMaxMm.toFixed(1)}</strong> mm</span>}
@@ -207,14 +207,14 @@ export default function EngineeringDecisionCard({
           {/* Q1: What changed? */}
           <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.05] space-y-1.5">
             <span className="text-xs uppercase font-bold text-gray-400 flex items-center gap-1">
-              <Sliders size={12} className="text-cyan-400" /> 1. What Changed?
+              <Sliders size={12} className="text-signal" /> 1. What Changed?
             </span>
             {paramDeltas.length > 0 ? (
               <div className="space-y-1 text-xs font-mono">
                 {paramDeltas.map((d) => (
                   <div key={d.label} className="flex justify-between items-center text-gray-300">
                     <span>{d.label}:</span>
-                    <span className={d.delta > 0 ? "text-amber-300" : "text-cyan-300"}>
+                    <span className={d.delta > 0 ? "text-zinc-100" : "text-signal"}>
                       {d.delta > 0 ? `+${d.delta}` : d.delta} {d.unit}
                     </span>
                   </div>
@@ -240,7 +240,7 @@ export default function EngineeringDecisionCard({
           {/* Q3: Is it better? */}
           <div className="p-3 rounded-xl bg-white/[0.02] border border-white/[0.05] space-y-1.5">
             <span className="text-xs uppercase font-bold text-gray-400 flex items-center gap-1">
-              <TrendingUp size={12} className="text-emerald-400" /> 3. Is It Better?
+              <TrendingUp size={12} className="text-signal" /> 3. Is It Better?
             </span>
             <p className="text-gray-200 text-xs leading-relaxed font-semibold">
               {verdictDesc}
@@ -271,11 +271,11 @@ export default function EngineeringDecisionCard({
                 ⚠ OUT-OF-DOMAIN ({validity?.score ?? 0}%): Parameters exceed validated domain bounds. Treat predictions as uncalibrated.
               </p>
             ) : validityTier !== "VALIDATED" ? (
-              <p className="text-amber-300 text-xs">
+              <p className="text-zinc-100 text-xs">
                 ! {validityTier} ({validity?.score ?? 0}%): Directionally valid; verify boundary checks before track sign-off.
               </p>
             ) : (
-              <p className="text-emerald-300 text-xs">
+              <p className="text-signal text-xs">
                 ✓ High-fidelity physics solver verified within physical boundary constraints ({validity?.score ?? 100}%).
               </p>
             )}
@@ -292,15 +292,15 @@ export default function EngineeringDecisionCard({
           {/* Q5: What should I do? */}
           <div className={`p-3 rounded-xl space-y-1.5 md:col-span-2 lg:col-span-2 ${
             hasActionableWarning
-              ? "bg-amber-950/20 border border-amber-500/30"
-              : "bg-emerald-950/20 border border-emerald-500/30"
+              ? "bg-black/30 border border-signal/30"
+              : "bg-black/30 border border-signal/30"
           }`}>
             <span className={`text-xs uppercase font-bold flex items-center gap-1 ${
-              hasActionableWarning ? "text-amber-400" : "text-emerald-400"
+              hasActionableWarning ? "text-signal" : "text-signal"
             }`}>
               {hasActionableWarning ? <AlertTriangle size={12} /> : <CheckCircle2 size={12} />} 5. What Should I Do? (Actionable Recommendation)
             </span>
-            <p className={`${hasActionableWarning ? "text-amber-100" : "text-emerald-100"} text-xs leading-relaxed font-semibold`}>
+            <p className={`${hasActionableWarning ? "text-zinc-100" : "text-signal"} text-xs leading-relaxed font-semibold`}>
               {recommendation}
             </p>
           </div>

@@ -53,26 +53,26 @@ const STATUS_CONFIG: Record<
   }
 > = {
   HEALTHY: {
-    bg: "bg-emerald-950/20",
-    border: "border-emerald-500/30",
-    text: "text-emerald-400",
-    badge: "bg-emerald-500/10 text-emerald-400 border-emerald-500/30",
+    bg: "bg-black/30",
+    border: "border-signal/30",
+    text: "text-signal",
+    badge: "bg-black/30 text-signal border-signal/30",
     icon: CheckCircle2,
     label: "HEALTHY",
   },
   DEGRADED: {
-    bg: "bg-amber-950/20",
-    border: "border-amber-500/30",
-    text: "text-amber-400",
-    badge: "bg-amber-500/10 text-amber-400 border-amber-500/30",
+    bg: "bg-black/30",
+    border: "border-signal/30",
+    text: "text-signal",
+    badge: "bg-black/30 text-signal border-signal/30",
     icon: AlertTriangle,
     label: "DEGRADED",
   },
   DRIFTING: {
-    bg: "bg-orange-950/20",
-    border: "border-orange-500/30",
-    text: "text-orange-400",
-    badge: "bg-orange-500/10 text-orange-400 border-orange-500/30",
+    bg: "bg-black/30",
+    border: "border-signal/30",
+    text: "text-signal",
+    badge: "bg-black/30 text-signal border-signal/30",
     icon: Activity,
     label: "DRIFTING",
   },
@@ -147,8 +147,8 @@ export default function ModelHealthIndicator({
                   data.divergencePercent > 5
                     ? "text-red-400"
                     : data.divergencePercent > 3
-                    ? "text-amber-400"
-                    : "text-emerald-400"
+                    ? "text-signal"
+                    : "text-signal"
                 }`}
               >
                 {data.divergencePercent.toFixed(1)}%
@@ -160,7 +160,7 @@ export default function ModelHealthIndicator({
                 {data.driftScore.toFixed(2)}
               </span>
               {data.trend === "improving" && (
-                <TrendingDown className="w-3 h-3 text-emerald-400" />
+                <TrendingDown className="w-3 h-3 text-signal" />
               )}
               {data.trend === "degrading" && (
                 <TrendingUp className="w-3 h-3 text-red-400" />
@@ -185,8 +185,8 @@ export default function ModelHealthIndicator({
 
       {/* Warning message if any */}
       {data.warningMessage && (
-        <div className="mt-2.5 px-2.5 py-1.5 rounded bg-amber-500/10 border border-amber-500/20 text-xs text-amber-300 flex items-center gap-1.5">
-          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-amber-400" />
+        <div className="mt-2.5 px-2.5 py-1.5 rounded bg-black/30 border border-signal/40 text-xs text-zinc-100 flex items-center gap-1.5">
+          <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-signal" />
           <span>{data.warningMessage}</span>
         </div>
       )}
