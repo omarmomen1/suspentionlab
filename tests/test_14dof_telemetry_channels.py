@@ -28,9 +28,9 @@ from suspensionlab.physics.dynamic_lap_sim import (
     DynamicTrackModel,
     LapSimulationOutcome,
 )
+from suspensionlab.backend.api.lap_sim_wire import THIN_FACTOR, thin_payload
 from suspensionlab.physics.dynamic_lap_telemetry import (
     CORNERS,
-    THIN_FACTOR,
     RecordingLapSimulator,
     build_recording_simulator,
     merge_channels_into_payload,
@@ -89,7 +89,7 @@ def lap() -> tuple[DynamicLapResult, dict]:
         ay_limit=10.0,
     )
     assert result.outcome == LapSimulationOutcome.LAP_COMPLETED, result.termination_reason
-    return result, channels
+    return result, thin_payload(channels)
 
 
 def test_every_channel_is_present_and_sample_aligned(lap):
@@ -216,7 +216,7 @@ def test_merge_leaves_existing_telemetry_intact(lap):
 
 def test_unrecorded_simulator_yields_empty_channels():
     """A simulator that never stepped reports only the thinning note, and must not raise."""
-    empty = RecordingLapSimulator().channels_payload()
+    empty = thin_payload(RecordingLapSimulator().channels_payload())
     assert set(empty) == {"channels_thinning"}
     payload = merge_channels_into_payload({"telemetry": {}}, empty)
     assert set(payload["telemetry"]) == {"channels_thinning"}

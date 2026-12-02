@@ -19,14 +19,14 @@ line sample. This suite pins that contract:
 
 import math
 
-from suspensionlab.physics.dynamic_lap_telemetry import (
-    CORNERS,
+from suspensionlab.backend.api.lap_sim_wire import (
     PEAK_CHANNEL_PREFIXES,
     THIN_FACTOR,
-    RecordingLapSimulator,
     bucket_extrema,
     thin_channel,
+    thin_payload,
 )
+from suspensionlab.physics.dynamic_lap_telemetry import CORNERS, RecordingLapSimulator
 
 
 def _samples(n, fn):
@@ -66,7 +66,7 @@ def test_payload_thins_all_channels_and_marks_only_peak_channels():
     for corner in CORNERS:
         sim.samples[f"unsprung_travel_{corner}_mm"] = _samples(n, lambda i: i * 0.1)
         sim.samples[f"wheel_speed_{corner}_rads"] = _samples(n, lambda i: 100.0 + i)
-    payload = sim.channels_payload()
+    payload = thin_payload(sim.channels_payload())
 
     assert payload["channels_thinning"]["factor"] == THIN_FACTOR
     for corner in CORNERS:
@@ -85,7 +85,7 @@ def test_peak_prefixes_cover_travel_and_velocity_only():
 
 def test_empty_record_yields_empty_lists():
     sim = RecordingLapSimulator()
-    payload = sim.channels_payload()
+    payload = thin_payload(sim.channels_payload())
     assert payload["channels_thinning"]["factor"] == THIN_FACTOR
     mins, maxs = bucket_extrema([])
     assert mins == [] and maxs == []

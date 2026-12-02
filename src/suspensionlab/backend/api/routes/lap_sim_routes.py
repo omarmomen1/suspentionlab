@@ -789,7 +789,9 @@ async def run_lap_sim(
 
             dyn_sim = build_recording_simulator(params=dyn_params)
             result = await loop.run_in_executor(None, solve_dynamic_lap, dyn_sim, dyn_track)
-            dyn_channels = dyn_sim.channels_payload()
+            from suspensionlab.backend.api.lap_sim_wire import thin_payload
+
+            dyn_channels = thin_payload(dyn_sim.channels_payload())
         else:
             result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
     except HTTPException:
@@ -804,10 +806,10 @@ async def run_lap_sim(
     if "dyn_channels" in locals():
         telemetry = payload.setdefault("telemetry", {})
         telemetry.update(dyn_channels)
-        # The new 14-DOF channels are thinned (see dynamic_lap_telemetry.THIN_META).
+        # The new 14-DOF channels are thinned (see lap_sim_wire.THIN_META).
         # Give the page the matching time base and the same exact-peak treatment
         # for wheel loads, which stay at full rate for existing consumers.
-        from suspensionlab.physics.dynamic_lap_telemetry import THIN_FACTOR, bucket_extrema
+        from suspensionlab.backend.api.lap_sim_wire import THIN_FACTOR, bucket_extrema
 
         times = result.times if hasattr(result, "times") else None
         if times is not None and len(times):
