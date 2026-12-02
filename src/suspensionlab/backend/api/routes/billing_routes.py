@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 from suspensionlab.backend.database.core import get_db_dependency
+from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.shared.models import PlanTier
 import stripe
@@ -32,6 +33,16 @@ def _stripe_pro_price_id() -> str | None:
 
 def _stripe_enterprise_price_id() -> str | None:
     return os.getenv("STRIPE_ENTERPRISE_PRICE_ID") or settings.stripe_enterprise_price_id
+
+
+async def _revoke_owned_teams(db: AsyncSession, user) -> None:
+    """When an entitlement ends, teams the user owns end with it: members inherit
+    the team's plan, so a paid team row would keep a refunded or cancelled
+    buyer's whole team on ENTERPRISE."""
+    owned = await db.execute(select(Team).where(Team.owner_id == user.id))
+    for team in owned.scalars().all():
+        team.plan = PlanTier.FREE.value
+        team.plan_ends_at = None
 
 def _get_user_id_from_request(request: Request) -> str:
     """Extract authenticated user ID from JWT state (set by auth middleware)."""
@@ -258,6 +269,7 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db_dep
                     user.plan = PlanTier.FREE
                     user.billing_subscription_id = None
                     user.plan_source = None
+                    await _revoke_owned_teams(db, user)
                 else:
                     logger.warning(
                         "Stripe webhook: subscription.deleted for user %s with plan_source='%s' — plan untouched.",
@@ -284,6 +296,7 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db_dep
                 user.plan = PlanTier.FREE
                 user.billing_subscription_id = None
                 user.plan_source = None
+                await _revoke_owned_teams(db, user)
                 logger.warning("Stripe charge.refunded: downgraded user %s to FREE.", user.id)
             _mark_applied(user)
         else:

@@ -458,7 +458,7 @@ async def test_verify_license_uses_gumroad_product_id_and_team_product_id(
     team_resp.json.return_value = {
         "success": True,
         "uses": 1,
-        "purchase": {"product_id": "prod_team_999", "refunded": False, "chargebacked": False},
+        "purchase": {"product_id": "prod_team_999", "quantity": 3, "is_multiseat_license": True, "refunded": False, "chargebacked": False},
     }
     mock_client_team = MagicMock()
     mock_client_team.__aenter__ = AsyncMock(return_value=mock_client_team)

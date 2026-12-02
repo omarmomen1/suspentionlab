@@ -262,7 +262,7 @@ function TeamSettingsContent() {
 
 export default function TeamSettings() {
   return (
-    <PlanGate required="ENTERPRISE" feature="Race Team Workspace & Up to 10 Seats">
+    <PlanGate required="ENTERPRISE" feature="Team Pass Workspace (3+ seats)">
       <TeamSettingsContent />
     </PlanGate>
   );
