@@ -4,42 +4,19 @@ import { buildQCarPayload, DEFAULT_QCAR_PARAMS } from "../../lib/qcarParams";
 import React, { useState, useEffect, Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import {
-  ArrowLeft,
-  Activity,
-  AlertTriangle,
-  AlertCircle,
-  Sparkles,
-  ShieldCheck,
-  CheckCircle2,
-  Sliders,
-  TrendingDown,
-  TrendingUp,
-  Cpu,
-  Layers,
-  FileCheck,
-  RotateCcw,
-  ArrowRight,
-  Info,
-  Clock,
-  RefreshCw,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertCircle, RefreshCw, Sparkles } from "lucide-react";
 import NextStepLink from "../../components/NextStepLink";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
-import {
-  EvidenceBadge,
-  ValidationBadge,
-  ConfidenceIndicator,
-  WhyButton,
-  EngineeringMetric,
-  EngineeringCard,
-  TelemetryChart,
-  ParameterEditor,
-  ConstraintWarning,
-  ApprovalState,
-  ExperimentButton,
-  SimulationStatus,
-} from "../../components/engineering";
+import ApprovalState from "../../components/engineering/ApprovalState";
+import StudioShell from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import StudioCard from "../../components/studio/StudioCard";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import type { CockpitNumber } from "../../components/studio/StudioShell";
+import VerdictRail from "../../components/v2/VerdictRail";
+import { BTN, BTN_PRIMARY, Callout, DataTable, Group, KV, PanelFrame, ParamSlider, Tag } from "../../components/workflow/parts";
+import { INVESTIGATE_INVENTORY, INVESTIGATE_NUMBERS, INVESTIGATE_PANELS } from "./inventory";
 import {
   SimulationApi,
   DigitalTwinApi,
@@ -290,656 +267,409 @@ function InvestigateContent() {
       ? Math.max(...simResult.susp_travel.map((v: number) => Math.abs(v))) * 1000
       : null;
 
+  // Layer state: Compact / Full data and the pinned panels and numbers.
+  const layers = useStudioLayers("investigate");
+  const STAGES = ["WHAT", "WHY", "EVIDENCE", "TEST"] as const;
+  const PANEL_FOR_STAGE: Record<(typeof STAGES)[number], string> = {
+    WHAT: "investigate.panel.what",
+    WHY: "investigate.panel.why",
+    EVIDENCE: "investigate.panel.evidence",
+    TEST: "investigate.panel.test",
+  };
+  const visibility = panelVisibility(layers.mode, INVESTIGATE_PANELS, layers.pinned, PANEL_FOR_STAGE[activeStage]);
+  const showPanel = (panelId: string) => {
+    const stage = STAGES.find((s) => PANEL_FOR_STAGE[s] === panelId);
+    if (!stage) return;
+    setActiveStage(stage);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const evidenceCount = question?.linked_evidence?.length ?? 0;
+  const cockpitValue = (id: string): CockpitNumber | null => {
+    switch (id) {
+      case "investigate.number.zeta":
+        return simResult?.zeta_s != null ? { id, label: "Sprung damping ratio", value: simResult.zeta_s.toFixed(3), unit: "ζ" } : null;
+      case "investigate.number.heave_freq":
+        return simResult?.f_n_s != null ? { id, label: "Heave natural freq", value: simResult.f_n_s.toFixed(2), unit: "Hz" } : null;
+      case "investigate.number.peak_travel":
+        return peakTravelMm != null ? { id, label: "Peak suspension travel", value: peakTravelMm.toFixed(1), unit: "mm" } : null;
+      case "investigate.number.evidence_channels":
+        return question ? { id, label: "Linked evidence channels", value: String(evidenceCount), tone: "plain" } : null;
+      case "investigate.number.rms_accel":
+        return simResult?.rms_body_accel != null ? { id, label: "Body RMS accel", value: simResult.rms_body_accel.toFixed(3), unit: "m/s²" } : null;
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = cockpitNumberIds(INVESTIGATE_NUMBERS, layers.pinned)
+    .map(cockpitValue)
+    .filter((n): n is CockpitNumber => Boolean(n));
+
+  const resetCandidate = () => {
+    setRearLsc(2800);
+    setRearSpring(38000);
+    setFrontRh(28);
+  };
+  const runExperiment = () => {
+    handleRunExperiment().catch(() => undefined);
+  };
+
   if (questionLoading) {
     return (
-      <div className="min-h-screen bg-[#08080a] text-zinc-400 p-8 pt-24 font-mono flex items-center justify-center">
-        <div className="flex items-center gap-2">
-          <RefreshCw size={18} className="animate-spin text-signal" />
-          <span>Retrieving Engineering Question Artifact ({qId})...</span>
-        </div>
+      <div className="flex min-h-[60vh] items-center justify-center gap-2 bg-black p-8 font-mono text-sm text-gray-400">
+        <RefreshCw size={16} className="animate-spin text-signal" />
+        <span>Retrieving engineering question ({qId})...</span>
       </div>
     );
   }
 
   if (questionError || !question) {
     return (
-      <div className="w-full bg-[#08080a] text-white min-h-screen pt-24 pb-16 px-4 sm:px-6 font-sans">
-        <div className="max-w-2xl mx-auto space-y-6">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xs font-mono text-gray-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft size={14} /> Back to Command Center
-          </Link>
-
-          <div className="p-8 rounded-3xl bg-rose-950/20 border border-rose-500/30 font-mono space-y-4">
-            <div className="flex items-center gap-2 text-rose-400 font-bold text-sm">
-              <AlertCircle size={20} />
-              <span>ENGINEERING QUESTION NOT FOUND</span>
-            </div>
-            <p className="text-xs text-gray-300 font-sans">
-              {questionError || `No engineering question with ID '${qId}' exists for your active organization.`}
-            </p>
-            <div className="pt-2 flex gap-3">
-              <Link
-                href="/"
-                className="px-4 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-xs font-bold transition-all"
-              >
-                Return to Command Center
-              </Link>
-            </div>
-          </div>
-        </div>
+      <div className="mx-auto max-w-2xl space-y-4 bg-black p-6">
+        <Link href="/" className="inline-flex items-center gap-2 text-xs text-gray-400 hover:text-signal">
+          <ArrowLeft size={14} /> Back to Command Center
+        </Link>
+        <Callout tone="bad" title="Engineering question not found" role="alert" testId="investigate-not-found">
+          <p className="flex items-start gap-2">
+            <AlertCircle size={14} className="mt-0.5 shrink-0" />
+            <span>{questionError || `No engineering question with ID '${qId}' exists for your active organization.`}</span>
+          </p>
+        </Callout>
+        <Link href="/" className={BTN}>
+          Return to Command Center
+        </Link>
       </div>
     );
   }
 
-  return (
-    <div className="w-full bg-[#08080a] text-white selection:bg-signal selection:text-black min-h-screen pt-20 pb-16 px-4 sm:px-6 font-sans">
-      <div className="max-w-[1520px] mx-auto">
-        {simError && (
-          <div role="alert" data-testid="investigate-error" className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-red-500/40 bg-red-500/5 p-3 text-xs text-red-200">
-            <span>{simError}</span>
-            <button type="button" onClick={() => setSimError(null)} className="shrink-0 font-mono text-red-300 hover:text-white">Dismiss</button>
-          </div>
-        )}
-        {/* Navigation Breadcrumb & Back Link */}
-        <div className="flex flex-wrap items-center justify-between gap-4 mb-6">
-          <Link
-            href="/"
-            className="inline-flex items-center gap-2 text-xs font-mono text-gray-400 hover:text-white transition-colors"
-          >
-            <ArrowLeft size={14} /> Back to Command Center
-          </Link>
+  const confidence = (question as { confidence?: number }).confidence;
+  const envelopeMm = 50.0;
+  const mechanismTitle = isTire
+    ? "Tire saturation and slip envelope"
+    : isAero
+      ? "Aerodynamic centre of pressure"
+      : "Damper velocity and platform damping";
+  const mechanism: Array<{ step: string; body: string }> = isTire
+    ? [
+        { step: "Lateral weight transfer and slip angle", body: "Lateral load transfer [dFz = m * ay * (hcg / t)] shifts normal load outward. The front axle slip angle approaches the peak slip angle and the tire saturates non-linearly (Pacejka MF5.2)." },
+        { step: "Cornering stiffness loss", body: "Past the peak slip angle the normalised cornering stiffness drops. Lateral force capacity saturates and the car stops following steering input, which reads as understeer." },
+        { step: "Load distribution through ARB stiffness", body: "Reducing front anti-roll bar stiffness shifts roll resistance rearward, unloads the front outer tire and recovers slip angle margin." },
+      ]
+    : isAero
+      ? [
+          { step: "Dynamic ride height and pitch", body: "Coupled heave and pitch excitation makes ride height vary. Splitter and diffuser clearance oscillate during combined braking and yaw." },
+          { step: "Diffuser expansion separation", body: "When rear ride height rises, the diffuser expansion can exceed the adverse pressure gradient limit and the flow separates, cutting downforce." },
+          { step: "Centre of pressure migration", body: "The aerodynamic centre of pressure shifts, which destabilises the entry platform in medium and high speed turns." },
+        ]
+      : [
+          { step: "Dynamic weight transfer and damper velocity", body: "Under trail braking, longitudinal transfer [dFz = m * ax * (hcg / L)] unloads the rear axle and the rear damper moves through its low-speed rebound range." },
+          { step: "Low-speed rebound damping force", body: "If the damping ratio [zeta = c / (2 * sqrt(ks * ms))] is low, the rear body lifts instead of holding a flat platform." },
+          { step: "Diffuser platform disturbance", body: "Under-floor ground effect is sensitive to ride height. Rear extension moves the diffuser away from its optimum and costs rear downforce on corner entry." },
+        ];
+  const travelSeries =
+    simResult && Array.isArray(simResult.time) && Array.isArray(simResult.susp_travel) && simResult.time.length > 1
+      ? { t: simResult.time as number[], y: (simResult.susp_travel as number[]).map((v) => v * 1000) }
+      : null;
 
+  const frame = (stage: (typeof STAGES)[number], title: string, body: React.ReactNode) => {
+    const panelId = PANEL_FOR_STAGE[stage];
+    return (
+      <section
+        key={stage}
+        id={`panel-${panelId}`}
+        data-testid={`investigate-panel-${stage.toLowerCase()}`}
+        data-panel-state={visibility.shown.includes(panelId) ? "shown" : "hidden"}
+        className={panelClassName(visibility, panelId)}
+      >
+        <PanelFrame title={title} pinned={layers.pinned.includes(panelId)}>
+          {body}
+        </PanelFrame>
+      </section>
+    );
+  };
+
+  const evidenceRows = question.linked_evidence ?? [];
+
+  return (
+    <StudioShell
+      pageId="investigate"
+      title="Telemetry Investigation"
+      subtitle={`${question.question_id} · ${question.title}`}
+      methodLabel="Quarter-car ODE"
+      status={{ label: question.status.replace(/_/g, " "), tone: "idle" }}
+      numbers={cockpitNumbers}
+      primaryAction={{ label: "Run experiment", onClick: runExperiment }}
+      secondaryActions={
+        <>
+          <Link href="/" className={BTN}>
+            <ArrowLeft size={12} /> Command Center
+          </Link>
+          <NextStepLink />
+        </>
+      }
+      onReset={resetCandidate}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={INVESTIGATE_INVENTORY}
+      leftCards={
+        <>
+          <VerdictRail
+            status={simResult ? "COMPLETED" : "NOT_RUN"}
+            statusLabel={simResult ? "Run complete" : "Not run"}
+            solverVersion={simResult?.solver ?? null}
+            runId={simulation.activeRunId}
+            heroes={[
+              { label: "Question status", value: question.status.replace(/_/g, " ") },
+              { label: "Severity", value: question.severity },
+              ...(typeof confidence === "number" && confidence > 0
+                ? [{ label: "Backend correlation confidence", value: `${Math.round(confidence * 100)}%` }]
+                : []),
+            ]}
+          />
+          <StudioCard title="Test conditions" testId="investigate-test-conditions">
+            <KV
+              rows={[
+                { label: "Vehicle", value: `${vehicle.name} (${vehicle.version})` },
+                { label: "Setup", value: `${setup.name} (${setup.version})` },
+                { label: "Track", value: track.name },
+                { label: "Session", value: sessionName },
+                { label: "Model", value: modelVersion },
+              ]}
+            />
+          </StudioCard>
           {twinMissing ? (
-            <div className="mb-6 rounded-xl border border-amber-500/40 bg-amber-500/5 p-4" data-testid="twin-empty-state">
-              <div className="text-sm font-semibold text-amber-300 mb-1">No digital twin yet</div>
-              <p className="text-xs text-gray-400 mb-3">
+            <StudioCard title="Digital twin" testId="twin-empty-state">
+              <p className="mb-2 text-xs text-gray-300">
                 This workspace has no active twin, so there is nothing to investigate against. Create one to start.
               </p>
-              <button
-                type="button"
-                onClick={createTwinFromEmptyState}
-                disabled={creatingTwin}
-                data-testid="create-twin-cta"
-                className="px-3 py-1.5 rounded-lg bg-signal text-carbon border border-signal text-xs font-bold disabled:opacity-50"
-              >
+              <button type="button" onClick={createTwinFromEmptyState} disabled={creatingTwin} data-testid="create-twin-cta" className={BTN_PRIMARY}>
                 {creatingTwin ? "Creating twin..." : "Create Twin"}
               </button>
-            </div>
+            </StudioCard>
           ) : null}
-
-          {/* Active Vehicle Context Badges */}
-          <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-            <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-300">
-              VEHICLE: <strong className="text-white">{vehicle.name}</strong> ({vehicle.version})
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-300">
-              SETUP: <strong className="text-white">{setup.name}</strong> ({setup.version})
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-white/5 border border-white/10 text-gray-300">
-              TRACK: <strong className="text-white">{track.name}</strong>
-            </span>
-            <span className="px-2.5 py-1 rounded-lg bg-blue-950/40 border border-blue-500/30 text-blue-300">
-              SESSION: <strong>{sessionName}</strong>
-            </span>
-          </div>
-        </div>
-
-        {/* Anomaly Investigation Header Banner (Dynamically Driven by Question) */}
-        <div className="p-6 rounded-3xl bg-gradient-to-r from-amber-950/40 via-[#111116] to-[#111116] border border-amber-500/30 mb-8 shadow-2xl relative overflow-hidden">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2 mb-2 font-mono text-xs">
-                <EvidenceBadge state={question.severity === "CRITICAL" ? "DEGRADED" : "MEASURED"} size="sm" />
-                <span className="text-amber-400 font-bold uppercase tracking-wider">
-                  ENGINEERING INVESTIGATION ACTIVE
-                </span>
-                <span className="text-zinc-400">•</span>
-                <span className="text-gray-400">ID: {question.question_id}</span>
-                <span className="text-zinc-400">•</span>
-                <span className="text-gray-400">STATUS: {question.status}</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
-                {question.title}
-              </h1>
-              <NextStepLink />
-              <p className="text-xs text-gray-300 mt-1 max-w-2xl leading-relaxed font-sans">
-                {question.question_text}
-              </p>
-              <div className="text-xs text-zinc-400 font-mono mt-2">
-                Subsystem: <span className="text-zinc-300">{question.context?.subsystem || question.vehicle_id}</span> • Author: <span className="text-zinc-300">{question.author_name}</span>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-end gap-2 shrink-0">
-              <ValidationBadge status={question.severity === "CRITICAL" ? "CONDITIONAL" : "VALIDATED"} score={question.severity === "CRITICAL" ? 78 : 91} size="sm" />
-              {(() => {
-                const qConf = (question as { confidence?: number }).confidence;
-                return typeof qConf === "number" && qConf > 0 ? (
-                  <ConfidenceIndicator confidence={qConf} sourceTag="Backend Correlation Confidence" size="sm" />
-                ) : (
-                  <span className="px-2 py-1 rounded border border-amber-500/40 bg-amber-500/10 text-amber-300 text-xs font-mono uppercase">
-                    SAMPLE / UNVALIDATED
-                  </span>
-                );
-              })()}
-            </div>
-          </div>
-
-          {/* 4-Stage Workflow Progression Tabs */}
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mt-6 pt-4 border-t border-white/[0.08]">
-            {[
-              { id: "WHAT", step: "01", title: "WHAT IS HAPPENING?", desc: "Observed Symptom & Residual" },
-              { id: "WHY", step: "02", title: "WHY?", desc: "Physical Mechanism & Causal Chain" },
-              { id: "EVIDENCE", step: "03", title: "WHAT EVIDENCE SUPPORTS THIS?", desc: "Telemetry vs ODE Overlay" },
-              { id: "TEST", step: "04", title: "WHAT SHOULD I TEST?", desc: "Candidate Setup Experiment" },
-            ].map((st) => (
-              <button
-                key={st.id}
-                onClick={() => setActiveStage(st.id as any)}
-                className={`p-3 rounded-2xl border text-left transition-all font-mono ${
-                  activeStage === st.id
-                    ? "bg-signal/15 border-signal text-white"
-                    : "bg-white/[0.02] border-white/[0.06] text-gray-400 hover:border-white/20 hover:text-white"
-                }`}
-              >
-                <div className="text-xs font-bold text-signal mb-0.5">STAGE {st.step}</div>
-                <div className="text-xs font-bold text-white font-sans">{st.title}</div>
-                <div className="text-xs text-gray-400 truncate mt-0.5 font-sans">{st.desc}</div>
+        </>
+      }
+      numbersColumn={{
+        rows: [
+          { label: "Rear low-speed damping", value: rearLsc.toLocaleString("en-US"), unit: "Ns/m" },
+          { label: "Rear spring stiffness", value: rearSpring.toLocaleString("en-US"), unit: "N/m" },
+          { label: "Front static ride height", value: String(frontRh), unit: "mm" },
+          { label: "Sprung mass", value: String(vehicle.mass_kg ? vehicle.mass_kg / 4 : 200), unit: "kg" },
+          { label: "Tire rate", value: (280000).toLocaleString("en-US"), unit: "N/m" },
+          { label: "Run length", value: "3.0", unit: "s" },
+          ...(simResult?.rms_body_accel != null ? [{ label: "Body RMS accel", value: simResult.rms_body_accel.toFixed(3), unit: "m/s²" }] : []),
+        ],
+        allInputsLabel: "All inputs",
+        allInputs: (
+          <div className="space-y-2" data-testid="investigate-inputs">
+            <ParamSlider testId="param-rear-lsc" label="Rear low-speed damping (c_rear)" unit="Ns/m" value={rearLsc} baseline={2800} min={2200} max={3400} step={10} onChange={setRearLsc} />
+            <ParamSlider testId="param-rear-spring" label="Rear main spring (k_spring_rear)" unit="N/m" value={rearSpring} baseline={38000} min={30000} max={45000} step={100} onChange={setRearSpring} />
+            <ParamSlider testId="param-front-rh" label="Front static ride height" unit="mm" value={frontRh} baseline={28} min={20} max={35} step={0.5} onChange={setFrontRh} />
+            <p className="text-xs text-gray-500">Front ride height is recorded with the candidate but is not an input to the quarter-car run.</p>
+            <div className="flex gap-2">
+              <button type="button" onClick={runExperiment} className={BTN_PRIMARY}>
+                Run experiment
               </button>
-            ))}
+              <button type="button" onClick={resetCandidate} className={BTN}>
+                Reset to baseline
+              </button>
+            </div>
           </div>
+        ),
+      }}
+      footer={{
+        build: simResult?.model_version ?? modelVersion,
+        inputHash: null,
+        runAt: null,
+        acceptance: null,
+      }}
+    >
+      <div className="flex flex-col gap-3 p-0">
+        {simError ? (
+          <Callout tone="bad" role="alert" testId="investigate-error">
+            <div className="flex items-start justify-between gap-3">
+              <span>{simError}</span>
+              <button type="button" onClick={() => setSimError(null)} className="shrink-0 font-mono text-gray-300 hover:text-signal">
+                Dismiss
+              </button>
+            </div>
+          </Callout>
+        ) : null}
 
-          {/* Previous / Next Stage navigation */}
-          {(() => {
-            const order = ["WHAT", "WHY", "EVIDENCE", "TEST"] as const;
-            const idx = order.indexOf(activeStage);
-            return (
-              <div className="flex items-center justify-between mt-3">
-                <button
-                  onClick={() => idx > 0 && setActiveStage(order[idx - 1])}
-                  disabled={idx === 0}
-                  className="px-3 py-1.5 rounded-lg border border-white/10 text-xs font-mono text-gray-300 hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  &larr; Previous Stage
-                </button>
-                <span className="text-xs font-mono text-zinc-400">Stage {idx + 1} of {order.length}</span>
-                <button
-                  onClick={() => idx < order.length - 1 && setActiveStage(order[idx + 1])}
-                  disabled={idx === order.length - 1}
-                  className="px-3 py-1.5 rounded-lg border border-white/10 text-xs font-mono text-gray-300 hover:bg-white/5 disabled:opacity-30 disabled:cursor-not-allowed"
-                >
-                  Next Stage &rarr;
-                </button>
-              </div>
-            );
-          })()}
-        </div>
-
-        {/* ── STAGE 1: WHAT IS HAPPENING? ───────────────────────────────── */}
-        {activeStage === "WHAT" && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            {question.linked_evidence && question.linked_evidence.length > 0 ? (
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {question.linked_evidence.map((ev: any, idx: number) => (
-                  <EngineeringMetric
-                    key={idx}
-                    label={ev.label || `Observed Channel ${idx + 1}`}
-                    value={ev.value || null}
-                    unit={ev.unit || ""}
-                    state={ev.state || "MEASURED"}
-                    emptyReason={ev.value ? undefined : "NO DATA"}
-                    delta={ev.residual ? { value: parseFloat(ev.residual) || 0, label: ev.residual, beneficial: false } : undefined}
-                    provenance={ev.provenance || {
-                      result: ev.value || "N/A",
-                      source: `Sample Investigation Context (${question.question_id})`,
-                      method: "Sample Telemetry & ODE Residual Inspection",
-                      modelVersion: modelVersion,
-                      solver: "scipy.integrate.solve_ivp (RK45)",
-                      backend: "NumPy / SciPy C-Extension",
-                      validation: "SAMPLE",
-                      confidence: typeof ev.confidence === "number" ? ev.confidence : 0,
-                    }}
-                  />
-                ))}
-              </div>
-            ) : (
-              <div className="p-8 rounded-2xl bg-white/[0.02] border border-white/10 text-center font-mono text-gray-400 text-xs">
-                NO DIRECT TELEMETRY EVIDENCE CHANNELS LINKED TO THIS QUESTION YET
-              </div>
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-3 p-2">
+            {frame(
+              "WHAT",
+              "What is happening?",
+              <div className="space-y-3">
+                <p className="text-xs leading-relaxed text-gray-300">{question.question_text}</p>
+                <div className="grid gap-3 md:grid-cols-2">
+                  <Group title="Operating conditions">
+                    <KV
+                      rows={[
+                        { label: "Target vehicle", value: question.vehicle_id },
+                        { label: "Base setup", value: question.setup_id },
+                        { label: "Severity", value: question.severity },
+                        { label: "Source", value: question.source.replace(/_/g, " ") },
+                      ]}
+                    />
+                  </Group>
+                  <Group title="Subsystem and record">
+                    <KV
+                      rows={[
+                        { label: "Subsystem", value: question.context?.subsystem || question.vehicle_id },
+                        { label: "Status", value: question.status.replace(/_/g, " ") },
+                        ...((question.author_name || (question as any).created_by) ? [{ label: "Author", value: question.author_name || (question as any).created_by }] : []),
+                        { label: "Question ID", value: question.question_id },
+                      ]}
+                    />
+                  </Group>
+                </div>
+                {evidenceRows.length > 0 ? (
+                  <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3" data-testid="investigate-evidence-cards">
+                    {evidenceRows.map((ev: any, idx: number) => (
+                      <div key={idx} className="rounded border border-hairline bg-panel p-2.5">
+                        <div className="text-xs uppercase tracking-wide text-gray-500">{ev.label || `Observed channel ${idx + 1}`}</div>
+                        {ev.value ? <div className="mt-1 font-mono text-sm text-white">{ev.value}</div> : null}
+                        {ev.residual ? <div className="mt-0.5 text-xs text-gray-400">{ev.residual}</div> : null}
+                        {ev.state ? (
+                          <div className="mt-1.5">
+                            <Tag>{ev.state}</Tag>
+                          </div>
+                        ) : null}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <Callout>No direct telemetry evidence channels are linked to this question yet.</Callout>
+                )}
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setActiveStage("WHY")} className={BTN_PRIMARY}>
+                    Analyze root cause <ArrowRight size={12} />
+                  </button>
+                </div>
+              </div>,
             )}
 
-            {/* Anomaly Details Card */}
-            <EngineeringCard
-              title="Telemetry Anomaly Breakdown & Operating Bands"
-              subtitle={`Recorded for ${question.vehicle_id} under active session ${sessionName}`}
-              badge={<EvidenceBadge state="MEASURED" size="xs" />}
-            >
-              <div className="space-y-4 font-mono text-xs">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-2">
-                    <div className="text-gray-400 font-bold uppercase text-xs">Operating Conditions:</div>
-                    <div><span className="text-zinc-400">Target Vehicle:</span> {question.vehicle_id}</div>
-                    <div><span className="text-zinc-400">Base Setup:</span> {question.setup_id}</div>
-                    <div><span className="text-zinc-400">Severity Level:</span> {question.severity}</div>
-                    <div><span className="text-zinc-400">Source Category:</span> {question.source}</div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-2">
-                    <div className="text-gray-400 font-bold uppercase text-xs">Subsystem Symptoms:</div>
-                    <div><span className="text-zinc-400">Subsystem:</span> {question.context?.subsystem || "Chassis"}</div>
-                    <div><span className="text-zinc-400">Observed Divergence:</span> {question.question_text}</div>
-                    <div><span className="text-zinc-400">Status:</span> {question.status}</div>
-                  </div>
-                </div>
-
-                <div className="p-4 rounded-xl bg-amber-950/20 border border-amber-500/30 flex items-center justify-between">
-                  <div className="flex items-center gap-2 text-amber-300">
-                    <AlertTriangle size={16} />
-                    <span>Proceed to Stage 02 to inspect the physics root cause attribution.</span>
-                  </div>
-                  <button
-                    onClick={() => setActiveStage("WHY")}
-                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon border border-signal font-bold hover:bg-[#d6f56e] flex items-center gap-1 cursor-pointer"
-                  >
-                    <span>Analyze Root Cause</span>
-                    <ArrowRight size={13} />
+            {frame(
+              "WHY",
+              "Why? Physical mechanism",
+              <div className="space-y-3">
+                <Callout title={mechanismTitle}>
+                  Reference mechanism for this subsystem. It is reasoning, not a result computed from this run.
+                </Callout>
+                <ol className="space-y-2">
+                  {mechanism.map((m, i) => (
+                    <li key={m.step} className="flex gap-2.5 rounded border border-hairline bg-panel p-3">
+                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border border-signal/60 font-mono text-xs text-signal">{i + 1}</span>
+                      <div>
+                        <div className="text-xs font-semibold uppercase tracking-wide text-gray-200">{m.step}</div>
+                        <p className="mt-1 text-xs leading-relaxed text-gray-400">{m.body}</p>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setActiveStage("EVIDENCE")} className={BTN_PRIMARY}>
+                    Inspect evidence <ArrowRight size={12} />
                   </button>
                 </div>
-              </div>
-            </EngineeringCard>
-          </div>
-        )}
+              </div>,
+            )}
 
-        {/* ── STAGE 2: WHY? (PHYSICAL CAUSAL CHAIN DYNAMICALLY DERIVED) ── */}
-        {activeStage === "WHY" && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            <EngineeringCard
-              title="Physical Causal Chain & Mathematical Attribution"
-              subtitle={`Causal attribution tailored to ${isTire ? "Tire Saturation & Slip Envelope" : isAero ? "Aerodynamic Center of Pressure" : "Damper Velocity & Platform Damping"}`}
-              badge={<EvidenceBadge state="SIMULATED" size="xs" />}
-            >
-              <div className="space-y-4 font-mono text-xs">
-                {isTire ? (
-                  /* Tire Saturation Causal Chain */
-                  <div className="space-y-3">
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 1: LATERAL WEIGHT TRANSFER & TIRE SLIP ANGLE SATURATION</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">High-G Corner Apex</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        Under high lateral acceleration (ay &gt; 3.0 G), lateral load transfer [dFz = m * ay * (hcg / t)] shifts normal load outward. The front axle slip angle approaches critical threshold alpha_peak, causing non-linear tire saturation under Pacejka MF5.2 modeling.
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 2: CORNERING STIFFNESS LOSS & CONTACT PATCH TEARING</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Non-Linear Regime</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        As slip angle alpha exceeds 7.8 deg, the normalized cornering stiffness drops sharply. Lateral force capacity saturates, preventing the vehicle from following steering input and inducing high-speed understeer.
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 3: LOAD DISTRIBUTION REDRESS VIA ARB STIFFNESS</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Remediation Mechanism</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        Reducing front anti-roll bar stiffness (k_arb_front) shifts roll resistance rearward, unloading the front outer tire and recovering front slip angle margin below alpha_peak.
-                      </p>
-                    </div>
-                  </div>
-                ) : isAero ? (
-                  /* Aerodynamic Causal Chain */
-                  <div className="space-y-3">
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 1: DYNAMIC RIDE HEIGHT & PITCH OSCILLATION</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Aero Platform Variance</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        Coupled vertical heave and pitch excitation causes ride height variance (sigma_rh &gt; 2.0 mm). The front splitter and rear diffuser ground clearance oscillate dynamically during combined braking and yawing.
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 2: DIFFUSER EXPANSION RATIO SEPARATION</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Ground Effect Boundary Layer</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        When rear ride height rises unexpectedly, the diffuser area expansion ratio exceeds the adverse pressure gradient limit, triggering transient boundary layer separation and sudden downforce reduction.
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 3: CENTER OF PRESSURE MIGRATION & UNSTABLE BALANCE</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Aero Balance Shift</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        Aerodynamic center of pressure shifts abruptly, destabilizing the chassis entry platform and deteriorating driver confidence in medium-to-high-speed turns.
-                      </p>
-                    </div>
-                  </div>
-                ) : (
-                  /* Damper & Heave Platform Causal Chain */
-                  <div className="space-y-3">
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 1: DYNAMIC WEIGHT TRANSFER & DAMPER VELOCITY</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Δt = 0 to 0.4s</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        During corner entry trail-braking, forward longitudinal weight transfer [dFz = m * ax * (hcg / L)] unloads the rear axle. The rear suspension extension velocity reaches +42 mm/s, operating in the Low-Speed Rebound (LSR) damper quadrant.
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 2: DEFICIT IN LOW-SPEED REBOUND DAMPING FORCE</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Δt = 0.4 to 1.1s</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        The active rear damper setup is underdamped [damping ratio zeta_s = c / (2 * sqrt(ks * ms)) &lt; 0.25]. Consequently, the rear chassis lifts excessively rather than maintaining flat platform stability.
-                      </p>
-                    </div>
-
-                    <div className="p-4 rounded-xl bg-white/[0.03] border border-white/[0.08]">
-                      <div className="flex items-center justify-between text-signal font-bold mb-1">
-                        <span>STEP 3: DIFFUSER PLATFORM DISTURBANCE & LAP TIME LOSS</span>
-                        <span className="text-xs bg-white/5 px-2 py-0.5 rounded">Δt = 1.1 to 2.2s</span>
-                      </div>
-                      <p className="text-gray-300 font-sans text-xs leading-relaxed">
-                        Under-floor ground effects are sensitive to ride height elevation. Rear extension increases the diffuser throat area beyond optimum, reducing rear downforce and inducing corner entry instability.
-                      </p>
-                    </div>
-                  </div>
-                )}
-
-                {/* Attribution Sensitivities */}
-                <div className="p-4 rounded-xl bg-black/40 border border-white/5 space-y-2">
-                  <div className="text-gray-400 font-bold uppercase text-xs">Parameter Sensitivities (dJ / dTheta):</div>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5">
-                      <div className="text-zinc-400 text-xs">Rear Low-Speed Comp (c_r)</div>
-                      <div className="text-base font-bold text-signal font-mono">+0.68</div>
-                      <div className="text-xs text-gray-400">High sensitivity on platform pitch</div>
-                    </div>
-                    <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5">
-                      <div className="text-zinc-400 text-xs">Rear Spring Rate (k_sr)</div>
-                      <div className="text-base font-bold text-signal font-mono">-0.42</div>
-                      <div className="text-xs text-gray-400">Moderate sensitivity on ride height</div>
-                    </div>
-                    <div className="p-2.5 rounded-lg bg-white/[0.02] border border-white/5">
-                      <div className="text-zinc-400 text-xs">Front ARB (k_arb_f)</div>
-                      <div className="text-base font-bold text-cyan-400 font-mono">+0.12</div>
-                      <div className="text-xs text-gray-400">Low sensitivity on pitch transient</div>
-                    </div>
-                  </div>
-                </div>
-
-                <div className="pt-2 flex justify-end">
-                  <button
-                    onClick={() => setActiveStage("EVIDENCE")}
-                    className="px-4 py-2 rounded-xl bg-signal text-carbon border border-signal font-bold hover:bg-[#d6f56e] flex items-center gap-1 cursor-pointer transition-colors"
-                  >
-                    <span>Inspect Measured Evidence</span>
-                    <ArrowRight size={13} />
-                  </button>
-                </div>
-              </div>
-            </EngineeringCard>
-          </div>
-        )}
-
-        {/* ── STAGE 3: EVIDENCE ────────────────────────────────────────── */}
-        {activeStage === "EVIDENCE" && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            <TelemetryChart
-              title={`Synchronized Telemetry vs ODE Simulation (${question.title})`}
-              channelName={isTire ? "Front Lateral Slip Angle (deg)" : isAero ? "Aero Pitch Angle (deg)" : "Rear Damper Potentiometer (mm)"}
-              unit={isTire ? "deg" : isAero ? "deg" : "mm"}
-              showResiduals={true}
-            />
-
-            {/* Evidence Comparison Table */}
-            <EngineeringCard
-              title="Channel Correlation & Error Bounds"
-              subtitle={`Comparison between active telemetry DAQ and forward simulation for ${question.question_id}`}
-              badge={<EvidenceBadge state="CORRELATED" size="xs" />}
-            >
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs font-mono text-left">
-                  <thead className="text-zinc-400 uppercase border-b border-white/10 text-xs">
-                    <tr>
-                      <th className="py-2.5 px-3">Channel Name</th>
-                      <th className="py-2.5 px-3">Measured (Telemetry)</th>
-                      <th className="py-2.5 px-3">Simulated (RK45)</th>
-                      <th className="py-2.5 px-3">Absolute Residual</th>
-                      <th className="py-2.5 px-3">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-white/5 text-gray-300">
-                    {question.linked_evidence && question.linked_evidence.length > 0 ? (
-                      question.linked_evidence.map((ev: any, i: number) => (
-                        <tr key={i}>
-                          <td className="py-3 px-3 font-bold text-white">{ev.label || `Channel ${i + 1}`}</td>
-                          <td className="py-3 px-3 text-cyan-400">{ev.value ?? "—"}</td>
-                          <td className="py-3 px-3 text-signal">{ev.simulated ?? "—"}</td>
-                          <td className="py-3 px-3 text-amber-400 font-bold">{ev.residual ?? "—"}</td>
-                          <td className="py-3 px-3">
-                            <EvidenceBadge state={ev.state || "UNAVAILABLE"} size="xs" />
-                          </td>
-                        </tr>
-                      ))
-                    ) : (
-                      <tr>
-                        <td colSpan={5} className="py-6 px-3 text-center text-zinc-400 italic">
-                          No linked evidence available. Attach telemetry or simulation evidence to this investigation.
-                        </td>
-                      </tr>
-                    )}
-                  </tbody>
-                </table>
-              </div>
-
-              <div className="mt-4 pt-4 border-t border-white/10 flex justify-end">
-                <button
-                  onClick={() => setActiveStage("TEST")}
-                  className="px-4 py-2 rounded-xl bg-signal text-carbon border border-signal font-bold hover:bg-[#d6f56e] flex items-center gap-1 cursor-pointer font-mono transition-colors"
-                >
-                  <span>Formulate Candidate Setup</span>
-                  <ArrowRight size={13} />
-                </button>
-              </div>
-            </EngineeringCard>
-          </div>
-        )}
-
-        {/* ── STAGE 4: WHAT SHOULD I TEST? (EXPERIMENT & APPROVAL) ─────── */}
-        {activeStage === "TEST" && (
-          <div className="space-y-6 animate-in fade-in duration-200">
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-              {/* Left Column: Parameter Tuners & Experiment Trigger */}
-              <div className="lg:col-span-6 space-y-4">
-                <div className="flex items-center justify-between">
-                  <h3 className="text-base font-bold text-white flex items-center gap-2 font-mono">
-                    <Sliders size={16} className="text-signal" />
-                    Candidate Setup Parameters
-                  </h3>
-                  <button
-                    onClick={() => {
-                      setRearLsc(2800);
-                      setRearSpring(38000);
-                      setFrontRh(28);
-                    }}
-                    className="text-xs text-gray-400 hover:text-white flex items-center gap-1 font-mono cursor-pointer"
-                  >
-                    <RotateCcw size={12} /> Reset to Baseline
-                  </button>
-                </div>
-
-                <ParameterEditor
-                  label="Rear Low-Speed Compression Damping (c_rear)"
-                  unit="Ns/m"
-                  value={rearLsc}
-                  baselineValue={2800}
-                  min={2200}
-                  max={3400}
-                  step={10}
-                  onChange={setRearLsc}
-                />
-
-                <ParameterEditor
-                  label="Rear Main Spring Stiffness (k_spring_rear)"
-                  unit="N/m"
-                  value={rearSpring}
-                  baselineValue={38000}
-                  min={30000}
-                  max={45000}
-                  step={100}
-                  onChange={setRearSpring}
-                />
-
-                <ParameterEditor
-                  label="Front Static Ride Height"
-                  unit="mm"
-                  value={frontRh}
-                  baselineValue={28}
-                  min={20}
-                  max={35}
-                  step={0.5}
-                  onChange={setFrontRh}
-                />
-
-                {/* 1-Click Solve Experiment Action */}
-                <div className="p-4 rounded-2xl bg-gradient-to-r from-purple-950/40 to-blue-950/40 border border-purple-500/30 flex items-center justify-between">
-                  <div>
-                    <div className="text-xs font-bold text-purple-300 font-mono">
-                      SLSQP / RK45 Verification Run
-                    </div>
-                    <div className="text-xs text-gray-400 mt-0.5">
-                      Simulate ODE trajectory with candidate setup modifications
-                    </div>
-                  </div>
-                  <ExperimentButton
-                    label="Run Experiment"
-                    onClick={handleRunExperiment}
-                    variant="primary"
-                    size="md"
-                  />
-                </div>
-              </div>
-
-              {/* Right Column: Predicted Consequences & Approval Sign-off */}
-              <div className="lg:col-span-6 space-y-4">
-                <SimulationStatus
-                  solverName="scipy.integrate.solve_ivp (RK45)"
-                  status={simResult ? "COMPLETED" : "IDLE"}
-                  convergence={simResult ? "Residual < 1e-6 (RK45 Tolerances 1e-4 / 1e-7)" : "AWAITING EXPERIMENT"}
-                  lastRunLabel={simulation.activeRunId || (simResult ? "RUN-CANDIDATE" : "AWAITING")}
-                />
-
-                {/* Predicted Effects Card - values derived from the live quarter-car result;
-                    nothing hardcoded: unavailable quantities are labelled N/A honestly */}
-                <div className="p-5 rounded-2xl bg-[#111116] border border-white/[0.08] space-y-3 font-mono text-xs">
-                  <div className="text-xs font-bold text-signal uppercase tracking-wider">
-                    Predicted Physical Consequences:
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
-                      <span className="text-gray-300">Predicted Lap Time Delta:</span>
-                      <span className="text-zinc-400 font-bold text-sm">N/A - requires lap simulation</span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
-                      <span className="text-gray-300">Rear Turn-In Yaw Damping:</span>
-                      <span className="text-zinc-400 font-bold">N/A - not a quarter-car output</span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
-                      <span className="text-gray-300">Sprung Damping Ratio ζ:</span>
-                      <span className="text-blue-300 font-semibold">
-                        {simResult?.zeta_s != null ? simResult.zeta_s.toFixed(3) : "AWAITING EXPERIMENT"}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
-                      <span className="text-gray-300">Heave Natural Freq:</span>
-                      <span className="text-blue-300 font-semibold">
-                        {simResult?.f_n_s != null ? `${simResult.f_n_s.toFixed(2)} Hz` : "AWAITING EXPERIMENT"}
-                      </span>
-                    </div>
-
-                    <div className="p-2.5 rounded-xl bg-white/[0.02] border border-white/[0.06] flex items-center justify-between">
-                      <span className="text-gray-300">Peak Suspension Travel:</span>
-                      <span className="text-blue-300 font-semibold">
-                        {peakTravelMm != null ? `${peakTravelMm.toFixed(1)} mm (Target < 50.0 mm)` : "AWAITING EXPERIMENT"}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Constraint Validation - WARNING only at/over 90% of the envelope;
-                    a compliant value renders PASS, never a false warning */}
-                {peakTravelMm != null && (
-                  peakTravelMm >= 45.0 ? (
-                    <ConstraintWarning
-                      constraintName="Suspension Travel & Bump-Stop Envelope"
-                      currentValue={Number(peakTravelMm.toFixed(1))}
-                      limitValue={50.0}
-                      unit="mm"
-                      severity={peakTravelMm >= 50.0 ? "CRITICAL" : "WARNING"}
-                      subsystem="Rear Damper Assembly"
-                      recommendation={peakTravelMm >= 50.0
-                        ? "Candidate travel EXCEEDS the verified 50mm linear damper envelope - increase bump-stop engagement or spring rate."
-                        : "Candidate travel is within 90% of the verified 50mm linear damper envelope."}
+            {frame(
+              "EVIDENCE",
+              "What evidence supports this?",
+              <div className="space-y-3">
+                <Group title="Simulated suspension travel" aside={<Tag>{simResult?.solver ?? "no run yet"}</Tag>}>
+                  {travelSeries ? (
+                    <TravelPlot t={travelSeries.t} y={travelSeries.y} />
+                  ) : (
+                    <p className="text-xs text-gray-400">Run the experiment to plot the suspension travel trace.</p>
+                  )}
+                  <p className="mt-2 text-xs text-gray-500">
+                    This is the forward simulation only. No measured telemetry trace is linked to this question, so no overlay or residual is drawn.
+                  </p>
+                </Group>
+                <Group title="Channel correlation and error bounds">
+                  {evidenceRows.length > 0 ? (
+                    <DataTable
+                      testId="investigate-correlation-table"
+                      rows={evidenceRows as any[]}
+                      rowKey={(r: any) => String(r.label ?? Math.random())}
+                      columns={[
+                        { key: "ch", header: "Channel", render: (r: any) => r.label ?? "Channel" },
+                        { key: "m", header: "Measured", render: (r: any) => r.value ?? "not recorded" },
+                        { key: "s", header: "Simulated", render: (r: any) => r.simulated ?? "not recorded" },
+                        { key: "r", header: "Residual", render: (r: any) => r.residual ?? "not recorded" },
+                        { key: "st", header: "State", render: (r: any) => r.state ?? "UNAVAILABLE" },
+                      ]}
                     />
                   ) : (
-                    <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 font-mono text-xs text-emerald-300">
-                      PASS - peak suspension travel {peakTravelMm.toFixed(1)} mm is inside the 50.0 mm envelope.
-                    </div>
-                  )
-                )}
+                    <p className="text-xs text-gray-400">No linked evidence available. Attach telemetry or simulation evidence to this investigation.</p>
+                  )}
+                </Group>
+                <div className="flex justify-end">
+                  <button type="button" onClick={() => setActiveStage("TEST")} className={BTN_PRIMARY}>
+                    Formulate candidate setup <ArrowRight size={12} />
+                  </button>
+                </div>
+              </div>,
+            )}
 
-                {/* Formal Governance Sign-Off */}
+            {frame(
+              "TEST",
+              "What should I test?",
+              <div className="space-y-3">
+                <Group title="Predicted consequences" aside={<Tag tone={simResult ? "lime" : "plain"}>{simResult ? "run complete" : "awaiting experiment"}</Tag>}>
+                  {simResult ? (
+                    <KV
+                      rows={[
+                        ...(simResult.zeta_s != null ? [{ label: "Sprung damping ratio ζ", value: simResult.zeta_s.toFixed(3) }] : []),
+                        ...(simResult.f_n_s != null ? [{ label: "Heave natural frequency", value: `${simResult.f_n_s.toFixed(2)} Hz` }] : []),
+                        ...(peakTravelMm != null ? [{ label: "Peak suspension travel", value: `${peakTravelMm.toFixed(1)} mm` }] : []),
+                      ]}
+                    />
+                  ) : (
+                    <p className="text-xs text-gray-400">Press Run experiment to solve the candidate setup. Candidate inputs are under All inputs.</p>
+                  )}
+                  <p className="mt-2 text-xs text-gray-500">Lap time delta and rear yaw damping are not quarter-car outputs, so they are not shown.</p>
+                </Group>
+
+                {peakTravelMm != null ? (
+                  peakTravelMm >= envelopeMm ? (
+                    <Callout tone="bad" title="Travel exceeds the envelope" testId="investigate-envelope">
+                      Peak travel {peakTravelMm.toFixed(1)} mm is over the {envelopeMm.toFixed(1)} mm linear damper envelope. Increase bump-stop engagement or spring rate.
+                    </Callout>
+                  ) : peakTravelMm >= 0.9 * envelopeMm ? (
+                    <Callout title="Travel within 90% of the envelope" testId="investigate-envelope">
+                      Peak travel {peakTravelMm.toFixed(1)} mm against the {envelopeMm.toFixed(1)} mm linear damper envelope.
+                    </Callout>
+                  ) : (
+                    <Callout title="Pass" testId="investigate-envelope">
+                      Peak travel {peakTravelMm.toFixed(1)} mm is inside the {envelopeMm.toFixed(1)} mm envelope.
+                    </Callout>
+                  )
+                ) : null}
+
                 {proposalLoading ? (
-                  <div className="p-4 rounded-2xl bg-[#111116] border border-white/5 font-mono text-xs text-gray-400">
-                    Loading digital twin proposals...
-                  </div>
+                  <p className="text-xs text-gray-400">Loading digital twin proposals...</p>
                 ) : !activeProposal ? (
-                  <div
-                    data-testid="no-active-proposal"
-                    className="p-5 rounded-2xl bg-[#111116] border border-dashed border-amber-500/40 space-y-3 font-mono text-xs shadow-xl"
-                  >
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-amber-400 font-bold">
-                        <Clock size={16} />
-                        <span>NO ACTIVE PROPOSAL</span>
-                      </div>
-                      <span className="text-xs px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/30 uppercase">
-                        UNBOUND TWIN
-                      </span>
+                  <div data-testid="no-active-proposal" className="space-y-2 rounded border border-dashed border-signal/40 bg-panel p-3">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="font-semibold uppercase tracking-wide text-gray-200">No active proposal</span>
+                      <Tag>unbound twin</Tag>
                     </div>
-                    <p className="text-gray-400 font-sans text-xs">
-                      No immutable setup proposal currently exists for this digital twin. Generate a candidate proposal from current simulation parameters to enable formal governance and sign-off.
+                    <p className="text-xs text-gray-400">
+                      No setup proposal exists for this digital twin. Generate a candidate proposal from the current simulation to enable sign-off.
                     </p>
-                    <button
-                      data-testid="btn-generate-proposal"
-                      disabled={isGeneratingProposal}
-                      onClick={handleGenerateProposal}
-                      className="w-full py-2.5 px-4 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal font-bold font-mono text-xs flex items-center justify-center gap-2 transition-all disabled:opacity-50 cursor-pointer"
-                    >
-                      <Sparkles size={14} />
-                      <span>{isGeneratingProposal ? "Simulating Feasible Candidates..." : "[ Generate Setup Proposal from Current Simulation ]"}</span>
+                    <button data-testid="btn-generate-proposal" disabled={isGeneratingProposal} onClick={handleGenerateProposal} className={`${BTN_PRIMARY} w-full`}>
+                      <Sparkles size={13} />
+                      {isGeneratingProposal ? "Simulating feasible candidates..." : "Generate setup proposal from current simulation"}
                     </button>
                   </div>
                 ) : (
@@ -957,18 +687,53 @@ function InvestigateContent() {
                     }}
                   />
                 )}
-              </div>
-            </div>
+              </div>,
+            )}
           </div>
-        )}
+          <PanelChips
+            panels={INVESTIGATE_PANELS}
+            activeId={PANEL_FOR_STAGE[activeStage]}
+            pinned={layers.pinned}
+            onShow={showPanel}
+            onPin={layers.pin}
+            variant="in-card"
+          />
+        </div>
       </div>
-    </div>
+    </StudioShell>
+  );
+}
+
+/** Suspension travel against time from the run itself. Axis labels carry the real min and max. */
+function TravelPlot({ t, y }: { t: number[]; y: number[] }) {
+  const W = 600;
+  const H = 220;
+  const pad = { l: 44, r: 10, t: 10, b: 24 };
+  const tMin = t[0];
+  const tMax = t[t.length - 1];
+  const yMin = Math.min(...y);
+  const yMax = Math.max(...y);
+  const ySpan = yMax - yMin || 1;
+  const x = (v: number) => pad.l + ((v - tMin) / (tMax - tMin || 1)) * (W - pad.l - pad.r);
+  const yy = (v: number) => H - pad.b - ((v - yMin) / ySpan) * (H - pad.t - pad.b);
+  const step = Math.max(1, Math.floor(t.length / 400));
+  const pts = t.filter((_, i) => i % step === 0).map((tv, i) => `${x(tv).toFixed(1)},${yy(y[i * step]).toFixed(1)}`).join(" ");
+  return (
+    <svg data-testid="investigate-travel-plot" viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="Simulated suspension travel against time">
+      <rect x={pad.l} y={pad.t} width={W - pad.l - pad.r} height={H - pad.t - pad.b} fill="none" stroke="rgba(255,255,255,0.10)" />
+      <polyline points={pts} fill="none" stroke="#C8F04B" strokeWidth="2" />
+      <text x={pad.l - 4} y={pad.t + 8} textAnchor="end" fontSize="10" fill="#9CA3AF">{yMax.toFixed(1)}</text>
+      <text x={pad.l - 4} y={H - pad.b} textAnchor="end" fontSize="10" fill="#9CA3AF">{yMin.toFixed(1)}</text>
+      <text x={pad.l} y={H - 6} fontSize="10" fill="#9CA3AF">{tMin.toFixed(1)} s</text>
+      <text x={W - pad.r} y={H - 6} textAnchor="end" fontSize="10" fill="#9CA3AF">{tMax.toFixed(1)} s</text>
+      <text x={pad.l + 6} y={H - pad.b - 6} fontSize="10" fill="#9CA3AF">travel, mm</text>
+    </svg>
   );
 }
 
 export default function InvestigatePage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-[#08080a] text-zinc-400 p-8 font-mono">Loading Engineering Investigation...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-black p-8 font-mono text-gray-400">Loading engineering investigation...</div>}>
       <InvestigateContent />
     </Suspense>
   );
