@@ -127,6 +127,6 @@ def test_vnv_page_separates_verification_from_validation():
     page = (FRONTEND / "app" / "vnv" / "page.tsx").read_text(encoding="utf-8")
     assert "dyno ground-truth" not in page
     assert "100% VERIFIED" not in page
-    assert "ANALYTICAL SUITE PASSED" in page
+    assert "analytical suite passed" in page.lower()  # the label is rendered uppercase by the status chip
     assert "Empirical validation" in page
     assert "No measured-vehicle dyno or track dataset is bundled" in page

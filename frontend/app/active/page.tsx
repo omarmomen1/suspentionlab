@@ -8,6 +8,29 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
 
 import Plot from "../../components/sim/Plot";
+import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
+import { item } from "../../components/records/items";
+import { LIME, MUTED } from "../../lib/chartTheme";
+
+const PANELS = [
+  item("active.panel.accel", "Body acceleration", "panel", 2),
+  item("active.panel.travel", "Suspension travel", "panel", 2),
+];
+const INVENTORY = [
+  item("active.number.passive", "Passive RMS acceleration", "number", 1),
+  item("active.number.active", "Active RMS acceleration", "number", 1),
+  item("active.number.improvement", "Comfort improvement", "number", 1),
+  item("active.control.skyhook", "Skyhook gain and MR base damping", "control", 2),
+  item("active.control.plant", "Sprung and unsprung mass, spring rate, tire stiffness, motion ratio", "control", 2),
+  item("active.control.input", "Bump height", "control", 2),
+  item("active.action.run", "Run Skyhook", "action", 1),
+  item("active.action.undo", "Undo, redo and reset parameters", "action", 2),
+  ...PANELS,
+];
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const DARK_BASE = {
@@ -29,8 +52,8 @@ function darkLayout(overrides: Record<string, unknown> = {}) {
 type Status = "good" | "warn" | "bad" | "neutral";
 
 function KPICard({ label, value, unit, sub, status = "neutral" }: { label: string; value: number | string; unit?: string; sub?: string; status?: Status; }) {
-  const colours: Record<Status, string> = { good: "text-emerald-400", warn: "text-amber-400", bad: "text-red-400", neutral: "text-white" };
-  const borders: Record<Status, string> = { good: "border-emerald-900/40 bg-emerald-950/10", warn: "border-amber-900/40 bg-amber-950/10", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
+  const colours: Record<Status, string> = { good: "text-signal", warn: "text-zinc-200", bad: "text-red-400", neutral: "text-white" };
+  const borders: Record<Status, string> = { good: "border-signal/30 bg-signal/5", warn: "border-white/20 bg-white/5", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
   return (
     <div className={`bg-[#141416] border ${borders[status]} rounded-xl p-3 flex flex-col gap-0.5`}>
       <span className="text-xs font-bold tracking-[0.16em] text-zinc-300 uppercase">{label}</span>
@@ -89,6 +112,9 @@ function ActiveSuspensionDashboard() {
   const { fetchWithAuth } = useAuth();
   const [isRunning, setIsRunning] = useState(false);
   const [results, setResults] = useState<ActiveResults | null>(null);
+  const [runAt, setRunAt] = useState<string | null>(null);
+  const layers = useStudioLayers("active");
+  const deck = usePanelDeck(layers, PANELS);
   const pollTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
@@ -97,7 +123,7 @@ function ActiveSuspensionDashboard() {
     };
   }, []);
 
-  const [params, setParams] = useUndoRedo({
+  const [params, setParams, history] = useUndoRedo({
     c_sky: 4000.0,
     c_min: 500.0,
     m_s: 300.0,
@@ -145,7 +171,7 @@ function ActiveSuspensionDashboard() {
             const isSuccess = pollData.status === "COMPLETED" || pollData.status === "COMPLETED_WITH_WARNINGS" || pollData.status === "COMPLETED_VALID";
             if (isSuccess) {
                 if (pollTimerRef.current) clearInterval(pollTimerRef.current);
-                setResults(pollData.result);
+                setResults(pollData.result); setRunAt(new Date().toISOString().slice(0, 16).replace("T", " "));
                 setIsRunning(false);
             } else if (pollData.status === "FAILED" || pollData.status === "FAILED_NUMERICAL" || pollData.status === "FAILED_INPUT" || pollData.status === "CANCELED") {
                 if (pollTimerRef.current) clearInterval(pollTimerRef.current);
@@ -159,7 +185,7 @@ function ActiveSuspensionDashboard() {
           }
         }, 1000);
       } else {
-        setResults(data);
+        setResults(data); setRunAt(new Date().toISOString().slice(0, 16).replace("T", " "));
         setIsRunning(false);
       }
     } catch (err) {
@@ -176,26 +202,73 @@ function ActiveSuspensionDashboard() {
   const hasResults = results && !results.error;
   const r = results;
 
+  const num = (v: number | undefined) => (typeof v === "number" && Number.isFinite(v) ? v.toFixed(3) : null);
+  const numbers: CockpitNumber[] = hasResults && r ? [
+    ...(num(r.passive_rms_accel) ? [{ id: "active.number.passive", label: "Passive RMS accel", value: num(r.passive_rms_accel) as string, unit: "m/s²", tone: "plain" as const }] : []),
+    ...(num(r.active_rms_accel) ? [{ id: "active.number.active", label: "Active RMS accel", value: num(r.active_rms_accel) as string, unit: "m/s²" }] : []),
+    ...(typeof r.passive_rms_accel === "number" && typeof r.active_rms_accel === "number" ? [{ id: "active.number.improvement", label: "Comfort improvement", value: comfort_improvement.toFixed(1), unit: "%", tone: (comfort_improvement > 0 ? "ok" : "plain") as "ok" | "plain" }] : []),
+  ] : [];
+
+  const rows = [
+    { label: "Skyhook gain", value: String(params.c_sky), unit: "Ns/m" },
+    { label: "MR base damping", value: String(params.c_min), unit: "Ns/m" },
+    { label: "Sprung mass", value: String(params.m_s), unit: "kg" },
+    { label: "Unsprung mass", value: String(params.m_u), unit: "kg" },
+    { label: "Spring rate", value: String(params.k_s), unit: "N/m" },
+    { label: "Tire stiffness", value: String(params.k_t), unit: "N/m" },
+    { label: "Motion ratio", value: String(params.MR) },
+    { label: "Bump height", value: String(params.bump_height), unit: "m" },
+  ];
+
+  const chart = (title: string, y1: number[] | undefined, y2: number[] | undefined, yTitle: string, scale = 1) => (
+    <div className="h-[320px] min-w-0">
+      <Plot
+        data={[
+          { x: r?.time, y: (y1 ?? []).map((v) => v * scale), type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: LIME, width: 2 } },
+          { x: r?.time, y: (y2 ?? []).map((v) => v * scale), type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: MUTED, width: 1.5, dash: "dot" } },
+        ]}
+        layout={darkLayout({ title: { text: title, font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: yTitle, font: { color: "#444", size: 10 } } } })}
+        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
+      />
+    </div>
+  );
+  const panels = hasResults && r ? [
+    { item: PANELS[0], body: chart("Body Acceleration (z̈_s)", r.active_ddz_s, r.passive_ddz_s, "Acceleration (m/s²)") },
+    { item: PANELS[1], body: chart("Suspension Travel", r.active_susp_travel, r.passive_susp_travel, "Travel (mm)", 1000) },
+  ] : [];
+
   return (
-    <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0">
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">Semi-Active Skyhook Control Strategy</span>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Active Suspension</h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <button onClick={runSimulation} disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${isRunning ? "bg-[#222] text-zinc-400 cursor-not-allowed" : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"}`}>
-            {isRunning ? <><div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />Solving…</> : <><Zap size={13} fill="currentColor" /> Run Skyhook</>}
-          </button>
-        </div>
-      </div>
-
-      <div className="flex flex-1 gap-4 overflow-hidden min-h-0">
-        <div className="w-60 shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10"><h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2"><Settings2 size={13} className="text-signal" /> Parameters</h2></div>
-          <div className="p-4 space-y-5">
+    <StudioShell
+      pageId="active"
+      title="Active Suspension"
+      subtitle="Semi-Active Skyhook Control Strategy"
+      methodLabel="Skyhook, MR damper"
+      status={isRunning ? { label: "Solving", tone: "idle" } : results?.error ? { label: "Failed", tone: "idle" } : hasResults ? { label: "Run complete", tone: "ok" } : { label: "Not run", tone: "idle" }}
+      numbers={numbers}
+      primaryAction={{ label: "Run Skyhook", onClick: runSimulation, loading: isRunning }}
+      onUndo={history.canUndo ? history.undo : undefined}
+      onRedo={history.canRedo ? history.redo : undefined}
+      onReset={history.reset}
+      leftCards={
+        <VerdictRail
+          status={isRunning ? "RUNNING" : results?.error ? "FAILED" : "NOT_RUN"}
+          statusLabel={hasResults ? "Run complete" : undefined}
+          heroes={hasResults && r ? [
+            { label: "Comfort improvement", value: typeof r.passive_rms_accel === "number" && typeof r.active_rms_accel === "number" ? comfort_improvement : null, unit: "%", decimals: 1 },
+          ] : []}
+        />
+      }
+      numbersColumn={{ rows, title: "Numbers" }}
+      footer={{ runAt, acceptance: null }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={INVENTORY}
+    >
+      <div className="flex flex-col gap-3">
+        <StudioCard title="Parameters" testId="active-parameters">
+          <div className="grid gap-5 md:grid-cols-3">
             <ParamSection title="Skyhook Controller">
               <ParameterInput label="Skyhook Gain" val={params.c_sky} unit="Ns/m" step={100} onChange={(v) => setParams({ ...params, c_sky: v })} />
               <ParameterInput label="MR Base Damping" val={params.c_min} unit="Ns/m" step={50} onChange={(v) => setParams({ ...params, c_min: v })} />
@@ -211,73 +284,17 @@ function ActiveSuspensionDashboard() {
               <ParameterInput label="Bump Height" val={params.bump_height} unit="m" step={0.01} onChange={(v) => setParams({ ...params, bump_height: v })} />
             </ParamSection>
           </div>
-        </div>
-
-        <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
-          {!results && !isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
-              <div className="w-16 h-16 rounded-2xl bg-signal/5 border border-signal/10 flex items-center justify-center"><Activity size={32} strokeWidth={1} className="text-signal/40" /></div>
-              <div className="text-center"><p className="text-sm font-semibold text-gray-400 mb-1">Configure parameters and click <span className="text-signal">Run Skyhook</span></p><p className="text-xs text-zinc-300">Semi-Active MR Damper Control</p></div>
-            </div>
-          )}
-
-          {isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
-              <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
-              <div className="text-center"><p className="text-sm font-medium text-gray-400 mb-1">Simulating Controller…</p></div>
-            </div>
-          )}
-
-          {results?.error && (
-            <div className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
-              <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Simulation Error</p>
-              <pre className="text-xs text-red-600/70 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{results.message as string}</pre>
-            </div>
-          )}
-
-          {hasResults && r && (
-            <div id="sim-report" className="flex flex-col gap-3 flex-1 overflow-hidden">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-                <KPICard label="Passive RMS Accel" value={r.passive_rms_accel ?? 0} unit="m/s²" status="neutral" />
-                <KPICard label="Active RMS Accel" value={r.active_rms_accel ?? 0} unit="m/s²" status="good" />
-                <KPICard label="Comfort Improvement" value={comfort_improvement} unit="%" status={comfort_improvement > 0 ? "good" : "bad"} />
-              </div>
-
-              <div className="flex gap-1.5 shrink-0">
-                <button className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-signal text-carbon border border-signal">
-                  <Pulse size={12} /> Time Domain Control Response
-                </button>
-              </div>
-
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
-                <div className="grid grid-cols-1 grid-rows-2 h-full gap-px bg-[#181818]">
-                  <PlotBox>
-                    <Plot
-                      data={[
-                        { x: r.time, y: r.active_ddz_s, type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: "#00ff87", width: 2 } },
-                        { x: r.time, y: r.passive_ddz_s, type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: "#ff2d55", width: 1.5, dash: "dot" } }
-                      ]}
-                      layout={darkLayout({ title: { text: "Body Acceleration (z̈_s)", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (m/s²)", font: { color: "#444", size: 10 } } } })}
-                      useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
-                    />
-                  </PlotBox>
-                  <PlotBox>
-                    <Plot
-                      data={[
-                        { x: r.time, y: r.active_susp_travel?.map((v: number) => v * 1000) || [], type: "scatter", mode: "lines", name: "Skyhook Active", line: { color: "#00ff87", width: 2 } },
-                        { x: r.time, y: r.passive_susp_travel?.map((v: number) => v * 1000) || [], type: "scatter", mode: "lines", name: "Passive Baseline", line: { color: "#ff2d55", width: 1.5, dash: "dot" } }
-                      ]}
-                      layout={darkLayout({ title: { text: "Suspension Travel", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#444", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Travel (mm)", font: { color: "#444", size: 10 } } } })}
-                      useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
-                    />
-                  </PlotBox>
-                </div>
-              </div>
-            </div>
-          )}
-        </div>
+        </StudioCard>
+        {isRunning && <div role="status" className="rounded border border-hairline bg-panel px-3 py-2 text-sm text-gray-300">Simulating controller...</div>}
+        {results?.error && (
+          <div role="alert" className="rounded border border-fault/50 bg-panel px-3 py-2">
+            <p className="text-sm font-semibold text-fault">Simulation Error</p>
+            <pre className="mt-1 whitespace-pre-wrap font-mono text-xs text-gray-300">{results.message as string}</pre>
+          </div>
+        )}
+        {hasResults && panels.length > 0 && <div id="sim-report"><PanelDeck layers={layers} deck={deck} panels={panels} /></div>}
       </div>
-    </div>
+    </StudioShell>
   );
 }
 

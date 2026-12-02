@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { TriangleAlert } from "lucide-react";
 
 type Probe = {
   state: "checking" | "operational" | "degraded" | "down";
@@ -61,9 +62,9 @@ export default function StatusPage() {
 
   const tone =
     probe.state === "operational"
-      ? "border-emerald-500/40 bg-emerald-950/25 text-emerald-300"
+      ? "border-signal/40 bg-carbon text-signal"
       : probe.state === "degraded"
-        ? "border-amber-500/40 bg-amber-950/25 text-amber-200"
+        ? "border-white/30 bg-white/[0.04] text-gray-100"
         : probe.state === "down"
           ? "border-rose-500/40 bg-rose-950/25 text-rose-200"
           : "border-white/10 bg-white/[0.03] text-gray-300";
@@ -82,7 +83,10 @@ export default function StatusPage() {
 
         <div className={`rounded-xl border p-5 mb-10 ${tone}`} role="status" aria-live="polite">
           <div className="flex items-center justify-between gap-3 flex-wrap">
-            <span className="text-lg font-bold">{label}</span>
+            <span className="text-lg font-bold flex items-center gap-2">
+              {(probe.state === "degraded" || probe.state === "down") && <TriangleAlert size={18} aria-hidden="true" />}
+              {probe.state === "degraded" ? "Warning: Degraded" : label}
+            </span>
             <button
               type="button"
               onClick={() => void check()}

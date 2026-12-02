@@ -19,6 +19,17 @@ import {
   DigitalTwinOperationalState,
 } from "../../lib/api_client";
 import SampleDemoTelemetryBadge from "../../components/engineering/SampleDemoTelemetryBadge";
+import StudioShell from "../../components/studio/StudioShell";
+import type { CockpitNumber } from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import PanelChips from "../../components/studio/PanelChips";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { panelVisibility } from "../../components/studio/viewMode";
+import {
+  DIGITAL_TWIN_INVENTORY,
+  DIGITAL_TWIN_PANELS,
+} from "./inventory";
 import {
   SAMPLE_TELEMETRY_DATASETS,
   fetchSampleCsvText,
@@ -147,20 +158,6 @@ export default function DigitalTwinPage() {
     }
   };
 
-  const handleQuickDemoLogin = async () => {
-    setIsLoggingIn(true);
-    setError(null);
-    try {
-      await login("james@company.com", "admin123!");
-      setTimeout(() => {
-        handleLoadDemoSession();
-      }, 300);
-    } catch (err: any) {
-      setError({ message: "Auto-login failed: " + (err.message || "Please use the login page."), isAuth: true });
-    } finally {
-      setIsLoggingIn(false);
-    }
-  };
 
   const handleLoadDemoSession = async (
     dataset: SampleTelemetryDataset = SAMPLE_TELEMETRY_DATASETS[0]
@@ -175,6 +172,9 @@ export default function DigitalTwinPage() {
 
       const formData = new FormData();
       formData.append("file", sampleFile);
+      // The stored session keeps this name everywhere it is listed afterwards,
+      // so the sample label travels with it.
+      formData.append("session_name", `Sample data - ${dataset.label}`);
 
       const apiRes = await fetchWithAuth("/api/v1/telemetry/analyse", {
         method: "POST",
@@ -236,18 +236,24 @@ export default function DigitalTwinPage() {
 
   const handleCloseTrackLoop = async () => {
     if (!operationalState) return;
+    if (!file) {
+      setLoopFeedback("No telemetry loaded. Import a MoTeC or AiM CSV export above before closing the loop.");
+      return;
+    }
     setIsClosingLoop(true);
     setLoopFeedback(null);
     try {
-      const rows = ["time,vert_g,speed,rh_fl,rh_fr"];
-      for (let i = 0; i <= 200; i++) {
-        const t = (i * 0.02).toFixed(4);
-        const g = (1.15 * Math.sin(2 * Math.PI * 1.8 * (i * 0.02))).toFixed(4);
-        rows.push(`${t},${g},34.5,31.8,31.8`);
-      }
-      const csvStr = rows.join("\n");
+      const csvStr = await file.text();
+      // The loop is tied to a real stored telemetry session: store the file first and use the id the server returns.
+      const form = new FormData();
+      form.append("file", file);
+      form.append("session_name", isSampleFile ? `Sample data - ${file.name}` : file.name);
+      const stored = await fetchWithAuth("/api/v1/telemetry/analyse", { method: "POST", body: form });
+      if (!stored.ok) throw new Error(await stored.text());
+      const storedBody = await stored.json();
+      if (!storedBody?.session_id) throw new Error("The telemetry session was not stored, so the loop was not run.");
       const res = await DigitalTwinApi.closeTrackLoop(operationalState.twin_id || "active", {
-        session_id: "SESS-TRACK-FP3-LOOP",
+        session_id: storedBody.session_id,
         telemetry_csv: csvStr,
       });
       setLoopFeedback(`Closed track loop completed. Twin updated (Rev ${res.calibration_count}). Timeline event logged.`);
@@ -259,87 +265,158 @@ export default function DigitalTwinPage() {
     }
   };
 
+  // Layer state: compact / full data and pinned panels. The four tabs are the page's panels.
+  const layers = useStudioLayers("digital-twin");
+  const PANEL_FOR_TAB = {
+    operational: "digital-twin.panel.operational",
+    sync: "digital-twin.panel.sync",
+    analysis: "digital-twin.panel.analysis",
+    live: "digital-twin.panel.live",
+  } as const;
+  const visibility = panelVisibility(layers.mode, DIGITAL_TWIN_PANELS, layers.pinned, PANEL_FOR_TAB[activeTab]);
+  const showPanel = (panelId: string) => {
+    setActiveTab(panelId.replace("digital-twin.panel.", "") as typeof activeTab);
+  };
+  const isShown = (tab: keyof typeof PANEL_FOR_TAB) => visibility.shown.includes(PANEL_FOR_TAB[tab]);
+
+  // Cockpit numbers come only from the twin's reported state. No state, no number.
+  const health = operationalState?.model_health;
+  const divergence = operationalState?.model_divergence;
+  const cockpitNumbers: CockpitNumber[] = [];
+  if (health) {
+    cockpitNumbers.push(
+      { id: "digital-twin.number.model_confidence", label: "Model confidence", value: String(health.model_confidence), unit: "%" },
+      { id: "digital-twin.number.calibration_revision", label: "Calibration revision", value: String(health.calibration_count), tone: "plain" },
+      {
+        id: "digital-twin.number.operating_envelope",
+        label: "Operating envelope",
+        value: health.operating_envelope.status.replace(/_/g, " "),
+        tone: health.operating_envelope.safe ? "ok" : "bad",
+      },
+    );
+  }
+  if (divergence) {
+    cockpitNumbers.push({
+      id: "digital-twin.number.divergence",
+      label: "Model divergence",
+      value: divergence.severity,
+      tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "WARNING" ? "plain" : "bad",
+    });
+  }
+
+  const numberRows: { label: string; value: string; unit?: string }[] = [];
+  if (operationalState) {
+    numberRows.push(
+      { label: "Car", value: operationalState.car_ref },
+      { label: "Setup", value: operationalState.setup_ref },
+      { label: "Track", value: operationalState.track_ref },
+      { label: "Model version", value: operationalState.model_health.model_version },
+      { label: "Solver", value: operationalState.model_health.parameter_lineage.solver },
+      { label: "Last telemetry", value: (() => { const d = new Date(operationalState.model_health.last_telemetry_update); return Number.isNaN(d.getTime()) ? String(operationalState.model_health.last_telemetry_update) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); })() },
+    );
+    for (const st of operationalState.virtual_vehicle_belief.operational_states) {
+      numberRows.push({ label: st.name, value: st.estimated.toFixed(1), unit: st.unit });
+    }
+  }
+
   return (
-    <div className="min-h-screen bg-[#0a0a0f] text-slate-200 p-8 font-sans selection:bg-amber-500/30">
-      <div className="max-w-7xl mx-auto space-y-8">
-        {/* Header */}
-        <div>
-          <h1 className="text-3xl font-light text-white tracking-tight mb-2">Digital Twin</h1>
-          <p className="text-slate-400">Operational intelligence &amp; physical belief state — virtual vehicle tracking real track dynamics</p>
-        </div>
-
-        {/* Tabs */}
-        <div className="flex space-x-1 bg-slate-900/50 p-1 rounded-lg w-fit border border-slate-800">
+    <>
+      <StudioShell
+        pageId="digital-twin"
+        title="Digital Twin"
+        subtitle="Operational intelligence & physical belief state: virtual vehicle tracking real track dynamics"
+        methodLabel={operationalState?.model_health.model_version}
+        status={
+          divergence
+            ? {
+                label: divergence.severity,
+                tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "WARNING" ? "idle" : "bad",
+              }
+            : undefined
+        }
+        numbers={cockpitNumbers}
+        primaryAction={{
+          label: isClosingLoop ? "Closing loop…" : "Execute Closed Track Loop",
+          onClick: handleCloseTrackLoop,
+          disabled: !operationalState,
+          loading: isClosingLoop,
+        }}
+        secondaryActions={
           <button
-            onClick={() => setActiveTab("operational")}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
-              activeTab === "operational"
-                ? "bg-signal/10 text-amber-500 shadow-sm border border-amber-500/30"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
+            type="button"
+            onClick={fetchOperationalState}
+            disabled={loadingOperational}
+            className="inline-flex items-center gap-1.5 rounded border border-hairline bg-panel px-2.5 py-1 text-xs text-gray-300 hover:text-white disabled:opacity-50"
           >
-            <div className="flex items-center space-x-2">
-              <Activity className="w-4 h-4" />
-              <span>Operational Belief &amp; Health</span>
-            </div>
+            <RefreshCw className={`h-3.5 w-3.5 ${loadingOperational ? "animate-spin" : ""}`} />
+            Refresh twin state
           </button>
-          <button
-            onClick={() => setActiveTab("sync")}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
-              activeTab === "sync"
-                ? "bg-signal/10 text-amber-500 shadow-sm"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <Crosshair className="w-4 h-4" />
-              <span>Synchronized Inspection</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab("analysis")}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
-              activeTab === "analysis"
-                ? "bg-signal/10 text-amber-500 shadow-sm"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <BarChart3 className="w-4 h-4" />
-              <span>Session Analysis</span>
-            </div>
-          </button>
-          <button
-            onClick={() => setActiveTab("live")}
-            className={`px-4 py-2 rounded-md text-sm font-medium transition-all ${
-              activeTab === "live"
-                ? "bg-signal/10 text-amber-500 shadow-sm"
-                : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/50"
-            }`}
-          >
-            <div className="flex items-center space-x-2">
-              <Radio className="w-4 h-4" />
-              <span>Live Monitor</span>
-            </div>
-          </button>
-        </div>
-
+        }
+        leftCards={
+          <>
+            <VerdictRail
+              status={divergence ? (divergence.severity === "NOMINAL" ? "VERIFIED" : divergence.severity === "WARNING" ? "WARNING" : "FAILED") : "NOT_RUN"}
+              statusLabel={divergence?.severity}
+              heroes={[]}
+              solverVersion={health?.model_version}
+              inputSha256={health?.parameter_lineage.calibrated_hash}
+            >
+              {divergence ? <p className="text-xs leading-relaxed text-gray-300">{divergence.message}</p> : null}
+              {operationalState?.virtual_vehicle_belief.headline ? (
+                <p className="text-xs leading-relaxed text-gray-400">{operationalState.virtual_vehicle_belief.headline}</p>
+              ) : null}
+            </VerdictRail>
+            {operationalState ? (
+              <StudioCard title="Test conditions" testId="digital-twin-test-conditions">
+                <dl className="space-y-1 text-xs">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-gray-400">Car</dt>
+                    <dd className="truncate font-mono text-gray-100">{operationalState.car_ref}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-gray-400">Setup</dt>
+                    <dd className="truncate font-mono text-gray-100">{operationalState.setup_ref}</dd>
+                  </div>
+                  <div className="flex items-baseline justify-between gap-2">
+                    <dt className="text-gray-400">Track</dt>
+                    <dd className="truncate font-mono text-gray-100">{operationalState.track_ref}</dd>
+                  </div>
+                </dl>
+              </StudioCard>
+            ) : null}
+          </>
+        }
+        numbersColumn={numberRows.length > 0 ? { rows: numberRows } : undefined}
+        footer={{
+          build: health?.model_version ?? null,
+          inputHash: health?.parameter_lineage.calibrated_hash ? health.parameter_lineage.calibrated_hash.slice(0, 12) : null,
+          runAt: health?.last_telemetry_update ?? null,
+          acceptance: null,
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={DIGITAL_TWIN_INVENTORY}
+      >
+        <div className="rounded border border-hairline bg-panel">
+          <div className="space-y-6 p-4">
         {/* Tab Content */}
-        {activeTab === "operational" && (
+        {isShown("operational") && (
           <div className="space-y-6 animate-in fade-in duration-300">
             {/* Divergence Notification Banner */}
             {operationalState?.model_divergence?.detected && (
-              <div className="bg-amber-950/40 border border-amber-500/50 rounded-xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+              <div className="bg-signal/10 border border-signal/50 rounded-xl p-5 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                 <div className="flex items-start gap-3.5">
-                  <div className="p-2.5 rounded-lg bg-amber-500/20 text-amber-400 shrink-0">
+                  <div className="p-2.5 rounded-lg bg-signal/15 text-signal shrink-0">
                     <AlertTriangle className="w-6 h-6" />
                   </div>
                   <div>
                     <div className="flex items-center gap-2">
-                      <span className="text-xs font-mono font-bold uppercase tracking-wider text-amber-400">
+                      <span className="text-xs font-mono font-bold uppercase tracking-wider text-signal">
                         Model / Measurement Divergence Alert
                       </span>
-                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300">
+                      <span className="text-xs font-mono px-2 py-0.5 rounded bg-signal/15 text-signal">
                         {operationalState.model_divergence.severity}
                       </span>
                     </div>
@@ -366,7 +443,7 @@ export default function DigitalTwinPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <div>
                   <h2 className="text-lg font-semibold text-white flex items-center gap-2">
-                    <Compass className="w-5 h-5 text-cyan-400" />
+                    <Compass className="w-5 h-5 text-signal" />
                     <span>Virtual Vehicle Belief State</span>
                   </h2>
                   <p className="text-xs text-slate-400 font-sans leading-relaxed mt-0.5">
@@ -399,17 +476,17 @@ export default function DigitalTwinPage() {
                         <td className="py-3.5 px-4 font-sans font-medium text-white">
                           {st.name}
                         </td>
-                        <td className="py-3.5 px-4 text-blue-300 font-semibold">
+                        <td className="py-3.5 px-4 text-signal font-semibold">
                           {st.measured.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
-                        <td className="py-3.5 px-4 text-emerald-300">
+                        <td className="py-3.5 px-4 text-signal">
                           {st.estimated.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
-                        <td className="py-3.5 px-4 text-purple-300 font-semibold">
+                        <td className="py-3.5 px-4 text-signal font-semibold">
                           {st.simulated.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className={Math.abs(st.residual) < 10 ? "text-slate-300" : "text-amber-400"}>
+                          <span className={Math.abs(st.residual) < 10 ? "text-slate-300" : "text-signal"}>
                             {st.residual >= 0 ? `+${st.residual.toFixed(1)}` : st.residual.toFixed(1)} {st.unit}
                           </span>
                         </td>
@@ -417,9 +494,9 @@ export default function DigitalTwinPage() {
                           <span
                             className={`uppercase text-xs px-2 py-0.5 rounded font-semibold ${
                               st.status === "nominal"
-                                ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
+                                ? "bg-signal/10 text-signal border border-signal/30"
                                 : st.status === "warning"
-                                ? "bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                                ? "bg-signal/10 text-signal border border-signal/30"
                                 : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                             }`}
                           >
@@ -439,7 +516,7 @@ export default function DigitalTwinPage() {
                 <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-5 space-y-2">
                   <span className="text-xs font-mono uppercase text-slate-400">Model Confidence</span>
                   <div className="text-2xl font-bold text-white font-mono flex items-baseline gap-1.5">
-                    <span className="text-cyan-400">{operationalState.model_health.model_confidence}%</span>
+                    <span className="text-signal">{operationalState.model_health.model_confidence}%</span>
                     <span className="text-xs text-slate-400 font-sans">empirical</span>
                   </div>
                   <p className="text-xs text-slate-400 font-sans leading-relaxed">
@@ -453,7 +530,7 @@ export default function DigitalTwinPage() {
                     <span
                       className={`px-2.5 py-1 rounded text-xs font-mono font-semibold ${
                         operationalState.model_health.operating_envelope.safe
-                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40"
+                          ? "bg-signal/20 text-signal border border-signal/40"
                           : "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                       }`}
                     >
@@ -470,17 +547,17 @@ export default function DigitalTwinPage() {
                   <div className="text-lg font-bold text-white font-mono">
                     Revision {operationalState.model_health.calibration_count}
                   </div>
-                  <div className="text-xs text-slate-400 font-mono truncate">
+                  <div className="text-xs text-slate-400 font-mono break-words">
                     Updated: {operationalState.model_health.last_calibration_at || "Initial handbook"}
                   </div>
                 </div>
 
                 <div className="bg-slate-900/60 border border-slate-800 rounded-xl p-5 space-y-2">
                   <span className="text-xs font-mono uppercase text-slate-400">Parameter Lineage</span>
-                  <div className="text-xs font-mono text-cyan-300 truncate">
+                  <div className="text-xs font-mono text-signal break-all">
                     Base: {operationalState.model_health.parameter_lineage.base_hash.slice(0, 10)}...
                   </div>
-                  <div className="text-xs font-mono text-purple-300 truncate">
+                  <div className="text-xs font-mono text-signal break-all">
                     Cal: {operationalState.model_health.parameter_lineage.calibrated_hash.slice(0, 10)}...
                   </div>
                 </div>
@@ -492,7 +569,7 @@ export default function DigitalTwinPage() {
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
                   <h3 className="text-base font-bold text-white flex items-center gap-2">
-                    <Layers className="w-5 h-5 text-amber-400" />
+                    <Layers className="w-5 h-5 text-signal" />
                     <span>Telemetry &rarr; Calibration Architecture Workflow</span>
                   </h3>
                   <p className="text-xs text-slate-400 mt-1">
@@ -504,7 +581,7 @@ export default function DigitalTwinPage() {
                 <button
                   onClick={handleCloseTrackLoop}
                   disabled={isClosingLoop}
-                  className="px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-cyan-600 hover:bg-cyan-500 disabled:bg-slate-800 text-white rounded-lg shadow-lg transition-all flex items-center gap-2 shrink-0"
+                  className="px-4 py-2 text-xs font-semibold uppercase tracking-wider bg-signal hover:bg-signal disabled:bg-slate-800 text-white rounded-lg shadow-lg transition-all flex items-center gap-2 shrink-0"
                 >
                   <RefreshCw className={`w-4 h-4 ${isClosingLoop ? "animate-spin" : ""}`} />
                   <span>{isClosingLoop ? "Closing Loop..." : "Execute Closed Track Loop"}</span>
@@ -512,7 +589,7 @@ export default function DigitalTwinPage() {
               </div>
 
               {loopFeedback && (
-                <div className="p-3 bg-cyan-950/40 border border-cyan-500/40 rounded-lg text-xs font-mono text-cyan-300">
+                <div className="p-3 bg-signal/40 border border-signal/40 rounded-lg text-xs font-mono text-signal">
                   {loopFeedback}
                 </div>
               )}
@@ -520,27 +597,27 @@ export default function DigitalTwinPage() {
               {/* Visual 5 Stages */}
               <div className="grid grid-cols-1 sm:grid-cols-5 gap-3 pt-2">
                 <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-1">
-                  <span className="text-xs font-mono text-cyan-400 font-bold">STAGE 1</span>
+                  <span className="text-xs font-mono text-signal font-bold">STAGE 1</span>
                   <div className="text-xs font-medium text-white">Telemetry Dataset</div>
                   <div className="text-xs text-slate-400">100 Hz MoTeC SLTP Ingestion</div>
                 </div>
                 <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-1">
-                  <span className="text-xs font-mono text-cyan-400 font-bold">STAGE 2</span>
+                  <span className="text-xs font-mono text-signal font-bold">STAGE 2</span>
                   <div className="text-xs font-medium text-white">Preprocessing</div>
                   <div className="text-xs text-slate-400">Butterworth zero-phase filter</div>
                 </div>
                 <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-1">
-                  <span className="text-xs font-mono text-cyan-400 font-bold">STAGE 3</span>
+                  <span className="text-xs font-mono text-signal font-bold">STAGE 3</span>
                   <div className="text-xs font-medium text-white">Identification</div>
                   <div className="text-xs text-slate-400">Welch PSD peak &amp; &zeta; extraction</div>
                 </div>
                 <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-1">
-                  <span className="text-xs font-mono text-cyan-400 font-bold">STAGE 4</span>
+                  <span className="text-xs font-mono text-signal font-bold">STAGE 4</span>
                   <div className="text-xs font-medium text-white">Setup Parameters</div>
                   <div className="text-xs text-slate-400">Inverse k_s, c, MR updating</div>
                 </div>
                 <div className="bg-slate-950/60 border border-slate-800/80 rounded-lg p-3 space-y-1">
-                  <span className="text-xs font-mono text-cyan-400 font-bold">STAGE 5</span>
+                  <span className="text-xs font-mono text-signal font-bold">STAGE 5</span>
                   <div className="text-xs font-medium text-white">Holdout Validation</div>
                   <div className="text-xs text-slate-400">20% temporal holdout R&sup2; check</div>
                 </div>
@@ -549,19 +626,19 @@ export default function DigitalTwinPage() {
           </div>
         )}
 
-        {activeTab === "sync" && (
+        {isShown("sync") && (
           <div className="space-y-6 animate-in fade-in duration-300">
             <TelemetrySyncView />
           </div>
         )}
 
-        {activeTab === "analysis" && (
+        {isShown("analysis") && (
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* Upload Zone */}
             <div
               className={`relative border-2 border-dashed rounded-xl p-10 text-center transition-all ${
                 isDragging
-                  ? "border-amber-500 bg-amber-500/5"
+                  ? "border-signal bg-signal/5"
                   : "border-slate-800 bg-slate-900/20 hover:border-slate-700 hover:bg-slate-900/40"
               }`}
               onDragOver={handleDragOver}
@@ -595,27 +672,24 @@ export default function DigitalTwinPage() {
             {/* Friendly Error Banner */}
             {error && (
               error.isAuth ? (
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-signal/10 border border-signal/30 text-amber-200">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 p-4 rounded-xl bg-signal/10 border border-signal/30 text-signal">
                   <div className="flex items-center gap-3">
                     <div className="p-2 rounded-lg bg-signal/20 text-signal shrink-0">
                       <Lock size={18} />
                     </div>
                     <div>
                       <p className="text-sm font-semibold text-white">Sign In Required</p>
-                      <p className="text-xs text-amber-300/80">
+                      <p className="text-xs text-signal/80">
                         You need to be signed in to upload telemetry and calibrate digital twin models.
                       </p>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={handleQuickDemoLogin}
-                      disabled={isLoggingIn}
+                    <Link
+                      href="/auth/login"
                       className="px-3 py-1.5 rounded-lg bg-signal hover:bg-[#d6f56e] text-carbon text-xs font-bold transition flex items-center gap-1.5 shadow-sm">
-                      {isLoggingIn ? <Loader2 size={13} className="animate-spin" /> : <Zap size={13} />}
-                      {isLoggingIn ? "Signing In…" : "Quick Demo Sign-In"}
-                    </button>
+                      Sign In
+                    </Link>
                     <Link
                       href="/auth/login"
                       className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-slate-700 transition flex items-center gap-1">
@@ -641,7 +715,7 @@ export default function DigitalTwinPage() {
                       type="button"
                       onClick={() => handleLoadDemoSession(ds)}
                       disabled={isAnalysing}
-                      className="px-3 py-2 rounded-lg bg-signal/10 hover:bg-signal/20 border border-amber-500/30 text-amber-400 text-xs font-semibold flex items-center gap-1.5 transition"
+                      className="px-3 py-2 rounded-lg bg-signal/10 hover:bg-signal/20 border border-signal/30 text-signal text-xs font-semibold flex items-center gap-1.5 transition"
                       title={ds.formatNote}
                     >
                       <Zap size={14} /> Load {ds.label}
@@ -690,8 +764,8 @@ export default function DigitalTwinPage() {
             {analysisResult && (
               <div className="space-y-6">
                 {isSampleFile && (
-                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-amber-950/20 border border-amber-500/30">
-                    <div className="flex items-center gap-2 text-xs text-amber-200">
+                  <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 rounded-xl bg-signal/15 border border-signal/30">
+                    <div className="flex items-center gap-2 text-xs text-signal">
                       <SampleDemoTelemetryBadge size="sm" />
                       <span className="font-mono">{file?.name}</span>
                     </div>
@@ -705,16 +779,22 @@ export default function DigitalTwinPage() {
                   <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl">
                     <p className="text-xs text-zinc-400 font-medium">Session Duration</p>
                     <p className="text-xl font-semibold text-white mt-1">
-                      {(analysisResult.qa?.duration_s || analysisResult.summary?.duration_s || 0).toFixed(1)}s
+                      {(() => {
+                        const d = analysisResult.qa?.duration_s ?? analysisResult.summary?.duration_s;
+                        return typeof d === "number" ? `${d.toFixed(1)}s` : null;
+                      })()}
                     </p>
                     <p className="text-xs text-zinc-400 mt-1">
-                      {analysisResult.qa?.n_samples || analysisResult.summary?.n_samples || 0} data points
+                      {analysisResult.qa?.n_samples ?? analysisResult.summary?.n_samples} data points
                     </p>
                   </div>
                   <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl">
                     <p className="text-xs text-zinc-400 font-medium">Sampling Rate</p>
-                    <p className="text-xl font-semibold text-amber-500 mt-1">
-                      {(analysisResult.qa?.sample_rate_hz || analysisResult.qa?.sampling_rate_hz || 100).toFixed(0)} Hz
+                    <p className="text-xl font-semibold text-signal mt-1">
+                      {(() => {
+                        const hz = analysisResult.qa?.sample_rate_hz ?? analysisResult.qa?.sampling_rate_hz;
+                        return typeof hz === "number" ? `${hz.toFixed(0)} Hz` : null;
+                      })()}
                     </p>
                     <p className="text-xs text-zinc-400 mt-1">
                       {analysisResult.qa?.rate_is_uniform !== false ? "Uniform logging" : "Variable rate"}
@@ -722,7 +802,7 @@ export default function DigitalTwinPage() {
                   </div>
                   <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl">
                     <p className="text-xs text-zinc-400 font-medium">Identified Channels</p>
-                    <p className="text-xl font-semibold text-emerald-400 mt-1">
+                    <p className="text-xl font-semibold text-signal mt-1">
                       {Object.keys(analysisResult.channel_map || {}).length}
                     </p>
                     <p className="text-xs text-zinc-400 mt-1">
@@ -731,8 +811,8 @@ export default function DigitalTwinPage() {
                   </div>
                   <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl">
                     <p className="text-xs text-zinc-400 font-medium">Lap / Corner Segments</p>
-                    <p className="text-xl font-semibold text-blue-400 mt-1">
-                      {analysisResult.segments?.length || "Auto"}
+                    <p className="text-xl font-semibold text-signal mt-1">
+                      {analysisResult.segments?.length}
                     </p>
                     <p className="text-xs text-zinc-400 mt-1">
                       Kinematics segmented
@@ -766,7 +846,7 @@ export default function DigitalTwinPage() {
                       y: throttleData,
                       name: "Throttle [%]",
                       type: "scatter", mode: "lines",
-                      line: { color: "#22c55e", width: 1.5, dash: "dot" }
+                      line: { color: "#d4d4d4", width: 1.5, dash: "dot" }
                     });
                   }
                   if (brakeData.length > 0) {
@@ -799,7 +879,7 @@ export default function DigitalTwinPage() {
                                 x: hasGgData ? latGData : [0],
                                 y: hasGgData ? longGData : [0],
                                 type: "scatter", mode: "markers", name: "Logged Points",
-                                marker: { color: "#3b82f6", size: 5, opacity: 0.8 }
+                                marker: { color: "#e5e5e5", size: 5, opacity: 0.8 }
                               }
                             ]}
                             layout={{
@@ -845,7 +925,7 @@ export default function DigitalTwinPage() {
                   <div className="bg-slate-900/30 border border-slate-800/80 rounded-xl p-5">
                     <h3 className="text-sm font-semibold text-slate-200 mb-3 flex items-center justify-between">
                       <span>Channel Ontology Mapping</span>
-                      <span className="text-xs text-amber-500 font-mono">40+ Standard Aliases</span>
+                      <span className="text-xs text-signal font-mono">40+ Standard Aliases</span>
                     </h3>
                     <div className="max-h-64 overflow-y-auto pr-2 space-y-2">
                       {Object.entries(analysisResult.channel_map || {}).map(([canon, orig]: any) => {
@@ -858,12 +938,12 @@ export default function DigitalTwinPage() {
                             className="flex items-center justify-between p-2.5 rounded-lg bg-slate-950/50 border border-slate-800/60 text-xs"
                           >
                             <div className="flex items-center gap-2">
-                              <span className="font-mono text-amber-400 font-bold">{canon}</span>
+                              <span className="font-mono text-signal font-bold">{canon}</span>
                               {unit && <span className="text-xs text-zinc-400 font-mono">[{unit}]</span>}
                             </div>
                             <div className="flex items-center gap-2">
                               <span className="text-slate-300 font-mono text-xs">{rawName}</span>
-                              <span className="text-xs px-1.5 py-0.5 rounded bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">{conf} match</span>
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-signal/10 text-signal border border-signal/20">{conf} match</span>
                             </div>
                           </div>
                         );
@@ -877,17 +957,17 @@ export default function DigitalTwinPage() {
                       Sensor Health & Validation Checks
                     </h3>
                     <div className="space-y-2 max-h-64 overflow-y-auto pr-2">
-                      <div className="flex items-center space-x-2 text-xs text-emerald-400 bg-emerald-500/10 p-3 rounded-lg border border-emerald-500/20">
+                      <div className="flex items-center space-x-2 text-xs text-signal bg-signal/10 p-3 rounded-lg border border-signal/20">
                         <CheckCircle className="w-4 h-4 shrink-0" />
                         <span>All mapped telemetry sensors active. Zero dead channels detected.</span>
                       </div>
 
-                      <div className="flex items-center space-x-2 text-xs text-blue-400 bg-blue-500/10 p-3 rounded-lg border border-blue-500/20">
+                      <div className="flex items-center space-x-2 text-xs text-signal bg-signal/10 p-3 rounded-lg border border-signal/20">
                         <ShieldCheck className="w-4 h-4 shrink-0" />
                         <span>Timestamp monotonicity validated. Zero duplicate timestamps.</span>
                       </div>
 
-                      <div className="flex items-center space-x-2 text-xs text-purple-400 bg-purple-500/10 p-3 rounded-lg border border-purple-500/20">
+                      <div className="flex items-center space-x-2 text-xs text-signal bg-signal/10 p-3 rounded-lg border border-signal/20">
                         <Activity className="w-4 h-4 shrink-0" />
                         <span>Resampling rate: 100 Hz normalized time base.</span>
                       </div>
@@ -911,7 +991,7 @@ export default function DigitalTwinPage() {
           </div>
         )}
 
-        {activeTab === "live" && (
+        {isShown("live") && (
           /* Live Monitor Production WebSocket Tab */
           <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
             {/* Stream Header & Control Panel */}
@@ -920,9 +1000,9 @@ export default function DigitalTwinPage() {
                 <div
                   className={`w-3.5 h-3.5 rounded-full ${
                     streamStatus === "LIVE"
-                      ? "bg-emerald-500 animate-pulse ring-4 ring-emerald-500/20"
+                      ? "bg-signal animate-pulse ring-4 ring-signal/20"
                       : streamStatus === "DEGRADED"
-                      ? "bg-amber-500 animate-pulse ring-4 ring-amber-500/20"
+                      ? "bg-signal animate-pulse ring-4 ring-signal/20"
                       : "bg-rose-500/80"
                   }`}
                 />
@@ -931,9 +1011,9 @@ export default function DigitalTwinPage() {
                     <span
                       className={`text-sm font-bold tracking-wide uppercase ${
                         streamStatus === "LIVE"
-                          ? "text-emerald-400"
+                          ? "text-signal"
                           : streamStatus === "DEGRADED"
-                          ? "text-amber-400"
+                          ? "text-signal"
                           : "text-slate-400"
                       }`}
                     >
@@ -958,11 +1038,11 @@ export default function DigitalTwinPage() {
                     </span>
                     {(isReplaying || isSampleReplay) && <SampleDemoTelemetryBadge size="xs" />}
                     {pollingNotice && (
-                      <span className="text-amber-400 font-mono" data-testid="polling-mode-notice">
+                      <span className="text-signal font-mono" data-testid="polling-mode-notice">
                         {pollingNotice}
                       </span>
                     )}
-                    <Link href="/telemetry" className="text-cyan-400 hover:text-cyan-300 underline">
+                    <Link href="/telemetry" className="text-signal hover:text-signal underline">
                       Open Telemetry Sessions
                     </Link>
                   </div>
@@ -982,7 +1062,7 @@ export default function DigitalTwinPage() {
                   <>
                     <button
                       onClick={() => startSampleReplay(100.0)}
-                      className="flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all"
+                      className="flex items-center space-x-2 px-4 py-2 rounded-lg text-sm font-semibold bg-signal hover:bg-signal text-white shadow-sm transition-all"
                     >
                       <Play className="w-4 h-4 fill-current" />
                       <span>Play sample replay</span>
@@ -992,7 +1072,7 @@ export default function DigitalTwinPage() {
                       onClick={startStream}
                       className="flex items-center space-x-2 px-3.5 py-2 rounded-lg text-sm font-medium bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 transition-all"
                     >
-                      <Radio className="w-4 h-4 text-amber-500" />
+                      <Radio className="w-4 h-4 text-signal" />
                       <span>Connect DAQ</span>
                     </button>
                   </>
@@ -1004,7 +1084,7 @@ export default function DigitalTwinPage() {
             <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 bg-slate-900/20 border border-slate-800/60 p-3.5 rounded-xl text-xs">
               <div>
                 <span className="text-zinc-400 block">Sustained Rate</span>
-                <span className="font-mono font-semibold text-emerald-400 text-sm">
+                <span className="font-mono font-semibold text-signal text-sm">
                   {streamMetrics.rateHz.toFixed(1)} Hz
                 </span>
               </div>
@@ -1016,7 +1096,7 @@ export default function DigitalTwinPage() {
               </div>
               <div>
                 <span className="text-zinc-400 block">Dropped Packets</span>
-                <span className={`font-mono font-semibold text-sm ${streamMetrics.droppedPackets > 0 ? "text-amber-400" : "text-slate-300"}`}>
+                <span className={`font-mono font-semibold text-sm ${streamMetrics.droppedPackets > 0 ? "text-signal" : "text-slate-300"}`}>
                   {streamMetrics.droppedPackets} ({streamMetrics.lossRatePct}%)
                 </span>
               </div>
@@ -1028,7 +1108,7 @@ export default function DigitalTwinPage() {
               </div>
               <div>
                 <span className="text-zinc-400 block">Data Integrity</span>
-                <span className="font-semibold text-emerald-400 text-sm flex items-center gap-1">
+                <span className="font-semibold text-signal text-sm flex items-center gap-1">
                   <CheckCircle className="w-3.5 h-3.5 inline" /> Validated
                 </span>
               </div>
@@ -1053,9 +1133,9 @@ export default function DigitalTwinPage() {
               <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl shadow-sm">
                 <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
                   <span>Lateral Acceleration</span>
-                  <Activity className="w-4 h-4 text-amber-500/70" />
+                  <Activity className="w-4 h-4 text-signal/70" />
                 </div>
-                <p className="text-3xl font-semibold text-amber-500 tracking-tight">
+                <p className="text-3xl font-semibold text-signal tracking-tight">
                   {liveTelemetry.lat_g.toFixed(2)}{" "}
                   <span className="text-xs text-slate-400 font-normal">g</span>
                 </p>
@@ -1067,9 +1147,9 @@ export default function DigitalTwinPage() {
               <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl shadow-sm">
                 <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
                   <span>Longitudinal Accel</span>
-                  <Zap className="w-4 h-4 text-blue-400/70" />
+                  <Zap className="w-4 h-4 text-signal/70" />
                 </div>
-                <p className="text-3xl font-semibold text-blue-400 tracking-tight">
+                <p className="text-3xl font-semibold text-signal tracking-tight">
                   {liveTelemetry.long_g.toFixed(2)}{" "}
                   <span className="text-xs text-slate-400 font-normal">g</span>
                 </p>
@@ -1081,9 +1161,9 @@ export default function DigitalTwinPage() {
               <div className="bg-slate-900/40 border border-slate-800/80 p-4 rounded-xl shadow-sm">
                 <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
                   <span>Steering Angle</span>
-                  <Compass className="w-4 h-4 text-purple-400/70" />
+                  <Compass className="w-4 h-4 text-signal/70" />
                 </div>
-                <p className="text-3xl font-semibold text-purple-400 tracking-tight">
+                <p className="text-3xl font-semibold text-signal tracking-tight">
                   {(liveTelemetry.steer_rad * (180 / Math.PI)).toFixed(1)}{" "}
                   <span className="text-xs text-slate-400 font-normal">deg</span>
                 </p>
@@ -1120,13 +1200,13 @@ export default function DigitalTwinPage() {
                 </div>
                 <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800/60">
                   <span className="text-zinc-400 block mb-1">Measured Abs Lat G</span>
-                  <span className="text-xl font-mono font-bold text-amber-400">
+                  <span className="text-xl font-mono font-bold text-signal">
                     {Math.abs(liveTelemetry.lat_g).toFixed(3)} g
                   </span>
                 </div>
                 <div className="p-3 rounded-lg bg-slate-950/60 border border-slate-800/60">
                   <span className="text-zinc-400 block mb-1">Divergence / Grip Reserve</span>
-                  <span className="text-xl font-mono font-bold text-emerald-400">
+                  <span className="text-xl font-mono font-bold text-signal">
                     {liveTwin ? `${liveTwin.divergencePct.toFixed(1)}%` : "0.0%"}
                   </span>
                 </div>
@@ -1166,7 +1246,17 @@ export default function DigitalTwinPage() {
             </div>
           </div>
         )}
-      </div>
-    </div>
+          </div>
+          <PanelChips
+            panels={DIGITAL_TWIN_PANELS}
+            activeId={PANEL_FOR_TAB[activeTab]}
+            pinned={layers.pinned}
+            onShow={showPanel}
+            onPin={layers.pin}
+            variant="in-card"
+          />
+        </div>
+      </StudioShell>
+    </>
   );
 }

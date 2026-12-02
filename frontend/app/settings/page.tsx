@@ -7,14 +7,22 @@ import {
   Trash2, Plus, AlertTriangle, Loader2, Users, Building2, Laptop, Smartphone, Globe, RefreshCw
 } from "lucide-react";
 import { EnterpriseApi, UserSession } from "../../lib/api_client";
+import StudioShell from "../../components/studio/StudioShell";
+import type { CockpitNumber } from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { panelVisibility } from "../../components/studio/viewMode";
+import VerdictRail from "../../components/v2/VerdictRail";
+import { SETTINGS_INVENTORY, SETTINGS_PANELS } from "./inventory";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const PLAN_BADGES: Record<string, { label: string; color: string }> = {
   FREE:       { label: "Free Sandbox", color: "text-gray-400 bg-[#1e1e1e]"          },
-  TRIAL:      { label: "Evaluation", color: "text-amber-300 bg-amber-500/10"      },
+  TRIAL:      { label: "Evaluation", color: "text-signal bg-signal/10"      },
   PRO:        { label: "Pro Engineer ($79/mo)", color: "text-signal bg-signal/10" },
-  ENTERPRISE: { label: "Race Team & Consultancy Pass ($499/yr)", color: "text-purple-400 bg-purple-900/20" },
+  ENTERPRISE: { label: "Team Pass ($499 per seat/yr)", color: "text-signal bg-signal/20" },
 };
 
 import { type LucideIcon } from "lucide-react";
@@ -90,6 +98,8 @@ export default function SettingsPage() {
 
   // Enterprise SCIM State
   const [scimStatus, setScimStatus] = useState<any>(null);
+  const [keysLoaded, setKeysLoaded] = useState(false);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
 
   const plan    = user?.plan ?? "FREE";
   const badge   = PLAN_BADGES[plan] ?? { label: "Unknown", color: "text-zinc-400 bg-[#1e1e1e]" };
@@ -119,28 +129,38 @@ export default function SettingsPage() {
 
   // Fetch API keys when tab opens
   useEffect(() => {
-    if (activeTab !== "api-keys" || !canKeys) return;
+    if (!canKeys || loading) return;
     setTimeout(() => {
       setLoadingKeys(true);
       fetchWithAuth("/api/v1/api-keys/")
         .then((r) => r.json())
-        .then((d) => setApiKeys(Array.isArray(d) ? d : []))
+        .then((d) => {
+          if (Array.isArray(d)) {
+            setApiKeys(d);
+            setKeysLoaded(true);
+          }
+        })
         .catch((e) => console.error("Failed to load API keys", e))
         .finally(() => setLoadingKeys(false));
     }, 0);
-  }, [activeTab]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [canKeys, loading]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const loadSessions = async () => {
     setLoadingSessions(true);
     try {
       const res = await EnterpriseApi.getActiveSessions();
       setSessions(res.sessions || []);
+      setSessionsLoaded(true);
     } catch (e) {
       console.error("Failed to load sessions", e);
     } finally {
       setLoadingSessions(false);
     }
   };
+
+  useEffect(() => {
+    if (!loading && user) loadSessions();
+  }, [loading, user?.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (activeTab === "security") {
@@ -236,44 +256,65 @@ export default function SettingsPage() {
     { id: "enterprise", label: "Enterprise & SCIM", icon: Building2 },
   ] as const;
 
+  const layers = useStudioLayers("settings");
+  const visibility = panelVisibility(layers.mode, SETTINGS_PANELS, layers.pinned, `settings.panel.${activeTab}`);
+  const isShown = (tab: (typeof TABS)[number]["id"]) => visibility.shown.includes(`settings.panel.${tab}`);
+  const showPanel = (panelId: string) => {
+    const id = panelId.replace("settings.panel.", "") as (typeof TABS)[number]["id"];
+    setActiveTab(id);
+    if (typeof window !== "undefined") window.history.replaceState(null, "", `#${id}`);
+  };
+
+  const cockpitNumbers: CockpitNumber[] = [];
+  if (!loading && user) {
+    cockpitNumbers.push({ id: "settings.number.plan", label: "Plan", value: plan, tone: "ok" });
+    if (keysLoaded) cockpitNumbers.push({ id: "settings.number.api_keys", label: "API keys", value: String(apiKeys.length), tone: "plain" });
+    if (sessionsLoaded) cockpitNumbers.push({ id: "settings.number.sessions", label: "Active sessions", value: String(sessions.length), tone: "plain" });
+  }
+
+  const numberRows: { label: string; value: string }[] = [];
+  if (!loading && user) {
+    if (user.name) numberRows.push({ label: "Name", value: user.name });
+    if (user.email) numberRows.push({ label: "Email", value: user.email });
+    numberRows.push({ label: "Plan", value: badge.label });
+    if (user.team_id) numberRows.push({ label: "Team", value: user.team_id });
+    if (user.team_role) numberRows.push({ label: "Team role", value: user.team_role });
+  }
+
   return (
-    <div className="min-h-full bg-black pt-[44px]">
-      <div className="max-w-4xl mx-auto px-6 py-12">
-        <div className="mb-8">
-          <span className="text-xs font-bold tracking-[0.2em] text-signal uppercase">Account</span>
-          <h1 className="text-3xl font-semibold text-white mt-1">Settings</h1>
-        </div>
-
-        <div className="flex gap-8">
-          {/* Sidebar tabs */}
-          <div className="w-44 shrink-0 space-y-1">
-            {TABS.map((tab) => {
-              const Icon = tab.icon;
-              return (
-                <button key={tab.id} onClick={() => setActiveTab(tab.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm transition-colors ${
-                    activeTab === tab.id
-                      ? "bg-signal/10 text-signal font-semibold"
-                      : "text-zinc-400 hover:text-gray-300 hover:bg-[#111113]"
-                  }`}>
-                  <Icon size={14} /> {tab.label}
-                </button>
-              );
-            })}
-            <div className="pt-4 border-t border-[#1e1e1e] mt-4">
-              <button onClick={logout}
-                className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-sm
-                  text-red-500 hover:bg-red-950/20 transition-colors">
-                Sign Out
-              </button>
-            </div>
-          </div>
-
-          {/* Content */}
+    <StudioShell
+      pageId="settings"
+      title="Settings"
+      subtitle="Account, workspace, billing, API keys, webhooks, security and enterprise directory"
+      methodLabel={loading ? undefined : badge.label}
+      numbers={cockpitNumbers}
+      leftCards={
+        <>
+          <VerdictRail status={loading ? "RUNNING" : user ? "VERIFIED" : "NOT_RUN"} statusLabel={loading ? "Loading" : user ? "Signed in" : "Signed out"} heroes={[]} badge="run" />
+          <StudioCard title="Session" testId="settings-session-card">
+            <button
+              type="button"
+              onClick={logout}
+              className="w-full rounded border border-hairline bg-carbon px-3 py-2 text-xs font-semibold text-red-400 hover:border-red-500/50"
+            >
+              Sign Out
+            </button>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={numberRows.length > 0 ? { rows: numberRows } : undefined}
+      footer={{ build: null, inputHash: null, runAt: null, acceptance: null }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={SETTINGS_INVENTORY}
+    >
+      <div className="rounded border border-hairline bg-panel">
+        <div className="p-4">
           <div className="flex-1 space-y-5">
-
             {/* Account tab */}
-            {activeTab === "account" && (
+            {isShown("account") && (
               <SectionCard title="Profile" icon={User}>
                 {loading ? (
                   <ProfileSkeleton />
@@ -299,10 +340,10 @@ export default function SettingsPage() {
             )}
 
             {/* Team tab */}
-            {activeTab === "team" && <TeamSettings />}
+            {isShown("team") && <TeamSettings />}
 
             {/* Billing tab */}
-            {activeTab === "billing" && (
+            {isShown("billing") && (
               <>
                 <SectionCard title="Current Plan" icon={CreditCard}>
                   <div className="flex items-center justify-between mb-5">
@@ -326,7 +367,7 @@ export default function SettingsPage() {
                             : "Evaluation mode active. Activate a Pro or Team license key to continue uninterrupted."
                           : plan === "PRO"
                           ? "You have full access to Pro Engineer ($79/mo)."
-                          : "Race Team & Consultancy Pass ($499/yr — Up to 10 Seats) — full access + team features."}
+                          : "Team Pass ($499 per seat/yr, 3 seats minimum) — full access + team features."}
                       </p>
                       )}
                     </div>
@@ -373,7 +414,7 @@ export default function SettingsPage() {
                         </button>
                       </div>
                       {licenseMessage && (
-                        <p className={`mt-2 text-xs ${licenseMessage.type === "error" ? "text-red-400" : "text-emerald-400"}`}>
+                        <p className={`mt-2 text-xs ${licenseMessage.type === "error" ? "text-red-400" : "text-signal"}`}>
                           {licenseMessage.text}
                         </p>
                       )}
@@ -384,7 +425,7 @@ export default function SettingsPage() {
             )}
 
             {/* API Keys tab */}
-            {activeTab === "api-keys" && (
+            {isShown("api-keys") && (
               <SectionCard title="API Keys" icon={Key}>
                 {!canKeys ? (
                   <div className="text-center py-6">
@@ -399,16 +440,16 @@ export default function SettingsPage() {
                   <>
                     {/* New key shown once */}
                     {newKeyValue && (
-                      <div className="mb-4 p-4 bg-emerald-950/30 border border-emerald-900/40 rounded-xl">
+                      <div className="mb-4 p-4 bg-signal/30 border border-signal/40 rounded-xl">
                         <div className="flex items-center gap-1.5 mb-2">
-                          <CheckCircle2 size={13} className="text-emerald-500" />
-                          <p className="text-xs font-semibold text-emerald-400">Key created — copy it now. It won&apos;t be shown again.</p>
+                          <CheckCircle2 size={13} className="text-signal" />
+                          <p className="text-xs font-semibold text-signal">Key created — copy it now. It won&apos;t be shown again.</p>
                         </div>
                         <div className="flex items-center gap-2 bg-black/50 rounded-lg px-3 py-2 font-mono text-xs text-gray-300 border border-white/5">
                           <span className="flex-1 truncate">{newKeyValue}</span>
                           <button onClick={() => copyKey(newKeyValue)}
                             className="text-zinc-300 hover:text-white transition-colors shrink-0">
-                            {copied ? <CheckCircle2 size={13} className="text-emerald-500" /> : <Copy size={13} />}
+                            {copied ? <CheckCircle2 size={13} className="text-signal" /> : <Copy size={13} />}
                           </button>
                         </div>
                         <button onClick={() => setNewKeyValue(null)}
@@ -479,20 +520,20 @@ export default function SettingsPage() {
             )}
 
             {/* Webhooks tab (Tier C2) */}
-            {activeTab === "webhooks" && (
+            {isShown("webhooks") && (
               <SectionCard title="Webhooks" icon={Zap}>
                 <WebhooksCard />
               </SectionCard>
             )}
 
             {/* Security & Sessions tab */}
-            {activeTab === "security" && (
+            {isShown("security") && (
               <SectionCard title="Security & Active Sessions" icon={Shield}>
                 <div className="space-y-6">
-                  <div className="flex items-start gap-3 p-4 bg-amber-950/20 border border-amber-900/30 rounded-xl">
-                    <AlertTriangle size={16} className="text-amber-500 shrink-0 mt-0.5" />
+                  <div className="flex items-start gap-3 p-4 bg-signal/20 border border-signal/30 rounded-xl">
+                    <AlertTriangle size={16} className="text-signal shrink-0 mt-0.5" />
                     <div>
-                      <p className="text-sm font-semibold text-amber-400">Password reset</p>
+                      <p className="text-sm font-semibold text-signal">Password reset</p>
                       <p className="text-xs text-gray-400 max-w-sm">
                         To reset password or manage cryptographic credentials, contact{" "}
                         <a href="mailto:support@suspensionlab.pro" className="text-signal hover:underline">support@suspensionlab.pro</a>.
@@ -546,7 +587,7 @@ export default function SettingsPage() {
                             <div className="text-xs text-zinc-400 font-mono">Authenticated via HTTP-only session cookie</div>
                           </div>
                         </div>
-                        <span className="px-2 py-0.5 rounded bg-emerald-950/50 border border-emerald-500/30 text-emerald-400 text-xs font-mono">
+                        <span className="px-2 py-0.5 rounded bg-signal/50 border border-signal/30 text-signal text-xs font-mono">
                           ACTIVE
                         </span>
                       </div>
@@ -566,7 +607,7 @@ export default function SettingsPage() {
                                   <div className="font-semibold text-white flex items-center gap-2">
                                     <span className="truncate">{sess.user_agent || "Web Browser"}</span>
                                     {sess.is_current && (
-                                      <span className="px-1.5 py-0.2 rounded bg-emerald-950 border border-emerald-500/30 text-emerald-400 text-xs font-mono">
+                                      <span className="px-1.5 py-0.2 rounded bg-signal border border-signal/30 text-signal text-xs font-mono">
                                         THIS DEVICE
                                       </span>
                                     )}
@@ -616,7 +657,7 @@ export default function SettingsPage() {
             )}
 
             {/* Enterprise & SCIM Tab */}
-            {activeTab === "enterprise" && (
+            {isShown("enterprise") && (
               <SectionCard title="Enterprise Directory & SCIM Provisioning" icon={Building2}>
                 <div className="space-y-6">
                   {!isEnterprise ? (
@@ -639,12 +680,9 @@ export default function SettingsPage() {
                       <div className="p-4 rounded-xl bg-[#0d0d0f] border border-[#1e1e1e] space-y-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 text-white font-bold text-sm">
-                            <CheckCircle2 size={16} className="text-emerald-400" />
+                            <CheckCircle2 size={16} className="text-signal" />
                             SCIM 2.0 User Provisioning
                           </div>
-                          <span className="px-2 py-0.5 rounded bg-emerald-950/50 border border-emerald-500/30 text-emerald-400 text-xs font-mono font-bold">
-                            ENABLED
-                          </span>
                         </div>
                         <p className="text-xs text-gray-400">
                           Configure your IdP (Okta, Microsoft Entra ID, PingFederate) to automatically provision and de-provision engineering team members.
@@ -659,10 +697,10 @@ export default function SettingsPage() {
                       <div className="p-4 rounded-xl bg-[#0d0d0f] border border-[#1e1e1e] space-y-3">
                         <div className="flex items-center justify-between">
                           <div className="flex items-center gap-2 text-white font-bold text-sm">
-                            <Shield size={16} className="text-purple-400" />
+                            <Shield size={16} className="text-signal" />
                             SAML 2.0 Single Sign-On (SSO)
                           </div>
-                          <span className="px-2 py-0.5 rounded bg-purple-950/50 border border-purple-500/30 text-purple-400 text-xs font-mono font-bold">
+                          <span className="px-2 py-0.5 rounded bg-signal/50 border border-signal/30 text-signal text-xs font-mono font-bold">
                             READY
                           </span>
                         </div>
@@ -694,8 +732,15 @@ export default function SettingsPage() {
             )}
           </div>
         </div>
+        <PanelChips
+          panels={SETTINGS_PANELS}
+          activeId={`settings.panel.${activeTab}`}
+          pinned={layers.pinned}
+          onShow={showPanel}
+          onPin={layers.pin}
+          variant="in-card"
+        />
       </div>
-    </div>
+    </StudioShell>
   );
 }
-

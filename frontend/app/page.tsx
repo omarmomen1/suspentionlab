@@ -48,7 +48,7 @@ const PRICING = [
   {
     name: "Team",
     price: "$499/yr",
-    cadence: "up to 10 seats",
+    cadence: "per seat, 3 minimum",
     desc: "Everything in Pro, plus engineering memory, shared reports and FMI co-sim exports.",
     cta: "See Team details",
     href: "/pricing",

@@ -50,16 +50,16 @@ const PLANS = [
     icon: Shield,
   },
   {
-    name: "Race Team & Consultancy Pass",
+    name: "Team Pass",
     planKey: "ENTERPRISE",
     price: "$499",
-    billing: "/ year",
-    description: "Up to 10 Seats, Engineering Memory, Shared Reports & FMI Co-Sim.",
+    billing: "per seat / year",
+    description: "3 seats minimum. Engineering Memory, Shared Reports & FMI Co-Sim.",
     color: "border-[#252525]",
     badge: null,
     features: [
       "Everything in Pro Engineer",
-      "Up to 10 team seats",
+      "Team seats at $499 per seat / year, 3 seats minimum",
       "Engineering Memory",
       "Shared Reports",
       "FMI Co-Sim, MSC Adams & MATLAB/Simulink export",
@@ -80,7 +80,7 @@ const FAQS = [
   },
   {
     q: "What physics models are included in each tier?",
-    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Race Team & Consultancy Pass ($499/year) adds up to 10 seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
+    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Team Pass ($499 per seat/year, 3 seats minimum) adds team seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
   },
   {
     q: "How do I activate my license after purchasing?",
@@ -88,7 +88,7 @@ const FAQS = [
   },
   {
     q: "Do you offer direct invoicing for Formula Student / FSAE or OEM teams?",
-    a: "Yes. Teams can purchase the Race Team & Consultancy Pass directly or request a direct invoice and SLPRO team license key by contacting our engineering team.",
+    a: "Yes. Teams can purchase Team Pass directly or request a direct invoice and SLPRO team license key by contacting our engineering team.",
   },
 ];
 
@@ -214,7 +214,7 @@ export default function PricingPage() {
                       rel="noopener noreferrer"
                       className={`w-full py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 ${plan.ctaStyle}`}
                     >
-                      Buy Team Pass ($499/yr) <ExternalLink size={14} />
+                      Buy Team Pass ($499 per seat/yr) <ExternalLink size={14} />
                     </a>
                     <Link
                       href="/settings#billing"

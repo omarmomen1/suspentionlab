@@ -108,7 +108,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
     },
     Array.isArray(r.z_u) ? {
       x: r.time as number[], y: (r.z_u as number[]).map((v: number) => v * 1000),
-      name: "Wheel", line: { color: "#60a5fa", width: 1.5 }, type: "scatter" as const,
+      name: "Wheel", line: { color: "#9CA3AF", width: 1.5 }, type: "scatter" as const,
     } : null,
   ].filter(Boolean) : [];
 
@@ -116,7 +116,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
   const hasBode = Array.isArray(r.freq_hz) && Array.isArray(r.bode_magnitude_db);
   const bodeTraces = hasBode ? [{
     x: r.freq_hz as number[], y: r.bode_magnitude_db as number[],
-    name: "Magnitude", line: { color: "#a78bfa", width: 1.5 }, type: "scatter" as const,
+    name: "Magnitude", line: { color: "#9CA3AF", width: 1.5 }, type: "scatter" as const,
   }] : [];
 
   return (
@@ -138,8 +138,8 @@ export default function ReportClient({ report }: { report: ReportData }) {
             {/* Provenance & Integrity Badges */}
             <div className="flex flex-wrap items-center gap-2 mt-3">
               {isVerified ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-emerald-950/80 text-emerald-400 border border-emerald-500/40 shadow-sm">
-                  <ShieldCheck size={14} className="text-emerald-400" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-panel text-signal border border-signal/40 shadow-sm">
+                  <ShieldCheck size={14} className="text-signal" />
                   CRYPTOGRAPHICALLY VERIFIED SIMULATION
                 </span>
               ) : isTampered ? (
@@ -148,8 +148,8 @@ export default function ReportClient({ report }: { report: ReportData }) {
                   TAMPER DETECTED / INVALID SIGNATURE
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-amber-950/80 text-amber-400 border border-amber-500/40 shadow-sm">
-                  <AlertCircle size={14} className="text-amber-400" />
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-panel text-gray-100 border border-signal shadow-sm">
+                  <AlertCircle size={14} className="text-gray-100" />
                   CLIENT-ASSERTED UNVERIFIED DATA
                 </span>
               )}
@@ -175,8 +175,8 @@ export default function ReportClient({ report }: { report: ReportData }) {
               trackRef={report.track_ref || "NOT SET"}
               tireRef={report.tire_ref || "NOT SET"}
               telemetryRef={report.telemetry_ref || "NOT SET"}
-              solverVersion={report.solver_version || prov?.software_version || "RK45 / BDF Adaptive Stiff"}
-              physicsVersion={prov?.physics_version || "quarter-car-v2"}
+              solverVersion={report.solver_version || prov?.software_version || undefined}
+              physicsVersion={prov?.physics_version || undefined}
               softwareBuild={report.software_build || "NOT SET"}
               inputHash={prov?.input_hash || prov?.params_hash || "—"}
               resultHash={prov?.result_hash || "—"}
@@ -198,7 +198,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
               onClick={handleCopyLink}
               className="flex items-center gap-2 px-4 py-2 rounded-xl border border-[#222] text-sm text-gray-400 hover:border-[#333] hover:text-white transition-all"
             >
-              {copied ? <CheckCircle size={14} className="text-green-400" /> : <Share2 size={14} />}
+              {copied ? <CheckCircle size={14} className="text-signal" /> : <Share2 size={14} />}
               {copied ? "Copied!" : "Copy Link"}
             </button>
             <Link
@@ -301,15 +301,15 @@ export default function ReportClient({ report }: { report: ReportData }) {
         <div className="rounded-2xl border border-[#1a1a1a] bg-[#080808] p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <ShieldCheck size={14} className="text-emerald-400" />
+              <ShieldCheck size={14} className="text-signal" />
               <h3 className="text-sm font-semibold text-gray-300">13-Point Configuration Lineage & Cryptographic Verification</h3>
             </div>
             <span className={`text-xs font-mono font-bold px-2 py-0.5 rounded border ${
               prov?.approval_status === "APPROVED" || prov?.approval_status === "EXPORTED"
-                ? "bg-emerald-950/80 text-emerald-400 border-emerald-500/40"
+                ? "bg-panel text-signal border-signal/40"
                 : prov?.approval_status === "REJECTED"
                 ? "bg-rose-950/80 text-rose-400 border-rose-500/40"
-                : "bg-amber-950/80 text-amber-400 border-amber-500/40"
+                : "bg-panel text-gray-100 border-signal"
             }`}>
               STATUS: {prov?.approval_status || "PROPOSED"}
             </span>
@@ -323,14 +323,14 @@ export default function ReportClient({ report }: { report: ReportData }) {
               <p><span className="text-zinc-300 font-sans">Tire Ref:</span> <strong className="text-gray-300">{report.tire_ref || "NOT SET"}</strong></p>
               <p><span className="text-zinc-300 font-sans">Track Ref:</span> <strong className="text-gray-300">{report.track_ref || "NOT SET"}</strong></p>
               <p><span className="text-zinc-300 font-sans">Telemetry Sync:</span> <strong className="text-gray-300">{report.telemetry_ref || "NOT SET"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Validation:</span> <strong className={report.correlation_pct ? "text-emerald-400" : "text-amber-400"}>{report.validation_status || "UNVALIDATED"} {typeof report.correlation_pct === "number" ? `(${report.correlation_pct.toFixed(1)}%)` : "(No empirical dataset)"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Validation:</span> <strong className={report.correlation_pct ? "text-signal" : "text-gray-100"}>{report.validation_status || "UNVALIDATED"} {typeof report.correlation_pct === "number" ? `(${report.correlation_pct.toFixed(1)}%)` : "(No empirical dataset)"}</strong></p>
             </div>
             <div className="space-y-1">
-              <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || "RK45 / BDF Adaptive Stiff"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || "NOT SET"}</strong></p>
               <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || "NOT SET"}</strong></p>
               <p><span className="text-zinc-300 font-sans">Input Hash:</span> <span className="text-gray-300 break-all">{prov?.input_hash || prov?.params_hash || "—"}</span></p>
               <p><span className="text-zinc-300 font-sans">Result Hash:</span> <span className="text-gray-300 break-all">{prov?.result_hash || "—"}</span></p>
-              <p><span className="text-zinc-300 font-sans">Canonical Artifact Hash:</span> <span className="text-emerald-400 break-all">{prov?.artifact_hash || "—"}</span></p>
+              <p><span className="text-zinc-300 font-sans">Canonical Artifact Hash:</span> <span className="text-signal break-all">{prov?.artifact_hash || "—"}</span></p>
             </div>
           </div>
 
@@ -355,7 +355,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
               <span>Timestamp: <strong className="text-gray-300">{prov?.approved_at ? new Date(prov.approved_at).toUTCString() : "Pending"}</strong></span>
             </div>
             {prov?.approval_signature && (
-              <div className="text-xs font-mono break-all text-emerald-400 bg-black/40 p-2 rounded border border-[#1a1a20]">
+              <div className="text-xs font-mono break-all text-signal bg-black/40 p-2 rounded border border-[#1a1a20]">
                 <strong>HMAC-SHA256 Signature:</strong> {prov.approval_signature}
               </div>
             )}

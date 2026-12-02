@@ -31,7 +31,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.phase3l_setup_engineering_service import (
     Phase3LSetupEngineeringService,
@@ -50,6 +51,32 @@ from suspensionlab.backend.services.phase3l_setup_engineering_service import (
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/setup-engineering", tags=["setup-engineering"])
+
+# These three routes execute the production 14-DOF engine. The same engine is a
+# Pro capability through /lapsim/run, so the tier has to match here too. The
+# read-only manifest, the comparison and the decision records stay as they are.
+_PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
+
+
+def _require_reference_dataset() -> None:
+    """The engine runs against the Stanford Thunderhill reference trace.
+
+    The file is licensed CC-BY-SA, kept out of tracked code (data/ is
+    gitignored) and fetched by scripts/validation/fetch_stanford_thunderhill.py.
+    A deployment without it used to answer a generic 500 for every plan. Say what
+    is missing instead. This checks the exact path the service reads.
+    """
+    if not Phase3LSetupEngineeringService.DATASET_PATH.is_file():
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Reference dataset not installed on this server. Setup engineering cannot run until it is provided.",
+        )
+
+
+# Used as a parameter dependency on the three engine routes. Route-level
+# dependencies (the plan gate) run first, so a FREE account still gets 403 and
+# not a statement about the server.
+_DATASET = Depends(_require_reference_dataset)
 
 
 # ── Wave 5A: Manifest baseline state ──────────────────────────────────────────
@@ -343,10 +370,11 @@ async def create_setup_candidate_endpoint(
         raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
 
 
-@router.post("/simulate")
+@router.post("/simulate", dependencies=_PRO_ONLY)
 async def simulate_candidate_endpoint(
     req: SimulateCandidateRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
+    _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Section 6: Execute genuine production 14-DOF multibody simulation."""
     try:
@@ -380,11 +408,12 @@ async def compare_setups_endpoint(
     )
 
 
-@router.post("/validate-holdout")
+@router.post("/validate-holdout", dependencies=_PRO_ONLY)
 async def validate_holdout_endpoint(
     req: BlindValidationRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
+    _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Section 9: Execute sealed blind holdout validation with zero data leakage."""
     try:
@@ -544,12 +573,13 @@ async def diagnose_failure_endpoint(
     )
 
 
-@router.post("/execute-workflow")
+@router.post("/execute-workflow", dependencies=_PRO_ONLY)
 async def execute_full_workflow_endpoint(
     approver_name: str = Query("", description="Ignored: the server sets the approver from the authenticated user"),
     approver_role: str = Query("", description="Ignored: the server sets the role from the authenticated user"),
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
+    _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Final Gate: Executes complete end-to-end setup engineering workflow."""
     server_name, server_role = _authenticated_identity(user)

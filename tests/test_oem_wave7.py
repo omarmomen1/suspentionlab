@@ -48,5 +48,5 @@ def test_cae_export_ui_is_gated_and_shows_refusals():
 def test_pricing_copy_names_the_export_tier():
     pricing = _read("frontend/app/pricing/page.tsx")
     assert "MSC Adams & MATLAB/Simulink export" in pricing
-    pro_block = pricing.split('name: "Pro Engineer"', 1)[1].split('name: "Race Team', 1)[0]
+    pro_block = pricing.split('name: "Pro Engineer"', 1)[1].split('name: "Team Pass"', 1)[0]
     assert "Simulink" not in pro_block, "PRO features must not advertise Adams/Simulink export"
