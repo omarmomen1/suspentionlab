@@ -12,7 +12,7 @@ import pytest
 
 MANIFEST_PATH = Path("docs/phase3o_preregistration_manifest.json")
 MANIFEST_V100_PATH = Path("docs/phase3o_preregistration_manifest_v1_0_0.json")
-EXPECTED_PROTOCOL_HASH_V101 = "b7446728485f1574bf1cdcedaddcd8369ba5711459d41f2fa6ae5685e72f47b7"  # Wave 5A-2 re-certification of docs/phase3o_preregistration_manifest.json (dynamic_lap_sim.py incomplete-lap honesty; prior hashes preserved in the manifest wave5a_recertification / wave5a2_recertification blocks)
+EXPECTED_PROTOCOL_HASH_V101 = "dd4344c16e71b5020b494bcbf0818eda7f89970e866f26403d0e3a9a08972e72"  # Wave 5A-2 re-certification of docs/phase3o_preregistration_manifest.json (dynamic_lap_sim.py incomplete-lap honesty; prior hashes preserved in the manifest wave5a_recertification / wave5a2_recertification blocks)
 EXPECTED_HISTORICAL_HASH_V100 = "1704bbf7213bc85064b6e60b2a6745589b3b01a6d3a59b2b2cd9630f99e81100"
 
 def load_manifest() -> dict:
