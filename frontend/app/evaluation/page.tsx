@@ -1260,7 +1260,7 @@ export default function EvaluationPage() {
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-red-950/40 text-red-400 border border-red-800/40">
+                <span className={`px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider border ${workspace?.engineering_question?.severity ? "bg-red-950/40 text-red-400 border-red-800/40" : "bg-carbon text-zinc-300 border-white/15"}`}>
                   {workspace?.engineering_question?.severity ?? "UNRATED"}
                 </span>
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-carbon text-signal border border-signal">
