@@ -99,3 +99,30 @@ export const SENSITIVITY_DETAILS: StudioItem[] = [
   item("sensitivity.control.grid_res", "Grid density", "control", 3),
 ];
 export const SENSITIVITY_INVENTORY: StudioItem[] = [...SENSITIVITY_NUMBERS, ...SENSITIVITY_PANELS, ...SENSITIVITY_DETAILS];
+
+export const YAW_NUMBERS: StudioItem[] = [
+  item("yaw.number.understeer_gradient", "Understeer gradient", "number", 1),
+  item("yaw.number.v_speed", "Characteristic or critical speed", "number", 1),
+  item("yaw.number.yaw_freq", "Yaw natural frequency", "number", 1),
+  item("yaw.number.yaw_damping", "Yaw damping ratio", "number", 1),
+];
+export const YAW_PANELS: StudioItem[] = [
+  item("yaw.panel.mmm", "MMM diagram", "panel", 2),
+  item("yaw.panel.transient", "Transient yaw response", "panel", 2),
+];
+export const YAW_DETAILS: StudioItem[] = [
+  item("yaw.action.run", "Compute MMM", "action", 1),
+  item("yaw.control.mass", "Mass", "control", 3),
+  item("yaw.control.iz", "Yaw inertia", "control", 3),
+  item("yaw.control.wheelbase", "Wheelbase", "control", 3),
+  item("yaw.control.cog", "CoG to front", "control", 3),
+  item("yaw.control.caf", "Front cornering stiffness", "control", 3),
+  item("yaw.control.car", "Rear cornering stiffness", "control", 3),
+  item("yaw.control.speed", "Analysis speed", "control", 3),
+  item("yaw.control.radius", "Corner radius", "control", 3),
+  item("yaw.control.t_total", "Transient time", "control", 3),
+  item("yaw.detail.generic_c_alpha", "Generic cornering-stiffness warning", "detail", 3),
+  item("yaw.detail.infeasible", "Infeasible grip warning", "detail", 3),
+  item("yaw.detail.scope_note", "Model scope note", "detail", 3),
+];
+export const YAW_INVENTORY: StudioItem[] = [...YAW_NUMBERS, ...YAW_PANELS, ...YAW_DETAILS];
