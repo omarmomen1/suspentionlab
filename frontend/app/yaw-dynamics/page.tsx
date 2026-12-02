@@ -1,18 +1,21 @@
 "use client";
 
-import { useState, useCallback, useRef, useEffect } from "react";
-import dynamic from "next/dynamic";
-import {
-  Activity, RefreshCw, AlertCircle, TrendingUp, TrendingDown,
-  Gauge, BarChart3, Play, Settings2,
-} from "lucide-react";
+import { useState, useCallback, useRef, useEffect, Suspense } from "react";
+import { AlertTriangle } from "lucide-react";
+import Plot from "../../components/sim/Plot";
+import StudioShell from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
+import PanelChips from "../../components/studio/PanelChips";
+import ParamInput, { ParamGroup } from "../../components/studio/analysis/ParamInput";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { YAW_INVENTORY, YAW_PANELS } from "../../components/studio/inventories-setup-analysis";
+import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { formatApiError } from "../../lib/api_client";
-
-import Plot from "../../components/sim/Plot";
-
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 
 // Wave 13: the generic defaults. They are not tire data, and they drive every
 // number on this page until someone replaces them.
@@ -20,18 +23,6 @@ const GENERIC_C_ALPHA_FRONT = 120_000.0;
 const GENERIC_C_ALPHA_REAR = 140_000.0;
 const GENERIC_C_ALPHA_WARNING =
   "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
-
-const PLOTLY_BASE = {
-  paper_bgcolor: "transparent",
-  plot_bgcolor:  "transparent",
-  font:  { color: "#666", size: 11, family: "Inter, monospace" },
-  xaxis: { color: "#444", gridcolor: "#1a1a1c", zerolinecolor: "#444" },
-  yaxis: { color: "#444", gridcolor: "#1a1a1c", zerolinecolor: "#444" },
-  margin: { l: 60, r: 20, t: 36, b: 55 },
-  autosize: true,
-};
-
-// ─── Types ───────────────────────────────────────────────────────────────────
 
 interface StabilityMetrics {
   understeer_gradient_deg_per_g: number;
@@ -69,67 +60,24 @@ interface TransientResult {
   feasibility_warning?: string;
 }
 
-// ─── Helpers ─────────────────────────────────────────────────────────────────
+const DEFAULT_VEHICLE = {
+  mass:           800.0,
+  Iz:             1200.0,
+  wheelbase:      2.70,
+  cog_dist_front: 1.35,
+  C_alpha_front:  120_000.0,
+  C_alpha_rear:   140_000.0,
+};
 
-function Card({ children, className = "" }: { children: React.ReactNode; className?: string }) {
-  return (
-    <div className={`bg-[#111113] border border-[#252525] rounded-xl p-4 ${className}`}>
-      {children}
-    </div>
-  );
-}
+const fmt = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <div className="text-xs font-bold text-zinc-300 uppercase tracking-[0.16em] mb-3">{children}</div>;
-}
-
-function MetricRow({ label, value, unit = "", highlight = false }: {
-  label: string; value: string | number; unit?: string; highlight?: boolean;
-}) {
-  return (
-    <div className="flex items-center justify-between py-1.5 border-b border-[#1a1a1c] last:border-0">
-      <span className="text-xs text-zinc-400">{label}</span>
-      <span className={`text-xs font-mono ${highlight ? "text-amber-400 font-bold" : "text-white"}`}>
-        {value}{unit && <span className="text-zinc-400 text-xs ml-0.5">{unit}</span>}
-      </span>
-    </div>
-  );
-}
-
-function ParamInput({ label, value, onChange, min, max, step = 0.1, unit = "" }: {
-  label: string; value: number; onChange: (v: number) => void;
-  min?: number; max?: number; step?: number; unit?: string;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <label className="text-xs text-zinc-400 flex-1 leading-tight">{label}</label>
-      <div className="flex items-center gap-1">
-        <input
-          type="number" value={value} min={min} max={max} step={step}
-          onChange={e => onChange(parseFloat(e.target.value) || 0)}
-          className="w-[72px] bg-[#0d0d0d] border border-[#252525] text-xs rounded px-2 py-1
-            text-white focus:outline-none focus:border-[#C8F04B]/50 text-right font-mono"
-        />
-        {unit && <span className="text-xs text-zinc-300 w-9">{unit}</span>}
-      </div>
-    </div>
-  );
-}
-
-// ─── Main Page ────────────────────────────────────────────────────────────────
-
-export default function YawDynamicsPage() {
+function YawDynamicsDashboard() {
   const { fetchWithAuth } = useAuth();
   const { vehicle } = useWorkspace();
 
-  const [params, setParams] = useState({
-    mass:           800.0,
-    Iz:             1200.0,
-    wheelbase:      2.70,
-    cog_dist_front: 1.35,
-    C_alpha_front:  120_000.0,
-    C_alpha_rear:   140_000.0,
-  });
+  const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo(DEFAULT_VEHICLE);
+  const layers = useStudioLayers("yaw-dynamics");
+  const [activePanel, setActivePanel] = useState(YAW_PANELS[0].id);
 
   // Drive from the shared Workspace vehicle (single source of truth); re-seed when
   // the active workspace vehicle changes so pages never run a split-brain car.
@@ -144,7 +92,7 @@ export default function YawDynamicsPage() {
         cog_dist_front: vehicle.wheelbase_m ? Number((vehicle.wheelbase_m / 2).toFixed(3)) : p.cog_dist_front,
       }));
     }
-  }, [vehicle]);
+  }, [vehicle, setParams]);
 
   const [simParams, setSimParams] = useState({
     v_ms:      27.78,
@@ -163,8 +111,7 @@ export default function YawDynamicsPage() {
   const [transient, setTransient] = useState<TransientResult | null>(null);
   const [loading,   setLoading]   = useState(false);
   const [error,     setError]     = useState<string | null>(null);
-
-  const setP = (key: string) => (v: number) => setParams(prev => ({ ...prev, [key]: v }));
+  const [ranAt,     setRanAt]     = useState<string | null>(null);
 
   // Wave 13 item 1: the warning clears the moment either stiffness is edited.
   const frontIsGeneric = Math.abs(params.C_alpha_front - GENERIC_C_ALPHA_FRONT) < 1e-6;
@@ -215,6 +162,7 @@ export default function YawDynamicsPage() {
         warning: yawData.generic_c_alpha_warning ?? null,
       });
       setTransient(transData);
+      setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: any) {
       setError(formatApiError(e, "Yaw-dynamics request failed"));
     } finally {
@@ -222,7 +170,7 @@ export default function YawDynamicsPage() {
     }
   }, [params, simParams, fetchWithAuth]);
 
-  // ── MMM chart data ────────────────────────────────────────────────────────
+  // ── MMM chart data: middle steer angle in lime, the rest neutral ───────
   const mmmData = mmmResult
     ? mmmResult.delta_deg.map((delta, j) => ({
         type:  "scatter" as const,
@@ -231,10 +179,8 @@ export default function YawDynamicsPage() {
         x:     mmmResult.Fy_total_n.map(row => row[j]),
         y:     mmmResult.Mz_total_nm.map(row => row[j]),
         line:  {
-          color: j === Math.floor(mmmResult.delta_deg.length / 2)
-            ? "#C8F04B"
-            : `hsl(${200 + j * 25}, 60%, 55%)`,
-          width: j === Math.floor(mmmResult.delta_deg.length / 2) ? 2.5 : 1.5,
+          color: j === Math.floor(mmmResult.delta_deg.length / 2) ? LIME : "#8a8f98",
+          width: j === Math.floor(mmmResult.delta_deg.length / 2) ? 2.5 : 1.25,
         },
       }))
     : [];
@@ -249,23 +195,23 @@ export default function YawDynamicsPage() {
           name:      `β=${beta.toFixed(0)}°`,
           x:         mmmResult.Fy_total_n[i * 4],
           y:         mmmResult.Mz_total_nm[i * 4],
-          line:      { color: "#555", width: 1, dash: "dot" as const },
+          line:      { color: "#4a4f58", width: 1, dash: "dot" as const },
           showlegend: false,
         }))
     : [];
 
-  // ── Transient chart data ──────────────────────────────────────────────────
+  // ── Transient chart data: sideslip lime, yaw rate neutral white ────────
   const transientData = transient
     ? [
         {
           type: "scatter" as const, mode: "lines" as const, name: "Sideslip β [deg]",
           x: transient.t, y: transient.beta_deg,
-          line: { color: "#C8F04B", width: 2 }, yaxis: "y",
+          line: { color: LIME, width: 2 }, yaxis: "y",
         },
         {
           type: "scatter" as const, mode: "lines" as const, name: "Yaw rate r [deg/s]",
           x: transient.t, y: transient.r_rads.map(r => r * 180 / Math.PI),
-          line: { color: "#3b82f6", width: 2 }, yaxis: "y2",
+          line: { color: INK, width: 2 }, yaxis: "y2",
         },
       ]
     : [];
@@ -274,271 +220,243 @@ export default function YawDynamicsPage() {
   const muLimitG = transient?.mu_limit_g ?? 1.35;
   const isInfeasible = Boolean(transient?.infeasible) || ayReqG > muLimitG;
 
-  const handleClass = metrics?.handling_class;
-  const handleColor = handleClass === "understeer"
-    ? "text-red-400"
-    : handleClass === "oversteer"
-      ? "text-blue-400"
-      : "text-emerald-400";
+  const finite = (v: number | null | undefined): v is number => typeof v === "number" && Number.isFinite(v);
+  const vSpeed = metrics
+    ? (metrics.handling_class === "oversteer" ? metrics.critical_speed_kmh : (metrics.characteristic_speed_kmh ?? metrics.neutral_steer_speed_kmh))
+    : null;
+  const vSpeedLabel = metrics?.handling_class === "oversteer" ? "Critical speed" : "Characteristic speed";
+
+  const hasRun = Boolean(metrics && transient && !error);
+  const numbers: CockpitNumber[] = hasRun && metrics ? [
+    ...(finite(metrics.understeer_gradient_deg_per_g) ? [{ id: "yaw.number.understeer_gradient", label: "Understeer gradient", value: fmt(metrics.understeer_gradient_deg_per_g, 2), unit: "deg/g" }] : []),
+    ...(finite(vSpeed) ? [{ id: "yaw.number.v_speed", label: vSpeedLabel, value: fmt(vSpeed, 0), unit: "km/h" }] : []),
+    ...(finite(metrics.yaw_natural_freq_hz) ? [{ id: "yaw.number.yaw_freq", label: "Yaw natural frequency", value: fmt(metrics.yaw_natural_freq_hz, 2), unit: "Hz" }] : []),
+    ...(finite(metrics.yaw_damping_ratio) ? [{ id: "yaw.number.yaw_damping", label: "Yaw damping ratio", value: fmt(metrics.yaw_damping_ratio, 3) }] : []),
+  ] : [];
+
+  const rows = hasRun && metrics && transient ? [
+    { label: "Handling class", value: metrics.handling_class },
+    ...(finite(metrics.stability_index) ? [{ label: "Stability index", value: fmt(metrics.stability_index, 4) }] : []),
+    ...(finite(metrics.time_constant_s) ? [{ label: "Time constant", value: fmt(metrics.time_constant_s, 3), unit: "s" }] : []),
+    ...(finite(transient.delta_steer_deg) ? [{ label: "Required steer", value: fmt(transient.delta_steer_deg, 2), unit: "deg" }] : []),
+    ...(finite(transient.r_steady_state) ? [{ label: "Steady-state yaw rate", value: fmt(transient.r_steady_state * 180 / Math.PI, 2), unit: "deg/s" }] : []),
+    ...(finite(transient.settled_at_t) ? [{ label: "Settled at t", value: fmt(transient.settled_at_t, 2), unit: "s" }] : []),
+    { label: "Lateral accel required", value: fmt(ayReqG, 2), unit: "g" },
+    ...(finite(transient.mu_limit_g) ? [{ label: "Tire grip limit", value: fmt(transient.mu_limit_g as number, 2), unit: "g" }] : []),
+    { label: "Speed", value: fmt(simParams.v_ms * 3.6, 0), unit: "km/h" },
+    { label: "Corner radius", value: fmt(simParams.radius_m, 0), unit: "m" },
+    { label: "Mass", value: fmt(params.mass, 0), unit: "kg" },
+    { label: "Wheelbase", value: fmt(params.wheelbase, 2), unit: "m" },
+  ] : [];
+
+  const visibility = panelVisibility(layers.mode, YAW_PANELS, layers.pinned, activePanel);
+  const showPanel = (id: string) => {
+    setActivePanel(id);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const plotCfg = { responsive: true, displayModeBar: false };
 
   return (
-    <div className="min-h-screen bg-[#0C0F12] text-white px-4 py-6">
-      <div className="max-w-[1600px] mx-auto">
-
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <div>
-            <h1 className="text-lg font-bold text-white flex items-center gap-2">
-              <Activity size={18} className="text-signal" />
-              Yaw Dynamics / MMM
-            </h1>
-            <p className="text-xs text-zinc-400 mt-0.5 leading-relaxed">
-              Milliken Moment Method diagram + 2-DOF transient bicycle model
-            </p>
-          </div>
-          <div className="flex items-center gap-3">
-            {error && (
-              <span className="text-xs text-red-400 flex items-center gap-1">
-                <AlertCircle size={11} /> {error}
-              </span>
-            )}
-            <button
-              onClick={runAnalysis}
-              disabled={loading}
-              className="flex items-center gap-2 px-4 py-2 bg-signal hover:bg-[#d6f56e] border border-signal disabled:opacity-50
-                text-carbon text-xs font-bold rounded-lg transition-colors"
-            >
-              {loading ? <RefreshCw size={13} className="animate-spin" /> : <Play size={13} />}
-              Compute MMM
-            </button>
-          </div>
-        </div>
-
-        {isInfeasible && (
-          <div
-            data-testid="yaw-infeasible-warning"
-            role="alert"
-            className="mb-4 rounded-xl border border-amber-500/40 bg-amber-950/30 px-4 py-3 text-xs text-amber-200 flex items-center gap-2.5"
+    <StudioShell
+      pageId="yaw-dynamics"
+      title="Yaw dynamics"
+      subtitle="Milliken Moment Method diagram and 2-DOF transient bicycle model"
+      methodLabel="MMM + 2-DOF bicycle"
+      status={{ label: loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run", tone: loading ? "idle" : error ? "bad" : hasRun ? "ok" : "idle" }}
+      numbers={numbers}
+      primaryAction={{ label: "Compute MMM", onClick: runAnalysis, loading }}
+      onUndo={canUndo ? undo : undefined}
+      onRedo={canRedo ? redo : undefined}
+      onReset={reset}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      leftCards={
+        <>
+          <VerdictRail
+            status={loading ? "RUNNING" : error ? "FAILED" : hasRun ? "OK" : "NOT_RUN"}
+            statusLabel={loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run"}
+            heroes={[]}
+            solverVersion="/intelligence/yaw + transient"
           >
-            <AlertCircle size={15} className="text-amber-400 shrink-0" />
-            <span>
-              <strong className="text-amber-300">INFEASIBLE — EXCEEDS TIRE GRIP:</strong>{" "}
-              {transient?.feasibility_warning ||
-                `${ayReqG.toFixed(2)} g required lateral acceleration (v=${(simParams.v_ms * 3.6).toFixed(0)} km/h, R=${simParams.radius_m.toFixed(0)} m) exceeds ${muLimitG.toFixed(2)} g tire grip limit; linear bicycle model saturates.`}
-            </span>
-          </div>
-        )}
-
-        <div className="grid grid-cols-[280px_1fr] gap-4">
-
-          {/* ── Left panel ─────────────────────────────────────────────── */}
-          <div className="space-y-4">
-            <Card>
-              <SectionTitle>Vehicle Parameters</SectionTitle>
-              <div className="space-y-2.5">
-                <ParamInput label="Mass"            value={params.mass}           onChange={setP("mass")}           unit="kg"    step={10} />
-                <ParamInput label="Yaw inertia Iz"  value={params.Iz}             onChange={setP("Iz")}             unit="kg·m²" step={50} />
-                <ParamInput label="Wheelbase"       value={params.wheelbase}      onChange={setP("wheelbase")}      unit="m"     step={0.05} />
-                <ParamInput label="CoG to front"    value={params.cog_dist_front} onChange={setP("cog_dist_front")} unit="m"     step={0.05} />
-                <ParamInput label="Cα front (axle)" value={params.C_alpha_front / 1000}
-                  onChange={v => setP("C_alpha_front")(v * 1000)} unit="kN/rad" step={5} />
-                <div className="text-xs text-gray-500 -mt-1.5 mb-1.5 text-right font-mono" data-testid="c-alpha-front-source">
-                  {sourceLabel("front")}
-                </div>
-                <ParamInput label="Cα rear (axle)"  value={params.C_alpha_rear / 1000}
-                  onChange={v => setP("C_alpha_rear")(v * 1000)} unit="kN/rad" step={5} />
-                <div className="text-xs text-gray-500 -mt-1.5 text-right font-mono" data-testid="c-alpha-rear-source">
-                  {sourceLabel("rear")}
-                </div>
+            <p data-testid="yaw-scope-note" className="text-xs leading-relaxed text-gray-400">
+              Linear 2-DOF bicycle model with constant cornering stiffness. It saturates at the tire
+              grip limit: a feasible result here is not a lap-time statement.
+            </p>
+            {isInfeasible && hasRun && (
+              <div
+                data-testid="yaw-infeasible-warning"
+                role="alert"
+                className="mt-3 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-xs leading-snug text-red-300"
+              >
+                <strong>INFEASIBLE, EXCEEDS TIRE GRIP:</strong>{" "}
+                {transient?.feasibility_warning ||
+                  `${fmt(ayReqG, 2)} g required lateral acceleration (v=${fmt(simParams.v_ms * 3.6, 0)} km/h, R=${fmt(simParams.radius_m, 0)} m) exceeds ${fmt(muLimitG, 2)} g tire grip limit; the linear bicycle model saturates.`}
+              </div>
+            )}
+            {error && (
+              <p className="mt-3 text-xs leading-snug text-red-300">{error}</p>
+            )}
+          </VerdictRail>
+          <StudioCard title="Test conditions" testId="yaw-test-conditions">
+            <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Analysis speed</dt><dd className="font-mono text-gray-100">{fmt(simParams.v_ms * 3.6, 1)} km/h</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Corner radius</dt><dd className="font-mono text-gray-100">{fmt(simParams.radius_m, 0)} m</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Transient time</dt><dd className="font-mono text-gray-100">{fmt(simParams.t_total_s, 1)} s</dd></div>
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">MMM grid</dt><dd className="font-mono text-gray-100">31 beta x 13 delta</dd></div>
+            </dl>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={hasRun ? {
+        rows,
+        allInputs: (
+          <div className="space-y-4" data-testid="yaw-all-inputs">
+            <ParamGroup title="Vehicle">
+              <ParamInput id="yaw-mass" label="Mass" unit="kg" step={10} value={params.mass} onChange={(v) => setParams({ ...params, mass: v })} />
+              <ParamInput id="yaw-iz" label="Yaw inertia Iz" unit="kg m2" step={50} value={params.Iz} onChange={(v) => setParams({ ...params, Iz: v })} />
+              <ParamInput id="yaw-wheelbase" label="Wheelbase" unit="m" step={0.05} value={params.wheelbase} onChange={(v) => setParams({ ...params, wheelbase: v })} />
+              <ParamInput id="yaw-cog" label="CoG to front" unit="m" step={0.05} value={params.cog_dist_front} onChange={(v) => setParams({ ...params, cog_dist_front: v })} />
+              <ParamInput id="yaw-caf" label="Ca front (axle)" unit="kN/rad" step={5} value={params.C_alpha_front / 1000} onChange={(v) => setParams({ ...params, C_alpha_front: v * 1000 })} />
+              <div className="text-right font-mono text-xs text-gray-500 -mt-2" data-testid="c-alpha-front-source">
+                {sourceLabel("front")}
+              </div>
+              <ParamInput id="yaw-car" label="Ca rear (axle)" unit="kN/rad" step={5} value={params.C_alpha_rear / 1000} onChange={(v) => setParams({ ...params, C_alpha_rear: v * 1000 })} />
+              <div className="text-right font-mono text-xs text-gray-500 -mt-2" data-testid="c-alpha-rear-source">
+                {sourceLabel("rear")}
               </div>
               {/* Wave 13 item 1: flagged while either value is still the generic default. */}
               {genericCAlpha && (
                 <div
-                  className="mt-3 flex items-start gap-1.5 rounded border border-amber-700/50 bg-amber-950/30 px-2 py-1.5 text-xs leading-snug text-amber-400"
+                  className="flex items-start gap-1.5 rounded border border-white/20 bg-white/5 px-2 py-1.5 text-xs leading-snug text-gray-200"
                   data-testid="generic-c-alpha-warning"
                 >
-                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
+                  <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
                   <span>{GENERIC_C_ALPHA_WARNING}</span>
                 </div>
               )}
-            </Card>
-
-            <Card>
-              <SectionTitle>Simulation Parameters</SectionTitle>
-              <div className="space-y-2.5">
-                <ParamInput label="Analysis speed"  value={Number((simParams.v_ms * 3.6).toFixed(1))}
-                  onChange={v => setSimParams(p => ({ ...p, v_ms: v / 3.6 }))} unit="km/h" step={5} />
-                <ParamInput label="Corner radius"   value={simParams.radius_m}
-                  onChange={v => setSimParams(p => ({ ...p, radius_m: v }))} unit="m" step={5} />
-                <ParamInput label="Transient time"  value={simParams.t_total_s}
-                  onChange={v => setSimParams(p => ({ ...p, t_total_s: v }))} unit="s" step={0.5} />
-              </div>
-            </Card>
-
-            {/* Stability Metrics */}
-            {metrics && (
-              <Card>
-                <SectionTitle>Stability Metrics</SectionTitle>
-                <div className="mb-3">
-                  <div className={`text-sm font-bold capitalize ${handleColor}`}>
-                    {metrics.handling_class}
-                  </div>
-                  <div className="text-xs text-zinc-300 mt-0.5">
-                    at {simParams.v_ms.toFixed(0)} m/s
-                  </div>
-                </div>
-                <div className="space-y-0">
-                  <MetricRow label="Understeer gradient"
-                    value={metrics.understeer_gradient_deg_per_g.toFixed(2)} unit=" deg/g"
-                    highlight={Math.abs(metrics.understeer_gradient_deg_per_g) > 2} />
-                  {/* Never "Neutral steer speed": understeer -> characteristic, oversteer -> critical */}
-                  <MetricRow label={metrics.handling_class === "oversteer"
-                      ? "Critical Speed (V_cr)"
-                      : "Characteristic Speed (V_ch)"}
-                    value={(() => {
-                      const vSpeed = metrics.handling_class === "oversteer"
-                        ? metrics.critical_speed_kmh
-                        : (metrics.characteristic_speed_kmh ?? metrics.neutral_steer_speed_kmh);
-                      return typeof vSpeed === "number" && Number.isFinite(vSpeed)
-                        ? vSpeed.toFixed(0) : "N/A";
-                    })()} unit=" km/h" />
-                  <MetricRow label="Yaw natural freq"
-                    value={metrics.yaw_natural_freq_hz.toFixed(2)} unit=" Hz" />
-                  <MetricRow label="Yaw damping ratio"
-                    value={metrics.yaw_damping_ratio.toFixed(3)}
-                    highlight={metrics.yaw_damping_ratio < 0.3} />
-                  <MetricRow label="Time constant τ"
-                    value={metrics.time_constant_s.toFixed(3)} unit=" s" />
-                </div>
-              </Card>
-            )}
-
-            {/* Transient info */}
-            {transient && (
-              <Card>
-                <SectionTitle>Transient Response</SectionTitle>
-                <div className="space-y-0">
-                  <MetricRow label="Required steer δ"
-                    value={transient.delta_steer_deg.toFixed(2)} unit=" °" />
-                  <MetricRow label="Steady-state r"
-                    value={(transient.r_steady_state * 180 / Math.PI).toFixed(2)} unit=" °/s" />
-                  <MetricRow label="Settled at t"
-                    value={transient.settled_at_t.toFixed(2)} unit=" s"
-                    highlight={transient.settled_at_t > 1.0} />
-                </div>
-              </Card>
-            )}
+            </ParamGroup>
+            <ParamGroup title="Simulation">
+              <ParamInput id="yaw-speed" label="Analysis speed" unit="km/h" step={5} value={Number((simParams.v_ms * 3.6).toFixed(1))} onChange={(v) => setSimParams((p) => ({ ...p, v_ms: v / 3.6 }))} />
+              <ParamInput id="yaw-radius" label="Corner radius" unit="m" step={5} value={simParams.radius_m} onChange={(v) => setSimParams((p) => ({ ...p, radius_m: v }))} />
+              <ParamInput id="yaw-ttotal" label="Transient time" unit="s" step={0.5} value={simParams.t_total_s} onChange={(v) => setSimParams((p) => ({ ...p, t_total_s: v }))} />
+            </ParamGroup>
           </div>
-
-          {/* ── Right panel: charts ─────────────────────────────────────── */}
-          <div className="space-y-4">
-
-            {/* MMM diagram */}
-            <Card>
-              <SectionTitle>
-                Milliken Moment Method Diagram — {simParams.v_ms.toFixed(0)} m/s ({(simParams.v_ms*3.6).toFixed(0)} km/h)
-              </SectionTitle>
-              {mmmData.length > 0 ? (
+        ),
+      } : undefined}
+      footer={{ build: "/intelligence/yaw + transient", runAt: ranAt, acceptance: null }}
+      inventory={YAW_INVENTORY}
+    >
+      <StudioCard title="Results" bodyClassName="p-0">
+        <div className="space-y-3 p-2">
+          <section
+            id="panel-yaw.panel.mmm"
+            data-testid="yaw-panel-mmm"
+            className={panelClassName(visibility, "yaw.panel.mmm")}
+          >
+            {mmmResult ? (
+              <>
                 <Plot
                   data={[...mmmData, ...stabilityLines]}
-                  layout={{
-                    ...PLOTLY_BASE,
-                    height: 340,
-                    xaxis: {
-                      ...PLOTLY_BASE.xaxis,
-                      title: { text: "Total Lateral Force Fy [N]", font: { size: 10, color: "#555" } },
+                  layout={limeLayout(
+                    `Milliken Moment Method diagram, ${fmt(simParams.v_ms, 0)} m/s (${fmt(simParams.v_ms * 3.6, 0)} km/h)`,
+                    "Total lateral force Fy (N)",
+                    "Total yaw moment Mz (N m)",
+                    {
+                      shapes: [
+                        { type: "line", x0: -1, x1: 1, y0: 0, y1: 0, xref: "paper", yref: "y",
+                          line: { color: "#333", width: 1, dash: "dash" } },
+                      ],
                     },
-                    yaxis: {
-                      ...PLOTLY_BASE.yaxis,
-                      title: { text: "Total Yaw Moment Mz [N·m]", font: { size: 10, color: "#555" } },
-                    },
-                    legend: { font: { color: "#666", size: 9 }, x: 1.0, y: 1.0 },
-                    shapes: [
-                      // Zero yaw moment line
-                      { type: "line" as const, x0: -1, x1: 1, y0: 0, y1: 0,
-                        xref: "paper" as const, yref: "y",
-                        line: { color: "#333", width: 1, dash: "dash" as const } },
-                    ],
-                  }}
-                  config={{ displayModeBar: false }}
-                  style={{ width: "100%", height: 340 }}
+                  )}
+                  useResizeHandler style={{ width: "100%", height: 380 }} config={plotCfg}
                 />
-              ) : (
-                <div className="h-80 flex flex-col items-center justify-center gap-2 text-zinc-300">
-                  <BarChart3 size={24} />
-                  <span className="text-xs">Click &quot;Compute MMM&quot; to run analysis</span>
-                </div>
-              )}
-              {/* Wave 13 item 1: the diagram itself says what drives it. */}
-              {genericCAlpha && (
-                <div
-                  className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-amber-400/90"
-                  data-testid="generic-c-alpha-diagram-note"
-                >
-                  <AlertCircle size={14} className="mt-0.5 shrink-0" />
-                  <span>{GENERIC_C_ALPHA_WARNING}</span>
-                </div>
-              )}
-            </Card>
-
-            {/* Transient response */}
-            <Card>
-              <SectionTitle>
-                Transient Yaw Response — R={simParams.radius_m.toFixed(0)}m at {(simParams.v_ms*3.6).toFixed(0)} km/h
-              </SectionTitle>
-              {transientData.length > 0 ? (
-                <Plot
-                  data={transientData}
-                  layout={{
-                    ...PLOTLY_BASE,
-                    height: 260,
-                    xaxis: {
-                      ...PLOTLY_BASE.xaxis,
-                      title: { text: "Time [s]", font: { size: 10, color: "#555" } },
-                    },
-                    yaxis: {
-                      ...PLOTLY_BASE.yaxis,
-                      title: { text: "Sideslip β [deg]", font: { size: 10, color: "#C8F04B" } },
-                    },
+                {/* Wave 13 item 1: the diagram itself says what drives it. */}
+                {genericCAlpha && (
+                  <div
+                    className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-gray-300"
+                    data-testid="generic-c-alpha-diagram-note"
+                  >
+                    <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
+                    <span>{GENERIC_C_ALPHA_WARNING}</span>
+                  </div>
+                )}
+              </>
+            ) : (
+              <div className="flex h-80 items-center justify-center text-xs text-gray-400">
+                Run Compute MMM to solve the diagram
+              </div>
+            )}
+          </section>
+          <section
+            id="panel-yaw.panel.transient"
+            data-testid="yaw-panel-transient"
+            className={panelClassName(visibility, "yaw.panel.transient")}
+          >
+            {transient ? (
+              <Plot
+                data={transientData}
+                layout={limeLayout(
+                  `Transient yaw response, R=${fmt(simParams.radius_m, 0)} m at ${fmt(simParams.v_ms * 3.6, 0)} km/h`,
+                  "Time (s)",
+                  "Sideslip beta (deg)",
+                  {
                     yaxis2: {
-                      title: { text: "Yaw rate [deg/s]", font: { size: 10, color: "#3b82f6" } },
-                      overlaying: "y" as const,
-                      side: "right" as const,
-                      color: "#444",
-                      gridcolor: "#1a1a1c",
+                      title: { text: "Yaw rate (deg/s)", font: { size: 11, color: MUTED } },
+                      overlaying: "y",
+                      side: "right",
+                      color: MUTED,
+                      gridcolor: GRID,
                     },
-                    legend: { font: { color: "#888", size: 10 } },
-                    shapes: transient ? [
+                    shapes: [
                       {
-                        type: "line" as const,
+                        type: "line",
                         x0: transient.settled_at_t, x1: transient.settled_at_t,
-                        y0: 0, y1: 1, yref: "paper" as const, xref: "x" as const,
-                        line: { color: "#22c55e", width: 1, dash: "dot" as const },
+                        y0: 0, y1: 1, yref: "paper", xref: "x",
+                        line: { color: LIME, width: 1, dash: "dot" },
                       },
-                    ] : [],
-                    annotations: transient && transient.settled_at_t < simParams.t_total_s * 0.95 ? [
+                    ],
+                    annotations: transient.settled_at_t < simParams.t_total_s * 0.95 ? [
                       {
-                        x: transient.settled_at_t, y: 0.95, yref: "paper" as const,
-                        text: `Settled t=${transient.settled_at_t.toFixed(2)}s`,
-                        font: { color: "#22c55e", size: 9 },
+                        x: transient.settled_at_t, y: 0.95, yref: "paper",
+                        text: `Settled t=${fmt(transient.settled_at_t, 2)} s`,
+                        font: { color: LIME, size: 9 },
                         showarrow: false,
-                        xanchor: "left" as const,
+                        xanchor: "left",
                       },
                     ] : [],
-                  }}
-                  config={{ displayModeBar: false }}
-                  style={{ width: "100%", height: 260 }}
-                />
-              ) : (
-                <div className="h-60 flex items-center justify-center text-zinc-300 text-xs">
-                  Run analysis to see transient response
-                </div>
-              )}
-            </Card>
-          </div>
+                  },
+                )}
+                useResizeHandler style={{ width: "100%", height: 300 }} config={plotCfg}
+              />
+            ) : (
+              <div className="flex h-60 items-center justify-center text-xs text-gray-400">
+                Run Compute MMM to see the transient response
+              </div>
+            )}
+          </section>
         </div>
-      </div>
-    </div>
+        <PanelChips
+          panels={YAW_PANELS}
+          activeId={activePanel}
+          pinned={layers.pinned}
+          onShow={showPanel}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </StudioCard>
+    </StudioShell>
   );
 }
 
+export default function Page() {
+  return (
+    <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-gray-400">Loading environment&hellip;</div>}>
+      <YawDynamicsDashboard />
+    </Suspense>
+  );
+}
