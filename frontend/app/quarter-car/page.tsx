@@ -902,6 +902,8 @@ function QuarterCarDashboard() {
                           title: { text: "Suspension & Tire Deflection", font: { color: "#888", size: 11 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Deflection (mm)", font: { color: "#94A3B8", size: 10 } } },
+                          legend: { ...DARK_BASE.legend, y: -0.34 },
+                          margin: { ...DARK_BASE.margin, b: 84 },
                           shapes: [
                             { type: "line", x0: 0, x1: 1, xref: "paper", y0:  60, y1:  60, line: { color: "rgba(156,163,175,0.4)", dash: "dash", width: 1 } },
                             { type: "line", x0: 0, x1: 1, xref: "paper", y0: -40, y1: -40, line: { color: "rgba(156,163,175,0.4)", dash: "dash", width: 1 } },
