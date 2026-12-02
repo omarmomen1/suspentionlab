@@ -72,7 +72,7 @@ const TIER_CONFIG: Record<
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Domain checks passed. This is not a comparison against measured data.",
+    desc: "Not a comparison against measured data.",
     icon: ShieldCheck,
   },
   CONDITIONAL: {
@@ -80,7 +80,7 @@ const TIER_CONFIG: Record<
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Domain checks mostly passed, with approximations in effect. Check changes on the car.",
+    desc: "Approximations in effect. Not compared against measured data.",
     icon: AlertTriangle,
   },
   EXPERIMENTAL: {
@@ -145,7 +145,7 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
               <span className="text-xl font-extrabold font-mono" style={{ color: cfg.color }}>
                 {Math.round(report.score)}%
               </span>
-              <span className="text-xs text-gray-300 font-medium sm:truncate min-w-0">
+              <span className="text-xs text-gray-300 font-medium min-w-0">
                 — {checkSummary(report)} {cfg.desc}
               </span>
             </div>
