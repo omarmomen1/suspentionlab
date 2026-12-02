@@ -1798,7 +1798,7 @@ export default function LapSimPage() {
     : lapIncomplete
       ? { label: "INCOMPLETE", tone: "bad" as const }
       : lapNotConverged
-        ? { label: "NOT CONVERGED", tone: "bad" as const }
+        ? { label: "NOT CONVERGED", tone: "warn" as const }
         : { label: "CONVERGED", tone: "ok" as const };
 
   const numberValue = (id: string): CockpitNumber | null => {
@@ -1870,7 +1870,7 @@ export default function LapSimPage() {
           id,
           label: "Bottoming Events",
           value: result ? `${result.bottoming_events_count ?? 0}` : "Not run",
-          tone: result && (result.bottoming_events_count ?? 0) > 0 ? "bad" : "ok",
+          tone: result && (result.bottoming_events_count ?? 0) > 0 ? "warn" : "ok",
         };
       default:
         return null;
