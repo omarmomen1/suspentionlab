@@ -20,9 +20,14 @@ import { formatApiError } from "../../lib/api_client";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { fullCarExportMetrics } from "../../lib/exportMetrics";
+import { formatModesToast } from "../../lib/reportHonesty";
 import type { LedgerRow } from "../../components/v2/instruments/LedgerTable";
 import { fullCarLedgerRows } from "../../lib/v2/ledgers";
-import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { StudioItem } from "../../components/studio/viewMode";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
@@ -59,6 +64,14 @@ const TABS = [
   { label: "Load Transfer",         icon: BarChart3 },
   { label: "PSD Analysis",          icon: Crosshair },
 ];
+
+/** The five views this page can show, in the cockpit's own vocabulary. */
+const FCAR_PANELS: StudioItem[] = TABS.map((t, i) => ({
+  id: `fcar-${i}`,
+  label: t.label,
+  kind: "panel",
+  layer: 2,
+}));
 
 // ─── Plotly dark-theme base ──────────────────────────────────────────────────
 type Status = "good" | "warn" | "bad" | "neutral";
@@ -207,6 +220,7 @@ function FullCarDashboard() {
   const [simError, setSimError] = useState<string | null>(null);
   const [validity, setValidity] = useState<ValidityReport | null>(null);
   const [activeTab, setActiveTab] = useState(0);
+  const layers = useStudioLayers("full-car");
   const [scrubIdx, setScrubIdx] = useState(0);
   // Load-relevant parameters of the run that produced the current results (k_t is the value the payload sends).
   const runLoadParamsRef = useRef<FullCarLoadParams | null>(null);
@@ -382,82 +396,91 @@ function FullCarDashboard() {
   const [pinnedPdfRows, setPinnedPdfRows] = useState<PinnedLedgerRow[]>([]);
   const handlePinned = useCallback((rows: LedgerRow[]) => setPinnedPdfRows(toPinnedPdfRows(rows)), []);
 
+  const fcNum = (v: unknown, d: number) => (hasResults && typeof v === "number" && Number.isFinite(v) ? v.toFixed(d) : "\u2014");
   return (
     <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0">
       {toast && (
-        <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium transition-all ${toast.type === "success" ? "bg-[#0a1f12] border-emerald-800/50 text-emerald-300" : "bg-[#1f0a0a] border-red-800/50 text-red-300"}`}>
-          {toast.msg} <button onClick={() => setToast(null)} className="opacity-50 hover:opacity-100 ml-1"><X size={13} /></button>
+        <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium transition-all ${toast.type === "success" ? "bg-[#0a1f12] border-signal/40 text-signal" : "bg-[#1f0a0a] border-red-800/50 text-red-300"}`}>
+          {toast.msg} <button onClick={() => setToast(null)} aria-label="Dismiss notification" className="opacity-50 hover:opacity-100 ml-1"><X size={13} /></button>
         </div>
       )}
-
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">7-DOF Pitch, Roll, Heave</span>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Full Car</h1>
-          <NextStepLink />
-        </div>
-
-        <div className="flex items-center gap-2">
-          <SimHistory storageKey="sl_sim_history_fcar" renderParams={(p) => [["Mass", p.m_s], ["Ix", p.I_x], ["Iy", p.I_y], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["Speed", p.speed_kph]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
-                    {/* Undo/Redo/Reset Controls */}
-          <div className="flex items-center bg-[#141416] border border-[#252525] rounded-lg overflow-hidden mr-2">
-            <button
-              type="button"
-              onClick={undo}
-              disabled={!canUndo}
-              title="Undo (Ctrl+Z)"
-              aria-label="Undo parameter change"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 hover:text-white disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-            >
-              <Undo2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={redo}
-              disabled={!canRedo}
-              title="Redo (Ctrl+Y)"
-              aria-label="Redo parameter change"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 hover:text-white border-l border-[#252525] disabled:opacity-30 disabled:hover:bg-transparent transition-colors"
-            >
-              <Redo2 size={14} />
-            </button>
-            <button
-              type="button"
-              onClick={reset}
-              title="Reset to Defaults"
-              aria-label="Reset parameters to defaults"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-red-400/80 hover:text-red-400 border-l border-[#252525] transition-colors"
-            >
-              <RotateCcw size={14} />
-            </button>
-          </div>
-          <button onClick={saveProfile} disabled={isSaving} className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40">
-            <Save size={13} className="text-signal" /> Save Setup
-          </button>
-          <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows}
-            metrics={fullCarExportMetrics(lastValidResults ?? results)} />
-          <DataExport results={results} fileName={`FCar_${params.m_s}`} />
-
-          <button id="btn-run" onClick={runSimulation} disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${isRunning ? "bg-[#222] text-zinc-400 cursor-not-allowed" : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"}`}>
-            {isRunning ? <><div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />Solving…</> : <><Play size={13} fill="currentColor" /> Run Solver</>}
-          </button>
-        </div>
-      </div>
 
       {/* Screen Reader Live Solver Announcer */}
       <div className="sr-only" role="status" aria-live="polite">
         {isRunning
           ? "Solving 7-DOF full car LTI system..."
           : results
-          ? `Simulation completed. Heave frequency: ${(results as any).f_n_heave?.toFixed(2) ?? "N/A"} Hertz, Roll frequency: ${(results as any).f_n_roll?.toFixed(2) ?? "N/A"} Hertz, Pitch frequency: ${(results as any).f_n_pitch?.toFixed(2) ?? "N/A"} Hertz`
+          ? formatModesToast(results as { f_n_heave?: number; f_n_roll?: number; f_n_pitch?: number })
           : ""}
       </div>
 
-      <StudioShell>
-        <ShellLeft className="lg:w-60">
-        <div className="w-full lg:w-60 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10"><h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2"><Settings2 size={13} className="text-signal" /> Parameters</h2></div>
+      <StudioCockpit
+        pageId="full-car"
+        title="Full Car"
+        subtitle="7-DOF pitch, roll, heave · LTI state-space"
+        methodLabel="7-DOF"
+        status={{
+          label: verdict.label ?? (hasResults ? "Run" : "Not run"),
+          tone: verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : verdict.status === "NOT_RUN" ? "idle" : "warn",
+        }}
+        numbers={[
+          { id: "heave", label: "Heave ƒₙ", value: fcNum((r as any)?.f_n_heave, 2), unit: "Hz" },
+          { id: "roll", label: "Roll ƒₙ", value: fcNum((r as any)?.f_n_roll, 2), unit: "Hz" },
+          { id: "pitch", label: "Pitch ƒₙ", value: fcNum((r as any)?.f_n_pitch, 2), unit: "Hz" },
+          { id: "rms", label: "RMS heave accel", value: fcNum((r as any)?.rms_heave_accel, 3), unit: "m/s²" },
+        ]}
+        primaryAction={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning }}
+        onUndo={canUndo ? undo : undefined}
+        onRedo={canRedo ? redo : undefined}
+        onReset={reset}
+        onSave={saveProfile}
+        secondaryActions={
+          <>
+            <SimHistory storageKey="sl_sim_history_fcar" renderParams={(p) => [["Mass", p.m_s], ["Ix", p.I_x], ["Iy", p.I_y], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["Speed", p.speed_kph]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
+            <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows}
+              metrics={fullCarExportMetrics(lastValidResults ?? results)} />
+            <DataExport results={results} fileName={`FCar_${params.m_s}`} />
+            <NextStepLink />
+          </>
+        }
+        leftCards={
+          <>
+            <VerdictRail
+              status={verdict.status}
+              statusLabel={verdict.label}
+              heroes={[
+                { label: "Heave ƒₙ", value: hasResults ? (r as any)?.f_n_heave : null, unit: "Hz", decimals: 2 },
+                { label: "Roll ƒₙ", value: hasResults ? (r as any)?.f_n_roll : null, unit: "Hz", decimals: 2 },
+                { label: "Pitch ƒₙ", value: hasResults ? (r as any)?.f_n_pitch : null, unit: "Hz", decimals: 2 },
+              ]}
+              solverVersion={(r as any)?.solver_version}
+              runId={(r as any)?.run_id}
+              inputSha256={(r as any)?.input_sha256}
+            />
+            <StudioCard title="Test conditions" testId="fcar-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Speed</dt><dd className="font-mono text-gray-100">{params.speed_kph} km/h</dd></div>
+                <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Step height</dt><dd className="font-mono text-gray-100">{params.p_amp} m</dd></div>
+              </dl>
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: [
+            { label: "Total mass", value: String(params.m_s), unit: "kg" },
+            { label: "Roll inertia Ix", value: String(params.I_x), unit: "kg·m²" },
+            { label: "Pitch inertia Iy", value: String(params.I_y), unit: "kg·m²" },
+            { label: "Wheelbase", value: String(params.L), unit: "m" },
+            { label: "Weight dist (F)", value: String(params.weight_dist), unit: "%" },
+            { label: "Front spring", value: String(params.k_sf), unit: "N/m" },
+            { label: "Rear spring", value: String(params.k_sr), unit: "N/m" },
+            { label: "Front damping", value: String(params.c_f), unit: "N·s/m" },
+            { label: "Rear damping", value: String(params.c_r), unit: "N·s/m" },
+            { label: "Speed", value: String(params.speed_kph), unit: "km/h" },
+            { label: "Step height", value: String(params.p_amp), unit: "m" },
+          ],
+          allInputs: (
+            <div className="space-y-4">
           <div className="p-4 space-y-5">
             <div className="space-y-1.5">
               <label htmlFor="full-car-preset-select" className="text-xs font-bold uppercase tracking-wider text-gray-400 block">
@@ -508,10 +531,20 @@ function FullCarDashboard() {
               <ParameterInput label="Step Height" val={params.p_amp} unit="m" step={0.01} onChange={(v) => setParams({ ...params, p_amp: v })} />
             </ParamSection>
           </div>
-        </div>
-        </ShellLeft>
-
-        <ShellCenter>
+            </div>
+          ),
+        }}
+        footer={{
+          build: (hasResults ? (results as any)?.solver_version : null) ?? null,
+          inputHash: (hasResults ? (results as any)?.input_sha256 : null) ?? null,
+          acceptance: verdict.label ?? (hasResults ? "run" : "not run"),
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={FCAR_PANELS}
+      >
         <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
           {!results && !isRunning && (
             <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
@@ -563,13 +596,9 @@ function FullCarDashboard() {
 
               <ComparePanel current={r as unknown as React.ComponentProps<typeof ComparePanel>["current"]} />
 
-              <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-9 gap-2 shrink-0">
-                <KPICard label="Heave ƒₙ" value={r.f_n_heave} unit="Hz" status={r.f_n_heave >= 1.0 && r.f_n_heave <= 1.5 ? "good" : "warn"} />
-                <KPICard label="Roll ƒₙ" value={r.f_n_roll} unit="Hz" status={r.f_n_roll >= 1.5 && r.f_n_roll <= 2.5 ? "good" : "warn"} />
-                <KPICard label="Pitch ƒₙ" value={r.f_n_pitch} unit="Hz" status={r.f_n_pitch >= 1.2 && r.f_n_pitch <= 1.8 ? "good" : "warn"} />
+              <div className="grid grid-cols-2 sm:grid-cols-3 gap-2 shrink-0">
                 <KPICard label="Elastic Roll" value={r.roll_stiffness_dist} unit="% K_φ,f" status={r.roll_stiffness_dist >= 55 ? "good" : "warn"} />
                 <KPICard label="Dynamic LLTD" value={(maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50} unit="% ΔFz,f" status="neutral" />
-                <KPICard label="RMS Heave" value={r.rms_heave_accel} unit="m/s²" status={r.rms_heave_accel < 0.315 ? "good" : r.rms_heave_accel < 1.0 ? "warn" : "bad"} />
                 <KPICard label="RMS Pitch" value={r.rms_pitch_accel} unit="rad/s²" status="neutral" />
                 <KPICard label="RMS Roll" value={r.rms_roll_accel} unit="rad/s²" status="neutral" />
                 <KPICard label="LLT Front" value={maxOf(r.lateral_load_transfer_f as number[])} unit="N" status="neutral" />
@@ -581,7 +610,7 @@ function FullCarDashboard() {
                 here, not solved.
               </p>
 
-              <div className="flex gap-1.5 shrink-0" role="tablist" aria-label="Full-car simulation views">
+              <div className="flex flex-wrap gap-1.5 shrink-0" role="tablist" aria-label="Full-car simulation views">
                 {TABS.map((tab, i) => {
                   const Icon = tab.icon;
                   return (
@@ -631,9 +660,9 @@ function FullCarDashboard() {
                     <PlotBox>
                       <Plot
                         data={[
-                          { x: r.time, y: r.z_s?.map((v: number) => v * 1000), type: "scatter", mode: "lines", name: "CG Heave z_s", line: { color: "#F59E0B", width: 2 } },
-                          { x: r.time, y: r.z_ufl?.map((v: number) => v * 1000), type: "scatter", mode: "lines", name: "FL Wheel", line: { color: "#06B6D4", width: 1 } },
-                          { x: r.time, y: r.z_url?.map((v: number) => v * 1000), type: "scatter", mode: "lines", name: "RL Wheel", line: { color: "#F43F5E", width: 1 } },
+                          { x: r.time, y: r.z_s?.map((v: number) => v * 1000), type: "scatter", mode: "lines", name: "CG Heave z_s", line: { color: "#C8F04B", width: 2 } },
+                          { x: r.time, y: r.z_ufl?.map((v: number) => v * 1000), type: "scatter", mode: "lines", name: "FL Wheel", line: { color: "#E5E7EB", width: 1 } },
+                          { x: r.time, y: r.z_url?.map((v: number) => v * 1000), type: "scatter", mode: "lines", name: "RL Wheel", line: { color: "#9CA3AF", width: 1 } },
                         ]}
                         layout={darkLayout({ title: { text: "Vertical Displacements", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Displacement (mm)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
@@ -642,8 +671,8 @@ function FullCarDashboard() {
                     <PlotBox>
                       <Plot
                         data={[ 
-                          { x: r.time, y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Pitch Angle θ", line: { color: "#10B981", width: 2 } },
-                          { x: r.time, y: r.phi?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Roll Angle φ", line: { color: "#F43F5E", width: 2 } } 
+                          { x: r.time, y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Pitch Angle θ", line: { color: "#C8F04B", width: 2 } },
+                          { x: r.time, y: r.phi?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Roll Angle φ", line: { color: "#E5E7EB", width: 2 } } 
                         ]}
                         layout={darkLayout({ title: { text: "Attitude Angles", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Angle (°)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
@@ -651,7 +680,7 @@ function FullCarDashboard() {
                     </PlotBox>
                     <PlotBox>
                       <Plot
-                        data={[ { x: r.time, y: r.ddz_s, type: "scatter", mode: "lines", name: "Heave Accel z̈_s", line: { color: "#F59E0B", width: 2 }, fill: "tozeroy", fillcolor: "rgba(245,158,11,0.06)" } ]}
+                        data={[ { x: r.time, y: r.ddz_s, type: "scatter", mode: "lines", name: "Heave Accel z̈_s", line: { color: "#C8F04B", width: 2 }, fill: "tozeroy", fillcolor: "rgba(200,240,75,0.06)" } ]}
                         layout={darkLayout({ title: { text: "Heave Acceleration", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (m/s²)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
                       />
@@ -659,8 +688,8 @@ function FullCarDashboard() {
                     <PlotBox>
                       <Plot
                         data={[
-                          { x: r.time, y: r.ddtheta, type: "scatter", mode: "lines", name: "Pitch Accel", line: { color: "#10B981", width: 1.5 } },
-                          { x: r.time, y: r.ddphi, type: "scatter", mode: "lines", name: "Roll Accel", line: { color: "#F43F5E", width: 1.5 } }
+                          { x: r.time, y: r.ddtheta, type: "scatter", mode: "lines", name: "Pitch Accel", line: { color: "#C8F04B", width: 1.5 } },
+                          { x: r.time, y: r.ddphi, type: "scatter", mode: "lines", name: "Roll Accel", line: { color: "#E5E7EB", width: 1.5 } }
                         ]}
                         layout={darkLayout({ title: { text: "Angular Accelerations", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Accel (rad/s²)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
@@ -674,21 +703,21 @@ function FullCarDashboard() {
                   <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     <PlotBox>
                       <Plot
-                        data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Coupling", line: { color: "#F59E0B", width: 1.5 } } ]}
+                        data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Coupling", line: { color: "#C8F04B", width: 1.5 } } ]}
                         layout={darkLayout({ title: { text: "Roll vs Pitch Space", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Roll φ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Pitch θ (°)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
                       />
                     </PlotBox>
                     <PlotBox>
                       <Plot
-                        data={[ { x: r.theta?.map((v: number) => v * 180 / Math.PI), y: r.dtheta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Pitch Phase", line: { color: "#10B981", width: 1.5 } } ]}
+                        data={[ { x: r.theta?.map((v: number) => v * 180 / Math.PI), y: r.dtheta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Pitch Phase", line: { color: "#C8F04B", width: 1.5 } } ]}
                         layout={darkLayout({ title: { text: "Pitch Phase Portrait", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "θ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "θ̇ (°/s)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
                       />
                     </PlotBox>
                     <PlotBox>
                       <Plot
-                        data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.dphi?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Roll Phase", line: { color: "#F43F5E", width: 1.5 } } ]}
+                        data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.dphi?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Roll Phase", line: { color: "#E5E7EB", width: 1.5 } } ]}
                         layout={darkLayout({ title: { text: "Roll Phase Portrait", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "φ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "φ̇ (°/s)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
                       />
@@ -697,8 +726,8 @@ function FullCarDashboard() {
                       <div className="h-full p-5 flex flex-col justify-center gap-4">
                         <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Roll Characteristics</p>
                         <div className="space-y-3 font-mono text-xs">
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Elastic Roll Dist. (K_φ,f / K_φ,tot)</span><span className="text-[#10B981]">{r.roll_stiffness_dist.toFixed(1)}% Front</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Dynamic LLTD (ΔFz,f / ΔFz,tot)</span><span className="text-cyan-400 font-bold">{((maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50).toFixed(1)}% Front</span></div>
+                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Elastic Roll Dist. (K_φ,f / K_φ,tot)</span><span className="text-signal">{r.roll_stiffness_dist.toFixed(1)}% Front</span></div>
+                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Dynamic LLTD (ΔFz,f / ΔFz,tot)</span><span className="text-signal font-bold">{((maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50).toFixed(1)}% Front</span></div>
                           <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front Track</span><span className="text-white">{params.tw_f} m</span></div>
                           <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Rear Track</span><span className="text-white">{params.tw_r} m</span></div>
                         </div>
@@ -713,8 +742,8 @@ function FullCarDashboard() {
                     <PlotBox>
                       <Plot
                         data={[
-                          { x: r.time, y: r.lateral_load_transfer_f, type: "scatter", mode: "lines", name: "Front LLT", line: { color: "#06B6D4", width: 2 } },
-                          { x: r.time, y: r.lateral_load_transfer_r, type: "scatter", mode: "lines", name: "Rear LLT", line: { color: "#F43F5E", width: 2 } }
+                          { x: r.time, y: r.lateral_load_transfer_f, type: "scatter", mode: "lines", name: "Front LLT", line: { color: "#C8F04B", width: 2 } },
+                          { x: r.time, y: r.lateral_load_transfer_r, type: "scatter", mode: "lines", name: "Rear LLT", line: { color: "#E5E7EB", width: 2 } }
                         ]}
                         layout={darkLayout({ title: { text: "Lateral Load Transfer (ΔFz)", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Load Transfer (N)", font: { color: "#94A3B8", size: 10 } } } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
@@ -724,11 +753,11 @@ function FullCarDashboard() {
                       <div className="h-full p-5 flex flex-col justify-center gap-4">
                         <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Load Transfer Summary</p>
                         <div className="space-y-3 font-mono text-xs">
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Max Front LLT (ΔFz,f)</span><span className="text-[#06B6D4]">{maxOf(r.lateral_load_transfer_f as number[]).toFixed(0)} N</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Max Rear LLT (ΔFz,r)</span><span className="text-[#F43F5E]">{maxOf(r.lateral_load_transfer_r as number[]).toFixed(0)} N</span></div>
+                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Max Front LLT (ΔFz,f)</span><span className="text-signal">{maxOf(r.lateral_load_transfer_f as number[]).toFixed(0)} N</span></div>
+                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Max Rear LLT (ΔFz,r)</span><span className="text-gray-200">{maxOf(r.lateral_load_transfer_r as number[]).toFixed(0)} N</span></div>
                           <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Total Dynamic LLT (ΔFz,tot)</span><span className="text-white">{(maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])).toFixed(0)} N</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Dynamic LLTD (ΔFz,f / ΔFz,tot)</span><span className="text-cyan-400 font-bold">{((maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50).toFixed(1)}% Front</span></div>
-                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Elastic Roll Dist. (K_φ,f / K_φ,tot)</span><span className="text-[#10B981]">{r.roll_stiffness_dist.toFixed(1)}% Front</span></div>
+                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Dynamic LLTD (ΔFz,f / ΔFz,tot)</span><span className="text-signal font-bold">{((maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[])) > 0 ? (maxOf(r.lateral_load_transfer_f as number[]) / (maxOf(r.lateral_load_transfer_f as number[]) + maxOf(r.lateral_load_transfer_r as number[]))) * 100 : 50).toFixed(1)}% Front</span></div>
+                          <div className="flex justify-between items-center border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Elastic Roll Dist. (K_φ,f / K_φ,tot)</span><span className="text-signal">{r.roll_stiffness_dist.toFixed(1)}% Front</span></div>
                         </div>
                       </div>
                     </PlotBox>
@@ -740,7 +769,7 @@ function FullCarDashboard() {
                   <div className="grid grid-cols-1 grid-rows-1 h-full gap-px bg-[#181818]">
                     <PlotBox>
                       <Plot
-                        data={[ { x: psdRoll.freqs, y: psdRoll.psd, type: "scatter", mode: "lines", name: "PSD Roll", fill: "tozeroy", fillcolor: "rgba(244,63,94,0.08)", line: { color: "#F43F5E", width: 2 } } ]}
+                        data={[ { x: psdRoll.freqs, y: psdRoll.psd, type: "scatter", mode: "lines", name: "PSD Roll", fill: "tozeroy", fillcolor: "rgba(229,231,235,0.08)", line: { color: "#9CA3AF", width: 2 } } ]}
                         layout={darkLayout({ title: { text: "PSD — Roll Acceleration", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log", range: [Math.log10(0.1), Math.log10(50)] }, yaxis: { ...DARK_BASE.yaxis, title: { text: "PSD ((rad/s²)²/Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" } })}
                         useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: false }}
                       />
@@ -752,23 +781,15 @@ function FullCarDashboard() {
           )}
           {hasResults && r && <LedgerDock rows={ledgerRows} caption="Full-car ledger" onPinnedChange={handlePinned} />}
         </div>
-        </ShellCenter>
-        <ShellRight>
-          <VerdictRail
-            status={verdict.status}
-            statusLabel={verdict.label}
-            heroes={[
-              { label: "Heave ƒₙ", value: hasResults ? (r as any)?.f_n_heave : null, unit: "Hz", decimals: 2 },
-              { label: "Roll ƒₙ", value: hasResults ? (r as any)?.f_n_roll : null, unit: "Hz", decimals: 2 },
-              { label: "Pitch ƒₙ", value: hasResults ? (r as any)?.f_n_pitch : null, unit: "Hz", decimals: 2 },
-            ]}
-            solverVersion={(r as any)?.solver_version}
-            runId={(r as any)?.run_id}
-            inputSha256={(r as any)?.input_sha256}
-            action={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning }}
-          />
-        </ShellRight>
-      </StudioShell>
+        <PanelChips
+          panels={FCAR_PANELS}
+          activeId={`fcar-${activeTab}`}
+          pinned={layers.pinned}
+          onShow={(id) => setActiveTab(Number(id.replace("fcar-", "")))}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </StudioCockpit>
     </div>
   );
 }
