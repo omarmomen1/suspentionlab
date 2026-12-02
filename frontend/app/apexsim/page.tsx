@@ -23,6 +23,11 @@ import {
   type TireParseResponse,
 } from "../../lib/apexsimClient";
 import StudioShell, { ShellCenter, ShellLeft, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { APEXSIM_INVENTORY, APEXSIM_NUMBERS, APEXSIM_PANELS } from "../../components/studio/inventories";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
@@ -318,12 +323,162 @@ export default function ApexSimStudioPage() {
     URL.revokeObjectURL(url);
   };
 
+
   const run = simResult?.run ?? null;
   const verdictStatus = simLoading ? "RUNNING" : run ? mapResultToV2(run) : "NOT_RUN";
+  // The same words the verdict rail has always used, so the cockpit cannot say "Not run"
+  // over a solved lap: the pill colour comes from the state, the words from the run.
+  const verdictLabel = simLoading
+    ? "Running"
+    : run
+      ? run.solver_converged
+        ? "Converged"
+        : "Failed"
+      : "Not run";
+
+  // Layer state for this page: compact / full data and the pinned panels and numbers.
+  const layers = useStudioLayers("apexsim");
+  const visibility = panelVisibility(
+    layers.mode,
+    APEXSIM_PANELS,
+    layers.pinned,
+    PANEL_FOR_TAB[activeTab],
+  );
+  const cockpitNumbers = cockpitNumberIds(APEXSIM_NUMBERS, layers.pinned)
+    .map((id) => cockpitNumberValue(id, run, simResult))
+    .filter((n): n is CockpitNumber => Boolean(n));
+  const hiddenPanels = APEXSIM_PANELS.filter((panel) => visibility.hidden.includes(panel.id));
+
+  const showPanel = (panelId: string) => {
+    const tab = (Object.keys(PANEL_FOR_TAB) as CenterTab[]).find(
+      (candidate) => PANEL_FOR_TAB[candidate] === panelId,
+    );
+    if (!tab) return;
+    setActiveTab(tab);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
+  const panelBody = (tab: CenterTab) => {
+    if (tab === "blueprint") {
+      return (
+        <div className="space-y-4">
+          <CircuitMapPanel
+            simResult={simResult}
+            selectedTrack={selectedTrack}
+            activeNodeIndex={activeNodeIndex}
+            onSelectNodeIndex={setActiveNodeIndex}
+          />
+          <TelemetryStripPanel
+            simResult={simResult}
+            activeNodeIndex={activeNodeIndex}
+            onSelectNodeIndex={setActiveNodeIndex}
+          />
+          <BlueprintScrubber
+            simResult={simResult}
+            selectedTrack={selectedTrack}
+            activeNodeIndex={activeNodeIndex}
+            onSelectNodeIndex={setActiveNodeIndex}
+          />
+
+          {run && (
+            <section className="rounded border border-hairline bg-panel p-4">
+              <h3 className="font-[var(--font-display)] text-sm font-bold uppercase tracking-wider text-white">
+                Sector Breakdown ({simResult?.track.name})
+              </h3>
+              <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
+                {run.sector_times_s.map((st, idx) => (
+                  <div
+                    key={idx}
+                    className="rounded border border-hairline bg-carbon p-3 text-xs font-mono tabular-nums"
+                  >
+                    <div className="text-gray-400">
+                      SECTOR {idx + 1} (s={run.sector_edges_s[idx]?.toFixed(0) ?? 0} m)
+                    </div>
+                    <div className="mt-1 text-base font-bold text-white">
+                      {Number.isFinite(st) ? `${st.toFixed(3)} s` : "Not available"}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      );
+    }
+    if (tab === "ggv") return <GgvEnvelopePanel simResult={simResult} activeNodeIndex={activeNodeIndex} />;
+    if (tab === "damperscope") return <DamperScopePanel simResult={simResult} />;
+    if (tab === "compare") {
+      return (
+        <CompareWhyChainPanel
+          activeManifest={activeManifest}
+          compareResult={compareResult}
+          compareLoading={compareLoading}
+          compareError={compareError}
+          canRunSolver={canRunSolver}
+          onRunCompare={handleRunCompare}
+        />
+      );
+    }
+    if (tab === "sensitivity") {
+      return (
+        <SensitivitySetupCardPanel
+          sensitivityResult={sensitivityResult}
+          loading={sensitivityLoading}
+          error={sensitivityError}
+          onRunSensitivity={handleRunSensitivity}
+        />
+      );
+    }
+    return (
+      <TelemetryDiagnosisPanel
+        diagnoseResult={diagnoseResult}
+        loading={diagnoseLoading}
+        error={diagnoseError}
+        onRunDiagnose={handleRunDiagnose}
+      />
+    );
+  };
 
   return (
-    <div className="min-h-full w-full bg-carbon px-4 pb-8 pt-8 text-white sm:px-6 sm:pt-10">
-      <div className="mx-auto flex max-w-[1560px] flex-col gap-4">
+    <StudioCockpit
+      pageId="apexsim"
+      title="ApexSim"
+      subtitle="Coupled 3D lap · Pacejka tires · conservation audit"
+      status={{
+        label: verdictLabel,
+        tone:
+          verdictStatus === "VERIFIED"
+            ? "ok"
+            : verdictStatus === "FAILED"
+              ? "bad"
+              : verdictStatus === "WARNING" || verdictStatus === "OUT_OF_DOMAIN"
+                ? "warn"
+                : "idle",
+      }}
+      numbers={cockpitNumbers}
+      primaryAction={{
+        label: canRunSolver ? "Run coupled solve" : "Sign in to solve",
+        onClick: handleRunSimulation,
+        disabled: !canRunSolver || !activeManifest,
+        loading: simLoading,
+      }}
+      onReset={
+        Object.keys(overrides).length > 0
+          ? () => {
+              setOverrides({});
+              setOverrideSource("studio setup adjustment");
+            }
+          : undefined
+      }
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={APEXSIM_INVENTORY}
+    >
+      <div className="flex flex-col gap-3 p-3">
         {!hasPro && (
           <div
             data-testid="apexsim-preview-banner"
@@ -401,7 +556,7 @@ export default function ApexSimStudioPage() {
                       key={tab.id}
                       type="button"
                       data-testid={`apexsim-tab-${tab.id}`}
-                      onClick={() => setActiveTab(tab.id)}
+                      onClick={() => showPanel(PANEL_FOR_TAB[tab.id])}
                       className={`flex items-center gap-1.5 rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
                         active
                           ? "bg-signal text-carbon"
@@ -443,109 +598,40 @@ export default function ApexSimStudioPage() {
               )}
             </div>
 
-            {activeTab === "blueprint" && (
-              <div className="space-y-4">
-                <CircuitMapPanel
-                  simResult={simResult}
-                  selectedTrack={selectedTrack}
-                  activeNodeIndex={activeNodeIndex}
-                  onSelectNodeIndex={setActiveNodeIndex}
-                />
-                <TelemetryStripPanel
-                  simResult={simResult}
-                  activeNodeIndex={activeNodeIndex}
-                  onSelectNodeIndex={setActiveNodeIndex}
-                />
-                <BlueprintScrubber
-                  simResult={simResult}
-                  selectedTrack={selectedTrack}
-                  activeNodeIndex={activeNodeIndex}
-                  onSelectNodeIndex={setActiveNodeIndex}
-                />
+            {/* Every panel is mounted. Compact hides the unpinned ones with a class, so a
+                solved run and a scroll position survive the toggle. */}
+            {TABS.map((tab) => {
+              const panelId = PANEL_FOR_TAB[tab.id];
+              const onScreen = visibility.shown.includes(panelId);
+              return (
+                <section
+                  key={tab.id}
+                  id={`panel-${panelId}`}
+                  data-testid={`apexsim-panel-${tab.id}`}
+                  data-panel-state={onScreen ? "shown" : "hidden"}
+                  className={panelClassName(visibility, panelId)}
+                >
+                  {panelBody(tab.id)}
+                </section>
+              );
+            })}
 
-                {run && (
-                  <section className="rounded border border-hairline bg-panel p-4">
-                    <h3 className="font-[var(--font-display)] text-sm font-bold uppercase tracking-wider text-white">
-                      Sector Breakdown ({simResult?.track.name})
-                    </h3>
-                    <div className="mt-3 grid grid-cols-2 gap-2 lg:grid-cols-4">
-                      {run.sector_times_s.map((st, idx) => (
-                        <div
-                          key={idx}
-                          className="rounded border border-hairline bg-carbon p-3 text-xs font-mono tabular-nums"
-                        >
-                          <div className="text-gray-400">
-                            SECTOR {idx + 1} (s={run.sector_edges_s[idx]?.toFixed(0) ?? 0} m)
-                          </div>
-                          <div className="mt-1 text-base font-bold text-white">
-                            {Number.isFinite(st) ? `${st.toFixed(3)} s` : "Not available"}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </section>
-                )}
-              </div>
-            )}
-
-            {activeTab === "ggv" && (
-              <GgvEnvelopePanel simResult={simResult} activeNodeIndex={activeNodeIndex} />
-            )}
-
-            {activeTab === "damperscope" && <DamperScopePanel simResult={simResult} />}
-
-            {activeTab === "compare" && (
-              <CompareWhyChainPanel
-                activeManifest={activeManifest}
-                compareResult={compareResult}
-                compareLoading={compareLoading}
-                compareError={compareError}
-                canRunSolver={canRunSolver}
-                onRunCompare={handleRunCompare}
-              />
-            )}
-
-            {activeTab === "sensitivity" && (
-              <SensitivitySetupCardPanel
-                sensitivityResult={sensitivityResult}
-                loading={sensitivityLoading}
-                error={sensitivityError}
-                onRunSensitivity={handleRunSensitivity}
-              />
-            )}
-
-            {activeTab === "telemetry" && (
-              <TelemetryDiagnosisPanel
-                diagnoseResult={diagnoseResult}
-                loading={diagnoseLoading}
-                error={diagnoseError}
-                onRunDiagnose={handleRunDiagnose}
-              />
-            )}
+            <PanelChips
+              panels={hiddenPanels}
+              pinned={layers.pinned}
+              onShow={showPanel}
+              onPin={layers.pin}
+            />
           </ShellCenter>
 
           <ShellRight>
             <VerdictRail
               status={verdictStatus}
-              statusLabel={run ? (run.solver_converged ? "Converged" : "Failed") : "Not run"}
+              statusLabel={verdictLabel}
               solverVersion="ApexSim 2.0"
               runId={run ? run.run_hash.slice(0, 12) : null}
               inputSha256={run?.run_hash ?? selectedVehicleEntry?.validation.run_hash ?? null}
               heroes={[
-                { label: "Lap Time", value: run?.lap_time_s ?? null, unit: "s", decimals: 3 },
-                { label: "Peak Lateral Accel", value: run?.peak_lat_g ?? null, unit: "g", decimals: 2 },
-                {
-                  label: "Min Plank Clearance",
-                  value: run ? run.min_ground_clearance_m * 1000 : null,
-                  unit: "mm",
-                  decimals: 2,
-                },
-                {
-                  label: "Min Bumpstop Margin",
-                  value: run ? run.min_bumpstop_margin_m * 1000 : null,
-                  unit: "mm",
-                  decimals: 2,
-                },
                 {
                   label: "Understeer Gradient",
                   value: run?.understeer_gradient_deg_per_g ?? null,
@@ -558,21 +644,80 @@ export default function ApexSimStudioPage() {
                     ? `${(run.lltd_used * 100).toFixed(1)}% / ${(run.aero_balance_front * 100).toFixed(1)}%`
                     : null,
                 },
-                {
-                  label: "Conservation Check",
-                  value: simResult?.conservation?.verdict ?? null,
-                },
+                { label: "Conservation Check", value: simResult?.conservation?.verdict ?? null },
               ]}
-              action={{
-                label: canRunSolver ? "Run Coupled Solve" : "Sign In Required",
-                onClick: handleRunSimulation,
-                loading: simLoading,
-                disabled: !canRunSolver || !activeManifest,
-              }}
             />
           </ShellRight>
         </StudioShell>
       </div>
-    </div>
+    </StudioCockpit>
   );
+}
+
+/** Tab id to panel id. One panel per workspace tab; the tab strip is the panel selector. */
+const PANEL_FOR_TAB: Record<CenterTab, string> = {
+  blueprint: "apexsim.panel.pitwall",
+  ggv: "apexsim.panel.ggv",
+  damperscope: "apexsim.panel.damperscope",
+  compare: "apexsim.panel.compare",
+  sensitivity: "apexsim.panel.sensitivity",
+  telemetry: "apexsim.panel.telemetry",
+};
+
+const NOT_AVAILABLE = "Not available";
+
+function fixed(value: number | null | undefined, decimals: number): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return NOT_AVAILABLE;
+  return value.toFixed(decimals);
+}
+
+/** Cockpit value for a declared number id. Never shows 0 for a number that is not there. */
+function cockpitNumberValue(
+  id: string,
+  run: NonNullable<SimulateResponse["run"]> | null,
+  simResult: SimulateResponse | null,
+): CockpitNumber | null {
+  switch (id) {
+    case "apexsim.number.lap_time":
+      return { id, label: "Lap Time", value: fixed(run?.lap_time_s, 3), unit: "s" };
+    case "apexsim.number.peak_lat_g":
+      return { id, label: "Peak Lateral Accel", value: fixed(run?.peak_lat_g, 2), unit: "g" };
+    case "apexsim.number.min_plank_clearance":
+      return {
+        id,
+        label: "Min Plank Clearance",
+        value: run ? fixed(run.min_ground_clearance_m * 1000, 2) : NOT_AVAILABLE,
+        unit: "mm",
+      };
+    case "apexsim.number.min_bumpstop_margin":
+      return {
+        id,
+        label: "Min Bumpstop Margin",
+        value: run ? fixed(run.min_bumpstop_margin_m * 1000, 2) : NOT_AVAILABLE,
+        unit: "mm",
+      };
+    case "apexsim.number.understeer_gradient":
+      return {
+        id,
+        label: "Understeer Gradient",
+        value: fixed(run?.understeer_gradient_deg_per_g, 2),
+        unit: "deg/g",
+      };
+    case "apexsim.number.lltd_aero_balance":
+      return {
+        id,
+        label: "LLTD Front / Aero Front",
+        value: run
+          ? `${(run.lltd_used * 100).toFixed(1)}% / ${(run.aero_balance_front * 100).toFixed(1)}%`
+          : NOT_AVAILABLE,
+      };
+    case "apexsim.number.conservation_check":
+      return {
+        id,
+        label: "Conservation Check",
+        value: simResult?.conservation?.verdict ?? NOT_AVAILABLE,
+      };
+    default:
+      return null;
+  }
 }

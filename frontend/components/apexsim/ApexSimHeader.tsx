@@ -109,9 +109,9 @@ export default function ApexSimHeader({
               </span>
             )}
           </div>
-          <h1 className="font-[var(--font-display)] text-2xl font-bold tracking-tight text-white">
+          <h2 className="font-[var(--font-display)] text-2xl font-bold tracking-tight text-white">
             Coupled 3D Lap, Kinematics &amp; Conservation Studio
-          </h1>
+          </h2>
           <p className="text-xs text-gray-400">
             Quasi-steady 4-corner load transfer, Pacejka Magic Formula, rack kinematics, and time-domain conservation audit.
           </p>

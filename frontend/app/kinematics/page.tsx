@@ -9,6 +9,11 @@ import { GT3_MOTION_RATIO_BAND } from "../../lib/v2/instruments";
 import BlueprintSVG from "../../components/v2/instruments/BlueprintSVG";
 import { kinematicsLedgerRows } from "../../lib/v2/ledgers";
 import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { KINEMATICS_INVENTORY, KINEMATICS_NUMBERS, KINEMATICS_PANELS } from "../../components/studio/inventories";
+import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
@@ -976,115 +981,152 @@ export default function KinematicsPage() {
   );
   const atIdx = (a: number[] | undefined | null): number | null => (a && Number.isFinite(a[travelIdx]) ? a[travelIdx] : null);
 
+  // Layer state for this page: compact / full data and the pinned panels and numbers.
+  const layers = useStudioLayers("kinematics");
+  const visibility = panelVisibility(
+    layers.mode,
+    KINEMATICS_PANELS,
+    layers.pinned,
+    `kinematics.panel.${activeTab}`,
+  );
+  const hiddenPanels = KINEMATICS_PANELS.filter((panel) => visibility.hidden.includes(panel.id));
+  const numberValue = (id: string): CockpitNumber | null => {
+    switch (id) {
+      case "kinematics.number.camber":
+        return { id, label: "Camber", value: atIdx(result?.camber_deg)?.toFixed(3) ?? "Not available", unit: "deg" };
+      case "kinematics.number.roll_centre_height":
+        return {
+          id,
+          label: "Roll-centre height",
+          value: atIdx(result?.roll_center_height_mm)?.toFixed(1) ?? "Not available",
+          unit: "mm",
+        };
+      case "kinematics.number.motion_ratio":
+        return { id, label: "Motion ratio", value: atIdx(result?.motion_ratio)?.toFixed(3) ?? "Not available" };
+      case "kinematics.number.scrub_radius":
+        return {
+          id,
+          label: "Scrub radius",
+          value: atIdx(result?.scrub_radius_mm)?.toFixed(1) ?? "Not available",
+          unit: "mm",
+        };
+      default:
+        return null;
+    }
+  };
+  const cockpitNumbers = cockpitNumberIds(KINEMATICS_NUMBERS, layers.pinned)
+    .map(numberValue)
+    .filter((n): n is CockpitNumber => Boolean(n));
+  const showPanel = (panelId: string) => {
+    const tab = panelId.replace("kinematics.panel.", "");
+    setActiveTab(tab as ViewTab);
+    if (layers.mode === "full" && typeof document !== "undefined") {
+      document.getElementById(`panel-${panelId}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#07080c] text-gray-200 font-['Inter',sans-serif]">
-      {/* ── Top Header Navigation Bar ───────────────────────────────────────── */}
-      <header className="border-b border-[#181a24] bg-[#0a0b10]/90 backdrop-blur-md px-5 py-3 sticky top-0 z-30 flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-lg bg-[#10141d] border border-cyan-500/40 flex items-center justify-center shadow-md shadow-black/40">
-            <Box className="w-4 h-4 text-cyan-400" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-sm font-bold text-white tracking-tight uppercase">
-                Suspension Kinematics & 3D CAE Study
-              </h1>
-              <span className="px-1.5 py-0.5 rounded text-xs font-mono bg-cyan-950/60 text-cyan-300 border border-cyan-800/40">
-                PRO
-              </span>
-              <NextStepLink />
-            </div>
-            <p className="text-xs text-zinc-400">
-              Multibody kinematics · {((result?.active_backend || backendInfo.backend || "").toLowerCase().includes("cpp") || (result?.active_backend || backendInfo.backend || "").toLowerCase().includes("c++")) ? "C++ Newton–Raphson solver" : "Python Reference solver"} · Derivatives & Setup Causal Attribution
-            </p>
-          </div>
-        </div>
-
-        {/* Action Controls: Comparison Toggle, Target Bands, Export, Recompute */}
-        <div className="flex items-center gap-2.5 flex-wrap">
-          {/* Comparison Mode Toggle */}
-          <button
-            onClick={() => {
-              const next = !isComparisonMode;
-              setIsComparisonMode(next);
-              if (next && activeTab !== "comparison") {
-                setActiveTab("comparison");
-              }
-            }}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border transition ${
-              isComparisonMode
-                ? "bg-amber-500/20 text-amber-300 border-amber-500/50 shadow-sm"
-                : "bg-[#10121a] text-gray-400 hover:text-white border-[#222536]"
-            }`}
-          >
-            <ArrowRightLeft className="w-3.5 h-3.5" />
-            <span>{isComparisonMode ? "Setup A vs B: Active" : "Compare Setups"}</span>
-          </button>
-
-          {/* Ask Engineering Question Button */}
-          <button
-            onClick={() => setIsQuestionModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-gradient-to-r from-amber-500/20 to-orange-500/20 hover:from-amber-500/30 hover:to-orange-500/30 text-amber-300 border border-amber-500/50 shadow-sm transition"
-            title="Ask Design Engineering Question (Sensitivity-Based Recommendations)"
-          >
-            <Sparkles className="w-3.5 h-3.5 text-amber-400" />
-            <span>Ask Question</span>
-          </button>
-
-          {/* Target Bands Config Button */}
-          <button
-            onClick={() => setIsTargetBandsOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#10121a] hover:bg-[#181b28] text-gray-300 border border-[#222536] transition"
-            title="Configure Target Design Corridors"
-          >
-            <Sliders className="w-3.5 h-3.5 text-cyan-400" />
-            <span>Target Bands</span>
-          </button>
-
-          {/* Export Button */}
-          <button
-            onClick={() => setIsExportModalOpen(true)}
-            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#10121a] hover:bg-[#181b28] text-gray-300 border border-[#222536] transition"
-            title="Export Full Sweep Data to CSV or JSON"
-          >
-            <Download className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Export</span>
-          </button>
-
-          {/* Preset Selector */}
-          <div className="flex items-center gap-1.5 bg-[#10121a] border border-[#222536] px-2.5 py-1.5 rounded-lg">
-            <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
-              Preset:
-            </span>
-            <select
-              value={selectedPreset}
-              onChange={(e) => applyPreset(e.target.value)}
-              className="bg-transparent text-xs font-mono text-cyan-300 focus:outline-none cursor-pointer"
+      <StudioCockpit
+        pageId="kinematics"
+        title="Suspension Kinematics & 3D CAE Study"
+        subtitle="Multibody kinematics · hardpoints, travel sweep, geometry truth"
+        status={{
+          label: verdict.label ?? verdict.status,
+          tone:
+            verdict.status === "VERIFIED"
+              ? "ok"
+              : verdict.status === "FAILED"
+                ? "bad"
+                : verdict.status === "WARNING" || verdict.status === "OUT_OF_DOMAIN"
+                  ? "warn"
+                  : "idle",
+        }}
+        numbers={cockpitNumbers}
+        primaryAction={{
+          label: loading ? "Solving…" : "Recompute Sweep",
+          onClick: () => solve(),
+          loading,
+        }}
+        onReset={() => {
+          setTravelIdx(16);
+          setIsPlaying(false);
+        }}
+        secondaryActions={
+          <>
+            <NextStepLink />
+            <button
+              type="button"
+              onClick={() => {
+                const next = !isComparisonMode;
+                setIsComparisonMode(next);
+                if (next && activeTab !== "comparison") setActiveTab("comparison");
+              }}
+              className={`flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-semibold transition ${
+                isComparisonMode
+                  ? "border-signal bg-signal text-carbon"
+                  : "border-[#222536] bg-[#10121a] text-gray-400 hover:text-white"
+              }`}
             >
-              {Object.values(BENCHMARK_CATALOG).map((preset) => (
-                <option key={preset.id} value={preset.id} className="bg-[#10121a] text-gray-200">
-                  {preset.name}
+              <ArrowRightLeft className="h-3.5 w-3.5" />
+              <span>{isComparisonMode ? "Setup A vs B: Active" : "Compare Setups"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsQuestionModalOpen(true)}
+              title="Ask Design Engineering Question (Sensitivity-Based Recommendations)"
+              className="flex items-center gap-1.5 rounded-lg border border-[#222536] bg-[#10121a] px-2.5 py-1 text-xs font-semibold text-amber-300 transition hover:bg-[#181b28]"
+            >
+              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+              <span>Ask Question</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsTargetBandsOpen(true)}
+              title="Configure Target Design Corridors"
+              className="flex items-center gap-1.5 rounded-lg border border-[#222536] bg-[#10121a] px-2.5 py-1 text-xs font-semibold text-gray-300 transition hover:bg-[#181b28]"
+            >
+              <Sliders className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Target Bands</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsExportModalOpen(true)}
+              title="Export Full Sweep Data to CSV or JSON"
+              className="flex items-center gap-1.5 rounded-lg border border-[#222536] bg-[#10121a] px-2.5 py-1 text-xs font-semibold text-gray-300 transition hover:bg-[#181b28]"
+            >
+              <Download className="h-3.5 w-3.5 text-emerald-400" />
+              <span>Export</span>
+            </button>
+            <div className="flex items-center gap-1.5 rounded-lg border border-[#222536] bg-[#10121a] px-2.5 py-1">
+              <span className="text-xs font-semibold uppercase tracking-wider text-gray-400">Preset:</span>
+              <select
+                value={selectedPreset}
+                onChange={(e) => applyPreset(e.target.value)}
+                className="max-w-[17rem] cursor-pointer bg-transparent text-xs font-mono text-cyan-300 focus:outline-none"
+              >
+                {Object.values(BENCHMARK_CATALOG).map((preset) => (
+                  <option key={preset.id} value={preset.id} className="bg-[#10121a] text-gray-200">
+                    {preset.name}
+                  </option>
+                ))}
+                <option value="custom" className="bg-[#10121a] text-gray-200">
+                  Custom User Geometry
                 </option>
-              ))}
-              <option value="custom" className="bg-[#10121a] text-gray-200">
-                Custom User Geometry
-              </option>
-            </select>
-          </div>
-
-          <button
-            onClick={solve}
-            disabled={loading}
-            className="flex items-center gap-2 px-3.5 py-1.5 rounded-lg font-bold text-xs bg-signal hover:bg-[#d6f56e] text-carbon border border-signal disabled:opacity-50 transition-colors cursor-pointer"
-          >
-            {loading ? <RefreshCw className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>{loading ? "Solving…" : "Recompute Sweep"}</span>
-          </button>
-        </div>
-      </header>
+              </select>
+            </div>
+          </>
+        }
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={KINEMATICS_INVENTORY}
+      >
+        <div className="flex flex-col gap-3 p-3">
 
       {/* ── Main Workspace Grid ─────────────────────────────────────────────── */}
-      <StudioShell className="lg:min-h-[calc(100vh-57px)] lg:gap-0 p-0">
+        <StudioShell className="lg:gap-0 p-0">
         {/* ── LEFT SIDEBAR: Hardpoint Controls & Travel Config ──────────────── */}
         <ShellLeft className="lg:w-80">
         <aside className="w-full lg:w-80 flex-shrink-0 border-r border-[#171924] bg-[#090a0f] flex flex-col lg:max-h-[calc(100vh-57px)] lg:sticky lg:top-[57px] overflow-y-auto">
@@ -1547,7 +1589,13 @@ export default function KinematicsPage() {
           {/* ── Tab Content Views ───────────────────────────────────────────── */}
           <div className="flex-1 min-h-[520px]">
             {/* Tab 1: 3D Suspension Workspace */}
-            {activeTab === "workspace" && (
+            <section
+              key="workspace"
+              id="panel-kinematics.panel.workspace"
+              data-testid="kin-panel-workspace"
+              data-panel-state={visibility.shown.includes("kinematics.panel.workspace") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.workspace")}
+            >
               <div className="space-y-3">
                 <div role="tablist" aria-label="Workspace view" className="flex gap-px self-start rounded border border-hairline bg-hairline w-fit">
                   {([["2d", "2D Blueprint"], ["3d", "3D Rig"]] as const).map(([id, label]) => (
@@ -1623,10 +1671,16 @@ export default function KinematicsPage() {
                   <MotionRatioField data={mrField} />
                 </div>
               </div>
-            )}
+            </section>
 
             {/* Tab 2: Camber & Toe Curves */}
-            {activeTab === "camber" && (
+            <section
+              key="camber"
+              id="panel-kinematics.panel.camber"
+              data-testid="kin-panel-camber"
+              data-panel-state={visibility.shown.includes("kinematics.panel.camber") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.camber")}
+            >
               <div className="bg-[#080a10] border border-[#1c1f2e] rounded-xl p-4 h-[520px]">
                 <Plot
                   data={[
@@ -1696,10 +1750,16 @@ export default function KinematicsPage() {
                   onClick={handlePlotClick}
                 />
               </div>
-            )}
+            </section>
 
             {/* Tab 3: Roll Center Migration (Z & Lateral Y) */}
-            {activeTab === "rc" && (
+            <section
+              key="rc"
+              id="panel-kinematics.panel.rc"
+              data-testid="kin-panel-rc"
+              data-panel-state={visibility.shown.includes("kinematics.panel.rc") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.rc")}
+            >
               <div className="bg-[#080a10] border border-[#1c1f2e] rounded-xl p-4 h-[520px]">
                 <Plot
                   data={[
@@ -1770,10 +1830,16 @@ export default function KinematicsPage() {
                   onClick={handlePlotClick}
                 />
               </div>
-            )}
+            </section>
 
             {/* Tab 4: Kinematic Rate / Derivative Curves */}
-            {activeTab === "derivatives" && (
+            <section
+              key="derivatives"
+              id="panel-kinematics.panel.derivatives"
+              data-testid="kin-panel-derivatives"
+              data-panel-state={visibility.shown.includes("kinematics.panel.derivatives") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.derivatives")}
+            >
               <div className="bg-[#080a10] border border-[#1c1f2e] rounded-xl p-4 h-[520px]">
                 <Plot
                   data={[
@@ -1840,10 +1906,16 @@ export default function KinematicsPage() {
                   onClick={handlePlotClick}
                 />
               </div>
-            )}
+            </section>
 
             {/* Tab 5: Motion Ratio */}
-            {activeTab === "mr" && (
+            <section
+              key="mr"
+              id="panel-kinematics.panel.mr"
+              data-testid="kin-panel-mr"
+              data-panel-state={visibility.shown.includes("kinematics.panel.mr") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.mr")}
+            >
               <div className="space-y-4">
                 <div className="bg-[#13181D] border border-white/10 p-4" data-testid="mr-field-card">
                   <div className="flex flex-wrap items-center gap-3 mb-2">
@@ -1904,10 +1976,16 @@ export default function KinematicsPage() {
                   />
                 </div>
               </div>
-            )}
+            </section>
 
             {/* Tab 6: Track & Wheelbase Change */}
-            {activeTab === "track" && (
+            <section
+              key="track"
+              id="panel-kinematics.panel.track"
+              data-testid="kin-panel-track"
+              data-panel-state={visibility.shown.includes("kinematics.panel.track") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.track")}
+            >
               <div className="bg-[#080a10] border border-[#1c1f2e] rounded-xl p-4 h-[520px]">
                 <Plot
                   data={[
@@ -1957,10 +2035,16 @@ export default function KinematicsPage() {
                   onClick={handlePlotClick}
                 />
               </div>
-            )}
+            </section>
 
             {/* Tab 7: Caster, KPI & Scrub Radius */}
-            {activeTab === "caster" && (
+            <section
+              key="caster"
+              id="panel-kinematics.panel.caster"
+              data-testid="kin-panel-caster"
+              data-panel-state={visibility.shown.includes("kinematics.panel.caster") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.caster")}
+            >
               <div className="bg-[#080a10] border border-[#1c1f2e] rounded-xl p-4 h-[520px]">
                 <Plot
                   data={[
@@ -2013,10 +2097,16 @@ export default function KinematicsPage() {
                   onClick={handlePlotClick}
                 />
               </div>
-            )}
+            </section>
 
             {/* Tab 8: Setup A vs B Study Panel */}
-            {activeTab === "comparison" && (
+            <section
+              key="comparison"
+              id="panel-kinematics.panel.comparison"
+              data-testid="kin-panel-comparison"
+              data-panel-state={visibility.shown.includes("kinematics.panel.comparison") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.comparison")}
+            >
               <KinematicsComparisonPanel
                 comparison={comparisonResult}
                 loading={comparisonLoading}
@@ -2028,10 +2118,16 @@ export default function KinematicsPage() {
                 onSwapSetups={handleSwapSetups}
                 onRunComparison={runComparison}
               />
-            )}
+            </section>
 
             {/* Tab 9: Hardpoint Sensitivity Matrix (Jacobian) */}
-            {activeTab === "sensitivity" && (
+            <section
+              key="sensitivity"
+              id="panel-kinematics.panel.sensitivity"
+              data-testid="kin-panel-sensitivity"
+              data-panel-state={visibility.shown.includes("kinematics.panel.sensitivity") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.sensitivity")}
+            >
               <HardpointSensitivityMatrix
                 data={sensitivityData}
                 loading={loadingSensitivity}
@@ -2042,10 +2138,16 @@ export default function KinematicsPage() {
                   setIsQuestionModalOpen(true);
                 }}
               />
-            )}
+            </section>
 
             {/* Tab 10: Multi-Objective Bounded Optimizer & Pareto */}
-            {activeTab === "optimizer" && (
+            <section
+              key="optimizer"
+              id="panel-kinematics.panel.optimizer"
+              data-testid="kin-panel-optimizer"
+              data-panel-state={visibility.shown.includes("kinematics.panel.optimizer") ? "shown" : "hidden"}
+              className={panelClassName(visibility, "kinematics.panel.optimizer")}
+            >
               <KinematicsOptimizerPanel
                 hardpoints={hp}
                 onApplyCandidate={(candHp, label) => {
@@ -2061,7 +2163,7 @@ export default function KinematicsPage() {
                   runComparison();
                 }}
               />
-            )}
+            </section>
           </div>
           {result && <LedgerDock rows={kinLedgerRows} pinnable={false} caption="Kinematics ledger (at current travel)" />}
         </div>
@@ -2070,19 +2172,17 @@ export default function KinematicsPage() {
           <VerdictRail
             status={verdict.status}
             statusLabel={verdict.label}
-            heroes={[
-              { label: "Camber", value: atIdx(result?.camber_deg), unit: "deg", decimals: 3 },
-              { label: "Roll-centre height", value: atIdx(result?.roll_center_height_mm), unit: "mm", decimals: 1 },
-              { label: "Motion ratio", value: atIdx(result?.motion_ratio), decimals: 3 },
-              { label: "Scrub radius", value: atIdx(result?.scrub_radius_mm), unit: "mm", decimals: 1 },
-            ]}
+            heroes={[]}
             solverVersion={result?.solver_version ?? backendInfo.solver_version}
             runId={result?.run_id}
             inputSha256={result?.input_sha256}
-            action={{ label: "Recompute Sweep", onClick: () => solve(), loading }}
           />
         </ShellRight>
-      </StudioShell>
+        </StudioShell>
+
+        <PanelChips panels={hiddenPanels} pinned={layers.pinned} onShow={showPanel} onPin={layers.pin} />
+        </div>
+      </StudioCockpit>
 
       {/* ── Modals ──────────────────────────────────────────────────────────── */}
       <EngineeringQuestionModal
