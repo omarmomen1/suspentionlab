@@ -326,6 +326,15 @@ export default function ApexSimStudioPage() {
 
   const run = simResult?.run ?? null;
   const verdictStatus = simLoading ? "RUNNING" : run ? mapResultToV2(run) : "NOT_RUN";
+  // The same words the verdict rail has always used, so the cockpit cannot say "Not run"
+  // over a solved lap: the pill colour comes from the state, the words from the run.
+  const verdictLabel = simLoading
+    ? "Running"
+    : run
+      ? run.solver_converged
+        ? "Converged"
+        : "Failed"
+      : "Not run";
 
   // Layer state for this page: compact / full data and the pinned panels and numbers.
   const layers = useStudioLayers("apexsim");
@@ -438,7 +447,7 @@ export default function ApexSimStudioPage() {
       title="ApexSim"
       subtitle="Coupled 3D lap · Pacejka tires · conservation audit"
       status={{
-        label: VERDICT_LABEL[verdictStatus] ?? verdictStatus,
+        label: verdictLabel,
         tone:
           verdictStatus === "VERIFIED"
             ? "ok"
@@ -618,7 +627,7 @@ export default function ApexSimStudioPage() {
           <ShellRight>
             <VerdictRail
               status={verdictStatus}
-              statusLabel={run ? (run.solver_converged ? "Converged" : "Failed") : "Not run"}
+              statusLabel={verdictLabel}
               solverVersion="ApexSim 2.0"
               runId={run ? run.run_hash.slice(0, 12) : null}
               inputSha256={run?.run_hash ?? selectedVehicleEntry?.validation.run_hash ?? null}
@@ -653,15 +662,6 @@ const PANEL_FOR_TAB: Record<CenterTab, string> = {
   compare: "apexsim.panel.compare",
   sensitivity: "apexsim.panel.sensitivity",
   telemetry: "apexsim.panel.telemetry",
-};
-
-const VERDICT_LABEL: Record<string, string> = {
-  NOT_RUN: "Not run",
-  RUNNING: "Running",
-  VERIFIED: "Verified",
-  WARNING: "Warning",
-  OUT_OF_DOMAIN: "Out of domain",
-  FAILED: "Failed",
 };
 
 const NOT_AVAILABLE = "Not available";
