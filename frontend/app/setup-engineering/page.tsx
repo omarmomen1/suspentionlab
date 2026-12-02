@@ -12,6 +12,7 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { SETUP_ENG_INVENTORY, SETUP_ENG_PANELS } from "../../components/studio/inventories-setup-analysis";
 import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { apiFetch } from "../../lib/api";
+import PlanGate from "../../components/PlanGate";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -57,7 +58,9 @@ const FAILURE_MODES = [
 export default function SetupEngineeringPage() {
   return (
     <Suspense fallback={null}>
-      <SetupEngineeringInner />
+      <PlanGate required="PRO" feature="Setup Engineering (14-DOF production ODE)">
+        <SetupEngineeringInner />
+      </PlanGate>
     </Suspense>
   );
 }

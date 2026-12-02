@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import PlanGate from "../../components/PlanGate";
 import { ArrowRight, ArrowUpRight, Play, RotateCcw, Zap } from "lucide-react";
 import StudioShell from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
@@ -532,7 +533,9 @@ function ExperimentContent() {
 export default function ExperimentPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-black p-8 font-mono text-gray-400">Loading the experiment builder...</div>}>
-      <ExperimentContent />
+      <PlanGate required="PRO" feature="Engineering Experimentation Lab">
+        <ExperimentContent />
+      </PlanGate>
     </Suspense>
   );
 }
