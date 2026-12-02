@@ -75,7 +75,9 @@ from suspensionlab.backend.database.models.setup_engineering import (
 from suspensionlab.physics.handling_analysis import (
     assess_handling_validity,
     compare_handling_setups,
-    compute_handling_diagram,
+)
+from suspensionlab.physics.handling_diagram_bounded import (
+    compute_handling_diagram_bounded as compute_handling_diagram,
 )
 from suspensionlab.physics.handling_model import HandlingParams
 from suspensionlab.physics.quarter_car import (

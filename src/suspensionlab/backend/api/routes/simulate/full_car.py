@@ -8,7 +8,9 @@ from suspensionlab.backend.security.auth import verify_api_key, require_permissi
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.core.compute_governance import bounded_run, assert_user_concurrency, meter_simulation
 from suspensionlab.shared.models import FullCarSimulateRequest, PlanTier
-from suspensionlab.physics.full_car import FullCarParams, run_full_car_analysis, FourCornerRoadProfile, FullCarDivergedError
+from suspensionlab.physics.full_car import FullCarParams, FourCornerRoadProfile, FullCarDivergedError
+# HD wrapper: same frozen physics, duration-aware aligned trace decimation.
+from suspensionlab.physics.trace_pipelines import run_full_car_analysis_hd
 from suspensionlab.physics.quarter_car import RoadProfile, _road_profile_fn
 from typing import Any
 
@@ -58,7 +60,7 @@ async def simulate_full_car(
             z_rrl=z_road_r,
             z_rrr=z_road_rr
         )
-        raw_res = await bounded_run(run_full_car_analysis, p, profile, timeout=45.0, model="full_car")
+        raw_res = await bounded_run(run_full_car_analysis_hd, p, profile, timeout=45.0, model="full_car")
         res_dict = _serialize_numpy(raw_res)
         # Wave 11 item 1: echo the excitation actually used so the page can show it.
         # Wave 11 item 2: state where roll and load transfer come from.

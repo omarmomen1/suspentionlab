@@ -705,11 +705,23 @@ function FullCarDashboard() {
                 {activeTab === 2 && (
                   <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[350px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                     <PlotBox>
-                      <Plot
-                        data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Coupling", line: { color: "#C8F04B", width: 1.5 } } ]}
-                        layout={darkLayout({ title: { text: "Roll vs Pitch Space", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Roll φ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Pitch θ (°)", font: { color: "#94A3B8", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
+                      {(() => {
+                        const rollAmpDeg = Array.isArray(r.phi)
+                          ? (r.phi as number[]).reduce((m: number, v: number) => Math.max(m, Math.abs(v * 180 / Math.PI)), 0)
+                          : 0;
+                        return rollAmpDeg < 1e-6 ? (
+                          <div className="h-full p-5 flex flex-col justify-center gap-4" data-testid="no-roll-pitch-space">
+                            <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Roll vs Pitch Space</p>
+                            <p className="text-sm text-gray-300">Roll angle is numerically zero in this run, so there is no roll-pitch coupling to plot.</p>
+                          </div>
+                        ) : (
+                          <Plot
+                            data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.theta?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Coupling", line: { color: "#C8F04B", width: 1.5 } } ]}
+                            layout={darkLayout({ title: { text: "Roll vs Pitch Space", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "Roll φ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "Pitch θ (°)", font: { color: "#94A3B8", size: 10 } } } })}
+                            useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
+                          />
+                        );
+                      })()}
                     </PlotBox>
                     <PlotBox>
                       <Plot
@@ -719,11 +731,23 @@ function FullCarDashboard() {
                       />
                     </PlotBox>
                     <PlotBox>
-                      <Plot
-                        data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.dphi?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Roll Phase", line: { color: "#E5E7EB", width: 1.5 } } ]}
-                        layout={darkLayout({ title: { text: "Roll Phase Portrait", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "φ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "φ̇ (°/s)", font: { color: "#94A3B8", size: 10 } } } })}
-                        useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
-                      />
+                      {(() => {
+                        const rollAmpDeg = Array.isArray(r.phi)
+                          ? (r.phi as number[]).reduce((m: number, v: number) => Math.max(m, Math.abs(v * 180 / Math.PI)), 0)
+                          : 0;
+                        return rollAmpDeg < 1e-6 ? (
+                          <div className="h-full p-5 flex flex-col justify-center gap-4" data-testid="no-roll-phase">
+                            <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">Roll Phase Portrait</p>
+                            <p className="text-sm text-gray-300">Roll angle is numerically zero in this run, so there is no roll motion to plot.</p>
+                          </div>
+                        ) : (
+                          <Plot
+                            data={[ { x: r.phi?.map((v: number) => v * 180 / Math.PI), y: r.dphi?.map((v: number) => v * 180 / Math.PI), type: "scatter", mode: "lines", name: "Roll Phase", line: { color: "#E5E7EB", width: 1.5 } } ]}
+                            layout={darkLayout({ title: { text: "Roll Phase Portrait", font: { color: "#888", size: 11 } }, xaxis: { ...DARK_BASE.xaxis, title: { text: "φ (°)", font: { color: "#94A3B8", size: 10 } } }, yaxis: { ...DARK_BASE.yaxis, title: { text: "φ̇ (°/s)", font: { color: "#94A3B8", size: 10 } } } })}
+                            useResizeHandler style={{ width: "100%", height: "100%" }} config={{ responsive: true, displayModeBar: true }}
+                          />
+                        );
+                      })()}
                     </PlotBox>
                     <PlotBox>
                       <div className="h-full p-5 flex flex-col justify-center gap-4">

@@ -518,7 +518,9 @@ def test_route_full_car_diverged_is_structured_not_500(monkeypatch):
     async def _fake_db():
         yield None
 
-    monkeypatch.setattr(fr, "run_full_car_analysis", _diverge)
+    # The route's analysis entrypoint is the HD wrapper (trace decimation fix);
+    # patch the symbol the route actually calls.
+    monkeypatch.setattr(fr, "run_full_car_analysis_hd", _diverge)
     monkeypatch.setattr(fr, "bounded_run", _bounded)
     monkeypatch.setattr(fr, "assert_user_concurrency", _no_limit)
     user = _session_user("ENGINEER")
