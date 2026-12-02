@@ -391,9 +391,11 @@ function OptimizeContent() {
           </Callout>
         ) : null}
         {isRunning ? (
-          <Callout title="Sweep running" testId="optimize-progress">
-            Waiting for the solver on {gridSize} candidates. The backend does not stream per-stage progress, so none is shown.
-          </Callout>
+          <div data-testid="optimize-progress">
+            <Callout title="Sweep running">
+              Waiting for the solver on {gridSize} candidates. The backend does not stream per-stage progress, so none is shown.
+            </Callout>
+          </div>
         ) : null}
 
         <div className="rounded border border-hairline bg-panel">

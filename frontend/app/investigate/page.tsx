@@ -512,13 +512,15 @@ function InvestigateContent() {
             />
           </StudioCard>
           {twinMissing ? (
-            <StudioCard title="Digital twin" testId="twin-empty-state">
-              <p className="mb-2 text-xs text-gray-300">
-                This workspace has no active twin, so there is nothing to investigate against. Create one to start.
-              </p>
-              <button type="button" onClick={createTwinFromEmptyState} disabled={creatingTwin} data-testid="create-twin-cta" className={BTN_PRIMARY}>
-                {creatingTwin ? "Creating twin..." : "Create Twin"}
-              </button>
+            <StudioCard title="Digital twin">
+              <div data-testid="twin-empty-state">
+                <p className="mb-2 text-xs text-gray-300">
+                  This workspace has no active twin, so there is nothing to investigate against. Create one to start.
+                </p>
+                <button type="button" onClick={createTwinFromEmptyState} disabled={creatingTwin} data-testid="create-twin-cta" className={BTN_PRIMARY}>
+                  {creatingTwin ? "Creating twin..." : "Create Twin"}
+                </button>
+              </div>
             </StudioCard>
           ) : null}
         </>

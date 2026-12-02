@@ -1218,11 +1218,19 @@ function CorrelationCockpitContent() {
                   <div>
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs font-mono">
                       <span className="text-neutral-400 uppercase">Synchronized Signal Comparison</span>
-                      {/* A caution state carries no hue: neutral white with a warning icon. */}
-                      <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-white/30 bg-white/10 px-2 py-0.5 text-xs font-bold text-white">
-                        <AlertTriangle className="h-3 w-3" />
-                        {displayEpistemicLabel}
-                      </span>
+                      {/* Lime only for a verdict the gate allows (uploaded reference, R^2 ok).
+                          Every caution state carries no hue: neutral white with a warning icon. */}
+                      {activeChannelData.epistemic_label === "CORRELATED" && verdictAllowed ? (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-signal/40 bg-signal/20 px-2 py-0.5 text-xs font-bold text-signal">
+                          <ShieldCheck className="h-3 w-3" />
+                          {displayEpistemicLabel}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center gap-1 whitespace-nowrap rounded border border-white/30 bg-white/10 px-2 py-0.5 text-xs font-bold text-white">
+                          <AlertTriangle className="h-3 w-3" />
+                          {displayEpistemicLabel}
+                        </span>
+                      )}
                     </div>
                     <h3 className="text-xl font-bold text-white mt-0.5">{activeChannelData.name}</h3>
                   </div>
