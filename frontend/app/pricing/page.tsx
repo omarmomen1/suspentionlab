@@ -32,7 +32,7 @@ const PLANS = [
     planKey: "PRO",
     price: "$79",
     billing: "/ month",
-    description: "Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer & PDF Reports.",
+    description: "Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports & MATLAB exports.",
     color: "border-signal",
     badge: "Most Popular",
     features: [
@@ -41,7 +41,7 @@ const PLANS = [
       "Damper LUTs & nonlinear curves",
       "Telemetry Correlation",
       "Setup Optimizer & AI Auto-Tune",
-      "PDF Reports & unlimited configs",
+      "PDF Reports, MATLAB data exports & unlimited configs",
       "Priority email support",
     ],
     cta: "Activate License Key →",
@@ -80,7 +80,7 @@ const FAQS = [
   },
   {
     q: "What physics models are included in each tier?",
-    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, and PDF Reports. Race Team & Consultancy Pass ($499/year) adds up to 10 seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
+    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Race Team & Consultancy Pass ($499/year) adds up to 10 seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
   },
   {
     q: "How do I activate my license after purchasing?",
