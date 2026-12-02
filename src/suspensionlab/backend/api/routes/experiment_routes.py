@@ -21,10 +21,15 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import verify_api_key
+from suspensionlab.backend.security.auth import require_plan, verify_api_key
 from suspensionlab.backend.services.experiment_service import ExperimentService
+from suspensionlab.shared.models import PlanTier
 
 router = APIRouter(prefix="/experiments", tags=["engineering-experiments"])
+
+# Deep comparison is a Pro capability in the UI (app/compare/page.tsx). The
+# server enforces the same tier so the page and the API cannot disagree.
+_PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 
 
 class RunExperimentRequest(BaseModel):
@@ -160,7 +165,7 @@ async def retry_experiment(
         raise HTTPException(status_code=403, detail=str(exc))
 
 
-@router.post("/compare")
+@router.post("/compare", dependencies=_PRO_ONLY)
 async def compare_setups(
     req: CompareSetupsRequest,
     user: dict = Depends(verify_api_key),

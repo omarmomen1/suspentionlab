@@ -31,6 +31,7 @@ GATED = {
     "/api/v1/simulate/half-car": ("post", "PRO"),
     "/api/v1/handling/diagram": ("post", "PRO"),
     "/api/v1/reports/create_from_run": ("post", "PRO"),
+    "/api/v1/experiments/compare": ("post", "PRO"),
     # Simulink, Adams and FMU exchange: Team Pass and above, per his call.
     # The whole /interop router carries the ENTERPRISE dependency, so the read
     # routes are covered too; this is the write route a FREE account reached.
@@ -127,3 +128,36 @@ def test_create_from_run_rejects_an_empty_body_with_422_not_500():
     finally:
         app.dependency_overrides.pop(verify_api_key, None)
     assert response.status_code == 422, f"{response.status_code} {response.text[:200]}"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Aug 2 audit follow-up: /compare was gated in the page and open on the server.
+# The empty-body map above cannot show that on its own (an ungated route answers
+# 422 before any plan check), so this one sends a body the route accepts.
+# ─────────────────────────────────────────────────────────────────────────────
+
+COMPARE_BODY = {
+    "setup_a": {"k_s": 30000, "c": 2500, "m_s": 300},
+    "setup_b": {"k_s": 35000, "c": 2500, "m_s": 300},
+}
+
+
+def test_free_account_is_refused_on_experiment_compare():
+    client = _client(PlanTier.FREE.value)
+    try:
+        response = client.post("/api/v1/experiments/compare", json=COMPARE_BODY)
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)
+    assert response.status_code == 403, (
+        f"a FREE account reached the comparison route: {response.status_code} {response.text[:200]}"
+    )
+    assert "PRO" in response.json()["detail"]
+
+
+def test_pro_account_reaches_experiment_compare():
+    client = _client(PlanTier.PRO.value)
+    try:
+        response = client.post("/api/v1/experiments/compare", json=COMPARE_BODY)
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)
+    assert response.status_code == 200, f"{response.status_code} {response.text[:200]}"
