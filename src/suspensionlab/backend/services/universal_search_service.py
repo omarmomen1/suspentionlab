@@ -29,40 +29,6 @@ from suspensionlab.backend.database.models.engineering_decision import Engineeri
 from suspensionlab.backend.database.models.timeline_event import TimelineEventRecord
 from suspensionlab.backend.database.models.vehicle_twin import VehicleTwin
 
-# Canonical vehicle knowledge base for indexed domain lookup
-CANONICAL_VEHICLES = [
-    {
-        "id": "veh-amr24",
-        "ref": "AMR24-EVO",
-        "name": "Aston Martin AMR24 EVO Chassis",
-        "category": "vehicles",
-        "mass_kg": 798.0,
-        "wheelbase_m": 3.60,
-        "description": "2026 Ground-effect Formula chassis with pushrod front / pullrod rear geometry.",
-        "route": "/garage",
-    },
-    {
-        "id": "veh-mcl38",
-        "ref": "MCL38-SPEC",
-        "name": "McLaren MCL38 Spec Package",
-        "category": "vehicles",
-        "mass_kg": 798.0,
-        "wheelbase_m": 3.60,
-        "description": "High-downforce aero platform with decoupled heave and roll dampers.",
-        "route": "/garage",
-    },
-    {
-        "id": "veh-gt3-evo",
-        "ref": "GT3-EVO-2026",
-        "name": "GT3 Championship Spec Coupe",
-        "category": "vehicles",
-        "mass_kg": 1280.0,
-        "wheelbase_m": 2.70,
-        "description": "Production-derived endurance platform with double-wishbone 4-corner dampers.",
-        "route": "/garage",
-    },
-]
-
 # Canonical parameter ontology
 CANONICAL_PARAMETERS = [
     {
@@ -314,20 +280,6 @@ class UniversalSearchService:
                 "snippet": f"Identified sprung parameters updated {tw.calibration_count} times.",
             })
 
-        # 5. Search Static Domain Ontology: Vehicles
-        for veh in CANONICAL_VEHICLES:
-            if clean_q in veh["name"].lower() or clean_q in veh["ref"].lower() or clean_q in veh["description"].lower():
-                results.append({
-                    "id": veh["id"],
-                    "title": veh["name"],
-                    "category": "vehicles",
-                    "subtitle": f"Ref: {veh['ref']} • Wheelbase: {veh['wheelbase_m']}m • Mass: {veh['mass_kg']}kg",
-                    "vehicle_ref": veh["ref"],
-                    "status": "ACTIVE",
-                    "route": veh["route"],
-                    "snippet": veh["description"],
-                })
-
         # 6. Search Static Domain Ontology: Parameters
         for p in CANONICAL_PARAMETERS:
             if clean_q in p["symbol"].lower() or clean_q in p["name"].lower() or clean_q in p["description"].lower():
@@ -352,42 +304,6 @@ class UniversalSearchService:
                     "status": "READY",
                     "route": s["route"],
                     "snippet": s["description"],
-                })
-
-        # 8. Search Static Domain Ontology: Telemetry Sessions
-        canonical_sessions = [
-            {
-                "id": "sess-silv-fp1",
-                "name": "Silverstone GP — Free Practice 1 Telemetry",
-                "session_id": "SESS-SILVERSTONE-FP1",
-                "channels": "100 Hz MoTeC SLTP (vert_g, rh_fl, rh_fr, speed)",
-                "route": "/correlation?session_id=SESS-SILVERSTONE-FP1",
-            },
-            {
-                "id": "sess-silv-fp2",
-                "name": "Silverstone GP — Free Practice 2 Telemetry",
-                "session_id": "SESS-SILVERSTONE-FP2",
-                "channels": "100 Hz MoTeC SLTP (vert_g, rh_fl, rh_fr, speed)",
-                "route": "/correlation?session_id=SESS-SILVERSTONE-FP2",
-            },
-            {
-                "id": "sess-spa-fp3",
-                "name": "Spa-Francorchamps — High-Speed Compression Session",
-                "session_id": "SESS-SPA-FP3",
-                "channels": "100 Hz MoTeC SLTP (vert_g, roll_deg, pitch_deg)",
-                "route": "/correlation?session_id=SESS-SPA-FP3",
-            },
-        ]
-        for sess in canonical_sessions:
-            if clean_q in sess["name"].lower() or clean_q in sess["session_id"].lower():
-                results.append({
-                    "id": sess["id"],
-                    "title": sess["name"],
-                    "category": "telemetry",
-                    "subtitle": f"Session ID: {sess['session_id']}",
-                    "status": "INGESTED",
-                    "route": sess["route"],
-                    "snippet": sess["channels"],
                 })
 
         # Filter by requested categories if specified

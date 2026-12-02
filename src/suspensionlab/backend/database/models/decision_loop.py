@@ -66,9 +66,9 @@ class TelemetrySessionRecord(Base):
     session_id = Column(String(128), nullable=True, index=True)
     session_number = Column(Integer, nullable=True, unique=True)  # e.g. 381
     session_code = Column(String(32), nullable=True, unique=True)  # e.g. "TS-381"
-    track_name = Column(String(128), nullable=True, default="Silverstone GP")
-    vehicle_id = Column(String(128), nullable=True, default="CAR-2026-07")
-    setup_id = Column(String(128), nullable=True, default="SETUP-91")
+    track_name = Column(String(128), nullable=True)
+    vehicle_id = Column(String(128), nullable=True)
+    setup_id = Column(String(128), nullable=True)
 
     # Uploaded session metadata & analysis payload
     name = Column(String(255), nullable=True)

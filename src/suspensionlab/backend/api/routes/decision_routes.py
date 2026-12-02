@@ -52,16 +52,16 @@ class ApproveDecisionRequest(BaseModel):
     # strictly from the authenticated server user; this field remains only so
     # older clients do not break, and it is never persisted.
     approver_name: Optional[str] = Field(None, description="DEPRECATED: ignored, identity comes from the authenticated user")
-    approver_role: str = Field("Chief Race Engineer", description="Sign-off role: Chief Race Engineer | Technical Director | Performance Lead")
+    approver_role: Optional[str] = Field(None, description="Sign-off role as stated by the approver, e.g. Technical Director. Left empty when not given.")
 
 
 class CreateTimelineEventRequest(BaseModel):
     event_type: str = Field(..., description="vehicle_change | setup_change | telemetry_session | calibration | simulation | optimization | validation | report | approval | track_session | engineering_decision")
     title: str = Field(..., min_length=3)
     description: str = Field(..., min_length=5)
-    vehicle_ref: str = Field("CAR-2026-07")
-    setup_ref: str = Field("SETUP-PROD")
-    model_version: str = Field("QCAR-ODE-RK45-v2.4")
+    vehicle_ref: Optional[str] = None
+    setup_ref: Optional[str] = None
+    model_version: Optional[str] = None
     before_state: Optional[Dict[str, Any]] = None
     after_state: Optional[Dict[str, Any]] = None
     parameter_changes: Optional[List[Dict[str, Any]]] = None
@@ -148,7 +148,7 @@ async def create_timeline_event_endpoint(
         event_type=req.event_type,
         title=req.title,
         description=req.description,
-        author=user.name or user.email or req.author or "Dynamics Engineer",
+        author=user.name or user.email or req.author,
         vehicle_ref=req.vehicle_ref,
         setup_ref=req.setup_ref,
         model_version=req.model_version,
@@ -210,7 +210,7 @@ async def create_decision_endpoint(
         telemetry_evidence=req.telemetry_evidence,
         validation_evidence=req.validation_evidence,
         risks=req.risks,
-        author=user.name or user.email or req.author or "Lead Dynamics Engineer",
+        author=user.name or user.email or req.author,
     )
     return dec
 

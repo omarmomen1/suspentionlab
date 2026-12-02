@@ -141,9 +141,9 @@ class TimelineDecisionService:
             title=f"Decision Created: {decision_code}",
             description=f"Question: {question}. Selected Option: {selected_option.get('name', 'Winning Setup')}.",
             author=author,
-            vehicle_ref=context.get("vehicle", "CAR-2026-07"),
-            setup_ref=context.get("setup", "SETUP-PROD"),
-            model_version=context.get("model_version", "QCAR-v2.4"),
+            vehicle_ref=context.get("vehicle"),
+            setup_ref=context.get("setup"),
+            model_version=context.get("model_version"),
             parameter_changes=selected_option.get("parameter_changes", []),
             engineering_effects=selected_option.get("predicted_effects", []),
             evidence={"decision_id": decision_code, "hashes": artifact_hashes},
@@ -206,7 +206,7 @@ class TimelineDecisionService:
         db: AsyncSession,
         decision_id: str,
         approver_name: str,
-        approver_role: str,
+        approver_role: Optional[str],
         user_id: str,
         team_id: Optional[str],
     ) -> Dict[str, Any]:
@@ -240,7 +240,7 @@ class TimelineDecisionService:
         # tampering with the decision content invalidates the signature.
         sign_time = _utcnow()
         content_hash = TimelineDecisionService.compute_decision_content_hash(dec)
-        sign_payload = f"{dec.decision_id}:{content_hash}:{approver_name}:{approver_role}:{sign_time.isoformat()}"
+        sign_payload = f"{dec.decision_id}:{content_hash}:{approver_name}:{approver_role or ''}:{sign_time.isoformat()}"
         signing_secret = _get_decision_hmac_secret()
         signature = hmac.new(
             signing_secret.encode("utf-8"),
@@ -249,7 +249,7 @@ class TimelineDecisionService:
         ).hexdigest()
 
         dec.status = "APPROVED"
-        dec.approver = f"{approver_name} ({approver_role})"
+        dec.approver = f"{approver_name} ({approver_role})" if approver_role else approver_name
         dec.approved_at = sign_time
         dec.approval_signature = signature
         dec.updated_at = sign_time
@@ -265,9 +265,9 @@ class TimelineDecisionService:
             title=f"Decision Approved: {dec.decision_id}",
             description=f"Formally signed off by {dec.approver}. Ready for track deployment.",
             author=approver_name,
-            vehicle_ref=dec.context.get("vehicle", "CAR-2026-07"),
-            setup_ref=dec.context.get("setup", "SETUP-PROD"),
-            model_version=dec.context.get("model_version", "QCAR-v2.4"),
+            vehicle_ref=dec.context.get("vehicle"),
+            setup_ref=dec.context.get("setup"),
+            model_version=dec.context.get("model_version"),
             parameter_changes=dec.selected_option.get("parameter_changes", []),
             engineering_effects=dec.selected_option.get("predicted_effects", []),
             evidence={"signature": signature, "approver_role": approver_role},
@@ -327,10 +327,10 @@ class TimelineDecisionService:
         event_type: str,
         title: str,
         description: str,
-        author: str = "Lead Performance Specialist",
-        vehicle_ref: str = "CAR-2026-07",
-        setup_ref: str = "SETUP-BASE",
-        model_version: str = "QCAR-ODE-RK45-v2.4",
+        author: Optional[str] = None,
+        vehicle_ref: Optional[str] = None,
+        setup_ref: Optional[str] = None,
+        model_version: Optional[str] = None,
         before_state: Optional[Dict[str, Any]] = None,
         after_state: Optional[Dict[str, Any]] = None,
         parameter_changes: Optional[List[Dict[str, Any]]] = None,

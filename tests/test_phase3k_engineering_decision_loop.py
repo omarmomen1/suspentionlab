@@ -504,7 +504,8 @@ async def test_decision_loop_api_routes():
     # 1. Test POST /api/v1/decision-loop/track-session
     resp = client.post(
         "/api/v1/decision-loop/track-session",
-        json={"session_number": 381, "track_name": "Silverstone GP"},
+        json={"session_number": 381, "session_code": "TS-381", "track_name": "Silverstone GP",
+              "vehicle_id": "CAR-TEST", "setup_id": "SETUP-TEST"},
     )
     assert resp.status_code == 201
     data = resp.json()

@@ -2572,7 +2572,7 @@ export class TimelineDecisionApi {
 
   static async approveDecision(
     id: string,
-    payload: { approver_name: string; approver_role: string; notes?: string }
+    payload: { approver_name: string; approver_role?: string; notes?: string }
   ): Promise<EngineeringDecisionData> {
     return apiJson<EngineeringDecisionData>(`/api/v1/decisions/${encodeURIComponent(id)}/approve`, {
       method: "POST",

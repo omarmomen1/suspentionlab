@@ -13,6 +13,7 @@ Core Mandates:
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import hashlib
 import json
 import logging
@@ -52,6 +53,21 @@ OPERATING_ENVELOPE = {
     "susp_travel": {"min": 0.0, "max": 55.0, "unit": "mm", "description": "Suspension Travel"},
     "damper_velocity": {"min": -1500.0, "max": 1500.0, "unit": "mm/s", "description": "Damper Piston Velocity"},
 }
+
+
+def _no_telemetry(session_id=None, **extra):
+    """Response when nothing real was supplied and no synthetic trace was asked for."""
+    out = {
+        "has_telemetry": False,
+        "data_source": None,
+        "reference_source": None,
+        "verdict_allowed": False,
+        "session_id": session_id,
+        "message": "No telemetry uploaded. Upload a session, or explicitly load the synthetic sample data.",
+    }
+    out.update(extra)
+    return out
+
 
 
 class TelemetryCorrelationService:
@@ -158,9 +174,10 @@ class TelemetryCorrelationService:
 
     @staticmethod
     def get_correlation_cockpit(
-        session_id: str = "SESS-LIVE-001",
+        session_id: Optional[str] = None,
         model_params: Optional[Dict[str, float]] = None,
         telemetry_data: Optional[Dict[str, Any]] = None,
+        use_synthetic: bool = False,
     ) -> Dict[str, Any]:
         """
         Builds the primary Correlation Cockpit answering:
@@ -179,10 +196,12 @@ class TelemetryCorrelationService:
         if telemetry_data and "time" in telemetry_data and "vert_g" in telemetry_data:
             telem = {k: np.asarray(v, dtype=float) for k, v in telemetry_data.items() if isinstance(v, (list, tuple, np.ndarray))}
             reference_source = "synthetic_lap_sim" if is_synthetic else "uploaded"
-        else:
-            # Wave 19 item 1: no silent substitution - the response says which trace this is.
+        elif use_synthetic:
+            # Only on an explicit request. The response says which trace this is.
             telem = TelemetryCorrelationService.generate_canonical_telemetry_trace()
             reference_source = "synthetic_canonical"
+        else:
+            return _no_telemetry(session_id)
 
         t = telem.get("time", np.array([], dtype=float))
         dt = float(np.median(np.diff(t))) if len(t) > 1 else 0.01
@@ -438,11 +457,13 @@ class TelemetryCorrelationService:
 
         return {
             "session_id": session_id,
+            "has_telemetry": True,
+            "data_source": reference_source,
             "reference_source": reference_source,
             "verdict_allowed": reference_source == "uploaded",
-            "vehicle_id": "CAR-2026-07",
-            "setup_id": "SETUP-HIGH-DF-R4",
-            "model_version": "QCAR-ODE-RK45-v2.4",
+            "vehicle_id": None,
+            "setup_id": None,
+            "model_version": PHYSICS_VERSION,
             "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
             "channels": channels_data,
             "correlation_health": {
@@ -661,12 +682,15 @@ class TelemetryCorrelationService:
     def get_channel_detail(
         channel_key: str = "ride_accel",
         sample_rate_hz: float = 100.0,
+        use_synthetic: bool = False,
     ) -> Dict[str, Any]:
         """
         Detailed single-channel signal, FFT frequency spectrum, events,
         and operating envelope inspection (Section 5).
         """
-        # Wave 19 item 1: this endpoint has no upload path, so it declares its synthetic reference.
+        # This endpoint has no upload path, so without an explicit synthetic request there is nothing to show.
+        if not use_synthetic:
+            return _no_telemetry(None, channel_key=channel_key)
         telem = TelemetryCorrelationService.generate_canonical_telemetry_trace()
         reference_source = "synthetic_canonical"
         t = telem["time"]
@@ -810,6 +834,7 @@ class TelemetryCorrelationService:
         model_type: str = "quarter_car",
         model_params: Optional[Dict[str, float]] = None,
         event_window: Optional[Tuple[float, float]] = None,
+        use_synthetic: bool = False,
     ) -> Dict[str, Any]:
         """
         Multi-Model Investigation Engine (Quarter/Half/Full/Handling/LapSim/DigitalTwin).
@@ -825,9 +850,11 @@ class TelemetryCorrelationService:
         if telemetry_data and "time" in telemetry_data and len(telemetry_data["time"]) > 1:
             telem = {k: np.asarray(v, dtype=float) for k, v in telemetry_data.items() if isinstance(v, (list, np.ndarray))}
             reference_source = "synthetic_lap_sim" if is_synthetic else "uploaded"
-        else:
+        elif use_synthetic:
             telem = TelemetryCorrelationService.generate_canonical_telemetry_trace()
             reference_source = "synthetic_canonical"
+        else:
+            return _no_telemetry(None, model_type=model_type)
 
         t_full = telem["time"]
         

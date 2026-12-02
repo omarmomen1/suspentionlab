@@ -63,7 +63,7 @@ class EngineeringDecision(Base):
     # State & Governance
     # RECOMMENDED ≠ VALIDATED ≠ APPROVED
     status = Column(String(32), nullable=False, default="RECOMMENDED")
-    author = Column(String(120), nullable=False)
+    author = Column(String(120), nullable=True)
     approver = Column(String(120), nullable=True)
     approved_at = Column(DateTime(timezone=True), nullable=True)
     approval_signature = Column(String(128), nullable=True)  # HMAC-SHA256 server-verifiable authenticated approval token (tamper-evident)

@@ -38,6 +38,7 @@ Zero mock relationships. Complete provenance preservation.
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import copy
 import hashlib
 import hmac
@@ -565,7 +566,7 @@ class EngineeringDecisionLoopService:
             author=author,
             vehicle_version="CAR-2026-07-SpecB",
             setup_version="rev-91",
-            model_version="QCAR-ODE-RK45-v2.8",
+            model_version=PHYSICS_VERSION,
             solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=None,
@@ -727,7 +728,7 @@ class EngineeringDecisionLoopService:
             warnings=[],
             model_validity={"numerically_valid": True, "physically_valid": True, "status": "VALIDATED"},
             software_version="SuspensionLab-PRO-v3.8.4",
-            physics_version="QCAR-ODE-RK45-v2.8",
+            physics_version=PHYSICS_VERSION,
             kinematics_version="v2026.1-Aero",
             solver_version="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             params_hash=p_hash,
@@ -1150,7 +1151,7 @@ class EngineeringDecisionLoopService:
         selected_setup_id: str = "SETUP-92",
         question: str = "Why did front axle lateral performance decrease in Session 381?",
         author: str = "Lead Dynamics Specialist",
-        model_version: str = "QCAR-ODE-RK45-v2.8",
+        model_version: str = PHYSICS_VERSION,
     ) -> Dict[str, Any]:
         """
         Creates formal immutable Engineering Decision Record (e.g. Decision #12).
@@ -1385,7 +1386,7 @@ class EngineeringDecisionLoopService:
             author=author,
             vehicle_ref=dec.context.get("vehicle", "CAR-2026-07"),
             setup_ref=dec.context.get("setup", "SETUP-92"),
-            model_version=dec.context.get("model_version", "QCAR-ODE-RK45-v2.8"),
+            model_version=dec.context.get("model_version", PHYSICS_VERSION),
             before_state={"k_arb_f": 14000.0, "c": 2200.0},
             after_state={"k_arb_f": 18500.0, "c": 2464.0},
             parameter_changes=[
