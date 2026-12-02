@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
+import PlanGate from "../../components/PlanGate";
 import {
   FlaskConical,
   Play,
@@ -863,7 +864,9 @@ function ExperimentBuilderContent() {
 export default function ExperimentBuilderPage() {
   return (
     <Suspense fallback={<div className="min-h-screen bg-[#08080a] text-zinc-400 p-8 font-mono">Loading Engineering Experimentation Lab...</div>}>
-      <ExperimentBuilderContent />
+      <PlanGate required="PRO" feature="Engineering Experimentation Lab">
+        <ExperimentBuilderContent />
+      </PlanGate>
     </Suspense>
   );
 }

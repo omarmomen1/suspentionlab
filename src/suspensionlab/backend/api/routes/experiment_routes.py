@@ -55,7 +55,7 @@ class BatchOptimizeRequest(BaseModel):
     road_profile: Optional[Dict[str, Any]] = Field(None, description="Road excitation profile")
 
 
-@router.post("/run", status_code=status.HTTP_201_CREATED)
+@router.post("/run", status_code=status.HTTP_201_CREATED, dependencies=_PRO_ONLY)
 async def run_experiment(
     req: RunExperimentRequest,
     user: dict = Depends(verify_api_key),

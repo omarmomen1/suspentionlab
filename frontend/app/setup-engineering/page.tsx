@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { apiFetch } from "../../lib/api";
+import PlanGate from "../../components/PlanGate";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -43,7 +44,7 @@ function formatMetricUnit(metric: string): string {
   return "";
 }
 
-export default function SetupEngineeringPage() {
+function SetupEngineeringDashboard() {
   const [manifest, setManifest] = useState<any>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
@@ -680,5 +681,13 @@ export default function SetupEngineeringPage() {
       </>
       )}
     </div>
+  );
+}
+
+export default function SetupEngineeringPage() {
+  return (
+    <PlanGate required="PRO" feature="Setup Engineering (14-DOF production ODE)">
+      <SetupEngineeringDashboard />
+    </PlanGate>
   );
 }
