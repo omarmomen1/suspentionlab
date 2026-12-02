@@ -12,7 +12,8 @@ import type { CockpitNumber } from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { BTN, BTN_PRIMARY, Callout, Group, INPUT, KV, LinkButton, PanelFrame, ParamSlider, Tag } from "../../components/workflow/parts";
 import { EXPERIMENT_INVENTORY, EXPERIMENT_NUMBERS, EXPERIMENT_PANELS } from "./inventory";
-import { ExperimentApi, ExperimentRecordResponse, MetricDeltaEntry, formatApiError } from "../../lib/api_client";
+import { ExperimentApi, ExperimentRecordResponse, MetricDeltaEntry } from "../../lib/api_client";
+import { describeExperimentError } from "./errorMessage";
 
 interface PresetQuestion {
   id: string;
@@ -66,6 +67,7 @@ function ExperimentContent() {
   const [stage, setStage] = useState<"IDLE" | "SUBMITTED" | "SOLVING" | "COMPLETE" | "FAILED">("IDLE");
   const [result, setResult] = useState<ExperimentRecordResponse | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [errorRef, setErrorRef] = useState<string | null>(null);
   const [ranAt, setRanAt] = useState<string | null>(null);
 
   // A cloned candidate only fills the parameter it actually carries, and only when the
@@ -120,6 +122,7 @@ function ExperimentContent() {
   const runExperiment = async () => {
     setIsExecuting(true);
     setErrorMsg(null);
+    setErrorRef(null);
     setStage("SUBMITTED");
     try {
       const payload: any = {
@@ -137,7 +140,9 @@ function ExperimentContent() {
       setStage("COMPLETE");
       setRanAt(res.created_at ?? new Date().toISOString());
     } catch (err: any) {
-      setErrorMsg(formatApiError ? formatApiError(err, "run experiment") : err?.message ?? "Experiment execution failed.");
+      const view = describeExperimentError(err);
+      setErrorMsg(view.message);
+      setErrorRef(view.reference ?? null);
       setStage("FAILED");
     } finally {
       setIsExecuting(false);
@@ -345,7 +350,10 @@ function ExperimentContent() {
         {errorMsg ? (
           <Callout tone="bad" title="Experiment failed" role="alert" testId="experiment-error">
             <div className="flex items-start justify-between gap-3">
-              <span>{errorMsg}</span>
+              <span>
+                {errorMsg}
+                {errorRef ? <span className="mt-1 block font-mono text-xs text-gray-400">Reference {errorRef}</span> : null}
+              </span>
               <button type="button" onClick={runExperiment} className={BTN}>
                 <RotateCcw size={11} /> Retry
               </button>

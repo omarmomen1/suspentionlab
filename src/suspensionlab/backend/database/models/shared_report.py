@@ -53,7 +53,7 @@ class SharedReport(Base):
     input_hash      = Column(String(64), nullable=True)              # SHA-256 of road/dataset payload
     artifact_hash   = Column(String(64), nullable=True)              # SHA-256 of canonical full report artifact
     software_version= Column(String(32), nullable=True)
-    physics_version = Column(String(32), nullable=True)
+    physics_version = Column(String(64), nullable=True)
     provenance      = Column(String(20), nullable=False, default="client-asserted")  # verified | client-asserted
     signature       = Column(String(128), nullable=True)             # HMAC-SHA256 over token+hashes
 

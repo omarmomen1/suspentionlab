@@ -44,7 +44,7 @@ class ExperimentRecord(Base):
     # ── Versions & Traceability ───────────────────────────────────────────────
     vehicle_version = Column(String(50), nullable=True)
     setup_version = Column(String(50), nullable=True)
-    model_version = Column(String(50), nullable=True)
+    model_version = Column(String(64), nullable=True)
     solver = Column(String(100), nullable=False, default="scipy.integrate.solve_ivp(RK45, rtol=1e-6)")
     backend = Column(String(100), nullable=False, default="NumPy 1.26 / SciPy Vectorized C-Extension")
     simulation_id = Column(String(50), nullable=True)
