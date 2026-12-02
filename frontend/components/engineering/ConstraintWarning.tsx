@@ -31,7 +31,7 @@ export default function ConstraintWarning({
       className={`p-4 rounded-2xl border font-mono text-xs ${
         isCritical
           ? "bg-rose-950/25 border-rose-500/40 text-rose-300"
-          : "bg-amber-950/25 border-amber-500/40 text-amber-300"
+          : "bg-signal/25 border-signal/40 text-zinc-100"
       } ${className}`}
     >
       <div className="flex items-start justify-between gap-2 mb-2">
@@ -39,7 +39,7 @@ export default function ConstraintWarning({
           {isCritical ? (
             <AlertCircle size={16} className="text-rose-400 shrink-0" />
           ) : (
-            <AlertTriangle size={16} className="text-amber-400 shrink-0" />
+            <AlertTriangle size={16} className="text-signal shrink-0" />
           )}
           <span className="font-bold text-white text-sm tracking-tight font-sans">
             {constraintName}
@@ -49,7 +49,7 @@ export default function ConstraintWarning({
           className={`px-2 py-0.5 rounded text-xs font-bold uppercase border ${
             isCritical
               ? "bg-rose-950/60 border-rose-500/50 text-rose-300"
-              : "bg-amber-950/60 border-amber-500/50 text-amber-300"
+              : "bg-signal/60 border-signal/50 text-zinc-100"
           }`}
         >
           {severity}

@@ -59,9 +59,9 @@ const SEVERITY_CONFIG: Record<
     icon: AlertCircle,
   },
   WARNING: {
-    badgeClass: "bg-amber-950/60 border-amber-500/50 text-amber-400",
-    borderClass: "border-amber-500/30 hover:border-amber-500/60",
-    bgClass: "bg-gradient-to-r from-amber-950/20 to-transparent",
+    badgeClass: "bg-signal/60 border-signal/50 text-signal",
+    borderClass: "border-signal/30 hover:border-signal/60",
+    bgClass: "bg-gradient-to-r from-signal/20 to-transparent",
     icon: AlertTriangle,
   },
   INFO: {
@@ -127,7 +127,7 @@ export default function EngineeringQuestion({
                 <span className="text-gray-400">{ev.label}:</span>
                 <span className="font-bold text-white">{ev.value}</span>
                 {ev.residual && (
-                  <span className="text-amber-400 font-semibold text-xs">
+                  <span className="text-signal font-semibold text-xs">
                     (Residual: {ev.residual})
                   </span>
                 )}

@@ -66,23 +66,23 @@ const ENTITY_CONFIG: Record<
 > = {
   EngineeringDecision: {
     label: "Engineering Decision",
-    bg: "bg-amber-500/15",
-    border: "border-amber-500/50",
-    text: "text-amber-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: CheckCircle2,
   },
   Approval: {
     label: "Approval Record",
-    bg: "bg-emerald-500/15",
-    border: "border-emerald-500/50",
-    text: "text-emerald-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: ShieldCheck,
   },
   BlindValidation: {
     label: "Blind Validation",
-    bg: "bg-teal-500/15",
-    border: "border-teal-500/50",
-    text: "text-teal-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: ShieldCheck,
   },
   SetupComparison: {
@@ -94,9 +94,9 @@ const ENTITY_CONFIG: Record<
   },
   Optimization: {
     label: "Optimization",
-    bg: "bg-fuchsia-500/15",
-    border: "border-fuchsia-500/50",
-    text: "text-fuchsia-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: Sparkles,
   },
   SimulationRun: {
@@ -108,9 +108,9 @@ const ENTITY_CONFIG: Record<
   },
   SetupCandidate: {
     label: "Setup Candidate",
-    bg: "bg-purple-500/15",
-    border: "border-purple-500/50",
-    text: "text-purple-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: Wrench,
   },
   ControlledExperiment: {
@@ -129,9 +129,9 @@ const ENTITY_CONFIG: Record<
   },
   CausalHypothesis: {
     label: "Causal Hypothesis",
-    bg: "bg-violet-500/15",
-    border: "border-violet-500/50",
-    text: "text-violet-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: Sparkles,
   },
   EngineeringProblem: {
@@ -143,30 +143,30 @@ const ENTITY_CONFIG: Record<
   },
   EngineeringQuestion: {
     label: "Engineering Question",
-    bg: "bg-orange-500/15",
-    border: "border-orange-500/50",
-    text: "text-orange-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: FileQuestion,
   },
   Investigation: {
     label: "Investigation",
-    bg: "bg-cyan-500/15",
-    border: "border-cyan-500/50",
-    text: "text-cyan-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: Compass,
   },
   TelemetrySession: {
     label: "Telemetry Session",
-    bg: "bg-emerald-500/15",
-    border: "border-emerald-500/50",
-    text: "text-emerald-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: Disc,
   },
   TrackTestPrediction: {
     label: "Track Prediction",
-    bg: "bg-yellow-500/15",
-    border: "border-yellow-500/50",
-    text: "text-yellow-400",
+    bg: "bg-signal/15",
+    border: "border-signal/50",
+    text: "text-signal",
     icon: Activity,
   },
   PostTrackReconciliation: {
@@ -474,7 +474,7 @@ export default function EvidenceGraph({
           {/* Root identifier badge */}
           <div className="px-2.5 py-1 rounded-lg bg-neutral-800/80 border border-neutral-700/80 text-xs font-mono flex items-center gap-1.5">
             <span className="text-neutral-400">ROOT:</span>
-            <span className="text-amber-400 font-bold">{effectiveRoot.type}</span>
+            <span className="text-signal font-bold">{effectiveRoot.type}</span>
             <span className="text-neutral-300">{effectiveRoot.id}</span>
           </div>
         </div>
@@ -620,7 +620,7 @@ export default function EvidenceGraph({
 
         {/* Truncation & Limit UX (Explicit Requirement) */}
         {graphData?.traversal.limit_reached && (
-          <div className="flex items-center gap-1.5 text-amber-400 font-mono text-xs bg-amber-500/10 px-2.5 py-1 rounded border border-amber-500/30">
+          <div className="flex items-center gap-1.5 text-signal font-mono text-xs bg-signal/10 px-2.5 py-1 rounded border border-signal/30">
             <AlertTriangle size={13} />
             <span>
               TRUNCATED: Limit reached ({graphData.traversal.limit_type || "LIMIT_EXCEEDED"}). Returned{" "}
@@ -657,7 +657,7 @@ export default function EvidenceGraph({
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
             {errorStatus === "NOT_FOUND" && (
               <div className="max-w-md space-y-3">
-                <AlertCircle size={40} className="mx-auto text-amber-500" />
+                <AlertCircle size={40} className="mx-auto text-signal" />
                 <h3 className="text-base font-bold text-white">Entity Not Found in Evidence Graph</h3>
                 <p className="text-xs text-neutral-400 leading-relaxed font-sans leading-relaxed">
                   {effectiveRoot.type}:{effectiveRoot.id} does not exist in the authoritative database.
@@ -852,14 +852,14 @@ export default function EvidenceGraph({
                       isSelected
                         ? "border-rose-500 shadow-lg shadow-rose-500/25 ring-2 ring-rose-500/50"
                         : isRoot
-                        ? "border-amber-400 shadow-md shadow-amber-400/20 ring-1 ring-amber-400/40"
+                        ? "border-signal/40 shadow-md shadow-signal/20 ring-1 ring-signal/40"
                         : `${cfg.border} hover:border-neutral-500`
                     }`}
                   >
                     <div className="flex items-center justify-between text-xs font-mono mb-1">
                       <div className="flex items-center gap-1 font-bold">
                         {isRoot && (
-                          <span className="px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 text-xs">
+                          <span className="px-1.5 py-0.5 rounded bg-signal/20 text-zinc-100 text-xs">
                             ROOT
                           </span>
                         )}
@@ -897,7 +897,7 @@ export default function EvidenceGraph({
                 >
                   <div className="flex items-center gap-2">
                     <span className="text-zinc-400">{idx + 1}.</span>
-                    <span className="text-amber-400 font-bold">{edge.source_type}</span>
+                    <span className="text-signal font-bold">{edge.source_type}</span>
                     <span className="text-neutral-300">{edge.source_id}</span>
                   </div>
 
@@ -906,7 +906,7 @@ export default function EvidenceGraph({
                   </div>
 
                   <div className="flex items-center gap-2">
-                    <span className="text-cyan-400 font-bold">{edge.target_type}</span>
+                    <span className="text-signal font-bold">{edge.target_type}</span>
                     <span className="text-neutral-300">{edge.target_id}</span>
                   </div>
                 </li>
@@ -928,7 +928,7 @@ export default function EvidenceGraph({
                 </div>
                 {selectedNode.entity_type === effectiveRoot.type &&
                   selectedNode.entity_id === effectiveRoot.id && (
-                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 font-bold">
+                    <span className="text-xs font-mono px-2 py-0.5 rounded bg-signal/20 text-zinc-100 border border-signal/40 font-bold">
                       ROOT
                     </span>
                   )}
@@ -970,7 +970,7 @@ export default function EvidenceGraph({
                       </button>
                     </div>
                     <div
-                      className="text-xs font-mono text-emerald-400 break-all bg-neutral-950 p-2 rounded-lg border border-neutral-800 mt-0.5"
+                      className="text-xs font-mono text-signal break-all bg-neutral-950 p-2 rounded-lg border border-neutral-800 mt-0.5"
                       title={selectedArtifactHash}
                     >
                       {selectedArtifactHash.slice(0, 24)}...
@@ -1056,7 +1056,7 @@ export default function EvidenceGraph({
               <div className="space-y-4">
                 <div className="p-3 rounded-xl bg-neutral-950 border border-neutral-800 text-xs font-mono flex items-center justify-between text-neutral-300">
                   <span>Path Length: {pathData.length} hops</span>
-                  <span className="text-emerald-400 font-bold flex items-center gap-1">
+                  <span className="text-signal font-bold flex items-center gap-1">
                     <CheckCircle2 size={13} /> VERIFIED DIRECTED PROVENANCE
                   </span>
                 </div>
@@ -1076,7 +1076,7 @@ export default function EvidenceGraph({
                           {edge.source_type} ({edge.source_id})
                         </span>
                         <span className="text-zinc-400">→</span>
-                        <span className="text-teal-400">
+                        <span className="text-signal">
                           {edge.target_type} ({edge.target_id})
                         </span>
                       </div>

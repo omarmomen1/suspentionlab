@@ -67,7 +67,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2">
-              <ShieldCheck className="h-5 w-5 text-emerald-400" />
+              <ShieldCheck className="h-5 w-5 text-signal" />
               <h2 className="text-lg font-semibold text-white">
                 Longitudinal Blind Engineering Calibration
               </h2>
@@ -87,7 +87,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
             <select
               value={selectedType}
               onChange={(e) => setSelectedType(e.target.value)}
-              className="bg-slate-800 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-emerald-500"
+              className="bg-slate-800 border border-slate-700 rounded px-2.5 py-1 text-xs text-slate-200 focus:outline-none focus:ring-1 focus:ring-signal"
               aria-label="Filter by prediction type"
             >
               <option value="">All Prediction Classes</option>
@@ -128,7 +128,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
                 <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Observed Accuracy
                 </span>
-                <CheckCircle2 className="h-4 w-4 text-emerald-400" />
+                <CheckCircle2 className="h-4 w-4 text-signal" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 {summary?.outcome_statistics.observed_accuracy !== null &&
@@ -192,7 +192,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
                 <span className="text-xs font-medium text-slate-400 uppercase tracking-wider">
                   Binary Brier Score
                 </span>
-                <TrendingUp className="h-4 w-4 text-amber-400" />
+                <TrendingUp className="h-4 w-4 text-signal" />
               </div>
               <div className="mt-2 flex items-baseline gap-2">
                 {summary?.brier_score.status === "AVAILABLE" &&
@@ -202,7 +202,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
                     {summary.brier_score.brier_score.toFixed(4)}
                   </span>
                 ) : (
-                  <span className="text-sm font-semibold text-amber-400/90">
+                  <span className="text-sm font-semibold text-signal/90">
                     {summary?.brier_score.status || "INSUFFICIENT_SAMPLE"}
                   </span>
                 )}
@@ -224,7 +224,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 border-b border-slate-800 pb-3">
               <div>
                 <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                  <BarChart3 className="h-4 w-4 text-emerald-400" />
+                  <BarChart3 className="h-4 w-4 text-signal" />
                   Reliability / Calibration Curve (5 Bins)
                 </h3>
                 <p className="text-xs text-slate-400 mt-0.5">
@@ -234,8 +234,8 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
               <span
                 className={`text-xs px-2.5 py-0.5 rounded font-medium ${
                   curve?.status === "AVAILABLE"
-                    ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/60"
-                    : "bg-amber-950/60 text-amber-400 border border-amber-800/60"
+                    ? "bg-signal/60 text-signal border border-signal/60"
+                    : "bg-signal/60 text-signal border border-signal/60"
                 }`}
               >
                 Status: {curve?.status || "NO_DATA"}
@@ -372,7 +372,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
                             item.verdict === "SUPPORTED" ||
                             item.verdict === "WITHIN_TOLERANCE" ||
                             item.verdict === "CORRECT_DIRECTION"
-                              ? "bg-emerald-950/60 text-emerald-400 border border-emerald-800/60"
+                              ? "bg-signal/60 text-signal border border-signal/60"
                               : item.verdict === "UNCOMPARABLE" || item.verdict === "METRICS_ONLY"
                               ? "bg-slate-800 text-slate-300 border border-slate-700"
                               : "bg-red-950/60 text-red-400 border border-red-800/60"

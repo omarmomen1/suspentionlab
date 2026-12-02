@@ -231,7 +231,7 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-4 border-b border-gray-800 gap-4">
         <div>
           <div className="flex items-center space-x-2">
-            <ShieldAlert className="w-6 h-6 text-amber-400" />
+            <ShieldAlert className="w-6 h-6 text-signal" />
             <h2 className="text-xl font-bold text-white tracking-wide">{session.name}</h2>
           </div>
           <p className="text-xs text-gray-400 mt-1 font-sans leading-relaxed">
@@ -245,9 +245,9 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
             data-testid="blind-state-badge"
             className={`px-3 py-1 text-xs font-semibold rounded-full border ${
               isLocked
-                ? "bg-emerald-950/60 text-emerald-300 border-emerald-800/60"
+                ? "bg-signal/60 text-signal border-signal/60"
                 : isBlindActive
-                ? "bg-amber-950/60 text-amber-300 border-amber-800/60 animate-pulse"
+                ? "bg-signal/60 text-zinc-100 border-signal/60 animate-pulse"
                 : "bg-gray-800 text-gray-300 border-gray-700"
             }`}
           >
@@ -260,10 +260,10 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
       </div>
 
       {/* ── INFORMATION FIREWALL BANNER ── */}
-      <div className="p-4 rounded-lg bg-gray-900/80 border border-amber-900/50 flex items-start space-x-3">
-        <ShieldCheck className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
+      <div className="p-4 rounded-lg bg-gray-900/80 border border-signal/50 flex items-start space-x-3">
+        <ShieldCheck className="w-5 h-5 text-signal shrink-0 mt-0.5" />
         <div className="text-xs text-gray-300 space-y-1">
-          <span className="font-semibold text-amber-300">INFORMATION FIREWALL ACTIVE:</span> Withheld outcome remains
+          <span className="font-semibold text-zinc-100">INFORMATION FIREWALL ACTIVE:</span> Withheld outcome remains
           strictly hidden until submission lock boundary is finalized and immutable. No outcome data is transmitted to
           evaluator runtime or client state.
         </div>
@@ -318,9 +318,9 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
       {isLocked ? (
         <>
           {/* LOCKED STATE DISPLAY */}
-          <div className="p-5 rounded-lg bg-emerald-950/30 border border-emerald-800/60 space-y-3">
-            <div className="flex items-center space-x-2 text-emerald-300 font-semibold">
-              <Lock className="w-5 h-5 text-emerald-400" />
+          <div className="p-5 rounded-lg bg-signal/30 border border-signal/60 space-y-3">
+            <div className="flex items-center space-x-2 text-signal font-semibold">
+              <Lock className="w-5 h-5 text-signal" />
               <span>SUBMISSION LOCKED & IMMUTABLE</span>
             </div>
             <p className="text-xs text-gray-300">
@@ -336,10 +336,10 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
 
           {/* ── REVEAL BOUNDARY (READY_FOR_REVEAL) ── */}
           {session.status === "READY_FOR_REVEAL" && (
-            <div className="p-5 rounded-lg bg-amber-950/30 border border-amber-800/60 space-y-3">
+            <div className="p-5 rounded-lg bg-signal/30 border border-signal/60 space-y-3">
               <div className="flex items-center justify-between">
-                <div className="flex items-center space-x-2 text-amber-300 font-semibold">
-                  <Unlock className="w-5 h-5 text-amber-400" />
+                <div className="flex items-center space-x-2 text-zinc-100 font-semibold">
+                  <Unlock className="w-5 h-5 text-signal" />
                   <span>AWAITING CONTROLLED REVEAL</span>
                 </div>
                 <button
@@ -371,7 +371,7 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
                     data-testid="comparison-verdict-badge"
                     className={`px-3 py-1 text-xs font-bold rounded border ${
                       comparison.verdict === "WITHIN_TOLERANCE" || comparison.verdict === "CORRECT" || comparison.verdict === "CORRECT_DIRECTION" || comparison.verdict === "SUPPORTED"
-                        ? "bg-emerald-950/80 text-emerald-300 border-emerald-800"
+                        ? "bg-signal/80 text-signal border-signal/40"
                         : comparison.verdict === "METRICS_ONLY"
                         ? "bg-blue-950/80 text-blue-300 border-blue-800"
                         : comparison.verdict === "UNCOMPARABLE"
@@ -422,10 +422,10 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
                 <div className="p-4 bg-gray-950 rounded border border-gray-800 space-y-2">
                   <div className="font-bold text-gray-300 uppercase tracking-wider pb-1 border-b border-gray-800 flex items-center justify-between">
                     <span>Authoritative Outcome</span>
-                    <span className="text-emerald-400 text-xs">REVEALED</span>
+                    <span className="text-signal text-xs">REVEALED</span>
                   </div>
                   <div className="space-y-1 text-gray-300">
-                    <div>Source Entity: <span className="text-emerald-300">{comparison.outcome_identity.entity_type} ({comparison.outcome_identity.entity_id})</span></div>
+                    <div>Source Entity: <span className="text-signal">{comparison.outcome_identity.entity_type} ({comparison.outcome_identity.entity_id})</span></div>
                     {comparison.comparison_metrics.actual_value !== undefined && (
                       <div>Observed Value: <span className="text-white font-bold">{comparison.comparison_metrics.actual_value} {comparison.comparison_metrics.actual_unit || ""}</span></div>
                     )}
@@ -477,7 +477,7 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
         /* SUBMISSION FORM SHELL */
         <div className="p-5 rounded-lg bg-gray-900 border border-gray-800 space-y-4">
           <div className="flex items-center space-x-2 text-sm font-semibold text-gray-200">
-            <KeyRound className="w-4 h-4 text-amber-400" />
+            <KeyRound className="w-4 h-4 text-signal" />
             <span>Lock Blind Prediction</span>
           </div>
 

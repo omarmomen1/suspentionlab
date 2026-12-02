@@ -21,15 +21,15 @@ interface KPICardProps {
 }
 
 const COLOURS: Record<Status, string> = {
-  good: "text-emerald-400",
-  warn: "text-amber-400",
+  good: "text-signal",
+  warn: "text-signal",
   bad: "text-red-400",
   neutral: "text-white",
 };
 
 const BORDERS: Record<Status, string> = {
-  good: "border-emerald-900/40 bg-emerald-950/10",
-  warn: "border-amber-900/40 bg-amber-950/10",
+  good: "border-signal/40 bg-signal/10",
+  warn: "border-signal/40 bg-signal/10",
   bad: "border-red-900/40 bg-red-950/10",
   neutral: "border-[#252525]",
 };
