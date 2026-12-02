@@ -248,7 +248,7 @@ export default function EngineeringErrorDisplay({
   const getSeverityBadge = () => {
     switch (diag.severity) {
       case "DIVERGENCE":
-        return "bg-amber-950/70 border-amber-500/50 text-amber-300";
+        return "bg-black/30 border-signal/50 text-zinc-100";
       case "VALIDATION":
         return "bg-blue-950/70 border-blue-500/50 text-blue-300";
       case "FATAL":
@@ -301,7 +301,7 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
             </div>
             <div className="text-xs font-mono text-gray-400 mt-0.5">
               Ref: <span className="text-gray-300">{diag.requestId}</span> | Code: <span className="text-signal">{diag.code}</span>
-              {retryCount > 0 && <span className="ml-2 text-amber-400 font-bold">(Attempt #{retryCount})</span>}
+              {retryCount > 0 && <span className="ml-2 text-signal font-bold">(Attempt #{retryCount})</span>}
             </div>
           </div>
         </div>
@@ -312,7 +312,7 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
             className="px-2.5 py-1 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-300 flex items-center gap-1.5 transition-colors"
             title="Copy structured diagnostics for audit or bug report"
           >
-            {copied ? <CheckCircle2 size={12} className="text-emerald-400" /> : <Copy size={12} />}
+            {copied ? <CheckCircle2 size={12} className="text-signal" /> : <Copy size={12} />}
             {copied ? "Copied" : "Copy Diagnostics"}
           </button>
           {onDismiss && (
@@ -345,8 +345,8 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
           </div>
 
           {/* 2. WHY */}
-          <div className="p-3 rounded-xl bg-amber-950/20 border border-amber-500/30 space-y-1">
-            <span className="text-xs uppercase font-bold text-amber-400 flex items-center gap-1.5">
+          <div className="p-3 rounded-xl bg-black/30 border border-signal/30 space-y-1">
+            <span className="text-xs uppercase font-bold text-signal flex items-center gap-1.5">
               <HelpCircle size={12} /> 2. Why It Failed
             </span>
             <p className="text-gray-200 leading-relaxed font-sans text-xs">{diag.whyFailed}</p>
@@ -355,16 +355,16 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono">
           {/* 3. WHAT REMAINS VALID */}
-          <div className="p-3 rounded-xl bg-emerald-950/20 border border-emerald-500/30 space-y-1">
-            <span className="text-xs uppercase font-bold text-emerald-400 flex items-center gap-1.5">
+          <div className="p-3 rounded-xl bg-black/30 border border-signal/30 space-y-1">
+            <span className="text-xs uppercase font-bold text-signal flex items-center gap-1.5">
               <CheckCircle2 size={12} /> 3. What Remains Valid
             </span>
             <p className="text-zinc-300 leading-relaxed font-sans text-xs">{diag.whatRemainsValid}</p>
           </div>
 
           {/* 4. WHAT CANNOT BE CLAIMED */}
-          <div className="p-3 rounded-xl bg-purple-950/20 border border-purple-500/30 space-y-1">
-            <span className="text-xs uppercase font-bold text-purple-400 flex items-center gap-1.5">
+          <div className="p-3 rounded-xl bg-black/30 border border-signal/30 space-y-1">
+            <span className="text-xs uppercase font-bold text-signal flex items-center gap-1.5">
               <AlertTriangle size={12} /> 4. What Cannot Be Claimed
             </span>
             <p className="text-zinc-300 leading-relaxed font-sans text-xs">{diag.whatCannotBeClaimed}</p>
@@ -372,11 +372,11 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
         </div>
 
         {/* 5. WHAT THE USER CAN DO NEXT */}
-        <div className="p-3 rounded-xl bg-cyan-950/20 border border-cyan-500/30 space-y-1">
-          <span className="text-xs uppercase font-bold text-cyan-400 flex items-center gap-1.5">
+        <div className="p-3 rounded-xl bg-black/30 border border-signal/30 space-y-1">
+          <span className="text-xs uppercase font-bold text-signal flex items-center gap-1.5">
             <Info size={12} /> 5. What You Can Do Next
           </span>
-          <p className="text-cyan-200 font-semibold leading-relaxed font-sans text-xs">{diag.whatUserCanDoNext}</p>
+          <p className="text-signal font-semibold leading-relaxed font-sans text-xs">{diag.whatUserCanDoNext}</p>
         </div>
       </div>
 

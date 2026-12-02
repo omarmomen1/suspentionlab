@@ -13,7 +13,7 @@ export default function ChartCard({
         <span
           className={
             "text-xs font-bold tracking-wider px-2 py-0.5 rounded border " +
-            (sample ? "border-[#FFB84D]/50 text-[#FFB84D]" : "border-signal/50 text-signal")
+            (sample ? "border-signal/40 bg-carbon text-gray-200" : "border-signal/50 text-signal")
           }
         >
           {sample ? "SAMPLE DATA, NOT A CAR" : "YOUR DATA"}

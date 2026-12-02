@@ -663,7 +663,7 @@ export function ParameterTrustMap({
     switch (state) {
       case "HIGH_CONFIDENCE":
         return {
-          bg: "bg-emerald-950/80 border-emerald-500/50 text-emerald-300",
+          bg: "bg-black/30 border-signal/50 text-signal",
           icon: ShieldCheck,
           label: "HIGH CONFIDENCE",
         };
@@ -675,13 +675,13 @@ export function ParameterTrustMap({
         };
       case "SUPPORTED":
         return {
-          bg: "bg-cyan-950/80 border-cyan-500/50 text-cyan-300",
+          bg: "bg-black/30 border-signal/50 text-signal",
           icon: FileCheck2,
           label: "SUPPORTED",
         };
       case "PROVISIONAL":
         return {
-          bg: "bg-amber-950/80 border-amber-500/50 text-amber-300",
+          bg: "bg-black/30 border-signal/50 text-zinc-100",
           icon: Clock,
           label: "PROVISIONAL",
         };
@@ -705,7 +705,7 @@ export function ParameterTrustMap({
         };
       case "INSUFFICIENT_EVIDENCE":
         return {
-          bg: "bg-orange-950/80 border-orange-500/50 text-orange-300",
+          bg: "bg-black/30 border-signal/50 text-zinc-100",
           icon: HelpCircle,
           label: "INSUFFICIENT EVIDENCE",
         };
@@ -722,9 +722,9 @@ export function ParameterTrustMap({
   const getValidationCoverageBadge = (coverage: ValidationCoverage) => {
     switch (coverage) {
       case "VALIDATED":
-        return "bg-emerald-950/70 border-emerald-500/40 text-emerald-300";
+        return "bg-black/30 border-signal/40 text-signal";
       case "PARTIAL_VALIDATION":
-        return "bg-amber-950/70 border-amber-500/40 text-amber-300";
+        return "bg-black/30 border-signal/40 text-zinc-100";
       case "CONFLICTING_VALIDATION":
         return "bg-rose-950/70 border-rose-500/40 text-rose-300";
       case "NO_VALIDATION":
@@ -737,13 +737,13 @@ export function ParameterTrustMap({
     switch (classification) {
       case "ROBUST_WITHIN_CREDIBLE_RANGE":
         return {
-          bg: "bg-emerald-950/80 border-emerald-500/50 text-emerald-300",
+          bg: "bg-black/30 border-signal/50 text-signal",
           icon: ShieldCheck,
           label: "ROBUST WITHIN CREDIBLE RANGE",
         };
       case "POTENTIALLY_SENSITIVE":
         return {
-          bg: "bg-amber-950/80 border-amber-500/50 text-amber-300",
+          bg: "bg-black/30 border-signal/50 text-zinc-100",
           icon: AlertTriangle,
           label: "POTENTIALLY SENSITIVE",
         };
@@ -769,7 +769,7 @@ export function ParameterTrustMap({
       <div className="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-zinc-800 gap-4">
         <div>
           <div className="flex items-center gap-2">
-            <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+            <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-black/30 text-signal border border-signal/40">
               Phase 6.1
             </span>
             <span className="text-xs font-mono text-zinc-400">
@@ -777,7 +777,7 @@ export function ParameterTrustMap({
             </span>
           </div>
           <h1 className="text-2xl font-bold mt-1 text-white flex items-center gap-2">
-            <Layers className="w-6 h-6 text-amber-400" />
+            <Layers className="w-6 h-6 text-signal" />
             Parameter Trust Map
           </h1>
           <p className="text-xs text-zinc-400 mt-0.5">
@@ -792,7 +792,7 @@ export function ParameterTrustMap({
             value={entityType}
             onChange={(e) => setEntityType(e.target.value)}
             placeholder="Entity Type"
-            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-amber-400 w-36 font-mono"
+            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-36 font-mono"
             data-testid="input-entity-type"
           />
           <input
@@ -800,7 +800,7 @@ export function ParameterTrustMap({
             value={entityId}
             onChange={(e) => setEntityId(e.target.value)}
             placeholder="Entity ID"
-            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-amber-400 w-44 font-mono"
+            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-44 font-mono"
             data-testid="input-entity-id"
           />
           <input
@@ -808,7 +808,7 @@ export function ParameterTrustMap({
             value={parameter}
             onChange={(e) => setParameter(e.target.value)}
             placeholder="Parameter Name"
-            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-amber-400 w-40 font-mono"
+            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-40 font-mono"
             data-testid="input-parameter"
           />
           <button
@@ -856,7 +856,7 @@ export function ParameterTrustMap({
                     ? trustData.value_reference.value.toLocaleString()
                     : String(trustData.value_reference.value)}
                 </span>
-                <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-800 text-amber-400 border border-zinc-700" data-testid="param-unit">
+                <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-800 text-signal border border-zinc-700" data-testid="param-unit">
                   {trustData.unit || "—"}
                 </span>
               </div>
@@ -1070,7 +1070,7 @@ export function ParameterTrustMap({
               {/* Scope / Applicability */}
               <div className="p-4 rounded-lg bg-zinc-900/40 border border-zinc-800" data-testid="scope-container">
                 <div className="text-xs font-semibold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                  <Database className="w-3.5 h-3.5 text-amber-400" />
+                  <Database className="w-3.5 h-3.5 text-signal" />
                   Scope & Applicability Envelope
                 </div>
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-xs">
@@ -1091,13 +1091,13 @@ export function ParameterTrustMap({
               {/* Trust Explanation */}
               <div className="p-4 rounded-lg bg-zinc-900/40 border border-zinc-800" data-testid="explanation-container">
                 <div className="text-xs font-semibold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                  <FileCheck2 className="w-3.5 h-3.5 text-amber-400" />
+                  <FileCheck2 className="w-3.5 h-3.5 text-signal" />
                   Auditable Trust Explanation
                 </div>
                 <div className="mt-3 space-y-2">
                   {trustData.explanation.reasons.map((r, i) => (
                     <div key={i} className="text-xs text-zinc-300 flex items-start gap-2">
-                      <span className="text-amber-400 font-mono">▸</span>
+                      <span className="text-signal font-mono">▸</span>
                       <span>{r}</span>
                     </div>
                   ))}
@@ -1121,11 +1121,11 @@ export function ParameterTrustMap({
               <div className="p-4 rounded-lg bg-zinc-900/40 border border-zinc-800" data-testid="recency-container">
                 <div className="flex items-center justify-between">
                   <div className="text-xs font-semibold text-zinc-300 uppercase tracking-wider flex items-center gap-2">
-                    <Clock className="w-3.5 h-3.5 text-amber-400" />
+                    <Clock className="w-3.5 h-3.5 text-signal" />
                     Validation Recency Metadata
                   </div>
                   {trustData.recency.recency_condition && (
-                    <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-zinc-800 text-amber-300 border border-zinc-700">
+                    <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-zinc-800 text-zinc-100 border border-zinc-700">
                       {trustData.recency.recency_condition}
                     </span>
                   )}
@@ -1133,10 +1133,10 @@ export function ParameterTrustMap({
 
                 {/* Recency Warning / Advisory if recommended */}
                 {trustData.recency.reassessment_recommended && (
-                  <div className="mt-3 p-2.5 rounded bg-amber-950/40 border border-amber-500/30 text-xs text-amber-200 flex items-start gap-2">
-                    <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="mt-3 p-2.5 rounded bg-black/30 border border-signal/30 text-xs text-zinc-100 flex items-start gap-2">
+                    <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-amber-300">Reassessment Recommended</div>
+                      <div className="font-semibold text-zinc-100">Reassessment Recommended</div>
                       <div className="text-zinc-300 mt-0.5">{trustData.recency.reassessment_reason}</div>
                     </div>
                   </div>
@@ -1163,7 +1163,7 @@ export function ParameterTrustMap({
 
                 {/* Epistemic Aging Invariant Note */}
                 <div className="mt-3 p-2 rounded bg-zinc-900/60 border border-zinc-800/80 text-xs text-zinc-400 flex items-start gap-2">
-                  <span className="text-amber-400 font-bold shrink-0">ℹ</span>
+                  <span className="text-signal font-bold shrink-0">ℹ</span>
                   <span>
                     <strong>Epistemic Invariant:</strong> {trustData.recency.epistemic_aging_note || "Evidence aging reflects temporal epistemic recency, NOT physical component degradation or mechanical fatigue."}
                   </span>
@@ -1194,7 +1194,7 @@ export function ParameterTrustMap({
                     <tbody className="divide-y divide-zinc-800/60 font-mono">
                       {trustData.supporting_evidence.map((ev, i) => (
                         <tr key={i} className="hover:bg-zinc-900/40">
-                          <td className="p-3 text-amber-400 font-semibold">{ev.relationship}</td>
+                          <td className="p-3 text-signal font-semibold">{ev.relationship}</td>
                           <td className="p-3 text-zinc-300">{ev.evidence_type}</td>
                           <td className="p-3 text-white">{ev.evidence_id}</td>
                           <td className="p-3 text-zinc-400 text-xs truncate max-w-xs" title={ev.artifact_hash}>
@@ -1256,7 +1256,7 @@ export function ParameterTrustMap({
               <div className="flex items-center justify-between p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold text-white flex items-center gap-2">
-                    <Sliders className="w-4 h-4 text-amber-400" />
+                    <Sliders className="w-4 h-4 text-signal" />
                     Cross-Variant Parameter Sweep Analysis
                   </div>
                   <div className="text-xs text-zinc-400 mt-1">
@@ -1287,30 +1287,30 @@ export function ParameterTrustMap({
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Min Value</div>
                       <div className="text-base font-bold text-white mt-1">
-                        {sweepData.summary_metrics.min ?? "—"} <span className="text-xs font-normal text-amber-400">{sweepData.canonical_unit}</span>
+                        {sweepData.summary_metrics.min ?? "—"} <span className="text-xs font-normal text-signal">{sweepData.canonical_unit}</span>
                       </div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Max Value</div>
                       <div className="text-base font-bold text-white mt-1">
-                        {sweepData.summary_metrics.max ?? "—"} <span className="text-xs font-normal text-amber-400">{sweepData.canonical_unit}</span>
+                        {sweepData.summary_metrics.max ?? "—"} <span className="text-xs font-normal text-signal">{sweepData.canonical_unit}</span>
                       </div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Delta (Range)</div>
                       <div className="text-base font-bold text-white mt-1">
-                        {sweepData.summary_metrics.delta ?? "—"} <span className="text-xs font-normal text-amber-400">{sweepData.canonical_unit}</span>
+                        {sweepData.summary_metrics.delta ?? "—"} <span className="text-xs font-normal text-signal">{sweepData.canonical_unit}</span>
                       </div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Mean Value</div>
                       <div className="text-base font-bold text-white mt-1">
-                        {sweepData.summary_metrics.mean ?? "—"} <span className="text-xs font-normal text-amber-400">{sweepData.canonical_unit}</span>
+                        {sweepData.summary_metrics.mean ?? "—"} <span className="text-xs font-normal text-signal">{sweepData.canonical_unit}</span>
                       </div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Comparable</div>
-                      <div className="text-base font-bold text-emerald-400 mt-1">
+                      <div className="text-base font-bold text-signal mt-1">
                         {sweepData.comparable_count} / {sweepData.total_observations}
                       </div>
                     </div>
@@ -1320,7 +1320,7 @@ export function ParameterTrustMap({
                   <div className="p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
                     <div className="text-xs font-semibold text-zinc-300 uppercase tracking-wider flex items-center justify-between">
                       <span>Validation Coverage Across Sweep</span>
-                      <span className="font-mono text-amber-400">{sweepData.evidence_gaps.coverage_pct}% Validated</span>
+                      <span className="font-mono text-signal">{sweepData.evidence_gaps.coverage_pct}% Validated</span>
                     </div>
                     <div className="mt-2 text-xs text-zinc-400 flex items-center gap-4">
                       <span>Validated: {sweepData.evidence_gaps.validated_candidates.length}</span>
@@ -1350,7 +1350,7 @@ export function ParameterTrustMap({
                             <td className="p-3 text-zinc-400">{obs.validation_coverage}</td>
                             <td className="p-3">
                               {obs.is_comparable ? (
-                                <span className="text-emerald-400">Comparable</span>
+                                <span className="text-signal">Comparable</span>
                               ) : (
                                 <span className="text-rose-400" title={obs.exclusion_reason || ""}>Not Comparable</span>
                               )}
@@ -1371,7 +1371,7 @@ export function ParameterTrustMap({
               <div className="flex items-center justify-between p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
                 <div>
                   <div className="text-xs font-semibold text-white flex items-center gap-2">
-                    <RefreshCw className="w-4 h-4 text-amber-400" />
+                    <RefreshCw className="w-4 h-4 text-signal" />
                     Automated Trust Ingestion & Reconciliation
                   </div>
                   <div className="text-xs text-zinc-400 mt-1">
@@ -1405,11 +1405,11 @@ export function ParameterTrustMap({
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">New Profiles</div>
-                      <div className="text-base font-bold text-emerald-400 mt-1">{ingestSummary.new_profiles}</div>
+                      <div className="text-base font-bold text-signal mt-1">{ingestSummary.new_profiles}</div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Refreshed</div>
-                      <div className="text-base font-bold text-cyan-400 mt-1">{ingestSummary.refreshed_assessments}</div>
+                      <div className="text-base font-bold text-signal mt-1">{ingestSummary.refreshed_assessments}</div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Unchanged</div>
@@ -1417,7 +1417,7 @@ export function ParameterTrustMap({
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Evidence Linked</div>
-                      <div className="text-base font-bold text-amber-400 mt-1">{ingestSummary.linked_evidence_count}</div>
+                      <div className="text-base font-bold text-signal mt-1">{ingestSummary.linked_evidence_count}</div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Conflicts</div>
@@ -1475,7 +1475,7 @@ export function ParameterTrustMap({
                     value={fleetId}
                     onChange={(e) => setFleetId(e.target.value)}
                     placeholder="Fleet Cohort ID"
-                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-amber-400 font-mono w-44"
+                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 font-mono w-44"
                     data-testid="input-fleet-id"
                   />
                   <button
@@ -1506,7 +1506,7 @@ export function ParameterTrustMap({
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Comparable</div>
-                      <div className="text-base font-bold text-emerald-400 mt-1">{fleetData.comparable_count}</div>
+                      <div className="text-base font-bold text-signal mt-1">{fleetData.comparable_count}</div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Missing</div>
@@ -1518,13 +1518,13 @@ export function ParameterTrustMap({
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Range (Min - Max)</div>
-                      <div className="text-xs font-bold text-amber-400 mt-1 truncate">
+                      <div className="text-xs font-bold text-signal mt-1 truncate">
                         {fleetData.summary_metrics.min ?? "—"} – {fleetData.summary_metrics.max ?? "—"}
                       </div>
                     </div>
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800">
                       <div className="text-xs text-zinc-400 uppercase">Median / Mean</div>
-                      <div className="text-xs font-bold text-cyan-400 mt-1 truncate">
+                      <div className="text-xs font-bold text-signal mt-1 truncate">
                         {fleetData.summary_metrics.median ?? "—"} / {fleetData.summary_metrics.mean ?? "—"}
                       </div>
                     </div>
@@ -1532,19 +1532,19 @@ export function ParameterTrustMap({
 
                   {/* Outliers Alert Box */}
                   {fleetData.outliers && fleetData.outliers.length > 0 && (
-                    <div className="p-4 rounded-lg bg-amber-950/40 border border-amber-500/40 text-amber-200 space-y-2">
-                      <div className="flex items-center gap-2 font-semibold text-xs text-amber-300">
+                    <div className="p-4 rounded-lg bg-black/30 border border-signal/40 text-zinc-100 space-y-2">
+                      <div className="flex items-center gap-2 font-semibold text-xs text-zinc-100">
                         <AlertTriangle className="w-4 h-4" />
                         Statistical Outliers Detected ({fleetData.outliers.length})
                       </div>
-                      <div className="text-xs text-amber-300/80 italic">
+                      <div className="text-xs text-zinc-100/80 italic">
                         Notice: Statistical outlier does not constitute an engineering defect or automatic rejection.
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
                         {fleetData.outliers.map((outlier, idx) => (
                           <div key={idx} className="p-2.5 rounded bg-zinc-900/80 border border-zinc-800 text-xs font-mono">
                             <div className="text-white font-semibold">{outlier.vehicle_ref}</div>
-                            <div className="text-amber-400 mt-1">Value: {outlier.value}</div>
+                            <div className="text-signal mt-1">Value: {outlier.value}</div>
                             <div className="text-xs text-zinc-400 mt-0.5">{outlier.note}</div>
                           </div>
                         ))}
@@ -1573,7 +1573,7 @@ export function ParameterTrustMap({
                         {fleetData.comparable_instances.map((inst, idx) => (
                           <tr key={idx} className="hover:bg-zinc-900/40">
                             <td className="p-3 text-white font-medium">{inst.vehicle_ref}</td>
-                            <td className="p-3 text-amber-400 font-bold">{inst.normalized_value}</td>
+                            <td className="p-3 text-signal font-bold">{inst.normalized_value}</td>
                             <td className="p-3 text-zinc-400">{inst.canonical_unit}</td>
                             <td className="p-3">{inst.trust_state}</td>
                             <td className="p-3 text-zinc-400">{inst.validation_coverage}</td>
@@ -1627,7 +1627,7 @@ export function ParameterTrustMap({
                   {impactData.dependency_path && (
                     <div className="p-3 rounded bg-zinc-900 border border-zinc-800 text-xs font-mono text-zinc-300 flex items-center gap-2">
                       <span className="text-zinc-400 uppercase text-xs">Structural Lineage:</span>
-                      <span className="text-amber-400 font-semibold">{impactData.dependency_path.join(" ➔ ")}</span>
+                      <span className="text-signal font-semibold">{impactData.dependency_path.join(" ➔ ")}</span>
                     </div>
                   )}
 
@@ -1640,7 +1640,7 @@ export function ParameterTrustMap({
                       </div>
                       <div className="mt-2 space-y-1 font-mono text-xs">
                         <div className="text-white">
-                          Trust State: <span className="font-semibold text-amber-400">{impactData.direct_trust_assessment?.trust_state}</span>
+                          Trust State: <span className="font-semibold text-signal">{impactData.direct_trust_assessment?.trust_state}</span>
                         </div>
                         <div className="text-zinc-400">
                           Coverage: {impactData.direct_trust_assessment?.validation_coverage}
@@ -1658,13 +1658,13 @@ export function ParameterTrustMap({
                       </div>
                       <div className="mt-2 space-y-1 font-mono text-xs">
                         <div className="text-white font-semibold">
-                          Classification: <span className="text-cyan-400">{impactData.impact_assessment?.impact_classification}</span>
+                          Classification: <span className="text-signal">{impactData.impact_assessment?.impact_classification}</span>
                         </div>
                         <div className="text-zinc-300 text-xs mt-1 font-sans">
                           {impactData.impact_assessment?.impact_summary}
                         </div>
                         <div className="text-zinc-400 text-xs mt-2 pt-2 border-t border-zinc-800/80 font-mono">
-                          Threshold Provenance: <span className="text-amber-300">{impactData.impact_assessment?.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening Bins)
+                          Threshold Provenance: <span className="text-zinc-100">{impactData.impact_assessment?.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening Bins)
                         </div>
                         <div className="text-zinc-400 text-xs mt-1 font-sans italic">
                           Deployment Safety: Independent Governance Gate (Not Inferred)
@@ -1678,13 +1678,13 @@ export function ParameterTrustMap({
                     <div className="p-4 rounded-lg bg-zinc-900/60 border border-zinc-800 space-y-3">
                       <div className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center justify-between">
                         <span>Authoritative Sensitivity Evidence</span>
-                        <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-amber-400 border border-zinc-700">
+                        <span className="text-xs px-2 py-0.5 rounded bg-zinc-800 text-signal border border-zinc-700">
                           STATUS: {impactData.sensitivity_evidence.status}
                         </span>
                       </div>
 
                       {impactData.sensitivity_evidence.status === "SENSITIVITY_UNAVAILABLE" ? (
-                        <div className="p-3 rounded bg-amber-950/30 border border-amber-500/30 text-amber-300 text-xs">
+                        <div className="p-3 rounded bg-black/30 border border-signal/30 text-zinc-100 text-xs">
                           {impactData.sensitivity_evidence.warning || "Sensitivity evidence unavailable. Missing sensitivity is never treated as zero."}
                         </div>
                       ) : (
@@ -1725,7 +1725,7 @@ export function ParameterTrustMap({
                                     <tr key={idx}>
                                       <td className="p-2.5 text-white font-medium">{m.metric || m.kpi}</td>
                                       <td className="p-2.5 text-zinc-400">{m.unit || "unit(y)/unit(x)"}</td>
-                                      <td className="p-2.5 text-amber-400 font-semibold">{m.elasticity ?? m.sensitivity ?? "—"}</td>
+                                      <td className="p-2.5 text-signal font-semibold">{m.elasticity ?? m.sensitivity ?? "—"}</td>
                                       <td className="p-2.5 text-zinc-300">{m.direction || "—"}</td>
                                     </tr>
                                   ))}
@@ -1750,7 +1750,7 @@ export function ParameterTrustMap({
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-2">
                   <div>
                     <h3 className="text-sm font-semibold text-white flex items-center gap-2">
-                      <Target className="w-4 h-4 text-amber-400" />
+                      <Target className="w-4 h-4 text-signal" />
                       Engineering Decision Exposure & Evidence Integration
                     </h3>
                     <p className="text-xs text-zinc-400">
@@ -1770,7 +1770,7 @@ export function ParameterTrustMap({
                           setDecisionType(dtype);
                           fetchDecisionExposure(preset, dtype);
                         }}
-                        className="px-2 py-0.5 text-xs font-mono rounded bg-zinc-800 hover:bg-zinc-700 text-amber-300 border border-zinc-700 transition"
+                        className="px-2 py-0.5 text-xs font-mono rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 transition"
                       >
                         {preset}
                       </button>
@@ -1784,13 +1784,13 @@ export function ParameterTrustMap({
                     value={decisionId}
                     onChange={(e) => setDecisionId(e.target.value)}
                     placeholder="Decision ID (e.g. DEC-12)"
-                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-amber-400 w-44 font-mono"
+                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-44 font-mono"
                     data-testid="input-decision-id"
                   />
                   <select
                     value={decisionType}
                     onChange={(e) => setDecisionType(e.target.value)}
-                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-amber-400 font-mono"
+                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 font-mono"
                     data-testid="select-decision-type"
                   >
                     <option value="EngineeringDecision">EngineeringDecision</option>
@@ -1836,7 +1836,7 @@ export function ParameterTrustMap({
                     <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                       <div>
                         <div className="flex items-center gap-2">
-                          <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-amber-500/10 text-amber-400 border border-amber-500/20">
+                          <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-black/30 text-signal border border-signal/40">
                             POLICY: {decisionExposureData.policy_version}
                           </span>
                           <span className="text-xs font-mono text-zinc-400">
@@ -1856,11 +1856,11 @@ export function ParameterTrustMap({
                         <span
                           className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-bold border ${
                             decisionExposureData.exposure_classification === "LOW_EXPOSURE"
-                              ? "bg-emerald-950/70 border-emerald-500/40 text-emerald-300"
+                              ? "bg-black/30 border-signal/40 text-signal"
                               : decisionExposureData.exposure_classification === "MODERATE_EXPOSURE"
-                              ? "bg-amber-950/70 border-amber-500/40 text-amber-300"
+                              ? "bg-black/30 border-signal/40 text-zinc-100"
                               : decisionExposureData.exposure_classification === "HIGH_EXPOSURE"
-                              ? "bg-orange-950/70 border-orange-500/40 text-orange-300"
+                              ? "bg-black/30 border-signal/40 text-zinc-100"
                               : decisionExposureData.exposure_classification === "CRITICAL_CONFLICT_EXPOSURE"
                               ? "bg-rose-950/70 border-rose-500/40 text-rose-300"
                               : "bg-zinc-800 border-zinc-700 text-zinc-300"
@@ -1871,7 +1871,7 @@ export function ParameterTrustMap({
                           {decisionExposureData.exposure_classification}
                         </span>
                         <div className="text-xs text-zinc-400 font-mono mt-1.5">
-                          Thresholds: <span className="text-amber-300">{decisionExposureData.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening)
+                          Thresholds: <span className="text-zinc-100">{decisionExposureData.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening)
                         </div>
                       </div>
                     </div>
@@ -1884,7 +1884,7 @@ export function ParameterTrustMap({
                       </div>
                       <div className="p-2 rounded bg-zinc-950/60 border border-zinc-800/80">
                         <span className="text-zinc-400">Assessment Hash:</span>{" "}
-                        <span className="text-amber-400">{decisionExposureData.assessment_hash}</span>
+                        <span className="text-signal">{decisionExposureData.assessment_hash}</span>
                       </div>
                     </div>
                   </div>
@@ -1892,7 +1892,7 @@ export function ParameterTrustMap({
                   {/* Strict Governance Separation (6-Pillar Card) */}
                   <div className="p-4 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-3">
                     <div className="flex items-center gap-2">
-                      <Workflow className="w-4 h-4 text-amber-400" />
+                      <Workflow className="w-4 h-4 text-signal" />
                       <span className="text-xs font-semibold uppercase font-mono text-zinc-300">
                         Strict Governance Separation (Non-Conflated Architecture)
                       </span>
@@ -1921,7 +1921,7 @@ export function ParameterTrustMap({
 
                       <div className="p-2.5 rounded bg-zinc-900 border border-zinc-800">
                         <div className="text-xs uppercase text-zinc-400">4. Decision Exposure</div>
-                        <div className="text-amber-400 font-semibold mt-1 truncate">
+                        <div className="text-signal font-semibold mt-1 truncate">
                           {decisionExposureData.exposure_classification}
                         </div>
                         <div className="text-xs text-zinc-400 truncate mt-0.5">Premise vulnerability</div>
@@ -1929,7 +1929,7 @@ export function ParameterTrustMap({
 
                       <div className="p-2.5 rounded bg-zinc-900 border border-zinc-800">
                         <div className="text-xs uppercase text-zinc-400">5. Human Approval</div>
-                        <div className="text-emerald-400 font-semibold mt-1">
+                        <div className="text-signal font-semibold mt-1">
                           {decisionExposureData.governance_separation.approval_authorization.decision_status}
                         </div>
                         <div className="text-xs text-zinc-400 truncate mt-0.5">
@@ -1951,13 +1951,13 @@ export function ParameterTrustMap({
 
                   {/* Differential Reassessment Notice (if present) */}
                   {decisionExposureData.differential && (
-                    <div className="p-4 rounded-lg bg-amber-950/30 border border-amber-500/40 text-amber-200 text-xs space-y-1">
+                    <div className="p-4 rounded-lg bg-black/30 border border-signal/40 text-zinc-100 text-xs space-y-1">
                       <div className="font-semibold flex items-center gap-1.5">
                         <RefreshCw className="w-3.5 h-3.5" />
                         Supersession Differential Analysis
                       </div>
                       <p>{decisionExposureData.differential.rationale}</p>
-                      <div className="text-xs font-mono text-amber-400/80 pt-1">
+                      <div className="text-xs font-mono text-signal/80 pt-1">
                         Previous Hash: {decisionExposureData.differential.previous_hash.slice(0, 16)}... → New Hash: {decisionExposureData.differential.new_hash.slice(0, 16)}...
                       </div>
                     </div>
@@ -1967,7 +1967,7 @@ export function ParameterTrustMap({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                        <FileText className="w-4 h-4 text-amber-400" />
+                        <FileText className="w-4 h-4 text-signal" />
                         Decision Parameter Dependencies ({decisionExposureData.parameter_dependencies.length})
                       </h3>
                       <span className="text-xs font-mono text-zinc-400">
@@ -1999,9 +1999,9 @@ export function ParameterTrustMap({
                                     dep.dependency_nature === "DIRECTLY_EVIDENCED"
                                       ? "bg-blue-950/70 border-blue-500/40 text-blue-300"
                                       : dep.dependency_nature === "QUANTITATIVELY_SENSITIVE"
-                                      ? "bg-purple-950/70 border-purple-500/40 text-purple-300"
+                                      ? "bg-black/30 border-signal/40 text-signal"
                                       : dep.dependency_nature === "QUALITATIVE_HYPOTHESIS"
-                                      ? "bg-amber-950/70 border-amber-500/40 text-amber-300"
+                                      ? "bg-black/30 border-signal/40 text-zinc-100"
                                       : "bg-zinc-800 border-zinc-700 text-zinc-400"
                                   }`}
                                 >
@@ -2014,7 +2014,7 @@ export function ParameterTrustMap({
                               <td className="p-3">
                                 {dep.elasticity !== null && dep.elasticity !== undefined ? (
                                   <div>
-                                    <span className="text-amber-400 font-semibold">{dep.elasticity}</span>
+                                    <span className="text-signal font-semibold">{dep.elasticity}</span>
                                     <span className="text-xs text-zinc-400 ml-1">({dep.derivative_unit || "ratio"})</span>
                                   </div>
                                 ) : (
@@ -2044,7 +2044,7 @@ export function ParameterTrustMap({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                        <FlaskConical className="w-4 h-4 text-amber-400" />
+                        <FlaskConical className="w-4 h-4 text-signal" />
                         Actionable Evidence Gaps & Candidate Experiments ({decisionExposureData.evidence_gaps.length})
                       </h3>
                       <span className="text-xs font-mono text-zinc-400">
@@ -2065,7 +2065,7 @@ export function ParameterTrustMap({
                               gap.severity === "CRITICAL"
                                 ? "bg-rose-950/20 border-rose-500/40"
                                 : gap.severity === "WARNING"
-                                ? "bg-amber-950/20 border-amber-500/40"
+                                ? "bg-black/30 border-signal/40"
                                 : "bg-blue-950/20 border-blue-500/40"
                             }`}
                           >
@@ -2076,7 +2076,7 @@ export function ParameterTrustMap({
                                   gap.severity === "CRITICAL"
                                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                     : gap.severity === "WARNING"
-                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                    ? "bg-black/30 text-zinc-100 border border-signal/40"
                                     : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
                                 }`}
                               >
@@ -2087,7 +2087,7 @@ export function ParameterTrustMap({
                             <p className="text-xs text-zinc-300">{gap.reason}</p>
 
                             <div className="p-2.5 rounded bg-zinc-950/60 border border-zinc-800 text-xs space-y-1 font-mono">
-                              <div className="text-xs text-amber-400 uppercase font-semibold">Recommended Candidate Experiment</div>
+                              <div className="text-xs text-signal uppercase font-semibold">Recommended Candidate Experiment</div>
                               <div className="text-white">{gap.candidate_experiment_type}</div>
                               <div className="text-xs text-zinc-400 mt-1">
                                 <span className="text-zinc-400">Expected Info Gain:</span> {gap.expected_information_gain}
@@ -2108,7 +2108,7 @@ export function ParameterTrustMap({
                     <div className="space-y-3 pt-4 border-t border-zinc-800">
                       <div className="flex items-center justify-between">
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                          <History className="w-4 h-4 text-amber-400" />
+                          <History className="w-4 h-4 text-signal" />
                           Historical Revisions & Supersession Lineage ({decisionHistoryItems.length})
                         </h3>
                         <span className="text-xs font-mono text-zinc-400">Append-only audit trail</span>
@@ -2120,7 +2120,7 @@ export function ParameterTrustMap({
                             key={idx}
                             className={`p-3 rounded-lg border text-xs font-mono flex flex-col md:flex-row md:items-center justify-between gap-2 ${
                               hist.is_active
-                                ? "bg-zinc-900/80 border-amber-500/40 text-white"
+                                ? "bg-zinc-900/80 border-signal/40 text-white"
                                 : "bg-zinc-950/40 border-zinc-800 text-zinc-400"
                             }`}
                           >
@@ -2128,7 +2128,7 @@ export function ParameterTrustMap({
                               <div className="flex items-center gap-2">
                                 <span className="font-bold">{hist.exposure_classification}</span>
                                 {hist.is_active ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-black/30 text-signal border border-signal/40">
                                     ACTIVE
                                   </span>
                                 ) : (
@@ -2159,7 +2159,7 @@ export function ParameterTrustMap({
               {/* Decision ID Search / Trigger Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
                 <div className="flex items-center gap-2">
-                  <Activity className="w-5 h-5 text-amber-400" />
+                  <Activity className="w-5 h-5 text-signal" />
                   <div>
                     <div className="text-xs font-bold text-white uppercase font-mono">
                       Phase 6.5 — Decision Robustness & Uncertainty Propagation
@@ -2176,7 +2176,7 @@ export function ParameterTrustMap({
                     value={robustnessDecisionId}
                     onChange={(e) => setRobustnessDecisionId(e.target.value)}
                     placeholder="Decision ID (e.g. DEC-12)"
-                    className="px-2.5 py-1 text-xs rounded bg-zinc-950 border border-zinc-700 text-white font-mono focus:border-amber-500 focus:outline-none"
+                    className="px-2.5 py-1 text-xs rounded bg-zinc-950 border border-zinc-700 text-white font-mono focus:border-signal/40 focus:outline-none"
                     data-testid="input-robustness-decision-id"
                   />
                   <button
@@ -2190,7 +2190,7 @@ export function ParameterTrustMap({
                   <button
                     onClick={() => handleRunRobustnessAnalysis(robustnessDecisionId, false)}
                     disabled={robustnessLoading}
-                    className="px-3 py-1 text-xs font-semibold rounded bg-signal/20 text-amber-300 border border-amber-500/40 hover:bg-signal/30 transition disabled:opacity-50"
+                    className="px-3 py-1 text-xs font-semibold rounded bg-black/30 text-zinc-100 border border-signal/40 hover:bg-black/30 transition disabled:opacity-50"
                     data-testid="btn-run-robustness-analysis"
                   >
                     {robustnessLoading ? "Evaluating Envelope..." : "Analyze Robustness"}
@@ -2220,7 +2220,7 @@ export function ParameterTrustMap({
                       PREFLIGHT AUDIT: {preflightData.decision_id}
                     </span>
                     <span className={`px-2 py-0.5 text-xs font-bold rounded ${
-                      preflightData.is_ready ? "bg-emerald-950/80 border border-emerald-500/40 text-emerald-300" : "bg-rose-950/80 border border-rose-500/40 text-rose-300"
+                      preflightData.is_ready ? "bg-black/30 border border-signal/40 text-signal" : "bg-rose-950/80 border border-rose-500/40 text-rose-300"
                     }`}>
                       {preflightData.is_ready ? "READY FOR PROPAGATION" : "BLOCKED"}
                     </span>
@@ -2232,20 +2232,20 @@ export function ParameterTrustMap({
                     </div>
                     <div className="p-2 rounded bg-zinc-950/60 border border-zinc-800/80">
                       <span className="text-xs text-zinc-400 block">Missing Uncertainty Evidence</span>
-                      <span className={preflightData.missing_evidence_parameters.length > 0 ? "text-amber-400 font-semibold" : "text-emerald-400 font-semibold"}>
+                      <span className={preflightData.missing_evidence_parameters.length > 0 ? "text-signal font-semibold" : "text-signal font-semibold"}>
                         {preflightData.missing_evidence_parameters.length}
                       </span>
                     </div>
                     <div className="p-2 rounded bg-zinc-950/60 border border-zinc-800/80">
                       <span className="text-xs text-zinc-400 block">Recomputable Modal KPIs</span>
-                      <span className="text-cyan-400 font-semibold">{preflightData.recomputable_kpis?.map((k) => k.kpi).join(", ") || "None"}</span>
+                      <span className="text-signal font-semibold">{preflightData.recomputable_kpis?.map((k) => k.kpi).join(", ") || "None"}</span>
                     </div>
                   </div>
                   {preflightData.warnings.length > 0 && (
-                    <div className="p-2 rounded bg-amber-950/30 border border-amber-500/30 text-amber-200 text-xs">
+                    <div className="p-2 rounded bg-black/30 border border-signal/30 text-zinc-100 text-xs">
                       {preflightData.warnings.map((w, idx) => (
                         <div key={idx} className="flex items-center gap-1.5">
-                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400" />
+                          <AlertTriangle className="w-3.5 h-3.5 text-signal" />
                           <span>{w}</span>
                         </div>
                       ))}
@@ -2266,10 +2266,10 @@ export function ParameterTrustMap({
                 <div className="space-y-6" data-testid="container-robustness-results">
                   {/* Governance Notice */}
                   <div
-                    className="p-4 rounded-lg bg-amber-950/30 border border-amber-500/50 text-amber-200 text-xs space-y-1.5"
+                    className="p-4 rounded-lg bg-black/30 border border-signal/50 text-zinc-100 text-xs space-y-1.5"
                     data-testid="robustness-governance-notice"
                   >
-                    <div className="font-semibold flex items-center gap-2 text-amber-300">
+                    <div className="font-semibold flex items-center gap-2 text-zinc-100">
                       <AlertTriangle className="w-4 h-4" />
                       GOVERNANCE & DEPLOYMENT SAFETY SEPARATION
                     </div>
@@ -2285,7 +2285,7 @@ export function ParameterTrustMap({
                       </span>
                       <span>
                         Deployment Authorization Gate:{" "}
-                        <strong className="text-amber-400">
+                        <strong className="text-signal">
                           {robustnessData.deployment_authorization}
                         </strong>
                       </span>
@@ -2340,7 +2340,7 @@ export function ParameterTrustMap({
                       <div className="mt-1 text-sm font-bold font-mono">
                         <span className="text-white">{robustnessData.evaluated_scenarios_count} Evaluated</span>
                         <span className="text-zinc-400 mx-1">/</span>
-                        <span className={robustnessData.reversals_count > 0 ? "text-rose-400" : "text-emerald-400"}>
+                        <span className={robustnessData.reversals_count > 0 ? "text-rose-400" : "text-signal"}>
                           {robustnessData.reversals_count} Reversals
                         </span>
                       </div>
@@ -2419,14 +2419,14 @@ export function ParameterTrustMap({
                           <tbody className="divide-y divide-zinc-800 font-mono text-xs">
                             {robustnessData.reversal_scenarios.map((rev, idx) => (
                               <tr key={idx} className="hover:bg-zinc-900/50 transition">
-                                <td className="p-3 text-amber-400 font-semibold">{rev.scenario_id}</td>
+                                <td className="p-3 text-signal font-semibold">{rev.scenario_id}</td>
                                 <td className="p-3 text-rose-300 font-semibold">
                                   {rev.scenario_winner} <span className="text-xs text-zinc-400">(vs {rev.original_selection})</span>
                                 </td>
                                 <td className="p-3 text-zinc-300">
                                   {rev.decision_margin !== undefined && rev.decision_margin !== null ? rev.decision_margin.toFixed(4) : "—"}
                                 </td>
-                                <td className="p-3 text-cyan-300">{rev.nature}</td>
+                                <td className="p-3 text-signal">{rev.nature}</td>
                                 <td className="p-3 text-zinc-400 text-xs">
                                   {rev.parameter_values ? JSON.stringify(rev.parameter_values) : "—"}
                                 </td>
@@ -2442,7 +2442,7 @@ export function ParameterTrustMap({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                        <Target className="w-4 h-4 text-cyan-400" />
+                        <Target className="w-4 h-4 text-signal" />
                         Decision Boundary Crossings ({robustnessData.boundary_crossings?.length || 0})
                       </h3>
                       <span className="text-xs font-mono text-zinc-400">
@@ -2472,7 +2472,7 @@ export function ParameterTrustMap({
                               <tr key={idx} className="hover:bg-zinc-900/50 transition">
                                 <td className="p-3">
                                   <span className={`px-2 py-0.5 text-xs font-bold rounded ${
-                                    bc.crossing_type === "BISECTION_APPROXIMATED" ? "bg-cyan-950/70 border border-cyan-500/40 text-cyan-300" : "bg-zinc-800 text-zinc-300"
+                                    bc.crossing_type === "BISECTION_APPROXIMATED" ? "bg-black/30 border border-signal/40 text-signal" : "bg-zinc-800 text-zinc-300"
                                   }`}>
                                     {bc.crossing_type}
                                   </span>
@@ -2481,7 +2481,7 @@ export function ParameterTrustMap({
                                   {bc.critical_parameter || bc.critical_parameters?.join(", ") || "—"}
                                 </td>
                                 <td className="p-3 text-zinc-400">{bc.nominal_value ?? "—"}</td>
-                                <td className="p-3 text-amber-300 font-semibold">{bc.boundary_value !== undefined ? bc.boundary_value.toFixed(2) : "—"}</td>
+                                <td className="p-3 text-zinc-100 font-semibold">{bc.boundary_value !== undefined ? bc.boundary_value.toFixed(2) : "—"}</td>
                                 <td className="p-3 text-rose-300 font-semibold">
                                   {bc.parameter_shift_pct !== undefined ? `${bc.parameter_shift_pct.toFixed(1)}%` : "—"}
                                 </td>
@@ -2498,7 +2498,7 @@ export function ParameterTrustMap({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-amber-400" />
+                        <TrendingUp className="w-4 h-4 text-signal" />
                         Dominant Decision Uncertainties ({robustnessData.dominant_uncertainties?.length || 0})
                       </h3>
                       <span className="text-xs font-mono text-zinc-400">
@@ -2528,9 +2528,9 @@ export function ParameterTrustMap({
                               <tr key={idx} className="hover:bg-zinc-900/50 transition">
                                 <td className="p-3 text-zinc-400 font-bold">#{idx + 1}</td>
                                 <td className="p-3 text-white font-semibold">{du.parameter_name}</td>
-                                <td className="p-3 text-amber-400 font-bold">{du.impact_score !== undefined ? du.impact_score.toFixed(4) : "—"}</td>
+                                <td className="p-3 text-signal font-bold">{du.impact_score !== undefined ? du.impact_score.toFixed(4) : "—"}</td>
                                 <td className="p-3 text-zinc-300">{du.elasticity !== undefined ? du.elasticity.toFixed(3) : "—"}</td>
-                                <td className="p-3 text-cyan-300">{du.relative_uncertainty_span_pct !== undefined ? du.relative_uncertainty_span_pct.toFixed(1) : "—"}%</td>
+                                <td className="p-3 text-signal">{du.relative_uncertainty_span_pct !== undefined ? du.relative_uncertainty_span_pct.toFixed(1) : "—"}%</td>
                                 <td className="p-3 text-rose-300 font-semibold">{du.reversals_participated}</td>
                               </tr>
                             ))}
@@ -2544,7 +2544,7 @@ export function ParameterTrustMap({
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
                       <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                        <FlaskConical className="w-4 h-4 text-emerald-400" />
+                        <FlaskConical className="w-4 h-4 text-signal" />
                         Value of Information (VOI) Prioritizations ({robustnessData.voi_prioritizations?.length || 0})
                       </h3>
                       <span className="text-xs font-mono text-zinc-400">
@@ -2565,7 +2565,7 @@ export function ParameterTrustMap({
                               voi.priority_level === "HIGH"
                                 ? "bg-rose-950/20 border-rose-500/40"
                                 : voi.priority_level === "MEDIUM"
-                                ? "bg-amber-950/20 border-amber-500/40"
+                                ? "bg-black/30 border-signal/40"
                                 : "bg-blue-950/20 border-blue-500/40"
                             }`}
                           >
@@ -2576,7 +2576,7 @@ export function ParameterTrustMap({
                                   voi.priority_level === "HIGH"
                                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                     : voi.priority_level === "MEDIUM"
-                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/40"
+                                    ? "bg-black/30 text-zinc-100 border border-signal/40"
                                     : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
                                 }`}
                               >
@@ -2585,7 +2585,7 @@ export function ParameterTrustMap({
                             </div>
 
                             <div className="p-2.5 rounded bg-zinc-950/60 border border-zinc-800 text-xs space-y-1 font-mono">
-                              <div className="text-xs text-amber-400 uppercase font-semibold">Recommended Physical Experiment</div>
+                              <div className="text-xs text-signal uppercase font-semibold">Recommended Physical Experiment</div>
                               <div className="text-white">{voi.recommended_experiment}</div>
                               <div className="text-xs text-zinc-400 mt-1 flex justify-between">
                                 <span>Elasticity: {voi.elasticity}</span>
@@ -2605,7 +2605,7 @@ export function ParameterTrustMap({
                     <div className="space-y-3 pt-4 border-t border-zinc-800" data-testid="robustness-history">
                       <div className="flex items-center justify-between">
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                          <History className="w-4 h-4 text-amber-400" />
+                          <History className="w-4 h-4 text-signal" />
                           Robustness Analysis Lineage ({robustnessHistoryItems.length})
                         </h3>
                         <span className="text-xs font-mono text-zinc-400">Append-only audit trail</span>
@@ -2617,7 +2617,7 @@ export function ParameterTrustMap({
                             key={idx}
                             className={`p-3 rounded-lg border text-xs font-mono flex flex-col md:flex-row md:items-center justify-between gap-2 ${
                               hist.is_active
-                                ? "bg-zinc-900/80 border-amber-500/40 text-white"
+                                ? "bg-zinc-900/80 border-signal/40 text-white"
                                 : "bg-zinc-950/40 border-zinc-800 text-zinc-400"
                             }`}
                           >
@@ -2625,7 +2625,7 @@ export function ParameterTrustMap({
                               <div className="flex items-center gap-2">
                                 <span className="font-bold">{hist.robustness_classification}</span>
                                 {hist.is_active ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-black/30 text-signal border border-signal/40">
                                     ACTIVE
                                   </span>
                                 ) : (
@@ -2655,12 +2655,12 @@ export function ParameterTrustMap({
             <div className="space-y-6" data-testid="container-validation-planning">
               {/* Governance & Validation Separation Banner */}
               <div
-                className="p-4 rounded-lg bg-zinc-900/80 border border-amber-500/40 text-xs space-y-2"
+                className="p-4 rounded-lg bg-zinc-900/80 border border-signal/40 text-xs space-y-2"
                 data-testid="governance-separation-banner"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-bold text-amber-400 uppercase font-mono tracking-wider">
-                    <Scale className="w-4 h-4 text-amber-400" />
+                  <div className="flex items-center gap-2 font-bold text-signal uppercase font-mono tracking-wider">
+                    <Scale className="w-4 h-4 text-signal" />
                     Governance & Validation Separation Notice
                   </div>
                   <div className="flex items-center gap-2">
@@ -2714,7 +2714,7 @@ export function ParameterTrustMap({
                     className="px-3 py-1.5 text-xs font-semibold rounded bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 transition flex items-center gap-1.5"
                     data-testid="btn-open-new-plan-modal"
                   >
-                    <ClipboardList className="w-3.5 h-3.5 text-amber-400" />
+                    <ClipboardList className="w-3.5 h-3.5 text-signal" />
                     New Validation Plan
                   </button>
                 </div>
@@ -2737,7 +2737,7 @@ export function ParameterTrustMap({
                       onClick={() => setSelectedPlan(p)}
                       className={`px-3 py-1.5 text-xs font-mono rounded border transition flex items-center gap-2 ${
                         selectedPlan?.id === p.id
-                          ? "bg-amber-500/10 border-amber-500 text-amber-300"
+                          ? "bg-black/30 border-signal/40 text-zinc-100"
                           : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
                       }`}
                       data-testid={`btn-select-plan-${p.plan_id}`}
@@ -2762,7 +2762,7 @@ export function ParameterTrustMap({
                           <span className="text-sm font-bold font-mono text-white" data-testid="plan-code">
                             {selectedPlan.plan_id}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40">
+                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-black/30 text-signal border border-signal/40">
                             v{selectedPlan.plan_version}
                           </span>
                           <span
@@ -2792,7 +2792,7 @@ export function ParameterTrustMap({
                             <button
                               onClick={() => handleTransitionPlan(selectedPlan.id, "AUTHORIZED")}
                               disabled={validationLoading}
-                              className="px-2.5 py-1 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1"
+                              className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-white transition flex items-center gap-1"
                               data-testid="btn-transition-authorize"
                             >
                               <Lock className="w-3 h-3" />
@@ -2812,7 +2812,7 @@ export function ParameterTrustMap({
                           <button
                             onClick={() => handleTransitionPlan(selectedPlan.id, "IN_PROGRESS")}
                             disabled={validationLoading}
-                            className="px-2.5 py-1 text-xs font-semibold rounded bg-amber-600 hover:bg-amber-500 text-black font-bold transition"
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-black font-bold transition"
                             data-testid="btn-transition-inprogress"
                           >
                             Start Validation
@@ -2843,7 +2843,7 @@ export function ParameterTrustMap({
                             <button
                               onClick={() => handleTransitionPlan(selectedPlan.id, "ACCEPTED")}
                               disabled={validationLoading}
-                              className="px-2.5 py-1 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-500 text-white transition"
+                              className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-white transition"
                               data-testid="btn-transition-accept"
                             >
                               Accept Plan (Lead)
@@ -2873,7 +2873,7 @@ export function ParameterTrustMap({
                       </div>
                       <div>
                         <span className="text-zinc-400 block text-xs uppercase">Canonical Unit</span>
-                        <span className="text-amber-400 font-bold">{selectedPlan.unit || "—"}</span>
+                        <span className="text-signal font-bold">{selectedPlan.unit || "—"}</span>
                       </div>
                       <div>
                         <span className="text-zinc-400 block text-xs uppercase">Plan Hash</span>
@@ -2888,16 +2888,16 @@ export function ParameterTrustMap({
                   <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-3" data-testid="section-acceptance-criteria">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <CheckSquare className="w-4 h-4 text-amber-400" />
+                        <CheckSquare className="w-4 h-4 text-signal" />
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                           Authorized Acceptance Criteria
                         </h3>
                         {selectedPlan.status !== "DRAFT" && selectedPlan.status !== "PROPOSED" && (
                           <span
-                            className="px-2 py-0.5 rounded text-xs font-mono bg-zinc-800 text-emerald-400 border border-emerald-500/40 flex items-center gap-1"
+                            className="px-2 py-0.5 rounded text-xs font-mono bg-zinc-800 text-signal border border-signal/40 flex items-center gap-1"
                             data-testid="badge-criteria-sealed"
                           >
-                            <Lock className="w-3 h-3 text-emerald-400" />
+                            <Lock className="w-3 h-3 text-signal" />
                             CRITERIA SEALED UPON AUTHORIZATION
                           </span>
                         )}
@@ -2928,13 +2928,13 @@ export function ParameterTrustMap({
                                 <td className="p-2.5 text-zinc-300">
                                   {c.tolerance_band ? `[${c.tolerance_band[0]}, ${c.tolerance_band[1]}]` : "—"}
                                 </td>
-                                <td className="p-2.5 text-amber-400">{c.unit}</td>
+                                <td className="p-2.5 text-signal">{c.unit}</td>
                                 <td className="p-2.5">
                                   <span
                                     className={`px-1.5 py-0.5 rounded text-xs ${
                                       c.status === "AUTHORIZED" || c.status === "ESTABLISHED"
-                                        ? "bg-emerald-950/60 text-emerald-400 border border-emerald-500/30"
-                                        : "bg-amber-950/60 text-amber-400 border border-amber-500/30"
+                                        ? "bg-black/30 text-signal border border-signal/30"
+                                        : "bg-black/30 text-signal border border-signal/30"
                                     }`}
                                   >
                                     {c.status}
@@ -2998,7 +2998,7 @@ export function ParameterTrustMap({
                                   {ev.evidence_source_type}
                                 </span>
                                 {ev.is_physically_validated ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-emerald-950 text-emerald-400 border border-emerald-500/40 font-bold">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-signal text-signal border border-signal/40 font-bold">
                                     PHYSICAL
                                   </span>
                                 ) : (
@@ -3011,8 +3011,8 @@ export function ParameterTrustMap({
                                 <span
                                   className={`px-1.5 py-0.5 rounded text-xs font-mono font-bold ${
                                     ev.integrity_stage === "SOURCE_IDENTITY_VERIFIED" || ev.integrity_stage === "EVIDENCE_ACCEPTED"
-                                      ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40"
-                                      : "bg-amber-950 text-amber-300 border border-amber-500/40"
+                                      ? "bg-signal text-signal border border-signal/40"
+                                      : "bg-signal text-zinc-100 border border-signal/40"
                                   }`}
                                   data-testid={`badge-integrity-stage-${ev.id}`}
                                 >
@@ -3021,7 +3021,7 @@ export function ParameterTrustMap({
                                 <span
                                   className={`px-1.5 py-0.5 rounded text-xs font-mono font-bold ${
                                     ev.source_verification_status === "VERIFIED"
-                                      ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40"
+                                      ? "bg-signal text-signal border border-signal/40"
                                       : ev.source_verification_status === "REJECTED" || ev.source_verification_status === "REVOKED"
                                       ? "bg-rose-950 text-rose-300 border border-rose-500/40"
                                       : "bg-zinc-800 text-zinc-400 border border-zinc-700"
@@ -3033,10 +3033,10 @@ export function ParameterTrustMap({
                                 <span
                                   className={`px-2 py-0.5 rounded text-xs font-bold ${
                                     ev.review_status === "ACCEPTED"
-                                      ? "bg-emerald-950 text-emerald-300 border border-emerald-500/40"
+                                      ? "bg-signal text-signal border border-signal/40"
                                       : ev.review_status === "REJECTED"
                                       ? "bg-rose-950 text-rose-300 border border-rose-500/40"
-                                      : "bg-amber-950 text-amber-300 border border-amber-500/40"
+                                      : "bg-signal text-zinc-100 border border-signal/40"
                                   }`}
                                   data-testid={`badge-review-status-${ev.id}`}
                                 >
@@ -3058,7 +3058,7 @@ export function ParameterTrustMap({
                                       setShowVerifySourceModal(true);
                                     }}
                                     disabled={validationLoading}
-                                    className="px-2 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-600 hover:bg-emerald-900 text-xs"
+                                    className="px-2 py-0.5 rounded bg-signal text-signal border border-signal/40 hover:bg-signal text-xs"
                                     data-testid={`btn-open-verify-source-${ev.id}`}
                                   >
                                     Verify Source
@@ -3082,7 +3082,7 @@ export function ParameterTrustMap({
                                   <div className="flex items-center justify-end gap-1.5">
                                     <button
                                       onClick={() => handleReviewEvidence(selectedPlan.id, ev.id, "ACCEPTED")}
-                                      className="px-2 py-0.5 rounded bg-emerald-700 hover:bg-emerald-600 text-white text-xs"
+                                      className="px-2 py-0.5 rounded bg-signal hover:bg-signal text-white text-xs"
                                       data-testid={`btn-evidence-accept-${ev.id}`}
                                     >
                                       Accept
@@ -3118,7 +3118,7 @@ export function ParameterTrustMap({
                   <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-4" data-testid="card-gap-closure">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                        <CheckCircle2 className="w-4 h-4 text-signal" />
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                           Evidence Gap Closure Assessment
                         </h3>
@@ -3126,7 +3126,7 @@ export function ParameterTrustMap({
                       <button
                         onClick={() => handleEvaluateClosure(selectedPlan.id)}
                         disabled={closureLoading}
-                        className="px-3 py-1 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1.5 disabled:opacity-50"
+                        className="px-3 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-white transition flex items-center gap-1.5 disabled:opacity-50"
                         data-testid="btn-evaluate-closure"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${closureLoading ? "animate-spin" : ""}`} />
@@ -3140,8 +3140,8 @@ export function ParameterTrustMap({
                         <div
                           className={`p-4 rounded-lg border text-xs font-mono space-y-2 ${
                             closureAssessment.closure_verdict.startsWith("CLOSED")
-                              ? "bg-emerald-950/60 border-emerald-500/50 text-emerald-200"
-                              : "bg-amber-950/60 border-amber-500/50 text-amber-200"
+                              ? "bg-black/30 border-signal/50 text-signal"
+                              : "bg-black/30 border-signal/50 text-zinc-100"
                           }`}
                           data-testid="banner-closure-verdict"
                         >
@@ -3164,7 +3164,7 @@ export function ParameterTrustMap({
                           className="p-3 rounded bg-zinc-950 border border-zinc-800 text-xs text-zinc-400 space-y-1 font-sans"
                           data-testid="box-finite-sample-notice"
                         >
-                          <div className="font-bold font-mono text-amber-400 text-xs">
+                          <div className="font-bold font-mono text-signal text-xs">
                             FINITE SAMPLE SCOPE LIMITATION
                           </div>
                           <p>{closureAssessment.finite_sample_notice || "Empirical test runs narrow localized tolerance intervals without certifying the full infinite operational envelope."}</p>
@@ -3177,7 +3177,7 @@ export function ParameterTrustMap({
                   <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-4" data-testid="card-decision-reassessment">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-amber-400" />
+                        <TrendingUp className="w-4 h-4 text-signal" />
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                           Decision Robustness Reassessment & Delta
                         </h3>
@@ -3201,7 +3201,7 @@ export function ParameterTrustMap({
                           <span
                             className={`px-2.5 py-1 rounded text-xs font-mono font-bold border ${
                               reassessmentResult.reversal_status === "REVERSAL_RESOLVED"
-                                ? "bg-emerald-950 border-emerald-500 text-emerald-300"
+                                ? "bg-signal border-signal/40 text-signal"
                                 : reassessmentResult.reversal_status === "REVERSAL_PERSISTS"
                                 ? "bg-rose-950 border-rose-500 text-rose-300"
                                 : "bg-zinc-800 border-zinc-700 text-zinc-300"
@@ -3221,9 +3221,9 @@ export function ParameterTrustMap({
                                 {reassessmentResult.reassessment_delta.classification_before}
                               </span>
                             </div>
-                            <div className="p-3 rounded bg-zinc-950 border border-amber-500/40">
-                              <span className="text-xs text-amber-400 block uppercase font-bold">Classification After</span>
-                              <span className="text-emerald-400 font-bold">
+                            <div className="p-3 rounded bg-zinc-950 border border-signal/40">
+                              <span className="text-xs text-signal block uppercase font-bold">Classification After</span>
+                              <span className="text-signal font-bold">
                                 {reassessmentResult.reassessment_delta.classification_after}
                               </span>
                             </div>
@@ -3231,7 +3231,7 @@ export function ParameterTrustMap({
                               <span className="text-xs text-zinc-400 block uppercase">Reversals Before / After</span>
                               <span className="text-white">
                                 {reassessmentResult.reassessment_delta.reversals_before_count} →{" "}
-                                <span className="font-bold text-emerald-400">
+                                <span className="font-bold text-signal">
                                   {reassessmentResult.reassessment_delta.reversals_after_count}
                                 </span>
                               </span>
@@ -3240,7 +3240,7 @@ export function ParameterTrustMap({
                               <span className="text-xs text-zinc-400 block uppercase">Boundaries Before / After</span>
                               <span className="text-white">
                                 {reassessmentResult.reassessment_delta.boundaries_before_count} →{" "}
-                                <span className="font-bold text-emerald-400">
+                                <span className="font-bold text-signal">
                                   {reassessmentResult.reassessment_delta.boundaries_after_count}
                                 </span>
                               </span>
@@ -3261,7 +3261,7 @@ export function ParameterTrustMap({
                     <div className="space-y-3 pt-4 border-t border-zinc-800" data-testid="list-reassessment-history">
                       <div className="flex items-center justify-between">
                         <h4 className="text-xs font-semibold uppercase font-mono text-zinc-300 flex items-center gap-2">
-                          <History className="w-4 h-4 text-amber-400" />
+                          <History className="w-4 h-4 text-signal" />
                           Reassessment Audit History ({historicalReassessments.length})
                         </h4>
                         <span className="text-xs font-mono text-zinc-400">Immutable ledger</span>
@@ -3273,7 +3273,7 @@ export function ParameterTrustMap({
                             key={idx}
                             className={`p-3 rounded-lg border text-xs font-mono flex flex-col md:flex-row md:items-center justify-between gap-2 ${
                               r.is_active
-                                ? "bg-zinc-900/80 border-amber-500/40 text-white"
+                                ? "bg-zinc-900/80 border-signal/40 text-white"
                                 : "bg-zinc-950/40 border-zinc-800 text-zinc-400"
                             }`}
                           >
@@ -3281,7 +3281,7 @@ export function ParameterTrustMap({
                               <div className="flex items-center gap-2">
                                 <span className="font-bold">{r.reversal_status}</span>
                                 {r.is_active ? (
-                                  <span className="px-1.5 py-0.2 rounded text-xs bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                                  <span className="px-1.5 py-0.2 rounded text-xs bg-black/30 text-signal border border-signal/40">
                                     ACTIVE
                                   </span>
                                 ) : (
@@ -3317,7 +3317,7 @@ export function ParameterTrustMap({
                   >
                     <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <ClipboardList className="w-4 h-4 text-amber-400" />
+                        <ClipboardList className="w-4 h-4 text-signal" />
                         Create Engineering Validation Plan
                       </h3>
                       <button
@@ -3500,7 +3500,7 @@ export function ParameterTrustMap({
                           id="chk-phys"
                           checked={isPhysicallyValidated}
                           onChange={(e) => setIsPhysicallyValidated(e.target.checked)}
-                          className="rounded border-zinc-700 bg-zinc-950 text-emerald-500"
+                          className="rounded border-zinc-700 bg-zinc-950 text-signal"
                           data-testid="chk-physically-validated"
                         />
                         <label htmlFor="chk-phys" className="text-zinc-300 font-mono text-xs">
@@ -3549,12 +3549,12 @@ export function ParameterTrustMap({
             <div className="space-y-6" data-testid="container-decision-dossiers">
               {/* Governance & Decision Separation Policy Banner */}
               <div
-                className="p-4 rounded-lg bg-zinc-900/80 border border-amber-500/40 text-xs space-y-2"
+                className="p-4 rounded-lg bg-zinc-900/80 border border-signal/40 text-xs space-y-2"
                 data-testid="governance-separation-notice-v2"
               >
                 <div className="flex items-center justify-between">
-                  <div className="flex items-center gap-2 font-bold text-amber-400 uppercase font-mono tracking-wider">
-                    <Scale className="w-4 h-4 text-amber-400" />
+                  <div className="flex items-center gap-2 font-bold text-signal uppercase font-mono tracking-wider">
+                    <Scale className="w-4 h-4 text-signal" />
                     Governance & Decision Separation Policy (Phase 6.7)
                   </div>
                   <div className="flex items-center gap-2">
@@ -3612,7 +3612,7 @@ export function ParameterTrustMap({
                     className="px-3 py-1.5 text-xs font-semibold rounded bg-zinc-800 hover:bg-zinc-700 text-white border border-zinc-700 transition flex items-center gap-1.5"
                     data-testid="btn-open-compile-dossier"
                   >
-                    <FileCheck2 className="w-3.5 h-3.5 text-amber-400" />
+                    <FileCheck2 className="w-3.5 h-3.5 text-signal" />
                     Compile Decision Dossier
                   </button>
                 </div>
@@ -3635,7 +3635,7 @@ export function ParameterTrustMap({
                       onClick={() => setSelectedDossier(d)}
                       className={`px-3 py-1.5 text-xs font-mono rounded border transition flex items-center gap-2 ${
                         selectedDossier?.id === d.id
-                          ? "bg-amber-500/10 border-amber-500 text-amber-300"
+                          ? "bg-black/30 border-signal/40 text-zinc-100"
                           : "bg-zinc-900 border-zinc-800 text-zinc-400 hover:text-zinc-200"
                       }`}
                       data-testid={`btn-select-dossier-${d.dossier_number}`}
@@ -3660,7 +3660,7 @@ export function ParameterTrustMap({
                           <span className="text-sm font-bold font-mono text-white" data-testid="dossier-number">
                             {selectedDossier.dossier_number}
                           </span>
-                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-400 border border-amber-500/40" data-testid="dossier-version">
+                          <span className="text-xs px-2 py-0.5 rounded font-mono font-bold bg-black/30 text-signal border border-signal/40" data-testid="dossier-version">
                             v{selectedDossier.dossier_version}
                           </span>
                           <span
@@ -3670,7 +3670,7 @@ export function ParameterTrustMap({
                             {selectedDossier.governance_state}
                           </span>
                           {selectedDossier.is_active ? (
-                            <span className="text-xs px-1.5 py-0.2 rounded font-mono bg-emerald-950 text-emerald-400 border border-emerald-500/40">
+                            <span className="text-xs px-1.5 py-0.2 rounded font-mono bg-signal text-signal border border-signal/40">
                               ACTIVE
                             </span>
                           ) : (
@@ -3718,7 +3718,7 @@ export function ParameterTrustMap({
                           <button
                             onClick={() => handleAdvanceDossierGovernance(selectedDossier.id, "APPROVE_DECISION")}
                             disabled={dossierLoading}
-                            className="px-2.5 py-1 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-500 text-white transition flex items-center gap-1 font-bold"
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-white transition flex items-center gap-1 font-bold"
                             data-testid="btn-dossier-approve-decision"
                           >
                             <CheckCircle2 className="w-3.5 h-3.5" />
@@ -3750,7 +3750,7 @@ export function ParameterTrustMap({
                       </div>
                       <div>
                         <span className="text-zinc-400 block text-xs uppercase">Dossier Content Hash</span>
-                        <span className="text-amber-400 truncate block font-bold" title={selectedDossier.dossier_content_hash} data-testid="dossier-content-hash">
+                        <span className="text-signal truncate block font-bold" title={selectedDossier.dossier_content_hash} data-testid="dossier-content-hash">
                           {selectedDossier.dossier_content_hash.slice(0, 16)}...
                         </span>
                       </div>
@@ -3782,7 +3782,7 @@ export function ParameterTrustMap({
                       </div>
                       <div className="p-2 rounded bg-zinc-950 border border-zinc-800">
                         <span className="text-zinc-400 block uppercase">Decision Approval</span>
-                        <span className="text-emerald-400 font-bold">{selectedDossier.decision_approval_status}</span>
+                        <span className="text-signal font-bold">{selectedDossier.decision_approval_status}</span>
                       </div>
                     </div>
                   </div>
@@ -3791,7 +3791,7 @@ export function ParameterTrustMap({
                   {selectedDossier.before_after_comparison && (
                     <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-3" data-testid="section-dossier-comparison">
                       <div className="flex items-center gap-2">
-                        <TrendingUp className="w-4 h-4 text-amber-400" />
+                        <TrendingUp className="w-4 h-4 text-signal" />
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                           Before / After Decision Robustness Delta
                         </h3>
@@ -3801,20 +3801,20 @@ export function ParameterTrustMap({
                           <span className="text-xs text-zinc-400 block uppercase">Baseline State</span>
                           <span className="text-zinc-400 font-bold">{selectedDossier.before_after_comparison.baseline_robustness_state || "—"}</span>
                         </div>
-                        <div className="p-3 rounded bg-zinc-950 border border-amber-500/40">
-                          <span className="text-xs text-amber-400 block uppercase font-bold">Reassessed State</span>
-                          <span className="text-emerald-400 font-bold">{selectedDossier.before_after_comparison.reassessed_robustness_state || "—"}</span>
+                        <div className="p-3 rounded bg-zinc-950 border border-signal/40">
+                          <span className="text-xs text-signal block uppercase font-bold">Reassessed State</span>
+                          <span className="text-signal font-bold">{selectedDossier.before_after_comparison.reassessed_robustness_state || "—"}</span>
                         </div>
                         <div className="p-3 rounded bg-zinc-950 border border-zinc-800">
                           <span className="text-xs text-zinc-400 block uppercase">Reversals Count</span>
                           <span className="text-white">
                             {selectedDossier.before_after_comparison.baseline_reversals_count ?? "—"} →{" "}
-                            <span className="font-bold text-emerald-400">{selectedDossier.before_after_comparison.reassessed_reversals_count ?? "—"}</span>
+                            <span className="font-bold text-signal">{selectedDossier.before_after_comparison.reassessed_reversals_count ?? "—"}</span>
                           </span>
                         </div>
                         <div className="p-3 rounded bg-zinc-950 border border-zinc-800">
                           <span className="text-xs text-zinc-400 block uppercase">Closure Verdict</span>
-                          <span className="text-emerald-400 font-bold">{selectedDossier.before_after_comparison.closure_verdict || "—"}</span>
+                          <span className="text-signal font-bold">{selectedDossier.before_after_comparison.closure_verdict || "—"}</span>
                         </div>
                       </div>
                     </div>
@@ -3823,7 +3823,7 @@ export function ParameterTrustMap({
                   {/* Contradictory Evidence & Unresolved Assumptions Card */}
                   <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-4" data-testid="section-dossier-contradictions">
                     <div className="flex items-center gap-2">
-                      <AlertTriangle className="w-4 h-4 text-amber-400" />
+                      <AlertTriangle className="w-4 h-4 text-signal" />
                       <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                         Contradictory Evidence & Unresolved Assumptions
                       </h3>
@@ -3871,7 +3871,7 @@ export function ParameterTrustMap({
                   <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-3" data-testid="section-dossier-audit">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <History className="w-4 h-4 text-amber-400" />
+                        <History className="w-4 h-4 text-signal" />
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                           Review Audit Trail ({selectedDossier.review_audit_trail ? selectedDossier.review_audit_trail.length : 0})
                         </h3>
@@ -3894,7 +3894,7 @@ export function ParameterTrustMap({
                           {selectedDossier.review_audit_trail && selectedDossier.review_audit_trail.length > 0 ? (
                             selectedDossier.review_audit_trail.map((entry: any, idx: number) => (
                               <tr key={idx} className="hover:bg-zinc-800/30">
-                                <td className="p-2.5 text-amber-300 font-bold">{entry.action_type}</td>
+                                <td className="p-2.5 text-zinc-100 font-bold">{entry.action_type}</td>
                                 <td className="p-2.5 text-white">{entry.reviewer_identity || entry.reviewer_user_id || "—"}</td>
                                 <td className="p-2.5 text-zinc-400">{entry.reviewer_role}</td>
                                 <td className="p-2.5 text-zinc-400">{entry.timestamp ? new Date(entry.timestamp).toLocaleString() : "—"}</td>
@@ -3928,7 +3928,7 @@ export function ParameterTrustMap({
                   >
                     <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <FileCheck2 className="w-4 h-4 text-amber-400" />
+                        <FileCheck2 className="w-4 h-4 text-signal" />
                         Compile Engineering Decision Dossier
                       </h3>
                       <button
@@ -4022,7 +4022,7 @@ export function ParameterTrustMap({
                   >
                     <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <ShieldCheck className="w-4 h-4 text-emerald-400" />
+                        <ShieldCheck className="w-4 h-4 text-signal" />
                         Verify Evidence Source Authenticity
                       </h3>
                       <button
@@ -4088,7 +4088,7 @@ export function ParameterTrustMap({
                       <button
                         onClick={() => verifyingEvidenceId && handleVerifyEvidenceSource(verifyingEvidenceId)}
                         disabled={validationLoading}
-                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-emerald-600 hover:bg-emerald-500 text-white font-bold"
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-signal text-white font-bold"
                         data-testid="btn-submit-verify-source"
                       >
                         Verify Source

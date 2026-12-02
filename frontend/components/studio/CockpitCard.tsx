@@ -1,0 +1,79 @@
+"use client";
+
+import { CockpitNumber } from "./viewMode";
+
+const TONE: Record<string, string> = {
+  ok: "text-signal",
+  warn: "text-signal",
+  bad: "text-fault",
+  plain: "text-white",
+};
+
+export interface CockpitCardProps {
+  numbers: CockpitNumber[];
+}
+
+/** How wide the grid is for a given number of values, and which cell has to span. */
+function layout(count: number): { cols: 1 | 2 | 3; spanLast: boolean } {
+  if (count <= 1) return { cols: 1, spanLast: false };
+  if (count === 2) return { cols: 2, spanLast: false };
+  if (count === 3) return { cols: 2, spanLast: true };
+  if (count === 4) return { cols: 2, spanLast: false };
+  if (count === 5) return { cols: 2, spanLast: true };
+  if (count === 6) return { cols: 3, spanLast: false };
+  return { cols: 3, spanLast: false };
+}
+
+/** Long values shrink instead of wrapping: a value broken over two lines reads as two values. */
+function valueClass(value: string): string {
+  if (value.length > 14) return "text-sm";
+  if (value.length > 8) return "text-base";
+  return "text-lg";
+}
+
+/**
+ * The numbers that matter, as a card in the left column: label over value, unit beside it.
+ * It handles one value or six, numbers or text, and it never leaves a hole in the grid.
+ */
+export default function CockpitCard({ numbers }: CockpitCardProps) {
+  // A page that has not run yet still shows its cockpit, empty and saying why. An absent card
+  // reads as a missing feature; a card with dashes or zeros reads as a broken result.
+  if (numbers.length === 0) {
+    return (
+      <section data-testid="studio-cockpit-card" className="rounded border border-hairline bg-panel" aria-label="Cockpit">
+        <header className="flex items-center justify-between border-b border-hairline px-3 py-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Cockpit</h2>
+        </header>
+        <p data-testid="studio-cockpit-empty" className="px-3 py-4 text-xs text-gray-400">
+          No numbers yet. Run the solver to fill the cockpit.
+        </p>
+      </section>
+    );
+  }
+
+  const { cols, spanLast } = layout(numbers.length);
+  const gridCols = cols === 1 ? "grid-cols-1" : cols === 2 ? "grid-cols-2" : "grid-cols-3";
+
+  return (
+    <section data-testid="studio-cockpit-card" className="rounded border border-hairline bg-panel" aria-label="Cockpit">
+      <header className="flex items-center justify-between border-b border-hairline px-3 py-2">
+        <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Cockpit</h2>
+      </header>
+      <dl data-testid="studio-numbers" className={`grid ${gridCols} gap-px bg-hairline`}>
+        {numbers.map((n, i) => (
+          <div
+            key={n.id}
+            title={n.hint}
+            className={`min-w-0 bg-panel px-3 py-2.5 ${spanLast && i === numbers.length - 1 ? "col-span-2" : ""}`}
+          >
+            <dt className="text-xs uppercase leading-tight tracking-wide text-gray-500">{n.label}</dt>
+            <dd className={`mt-1 flex flex-wrap items-baseline gap-x-1 font-mono leading-none tabular-nums ${TONE[n.tone ?? "ok"]} ${valueClass(n.value)}`}>
+              <span className="min-w-0 break-words">{n.value}</span>
+              {n.unit ? <span className="text-xs font-normal text-gray-500">{n.unit}</span> : null}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </section>
+  );
+}

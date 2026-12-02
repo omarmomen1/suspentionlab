@@ -16,12 +16,12 @@ interface PlanGateProps {
 const PLAN_COPY = {
   PRO: {
     badge: "PRO",
-    color: "text-amber-400 border-amber-500/30 bg-amber-500/10",
+    color: "text-signal border-signal/30 bg-black/30",
     desc: "Upgrade to Pro Engineer ($79/mo) to unlock full telemetry, multi-body solvers, and exports.",
   },
   ENTERPRISE: {
     badge: "ENTERPRISE",
-    color: "text-cyan-400 border-cyan-500/30 bg-cyan-950/20",
+    color: "text-signal border-signal/30 bg-black/30",
     desc: "This capability is included with the Race Team & Consultancy Pass ($499/yr — Up to 10 Seats) for institutional setup lineage and signed approvals.",
   },
 };
@@ -138,7 +138,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
           {feature && <h2 className="text-base sm:text-lg font-bold text-white tracking-tight pt-1">{feature}</h2>}
         </div>
         <div className="text-right font-mono">
-          <div className="text-xs font-bold text-amber-400">
+          <div className="text-xs font-bold text-signal">
             {required === "ENTERPRISE" ? "$499 / yr" : "$79 / mo"}
           </div>
           <div className="text-xs text-slate-400">
@@ -155,7 +155,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
             key={item.code}
             className="p-3 rounded-xl bg-[#090a0e] border border-[#1d202b] space-y-1"
           >
-            <div className="flex items-center gap-2 font-mono text-xs text-cyan-400 uppercase tracking-wider font-bold">
+            <div className="flex items-center gap-2 font-mono text-xs text-signal uppercase tracking-wider font-bold">
               <span>[{item.code}]</span>
               <span className="text-slate-100 font-sans text-xs tracking-normal normal-case font-semibold">
                 {item.title}

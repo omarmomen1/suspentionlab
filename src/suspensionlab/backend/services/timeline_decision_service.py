@@ -406,11 +406,6 @@ class TimelineDecisionService:
         res = await db.execute(stmt)
         records = res.scalars().all()
 
-        # If database is empty, seed canonical development events for instant rich experience
-        if not records:
-            seeded = await TimelineDecisionService._seed_canonical_timeline(db, user_id, team_id)
-            return seeded
-
         return [TimelineDecisionService._event_to_dict(r) for r in records]
 
     @staticmethod
@@ -539,93 +534,6 @@ class TimelineDecisionService:
             "linked_entity_id": ev.linked_entity_id,
             "created_at": ev.created_at.isoformat() if ev.created_at else None,
         }
-
-    @staticmethod
-    async def _seed_canonical_timeline(
-        db: AsyncSession,
-        user_id: str,
-        team_id: Optional[str],
-    ) -> List[Dict[str, Any]]:
-        """Seeds canonical 11-step vehicle development timeline matching Section 10."""
-        canonical_events = [
-            {
-                "event_type": "vehicle_change",
-                "title": "Geometry V1 Baseline Released",
-                "description": "Initial 2026 Aero specification chassis hardpoints baseline imported from CAD.",
-                "author": "Chief Chassis Engineer",
-                "approval_status": "APPROVED",
-                "params": {"m_s": 320.0, "k_s": 35000.0, "c": 2200.0},
-            },
-            {
-                "event_type": "setup_change",
-                "title": "Spring Revision rev-02",
-                "description": "Increased front heave spring rate +14% for underbody ground-effect aero platform stability.",
-                "author": "Performance Director",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 40000.0, "c": 2200.0},
-            },
-            {
-                "event_type": "telemetry_session",
-                "title": "FP1 Telemetry Ingestion (100 Hz)",
-                "description": "Captured 18 laps at Silverstone. Triple-axis accelerometers and laser ride height sensors active.",
-                "author": "Data Engineer",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 40000.0, "c": 2200.0},
-            },
-            {
-                "event_type": "calibration",
-                "title": "Digital Twin Calibration V4",
-                "description": "Welch PSD parameter identification matched sprung natural frequency to 1.78 Hz with ζ = 0.38.",
-                "author": "Dynamics Specialist",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 38500.0, "c": 2350.0},
-            },
-            {
-                "event_type": "optimization",
-                "title": "Multi-Objective Pareto Optimization",
-                "description": "Evaluated 25 candidate setups. CAND-04 identified as optimal compromise closest to Utopia point.",
-                "author": "Simulation Lead",
-                "approval_status": "RECOMMENDED",
-                "params": {"m_s": 320.0, "k_s": 39200.0, "c": 2450.0},
-            },
-            {
-                "event_type": "validation",
-                "title": "7-Post Rig Benchmark Verification",
-                "description": "Numerical solver validated against K&C Rig Test 104 with R² = 0.941 correlation.",
-                "author": "V&V Lead",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 39200.0, "c": 2450.0},
-            },
-            {
-                "event_type": "approval",
-                "title": "Setup V17 Approved for Track Deployment",
-                "description": "Chief Race Engineer signed off setup configuration with cryptographic HMAC signature.",
-                "author": "Chief Race Engineer",
-                "approval_status": "APPROVED",
-                "params": {"m_s": 320.0, "k_s": 39200.0, "c": 2450.0},
-            },
-        ]
-
-        created = []
-        for ev in canonical_events:
-            rec = await TimelineDecisionService.create_timeline_event(
-                db=db,
-                user_id=user_id,
-                team_id=team_id,
-                event_type=ev["event_type"],
-                title=ev["title"],
-                description=ev["description"],
-                author=ev["author"],
-                vehicle_ref="CAR-2026-07",
-                setup_ref="SETUP-V17",
-                model_version="QCAR-ODE-RK45-v2.4",
-                before_state={"params": {"k_s": 35000.0, "c": 2200.0}},
-                after_state={"params": ev["params"]},
-                approval_status=ev["approval_status"],
-            )
-            created.append(rec)
-
-        return created
 
     @staticmethod
     async def reconstruct_institutional_memory(
