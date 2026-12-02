@@ -32,9 +32,13 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PDFExport from "../../components/PDFExport";
 import { handlingExportMetrics } from "../../lib/exportMetrics";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
-import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
-import { verdictStatus } from "../../lib/v2/status";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { StudioItem } from "../../components/studio/viewMode";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { verdictStatus, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
 import PlanGate from "../../components/PlanGate";
@@ -52,6 +56,15 @@ import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 
+/** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
+const handlingLayout = (spec: Record<string, unknown>) => {
+  const l = darkLayout(spec as any) as any;
+  l.title = { ...(l.title ?? {}), x: 0.02, xanchor: "left", xref: "container", yref: "container", y: 0.9, yanchor: "top" };
+  l.margin = { ...(l.margin ?? {}), t: 56, r: 12, l: 64 };
+  l.yaxis = { ...(l.yaxis ?? {}), automargin: true, title: { ...((l.yaxis ?? {}).title ?? {}), standoff: 8 } };
+  return l;
+};
+
 const TABS = [
   { label: "Handling Diagram", icon: TrendingUp },
   { label: "Load Transfer", icon: Layers },
@@ -61,12 +74,21 @@ const TABS = [
   { label: "Sensitivity", icon: Sliders },
 ];
 
+/** The six analyses this page can show, in the cockpit's own vocabulary. */
+const HANDLING_PANELS: StudioItem[] = TABS.map((t, i) => ({
+  id: `handling-${i}`,
+  label: t.label,
+  kind: "panel",
+  layer: 2,
+}));
+
 type Toast = { msg: string; type: "success" | "error" };
 
 function HandlingDashboard() {
   const { fetchWithAuth } = useAuth();
   const [isRunning, setIsRunning] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
+  const layers = useStudioLayers("handling");
   const [toast, setToast] = useState<Toast | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [telemetryData, setTelemetryData] = useState<any | null>(null);
@@ -356,7 +378,10 @@ function HandlingDashboard() {
   }, [diagramData]);
 
   // V2 verdict. The handling model reports UNVALIDATED | PROVISIONAL | VALIDATED.
-  const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier: validityData?.model_validation_status ?? null });
+  const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier: validityData?.model_validation_status ?? null, hasBaseline: false });
+  // The shell needs one label for the header pill and the footer receipt; the verdict helper
+  // only sets one for the special cases, so fall back to the canonical state name.
+  const verdictText = isRunning ? "Solving" : verdict.label ?? V2_LABEL[verdict.status];
 
   return (
     <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0 bg-[#0a0a0c] text-white">
@@ -366,7 +391,7 @@ function HandlingDashboard() {
           aria-live="polite"
           className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl shadow-2xl border text-sm font-medium transition-all ${
             toast.type === "success"
-              ? "bg-[#0a1f12] border-emerald-800/50 text-emerald-300"
+              ? "bg-[#0a1f12] border-signal/40 text-signal"
               : "bg-[#1f0a0a] border-red-800/50 text-red-300"
           }`}
         >
@@ -377,124 +402,112 @@ function HandlingDashboard() {
         </div>
       )}
 
-      {/* Top Header Bar */}
-      <div className="flex items-center justify-between shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">
-              Handling & Understeer Cockpit
-            </span>
-            <span className="px-1.5 py-0.5 rounded bg-emerald-500/10 border border-emerald-500/30 text-xs font-semibold text-emerald-400">
-              Pacejka MF 5.2 Canonical
-            </span>
-          </div>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight flex items-center gap-2">
-            Vehicle Dynamics & Load Transfer
-          </h1>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Validity Badge */}
-          {validityData && (
-            <button
-              onClick={() => setShowValidityModal(true)}
-              className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#2a2a2e] bg-[#141416] hover:bg-[#1e1e22] text-xs font-medium transition-colors"
-              title="Click to view full mathematical & physical validity checks"
-            >
-              <ShieldCheck size={13} className="text-emerald-400" />
-              <span className="text-gray-300">Validity:</span>
-              <span className="text-emerald-400 font-bold">{validityData.model_validation_status}</span>
-            </button>
-          )}
-
-          {/* Provenance Badge */}
-          {provenanceData && (
-            <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#222] bg-[#111] text-xs text-gray-400 font-mono">
-              <span>LUT: {provenanceData.kinematics_study_id}</span>
-              <span className="text-zinc-300">|</span>
-              <span>{provenanceData.solver_versions.handling_dynamics}</span>
-            </div>
-          )}
-
-          <SimHistory
-            storageKey="sl_sim_history_handling"
-            renderParams={(p) => [
-              ["Speed", `${p.v_init_kph} km/h`],
-              ["RollDist", `${p.roll_dist * 100}%`],
-              ["Maneuver", p.maneuver_type],
-            ]}
-            onRestore={(p) => {
-              setParams((prev) => ({ ...prev, ...p }));
-              showToast("Restored from history", "success");
-            }}
-          />
-
-          {/* Undo/Redo/Reset */}
-          <div className="flex items-center bg-[#141416] border border-[#252525] rounded-lg overflow-hidden">
-            <button
-              onClick={undo}
-              disabled={!canUndo}
-              title="Undo (Ctrl+Z)"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 disabled:opacity-30 transition-colors"
-            >
-              <Undo2 size={14} />
-            </button>
-            <button
-              onClick={redo}
-              disabled={!canRedo}
-              title="Redo (Ctrl+Y)"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-gray-400 border-l border-[#252525] disabled:opacity-30 transition-colors"
-            >
-              <Redo2 size={14} />
-            </button>
-            <button
-              onClick={reset}
-              title="Reset to Defaults"
-              className="px-2.5 py-1.5 hover:bg-[#1e1e20] text-red-400 border-l border-[#252525] transition-colors"
-            >
-              <RotateCcw size={14} />
-            </button>
-          </div>
-
-          <button
-            onClick={saveProfile}
-            disabled={isSaving}
-            className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40"
-          >
-            <Save size={13} className="text-signal" /> Save Setup
-          </button>
-
-          <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`}
-            metrics={handlingExportMetrics(diagramData, scenarioData)} />
-          <DataExport results={diagramData} fileName={`Handling_Analysis`} />
-
-          <button
-            onClick={runFullAnalysis}
-            disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              isRunning
-                ? "bg-[#222] text-zinc-400 cursor-not-allowed"
-                : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"
-            }`}
-          >
-            {isRunning ? (
-              <>
-                <div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />
-                Solving ODE...
-              </>
-            ) : (
-              <>
-                <Play size={13} fill="currentColor" /> Solve Handling
-              </>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {/* Main Workspace Layout */}
-      <StudioShell>
-        {/* Left Parameter Drawer */}
-        <ShellLeft className="lg:w-60">
+      <StudioCockpit
+        pageId="handling"
+        title="Vehicle Dynamics & Load Transfer"
+        subtitle="Handling and understeer cockpit · Pacejka MF 5.2 canonical"
+        methodLabel="Pacejka MF 5.2"
+        status={{
+          label: verdictText,
+          tone: isRunning ? "idle" : verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : "warn",
+        }}
+        numbers={[
+          { id: "kus", label: "Understeer gradient", value: isRunning ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
+          { id: "ay", label: "Peak lateral grip", value: isRunning ? "\u2014" : peakAy.toFixed(2), unit: "G" },
+          { id: "tau", label: "Yaw time constant", value: isRunning ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
+          { id: "axle", label: "Limiting axle", value: isRunning ? "\u2014" : limitingAxle },
+        ]}
+        primaryAction={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning, disabled: isRunning }}
+        onUndo={canUndo ? undo : undefined}
+        onRedo={canRedo ? redo : undefined}
+        onReset={reset}
+        secondaryActions={
+          <>
+            {validityData ? (
+              <button
+                onClick={() => setShowValidityModal(true)}
+                className="flex items-center gap-1.5 px-2.5 py-1 rounded border border-hairline bg-panel text-xs text-gray-300 hover:text-white"
+                title="Click to view full mathematical and physical validity checks"
+              >
+                <ShieldCheck size={12} className="text-signal" />
+                <span>Validity</span>
+                <span className="font-bold text-signal">{validityData.model_validation_status}</span>
+              </button>
+            ) : null}
+            {provenanceData ? (
+              <span className="flex items-center gap-1.5 rounded border border-hairline bg-panel px-2 py-1 font-mono text-xs text-gray-400">
+                LUT {provenanceData.kinematics_study_id} | {provenanceData.solver_versions.handling_dynamics}
+              </span>
+            ) : null}
+            <SimHistory
+              storageKey="sl_sim_history_handling"
+              renderParams={(p) => [
+                ["Speed", `${p.v_init_kph} km/h`],
+                ["RollDist", `${p.roll_dist * 100}%`],
+                ["Maneuver", p.maneuver_type],
+              ]}
+              onRestore={(p) => {
+                setParams((prev) => ({ ...prev, ...p }));
+                showToast("Restored from history", "success");
+              }}
+            />
+            <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`}
+              metrics={handlingExportMetrics(diagramData, scenarioData)} />
+            <DataExport results={diagramData} fileName="Handling_Analysis" />
+          </>
+        }
+        leftCards={
+          <>
+            <VerdictRail
+              status={isRunning ? "UNVERIFIED" : verdict.status}
+              statusLabel={verdictText}
+              heroes={[
+                { label: "Understeer gradient", value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
+                { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
+                { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
+              ]}
+              solverVersion={provenanceData?.solver_versions?.handling_dynamics}
+            />
+            <StudioCard title="Test conditions" testId="handling-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Vehicle speed</dt>
+                  <dd className="font-mono text-gray-100">{params.v_init_kph} km/h</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Maneuver</dt>
+                  <dd className="truncate font-mono text-gray-100">{params.maneuver_type}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Roll distribution</dt>
+                  <dd className="font-mono text-gray-100">{(computedRollDist * 100).toFixed(1)}%</dd>
+                </div>
+              </dl>
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: [
+            { label: "Mass", value: params.m.toFixed(0), unit: "kg" },
+            { label: "CG height", value: params.h_cg.toFixed(2), unit: "m" },
+            { label: "Track width F", value: params.tw_f.toFixed(2), unit: "m" },
+            { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
+            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: "N/m" },
+            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: "N/m" },
+            { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: "N/m" },
+            { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: "N/m" },
+            { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
+            { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
+            { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
+            { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
+            { label: "Roll stiffness F", value: kRollFront.toFixed(0), unit: "Nm/rad" },
+            { label: "Roll stiffness R", value: kRollRear.toFixed(0), unit: "Nm/rad" },
+            { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
+            { label: "Vehicle speed", value: params.v_init_kph.toFixed(0), unit: "km/h" },
+            { label: "Maneuver", value: params.maneuver_type },
+          ],
+          allInputs: (
+            <div className="space-y-4">
         <div className="w-full lg:w-64 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
           <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
@@ -605,71 +618,34 @@ function HandlingDashboard() {
             </ParamSection>
           </div>
         </div>
-        </ShellLeft>
-
-        {/* Right Dashboard Area */}
-        <ShellCenter>
-        <div id="sim-report" className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
-          {/* Top KPI Cards */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
-            <KPICard
-              label="Understeer Gradient"
-              value={kusLinear}
-              unit="deg/G"
-              status={kusLinear > 0.1 ? "good" : kusLinear < -0.1 ? "bad" : "neutral"}
-            />
-            <KPICard
-              label="Peak Lateral Grip"
-              value={peakAy}
-              unit="G"
-              status={peakAy >= 1.05 ? "good" : "warn"}
-            />
-            <KPICard
-              label="Yaw Time Constant"
-              value={yawTau}
-              unit="ms"
-              status={yawTau <= 220 ? "good" : "warn"}
-            />
-            <KPICard
-              label="Limiting Axle"
-              value={limitingAxle}
-              unit=""
-              status={limitingAxle === "BALANCED" ? "good" : "neutral"}
-            />
-          </div>
-
+            </div>
+          ),
+        }}
+        footer={{
+          build: provenanceData?.solver_versions?.handling_dynamics ?? null,
+          acceptance: verdictText,
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={HANDLING_PANELS}
+      >
+          {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
+          <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
           {assumptionsWarnings.length > 0 && (
-            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded-lg border border-amber-500/40 bg-amber-950/30 px-3 py-2 text-xs text-amber-200 flex items-start gap-2">
-              <AlertTriangle size={14} className="text-amber-400 shrink-0 mt-0.5" />
+            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
+              <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-semibold text-amber-300">Geometry Assumption Notice: </span>
+                <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
                 <span>{assumptionsWarnings.join(" • ")}</span>
               </div>
             </div>
           )}
 
-          {/* Navigation Tabs */}
-          <div className="flex gap-1.5 shrink-0 border-b border-[#1e1e22] pb-1.5">
-            {TABS.map((tab, i) => {
-              const Icon = tab.icon;
-              return (
-                <button
-                  key={tab.label}
-                  onClick={() => setActiveTab(i)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
-                    activeTab === i
-                      ? "bg-signal text-carbon border border-signal"
-                      : "bg-[#111113] border border-[#1e1e1e] text-zinc-300 hover:text-white hover:border-[#2a2a2a]"
-                  }`}
-                >
-                  <Icon size={12} /> {tab.label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Tab Content Container */}
-          <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
+          {/* The panel card: one analysis at a time, the rest named in the chips below it. */}
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-hairline bg-panel">
+          <div className="min-h-0 flex-1 overflow-hidden">
             {/* TAB 0: Handling Diagram */}
             {activeTab === 0 && diagramData && (
               <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
@@ -683,7 +659,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines+markers",
                         name: "Total Steer Angle δ",
-                        line: { color: "#00ff87", width: 2.5 },
+                        line: { color: "#C8F04B", width: 2.5 },
                         marker: { size: 4 },
                       },
                       {
@@ -695,8 +671,8 @@ function HandlingDashboard() {
                         line: { color: "#888", width: 1.5, dash: "dash" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Steering Angle vs Lateral Accel (Ay)", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Steering Angle vs Lateral Accel (Ay)", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Steering Wheel Angle (deg)", font: { color: "#777", size: 10 } } },
                     })}
@@ -737,8 +713,8 @@ function HandlingDashboard() {
                         line: { color: "#ff2d55", width: 1.5, dash: "dot" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Understeer Gradient Kus vs Lateral Accel", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Understeer Gradient Kus vs Lateral Accel", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Kus (deg/G)", font: { color: "#777", size: 10 } } },
                     })}
@@ -758,7 +734,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Front Axle Utilization μ_f",
-                        line: { color: "#00aeff", width: 2 },
+                        line: { color: "#C8F04B", width: 2 },
                       },
                       {
                         x: diagramData.points.map((p: any) => p.ay_g),
@@ -766,11 +742,11 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Rear Axle Utilization μ_r",
-                        line: { color: "#bf5af2", width: 2 },
+                        line: { color: "#E5E7EB", width: 2 },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Axle Friction Utilization (Front vs Rear)", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Axle Friction Utilization (Front vs Rear)", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Friction Coefficient Demand μ", font: { color: "#777", size: 10 } } },
                     })}
@@ -790,13 +766,13 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Body Sideslip β",
-                        line: { color: "#ff9f0a", width: 2 },
+                        line: { color: "#E5E7EB", width: 2 },
                         fill: "tozeroy",
-                        fillcolor: "rgba(255,159,10,0.05)",
+                        fillcolor: "rgba(156,163,175,0.05)",
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Vehicle Body Sideslip Angle β vs Ay", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Vehicle Body Sideslip Angle β vs Ay", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Sideslip Angle (deg)", font: { color: "#777", size: 10 } } },
                     })}
@@ -822,7 +798,7 @@ function HandlingDashboard() {
                         mode: "lines",
                         name: "Elastic (Roll Springs + ARB)",
                         stackgroup: "one",
-                        line: { color: "#00aeff" },
+                        line: { color: "#C8F04B" },
                       },
                       {
                         x: diagramData.points.map((p: any) => p.ay_g),
@@ -831,7 +807,7 @@ function HandlingDashboard() {
                         mode: "lines",
                         name: "Geometric (Roll Center)",
                         stackgroup: "one",
-                        line: { color: "#00ff87" },
+                        line: { color: "#C8F04B" },
                       },
                       {
                         x: diagramData.points.map((p: any) => p.ay_g),
@@ -843,8 +819,8 @@ function HandlingDashboard() {
                         line: { color: "#C8F04B" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Front Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Front Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Load Transfer ΔFz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -865,7 +841,7 @@ function HandlingDashboard() {
                         mode: "lines",
                         name: "Elastic (Roll Springs + ARB)",
                         stackgroup: "one",
-                        line: { color: "#bf5af2" },
+                        line: { color: "#E5E7EB" },
                       },
                       {
                         x: diagramData.points.map((p: any) => p.ay_g),
@@ -883,11 +859,11 @@ function HandlingDashboard() {
                         mode: "lines",
                         name: "Unsprung Inertial",
                         stackgroup: "one",
-                        line: { color: "#ff9f0a" },
+                        line: { color: "#E5E7EB" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Rear Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Rear Axle Lateral Load Transfer Breakdown", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Load Transfer ΔFz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -901,13 +877,13 @@ function HandlingDashboard() {
                 <PlotBox>
                   <Plot
                     data={[
-                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_fl), type: "scatter", mode: "lines", name: "FL (Inner)", line: { color: "#00aeff", dash: "dash" } },
-                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_fr), type: "scatter", mode: "lines", name: "FR (Outer)", line: { color: "#00aeff", width: 2 } },
-                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_rl), type: "scatter", mode: "lines", name: "RL (Inner)", line: { color: "#bf5af2", dash: "dash" } },
-                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_rr), type: "scatter", mode: "lines", name: "RR (Outer)", line: { color: "#bf5af2", width: 2 } },
+                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_fl), type: "scatter", mode: "lines", name: "FL (Inner)", line: { color: "#C8F04B", dash: "dash" } },
+                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_fr), type: "scatter", mode: "lines", name: "FR (Outer)", line: { color: "#C8F04B", width: 2 } },
+                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_rl), type: "scatter", mode: "lines", name: "RL (Inner)", line: { color: "#E5E7EB", dash: "dash" } },
+                      { x: diagramData.points.map((p: any) => p.ay_g), y: diagramData.points.map((p: any) => p.Fz_rr), type: "scatter", mode: "lines", name: "RR (Outer)", line: { color: "#E5E7EB", width: 2 } },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "4-Corner Wheel Vertical Loads Fz", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "4-Corner Wheel Vertical Loads Fz", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Normal Force Fz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -949,7 +925,7 @@ function HandlingDashboard() {
                     <span className="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2">
                       <Car size={14} className="text-signal" /> 4-Corner Tire States (Operating Point @ 0.7G Ay)
                     </span>
-                    <span className="text-xs text-emerald-400 font-mono">Pacejka MF 5.2 Combined Slip</span>
+                    <span className="text-xs text-signal font-mono">Pacejka MF 5.2 Combined Slip</span>
                   </div>
 
                   {midPt && (
@@ -958,7 +934,7 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Front Left (Inner)</span>
-                          <span className="text-emerald-400 font-mono">Linear</span>
+                          <span className="text-signal font-mono">Linear</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_fl} N</span></div>
@@ -971,7 +947,7 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Front Right (Outer)</span>
-                          <span className="text-amber-400 font-mono">Near Saturation</span>
+                          <span className="text-signal font-mono">Near Saturation</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_fr} N</span></div>
@@ -984,7 +960,7 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Rear Left (Inner)</span>
-                          <span className="text-emerald-400 font-mono">Linear</span>
+                          <span className="text-signal font-mono">Linear</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_rl} N</span></div>
@@ -997,7 +973,7 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Rear Right (Outer)</span>
-                          <span className="text-emerald-400 font-mono">Grip Margin</span>
+                          <span className="text-signal font-mono">Grip Margin</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_rr} N</span></div>
@@ -1023,7 +999,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Front Tire Envelope Fy(α)",
-                        line: { color: "#00aeff", width: 2 },
+                        line: { color: "#C8F04B", width: 2 },
                       },
                       {
                         x: diagramData.tire_envelopes.alpha_deg,
@@ -1031,11 +1007,11 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Rear Tire Envelope Fy(α)",
-                        line: { color: "#bf5af2", width: 2 },
+                        line: { color: "#E5E7EB", width: 2 },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Pacejka MF 5.2 Lateral Force Curve Fy vs Slip Angle", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Pacejka MF 5.2 Lateral Force Curve Fy vs Slip Angle", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Tire Slip Angle α (deg)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Force Fy (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1060,7 +1036,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Yaw Rate (Sim)",
-                        line: { color: "#00ff87", width: 2.5 },
+                        line: { color: "#C8F04B", width: 2.5 },
                       },
                       {
                         x: scenarioData.time_series.time,
@@ -1071,8 +1047,8 @@ function HandlingDashboard() {
                         line: { color: "#C8F04B", width: 1.5, dash: "dash" },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Yaw Response Transient vs Steering Input", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Yaw Response Transient vs Steering Input", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Yaw Rate (°/s) / Steer (°)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1092,7 +1068,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Lateral Accel Ay (G)",
-                        line: { color: "#00aeff", width: 2.5 },
+                        line: { color: "#C8F04B", width: 2.5 },
                       },
                       {
                         x: scenarioData.time_series.time,
@@ -1100,11 +1076,11 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Sideslip β (deg)",
-                        line: { color: "#ff9f0a", width: 1.5 },
+                        line: { color: "#E5E7EB", width: 1.5 },
                       },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Lateral Acceleration & Vehicle Sideslip", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Lateral Acceleration & Vehicle Sideslip", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Ay (G) / Sideslip (°)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1118,13 +1094,13 @@ function HandlingDashboard() {
                 <PlotBox>
                   <Plot
                     data={[
-                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_fl, type: "scatter", mode: "lines", name: "Fz FL", line: { color: "#00aeff", dash: "dot" } },
-                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_fr, type: "scatter", mode: "lines", name: "Fz FR", line: { color: "#00aeff", width: 2 } },
-                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_rl, type: "scatter", mode: "lines", name: "Fz RL", line: { color: "#bf5af2", dash: "dot" } },
-                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_rr, type: "scatter", mode: "lines", name: "Fz RR", line: { color: "#bf5af2", width: 2 } },
+                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_fl, type: "scatter", mode: "lines", name: "Fz FL", line: { color: "#C8F04B", dash: "dot" } },
+                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_fr, type: "scatter", mode: "lines", name: "Fz FR", line: { color: "#C8F04B", width: 2 } },
+                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_rl, type: "scatter", mode: "lines", name: "Fz RL", line: { color: "#E5E7EB", dash: "dot" } },
+                      { x: scenarioData.time_series.time, y: scenarioData.time_series.Fz_rr, type: "scatter", mode: "lines", name: "Fz RR", line: { color: "#E5E7EB", width: 2 } },
                     ]}
-                    layout={darkLayout({
-                      title: { text: "Dynamic Wheel Load Transfer During Maneuver", font: { color: "#ddd", size: 12 } },
+                    layout={handlingLayout({
+                      title: { x: 0, xanchor: "left", text: "Dynamic Wheel Load Transfer During Maneuver", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Vertical Load Fz (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1150,7 +1126,7 @@ function HandlingDashboard() {
                     </div>
                     <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                       <div className="text-xs text-gray-400">Yaw Time Constant τ</div>
-                      <div className="text-lg font-bold text-emerald-400">{scenarioData.metrics.yaw_time_constant_ms} <span className="text-xs text-zinc-400">ms</span></div>
+                      <div className="text-lg font-bold text-signal">{scenarioData.metrics.yaw_time_constant_ms} <span className="text-xs text-zinc-400">ms</span></div>
                     </div>
                     <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                       <div className="text-xs text-gray-400">Yaw Rate Overshoot</div>
@@ -1189,7 +1165,7 @@ function HandlingDashboard() {
                   <button
                     onClick={createExperimentFromComparison}
                     disabled={isCreatingQuestion}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(242,169,0,0.2)] disabled:opacity-50 transition-all"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)] disabled:opacity-50 transition-all"
                   >
                     <FlaskConical size={14} />
                     {isCreatingQuestion ? "Creating Experiment..." : "Create Experiment from Comparison"}
@@ -1207,7 +1183,7 @@ function HandlingDashboard() {
                           type: "scatter",
                           mode: "lines",
                           name: `${comparisonData.setup_a_name}`,
-                          line: { color: "#00ff87", width: 2.5 },
+                          line: { color: "#C8F04B", width: 2.5 },
                         },
                         {
                           x: comparisonData.diagram_b.points.map((p: any) => p.ay_g),
@@ -1218,8 +1194,8 @@ function HandlingDashboard() {
                           line: { color: "#C8F04B", width: 2.5, dash: "dash" },
                         },
                       ]}
-                      layout={darkLayout({
-                        title: { text: "Steering Angle Comparison (Setup A vs Setup B)", font: { color: "#ddd", size: 12 } },
+                      layout={handlingLayout({
+                        title: { x: 0, xanchor: "left", text: "Steering Angle Comparison (Setup A vs Setup B)", font: { color: "#ddd", size: 12 } },
                         xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                         yaxis: { ...DARK_BASE.yaxis, title: { text: "Steering Wheel Angle (deg)", font: { color: "#777", size: 10 } } },
                       })}
@@ -1238,7 +1214,7 @@ function HandlingDashboard() {
                           type: "scatter",
                           mode: "lines",
                           name: `K_us (${comparisonData.setup_a_name})`,
-                          line: { color: "#00ff87", width: 2.5 },
+                          line: { color: "#C8F04B", width: 2.5 },
                         },
                         {
                           x: comparisonData.diagram_b.points.map((p: any) => p.ay_g),
@@ -1249,8 +1225,8 @@ function HandlingDashboard() {
                           line: { color: "#C8F04B", width: 2.5, dash: "dash" },
                         },
                       ]}
-                      layout={darkLayout({
-                        title: { text: "Understeer Gradient Kus Comparison", font: { color: "#ddd", size: 12 } },
+                      layout={handlingLayout({
+                        title: { x: 0, xanchor: "left", text: "Understeer Gradient Kus Comparison", font: { color: "#ddd", size: 12 } },
                         xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                         yaxis: { ...DARK_BASE.yaxis, title: { text: "Kus (deg/G)", font: { color: "#777", size: 10 } } },
                       })}
@@ -1292,18 +1268,18 @@ function HandlingDashboard() {
                       <p className="text-xs text-gray-300 leading-relaxed font-sans">{comparisonData.why}</p>
                     </div>
                     <div className="pt-3 border-t border-[#222] mt-3 text-xs text-zinc-400">
-                      Confidence: <strong className="text-emerald-400">{comparisonData.confidence.score_pct}%</strong> ({comparisonData.confidence.rating})
+                      Confidence: <strong className="text-signal">{comparisonData.confidence.score_pct}%</strong> ({comparisonData.confidence.rating})
                     </div>
                   </div>
                 </div>
 
                 {/* IMPROVED vs WORSE */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div className="bg-[#0b1710] border border-emerald-900/30 rounded-xl p-4">
-                    <h3 className="text-xs font-bold text-emerald-400 uppercase tracking-wider mb-2 flex items-center gap-2">
+                  <div className="bg-[#0b1710] border border-signal/40 rounded-xl p-4">
+                    <h3 className="text-xs font-bold text-signal uppercase tracking-wider mb-2 flex items-center gap-2">
                       <CheckCircle2 size={13} /> What Improved
                     </h3>
-                    <ul className="space-y-1.5 text-xs text-emerald-200/90 list-disc list-inside">
+                    <ul className="space-y-1.5 text-xs text-signal/90 list-disc list-inside">
                       {comparisonData.what_improved.map((item: string, i: number) => (
                         <li key={i}>{item}</li>
                       ))}
@@ -1342,7 +1318,7 @@ function HandlingDashboard() {
                   </div>
                   <button
                     onClick={runSensitivitySweep}
-                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(242,169,0,0.2)]"
+                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)]"
                   >
                     Calculate Sweep
                   </button>
@@ -1363,8 +1339,8 @@ function HandlingDashboard() {
                             marker: { size: 6 },
                           },
                         ]}
-                        layout={darkLayout({
-                          title: { text: `Understeer Sensitivity vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
+                        layout={handlingLayout({
+                          title: { x: 0, xanchor: "left", text: `Understeer Sensitivity vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: sweepData.parameter_name, font: { color: "#777", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "K_us (deg/G)", font: { color: "#777", size: 10 } } },
                         })}
@@ -1383,12 +1359,12 @@ function HandlingDashboard() {
                             type: "scatter",
                             mode: "lines+markers",
                             name: "Peak Lateral Accel (G)",
-                            line: { color: "#00ff87", width: 2.5 },
+                            line: { color: "#C8F04B", width: 2.5 },
                             marker: { size: 6 },
                           },
                         ]}
-                        layout={darkLayout({
-                          title: { text: `Peak Lateral Grip vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
+                        layout={handlingLayout({
+                          title: { x: 0, xanchor: "left", text: `Peak Lateral Grip vs ${sweepData.parameter_name}`, font: { color: "#ddd", size: 12 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: sweepData.parameter_name, font: { color: "#777", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Peak Ay (G)", font: { color: "#777", size: 10 } } },
                         })}
@@ -1414,22 +1390,17 @@ function HandlingDashboard() {
               limits={{ latG: diagramData.ay_peak_g }}
             />
           )}
-        </div>
-        </ShellCenter>
-        <ShellRight>
-          <VerdictRail
-            status={isRunning ? "UNVERIFIED" : verdict.status}
-            statusLabel={isRunning ? "Solving..." : verdict.label}
-            heroes={[
-              { label: "Understeer gradient", value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
-              { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
-              { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
-            ]}
-            solverVersion={provenanceData?.solver_versions?.handling_dynamics}
-            action={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning }}
+          </div>
+          <PanelChips
+            panels={HANDLING_PANELS}
+            activeId={`handling-${activeTab}`}
+            pinned={layers.pinned}
+            onShow={(id) => setActiveTab(Number(id.replace("handling-", "")))}
+            onPin={layers.pin}
+            variant="in-card"
           />
-        </ShellRight>
-      </StudioShell>
+          </div>
+      </StudioCockpit>
 
       {/* Model Validity Modal */}
       {showValidityModal && validityData && (
@@ -1437,7 +1408,7 @@ function HandlingDashboard() {
           <div className="bg-[#121215] border border-[#252528] rounded-xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
             <div className="flex items-center justify-between border-b border-[#222] pb-3">
               <div className="flex items-center gap-2">
-                <ShieldCheck size={16} className="text-emerald-400" />
+                <ShieldCheck size={16} className="text-signal" />
                 <h3 className="text-sm font-bold text-white">Mathematical & Physical Validity Checks</h3>
               </div>
               <button onClick={() => setShowValidityModal(false)} className="text-zinc-400 hover:text-white">
@@ -1447,7 +1418,7 @@ function HandlingDashboard() {
 
             <div className="p-3 bg-[#0c0c0f] border border-[#1e1e1e] rounded-lg">
               <div className="text-xs text-gray-400 font-semibold mb-1">VALIDATION STATUS NOTICE</div>
-              <p className="text-xs text-emerald-300 font-sans leading-relaxed">{validityData.summary}</p>
+              <p className="text-xs text-signal font-sans leading-relaxed">{validityData.summary}</p>
             </div>
 
             <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
@@ -1460,8 +1431,8 @@ function HandlingDashboard() {
                   <span
                     className={`px-2 py-0.5 rounded text-xs font-bold uppercase ${
                       check.status === "pass"
-                        ? "bg-emerald-500/10 text-emerald-400 border border-emerald-500/30"
-                        : "bg-amber-500/10 text-amber-400 border border-amber-500/30"
+                        ? "bg-black/30 text-signal border border-signal/40"
+                        : "bg-signal/10 text-signal border border-signal/30"
                     }`}
                   >
                     {check.status}

@@ -60,16 +60,15 @@ def test_turn7_prompt_returns_example_badge_not_measured():
         assert f"await {handler}(" in routes
 
 
-def test_query_telemetry_marks_synthetic():
-    """No real session: the tool envelope says SYNTHETIC_EXAMPLE, not MEASURED."""
-    env = AIEngineeringToolRegistry.query_telemetry(corner="Turn 7", user_context=None)
-    assert env["source"] == "SYNTHETIC_EXAMPLE"
+def test_query_telemetry_returns_no_data_not_a_generated_trace():
+    """No stored session: the tool says so and returns no trace, no example corner, no lap table."""
+    env = AIEngineeringToolRegistry.query_telemetry(corner="Turn 7", lap_number=12, user_context=None)
+    assert env["result_status"] == "NO_DATA"
+    assert env["source"] == "NO_TELEMETRY"
     data = env.get("data") or {}
-    assert data.get("synthetic") is True
-    assert "nothing here is measured" in (data.get("source_note") or "").lower()
-    corner = data.get("corner_analysis") or {}
-    assert corner.get("epistemic") == "EXAMPLE"
-    assert (corner.get("observation") or "").startswith("Illustrative example - not your data.")
+    assert data.get("has_telemetry") is False
+    for key in ("sample_count", "duration_s", "mean_speed_kmh", "peak_lat_g", "corner_analysis", "lap_comparison", "synthetic"):
+        assert key not in data
 
 
 def test_badge_builder_never_measures_synthetic():

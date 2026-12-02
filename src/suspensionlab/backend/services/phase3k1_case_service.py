@@ -96,6 +96,10 @@ class FailureDiagnosticReport:
         }
 
 
+BENCHMARK = {
+    "is_benchmark": True,
+    "label": "Benchmark case on a public dataset. Not your vehicle, setup or decision. Nobody approved it and no track test took place.",
+}
 class Phase3K1CaseService:
     """Production service orchestrating the Phase 3K.1 authentic engineering decision loop."""
 
@@ -1194,7 +1198,7 @@ class Phase3K1CaseService:
             fit_dataset_ref=f"{cls.DATASET_ID} [t: 39.0-42.0s, 600 samples]",
             holdout_dataset_ref=f"{cls.DATASET_ID} [t: 42.0-44.0s, 400 samples]",
             is_zero_leakage=is_disjoint,
-            fit_r2=0.7156,
+            fit_r2=None,
             holdout_r2=round(cand_holdout_r2, 4),
             holdout_rmse=round(cand_holdout_rmse, 4),
             gate_verdict=gate_verdict,
@@ -1233,7 +1237,7 @@ class Phase3K1CaseService:
         team_id: Optional[str] = None,
         decision_code: str = "DEC-P3K1-01",
         outcome: str = "ACCEPT",
-        author: str = "Principal Vehicle Dynamics Specialist",
+        author: str = "benchmark run",
     ) -> Dict[str, Any]:
         """
         Creates formal immutable Engineering Decision Record.
@@ -1245,13 +1249,19 @@ class Phase3K1CaseService:
         if outcome not in valid_outcomes:
             raise ValueError(f"Invalid outcome '{outcome}'. Must be one of {valid_outcomes}")
 
+        vres = await db.execute(select(BlindValidationRecord).where(BlindValidationRecord.validation_code == "VAL-P3K1-01"))
+        vrec = vres.scalar_one_or_none()
+        v_r2 = vrec.holdout_r2 if vrec else None
+        v_rmse = vrec.holdout_rmse if vrec else None
+        v_verdict = vrec.gate_verdict if vrec else None
+
         candidates = [
             {
                 "setup_id": "SETUP-GTI-BASE",
                 "label": "Baseline Configuration",
                 "k_arb_front_nm": 25000.0,
                 "c_damper_front_nsm": 3800.0,
-                "holdout_r2": 0.7458,
+                "holdout_r2": None,
                 "roll_peak_deg": 3.37,
                 "status": "SUPERSEDED",
             },
@@ -1260,7 +1270,7 @@ class Phase3K1CaseService:
                 "label": "Optimized Front Roll & Damping (Candidate)",
                 "k_arb_front_nm": 33000.0,
                 "c_damper_front_nsm": 4200.0,
-                "holdout_r2": 0.7664,
+                "holdout_r2": v_r2,
                 "roll_peak_deg": 2.45,
                 "status": "SELECTED" if outcome == "ACCEPT" else "EVALUATED",
             },
@@ -1300,7 +1310,7 @@ class Phase3K1CaseService:
 
         reason = (
             "SETUP-GTI-OPT is selected as the optimal compromise: it delivers a 27.3% reduction in peak body roll "
-            "(from 3.37° to 2.45°), improves out-of-sample yaw rate correlation on unseen holdout telemetry from R²=0.7458 to R²=0.7664, "
+            "(from 3.37° to 2.45°), has a holdout R² of " + str(v_r2) + " on unseen holdout telemetry, "
             "and preserves 6.5 mm of jounce clearance without bottoming out."
         )
 
@@ -1323,9 +1333,9 @@ class Phase3K1CaseService:
         val_evidence = {
             "validation_code": "VAL-P3K1-01",
             "is_zero_leakage": True,
-            "holdout_r2": 0.7664,
-            "holdout_rmse": 0.0925,
-            "verdict": "PASSED",
+            "holdout_r2": v_r2,
+            "holdout_rmse": v_rmse,
+            "verdict": v_verdict,
         }
 
         art_hash = _canonical_hash({
@@ -1400,9 +1410,9 @@ class Phase3K1CaseService:
         team_id: Optional[str] = None,
         decision_code: str = "DEC-P3K1-01",
         approval_number: int = 801,
-        approver_name: str = "Elena Rostova",
-        approver_role: str = "Chief Race Engineer & Technical Director",
-        notes: str = "Setup #SETUP-GTI-OPT approved for immediate track implementation at Thunderhill test day.",
+        approver_name: str = "",
+        approver_role: str = "",
+        notes: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Requires explicit human sign-off. Computes HMAC-SHA256 non-repudiable signature token.
@@ -1502,7 +1512,7 @@ class Phase3K1CaseService:
             id=uuid.uuid4(),
             event_type="engineering_decision",
             title=f"Approved Decision: {dec.decision_id} (Setup #SETUP-GTI-OPT)",
-            description=f"Formally signed off by {dec.approver}. Solves Turn 3 high-speed roll compliance.",
+            description=f"Benchmark decision {dec.decision_id}, status {dec.status}." + (f" Signed off by {dec.approver}." if dec.approver else ""),
             author=dec.author,
             vehicle_ref=dec.context.get("vehicle", cls.VEHICLE_IDENTITY),
             setup_ref=dec.context.get("setup", "SETUP-GTI-OPT"),
@@ -1517,7 +1527,7 @@ class Phase3K1CaseService:
                 {"metric": "peak_roll_angle_deg", "before": 3.37, "after": 2.45, "delta": -0.92, "beneficial": True},
                 {"metric": "yaw_rate_rmse_rads", "before": 0.0786, "after": 0.0731, "delta": -0.0055, "beneficial": True},
             ],
-            validation_effects={"holdout_r2": 0.7664, "status": "APPROVED"},
+            validation_effects={"holdout_r2": (dec.validation_evidence or {}).get("holdout_r2"), "status": dec.status},
             decision_consequences=["Deployed on vehicle 2017 VW Golf VII GTI Performance for next track session"],
             evidence={
                 "telemetry": dec.telemetry_evidence,
@@ -1583,8 +1593,8 @@ class Phase3K1CaseService:
         # Reconstruct chain
         lineage = [
             {"step": 1, "stage": "DECISION", "id": dec.decision_id, "status": dec.status, "selected_setup": dec.selected_option.get("setup_id", "")},
-            {"step": 2, "stage": "APPROVAL", "id": "APPR-P3K1-01", "approver": dec.approver, "signature": dec.approval_signature},
-            {"step": 3, "stage": "BLIND_VALIDATION", "id": "VAL-P3K1-01", "holdout_r2": 0.7664, "leak_free": True},
+            {"step": 2, "stage": "APPROVAL", "id": ("APPR-P3K1-01" if dec.approver else None), "approver": dec.approver, "signature": dec.approval_signature},
+            {"step": 3, "stage": "BLIND_VALIDATION", "id": "VAL-P3K1-01", "holdout_r2": (dec.validation_evidence or {}).get("holdout_r2"), "leak_free": True},
             {"step": 4, "stage": "OPTIMIZATION", "id": "OPT-P3K1-01", "solver_calls": 9, "optimal_setup": "SETUP-GTI-OPT"},
             {"step": 5, "stage": "SIMULATION", "id": "RUN-184401", "solver": cls.MODEL_VERSION, "dt": 0.005},
             {"step": 6, "stage": "EXPERIMENT", "id": "EXP-P3K1-01", "changed": ["k_arb_front_nm", "c_damper_front_nsm"]},
@@ -1652,8 +1662,6 @@ class Phase3K1CaseService:
         db: AsyncSession,
         user_id: str,
         team_id: Optional[str] = None,
-        approver_name: str = "Elena Rostova",
-        approver_role: str = "Chief Race Engineer & Technical Director",
         csv_path: Optional[Path] = None,
     ) -> Dict[str, Any]:
         """
@@ -1670,7 +1678,7 @@ class Phase3K1CaseService:
         inv = await cls.detect_maneuver_anomaly(db, user_id=user_id, team_id=team_id, session_code=telem["session_code"])
 
         # 3. Persistent Engineering Question
-        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"])
+        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"], author="benchmark run")
 
         # 4. Multi-Pillar Evidence
         evidence = await cls.gather_multi_pillar_evidence(db, question_id=question["question_id"])
@@ -1718,19 +1726,7 @@ class Phase3K1CaseService:
             outcome="ACCEPT",
         )
 
-        # 13. Human Approval with Cryptographic Signature Token
-        approval = await cls.request_human_approval(
-            db,
-            user_id=user_id,
-            team_id=team_id,
-            decision_code=decision["decision_id"],
-            approver_name=approver_name,
-            approver_role=approver_role,
-        )
-        decision["status"] = "APPROVED"
-        decision["approver"] = f"{approver_name} ({approver_role})"
-        decision["approved_at"] = approval["timestamp"]
-        decision["approval_signature"] = approval["approval_signature"]
+        # 13. No approval: this is a benchmark run and nobody signs it off.
 
         # 14. Vehicle Development Timeline Event
         timeline = await cls.record_timeline_event(db, user_id=user_id, team_id=team_id, decision_code=decision["decision_id"])
@@ -1739,7 +1735,8 @@ class Phase3K1CaseService:
         lineage = await cls.reconstruct_complete_lineage(db, decision_code=decision["decision_id"])
 
         bundle = {
-            "status": "DECISION_CHAIN_COMPLETE_AND_APPROVED",
+            "status": "BENCHMARK_CHAIN_COMPLETE_NOT_APPROVED",
+            "benchmark": BENCHMARK,
             "execution_timestamp_iso": _utcnow().isoformat(),
             "telemetry": telem,
             "investigation": inv,
@@ -1753,7 +1750,7 @@ class Phase3K1CaseService:
             "comparison": comparison,
             "validation": validation,
             "decision": decision,
-            "approval": approval,
+            "approval": None,
             "timeline": timeline,
             "lineage": lineage,
         }

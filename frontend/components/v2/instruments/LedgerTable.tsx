@@ -13,6 +13,8 @@ export interface LedgerRow {
   base?: number | null;
   /** Backend status string or V2 state; missing means NOT_RUN. */
   status?: string | null;
+  /** Overrides the status pill text; the state stays truthful. */
+  statusLabel?: string;
   /** Where the number comes from, e.g. "solver run swp-123" or "user input". */
   source: string;
   decimals?: number;
@@ -76,7 +78,7 @@ export default function LedgerTable({ rows, caption, pinnedIds = [], onTogglePin
                 <td className="p-2 text-right">
                   {d === null ? <EmptyState /> : <span className="v2-num">{`${d > 0 ? "+" : ""}${d.toFixed(dp)}`}</span>}
                 </td>
-                <td className="p-2"><StatusPill status={r.status ?? null} /></td>
+                <td className="p-2"><StatusPill status={r.status ?? null} label={r.statusLabel} /></td>
                 <td className="p-2 text-zinc-400">{r.source}</td>
               </tr>
             );

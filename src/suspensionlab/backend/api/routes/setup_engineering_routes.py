@@ -560,8 +560,6 @@ async def execute_full_workflow_endpoint(
             db=db,
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
-            approver_name=server_name,
-            approver_role=server_role,
         )
         Phase3LSetupEngineeringService.export_manifest(bundle)
         return bundle

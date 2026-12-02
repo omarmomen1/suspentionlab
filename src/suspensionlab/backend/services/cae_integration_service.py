@@ -23,6 +23,7 @@ Every imported external result records:
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import datetime
 import hashlib
 import json
@@ -347,7 +348,7 @@ class CaeIntegrationService:
         ext_id = external_dataset.identity.to_dict()
         nat_id = {
             "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
-            "model_version": "QCAR-ODE-RK45-v2.4",
+            "model_version": PHYSICS_VERSION,
             "backend": "NumPy 1.26 / SciPy Vectorized C-Extension",
             "origin": "NATIVE_ODE",
             "is_external": False,

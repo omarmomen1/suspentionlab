@@ -831,7 +831,7 @@ export default function CommandCenterWorkspace() {
                       },
                       proposalId: kpiData.active_decision.decision_id,
                       approvalStatus: (kpiData.active_decision.status as any) || "APPROVED",
-                      approvedRole: kpiData.active_decision.author || "Chief Race Engineer",
+                      approvedRole: kpiData.active_decision.author || "Not recorded",
                       approvalSignature: kpiData.active_decision.approval_signature || "UNSIGNED",
                     }}
                   />

@@ -110,7 +110,14 @@ VETTED_HASH = next(iter(VETTED_FMU_SHA256))
 
 @pytest.fixture
 async def seeded_p75_users():
-    """Seeds two isolated tenant users for Phase 7.5 testing."""
+    """Seeds two isolated tenant users for Phase 7.5 testing.
+
+    ENTERPRISE, not PRO: the /api/v1/interop router carries
+    require_plan(ENTERPRISE) since the plan-gate audit (solver interop
+    is a Race Team capability), and these tests exercise that router.
+    The isolation checks are tenant boundaries, so the plan change
+    does not touch a single assertion.
+    """
     user_a_id = uuid.uuid4()
     user_b_id = uuid.uuid4()
     team_a_id = uuid.uuid4()
@@ -121,14 +128,14 @@ async def seeded_p75_users():
             id=user_a_id,
             email=f"engineer_p75_a_{user_a_id.hex[:6]}@oem.com",
             name="Engineer P75 A",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         user_b = User(
             id=user_b_id,
             email=f"engineer_p75_b_{user_b_id.hex[:6]}@competitor.com",
             name="Engineer P75 B",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         db.add_all([user_a, user_b])
@@ -139,14 +146,14 @@ async def seeded_p75_users():
         "user_id": str(user_a_id),
         "email": user_a.email,
         "team_id": str(team_a_id),
-        "plan": "PRO",
+        "plan": "ENTERPRISE",
     })
     token_b = create_access_token({
         "sub": str(user_b_id),
         "user_id": str(user_b_id),
         "email": user_b.email,
         "team_id": str(team_b_id),
-        "plan": "PRO",
+        "plan": "ENTERPRISE",
     })
 
     return {
@@ -163,7 +170,7 @@ async def seeded_p75_users():
             email=user_a.email,
             name=user_a.name,
             onboarding_complete=True,
-            plan="PRO",
+            plan="ENTERPRISE",
             team_id=str(team_a_id),
         ),
         "context_b": UserContext(
@@ -171,7 +178,7 @@ async def seeded_p75_users():
             email=user_b.email,
             name=user_b.name,
             onboarding_complete=True,
-            plan="PRO",
+            plan="ENTERPRISE",
             team_id=str(team_b_id),
         ),
     }

@@ -72,14 +72,14 @@ async def seeded_users():
             id=user_a_id,
             email=f"engineer_exec_a_{user_a_id.hex[:6]}@oem.com",
             name="Engineer Exec A",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         user_b = User(
             id=user_b_id,
             email=f"engineer_exec_b_{user_b_id.hex[:6]}@competitor.com",
             name="Engineer Exec B",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         db.add_all([user_a, user_b])
@@ -110,7 +110,7 @@ async def seeded_users():
             email=user_a.email,
             name="Engineer Exec A",
             onboarding_complete=True,
-            plan="PRO",
+            plan="ENTERPRISE",
             team_id=str(team_a_id),
         ),
         "user_b_id": user_b_id,
@@ -122,7 +122,7 @@ async def seeded_users():
             email=user_b.email,
             name="Engineer Exec B",
             onboarding_complete=True,
-            plan="PRO",
+            plan="ENTERPRISE",
             team_id=str(team_b_id),
         ),
     }
@@ -775,7 +775,7 @@ def test_wph_05_alembic_single_head_integrity():
     script = ScriptDirectory.from_config(alembic_cfg)
     heads = script.get_heads()
     assert len(heads) == 1, f"Multiple heads detected in alembic: {heads}"
-    assert heads[0] in ("u1v2w3x4y5z6", "v2w3x4y5z6p74", "w7x7y7z7a7b7", "x7y8z9a0b1c2", "y8z9a0b1c2d3", "z9a0b1c2d3e4", "z86a0b1c2d3e", "z87a0b1c2d3e", "b1c2d3e4f5a1", "c1d2e3f4a5b6", "d2e3f4a5b6c7", "e3f4a5b6c7d8")
+    assert heads[0] in ("u1v2w3x4y5z6", "v2w3x4y5z6p74", "w7x7y7z7a7b7", "x7y8z9a0b1c2", "y8z9a0b1c2d3", "z9a0b1c2d3e4", "z86a0b1c2d3e", "z87a0b1c2d3e", "b1c2d3e4f5a1", "c1d2e3f4a5b6", "d2e3f4a5b6c7", "e3f4a5b6c7d8", "f4a5b6c7d8e9", "a5b6c7d8e9f0")
 
 
 def test_wph_06_physics_freeze_integrity():

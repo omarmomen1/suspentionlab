@@ -378,7 +378,7 @@ function ReportContent() {
     ["Vibration dose value", metrics["Vibration Dose Value (VDV)"]],
     ["Comfort category", comfortCategory],
   ] as [string, unknown][]).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "").map(([label, v]) => ({ label, value: String(v) }));
-  const refs = [["Vehicle", report.vehicle_ref], ["Track", report.track_ref], ["Setup", report.setup_ref], ["Run", report.run_id]].filter(([, v]) => hasText(v));
+  const refs: [string, string][] = [["Vehicle", hasText(report.vehicle_ref) ? String(report.vehicle_ref) : "NOT SET"], ["Track", hasText(report.track_ref) ? String(report.track_ref) : "NOT SET"], ["Setup", hasText(report.setup_ref) ? String(report.setup_ref) : "NOT SET"], ...(hasText(report.run_id) ? [["Run", String(report.run_id)] as [string, string]] : [])];
   const btn = "inline-flex items-center gap-1.5 rounded border border-hairline px-2.5 py-1 text-xs font-semibold text-gray-200 hover:text-signal";
   const sel = "rounded border border-hairline bg-carbon px-2 py-1 font-mono text-xs text-gray-200 focus:border-signal focus:outline-none";
 
@@ -386,7 +386,7 @@ function ReportContent() {
     <StudioShell
       pageId="report"
       title={report.title || "Engineering Decision and Compliance Report"}
-      subtitle={[report.doc_id, ...refs.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ")}
+      subtitle={[hasText(report.doc_id) ? report.doc_id : "NOT SET", ...refs.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ")}
       status={{ label: String(report.status), tone: isApproved ? "ok" : isRejected ? "bad" : "idle" }}
       numbers={numbers}
       primaryAction={isApproved ? undefined : { label: "Sign and approve", onClick: () => handleOpenApprovalModal("APPROVED") }}
@@ -775,20 +775,18 @@ function ReportContent() {
                   <span className="font-bold flex items-center gap-1.5">
                     <ShieldCheck size={16} /> CHIEF ENGINEER DECISION SIGN-OFF: {report.status}
                   </span>
-                  {hasText(report.approval?.role) && (
-                    <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
-                      {report.approval?.role}
-                    </span>
-                  )}
+                  <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
+                    {report.approval?.role || "not recorded"}
+                  </span>
                 </div>
-                {hasText(report.approval?.comment) && (
+                {report.approval?.comment && (
                   <p className="mt-2 text-xs italic text-gray-300 font-sans">
-                    &ldquo;{report.approval?.comment}&rdquo;
+                    &ldquo;{report.approval.comment}&rdquo;
                   </p>
                 )}
                 <div className="mt-3 text-xs text-gray-400 font-sans flex flex-wrap justify-between gap-2">
-                  {hasText(report.approval?.name) && <span>Signee: <strong>{report.approval?.name}</strong></span>}
-                  <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "pending"}</strong></span>
+                  {report.approval?.name && <span>Signee: <strong>{report.approval.name}</strong></span>}
+                  <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "Pending"}</strong></span>
                 </div>
                 {report.approval?.signature && (
                   <div className="mt-2.5 pt-2 border-t border-white/10 text-xs font-mono break-all text-signal">

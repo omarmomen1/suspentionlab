@@ -415,9 +415,9 @@ export default function PDFExport({
         pdf.text("CHIEF ENGINEER DECISION SIGN-OFF & CRYPTOGRAPHIC CERTIFICATION", margin + 4, y + 6);
         pdf.text("[ APPROVED ]", pageW - margin - 4, y + 6, { align: "right" });
 
-        const approverName = approval?.name || "Authorized Lead Engineer";
-        const approverRole = approval?.role || "LEAD";
-        const approvalTime = approval?.timestamp || new Date().toISOString().replace("T", " ").substring(0, 19) + " UTC";
+        const approverName = approval?.name || "approver not recorded";
+        const approverRole = approval?.role || "role not recorded";
+        const approvalTime = approval?.timestamp || "time not recorded";
         const approvalComment = approval?.comment || "Approved under validated vehicle correlation threshold.";
         const approvalSig = approval!.signature!;
 
@@ -790,9 +790,9 @@ export default function PDFExport({
       pdf.text(`ARTIFACT_HASH_SHA256: ${effectiveArtifactHash}`, margin + 4, y + 25);
 
       if (isApproved) {
-        const approverName = approval?.name || "Authorized Lead Engineer";
-        const approverRole = approval?.role || "LEAD";
-        const approvalTime = approval?.timestamp || new Date().toISOString().replace("T", " ").substring(0, 19) + " UTC";
+        const approverName = approval?.name || "approver not recorded";
+        const approverRole = approval?.role || "role not recorded";
+        const approvalTime = approval?.timestamp || "time not recorded";
         const approvalSig = approval!.signature!;
 
         pdf.setFont("courier", "bold");

@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import PDFExport from "../../components/PDFExport";
+import PlanGate from "../../components/PlanGate";
 import { halfCarExportMetrics } from "../../lib/exportMetrics";
 import DataExport from "../../components/DataExport";
 import ComparePanel from "../../components/ComparePanel";
@@ -525,7 +526,9 @@ function HalfCarDashboard() {
 export default function Page() {
   return (
     <Suspense fallback={<div className="h-full flex items-center justify-center text-zinc-300 text-sm">Loading simulation environment…</div>}>
-      <HalfCarDashboard />
+      <PlanGate required="PRO" feature="Half-Car Pitch & Heave Solver">
+        <HalfCarDashboard />
+      </PlanGate>
     </Suspense>
   );
 }

@@ -40,7 +40,8 @@ class InvestigateDivergenceRequest(BaseModel):
 
 @router.get("/correlation-cockpit")
 async def get_correlation_cockpit_endpoint(
-    session_id: str = Query("SESS-LIVE-001", description="Telemetry session identifier"),
+    session_id: Optional[str] = Query(None, description="Telemetry session identifier"),
+    synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),
     model_params_json: Optional[str] = Query(None, description="Optional JSON string of setup parameters"),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
 ):
@@ -59,6 +60,7 @@ async def get_correlation_cockpit_endpoint(
         report = TelemetryCorrelationService.get_correlation_cockpit(
             session_id=session_id,
             model_params=params,
+            use_synthetic=synthetic,
         )
         return report
     except Exception as exc:
@@ -91,6 +93,7 @@ async def investigate_divergence_endpoint(
 async def get_channel_detail_endpoint(
     channel_key: str = Query("ride_accel", description="Channel key: ride_accel | pitch_angle | roll_angle | tire_load_fl | susp_travel | damper_velocity"),
     sample_rate_hz: float = Query(100.0, ge=10.0, le=1000.0),
+    synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
 ):
     """
@@ -101,6 +104,7 @@ async def get_channel_detail_endpoint(
         detail = TelemetryCorrelationService.get_channel_detail(
             channel_key=channel_key,
             sample_rate_hz=sample_rate_hz,
+            use_synthetic=synthetic,
         )
         return detail
     except Exception as exc:
@@ -123,6 +127,7 @@ class CompareModelRequest(BaseModel):
     model_type: str = Field("quarter_car", description="quarter_car | half_car | full_car | handling | lap_sim | digital_twin")
     model_params: Optional[Dict[str, Any]] = Field(None, description="Optional setup parameter overrides")
     event_window: Optional[Tuple[float, float]] = Field(None, description="Optional [t_start, t_end] window")
+    use_synthetic: bool = Field(False, description="Explicitly ask for the synthetic sample trace when no telemetry_data is sent. Never the default.")
 
 
 class DetectEventsRequest(BaseModel):
@@ -178,6 +183,7 @@ async def compare_model_endpoint(
             model_type=req.model_type,
             model_params=req.model_params,
             event_window=req.event_window,
+            use_synthetic=req.use_synthetic,
         )
         if not report.get("verdict_allowed", False):
             for ch in report.get("channels", []):
@@ -313,8 +319,8 @@ async def investigate_event_endpoint(
             user_name=user.name or user.email,
             title=title,
             question_text=question_text,
-            vehicle_id=req.vehicle_id or "Formula 1 2026 Spec (CAR 07)",
-            setup_id=req.setup_id or "Spa-Francorchamps Aero Rev 28",
+            vehicle_id=req.vehicle_id or None,
+            setup_id=req.setup_id or None,
             severity=req.severity,
             source="TELEMETRY_ANOMALY",
             organization_id=getattr(user, "organization_id", None),
@@ -378,8 +384,8 @@ async def investigate_residual_endpoint(
             user_name=user.name or user.email,
             title=title,
             question_text=question_text,
-            vehicle_id=req.vehicle_id or "Formula 1 2026 Spec (CAR 07)",
-            setup_id=req.setup_id or "Spa-Francorchamps Aero Rev 28",
+            vehicle_id=req.vehicle_id or None,
+            setup_id=req.setup_id or None,
             severity="WARNING",
             source="SIMULATION_DISCREPANCY",
             organization_id=getattr(user, "organization_id", None),

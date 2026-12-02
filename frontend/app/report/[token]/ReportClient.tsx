@@ -169,18 +169,18 @@ export default function ReportClient({ report }: { report: ReportData }) {
             <PDFExport
               fileName={`SuspensionLab-Report-${report.token}`}
               title={report.title}
-              docId={report.doc_id || "DOC-2026-SL-0001"}
-              vehicleRef={report.vehicle_ref || "CAR-07"}
-              setupRef={report.setup_ref || "REV-01"}
-              trackRef={report.track_ref || "SPA-FRANCORCHAMPS"}
-              tireRef={report.tire_ref || "TIRE-MF52-COMPOUND-SOFT"}
-              telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
+              docId={report.doc_id || "NOT SET"}
+              vehicleRef={report.vehicle_ref || "NOT SET"}
+              setupRef={report.setup_ref || "NOT SET"}
+              trackRef={report.track_ref || "NOT SET"}
+              tireRef={report.tire_ref || "NOT SET"}
+              telemetryRef={report.telemetry_ref || "NOT SET"}
               solverVersion={report.solver_version || prov?.software_version || undefined}
               physicsVersion={prov?.physics_version || undefined}
-              softwareBuild={report.software_build || undefined}
-              inputHash={prov?.input_hash || prov?.params_hash || undefined}
-              resultHash={prov?.result_hash || undefined}
-              artifactHash={prov?.artifact_hash ?? undefined}
+              softwareBuild={report.software_build || "NOT SET"}
+              inputHash={prov?.input_hash || prov?.params_hash || "—"}
+              resultHash={prov?.result_hash || "—"}
+              artifactHash={prov?.artifact_hash || "—"}
               validationStatus={report.validation_status || "UNVALIDATED"}
               correlationPct={typeof report.correlation_pct === "number" ? report.correlation_pct : undefined}
               comfortCategory={typeof r.comfort_rating === "string" ? r.comfort_rating : "Unevaluated"}
@@ -189,7 +189,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
               approval={{
                 status: prov?.approval_status || "PROPOSED",
                 name: prov?.approved_by_email ? prov.approved_by_email.split("@")[0].toUpperCase() : (prov?.approved_by_role || "PENDING APPROVAL"),
-                role: prov?.approved_by_role || "UNASSIGNED",
+                role: prov?.approved_by_role || "not recorded",
                 timestamp: prov?.approved_at || report.created_at,
                 signature: prov?.approval_signature || undefined,
               }}
@@ -317,20 +317,20 @@ export default function ReportClient({ report }: { report: ReportData }) {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs font-mono text-gray-400 bg-black/50 p-4 rounded-xl border border-[#141416]">
             <div className="space-y-1">
-              <p><span className="text-zinc-300 font-sans">Document ID:</span> <strong className="text-gray-300">{report.doc_id || "DOC-2026-SL-0001"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Vehicle Ref:</span> <strong className="text-gray-300">{report.vehicle_ref || "CAR-07"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Setup Ref:</span> <strong className="text-signal">{report.setup_ref || "REV-01"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Tire Ref:</span> <strong className="text-gray-300">{report.tire_ref || "TIRE-MF52-COMPOUND-SOFT"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Track Ref:</span> <strong className="text-gray-300">{report.track_ref || "SPA-FRANCORCHAMPS"}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Telemetry Sync:</span> <strong className="text-gray-300">{report.telemetry_ref || "TELEMETRY-SYNC-Q2"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Document ID:</span> <strong className="text-gray-300">{report.doc_id || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Vehicle Ref:</span> <strong className="text-gray-300">{report.vehicle_ref || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Setup Ref:</span> <strong className="text-signal">{report.setup_ref || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Tire Ref:</span> <strong className="text-gray-300">{report.tire_ref || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Track Ref:</span> <strong className="text-gray-300">{report.track_ref || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Telemetry Sync:</span> <strong className="text-gray-300">{report.telemetry_ref || "NOT SET"}</strong></p>
               <p><span className="text-zinc-300 font-sans">Validation:</span> <strong className={report.correlation_pct ? "text-signal" : "text-gray-100"}>{report.validation_status || "UNVALIDATED"} {typeof report.correlation_pct === "number" ? `(${report.correlation_pct.toFixed(1)}%)` : "(No empirical dataset)"}</strong></p>
             </div>
             <div className="space-y-1">
-              <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || undefined}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || undefined}</strong></p>
-              <p><span className="text-zinc-300 font-sans">Input Hash:</span> <span className="text-gray-300 break-all">{prov?.input_hash || prov?.params_hash || undefined}</span></p>
-              <p><span className="text-zinc-300 font-sans">Result Hash:</span> <span className="text-gray-300 break-all">{prov?.result_hash || undefined}</span></p>
-              <p><span className="text-zinc-300 font-sans">Canonical Artifact Hash:</span> <span className="text-signal break-all">{prov?.artifact_hash}</span></p>
+              <p><span className="text-zinc-300 font-sans">Solver Lineage:</span> <strong className="text-gray-300">{report.solver_version || prov?.software_version || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Software Build:</span> <strong className="text-gray-300">{report.software_build || "NOT SET"}</strong></p>
+              <p><span className="text-zinc-300 font-sans">Input Hash:</span> <span className="text-gray-300 break-all">{prov?.input_hash || prov?.params_hash || "—"}</span></p>
+              <p><span className="text-zinc-300 font-sans">Result Hash:</span> <span className="text-gray-300 break-all">{prov?.result_hash || "—"}</span></p>
+              <p><span className="text-zinc-300 font-sans">Canonical Artifact Hash:</span> <span className="text-signal break-all">{prov?.artifact_hash || "—"}</span></p>
             </div>
           </div>
 
@@ -345,11 +345,13 @@ export default function ReportClient({ report }: { report: ReportData }) {
                 ROLE: {prov?.approved_by_role || "ENGINEER"}
               </span>
             </div>
-            <p className="text-xs text-gray-400 italic">
-              &ldquo;{prov?.approval_comment || "Approved under automated telemetry correlation threshold."}&rdquo;
-            </p>
+            {prov?.approval_comment && (
+              <p className="text-xs text-gray-400 italic">
+                &ldquo;{prov.approval_comment}&rdquo;
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 font-mono pt-2 border-t border-[#18181c]">
-              <span>Signee: <strong className="text-gray-300">{prov?.approved_by_email || "Chief Race Engineer"}</strong></span>
+              {prov?.approved_by_email && <span>Signee: <strong className="text-gray-300">{prov.approved_by_email}</strong></span>}
               <span>Timestamp: <strong className="text-gray-300">{prov?.approved_at ? new Date(prov.approved_at).toUTCString() : "Pending"}</strong></span>
             </div>
             {prov?.approval_signature && (

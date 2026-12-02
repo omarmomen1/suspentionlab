@@ -149,3 +149,18 @@ describe("source guard", () => {
     }
   });
 });
+
+describe("formatModesToast", () => {
+  it("names only the frequencies the run returned", async () => {
+    const { formatModesToast } = await import("../lib/reportHonesty");
+    const msg = formatModesToast({ f_n_heave: 1.2801, f_n_pitch: 1.39 }, ["heave", "pitch"]);
+    expect(msg).toContain("Heave frequency: 1.28 Hz");
+    expect(msg).toContain("pitch frequency: 1.39 Hz");
+    expect(msg).not.toContain("N/A");
+  });
+  it("says so when nothing came back", async () => {
+    const { formatModesToast } = await import("../lib/reportHonesty");
+    expect(formatModesToast(null)).not.toContain("N/A");
+    expect(formatModesToast(null)).toContain("did not return");
+  });
+});

@@ -65,7 +65,8 @@ from suspensionlab.backend.database.models.solver_execution import (
     InvalidExecutionStateTransitionError,
     SolverExecutionJob,
 )
-from suspensionlab.backend.security.auth import UserContext, verify_api_key
+from suspensionlab.backend.security.auth import UserContext, require_plan, verify_api_key
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.services.solver_exchange_service import SolverExchangeService
 from suspensionlab.backend.services.solver_execution_service import (
     ExecutionJobNotFoundError,
@@ -117,7 +118,13 @@ from suspensionlab.interop.units import (
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/interop", tags=["Solver Interoperability"])
+router = APIRouter(
+    prefix="/interop",
+    tags=["Solver Interoperability"],
+    # Simulink, Adams and FMU exchange is a Team/Enterprise feature. The UI gates
+    # the hub that calls it (app/solver-interop/page.tsx); the server must agree.
+    dependencies=[Depends(require_plan(PlanTier.ENTERPRISE))],
+)
 _service = SolverExchangeService()
 _exec_service = SolverExecutionService()
 _cosim_service = CoSimulationService()

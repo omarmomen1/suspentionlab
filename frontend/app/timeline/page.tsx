@@ -101,7 +101,7 @@ export default function TimelinePage() {
   const [selectedDecision, setSelectedDecision] = useState<EngineeringDecisionData | null>(null);
   const [signingDecisionId, setSigningDecisionId] = useState<string | null>(null);
   const [approverName, setApproverName] = useState("");
-  const [approverRole, setApproverRole] = useState("Chief Race Engineer");
+  const [approverRole, setApproverRole] = useState("");
   const [approvalNotes, setApprovalNotes] = useState("");
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
@@ -163,7 +163,7 @@ export default function TimelinePage() {
     try {
       const updated = await TimelineDecisionApi.approveDecision(decisionId, {
         approver_name: approverName,
-        approver_role: approverRole,
+        approver_role: approverRole.trim() || undefined,
         notes: approvalNotes,
       });
       setSigningDecisionId(null);
