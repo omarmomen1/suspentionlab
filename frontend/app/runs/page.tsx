@@ -148,7 +148,7 @@ export default function RunsPage() {
           <button onClick={runBudget} disabled={busy} className={btn}>Check budget</button>
           <button type="button" onClick={() => { setBf(SAMPLE_BUDGET); setBSample(true); }} className={ghost}>Load budget sample</button>
         </div>
-        {bErr && <div role="alert" className="text-sm text-rose-400">{bErr}</div>}
+        {bErr && <div role="alert" className="text-sm text-red-400">{bErr}</div>}
         {budget && waterfall && (
           <ChartCard title="Lap-time budget" dataLabel={`${budget.run_id} against ${budget.reference_run_id}`} sample={budgetSample}
             caption={`Terms add up to the delta within ${budget.tolerance_s} s (off by ${budget.conservation_check_s < 1e-9 ? "0" : budget.conservation_check_s.toFixed(4)} s). Biggest term first.`}>
@@ -178,7 +178,7 @@ export default function RunsPage() {
           <button type="button" onClick={() => { setSf(SAMPLE_SEAL); setSSample(true); }} className={ghost}>Load run sample</button>
           <span className="text-xs text-zinc-500">Sealing here only computes the hash. Nothing is stored.</span>
         </div>
-        {sErr && <div role="alert" className="text-sm text-rose-400">{sErr}</div>}
+        {sErr && <div role="alert" className="text-sm text-red-400">{sErr}</div>}
 
         {seal && (
           <div className="rounded-xl border border-white/10 p-4 space-y-2" aria-live="polite">
@@ -203,7 +203,7 @@ export default function RunsPage() {
             <label className="space-y-1 block"><span className={lbl}>SHA-256</span>
               <input aria-label="Hash to verify" className={box} value={hash} onChange={(e) => { setHash(e.target.value); setIntact(null); }} /></label>
             <button onClick={runVerify} disabled={busy} className={btn}>Verify</button>
-            {vErr && <div role="alert" className="text-sm text-rose-400">{vErr}</div>}
+            {vErr && <div role="alert" className="text-sm text-red-400">{vErr}</div>}
             {intact !== null && (
               <div role="status" className="text-sm font-bold" style={{ color: intact ? OK : FAULT }}>
                 {intact ? "Intact: the record matches its hash." : "NOT intact: the record or the hash has changed."}

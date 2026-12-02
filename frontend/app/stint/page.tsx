@@ -32,7 +32,7 @@ const INVENTORY = [
   ...PANELS,
   item("stint.detail.note", "Service note", "detail", 3),
 ];
-const LINE_COLORS = [LIME, INK, MUTED, "#57C8DC"];
+const LINE_COLORS = [LIME, INK, MUTED, "#6B7280"];
 
 export default function StintPage() {
   const [form, setForm] = useState<StintForm>(EMPTY_FORM);
@@ -114,12 +114,12 @@ export default function StintPage() {
   const inputs = (
     <div className="space-y-4">
       <section className="grid gap-3 md:grid-cols-3">
-        {([["Laps", "laps"], ["Base lap (s)", "baseLap"], ["Start fuel (kg)", "startFuel"], ["Burn per lap (kg)", "burn"], ["Fuel effect (s per kg)", "fuelSPerKg"], ["Pit loss (s)", "pitLoss"]] as [string, keyof StintForm][]).map(([t, k]) => (
+        {([["Laps", "laps", "Race length in laps"], ["Base lap (s)", "baseLap", "Lap time on an empty tank"], ["Start fuel (kg)", "startFuel", "Fuel at the start"], ["Burn per lap (kg)", "burn", "Fuel used each lap"], ["Fuel effect (s per kg)", "fuelSPerKg", "Lap time cost per kg"], ["Pit loss (s)", "pitLoss", "Time lost in the pits"]] as [string, keyof StintForm, string][]).map(([t, k, hint]) => (
           <label key={k} className="space-y-1 block"><span className={lbl}>{t}</span>
-            <input aria-label={t} inputMode="decimal" className={box} value={form[k] as string} onChange={(e) => edit({ [k]: e.target.value } as Partial<StintForm>)} /></label>
+            <input aria-label={t} placeholder={hint} inputMode="decimal" className={box} value={form[k] as string} onChange={(e) => edit({ [k]: e.target.value } as Partial<StintForm>)} /></label>
         ))}
         <label className="space-y-1 block md:col-span-2"><span className={lbl}>Fuel rate source</span>
-          <input aria-label="Fuel rate source" className={box} value={form.fuelSource} onChange={(e) => edit({ fuelSource: e.target.value })} /></label>
+          <input aria-label="Fuel rate source" placeholder="Where the fuel rate comes from" className={box} value={form.fuelSource} onChange={(e) => edit({ fuelSource: e.target.value })} /></label>
         <label className="space-y-1 block"><span className={lbl}>Source kind</span>
           <select aria-label="Fuel source kind" className={box} value={form.fuelKind} onChange={(e) => edit({ fuelKind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></label>
       </section>
@@ -192,7 +192,7 @@ export default function StintPage() {
           <p className="text-xs text-gray-400">{o.stops_worth_it ? "Stopping pays on the rates you entered." : "A stop does not pay on the rates you entered."}</p>
         </VerdictRail>
       ) : undefined}
-      numbersColumn={{ rows }}
+      numbersColumn={result && rows.length > 0 ? { rows } : undefined}
       footer={{ runAt, acceptance: null }}
       mode={layers.mode}
       onModeChange={layers.setMode}

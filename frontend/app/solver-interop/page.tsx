@@ -6,10 +6,8 @@ import PlanGate from "../../components/PlanGate";
 
 export default function SolverInteropPage() {
   return (
-    <main className="min-h-screen bg-slate-950">
-      <PlanGate required="ENTERPRISE" feature="Solver Interoperability Hub">
-        <SolverInteropWorkspace />
-      </PlanGate>
-    </main>
+    <PlanGate required="ENTERPRISE" feature="Solver Interoperability Hub">
+      <SolverInteropWorkspace />
+    </PlanGate>
   );
 }

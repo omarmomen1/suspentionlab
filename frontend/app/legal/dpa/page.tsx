@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { TriangleAlert } from "lucide-react";
 
 export const metadata: Metadata = {
   title: "Data Processing Addendum — SuspensionLab",
@@ -27,7 +28,8 @@ export default function DpaPage() {
           Template · version 1.0 · this is a starting document for review by your legal team, not executed until signed by both parties.
         </p>
 
-        <div className="rounded-xl border border-amber-500/30 bg-amber-950/20 p-4 mb-10 text-sm text-amber-100 leading-relaxed">
+        <div className="rounded-xl border border-white/20 bg-white/[0.04] p-4 mb-10 text-sm text-gray-200 leading-relaxed">
+          <span className="font-semibold text-white inline-flex items-center gap-1.5 mr-1"><TriangleAlert size={15} aria-hidden="true" />Warning:</span>
           This page is a template, not legal advice and not a signed agreement. A countersigned copy is available on request from{" "}
           <a className="text-signal hover:underline" href="mailto:legal@suspensionlab.pro">legal@suspensionlab.pro</a>.
         </div>

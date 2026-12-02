@@ -65,6 +65,14 @@ import {
   ReviewActionType,
   TrustedSourceRegistryResponseDTO,
 } from "../../lib/api_client";
+import StudioShell from "../studio/StudioShell";
+import type { CockpitNumber } from "../studio/StudioShell";
+import StudioCard from "../studio/StudioCard";
+import PanelChips from "../studio/PanelChips";
+import { useStudioLayers } from "../studio/useStudioLayers";
+import { panelVisibility } from "../studio/viewMode";
+import VerdictRail from "../v2/VerdictRail";
+import { PARAMETER_TRUST_INVENTORY, PARAMETER_TRUST_PANELS } from "./parameterTrustInventory";
 
 interface ParameterTrustMapProps {
   initialEntityType?: string;
@@ -669,7 +677,7 @@ export function ParameterTrustMap({
         };
       case "VALIDATED":
         return {
-          bg: "bg-blue-950/80 border-blue-500/50 text-blue-300",
+          bg: "bg-carbon border-signal/40 text-signal",
           icon: ShieldCheck,
           label: "VALIDATED",
         };
@@ -763,286 +771,160 @@ export function ParameterTrustMap({
     }
   };
 
+  const layers = useStudioLayers("parameter-trust");
+  type TabId = typeof activeTab;
+  const visibility = panelVisibility(layers.mode, PARAMETER_TRUST_PANELS, layers.pinned, `parameter-trust.panel.${activeTab}`);
+  const isShown = (tab: TabId) => visibility.shown.includes(`parameter-trust.panel.${tab}`);
+  const showPanel = (panelId: string) => {
+    const tab = panelId.replace("parameter-trust.panel.", "") as TabId;
+    setActiveTab(tab);
+    if (tab === "validation" && validationPlans.length === 0) fetchValidationPlans(validationDecisionId);
+    if (tab === "dossiers" && dossiers.length === 0) fetchDossiers(validationDecisionId);
+  };
+
+  const trustBadge = trustData ? getTrustStateBadge(trustData.current_trust_state) : null;
+  const cockpitNumbers: CockpitNumber[] = [];
+  if (trustData) {
+    const v = trustData.value_reference.value;
+    if (v !== null && v !== undefined) {
+      cockpitNumbers.push({
+        id: "parameter-trust.number.value",
+        label: "Parameter value",
+        value: typeof v === "number" ? v.toLocaleString() : String(v),
+        unit: trustData.unit || undefined,
+      });
+    }
+    cockpitNumbers.push(
+      {
+        id: "parameter-trust.number.trust_state",
+        label: "Trust state",
+        value: trustBadge!.label,
+        tone: trustData.current_trust_state === "CONFLICTED" || trustData.current_trust_state === "REJECTED" ? "bad" : "plain",
+      },
+      {
+        id: "parameter-trust.number.validation_coverage",
+        label: "Validation coverage",
+        value: trustData.validation_coverage.replace(/_/g, " "),
+        tone: trustData.validation_coverage === "VALIDATED" ? "ok" : "plain",
+      },
+      { id: "parameter-trust.number.evidence_count", label: "Supporting evidence", value: String(trustData.supporting_evidence.length), tone: "plain" },
+    );
+  }
+
+  const numberRows: { label: string; value: string }[] = [];
+  if (trustData) {
+    numberRows.push(
+      { label: "Parameter", value: trustData.parameter_identity.parameter_name },
+      { label: "Path", value: trustData.parameter_identity.parameter_path },
+      { label: "Value hash", value: trustData.value_reference.value_identity },
+      { label: "Assessment hash", value: trustData.assessment_hash.slice(0, 12) },
+      { label: "Policy", value: trustData.policy_version },
+      { label: "Audit history entries", value: String(historyItems.length) },
+    );
+    if (trustData.recency.latest_supporting_validation) {
+      numberRows.push({ label: "Latest validation", value: String(trustData.recency.latest_supporting_validation) });
+    }
+    if (trustData.conflicts) numberRows.push({ label: "Conflicts", value: String(trustData.conflicts.length) });
+  }
+
+  for (let i = numberRows.length - 1; i >= 0; i--) if (!numberRows[i].value) numberRows.splice(i, 1);
+
+  const verdictState = !trustData
+    ? "NOT_RUN"
+    : ["HIGH_CONFIDENCE", "VALIDATED", "SUPPORTED"].includes(trustData.current_trust_state)
+    ? "VERIFIED"
+    : ["CONFLICTED", "REJECTED"].includes(trustData.current_trust_state)
+    ? "FAILED"
+    : "WARNING";
+
+  const inputCls =
+    "w-full rounded border border-hairline bg-carbon px-2 py-1.5 font-mono text-xs text-gray-200 focus:border-signal focus:outline-none";
+
   return (
-    <div className="w-full max-w-6xl mx-auto rounded-xl border border-zinc-800 bg-[#0c0d0e] text-zinc-100 shadow-2xl p-6 font-sans">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between pb-6 border-b border-zinc-800 gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-mono tracking-widest uppercase px-2 py-0.5 rounded bg-black/30 text-signal border border-signal/40">
-              Phase 6.1
-            </span>
-            <span className="text-xs font-mono text-zinc-400">
-              POLICY: {trustData?.policy_version || "TRUST_POLICY_V1"}
-            </span>
-          </div>
-          <h1 className="text-2xl font-bold mt-1 text-white flex items-center gap-2">
-            <Layers className="w-6 h-6 text-signal" />
-            Parameter Trust Map
-          </h1>
-          <p className="text-xs text-zinc-400 mt-0.5">
-            Provenance-aware engineering confidence grounded in authoritative evidence and validation history.
-          </p>
-        </div>
-
-        {/* Query Controls */}
-        <form onSubmit={handleQuery} className="flex flex-wrap items-center gap-2">
-          <input
-            type="text"
-            value={entityType}
-            onChange={(e) => setEntityType(e.target.value)}
-            placeholder="Entity Type"
-            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-36 font-mono"
-            data-testid="input-entity-type"
-          />
-          <input
-            type="text"
-            value={entityId}
-            onChange={(e) => setEntityId(e.target.value)}
-            placeholder="Entity ID"
-            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-44 font-mono"
-            data-testid="input-entity-id"
-          />
-          <input
-            type="text"
-            value={parameter}
-            onChange={(e) => setParameter(e.target.value)}
-            placeholder="Parameter Name"
-            className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-40 font-mono"
-            data-testid="input-parameter"
-          />
-          <button
-            type="submit"
-            disabled={loading}
-            className="px-4 py-1.5 text-xs font-semibold bg-signal hover:bg-[#d6f56e] text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
-            data-testid="btn-query-trust"
+    <StudioShell
+      pageId="parameter-trust"
+      title="Parameter Trust Map"
+      subtitle="Provenance-aware engineering confidence grounded in authoritative evidence and validation history"
+      methodLabel={`Policy ${trustData?.policy_version || "TRUST_POLICY_V1"}`}
+      status={trustBadge ? { label: trustBadge.label, tone: verdictState === "VERIFIED" ? "ok" : verdictState === "FAILED" ? "bad" : "idle" } : undefined}
+      numbers={cockpitNumbers}
+      primaryAction={{
+        label: loading ? "Evaluating…" : "Inspect",
+        onClick: () => fetchTrustData(entityType, entityId, parameter),
+        disabled: !entityType || !entityId || !parameter,
+        loading,
+      }}
+      leftCards={
+        <>
+          <VerdictRail
+            status={loading ? "RUNNING" : error ? "FAILED" : verdictState}
+            statusLabel={trustBadge?.label}
+            heroes={[]}
+            inputSha256={trustData?.assessment_hash}
           >
-            <Search className="w-3.5 h-3.5" />
-            {loading ? "Evaluating..." : "Inspect"}
-          </button>
-        </form>
-      </div>
-
-      {/* Error Banner */}
-      {error && (
-        <div className="mt-4 p-4 rounded-lg bg-red-950/50 border border-red-500/40 text-red-300 text-xs flex items-center gap-2">
-          <AlertTriangle className="w-4 h-4 shrink-0 text-red-400" />
-          <span>{error}</span>
-        </div>
-      )}
-
-      {/* Main Content */}
-      {trustData && (
-        <div className="mt-6 space-y-6">
-          {/* Parameter Identity & Primary Trust State */}
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-5 rounded-lg bg-zinc-900/60 border border-zinc-800">
-            {/* 1. Parameter */}
-            <div>
-              <div className="text-xs uppercase font-mono tracking-wider text-zinc-400">Parameter</div>
-              <div className="text-base font-semibold text-white mt-1 font-mono break-all" data-testid="param-name">
-                {trustData.parameter_identity.parameter_name}
+            {trustData?.conflicts && trustData.conflicts.length > 0 ? (
+              <div data-testid="conflicts-summary" className="space-y-1 text-xs text-gray-300">
+                <p className="font-semibold text-gray-100">Conflicts ({trustData.conflicts.length})</p>
+                {trustData.conflicts.map((c, i) => (
+                  <p key={i}>{c.conflict_type}</p>
+                ))}
               </div>
-              <div className="text-xs text-zinc-400 font-mono truncate mt-0.5" title={trustData.parameter_identity.parameter_path}>
-                {trustData.parameter_identity.parameter_path}
-              </div>
+            ) : null}
+          </VerdictRail>
+          <StudioCard title="Query" testId="parameter-trust-query">
+            <form onSubmit={handleQuery} className="space-y-2">
+              <label className="block text-xs text-gray-400">
+                Entity type
+                <input type="text" value={entityType} onChange={(e) => setEntityType(e.target.value)} placeholder="Entity Type" className={`${inputCls} mt-1`} data-testid="input-entity-type" />
+              </label>
+              <label className="block text-xs text-gray-400">
+                Entity ID
+                <input type="text" value={entityId} onChange={(e) => setEntityId(e.target.value)} placeholder="Entity ID" className={`${inputCls} mt-1`} data-testid="input-entity-id" />
+              </label>
+              <label className="block text-xs text-gray-400">
+                Parameter
+                <input type="text" value={parameter} onChange={(e) => setParameter(e.target.value)} placeholder="Parameter Name" className={`${inputCls} mt-1`} data-testid="input-parameter" />
+              </label>
+              <button
+                type="submit"
+                disabled={loading}
+                className="flex w-full items-center justify-center gap-1.5 rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50"
+                data-testid="btn-query-trust"
+              >
+                <Search className="h-3.5 w-3.5" />
+                {loading ? "Evaluating..." : "Inspect"}
+              </button>
+            </form>
+          </StudioCard>
+        </>
+      }
+      numbersColumn={numberRows.length > 0 ? { rows: numberRows } : undefined}
+      footer={{
+        build: trustData?.policy_version ?? null,
+        inputHash: trustData?.assessment_hash ? trustData.assessment_hash.slice(0, 12) : null,
+        runAt: null,
+        acceptance: null,
+      }}
+      mode={layers.mode}
+      onModeChange={layers.setMode}
+      pinned={layers.pinned}
+      onPin={layers.pin}
+      inventory={PARAMETER_TRUST_INVENTORY}
+    >
+      <div className="rounded border border-hairline bg-panel text-zinc-100">
+        <div className="space-y-6 p-4">
+          {error && (
+            <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/50 p-4 text-xs text-red-300">
+              <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" />
+              <span>{error}</span>
             </div>
-
-            {/* 2. Value & Unit */}
-            <div>
-              <div className="text-xs uppercase font-mono tracking-wider text-zinc-400">Value & Unit</div>
-              <div className="text-lg font-bold text-white mt-1 flex items-baseline gap-1.5 font-mono">
-                <span data-testid="param-value">
-                  {typeof trustData.value_reference.value === "number"
-                    ? trustData.value_reference.value.toLocaleString()
-                    : String(trustData.value_reference.value)}
-                </span>
-                <span className="text-xs px-1.5 py-0.5 rounded bg-zinc-800 text-signal border border-zinc-700" data-testid="param-unit">
-                  {trustData.unit || "—"}
-                </span>
-              </div>
-              <div className="text-xs text-zinc-400 font-mono mt-0.5">
-                Hash: {trustData.value_reference.value_identity}
-              </div>
-            </div>
-
-            {/* 3. Trust State */}
-            <div>
-              <div className="text-xs uppercase font-mono tracking-wider text-zinc-400">Trust State</div>
-              <div className="mt-1">
-                {(() => {
-                  const badge = getTrustStateBadge(trustData.current_trust_state);
-                  const Icon = badge.icon;
-                  return (
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold border ${badge.bg}`}
-                      data-testid="param-trust-state"
-                    >
-                      <Icon className="w-3.5 h-3.5" />
-                      {badge.label}
-                    </span>
-                  );
-                })()}
-              </div>
-              <div className="text-xs text-zinc-400 mt-1">
-                Deterministic: {trustData.assessment_hash.slice(0, 12)}...
-              </div>
-            </div>
-
-            {/* 4. Validation Coverage */}
-            <div>
-              <div className="text-xs uppercase font-mono tracking-wider text-zinc-400">Validation Coverage</div>
-              <div className="mt-1">
-                <span
-                  className={`inline-block px-2.5 py-1 rounded-md text-xs font-semibold border ${getValidationCoverageBadge(
-                    trustData.validation_coverage
-                  )}`}
-                  data-testid="param-validation-coverage"
-                >
-                  {trustData.validation_coverage.replace("_", " ")}
-                </span>
-              </div>
-              <div className="text-xs text-zinc-400 mt-1">
-                {trustData.recency.latest_supporting_validation
-                  ? `Latest: ${trustData.recency.latest_supporting_validation}`
-                  : "No out-of-sample gate"}
-              </div>
-            </div>
-          </div>
-
-          {/* Navigation Tabs */}
-          <div className="flex items-center gap-2 border-b border-zinc-800 pb-2">
-            <button
-              onClick={() => setActiveTab("overview")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "overview"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              Overview & Scope
-            </button>
-            <button
-              onClick={() => setActiveTab("evidence")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "evidence"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              Supporting Evidence ({trustData.supporting_evidence.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("history")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "history"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-            >
-              Audit History ({historyItems.length})
-            </button>
-            <button
-              onClick={() => setActiveTab("sweep")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "sweep"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-sweep"
-            >
-              Sweep Analysis
-            </button>
-            <button
-              onClick={() => setActiveTab("ingestion")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "ingestion"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-ingestion"
-            >
-              Automated Ingestion
-            </button>
-            <button
-              onClick={() => setActiveTab("fleet")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "fleet"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-fleet"
-            >
-              Fleet Sync
-            </button>
-            <button
-              onClick={() => setActiveTab("propagation")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "propagation"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-propagation"
-            >
-              Assembly Propagation
-            </button>
-            <button
-              onClick={() => setActiveTab("decisions")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "decisions"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-decisions"
-            >
-              Decision Trust
-            </button>
-            <button
-              onClick={() => setActiveTab("robustness")}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "robustness"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-robustness"
-            >
-              Decision Robustness
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab("validation");
-                if (validationPlans.length === 0) {
-                  fetchValidationPlans(validationDecisionId);
-                }
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "validation"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-validation-planning"
-            >
-              Validation Planning
-            </button>
-            <button
-              onClick={() => {
-                setActiveTab("dossiers");
-                if (dossiers.length === 0) {
-                  fetchDossiers(validationDecisionId);
-                }
-              }}
-              className={`px-3 py-1.5 text-xs font-semibold rounded transition ${
-                activeTab === "dossiers"
-                  ? "bg-zinc-800 text-white border border-zinc-700"
-                  : "text-zinc-400 hover:text-white"
-              }`}
-              data-testid="tab-decision-dossiers"
-            >
-              Decision Dossiers
-            </button>
-          </div>
-
+          )}
+          {!trustData && !loading && !error ? (
+            <p className="text-xs text-gray-400">Enter an entity and parameter, then Inspect.</p>
+          ) : null}
+          <div className="space-y-6">
           {/* Tab 1: Overview & Scope */}
-          {activeTab === "overview" && (
+          {trustData && isShown("overview") && (
             <div className="space-y-6">
               {/* Conflict Alert (if any) */}
               {trustData.conflicts && trustData.conflicts.length > 0 && (
@@ -1125,7 +1007,7 @@ export function ParameterTrustMap({
                     Validation Recency Metadata
                   </div>
                   {trustData.recency.recency_condition && (
-                    <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-zinc-800 text-zinc-100 border border-zinc-700">
+                    <span className="px-2 py-0.5 rounded text-xs font-mono font-semibold bg-zinc-800 text-signal border border-zinc-700">
                       {trustData.recency.recency_condition}
                     </span>
                   )}
@@ -1136,29 +1018,37 @@ export function ParameterTrustMap({
                   <div className="mt-3 p-2.5 rounded bg-black/30 border border-signal/30 text-xs text-zinc-100 flex items-start gap-2">
                     <AlertTriangle className="w-4 h-4 text-signal shrink-0 mt-0.5" />
                     <div>
-                      <div className="font-semibold text-zinc-100">Reassessment Recommended</div>
+                      <div className="font-semibold text-signal">Reassessment Recommended</div>
                       <div className="text-zinc-300 mt-0.5">{trustData.recency.reassessment_reason}</div>
                     </div>
                   </div>
                 )}
 
                 <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3 text-xs font-mono">
+                  {trustData.recency.evidence_timestamp !== undefined && trustData.recency.evidence_timestamp !== null && trustData.recency.evidence_timestamp !== "" && (
                   <div className="p-2 rounded bg-zinc-900 border border-zinc-800">
                     <div className="text-xs text-zinc-400 uppercase">Evidence Timestamp</div>
-                    <div className="text-zinc-200 mt-0.5">{trustData.recency.evidence_timestamp || "—"}</div>
+                    <div className="text-zinc-200 mt-0.5">{trustData.recency.evidence_timestamp}</div>
                   </div>
+                  )}
+                  {trustData.recency.validation_timestamp !== undefined && trustData.recency.validation_timestamp !== null && trustData.recency.validation_timestamp !== "" && (
                   <div className="p-2 rounded bg-zinc-900 border border-zinc-800">
                     <div className="text-xs text-zinc-400 uppercase">Validation Timestamp</div>
-                    <div className="text-zinc-200 mt-0.5">{trustData.recency.validation_timestamp || "—"}</div>
+                    <div className="text-zinc-200 mt-0.5">{trustData.recency.validation_timestamp}</div>
                   </div>
+                  )}
+                  {trustData.recency.source_version !== undefined && trustData.recency.source_version !== null && trustData.recency.source_version !== "" && (
                   <div className="p-2 rounded bg-zinc-900 border border-zinc-800">
                     <div className="text-xs text-zinc-400 uppercase">Source Version</div>
-                    <div className="text-zinc-200 mt-0.5">{trustData.recency.source_version || "—"}</div>
+                    <div className="text-zinc-200 mt-0.5">{trustData.recency.source_version}</div>
                   </div>
+                  )}
+                  {trustData.recency.age_days !== undefined && trustData.recency.age_days !== null && (
                   <div className="p-2 rounded bg-zinc-900 border border-zinc-800">
                     <div className="text-xs text-zinc-400 uppercase">Age (Days)</div>
-                    <div className="text-zinc-200 mt-0.5">{trustData.recency.age_days ?? "—"}</div>
+                    <div className="text-zinc-200 mt-0.5">{trustData.recency.age_days}</div>
                   </div>
+                  )}
                 </div>
 
                 {/* Epistemic Aging Invariant Note */}
@@ -1173,7 +1063,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 2: Supporting Evidence */}
-          {activeTab === "evidence" && (
+          {trustData && isShown("evidence") && (
             <div className="space-y-4" data-testid="evidence-container">
               {trustData.supporting_evidence.length === 0 ? (
                 <div className="p-6 text-center text-xs text-zinc-400 italic rounded-lg bg-zinc-900/40 border border-zinc-800">
@@ -1211,7 +1101,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 3: History */}
-          {activeTab === "history" && (
+          {isShown("history") && (
             <div className="space-y-4" data-testid="history-container">
               {historyItems.length === 0 ? (
                 <div className="p-6 text-center text-xs text-zinc-400 italic rounded-lg bg-zinc-900/40 border border-zinc-800">
@@ -1251,7 +1141,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 4: Sweep Analysis */}
-          {activeTab === "sweep" && (
+          {isShown("sweep") && (
             <div className="space-y-6" data-testid="sweep-container">
               <div className="flex items-center justify-between p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
                 <div>
@@ -1366,7 +1256,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 5: Automated Ingestion */}
-          {activeTab === "ingestion" && (
+          {isShown("ingestion") && (
             <div className="space-y-6" data-testid="ingestion-container">
               <div className="flex items-center justify-between p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
                 <div>
@@ -1458,7 +1348,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 6: Fleet Trust Synchronization */}
-          {activeTab === "fleet" && (
+          {isShown("fleet") && (
             <div className="space-y-6" data-testid="fleet-container">
               <div className="flex flex-col md:flex-row md:items-center justify-between p-4 rounded-lg bg-zinc-900/40 border border-zinc-800 gap-3">
                 <div>
@@ -1475,7 +1365,7 @@ export function ParameterTrustMap({
                     value={fleetId}
                     onChange={(e) => setFleetId(e.target.value)}
                     placeholder="Fleet Cohort ID"
-                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 font-mono w-44"
+                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal font-mono w-44"
                     data-testid="input-fleet-id"
                   />
                   <button
@@ -1537,7 +1427,7 @@ export function ParameterTrustMap({
                         <AlertTriangle className="w-4 h-4" />
                         Statistical Outliers Detected ({fleetData.outliers.length})
                       </div>
-                      <div className="text-xs text-zinc-100/80 italic">
+                      <div className="text-xs text-signal/80 italic">
                         Notice: Statistical outlier does not constitute an engineering defect or automatic rejection.
                       </div>
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-2 mt-2">
@@ -1590,11 +1480,11 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 7: Assembly Propagation & Sensitivity */}
-          {activeTab === "propagation" && (
+          {isShown("propagation") && (
             <div className="space-y-6" data-testid="propagation-container">
               {/* Invariant Alert */}
-              <div className="p-4 rounded-lg bg-blue-950/40 border border-blue-500/40 text-blue-200 text-xs">
-                <div className="flex items-center gap-2 font-semibold text-blue-300">
+              <div className="p-4 rounded-lg bg-carbon border border-signal/40 text-signal text-xs">
+                <div className="flex items-center gap-2 font-semibold text-signal">
                   <Layers className="w-4 h-4 shrink-0" />
                   Strict Invariant: Direct Trust is Decoupled from Propagated Impact
                 </div>
@@ -1606,7 +1496,7 @@ export function ParameterTrustMap({
                   <button
                     onClick={handleRunAssemblyImpact}
                     disabled={impactLoading}
-                    className="px-4 py-1.5 text-xs font-semibold bg-blue-500 hover:bg-blue-400 text-white rounded transition flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-4 py-1.5 text-xs font-semibold bg-signal hover:bg-signal text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
                     data-testid="btn-run-assembly-impact"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${impactLoading ? "animate-spin" : ""}`} />
@@ -1664,7 +1554,7 @@ export function ParameterTrustMap({
                           {impactData.impact_assessment?.impact_summary}
                         </div>
                         <div className="text-zinc-400 text-xs mt-2 pt-2 border-t border-zinc-800/80 font-mono">
-                          Threshold Provenance: <span className="text-zinc-100">{impactData.impact_assessment?.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening Bins)
+                          Threshold Provenance: <span className="text-signal">{impactData.impact_assessment?.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening Bins)
                         </div>
                         <div className="text-zinc-400 text-xs mt-1 font-sans italic">
                           Deployment Safety: Independent Governance Gate (Not Inferred)
@@ -1743,7 +1633,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 8: Decision-Aware Trust & Exposure Engine (Phase 6.4) */}
-          {activeTab === "decisions" && (
+          {isShown("decisions") && (
             <div className="space-y-6" data-testid="tab-decisions-content">
               {/* Decision Query Controls */}
               <div className="p-4 rounded-lg bg-zinc-900/60 border border-zinc-800 space-y-3">
@@ -1770,7 +1660,7 @@ export function ParameterTrustMap({
                           setDecisionType(dtype);
                           fetchDecisionExposure(preset, dtype);
                         }}
-                        className="px-2 py-0.5 text-xs font-mono rounded bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-700 transition"
+                        className="px-2 py-0.5 text-xs font-mono rounded bg-zinc-800 hover:bg-zinc-700 text-signal border border-zinc-700 transition"
                       >
                         {preset}
                       </button>
@@ -1784,13 +1674,13 @@ export function ParameterTrustMap({
                     value={decisionId}
                     onChange={(e) => setDecisionId(e.target.value)}
                     placeholder="Decision ID (e.g. DEC-12)"
-                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 w-44 font-mono"
+                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal w-44 font-mono"
                     data-testid="input-decision-id"
                   />
                   <select
                     value={decisionType}
                     onChange={(e) => setDecisionType(e.target.value)}
-                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal/40 font-mono"
+                    className="px-3 py-1.5 text-xs bg-zinc-900 border border-zinc-700 rounded text-zinc-200 focus:outline-none focus:border-signal font-mono"
                     data-testid="select-decision-type"
                   >
                     <option value="EngineeringDecision">EngineeringDecision</option>
@@ -1871,7 +1761,7 @@ export function ParameterTrustMap({
                           {decisionExposureData.exposure_classification}
                         </span>
                         <div className="text-xs text-zinc-400 font-mono mt-1.5">
-                          Thresholds: <span className="text-zinc-100">{decisionExposureData.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening)
+                          Thresholds: <span className="text-signal">{decisionExposureData.threshold_provenance || "PROVISIONAL"}</span> (Analytical Screening)
                         </div>
                       </div>
                     </div>
@@ -1997,7 +1887,7 @@ export function ParameterTrustMap({
                                 <span
                                   className={`inline-block px-2 py-0.5 text-xs font-bold rounded border ${
                                     dep.dependency_nature === "DIRECTLY_EVIDENCED"
-                                      ? "bg-blue-950/70 border-blue-500/40 text-blue-300"
+                                      ? "bg-carbon border-signal/40 text-signal"
                                       : dep.dependency_nature === "QUANTITATIVELY_SENSITIVE"
                                       ? "bg-black/30 border-signal/40 text-signal"
                                       : dep.dependency_nature === "QUALITATIVE_HYPOTHESIS"
@@ -2066,7 +1956,7 @@ export function ParameterTrustMap({
                                 ? "bg-rose-950/20 border-rose-500/40"
                                 : gap.severity === "WARNING"
                                 ? "bg-black/30 border-signal/40"
-                                : "bg-blue-950/20 border-blue-500/40"
+                                : "bg-carbon border-signal/40"
                             }`}
                           >
                             <div className="flex items-center justify-between">
@@ -2077,7 +1967,7 @@ export function ParameterTrustMap({
                                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                     : gap.severity === "WARNING"
                                     ? "bg-black/30 text-zinc-100 border border-signal/40"
-                                    : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
+                                    : "bg-signal/15 text-signal border border-signal/40"
                                 }`}
                               >
                                 {gap.severity} GAP
@@ -2154,7 +2044,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 8: Decision Robustness (Phase 6.5) */}
-          {activeTab === "robustness" && (
+          {isShown("robustness") && (
             <div className="space-y-6" data-testid="container-robustness">
               {/* Decision ID Search / Trigger Bar */}
               <div className="flex flex-wrap items-center justify-between gap-3 p-4 rounded-lg bg-zinc-900/40 border border-zinc-800">
@@ -2176,7 +2066,7 @@ export function ParameterTrustMap({
                     value={robustnessDecisionId}
                     onChange={(e) => setRobustnessDecisionId(e.target.value)}
                     placeholder="Decision ID (e.g. DEC-12)"
-                    className="px-2.5 py-1 text-xs rounded bg-zinc-950 border border-zinc-700 text-white font-mono focus:border-signal/40 focus:outline-none"
+                    className="px-2.5 py-1 text-xs rounded bg-zinc-950 border border-zinc-700 text-white font-mono focus:border-signal focus:outline-none"
                     data-testid="input-robustness-decision-id"
                   />
                   <button
@@ -2269,7 +2159,7 @@ export function ParameterTrustMap({
                     className="p-4 rounded-lg bg-black/30 border border-signal/50 text-zinc-100 text-xs space-y-1.5"
                     data-testid="robustness-governance-notice"
                   >
-                    <div className="font-semibold flex items-center gap-2 text-zinc-100">
+                    <div className="font-semibold flex items-center gap-2 text-signal">
                       <AlertTriangle className="w-4 h-4" />
                       GOVERNANCE & DEPLOYMENT SAFETY SEPARATION
                     </div>
@@ -2481,7 +2371,7 @@ export function ParameterTrustMap({
                                   {bc.critical_parameter || bc.critical_parameters?.join(", ") || "—"}
                                 </td>
                                 <td className="p-3 text-zinc-400">{bc.nominal_value ?? "—"}</td>
-                                <td className="p-3 text-zinc-100 font-semibold">{bc.boundary_value !== undefined ? bc.boundary_value.toFixed(2) : "—"}</td>
+                                <td className="p-3 text-signal font-semibold">{bc.boundary_value !== undefined ? bc.boundary_value.toFixed(2) : "—"}</td>
                                 <td className="p-3 text-rose-300 font-semibold">
                                   {bc.parameter_shift_pct !== undefined ? `${bc.parameter_shift_pct.toFixed(1)}%` : "—"}
                                 </td>
@@ -2566,7 +2456,7 @@ export function ParameterTrustMap({
                                 ? "bg-rose-950/20 border-rose-500/40"
                                 : voi.priority_level === "MEDIUM"
                                 ? "bg-black/30 border-signal/40"
-                                : "bg-blue-950/20 border-blue-500/40"
+                                : "bg-carbon border-signal/40"
                             }`}
                           >
                             <div className="flex items-center justify-between">
@@ -2577,7 +2467,7 @@ export function ParameterTrustMap({
                                     ? "bg-rose-500/20 text-rose-300 border border-rose-500/40"
                                     : voi.priority_level === "MEDIUM"
                                     ? "bg-black/30 text-zinc-100 border border-signal/40"
-                                    : "bg-blue-500/20 text-blue-300 border border-blue-500/40"
+                                    : "bg-signal/15 text-signal border border-signal/40"
                                 }`}
                               >
                                 {voi.priority_level} PRIORITY ({voi.urgency})
@@ -2651,7 +2541,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 9: Validation Planning, Evidence Closure & Decision Reassessment (Phase 6.6) */}
-          {activeTab === "validation" && (
+          {isShown("validation") && (
             <div className="space-y-6" data-testid="container-validation-planning">
               {/* Governance & Validation Separation Banner */}
               <div
@@ -2821,7 +2711,7 @@ export function ParameterTrustMap({
                         {selectedPlan.status === "IN_PROGRESS" && (
                           <button
                             onClick={() => setShowSubmitEvidenceModal(true)}
-                            className="px-2.5 py-1 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white transition flex items-center gap-1"
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-carbon transition flex items-center gap-1"
                             data-testid="btn-open-submit-evidence"
                           >
                             <FlaskConical className="w-3 h-3" />
@@ -2832,7 +2722,7 @@ export function ParameterTrustMap({
                           <button
                             onClick={() => handleTransitionPlan(selectedPlan.id, "UNDER_REVIEW")}
                             disabled={validationLoading}
-                            className="px-2.5 py-1 text-xs font-semibold rounded bg-indigo-600 hover:bg-indigo-500 text-white transition"
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-white transition"
                             data-testid="btn-transition-under-review"
                           >
                             Submit for Review
@@ -2959,14 +2849,14 @@ export function ParameterTrustMap({
                   <div className="p-5 rounded-lg bg-zinc-900/40 border border-zinc-800 space-y-4" data-testid="card-evidence-review">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <FlaskConical className="w-4 h-4 text-blue-400" />
+                        <FlaskConical className="w-4 h-4 text-signal" />
                         <h3 className="text-xs font-semibold uppercase font-mono text-zinc-200">
                           Validation Evidence & Provenance
                         </h3>
                       </div>
                       <button
                         onClick={() => setShowSubmitEvidenceModal(true)}
-                        className="px-2.5 py-1 text-xs font-semibold rounded bg-blue-600/80 hover:bg-blue-600 text-white transition flex items-center gap-1"
+                        className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-carbon transition flex items-center gap-1"
                         data-testid="btn-add-evidence-inline"
                       >
                         + Ingest Evidence
@@ -2974,8 +2864,8 @@ export function ParameterTrustMap({
                     </div>
 
                     {/* Masquerade Protection Notice */}
-                    <div className="p-2.5 rounded bg-zinc-950 border border-blue-900/30 text-xs text-zinc-400 flex items-center gap-2">
-                      <ShieldCheck className="w-4 h-4 text-blue-400 shrink-0" />
+                    <div className="p-2.5 rounded bg-zinc-950 border border-white/10 text-xs text-zinc-400 flex items-center gap-2">
+                      <ShieldCheck className="w-4 h-4 text-signal shrink-0" />
                       <span>
                         Anti-Masquerading Guardrail: CAE and numerical simulation data cannot be falsely flagged as
                         physically validated. Missing provenance fails closed.
@@ -3012,7 +2902,7 @@ export function ParameterTrustMap({
                                   className={`px-1.5 py-0.5 rounded text-xs font-mono font-bold ${
                                     ev.integrity_stage === "SOURCE_IDENTITY_VERIFIED" || ev.integrity_stage === "EVIDENCE_ACCEPTED"
                                       ? "bg-signal text-signal border border-signal/40"
-                                      : "bg-signal text-zinc-100 border border-signal/40"
+                                      : "bg-signal text-signal border border-signal/40"
                                   }`}
                                   data-testid={`badge-integrity-stage-${ev.id}`}
                                 >
@@ -3036,7 +2926,7 @@ export function ParameterTrustMap({
                                       ? "bg-signal text-signal border border-signal/40"
                                       : ev.review_status === "REJECTED"
                                       ? "bg-rose-950 text-rose-300 border border-rose-500/40"
-                                      : "bg-signal text-zinc-100 border border-signal/40"
+                                      : "bg-signal text-signal border border-signal/40"
                                   }`}
                                   data-testid={`badge-review-status-${ev.id}`}
                                 >
@@ -3058,7 +2948,7 @@ export function ParameterTrustMap({
                                       setShowVerifySourceModal(true);
                                     }}
                                     disabled={validationLoading}
-                                    className="px-2 py-0.5 rounded bg-signal text-signal border border-signal/40 hover:bg-signal text-xs"
+                                    className="px-2 py-0.5 rounded bg-signal text-signal border border-signal hover:bg-signal text-xs"
                                     data-testid={`btn-open-verify-source-${ev.id}`}
                                   >
                                     Verify Source
@@ -3201,7 +3091,7 @@ export function ParameterTrustMap({
                           <span
                             className={`px-2.5 py-1 rounded text-xs font-mono font-bold border ${
                               reassessmentResult.reversal_status === "REVERSAL_RESOLVED"
-                                ? "bg-signal border-signal/40 text-signal"
+                                ? "bg-signal border-signal text-signal"
                                 : reassessmentResult.reversal_status === "REVERSAL_PERSISTS"
                                 ? "bg-rose-950 border-rose-500 text-rose-300"
                                 : "bg-zinc-800 border-zinc-700 text-zinc-300"
@@ -3436,7 +3326,7 @@ export function ParameterTrustMap({
                   >
                     <div className="flex items-center justify-between pb-3 border-b border-zinc-800">
                       <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                        <FlaskConical className="w-4 h-4 text-blue-400" />
+                        <FlaskConical className="w-4 h-4 text-signal" />
                         Ingest Observed Validation Evidence
                       </h3>
                       <button
@@ -3532,7 +3422,7 @@ export function ParameterTrustMap({
                       <button
                         onClick={() => selectedPlan && handleSubmitEvidence(selectedPlan.id)}
                         disabled={validationLoading}
-                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-blue-600 hover:bg-blue-500 text-white font-bold"
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-signal text-carbon font-bold"
                         data-testid="btn-submit-evidence"
                       >
                         Submit Evidence
@@ -3545,7 +3435,7 @@ export function ParameterTrustMap({
           )}
 
           {/* Tab 10: Decision Dossiers & Closure Governance (Phase 6.7) */}
-          {activeTab === "dossiers" && (
+          {isShown("dossiers") && (
             <div className="space-y-6" data-testid="container-decision-dossiers">
               {/* Governance & Decision Separation Policy Banner */}
               <div
@@ -3698,7 +3588,7 @@ export function ParameterTrustMap({
                           <button
                             onClick={() => handleAdvanceDossierGovernance(selectedDossier.id, "EVALUATE_CRITERIA")}
                             disabled={dossierLoading}
-                            className="px-2.5 py-1 text-xs font-semibold rounded bg-blue-700 hover:bg-blue-600 text-white transition"
+                            className="px-2.5 py-1 text-xs font-semibold rounded bg-signal hover:bg-signal text-carbon transition"
                             data-testid="btn-dossier-evaluate-criteria"
                           >
                             Evaluate Criteria
@@ -3894,7 +3784,7 @@ export function ParameterTrustMap({
                           {selectedDossier.review_audit_trail && selectedDossier.review_audit_trail.length > 0 ? (
                             selectedDossier.review_audit_trail.map((entry: any, idx: number) => (
                               <tr key={idx} className="hover:bg-zinc-800/30">
-                                <td className="p-2.5 text-zinc-100 font-bold">{entry.action_type}</td>
+                                <td className="p-2.5 text-signal font-bold">{entry.action_type}</td>
                                 <td className="p-2.5 text-white">{entry.reviewer_identity || entry.reviewer_user_id || "—"}</td>
                                 <td className="p-2.5 text-zinc-400">{entry.reviewer_role}</td>
                                 <td className="p-2.5 text-zinc-400">{entry.timestamp ? new Date(entry.timestamp).toLocaleString() : "—"}</td>
@@ -4099,8 +3989,17 @@ export function ParameterTrustMap({
               )}
             </div>
           )}
+          </div>
         </div>
-      )}
-    </div>
+        <PanelChips
+          panels={PARAMETER_TRUST_PANELS}
+          activeId={`parameter-trust.panel.${activeTab}`}
+          pinned={layers.pinned}
+          onShow={showPanel}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </div>
+    </StudioShell>
   );
 }

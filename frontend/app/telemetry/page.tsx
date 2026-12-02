@@ -365,7 +365,7 @@ export default function TelemetrySessionsPage() {
                 <td className="px-2 py-1.5 text-gray-400">{has(row.mean_val) ? fmt(row.mean_val, 2) : ""}</td>
                 <td className="px-2 py-1.5 text-gray-400">{has(row.std_val) ? fmt(row.std_val, 3) : ""}</td>
                 <td className="px-2 py-1.5 text-gray-400">{row.flatline ? "yes" : "no"}</td>
-                <td className="px-2 py-1.5 text-gray-400">{row.spikes ?? 0}</td>
+                <td className="px-2 py-1.5 text-gray-400">{typeof row.spikes === "number" ? row.spikes : ""}</td>
                 <td className="px-2 py-1.5 text-gray-100">{[...(row.warnings || []), ...(row.blockers || [])].join("; ")}</td>
               </tr>
             ))}

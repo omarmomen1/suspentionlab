@@ -52,8 +52,8 @@ function darkLayout(overrides: Record<string, unknown> = {}) {
 type Status = "good" | "warn" | "bad" | "neutral";
 
 function KPICard({ label, value, unit, sub, status = "neutral" }: { label: string; value: number | string; unit?: string; sub?: string; status?: Status; }) {
-  const colours: Record<Status, string> = { good: "text-emerald-400", warn: "text-amber-400", bad: "text-red-400", neutral: "text-white" };
-  const borders: Record<Status, string> = { good: "border-emerald-900/40 bg-emerald-950/10", warn: "border-amber-900/40 bg-amber-950/10", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
+  const colours: Record<Status, string> = { good: "text-signal", warn: "text-zinc-200", bad: "text-red-400", neutral: "text-white" };
+  const borders: Record<Status, string> = { good: "border-signal/30 bg-signal/5", warn: "border-white/20 bg-white/5", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
   return (
     <div className={`bg-[#141416] border ${borders[status]} rounded-xl p-3 flex flex-col gap-0.5`}>
       <span className="text-xs font-bold tracking-[0.16em] text-zinc-300 uppercase">{label}</span>

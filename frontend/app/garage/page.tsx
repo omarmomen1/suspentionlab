@@ -23,6 +23,21 @@ interface VehicleProfile {
 type Toast = { msg: string; type: "success" | "error" };
 
 // Vehicle type metadata
+// Same labels and units as /active and /quarter-car. A key without a known
+// unit shows its name only; no unit is guessed.
+const PARAM_META: Record<string, { label: string; unit: string }> = {
+  m_s: { label: "Sprung Mass", unit: "kg" },
+  m_u: { label: "Unsprung Mass", unit: "kg" },
+  k_s: { label: "Spring Rate", unit: "N/m" },
+  k_t: { label: "Tire Stiffness", unit: "N/m" },
+  c: { label: "Damping", unit: "Ns/m" },
+  MR: { label: "Motion Ratio", unit: "" },
+};
+function paramLabel(k: string) {
+  return PARAM_META[k]?.label ?? k.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+}
+function paramUnit(k: string) { return PARAM_META[k]?.unit ?? ""; }
+
 const VEHICLE_META: Record<string, { label: string; color: string; href: string }> = {
   QUARTER_CAR: { label: "Quarter Car (2-DOF)", color: "text-gray-300", href: "/quarter-car" },
   HALF_CAR:    { label: "Half Car (4-DOF)",    color: "text-gray-300", href: "/half-car"    },
@@ -155,7 +170,7 @@ export default function GarageDashboard() {
     ...(latest ? [{ id: "garage.number.updated", label: "Last updated", value: fmtDate(latest.updated_at), tone: "plain" as const }] : []),
   ];
 
-  const paramRows = selected ? Object.entries(selected.params).map(([k, v]) => ({ label: k, value: typeof v === "object" ? JSON.stringify(v) : String(v) })) : [];
+  const paramRows = selected ? Object.entries(selected.params).map(([k, v]) => ({ label: paramLabel(k), value: (typeof v === "object" ? JSON.stringify(v) : String(v)) + (paramUnit(k) ? ` ${paramUnit(k)}` : "") })) : [];
 
   return (
     <StudioShell
@@ -261,11 +276,11 @@ export default function GarageDashboard() {
                         {deletingId === p.id ? <div className="h-4 w-4 animate-spin rounded-full border border-fault border-t-transparent" /> : <Trash2 size={14} />}
                       </button>
                     </div>
-                    <div className="mb-2 grid grid-cols-2 gap-x-3 gap-y-1">
+                    <div className="mb-2 grid grid-cols-1 gap-y-1">
                       {Object.entries(p.params).slice(0, 6).map(([k, v]) => (
                         <div key={k} className="flex min-w-0 justify-between gap-1">
-                          <span className="truncate text-xs text-zinc-400">{k}</span>
-                          <span className="shrink-0 font-mono text-xs text-gray-200">{typeof v === "object" ? "..." : String(v)}</span>
+                          <span className="text-xs text-zinc-400">{paramLabel(k)}</span>
+                          <span className="shrink-0 font-mono text-xs text-gray-200">{typeof v === "object" ? "..." : `${String(v)}${paramUnit(k) ? ` ${paramUnit(k)}` : ""}`}</span>
                         </div>
                       ))}
                     </div>

@@ -339,15 +339,16 @@ export default function AuditPage() {
     </div>
   );
 
-  const vStatus = verifyError ? "NOT_RUN" : verification === null ? (verifying ? "RUNNING" : "NOT_RUN") : verification.is_valid ? "PASS" : "FAIL";
-  const vLabel = verifyError ? "Unverified" : verification === null ? "Verifying" : verification.chain_integrity || (verification.is_valid ? "Valid" : "Broken");
+  const emptyLedger = !!verification && verification.total_records === 0;
+  const vStatus = verifyError || emptyLedger ? "NOT_RUN" : verification === null ? (verifying ? "RUNNING" : "NOT_RUN") : verification.is_valid ? "PASS" : "FAIL";
+  const vLabel = verifyError ? "Unverified" : emptyLedger ? "No records yet" : verification === null ? "Verifying" : verification.chain_integrity || (verification.is_valid ? "Valid" : "Broken");
 
   return (
     <StudioShell
       pageId="audit"
       title="Audit and Traceability Ledger"
       subtitle="Cryptographic hash chain over vehicle models, simulations, parameter commits, CAE exports and authenticated sign-offs."
-      status={verification ? { label: verification.is_valid ? "Chain valid" : "Chain broken", tone: verification.is_valid ? "ok" : "bad" } : { label: verifyError ? "Unverified" : "Verifying", tone: "idle" }}
+      status={verification ? { label: emptyLedger ? "No records yet" : verification.is_valid ? "Chain valid" : "Chain broken", tone: emptyLedger ? "idle" : verification.is_valid ? "ok" : "bad" } : { label: verifyError ? "Unverified" : "Verifying", tone: "idle" }}
       numbers={numbers}
       primaryAction={{ label: verifying ? "Verifying..." : "Verify chain", onClick: runVerification, loading: verifying }}
       secondaryActions={
@@ -361,10 +362,10 @@ export default function AuditPage() {
           <VerdictRail
             status={vStatus}
             statusLabel={vLabel}
-            heroes={verification ? [{ label: "Blocks verified", value: String(verification.total_records) }] : []}
+            heroes={verification && !emptyLedger ? [{ label: "Blocks verified", value: String(verification.total_records) }] : []}
           >
             <p className="text-xs text-gray-400">
-              {verifyError ? verifyError : verification === null ? "Checking sequential SHA-256 blocks..." : verification.is_valid ? (verification.scope?.interleaved_records ? `All sequential SHA-256 blocks are cryptographically valid. ${verification.scope.interleaved_records} sequence numbers between your records belong to other accounts.` : "All sequential SHA-256 blocks are cryptographically valid.") : "Tamper or sequence break detected in the ledger."}
+              {verifyError ? verifyError : verification === null ? "Checking sequential SHA-256 blocks..." : emptyLedger ? "Nothing to verify until the first event is recorded." : verification.is_valid ? (verification.scope?.interleaved_records ? `All sequential SHA-256 blocks are cryptographically valid. ${verification.scope.interleaved_records} sequence numbers between your records belong to other accounts.` : "All sequential SHA-256 blocks are cryptographically valid.") : "Tamper or sequence break detected in the ledger."}
             </p>
             {headHash && (
               <div className="mt-2">
