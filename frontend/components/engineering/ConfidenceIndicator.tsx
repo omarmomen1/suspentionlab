@@ -41,13 +41,13 @@ export default function ConfidenceIndicator({
     color = "text-signal";
     barColor = "bg-signal";
     borderColor = "border-signal/30";
-    bgColor = "bg-signal/20";
+    bgColor = "bg-black/30";
   } else if (normVal >= 0.55) {
     band = "MEDIUM";
     color = "text-signal";
     barColor = "bg-signal";
     borderColor = "border-signal/30";
-    bgColor = "bg-signal/20";
+    bgColor = "bg-black/30";
   }
 
   return (

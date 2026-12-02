@@ -33,7 +33,7 @@ const STATE_CONFIG: Record<
   }
 > = {
   MEASURED: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
@@ -54,35 +54,35 @@ const STATE_CONFIG: Record<
     desc: "Derived through state observer / numerical estimation",
   },
   CORRELATED: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
     desc: "Quantified agreement between simulated & physical traces",
   },
   PREDICTED: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
     desc: "Forward-projected effect from candidate setup delta",
   },
   VALIDATED: {
-    bg: "bg-signal/50",
+    bg: "bg-black/30",
     border: "border-signal/50",
     text: "text-signal",
     dot: "bg-signal",
     desc: "Verified within proven physical operating envelope",
   },
   UNVALIDATED: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",
     desc: "Operating point outside verified domain bounds",
   },
   DEGRADED: {
-    bg: "bg-signal/40",
+    bg: "bg-black/30",
     border: "border-signal/40",
     text: "text-signal",
     dot: "bg-signal",

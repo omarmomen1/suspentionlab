@@ -291,7 +291,7 @@ export default function SetupDiffViewer({
       {/* Run Selection & Comparison Control Bar */}
       <div className="p-4 rounded-2xl bg-[#111116] border border-white/[0.08] flex flex-wrap items-center justify-between gap-4">
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/30 flex items-center justify-center text-purple-400">
+          <div className="w-8 h-8 rounded-xl bg-black/30 border border-signal/30 flex items-center justify-center text-signal">
             <GitCompare size={16} />
           </div>
           <div>
@@ -340,18 +340,18 @@ export default function SetupDiffViewer({
 
       {/* Decision Summary Card */}
       {decision && (
-        <div className="p-4 rounded-2xl bg-[#111116] border border-emerald-500/30 flex flex-wrap items-center justify-between gap-4">
+        <div className="p-4 rounded-2xl bg-[#111116] border border-signal/30 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-center text-emerald-400">
+            <div className="w-9 h-9 rounded-xl bg-black/30 border border-signal/40 flex items-center justify-center text-signal">
               <CheckCircle2 size={18} />
             </div>
             <div>
               <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-bold uppercase tracking-wider text-emerald-400">
+                <span className="text-xs font-mono font-bold uppercase tracking-wider text-signal">
                   VERDICT: {decision.verdict} ({decision.headline})
                 </span>
                 {whatChanged && (
-                  <span className="px-2 py-0.2 rounded-full text-xs font-mono bg-emerald-950/40 border border-emerald-500/30 text-emerald-300">
+                  <span className="px-2 py-0.2 rounded-full text-xs font-mono bg-black/30 border border-signal/30 text-signal">
                     {whatChanged.confidence_score_pct}% Confidence
                   </span>
                 )}
@@ -411,7 +411,7 @@ export default function SetupDiffViewer({
                         </td>
                         <td
                           className={`py-2.5 px-4 text-right font-bold ${
-                            isPositive ? "text-cyan-400" : "text-amber-400"
+                            isPositive ? "text-signal" : "text-signal"
                           }`}
                         >
                           {isPositive ? "+" : ""}
@@ -429,14 +429,14 @@ export default function SetupDiffViewer({
         <div className="lg:col-span-6 space-y-4">
           <div className="p-5 rounded-2xl bg-[#111116] border border-white/[0.08] space-y-4">
             <div className="flex items-center gap-2 text-xs font-mono font-bold text-white uppercase tracking-wider">
-              <Sparkles size={14} className="text-purple-400" />
+              <Sparkles size={14} className="text-signal" />
               Physics Causal Chain (What Changed)
             </div>
 
             <div className="space-y-3">
               {whatChanged?.causal_chain.map((stepStr, i) => (
                 <div key={i} className="flex items-start gap-3 p-3 rounded-xl bg-white/[0.02] border border-white/[0.05]">
-                  <div className="w-6 h-6 rounded-lg bg-purple-500/20 text-purple-300 font-mono text-xs font-bold flex items-center justify-center shrink-0">
+                  <div className="w-6 h-6 rounded-lg bg-black/30 text-signal font-mono text-xs font-bold flex items-center justify-center shrink-0">
                     {i + 1}
                   </div>
                   <div className="text-xs text-gray-300 font-sans mt-0.5">
@@ -452,7 +452,7 @@ export default function SetupDiffViewer({
                 Object.entries(diff.predicted_consequences).map(([mName, mVal], i) => (
                   <div key={i} className="p-2.5 rounded-xl bg-black/40 border border-white/[0.04]">
                     <div className="text-xs text-gray-400 font-mono">{mName}</div>
-                    <div className="text-sm font-extrabold font-mono text-emerald-400 mt-0.5 flex items-center gap-1">
+                    <div className="text-sm font-extrabold font-mono text-signal mt-0.5 flex items-center gap-1">
                       {mVal.delta < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
                       {mVal.delta > 0 ? "+" : ""}
                       {mVal.delta} {mVal.unit}

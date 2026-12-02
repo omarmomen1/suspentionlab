@@ -7,7 +7,7 @@ import { Settings, LogOut, CreditCard, Key, ChevronDown, ShieldCheck } from "luc
 const PLAN_STYLES: Record<string, string> = {
   FREE:       "text-zinc-400 bg-[#1e1e1e]",
   PRO:        "text-signal bg-signal/10",
-  ENTERPRISE: "text-signal bg-signal/20",
+  ENTERPRISE: "text-signal bg-black/30",
 };
 
 interface UsageInfo {

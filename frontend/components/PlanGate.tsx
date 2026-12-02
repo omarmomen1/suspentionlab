@@ -16,12 +16,12 @@ interface PlanGateProps {
 const PLAN_COPY = {
   PRO: {
     badge: "PRO",
-    color: "text-signal border-signal/30 bg-signal/10",
+    color: "text-signal border-signal/30 bg-black/30",
     desc: "Upgrade to Pro Engineer ($79/mo) to unlock full telemetry, multi-body solvers, and exports.",
   },
   ENTERPRISE: {
     badge: "ENTERPRISE",
-    color: "text-signal border-signal/30 bg-signal/20",
+    color: "text-signal border-signal/30 bg-black/30",
     desc: "This capability is included with the Race Team & Consultancy Pass ($499/yr — Up to 10 Seats) for institutional setup lineage and signed approvals.",
   },
 };

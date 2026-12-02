@@ -129,10 +129,10 @@ function interpolateColor(val: number, min: number, max: number, palette: string
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-const SPEED_PALETTE = ["#3b82f6", "#06b6d4", "#10b981", "#eab308", "#ef4444"];
-const LAT_PALETTE = ["#10b981", "#eab308", "#f97316", "#ef4444", "#a855f7"];
-const UTIL_PALETTE = ["#22c55e", "#84cc16", "#eab308", "#f97316", "#ef4444"];
-const DELTA_PALETTE = ["#ef4444", "#f97316", "#eab308", "#10b981", "#06b6d4"];
+const SPEED_PALETTE = ["#3b82f6", "#C8F04B", "#C8F04B", "#C8F04B", "#ef4444"];
+const LAT_PALETTE = ["#C8F04B", "#C8F04B", "#C8F04B", "#ef4444", "#C8F04B"];
+const UTIL_PALETTE = ["#22c55e", "#84cc16", "#C8F04B", "#C8F04B", "#ef4444"];
+const DELTA_PALETTE = ["#ef4444", "#C8F04B", "#C8F04B", "#C8F04B", "#C8F04B"];
 
 export default function TrackMap({
   x_m,
@@ -452,7 +452,7 @@ export default function TrackMap({
               <span className="text-xs font-bold text-white tracking-wide">
                 {circuitName ? `${circuitName} Circuit Map` : "Interactive 2D Circuit Map"}
               </span>
-              <span className="text-xs font-mono text-cyan-400 bg-cyan-950/40 px-2 py-0.5 rounded border border-cyan-800/40">
+              <span className="text-xs font-mono text-signal bg-black/30 px-2 py-0.5 rounded border border-signal/40">
                 {trackLengthM.toFixed(0)} m
               </span>
             </div>
@@ -503,7 +503,7 @@ export default function TrackMap({
           <button
             type="button"
             onClick={() => setRightPanelMode((m) => (m === "ggv" ? "gg" : "ggv"))}
-            className="px-2 py-1 text-xs font-semibold rounded transition-all flex items-center gap-1 cursor-pointer border bg-[#1f2635] text-amber-400 border-amber-500/40 hover:text-white"
+            className="px-2 py-1 text-xs font-semibold rounded transition-all flex items-center gap-1 cursor-pointer border bg-[#1f2635] text-signal border-signal/40 hover:text-white"
             title="Toggle between GGV Performance Envelope and G-G Friction Circle"
           >
             <Activity size={10} />
@@ -693,7 +693,7 @@ export default function TrackMap({
           <div className="absolute top-3 right-3 bg-[#0D1017]/95 border border-[#252c3b] backdrop-blur-md rounded-xl p-3 text-xs shadow-2xl pointer-events-none min-w-[200px]">
             <div className="flex items-center justify-between border-b border-[#1f2533] pb-1.5 mb-1.5">
               <span className="text-xs text-zinc-400 font-mono">TRACK STATION</span>
-              <span className="text-xs font-bold text-amber-400 font-mono">
+              <span className="text-xs font-bold text-signal font-mono">
                 {hoverPos.dist.toFixed(0)} m
               </span>
             </div>
@@ -738,7 +738,7 @@ export default function TrackMap({
         <div className="flex flex-col min-h-[420px] bg-[#0D1017] border border-[#1b202c] rounded-xl p-2.5">
           <div className="flex items-center justify-between pb-1.5 border-b border-[#1f2533] mb-1.5 flex-shrink-0">
             <div className="flex items-center gap-1.5">
-              <Activity size={12} className="text-amber-400" />
+              <Activity size={12} className="text-signal" />
               <span className="text-xs font-bold text-white tracking-wide">
                 {rightPanelMode === "ggv" ? "GGV Performance Envelope vs Speed" : "G-G Friction Circle & Bottlenecks"}
               </span>

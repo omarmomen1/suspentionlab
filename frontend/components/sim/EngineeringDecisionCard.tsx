@@ -108,13 +108,13 @@ export default function EngineeringDecisionCard({
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "EXCELLENT (ISO COMFORT)";
       verdictColor = isOutOfDomain
         ? "text-rose-400 border-rose-500/40 bg-rose-950/40"
-        : "text-signal border-signal/40 bg-signal/40";
+        : "text-signal border-signal/40 bg-black/30";
       verdictDesc = `Comfort vibration is below ISO 2631-1 comfortable limit (RMS: ${accelRms.toFixed(3)} m/s²).`;
     } else if (accelRms < 0.63) {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "GOOD (MODERATE COMFORT)";
       verdictColor = isOutOfDomain
         ? "text-rose-400 border-rose-500/40 bg-rose-950/40"
-        : "text-signal border-signal/40 bg-signal/40";
+        : "text-signal border-signal/40 bg-black/30";
       verdictDesc = `Vibration level is moderate (RMS: ${accelRms.toFixed(3)} m/s²).`;
     } else {
       verdict = isOutOfDomain ? "OUT-OF-DOMAIN · HARSH" : "WARNING (HARSH)";
@@ -194,7 +194,7 @@ export default function EngineeringDecisionCard({
       </div>
 
       {isCollapsed ? (
-        <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-signal/25 border border-signal/30 text-xs">
+        <div className="flex items-center justify-between gap-3 px-3.5 py-2 rounded-xl bg-black/30 border border-signal/30 text-xs">
           <span className="text-signal font-semibold text-xs truncate flex-1">{recommendation}</span>
           <div className="flex items-center gap-2 text-xs font-mono text-zinc-400 shrink-0">
             {accelRms !== null && <span>ISO RMS: <strong className="text-white">{accelRms.toFixed(3)}</strong> m/s²</span>}
@@ -292,8 +292,8 @@ export default function EngineeringDecisionCard({
           {/* Q5: What should I do? */}
           <div className={`p-3 rounded-xl space-y-1.5 md:col-span-2 lg:col-span-2 ${
             hasActionableWarning
-              ? "bg-signal/20 border border-signal/30"
-              : "bg-signal/20 border border-signal/30"
+              ? "bg-black/30 border border-signal/30"
+              : "bg-black/30 border border-signal/30"
           }`}>
             <span className={`text-xs uppercase font-bold flex items-center gap-1 ${
               hasActionableWarning ? "text-signal" : "text-signal"

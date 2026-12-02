@@ -58,14 +58,14 @@ const SEVERITY_CONFIG = {
     label: "Critical",
   },
   warning: {
-    bg: "bg-signal/30 border-signal/30",
+    bg: "bg-black/30 border-signal/30",
     text: "text-signal",
     icon: <AlertTriangle size={13} />,
     label: "Warning",
   },
   good: {
-    bg: "bg-emerald-950/20 border-emerald-800/25",
-    text: "text-emerald-400",
+    bg: "bg-black/30 border-signal/40",
+    text: "text-signal",
     icon: <CheckCircle2 size={13} />,
     label: "Good",
   },
@@ -344,12 +344,12 @@ export default function SmartInsights({ result, onApplyRecommendation }: SmartIn
             </span>
           )}
           {goodCount > 0 && (
-            <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-signal">
               <CheckCircle2 size={11} /> {goodCount} Good
             </span>
           )}
           {critCount === 0 && warnCount === 0 && (
-            <span className="flex items-center gap-1 text-xs font-semibold text-emerald-400">
+            <span className="flex items-center gap-1 text-xs font-semibold text-signal">
               <Target size={11} /> Setup validated
             </span>
           )}

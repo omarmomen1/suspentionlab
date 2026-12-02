@@ -28,8 +28,8 @@ const COLOURS: Record<Status, string> = {
 };
 
 const BORDERS: Record<Status, string> = {
-  good: "border-signal/40 bg-signal/10",
-  warn: "border-signal/40 bg-signal/10",
+  good: "border-signal/40 bg-black/30",
+  warn: "border-signal/40 bg-black/30",
   bad: "border-red-900/40 bg-red-950/10",
   neutral: "border-[#252525]",
 };

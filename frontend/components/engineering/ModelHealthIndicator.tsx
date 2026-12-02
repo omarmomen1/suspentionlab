@@ -53,26 +53,26 @@ const STATUS_CONFIG: Record<
   }
 > = {
   HEALTHY: {
-    bg: "bg-signal/20",
+    bg: "bg-black/30",
     border: "border-signal/30",
     text: "text-signal",
-    badge: "bg-signal/10 text-signal border-signal/30",
+    badge: "bg-black/30 text-signal border-signal/30",
     icon: CheckCircle2,
     label: "HEALTHY",
   },
   DEGRADED: {
-    bg: "bg-signal/20",
+    bg: "bg-black/30",
     border: "border-signal/30",
     text: "text-signal",
-    badge: "bg-signal/10 text-signal border-signal/30",
+    badge: "bg-black/30 text-signal border-signal/30",
     icon: AlertTriangle,
     label: "DEGRADED",
   },
   DRIFTING: {
-    bg: "bg-signal/20",
+    bg: "bg-black/30",
     border: "border-signal/30",
     text: "text-signal",
-    badge: "bg-signal/10 text-signal border-signal/30",
+    badge: "bg-black/30 text-signal border-signal/30",
     icon: Activity,
     label: "DRIFTING",
   },
@@ -185,7 +185,7 @@ export default function ModelHealthIndicator({
 
       {/* Warning message if any */}
       {data.warningMessage && (
-        <div className="mt-2.5 px-2.5 py-1.5 rounded bg-signal/10 border border-signal/40 text-xs text-zinc-100 flex items-center gap-1.5">
+        <div className="mt-2.5 px-2.5 py-1.5 rounded bg-black/30 border border-signal/40 text-xs text-zinc-100 flex items-center gap-1.5">
           <AlertTriangle className="w-3.5 h-3.5 shrink-0 text-signal" />
           <span>{data.warningMessage}</span>
         </div>

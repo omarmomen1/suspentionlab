@@ -59,7 +59,7 @@ const SEVERITY_CONFIG: Record<
     icon: AlertCircle,
   },
   WARNING: {
-    badgeClass: "bg-signal/60 border-signal/50 text-signal",
+    badgeClass: "bg-black/30 border-signal/50 text-signal",
     borderClass: "border-signal/30 hover:border-signal/60",
     bgClass: "bg-gradient-to-r from-signal/20 to-transparent",
     icon: AlertTriangle,

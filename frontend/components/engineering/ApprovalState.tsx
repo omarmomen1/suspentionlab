@@ -78,7 +78,7 @@ export default function ApprovalState({
       data-testid="approval-state-container"
       className={`p-4 rounded-2xl border font-mono text-xs ${
         isApproved
-          ? "bg-signal/20 border-signal/40 text-signal"
+          ? "bg-black/30 border-signal/40 text-signal"
           : isRejected
           ? "bg-rose-950/20 border-rose-500/40 text-rose-300"
           : "bg-white/[0.02] border-white/[0.08] text-gray-300"

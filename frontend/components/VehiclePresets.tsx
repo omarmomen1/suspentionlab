@@ -76,7 +76,7 @@ const CATEGORY_COLOURS: Record<string, string> = {
   "Road Car":     "text-blue-400",
   "Performance":  "text-signal",
   "Racing":       "text-red-400",
-  "Off-Road":     "text-green-400",
+  "Off-Road":     "text-signal",
   "Motorcycle":   "text-signal",
   "Standard":     "text-gray-400",
 };

@@ -49,16 +49,16 @@ export default function DecisionCard({ decision, className = "" }: DecisionCardP
   const verdictConfig = {
     GOOD: {
       border: "border-signal/40",
-      bg: "bg-signal/20",
+      bg: "bg-black/30",
       text: "text-signal",
-      badgeBg: "bg-signal/60 border-signal/50",
+      badgeBg: "bg-black/30 border-signal/50",
       icon: CheckCircle2,
     },
     WARNING: {
       border: "border-signal/40",
-      bg: "bg-signal/20",
+      bg: "bg-black/30",
       text: "text-signal",
-      badgeBg: "bg-signal/60 border-signal/50",
+      badgeBg: "bg-black/30 border-signal/50",
       icon: AlertTriangle,
     },
     CRITICAL: {
@@ -133,9 +133,9 @@ export default function DecisionCard({ decision, className = "" }: DecisionCardP
                   <span
                     className={`text-xs px-1.5 py-0.2 rounded font-bold uppercase ${
                       ev.status === "pass"
-                        ? "bg-signal/60 text-signal border border-signal/30"
+                        ? "bg-black/30 text-signal border border-signal/30"
                         : ev.status === "warn"
-                        ? "bg-signal/60 text-signal border border-signal/30"
+                        ? "bg-black/30 text-signal border border-signal/30"
                         : "bg-rose-950/60 text-rose-400 border border-rose-500/30"
                     }`}
                   >

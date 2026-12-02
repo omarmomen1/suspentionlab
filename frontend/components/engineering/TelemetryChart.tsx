@@ -137,7 +137,7 @@ export default function TelemetryChart({
           </div>
           {showResiduals && (
             <div className="flex items-center gap-1.5 text-signal">
-              <span className="w-2 h-2 bg-signal/20 border border-signal/40 rounded-sm" />
+              <span className="w-2 h-2 bg-black/30 border border-signal/40 rounded-sm" />
               <span>RESIDUAL DIVERGENCE</span>
             </div>
           )}

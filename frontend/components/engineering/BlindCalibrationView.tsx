@@ -234,8 +234,8 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
               <span
                 className={`text-xs px-2.5 py-0.5 rounded font-medium ${
                   curve?.status === "AVAILABLE"
-                    ? "bg-signal/60 text-signal border border-signal/60"
-                    : "bg-signal/60 text-signal border border-signal/60"
+                    ? "bg-black/30 text-signal border border-signal/60"
+                    : "bg-black/30 text-signal border border-signal/60"
                 }`}
               >
                 Status: {curve?.status || "NO_DATA"}
@@ -372,7 +372,7 @@ export function BlindCalibrationView({ onSelectSession }: BlindCalibrationViewPr
                             item.verdict === "SUPPORTED" ||
                             item.verdict === "WITHIN_TOLERANCE" ||
                             item.verdict === "CORRECT_DIRECTION"
-                              ? "bg-signal/60 text-signal border border-signal/60"
+                              ? "bg-black/30 text-signal border border-signal/60"
                               : item.verdict === "UNCOMPARABLE" || item.verdict === "METRICS_ONLY"
                               ? "bg-slate-800 text-slate-300 border border-slate-700"
                               : "bg-red-950/60 text-red-400 border border-red-800/60"
