@@ -658,8 +658,10 @@ jobs:
     name: Build Docker Images
     runs-on: ubuntu-latest
     needs: [test-python, lint-frontend, validate-helm, e2e-smoke, audit-evidence]
-    # Only build and push on pushes to main/staging (not PRs)
-    if: github.event_name == 'push'
+    # Only build and push on pushes (not PRs), and only when AWS is configured: set the repository
+    # variable AWS_DEPLOY_ENABLED to 'true' (Settings, Variables) together with the AWS secrets.
+    # Unset, this job shows as skipped instead of failing on missing credentials.
+    if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
     permissions:
       id-token: write   # Required for OIDC-based AWS authentication
       contents: read
@@ -721,7 +723,7 @@ jobs:
     name: Container Vulnerability Scan
     runs-on: ubuntu-latest
     needs: build-images
-    if: github.event_name == 'push'
+    if: github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
     permissions:
       id-token: write
       contents: read
@@ -777,7 +779,9 @@ jobs:
     name: Deploy to EKS
     runs-on: ubuntu-latest
     needs: [build-images, scan-images]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Needs AWS_DEPLOY_ENABLED too. The ref is still refs/heads/main while the default branch is
+    # master, so this job cannot run until that is decided (the live deploy is deploy-production.yml).
+    if: github.ref == 'refs/heads/main' && github.event_name == 'push' && vars.AWS_DEPLOY_ENABLED == 'true'
     environment:
       name: production
       url: https://app.suspensionlab.pro
