@@ -17,12 +17,19 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.services.cae_integration_service import CaeIntegrationService
 from suspensionlab.physics.quarter_car import QuarterCarParams
 
-router = APIRouter(prefix="/cae", tags=["cae-interoperability"])
+router = APIRouter(
+    prefix="/cae",
+    tags=["cae-interoperability"],
+    # MSC Adams and MATLAB deck exchange is the Race Team capability the CAE
+    # page advertises (app/cae/page.tsx). The server enforces the same tier.
+    dependencies=[Depends(require_plan(PlanTier.ENTERPRISE))],
+)
 
 
 class CaeImportRequest(BaseModel):

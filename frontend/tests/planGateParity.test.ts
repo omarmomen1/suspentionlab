@@ -73,6 +73,58 @@ describe("the solver interop hub is Enterprise on both sides", () => {
   });
 });
 
+describe("the CAE deck exchange is Enterprise on both sides", () => {
+  it("gates the page at ENTERPRISE", () => {
+    expect(read("app/cae/page.tsx")).toContain('PlanGate required="ENTERPRISE"');
+  });
+
+  it("and the whole cae router refuses anything below ENTERPRISE", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/cae_routes.py");
+    expect(src).toMatch(/APIRouter\([\s\S]*dependencies=\[Depends\(require_plan\(PlanTier\.ENTERPRISE\)\)\]/);
+  });
+});
+
+describe("the Pareto optimizer is Pro on both sides", () => {
+  it("gates the optimize page at PRO", () => {
+    expect(read("app/optimize/page.tsx")).toContain('PlanGate required="PRO"');
+  });
+
+  it("and batch-optimize carries the PRO dependency", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/experiment_routes.py");
+    expect(src).toContain('@router.post("/batch-optimize", dependencies=_PRO_ONLY)');
+  });
+});
+
+describe("the PDF report surface is Pro on both sides", () => {
+  it("gates the export button at PRO", () => {
+    expect(read("components/PDFExport.tsx")).toContain('PlanGate required="PRO"');
+  });
+
+  it("and every report route the button reaches carries PRO", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/report_routes.py");
+    for (const route of [
+      '@router.post("/iso2631", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])',
+      '@router.post("/decision_report", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])',
+      '@router.get("/hydrate/{run_id_or_label}", dependencies=[Depends(require_plan(PlanTier.PRO))])',
+      '@router.get("/record/{report_id_or_token}", dependencies=[Depends(require_plan(PlanTier.PRO))])',
+      '"/create_from_run", dependencies=[Depends(require_plan(PlanTier.PRO))]',
+    ]) {
+      expect(src).toContain(route);
+    }
+  });
+});
+
+describe("Engineering Memory is Enterprise on both sides", () => {
+  it("gates the page at ENTERPRISE", () => {
+    expect(read("app/engineering-memory/page.tsx")).toContain('PlanGate required="ENTERPRISE"');
+  });
+
+  it("and the timeline and decision router refuses anything below ENTERPRISE", () => {
+    const src = readRepo("src/suspensionlab/backend/api/routes/decision_routes.py");
+    expect(src).toMatch(/APIRouter\([\s\S]*dependencies=\[Depends\(require_plan\(PlanTier\.ENTERPRISE\)\)\]/);
+  });
+});
+
 describe("server and page agree, route by route", () => {
   const cases: Array<[string, string, string]> = [
     ["app/full-car/page.tsx", 'PlanGate required="PRO"', "src/suspensionlab/backend/api/routes/simulate/full_car.py"],

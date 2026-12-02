@@ -185,7 +185,7 @@ async def compare_setups(
         raise HTTPException(status_code=500, detail="Comparison evaluation failed.")
 
 
-@router.post("/batch-optimize")
+@router.post("/batch-optimize", dependencies=_PRO_ONLY)
 async def batch_optimize(
     req: BatchOptimizeRequest,
     user: dict = Depends(verify_api_key),
