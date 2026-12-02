@@ -117,8 +117,8 @@ function NVHDashboard() {
     fillcolor: "rgba(200,240,75,0.06)", line: { width: 0 }, layer: "below",
   }));
   const bandNotes = BANDS.map((b) => ({
-    x: (b.x0 + b.x1) / 2, y: 0.97, xref: "x", yref: "paper", text: b.label, showarrow: false,
-    font: { color: MUTED, size: 10 },
+    x: (b.x0 + b.x1) / 2, y: 0.03, xref: "x", yref: "paper", text: b.label, showarrow: false,
+    yanchor: "bottom", font: { color: MUTED, size: 10 },
   }));
 
   const plotCfg = { responsive: true, displayModeBar: false };
