@@ -63,3 +63,18 @@ def test_ai_engineer_object_ids_skip_missing():
     from suspensionlab.backend.api.routes.ai_engineer_routes import _object_ids
     assert _object_ids({"object_id": "A"}, {"object_id": None}, {}) == ["A"]
     assert _object_ids({}, {}) == []
+
+
+@pytest.mark.asyncio
+async def test_scoring_does_not_write_fleet_rows_or_claim_a_percentile(db):
+    from sqlalchemy import select, func
+    from suspensionlab.backend.api.routes.score_routes import submit_score, SubmitScoreRequest
+    from suspensionlab.backend.database.models.setup_score import SetupScore
+    req = SubmitScoreRequest(vehicle_class="road", rms_body_accel_ms2=0.6, rms_tire_load_var_n=300.0, peak_susp_travel_mm=40.0)
+    for _ in range(3):
+        out = await submit_score(req, user=None, db=db)
+        assert out["submitted"] is False
+        assert out["percentile"] is None and out["fleet_size"] is None
+        assert isinstance(out["score"], (int, float))
+    n = (await db.execute(select(func.count()).select_from(SetupScore))).scalar_one()
+    assert n == 0

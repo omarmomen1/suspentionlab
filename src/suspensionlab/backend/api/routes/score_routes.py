@@ -35,6 +35,10 @@ class SubmitScoreRequest(BaseModel):
     peak_susp_travel_mm: float = Field(..., ge=0)
     static_load_per_corner_n: float = Field(3500.0, gt=0)
     travel_window_mm: float = Field(60.0, gt=0)
+    submit_to_fleet: bool = Field(
+        False,
+        description="Only when true is the score stored in the anonymous fleet benchmark. Scoring alone never writes a row.",
+    )
 
 
 async def _percentile(db: AsyncSession, vehicle_class: str, score: float) -> tuple[float, int]:
@@ -46,7 +50,7 @@ async def _percentile(db: AsyncSession, vehicle_class: str, score: float) -> tup
     )
     total = int(total_q.scalar_one() or 0)
     if total == 0:
-        return 50.0, 0
+        return 0.0, 0
     below_q = await db.execute(
         select(func.count())
         .select_from(SetupScore)
@@ -74,6 +78,13 @@ async def submit_score(
         travel_window_mm=req.travel_window_mm,
     )
 
+    payload = result.to_dict()
+    payload["vehicle_class"] = req.vehicle_class
+    if not req.submit_to_fleet:
+        # Scoring is read-only. No fleet row is written and no percentile is claimed.
+        payload.update({"percentile": None, "fleet_size": None, "submitted": False, "message": None})
+        return payload
+
     db.add(SetupScore(
         vehicle_class=req.vehicle_class,
         score=result.score,
@@ -84,14 +95,13 @@ async def submit_score(
     await db.commit()
 
     percentile, fleet_size = await _percentile(db, req.vehicle_class, result.score)
-    payload = result.to_dict()
     payload.update({
-        "vehicle_class": req.vehicle_class,
-        "percentile": percentile,
+        "submitted": True,
+        "percentile": percentile if fleet_size > 1 else None,
         "fleet_size": fleet_size,
         "message": (
             f"Your setup beats {percentile:.0f}% of the {req.vehicle_class} fleet."
-            if fleet_size > 1 else "First submission in this class — you set the baseline."
+            if fleet_size > 1 else "First submission in this class, no fleet to compare against yet."
         ),
     })
     return payload

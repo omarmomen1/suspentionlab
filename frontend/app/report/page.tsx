@@ -136,10 +136,10 @@ function ReportContent() {
             status: fullRecord.status,
             approval: {
               status: fullRecord.status,
-              name: fullRecord.approved_by_email ? fullRecord.approved_by_email.split("@")[0].toUpperCase() : "Chief Race Engineer",
-              role: fullRecord.approved_by_role || "ENGINEER",
-              timestamp: fullRecord.approved_at || new Date().toISOString(),
-              comment: fullRecord.approval_comment || "Validated under engineering correlation threshold.",
+              name: fullRecord.approved_by_email ? fullRecord.approved_by_email.split("@")[0].toUpperCase() : undefined,
+              role: fullRecord.approved_by_role || undefined,
+              timestamp: fullRecord.approved_at || undefined,
+              comment: fullRecord.approval_comment || undefined,
               signature: fullRecord.approval_signature,
             },
             signature_verification: fullRecord.signature_verification,
@@ -226,8 +226,8 @@ function ReportContent() {
         status: res.status,
         approval: {
           status: res.status,
-          name: res.approved_by_email ? res.approved_by_email.split("@")[0].toUpperCase() : "Chief Race Engineer",
-          role: res.approved_by_role || "ENGINEER",
+          name: res.approved_by_email ? res.approved_by_email.split("@")[0].toUpperCase() : undefined,
+          role: res.approved_by_role || undefined,
           timestamp: res.approved_at,
           comment: res.approval_comment,
           signature: res.approval_signature,
@@ -449,9 +449,9 @@ function ReportContent() {
               plotData={plotData}
               approval={report.approval || {
                 status: report.status,
-                name: "Chief Race Engineer",
-                role: "LEAD",
-                timestamp: new Date().toISOString(),
+                name: undefined,
+                role: undefined,
+                timestamp: undefined,
                 signature: report.approval_signature,
               }}
             />
@@ -866,11 +866,13 @@ function ReportContent() {
                     {report.approval?.role || "LEAD"}
                   </span>
                 </div>
-                <p className="mt-2 text-xs italic text-gray-300 font-sans">
-                  &ldquo;{report.approval?.comment || "Approved under telemetry residual correlation threshold."}&rdquo;
-                </p>
+                {report.approval?.comment && (
+                  <p className="mt-2 text-xs italic text-gray-300 font-sans">
+                    &ldquo;{report.approval.comment}&rdquo;
+                  </p>
+                )}
                 <div className="mt-3 text-xs text-gray-400 font-sans flex flex-wrap justify-between gap-2">
-                  <span>Signee: <strong>{report.approval?.name || "Chief Race Engineer"}</strong></span>
+                  {report.approval?.name && <span>Signee: <strong>{report.approval.name}</strong></span>}
                   <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "Pending"}</strong></span>
                 </div>
                 {report.approval?.signature && (

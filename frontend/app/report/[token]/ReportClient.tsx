@@ -345,11 +345,13 @@ export default function ReportClient({ report }: { report: ReportData }) {
                 ROLE: {prov?.approved_by_role || "ENGINEER"}
               </span>
             </div>
-            <p className="text-xs text-gray-400 italic">
-              &ldquo;{prov?.approval_comment || "Approved under automated telemetry correlation threshold."}&rdquo;
-            </p>
+            {prov?.approval_comment && (
+              <p className="text-xs text-gray-400 italic">
+                &ldquo;{prov.approval_comment}&rdquo;
+              </p>
+            )}
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400 font-mono pt-2 border-t border-[#18181c]">
-              <span>Signee: <strong className="text-gray-300">{prov?.approved_by_email || "Chief Race Engineer"}</strong></span>
+              {prov?.approved_by_email && <span>Signee: <strong className="text-gray-300">{prov.approved_by_email}</strong></span>}
               <span>Timestamp: <strong className="text-gray-300">{prov?.approved_at ? new Date(prov.approved_at).toUTCString() : "Pending"}</strong></span>
             </div>
             {prov?.approval_signature && (
