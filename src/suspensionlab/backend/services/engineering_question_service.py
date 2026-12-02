@@ -61,8 +61,8 @@ class EngineeringQuestionService:
         user_name: str,
         title: str,
         question_text: str,
-        vehicle_id: str = "Formula 1 2026 Spec (CAR 07)",
-        setup_id: str = "Spa-Francorchamps Aero Rev 28",
+        vehicle_id: Optional[str] = None,
+        setup_id: Optional[str] = None,
         severity: str = "CRITICAL",
         source: str = "ENGINEER_INPUT",
         organization_id: Optional[str] = None,
@@ -84,33 +84,10 @@ class EngineeringQuestionService:
             random_suffix = uuid.uuid4().hex[:6].upper()
             q_id_str = f"Q-2026-{random_suffix}"
 
-        # If no explicit evidence is passed, deduce initial evidence from context/question
+        # Evidence is only what the caller supplied. Nothing is inferred from the wording.
         evidence = linked_evidence or []
-        if not evidence:
-            q_lower = (title + " " + question_text).lower()
-            if "saturation" in q_lower or "slip" in q_lower or "grip" in q_lower:
-                evidence = [
-                    {"label": "Front Slip Angle", "value": "7.8°", "residual": "0.2° below critical α_peak", "source": "Tire Model MF5.2", "state": "ESTIMATED"},
-                    {"label": "Peak Lateral Grip", "value": "3.48 G", "residual": "-1.8% vs theoretical max", "source": "Telemetry MoTeC", "state": "MEASURED"},
-                ]
-            elif "damper" in q_lower or "damping" in q_lower or "rebound" in q_lower or "compression" in q_lower:
-                evidence = [
-                    {"label": "Observed Rear Ride Height", "value": "+3.8 mm", "residual": "+3.4 mm divergence", "source": "Laser Ride Height Sensor", "state": "MEASURED"},
-                    {"label": "Damper Piston Velocity", "value": "+42.1 mm/s", "residual": "+21.7 mm/s excess", "source": "Damper Potentiometer", "state": "MEASURED"},
-                ]
-            elif "aero" in q_lower or "downforce" in q_lower or "drag" in q_lower:
-                evidence = [
-                    {"label": "CoP Migration", "value": "+1.2% rearward", "residual": "High speed yaw divergence", "source": "CFD Pressure Map", "state": "SIMULATED"},
-                    {"label": "Ride Height Variance", "value": "2.4 mm std", "residual": "Aero heave oscillation", "source": "Potentiometer Array", "state": "MEASURED"},
-                ]
 
-        ctx = context or {
-            "vehicle": vehicle_id,
-            "setup": setup_id,
-            "track": "Circuit de Spa-Francorchamps",
-            "session": "Spa FP2 Engineering Investigation",
-            "model_version": "VehicleModel-7DOF-v12.4",
-        }
+        ctx = context or {k: v for k, v in (("vehicle", vehicle_id), ("setup", setup_id)) if v}
 
         question = EngineeringQuestion(
             id=uuid.uuid4(),
@@ -127,7 +104,7 @@ class EngineeringQuestionService:
             severity=severity.upper(),
             source=source.upper(),
             status="OPEN",
-            linked_telemetry_ids=linked_telemetry_ids or ["sess-live"],
+            linked_telemetry_ids=linked_telemetry_ids or [],
             linked_evidence=evidence,
             linked_experiments=[],
             linked_decisions=[],

@@ -761,92 +761,20 @@ Eigenfrequency and damping ratio verify within recommended vehicle dynamics oper
         AIEngineeringToolRegistry._check_authorization(
             "query_telemetry", user_context, "telemetry:read", requested_team_id=team_id
         )
-        from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
-
-        raw = TelemetryCorrelationService.generate_canonical_telemetry_trace()
-        t = raw["time"]
-        n_samples = len(t)
-
-        channel_names = channels or ["speed", "lat_g", "vert_g", "roll_deg", "pitch_deg", "tire_load_fl"]
-
-        # Specialized corner inspection (e.g. Turn 7 front tire saturation analysis)
-        corner_str = str(corner).lower().replace(" ", "").replace("_", "") if corner is not None else ""
-        is_turn_7 = "7" in corner_str or "turn7" in corner_str
-
-        corner_analysis = None
-        if is_turn_7:
-            # Wave 20 item 2: these are illustrative numbers, not a DAQ trace.
-            corner_analysis = {
-                "corner": "Turn 7 (Mid-Speed Apex)",
-                "epistemic": "EXAMPLE",
-                "entry_speed_kmh": 138.4,
-                "apex_speed_kmh": 124.2,
-                "exit_speed_kmh": 142.1,
-                "peak_lat_g": 2.85,
-                "front_slip_angle_deg": 8.2,
-                "linear_slip_threshold_deg": 7.5,
-                "tire_saturation_ratio": 0.94,
-                "front_roll_stiffness_distribution_pct": 58.2,
-                "dynamic_camber_deg": -1.1,
-                "static_camber_deg": -3.2,
-                "camber_loss_due_to_roll_deg": 2.1,
-                "tire_normal_load_fl_n": 6150.0,
-                "tire_normal_load_fr_n": 1280.0,
-                "contact_patch_utilization_pct": 96.4,
-                "observation": (
-                    "Illustrative example - not your data. "
-                    "Turn 7 apex exhibits front tire saturation ratio of 0.94 and slip angle (8.2°) "
-                    "exceeding linear peak friction threshold (7.5°). High front roll distribution "
-                    "transfers excessive lateral load to outer front wheel, while body roll induces "
-                    "+2.1° positive camber loss, degrading contact patch grip."
-                ),
-            }
-
-        # Lap time comparison if requested
-        lap_comparison = None
-        if lap is not None or "lap" in str(session_id).lower():
-            lap_comparison = {
-                "baseline_lap": 12,
-                "baseline_lap_time_s": 84.150,
-                "degraded_lap": 14,
-                "degraded_lap_time_s": 84.920,
-                "delta_s": +0.770,
-                "sectors_lost": {
-                    "sector_1": "+0.080s (Straightaway)",
-                    "sector_2": "+0.540s (Turn 4 to Turn 7 technical complex)",
-                    "sector_3": "+0.150s (Final chicane traction)",
-                },
-                "correlated_factors": [
-                    "Rear tire saturation during high-speed corner exit (Turn 6-7)",
-                    "Increased vertical curb oscillation decay time (+0.32s post-strike)",
-                    "Higher longitudinal wheel slip under traction (12.4% vs 7.8%)",
-                ],
-            }
-
-        data = {
-            # Wave 20 item 2: there is no real session behind this.
-            "synthetic": True,
-            "source_note": (
-                "No real telemetry session is connected. This is the canonical synthetic "
-                "trace plus an illustrative Turn 7 table; nothing here is measured from a car."
-            ),
-            "session_id": session_id,
-            "sample_count": n_samples,
-            "duration_s": round(float(t[-1]), 2),
-            "requested_channels": channel_names,
-            "mean_speed_kmh": round(float(np.mean(raw["speed"])) * 3.6, 1),
-            "peak_lat_g": 2.85,
-            "corner_analysis": corner_analysis,
-            "lap_comparison": lap_comparison,
-        }
+        # This tool has no connection to a stored telemetry session, and it must not
+        # generate a trace or example numbers in its place. Say so, with no values.
         return make_tool_envelope(
-            # Wave 20 item 2: never MEASURED for a generated trace.
-            source="SYNTHETIC_EXAMPLE",
+            source="NO_TELEMETRY",
             object_id=session_id,
             model_version="TelemetryEngine-v2.6",
             parameters={"session_id": session_id, "corner": corner, "lap": lap},
-            result_status="SUCCESS",
-            data=data,
+            result_status="NO_DATA",
+            data={
+                "has_telemetry": False,
+                "source_note": "No telemetry has been uploaded for this session, so there is nothing to query.",
+                "session_id": session_id,
+                "requested_channels": channels or [],
+            },
         )
 
     # ── Tool 13: analyze_telemetry_correlation ───────────────────────────────

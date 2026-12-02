@@ -39,7 +39,7 @@ class ExperimentRecord(Base):
     # ── Engineering Intent & Context ──────────────────────────────────────────
     question = Column(Text, nullable=False)          # e.g. "What happens if I increase front roll stiffness by 10%?"
     hypothesis = Column(Text, nullable=False)        # Physical hypothesis to test
-    author = Column(String(100), nullable=False, default="Lead Dynamics Engineer")
+    author = Column(String(100), nullable=True)
 
     # ── Versions & Traceability ───────────────────────────────────────────────
     vehicle_version = Column(String(50), nullable=False, default="v2026.1-Aero")

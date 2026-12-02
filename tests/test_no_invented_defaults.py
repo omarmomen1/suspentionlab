@@ -1,0 +1,48 @@
+"""A record the user created must not be stamped with invented names or evidence."""
+import uuid
+import pytest
+from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession
+from sqlalchemy.orm import sessionmaker
+
+from suspensionlab.backend.database.core import Base
+from suspensionlab.backend.database import models  # noqa: F401
+from suspensionlab.backend.services.engineering_question_service import EngineeringQuestionService
+from suspensionlab.backend.services.timeline_decision_service import TimelineDecisionService
+
+INVENTED = ("Formula 1 2026 Spec", "Spa-Francorchamps", "Lead Dynamics Engineer", "CAR-2026-07", "SETUP-PROD", "SETUP-BASE", "sess-live")
+
+
+@pytest.fixture
+async def db():
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+    async with sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)() as session:
+        yield session
+    await engine.dispose()
+
+
+@pytest.mark.asyncio
+async def test_question_without_vehicle_or_setup_stores_null(db):
+    q = await EngineeringQuestionService.create_question(
+        db=db, user_id=str(uuid.uuid4()), user_name="Omar",
+        title="Rear damper rebound", question_text="Rebound looks high on a damper at corner entry",
+    )
+    assert q["vehicle_id"] is None
+    assert q["setup_id"] is None
+    assert q["linked_evidence"] == []
+    assert q["linked_telemetry_ids"] == []
+    assert not any(t in str(q) for t in INVENTED)
+
+
+@pytest.mark.asyncio
+async def test_timeline_event_without_refs_or_author_stores_null(db):
+    ev = await TimelineDecisionService.create_timeline_event(
+        db=db, user_id=str(uuid.uuid4()), team_id=None,
+        event_type="simulation", title="Ran a sim", description="Ran a simulation",
+    )
+    assert ev["author"] is None
+    assert ev["vehicle_ref"] is None
+    assert ev["setup_ref"] is None
+    assert ev["model_version"] is None
+    assert not any(t in str(ev) for t in INVENTED)
