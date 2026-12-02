@@ -68,7 +68,7 @@ const EVENT_CATEGORIES: Record<string, { label: string; color: string; bg: strin
   VALIDATION:   { label: "Validation",   color: "text-cyan-400",   bg: "bg-cyan-950/40",   border: "border-cyan-800/40" },
   APPROVAL:     { label: "Approval",     color: "text-green-400",  bg: "bg-green-950/40",  border: "border-green-800/40" },
   REPORT:       { label: "Report",       color: "text-indigo-400", bg: "bg-indigo-950/40", border: "border-indigo-800/40" },
-  EXPORT:       { label: "CAE Export",   color: "text-rose-400",   bg: "bg-rose-950/40",   border: "border-rose-800/40" },
+  EXPORT:       { label: "CAE Export",   color: "text-signal",     bg: "bg-signal/10",     border: "border-signal/30" },
   SHARE:        { label: "Share",        color: "text-teal-400",   bg: "bg-teal-950/40",   border: "border-teal-800/40" },
   DELETION:     { label: "Deletion",     color: "text-red-400",    bg: "bg-red-950/40",    border: "border-red-800/40" },
   ROLE:         { label: "Team / Role",  color: "text-orange-400", bg: "bg-orange-950/40", border: "border-orange-800/40" },
@@ -569,9 +569,9 @@ export default function AuditPage() {
           </div>
 
           {/* Table Footer */}
-          <div className="py-3 px-6 border-t border-white/[0.08] bg-white/[0.01] flex items-center justify-between text-xs text-zinc-400">
-            <span>Showing {filteredLogs.length} of {logs.length} audit entries</span>
-            <span>Tamper-Evident Hash Chain Architecture &middot; RFC 8785 Canonical JSON</span>
+          <div className="py-3 px-4 sm:px-6 border-t border-white/[0.08] bg-white/[0.01] flex flex-col gap-1 sm:flex-row sm:items-center sm:justify-between text-xs text-zinc-400">
+            <span className="min-w-0">Showing {filteredLogs.length} of {logs.length} audit entries</span>
+            <span className="min-w-0 sm:text-right">Tamper-Evident Hash Chain Architecture &middot; RFC 8785 Canonical JSON</span>
           </div>
 
         </div>
