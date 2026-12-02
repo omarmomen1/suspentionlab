@@ -1194,7 +1194,7 @@ class Phase3K1CaseService:
             fit_dataset_ref=f"{cls.DATASET_ID} [t: 39.0-42.0s, 600 samples]",
             holdout_dataset_ref=f"{cls.DATASET_ID} [t: 42.0-44.0s, 400 samples]",
             is_zero_leakage=is_disjoint,
-            fit_r2=0.7156,
+            fit_r2=None,
             holdout_r2=round(cand_holdout_r2, 4),
             holdout_rmse=round(cand_holdout_rmse, 4),
             gate_verdict=gate_verdict,

@@ -1526,10 +1526,12 @@ class Phase3LSetupEngineeringService:
         base_ss_res = float(base_hold_rmse ** 2 * len(telem_yaw))
         cand_ss_res = float(cand_hold_rmse ** 2 * len(telem_yaw))
 
-        base_hold_r2 = max(0.0, 1.0 - base_ss_res / denom) if denom > 1e-9 else 0.7458
-        cand_hold_r2 = max(0.0, 1.0 - cand_ss_res / denom) if denom > 1e-9 else 0.7664
+        if denom <= 1e-9:
+            raise ValueError("Holdout yaw rate has no variance; R2 is undefined.")
+        base_hold_r2 = max(0.0, 1.0 - base_ss_res / denom)
+        cand_hold_r2 = max(0.0, 1.0 - cand_ss_res / denom)
 
-        fit_r2 = 0.7156
+        fit_r2 = None  # no fit-window R2 is computed here; not stored as a constant
         gate_verdict = "PASSED" if (cand_hold_r2 >= 0.70 and cand_hold_rmse <= base_hold_rmse * 1.05) else "FAILED"
 
         art_hash = _canonical_hash({
@@ -1549,7 +1551,7 @@ class Phase3LSetupEngineeringService:
             fit_dataset_ref=f"TS-STANFORD-01 [t: {fit_t0}-{fit_t1}s]",
             holdout_dataset_ref=f"TS-STANFORD-01 [t: {hold_t0}-{hold_t1}s]",
             is_zero_leakage=True,
-            fit_r2=round(fit_r2, 4),
+            fit_r2=fit_r2,
             holdout_r2=round(cand_hold_r2, 4),
             holdout_rmse=round(cand_hold_rmse, 4),
             gate_verdict=gate_verdict,
@@ -1568,7 +1570,7 @@ class Phase3LSetupEngineeringService:
             "is_zero_leakage": True,
             "fit_window": fit_window,
             "holdout_window": holdout_window,
-            "fit_r2": round(fit_r2, 4),
+            "fit_r2": fit_r2,
             "holdout_r2": round(cand_hold_r2, 4),
             "holdout_rmse": round(cand_hold_rmse, 4),
             "base_holdout_r2": round(base_hold_r2, 4),
