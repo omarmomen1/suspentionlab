@@ -41,6 +41,8 @@ const PARAM_PRESETS = [
 ];
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+/** A unit the run reports as "-" is dimensionless, so it is left off rather than printed as a dash. */
+const unitText = (u?: string): string => (u && u.trim() !== "-" && u.trim() !== "" ? u : "");
 const num = (v: unknown, digits = 2, unit = ""): string | null =>
   finite(v) ? `${v.toFixed(digits)}${unit ? ` ${unit}` : ""}` : null;
 
@@ -199,7 +201,8 @@ function ExperimentContent() {
         </span>
       </div>
       <div className="font-mono text-xs text-gray-400">
-        {finite(d.baseline) ? d.baseline.toFixed(3) : ""} to {finite(d.candidate) ? d.candidate.toFixed(3) : ""} {d.unit}
+        {finite(d.baseline) ? d.baseline.toFixed(3) : ""} to {finite(d.candidate) ? d.candidate.toFixed(3) : ""}
+        {unitText(d.unit) ? ` ${unitText(d.unit)}` : ""}
       </div>
       {d.reason ? <p className="mt-1 text-xs leading-relaxed text-gray-400">{d.reason}</p> : null}
     </div>
