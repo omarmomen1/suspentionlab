@@ -376,8 +376,9 @@ async def test_clean_customer_full_workflow(client: AsyncClient, db_session: Asy
     )
     assert dec_resp.status_code == 200
     dec_data = dec_resp.json()
-    assert dec_data["decision_id"].startswith("DEC-FS-")
-    assert dec_data["provenance_hash"] is not None
+    assert dec_data["persisted"] is False
+    assert dec_data["demonstration"] is True
+    assert dec_data["decision_id"] is None
 
     # 8. CUSTOM QUESTION
     q_resp = await client.post(
@@ -405,8 +406,8 @@ async def test_clean_customer_full_workflow(client: AsyncClient, db_session: Asy
     checklist_resp = await client.get("/api/v1/trials/checklist", headers=headers)
     assert checklist_resp.status_code == 200
     checklist_data = checklist_resp.json()
-    assert checklist_data["completed_count"] == 6
-    assert checklist_data["is_all_completed"] is True
+    assert checklist_data["completed_count"] == 5  # the demo decision persists nothing, so it does not tick the checklist
+    assert checklist_data["is_all_completed"] is False
     assert checklist_data["feedback_submitted"] is True
 
 

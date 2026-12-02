@@ -141,9 +141,9 @@ class TimelineDecisionService:
             title=f"Decision Created: {decision_code}",
             description=f"Question: {question}. Selected Option: {selected_option.get('name', 'Winning Setup')}.",
             author=author,
-            vehicle_ref=context.get("vehicle", "CAR-2026-07"),
-            setup_ref=context.get("setup", "SETUP-PROD"),
-            model_version=context.get("model_version", "QCAR-v2.4"),
+            vehicle_ref=context.get("vehicle"),
+            setup_ref=context.get("setup"),
+            model_version=context.get("model_version"),
             parameter_changes=selected_option.get("parameter_changes", []),
             engineering_effects=selected_option.get("predicted_effects", []),
             evidence={"decision_id": decision_code, "hashes": artifact_hashes},
@@ -206,7 +206,7 @@ class TimelineDecisionService:
         db: AsyncSession,
         decision_id: str,
         approver_name: str,
-        approver_role: str,
+        approver_role: Optional[str],
         user_id: str,
         team_id: Optional[str],
     ) -> Dict[str, Any]:
@@ -240,7 +240,7 @@ class TimelineDecisionService:
         # tampering with the decision content invalidates the signature.
         sign_time = _utcnow()
         content_hash = TimelineDecisionService.compute_decision_content_hash(dec)
-        sign_payload = f"{dec.decision_id}:{content_hash}:{approver_name}:{approver_role}:{sign_time.isoformat()}"
+        sign_payload = f"{dec.decision_id}:{content_hash}:{approver_name}:{approver_role or ''}:{sign_time.isoformat()}"
         signing_secret = _get_decision_hmac_secret()
         signature = hmac.new(
             signing_secret.encode("utf-8"),
@@ -249,7 +249,7 @@ class TimelineDecisionService:
         ).hexdigest()
 
         dec.status = "APPROVED"
-        dec.approver = f"{approver_name} ({approver_role})"
+        dec.approver = f"{approver_name} ({approver_role})" if approver_role else approver_name
         dec.approved_at = sign_time
         dec.approval_signature = signature
         dec.updated_at = sign_time
@@ -265,9 +265,9 @@ class TimelineDecisionService:
             title=f"Decision Approved: {dec.decision_id}",
             description=f"Formally signed off by {dec.approver}. Ready for track deployment.",
             author=approver_name,
-            vehicle_ref=dec.context.get("vehicle", "CAR-2026-07"),
-            setup_ref=dec.context.get("setup", "SETUP-PROD"),
-            model_version=dec.context.get("model_version", "QCAR-v2.4"),
+            vehicle_ref=dec.context.get("vehicle"),
+            setup_ref=dec.context.get("setup"),
+            model_version=dec.context.get("model_version"),
             parameter_changes=dec.selected_option.get("parameter_changes", []),
             engineering_effects=dec.selected_option.get("predicted_effects", []),
             evidence={"signature": signature, "approver_role": approver_role},
@@ -327,10 +327,10 @@ class TimelineDecisionService:
         event_type: str,
         title: str,
         description: str,
-        author: str = "Lead Performance Specialist",
-        vehicle_ref: str = "CAR-2026-07",
-        setup_ref: str = "SETUP-BASE",
-        model_version: str = "QCAR-ODE-RK45-v2.4",
+        author: Optional[str] = None,
+        vehicle_ref: Optional[str] = None,
+        setup_ref: Optional[str] = None,
+        model_version: Optional[str] = None,
         before_state: Optional[Dict[str, Any]] = None,
         after_state: Optional[Dict[str, Any]] = None,
         parameter_changes: Optional[List[Dict[str, Any]]] = None,
@@ -405,11 +405,6 @@ class TimelineDecisionService:
         stmt = select(TimelineEventRecord).where(filt).order_by(desc(TimelineEventRecord.created_at)).limit(limit)
         res = await db.execute(stmt)
         records = res.scalars().all()
-
-        # If database is empty, seed canonical development events for instant rich experience
-        if not records:
-            seeded = await TimelineDecisionService._seed_canonical_timeline(db, user_id, team_id)
-            return seeded
 
         return [TimelineDecisionService._event_to_dict(r) for r in records]
 
@@ -539,93 +534,6 @@ class TimelineDecisionService:
             "linked_entity_id": ev.linked_entity_id,
             "created_at": ev.created_at.isoformat() if ev.created_at else None,
         }
-
-    @staticmethod
-    async def _seed_canonical_timeline(
-        db: AsyncSession,
-        user_id: str,
-        team_id: Optional[str],
-    ) -> List[Dict[str, Any]]:
-        """Seeds canonical 11-step vehicle development timeline matching Section 10."""
-        canonical_events = [
-            {
-                "event_type": "vehicle_change",
-                "title": "Geometry V1 Baseline Released",
-                "description": "Initial 2026 Aero specification chassis hardpoints baseline imported from CAD.",
-                "author": "Chief Chassis Engineer",
-                "approval_status": "APPROVED",
-                "params": {"m_s": 320.0, "k_s": 35000.0, "c": 2200.0},
-            },
-            {
-                "event_type": "setup_change",
-                "title": "Spring Revision rev-02",
-                "description": "Increased front heave spring rate +14% for underbody ground-effect aero platform stability.",
-                "author": "Performance Director",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 40000.0, "c": 2200.0},
-            },
-            {
-                "event_type": "telemetry_session",
-                "title": "FP1 Telemetry Ingestion (100 Hz)",
-                "description": "Captured 18 laps at Silverstone. Triple-axis accelerometers and laser ride height sensors active.",
-                "author": "Data Engineer",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 40000.0, "c": 2200.0},
-            },
-            {
-                "event_type": "calibration",
-                "title": "Digital Twin Calibration V4",
-                "description": "Welch PSD parameter identification matched sprung natural frequency to 1.78 Hz with ζ = 0.38.",
-                "author": "Dynamics Specialist",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 38500.0, "c": 2350.0},
-            },
-            {
-                "event_type": "optimization",
-                "title": "Multi-Objective Pareto Optimization",
-                "description": "Evaluated 25 candidate setups. CAND-04 identified as optimal compromise closest to Utopia point.",
-                "author": "Simulation Lead",
-                "approval_status": "RECOMMENDED",
-                "params": {"m_s": 320.0, "k_s": 39200.0, "c": 2450.0},
-            },
-            {
-                "event_type": "validation",
-                "title": "7-Post Rig Benchmark Verification",
-                "description": "Numerical solver validated against K&C Rig Test 104 with R² = 0.941 correlation.",
-                "author": "V&V Lead",
-                "approval_status": "VALIDATED",
-                "params": {"m_s": 320.0, "k_s": 39200.0, "c": 2450.0},
-            },
-            {
-                "event_type": "approval",
-                "title": "Setup V17 Approved for Track Deployment",
-                "description": "Chief Race Engineer signed off setup configuration with cryptographic HMAC signature.",
-                "author": "Chief Race Engineer",
-                "approval_status": "APPROVED",
-                "params": {"m_s": 320.0, "k_s": 39200.0, "c": 2450.0},
-            },
-        ]
-
-        created = []
-        for ev in canonical_events:
-            rec = await TimelineDecisionService.create_timeline_event(
-                db=db,
-                user_id=user_id,
-                team_id=team_id,
-                event_type=ev["event_type"],
-                title=ev["title"],
-                description=ev["description"],
-                author=ev["author"],
-                vehicle_ref="CAR-2026-07",
-                setup_ref="SETUP-V17",
-                model_version="QCAR-ODE-RK45-v2.4",
-                before_state={"params": {"k_s": 35000.0, "c": 2200.0}},
-                after_state={"params": ev["params"]},
-                approval_status=ev["approval_status"],
-            )
-            created.append(rec)
-
-        return created
 
     @staticmethod
     async def reconstruct_institutional_memory(

@@ -39,3 +39,16 @@ async def test_lineage_graph_endpoint_authenticated(authenticated_client):
 async def test_lineage_graph_unauthenticated(client):
     response = await client.get("/api/v1/runs/lineage/graph")
     assert response.status_code == 401
+
+
+@pytest.mark.asyncio
+async def test_lineage_graph_has_no_invented_nodes(authenticated_client):
+    """A fresh account gets an empty graph, never a made-up vehicle, circuit or MoTeC session."""
+    response = await authenticated_client.get("/api/v1/runs/lineage/graph")
+    assert response.status_code == 200
+    data = response.json()
+    text = str(data)
+    for invented in ("Spa-Francorchamps", "motec_spa_session", "FP2 #381", "Formula 1 2026 Spec", "Active Damping Sweep", "798"):
+        assert invented not in text
+    if not any(n["type"] in ("Simulation Run", "Validation Run", "Optimization Run", "Digital Twin", "Experiment") for n in data["nodes"]):
+        assert data["nodes"] == [] and data["edges"] == []

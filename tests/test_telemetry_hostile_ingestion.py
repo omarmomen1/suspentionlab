@@ -224,7 +224,7 @@ def test_hostile_cross_tenant_isolation():
 # ── 12. Stale Data Detection ──────────────────────────────────────────────────
 def test_hostile_stale_data_detection():
     """Check that correlation health flags data freshness when data is stale."""
-    report = TelemetryCorrelationService.get_correlation_cockpit(session_id="SESS-STALE-TEST")
+    report = TelemetryCorrelationService.get_correlation_cockpit(session_id="SESS-STALE-TEST", use_synthetic=True)
     assert "data_freshness_s" in report["correlation_health"]
     assert report["correlation_health"]["data_freshness_s"] < 5.0  # Live limit
 
@@ -238,11 +238,11 @@ def test_hostile_anti_tautology_verification():
     """
     baseline = TelemetryCorrelationService.compare_measured_vs_model(
         model_type="quarter_car",
-        model_params={"k_s": 35000.0, "c": 2200.0},
+        model_params={"k_s": 35000.0, "c": 2200.0}, use_synthetic=True,
     )
     stiffened = TelemetryCorrelationService.compare_measured_vs_model(
         model_type="quarter_car",
-        model_params={"k_s": 95000.0, "c": 6000.0},  # Dramatically stiffer
+        model_params={"k_s": 95000.0, "c": 6000.0}, use_synthetic=True,  # Dramatically stiffer
     )
 
     base_rmse = baseline["channels"][0]["metrics"]["rmse"]

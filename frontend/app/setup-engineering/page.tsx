@@ -285,6 +285,11 @@ function SetupEngineeringInner() {
       inventory={SETUP_ENG_INVENTORY}
     >
       <div className="space-y-4">
+        {populated && manifest?.benchmark?.label && (
+          <div data-testid="benchmark-banner" className="rounded-lg border border-white/20 bg-white/5 p-3 text-sm font-semibold text-white">
+            BENCHMARK: {manifest.benchmark.label}
+          </div>
+        )}
         <StudioCard title="Epistemic chain" testId="setup-engineering-epistemic">
           {!populated ? (
             <div className="flex flex-col items-center justify-center gap-2 py-10 text-xs text-gray-400">
@@ -313,6 +318,9 @@ function SetupEngineeringInner() {
               <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Model inference</p>
                 <p className="mt-1 text-xs font-medium text-gray-200">{manifest?.simulation?.solver_version || "Production ODE"}</p>
+                {manifest?.benchmark?.label && (
+                  <span data-testid="benchmark-label" className="mt-2 inline-block rounded border border-white/20 px-2 py-1 text-xs font-semibold text-white">{manifest.benchmark.label}</span>
+                )}
                 <p className="mt-2 text-xs leading-relaxed text-gray-400">
                   {[
                     typeof simMetrics.peak_roll_angle_deg === "number" ? `Simulated roll ${simMetrics.peak_roll_angle_deg.toFixed(2)}°` : null,
@@ -323,12 +331,14 @@ function SetupEngineeringInner() {
               </div>
               <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                 <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Engineering decision</p>
-                <p className="mt-1 text-xs font-medium text-gray-200">{approval.status ? `Status ${String(approval.status).toLowerCase()}` : "Decision recorded"}</p>
+                <p className="mt-1 text-xs font-medium text-gray-200">{manifest?.approval ? "Approved & track-sealed" : "No approval given"}</p>
                 <p className="mt-2 text-xs leading-relaxed text-gray-400">
-                  {[
-                    decision.outcome ? `Decision ${String(decision.outcome).toLowerCase()}` : null,
-                    approval.approver_name || decision.author ? `signed by ${approval.approver_name || decision.author}` : null,
-                  ].filter(Boolean).join(", ") || "Decision recorded."}
+                  {manifest?.approval
+                    ? [
+                        decision.outcome ? `Decision ${String(decision.outcome).toLowerCase()}` : null,
+                        approval.approver_name || decision.author ? `signed by ${approval.approver_name || decision.author}` : null,
+                      ].filter(Boolean).join(", ") || "Decision recorded."
+                    : "Nobody approved this run and no track test took place."}
                 </p>
               </div>
             </div>
@@ -449,6 +459,9 @@ function SetupEngineeringInner() {
                             </span>
                           </div>
                         )}
+                        {manifest?.benchmark?.label && (
+                          <span data-testid="benchmark-label" className="mt-1 inline-block rounded border border-white/20 px-2 py-1 text-xs font-semibold text-white">{manifest.benchmark.label}</span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -530,8 +543,14 @@ function SetupEngineeringInner() {
               data-testid="setup-engineering-panel-recon"
               className={panelClassName(visibility, "setup-engineering.panel.recon")}
             >
-              {populated && (
+              {populated && !manifest?.prediction && !manifest?.reconciliation && (
+                <div data-testid="no-reconciliation" className="rounded-lg border border-white/10 bg-white/5 p-3 text-xs text-gray-300">
+                  No track-test prediction or reconciliation exists for this run. Nobody approved it and no track test took place.
+                </div>
+              )}
+              {populated && (manifest?.prediction || manifest?.reconciliation) && (
                 <div className="space-y-3">
+                  {manifest?.prediction && (
                   <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                     <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">
                       Sealed track-test prediction{prediction.prediction_id ? `, ${prediction.prediction_id}` : ""}
@@ -555,7 +574,9 @@ function SetupEngineeringInner() {
                       ))}
                     </div>
                   </div>
+                  )}
 
+                  {manifest?.reconciliation && (
                   <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                     <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">
                       Post-track reconciliation{reconciliation.reconciliation_id ? `, ${reconciliation.reconciliation_id}` : ""}
@@ -599,6 +620,7 @@ function SetupEngineeringInner() {
                       </table>
                     </div>
                   </div>
+                  )}
                 </div>
               )}
             </section>

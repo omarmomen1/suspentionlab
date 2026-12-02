@@ -16,7 +16,9 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useJobPolling } from "../../hooks/useJobPolling";
 import { promptModal } from "../../components/sim/ModalHost";
 import PDFExport from "../../components/PDFExport";
+import PlanGate from "../../components/PlanGate";
 import { halfCarExportMetrics } from "../../lib/exportMetrics";
+import { formatModesToast } from "../../lib/reportHonesty";
 import DataExport from "../../components/DataExport";
 import ComparePanel from "../../components/ComparePanel";
 import VehiclePresets from "../../components/VehiclePresets";
@@ -330,7 +332,7 @@ function HalfCarDashboard() {
         {isRunning
           ? "Solving 4-DOF half car ODE system..."
           : r
-          ? `Simulation completed.${r.f_n_heave != null ? ` Heave frequency: ${r.f_n_heave.toFixed(2)} Hertz.` : ""}${r.f_n_pitch != null ? ` Pitch frequency: ${r.f_n_pitch.toFixed(2)} Hertz.` : ""}`
+          ? formatModesToast(r, ["heave", "pitch"])
           : ""}
       </div>
       <StudioCard title="Results" bodyClassName="p-0">
@@ -501,7 +503,9 @@ function HalfCarDashboard() {
 export default function Page() {
   return (
     <Suspense fallback={<div className="flex h-full items-center justify-center text-sm text-gray-400">Loading environment&hellip;</div>}>
-      <HalfCarDashboard />
+      <PlanGate required="PRO" feature="Half-Car Pitch & Heave Solver">
+        <HalfCarDashboard />
+      </PlanGate>
     </Suspense>
   );
 }

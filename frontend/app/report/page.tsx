@@ -136,10 +136,10 @@ function ReportContent() {
             status: fullRecord.status,
             approval: {
               status: fullRecord.status,
-              name: fullRecord.approved_by_email ? fullRecord.approved_by_email.split("@")[0].toUpperCase() : "Chief Race Engineer",
-              role: fullRecord.approved_by_role || "ENGINEER",
-              timestamp: fullRecord.approved_at || new Date().toISOString(),
-              comment: fullRecord.approval_comment || "Validated under engineering correlation threshold.",
+              name: fullRecord.approved_by_email ? fullRecord.approved_by_email.split("@")[0].toUpperCase() : undefined,
+              role: fullRecord.approved_by_role || undefined,
+              timestamp: fullRecord.approved_at || undefined,
+              comment: fullRecord.approval_comment || undefined,
               signature: fullRecord.approval_signature,
             },
             signature_verification: fullRecord.signature_verification,
@@ -226,8 +226,8 @@ function ReportContent() {
         status: res.status,
         approval: {
           status: res.status,
-          name: res.approved_by_email ? res.approved_by_email.split("@")[0].toUpperCase() : "Chief Race Engineer",
-          role: res.approved_by_role || "ENGINEER",
+          name: res.approved_by_email ? res.approved_by_email.split("@")[0].toUpperCase() : undefined,
+          role: res.approved_by_role || undefined,
           timestamp: res.approved_at,
           comment: res.approval_comment,
           signature: res.approval_signature,
@@ -339,7 +339,7 @@ function ReportContent() {
                 STAGE 6: OFFICIAL REPORT
               </span>
               <span className="text-zinc-300">·</span>
-              <span className="text-xs text-gray-400 font-mono font-bold">{report.doc_id || "DOC-2026-SL-0001"}</span>
+              <span className="text-xs text-gray-400 font-mono font-bold">{report.doc_id || "NOT SET"}</span>
               <span className="text-zinc-300">·</span>
               <span className={`text-xs font-bold px-2 py-0.5 rounded border flex items-center gap-1 ${
                 isApproved
@@ -355,9 +355,9 @@ function ReportContent() {
               {report.title || "Engineering Decision & Compliance Report"}
             </h1>
             <p className="text-xs text-gray-400 print:text-gray-700 mt-1">
-              Vehicle: <strong className="text-gray-200 print:text-black">{report.vehicle_ref || "CAR-07"}</strong> &middot;
-              Track: <strong className="text-gray-200 print:text-black">{report.track_ref || "SPA-FRANCORCHAMPS"}</strong> &middot;
-              Setup: <strong className="text-amber-400 print:text-amber-800">{report.setup_ref || "REV-01"}</strong> &middot;
+              Vehicle: <strong className="text-gray-200 print:text-black">{report.vehicle_ref || "NOT SET"}</strong> &middot;
+              Track: <strong className="text-gray-200 print:text-black">{report.track_ref || "NOT SET"}</strong> &middot;
+              Setup: <strong className="text-amber-400 print:text-amber-800">{report.setup_ref || "NOT SET"}</strong> &middot;
               Run: <span className="font-mono text-gray-300">{report.run_id}</span>
             </p>
           </div>
@@ -429,15 +429,15 @@ function ReportContent() {
               runLabel={report.run_id}
               fileName={`SuspensionLab-PRO-Decision-Report-${report.run_id}`}
               title="Engineering Decision & Compliance Report"
-              docId={report.doc_id || "DOC-2026-SL-0001"}
-              vehicleRef={report.vehicle_ref || "CAR-07"}
-              setupRef={report.setup_ref || "REV-01"}
-              trackRef={report.track_ref || "SPA-FRANCORCHAMPS"}
-              tireRef={report.tire_ref || "TIRE-MF52-COMPOUND-SOFT"}
-              telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
+              docId={report.doc_id || "NOT SET"}
+              vehicleRef={report.vehicle_ref || "NOT SET"}
+              setupRef={report.setup_ref || "NOT SET"}
+              trackRef={report.track_ref || "NOT SET"}
+              tireRef={report.tire_ref || "NOT SET"}
+              telemetryRef={report.telemetry_ref || "NOT SET"}
               solverVersion={report.solver_version || "RK45 / BDF Adaptive Stiff"}
               physicsVersion={report.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "UNSET"}
+              softwareBuild={report.software_build || "NOT SET"}
               inputHash={report.input_hash}
               resultHash={report.result_hash}
               artifactHash={report.artifact_hash}
@@ -449,9 +449,9 @@ function ReportContent() {
               plotData={plotData}
               approval={report.approval || {
                 status: report.status,
-                name: "Chief Race Engineer",
-                role: "LEAD",
-                timestamp: new Date().toISOString(),
+                name: undefined,
+                role: undefined,
+                timestamp: undefined,
                 signature: report.approval_signature,
               }}
             />
@@ -863,14 +863,16 @@ function ReportContent() {
                     <ShieldCheck size={16} /> CHIEF ENGINEER DECISION SIGN-OFF: {report.status}
                   </span>
                   <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
-                    {report.approval?.role || "LEAD"}
+                    {report.approval?.role || "not recorded"}
                   </span>
                 </div>
-                <p className="mt-2 text-xs italic text-gray-300 font-sans">
-                  &ldquo;{report.approval?.comment || "Approved under telemetry residual correlation threshold."}&rdquo;
-                </p>
+                {report.approval?.comment && (
+                  <p className="mt-2 text-xs italic text-gray-300 font-sans">
+                    &ldquo;{report.approval.comment}&rdquo;
+                  </p>
+                )}
                 <div className="mt-3 text-xs text-gray-400 font-sans flex flex-wrap justify-between gap-2">
-                  <span>Signee: <strong>{report.approval?.name || "Chief Race Engineer"}</strong></span>
+                  {report.approval?.name && <span>Signee: <strong>{report.approval.name}</strong></span>}
                   <span>Timestamp: <strong>{report.approval?.timestamp ? new Date(report.approval.timestamp).toUTCString() : "Pending"}</strong></span>
                 </div>
                 {report.approval?.signature && (

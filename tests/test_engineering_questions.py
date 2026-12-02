@@ -37,7 +37,7 @@ async def test_create_and_persist_engineering_question():
         assert q["status"] == "OPEN"
         assert q["severity"] == "WARNING"
         assert q["organization_id"] == org_id
-        assert len(q["linked_evidence"]) > 0
+        assert q["linked_evidence"] == []  # evidence is never invented
 
         # Query back from DB directly
         stmt = select(EngineeringQuestion).where(EngineeringQuestion.id == uuid.UUID(q["id"]))

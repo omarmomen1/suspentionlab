@@ -47,7 +47,7 @@ export default function KPIRibbon({ r, MR }: KPIRibbonProps) {
   const k_w = r.k_w != null ? Math.round(Number(r.k_w)).toLocaleString() : "–";
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 shrink-0">
+    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
       <KPICard
         label="Ride Freq ƒₙ"
         value={f_n_s}
