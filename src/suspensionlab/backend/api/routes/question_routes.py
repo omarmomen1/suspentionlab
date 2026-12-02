@@ -226,7 +226,7 @@ async def get_command_center_kpis(
                         "modelVersion": "QSS-LapSim-v2.8",
                         "solver": "scipy.integrate.solve_ivp",
                         "backend": "NumPy / SciPy C-Extension",
-                        "validation": "VALIDATED",
+                        "validation": "UNVALIDATED",
                         "confidence": proposals[0].confidence or 0.88,
                     },
                 }
@@ -251,7 +251,7 @@ async def get_command_center_kpis(
                     "modelVersion": latest_r.physics_version,
                     "solver": latest_r.solver_version,
                     "backend": "NumPy Vectorized",
-                    "validation": "VALIDATED",
+                    "validation": "UNVALIDATED",
                     "confidence": 0.90,
                 },
             }

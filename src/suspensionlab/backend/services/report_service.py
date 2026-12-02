@@ -597,7 +597,7 @@ def compute_approval_hmac(
             setup_version=setup_version or "REV-01",
             vehicle_version=vehicle_version or "VEHICLE-01",
             result_hash=result_hash or artifact_hash,
-            validation_state=validation_state or "VALIDATED",
+            validation_state=validation_state or "UNVALIDATED",
             timestamp=timestamp_iso,
             decision=status,
         )

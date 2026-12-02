@@ -256,7 +256,12 @@ function ActiveSuspensionDashboard() {
           heroes={hasResults && r ? [
             { label: "Comfort improvement", value: typeof r.passive_rms_accel === "number" && typeof r.active_rms_accel === "number" ? comfort_improvement : null, unit: "%", decimals: 1 },
           ] : []}
-        />
+        >
+          <p data-testid="active-scope-note" className="text-xs leading-relaxed text-gray-400">
+            Simulation output only: the Skyhook response is model output, not a measurement. No measured
+            damper or vehicle data backs these numbers.
+          </p>
+        </VerdictRail>
       }
       numbersColumn={{ rows, title: "Numbers" }}
       footer={{ runAt, acceptance: null }}

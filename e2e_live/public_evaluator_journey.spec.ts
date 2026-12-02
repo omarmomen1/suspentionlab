@@ -121,7 +121,7 @@ test.describe('SuspensionLab PRO — External Public Evaluator Journey (Cloudfla
     const runExpBtn = page.locator('button:has-text("Run Prepared Experiment (Computes Real Tradeoffs)")').first();
     await expect(runExpBtn).toBeVisible();
     await runExpBtn.click();
-    await expect(page.locator('text=Experiment Provenance Ledger (Zero Fake Physics)')).toBeVisible({ timeout: 25000 });
+    await expect(page.locator('text=Experiment Provenance Ledger')).toBeVisible({ timeout: 25000 });
     await page.screenshot({ path: path.join(screenshotsDir, '07_public_experiment_tradeoffs.png') });
     console.log('✓ Hypothesis verified: Quantified real trade-offs between roll and tire load');
 

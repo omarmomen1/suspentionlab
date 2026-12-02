@@ -324,7 +324,7 @@ export default function DigitalTwinPage() {
       <StudioShell
         pageId="digital-twin"
         title="Digital Twin"
-        subtitle="Operational intelligence & physical belief state: virtual vehicle tracking real track dynamics"
+        subtitle="Operational intelligence & physical belief state: observer-estimated states against the model, uncalibrated until you upload telemetry"
         methodLabel={operationalState?.model_health.model_version}
         status={
           divergence

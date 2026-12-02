@@ -722,7 +722,7 @@ function CorrelationCockpitContent() {
       { id: "full_car", label: "Full Car (7-DOF Ride)" },
       { id: "handling", label: "Handling Dynamics" },
       { id: "lap_sim", label: "Lap Time Simulation" },
-      { id: "digital_twin", label: "Calibrated Digital Twin" },
+      { id: "digital_twin", label: "Digital Twin (observer-estimated)" },
     ].find((m) => m.id === selectedModel)?.label ?? selectedModel;
 
   const datasetRate = Number(auditTrail?.sample_rate_hz) || 100;
@@ -1390,7 +1390,7 @@ function CorrelationCockpitContent() {
                   { id: "full_car", label: "Full Car (7-DOF Ride)" },
                   { id: "handling", label: "Handling Dynamics" },
                   { id: "lap_sim", label: "Lap Time Simulation" },
-                  { id: "digital_twin", label: "Calibrated Digital Twin" },
+                  { id: "digital_twin", label: "Digital Twin (observer-estimated)" },
                 ].map((m) => (
                   <button
                     key={m.id}

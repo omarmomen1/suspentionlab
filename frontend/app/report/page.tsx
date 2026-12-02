@@ -882,7 +882,7 @@ function ReportContent() {
               Genuine Backend Share Token Generated
             </h3>
             <p className="text-xs text-gray-400">
-              This report has been sealed with verified engine provenance. The link below grants public read access to the immutable simulation artifact:
+              This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:
             </p>
 
             <div className="p-3 rounded-xl bg-black/50 border border-[#222] flex items-center justify-between gap-2">

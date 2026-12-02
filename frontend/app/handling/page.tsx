@@ -38,7 +38,7 @@ import StudioCard from "../../components/studio/StudioCard";
 import PanelChips from "../../components/studio/PanelChips";
 import { StudioItem } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
-import { verdictStatus, V2_LABEL } from "../../lib/v2/status";
+import { verdictStatus, gateValidatedTier, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
 import PlanGate from "../../components/PlanGate";
@@ -378,7 +378,10 @@ function HandlingDashboard() {
   }, [diagramData]);
 
   // V2 verdict. The handling model reports UNVALIDATED | PROVISIONAL | VALIDATED.
-  const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier: validityData?.model_validation_status ?? null, hasBaseline: false });
+  // A VALIDATED tier is only meaningful with measured data behind it. Nothing on this page is
+  // measured, so the tier is gated before display: a VALIDATED from the backend shows as PROVISIONAL.
+  const validityTier = gateValidatedTier(validityData?.model_validation_status ?? null, false);
+  const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier, hasBaseline: false });
   // The shell needs one label for the header pill and the footer receipt; the verdict helper
   // only sets one for the special cases, so fall back to the canonical state name.
   const verdictText = isRunning ? "Solving" : verdict.label ?? V2_LABEL[verdict.status];
@@ -431,7 +434,7 @@ function HandlingDashboard() {
               >
                 <ShieldCheck size={12} className="text-signal" />
                 <span>Validity</span>
-                <span className="font-bold text-signal">{validityData.model_validation_status}</span>
+                <span className="font-bold text-signal">{validityTier}</span>
               </button>
             ) : null}
             {provenanceData ? (

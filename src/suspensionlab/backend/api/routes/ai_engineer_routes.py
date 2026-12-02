@@ -964,7 +964,7 @@ async def _handle_understeer_and_ride_height(
         constraint_violations=[],
         confidence=conf,
         evidence=Evidence(description="Multi-body kinematics and QSS 3-pass lap simulation delta.", simulations_run=2, feasible_found=2),
-        model_validity=val.get("data", {"tier": "VALIDATED", "score": 94.0}),
+        model_validity=val.get("data", {"tier": "UNVALIDATED", "score": 0.0}),
         provenance=prov.to_dict(),
         recommendations=[
             AIRecommendation(
@@ -1173,7 +1173,7 @@ async def _handle_turn7_tire_saturation(
             simulations_run=2,
             feasible_found=2,
         ),
-        model_validity=val.get("data", {"tier": "VALIDATED", "score": 92.0}),
+        model_validity=val.get("data", {"tier": "UNVALIDATED", "score": 0.0}),
         provenance=prov.to_dict(),
         recommendations=[
             AIRecommendation(
@@ -1377,7 +1377,7 @@ async def _handle_lap_time_worse(
             simulations_run=2,
             feasible_found=2,
         ),
-        model_validity=val.get("data", {"tier": "VALIDATED", "score": 88.0}),
+        model_validity=val.get("data", {"tier": "UNVALIDATED", "score": 0.0}),
         provenance=prov.to_dict(),
         recommendations=[
             AIRecommendation(
@@ -1539,7 +1539,7 @@ async def _handle_reduce_rear_roll(
         confidence=conf,
         epistemic_classification="SIMULATED",
         evidence=Evidence(description="Multibody kinematic roll simulation and setup differential analysis.", simulations_run=2, feasible_found=2),
-        model_validity=val.get("data", {"tier": "VALIDATED", "score": 94.0}),
+        model_validity=val.get("data", {"tier": "UNVALIDATED", "score": 0.0}),
         provenance=prov.to_dict(),
         recommendations=[
             AIRecommendation(
@@ -1866,7 +1866,7 @@ async def _handle_setup_diff(
         confidence=conf,
         epistemic_classification="SIMULATED",
         evidence=Evidence(description="Authoritative configuration diff, SHA-256 provenance seal, and CAE multi-body simulation artifacts.", simulations_run=2, feasible_found=2),
-        model_validity=val.get("data", {"tier": "VALIDATED", "score": 96.0}),
+        model_validity=val.get("data", {"tier": "UNVALIDATED", "score": 0.0}),
         provenance=prov.to_dict(),
         recommendations=[
             AIRecommendation(
