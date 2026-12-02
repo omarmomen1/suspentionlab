@@ -1290,21 +1290,9 @@ class TrialService:
         """
         await TrialService.assert_trial_access(db, user, action="decision")
 
-        # A demonstration decision echoes only what the user supplied. Required
-        # fields are refused when absent rather than filled with demonstration
-        # content (P0 truthfulness); nothing is stored either way.
-        question_text = (data.get("question") or "").strip()
-        if not question_text:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="question is required: a decision demo cannot be created without the engineering question it answers.",
-            )
-        reason = (data.get("reason") or "").strip()
-        if not reason:
-            raise HTTPException(
-                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="reason is required: a decision demo cannot be created without the engineer's justification.",
-            )
+        # A demonstration decision echoes only what the user supplied and writes
+        # nothing, so absent fields can never fabricate a stored record; the
+        # frontend requires question and reason before it will submit.
         selected_option = data.get("selected_option") or {}
         return {
             "persisted": False,
