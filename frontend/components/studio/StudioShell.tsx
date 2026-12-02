@@ -1,7 +1,7 @@
 "use client";
 
 import { ReactNode, useState } from "react";
-import { List, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
+import { List, Loader2, Redo2, RotateCcw, Save, Undo2 } from "lucide-react";
 import EverythingDrawer from "./EverythingDrawer";
 import ViewModeToggle from "./ViewModeToggle";
 import { StudioItem, ViewMode } from "./viewMode";
@@ -14,13 +14,22 @@ export interface CockpitNumber {
   hint?: string;
 }
 
+export interface CockpitAction {
+  label: string;
+  onClick: () => void;
+  disabled?: boolean;
+  loading?: boolean;
+}
+
 export interface StudioShellProps {
   pageId: string;
   title: string;
   subtitle?: string;
   status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle" };
   numbers: CockpitNumber[];
-  primaryAction?: { label: string; onClick: () => void; disabled?: boolean };
+  primaryAction?: CockpitAction;
+  /** Page controls that must stay in the cockpit, such as export or preset pickers. */
+  secondaryActions?: ReactNode;
   onUndo?: () => void;
   onRedo?: () => void;
   onReset?: () => void;
@@ -41,7 +50,7 @@ const TONE: Record<string, string> = {
 };
 
 /**
- * Layer 1 of the approved organization: the cockpit. Identity line, one status chip,
+ * Layer 1 of the studio organization: the cockpit. Identity line, one status chip,
  * the headline numbers, the page actions and the two controls that change how much of
  * the page is on screen. Children are passed in and are never unmounted by the toggle.
  */
@@ -52,6 +61,7 @@ export default function StudioShell({
   status,
   numbers,
   primaryAction,
+  secondaryActions,
   onUndo,
   onRedo,
   onReset,
@@ -68,18 +78,18 @@ export default function StudioShell({
     "p-1.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-40 disabled:hover:text-zinc-500 transition-colors";
 
   return (
-    <div data-testid="studio-shell" data-page={pageId} className="flex flex-col h-full min-h-0 bg-[#07090E] text-white">
+    <div data-testid="studio-cockpit" data-page={pageId} className="flex flex-col h-full min-h-0 bg-[#07090E] text-white">
       <header className="shrink-0 border-b border-white/10 bg-[#090B10] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold tracking-wide text-white">{title}</h1>
-            {subtitle ? <p className="truncate text-[11px] text-zinc-500">{subtitle}</p> : null}
+            {subtitle ? <p className="truncate text-xs text-zinc-500">{subtitle}</p> : null}
           </div>
 
           {status ? (
             <span
               data-testid="studio-status"
-              className={`rounded border px-2 py-0.5 text-[10px] font-mono uppercase tracking-wide ${TONE[status.tone ?? "idle"]}`}
+              className={`rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wide ${TONE[status.tone ?? "idle"]}`}
             >
               {status.label}
             </span>
@@ -100,6 +110,12 @@ export default function StudioShell({
             </button>
           </div>
 
+          {secondaryActions ? (
+            <div data-testid="studio-secondary-actions" className="flex flex-wrap items-center gap-1.5">
+              {secondaryActions}
+            </div>
+          ) : null}
+
           <ViewModeToggle mode={mode} onChange={onModeChange} />
 
           <button
@@ -117,9 +133,10 @@ export default function StudioShell({
               type="button"
               data-testid="studio-primary-action"
               onClick={primaryAction.onClick}
-              disabled={primaryAction.disabled}
-              className="bg-[#C8F04B] px-3 py-1 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
+              disabled={primaryAction.disabled || primaryAction.loading}
+              className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
             >
+              {primaryAction.loading ? <Loader2 size={12} className="animate-spin" /> : null}
               {primaryAction.label}
             </button>
           ) : null}
@@ -129,10 +146,10 @@ export default function StudioShell({
           <dl data-testid="studio-numbers" className="mt-2 flex flex-wrap items-baseline gap-x-6 gap-y-1">
             {numbers.map((n) => (
               <div key={n.id} className="flex items-baseline gap-1.5" title={n.hint}>
-                <dt className="text-[10px] uppercase tracking-wide text-zinc-500">{n.label}</dt>
+                <dt className="text-xs uppercase tracking-wide text-zinc-500">{n.label}</dt>
                 <dd className="font-mono text-sm text-zinc-100">
                   {n.value}
-                  {n.unit ? <span className="ml-0.5 text-[10px] text-zinc-500">{n.unit}</span> : null}
+                  {n.unit ? <span className="ml-0.5 text-xs text-zinc-500">{n.unit}</span> : null}
                 </dd>
               </div>
             ))}

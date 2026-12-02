@@ -1,7 +1,7 @@
 "use client";
 
 import { Pin, PinOff, X } from "lucide-react";
-import { StudioItem, buildInventory, isPinned } from "./viewMode";
+import { StudioItem, buildInventory, isPinned, isPinnable } from "./viewMode";
 
 export interface EverythingDrawerProps {
   open: boolean;
@@ -45,7 +45,7 @@ export default function EverythingDrawer({
         </p>
         {groups.map((group) => (
           <section key={group.layer} className="mb-4">
-            <h3 className="mb-1 text-[10px] uppercase tracking-wide text-zinc-500">
+            <h3 className="mb-1 text-xs uppercase tracking-wide text-zinc-500">
               {group.title} ({group.items.length})
             </h3>
             <ul className="divide-y divide-white/5 border border-white/10">
@@ -53,16 +53,20 @@ export default function EverythingDrawer({
                 <li key={item.id} className="flex items-center justify-between gap-2 px-2 py-1.5">
                   <span className="text-xs text-zinc-300">
                     {item.label}
-                    <span className="ml-2 text-[10px] uppercase tracking-wide text-zinc-600">{item.kind}</span>
+                    <span className="ml-2 text-xs uppercase tracking-wide text-zinc-600">{item.kind}</span>
                   </span>
-                  <button
-                    type="button"
-                    aria-label={`${isPinned(pinned, item.id) ? "Unpin" : "Pin"} ${item.label}`}
-                    onClick={() => onPin(item.id)}
-                    className="text-zinc-500 hover:text-[#C8F04B]"
-                  >
-                    {isPinned(pinned, item.id) ? <PinOff size={12} /> : <Pin size={12} />}
-                  </button>
+                  {isPinnable(item.kind) ? (
+                    <button
+                      type="button"
+                      aria-label={`${isPinned(pinned, item.id) ? "Unpin" : "Pin"} ${item.label}`}
+                      onClick={() => onPin(item.id)}
+                      className="text-zinc-500 hover:text-[#C8F04B]"
+                    >
+                      {isPinned(pinned, item.id) ? <PinOff size={12} /> : <Pin size={12} />}
+                    </button>
+                  ) : (
+                    <span className="text-xs text-zinc-600">in place</span>
+                  )}
                 </li>
               ))}
             </ul>

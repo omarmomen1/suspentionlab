@@ -10,7 +10,12 @@ export type ViewMode = "compact" | "full";
 /** Layer 1 is the cockpit, 2 is the panel grid, 3 is the details. */
 export type StudioLayer = 1 | 2 | 3;
 
-export type StudioItemKind = "number" | "panel" | "control" | "action";
+export type StudioItemKind = "number" | "panel" | "control" | "action" | "detail";
+
+/** Only panels and numbers can be pinned: they are the things a layer can show or hide. */
+export function isPinnable(kind: StudioItemKind): boolean {
+  return kind === "panel" || kind === "number";
+}
 
 export interface StudioItem {
   /** Stable id, unique on the page. Used for pinning and for the drawer list. */
@@ -133,7 +138,9 @@ export function cockpitNumberIds(
   const ids = numbers.map((n) => n.id);
   const pinnedNumbers = ids.filter((id) => pinned.includes(id));
   const rest = ids.filter((id) => !pinned.includes(id));
-  return [...pinnedNumbers, ...rest].slice(0, Math.max(limit, pinnedNumbers.length));
+  // The default headline numbers keep their place and a pinned number is added on top,
+  // so pinning never costs a number that was already in the cockpit.
+  return [...pinnedNumbers, ...rest].slice(0, limit + pinnedNumbers.length);
 }
 
 export interface InventoryGroup {
@@ -173,4 +180,40 @@ export function validateInventory(items: readonly StudioItem[]): string[] {
     if (!item.label.trim()) problems.push(`empty label for ${item.id}`);
   }
   return problems;
+}
+
+/**
+ * What the panel grid shows, and what is only named in the chips row.
+ *
+ * Full data shows every panel. Compact shows the pinned panels plus the one the user is
+ * looking at, so the tab strip keeps working in Compact and a pinned panel never
+ * disappears when another is selected. Every panel stays mounted either way; this only
+ * decides which ones get the hidden class.
+ */
+export interface PanelVisibility {
+  shown: string[];
+  hidden: string[];
+}
+
+export function panelVisibility(
+  mode: ViewMode,
+  panels: readonly StudioItem[],
+  pinned: readonly string[],
+  activeId?: string | null,
+): PanelVisibility {
+  const ids = panels.map((p) => p.id);
+  if (mode === "full") return { shown: ids, hidden: [] };
+  const keep = new Set<string>();
+  if (activeId && ids.includes(activeId)) keep.add(activeId);
+  for (const id of ids) if (pinned.includes(id)) keep.add(id);
+  let shown = ids.filter((id) => keep.has(id));
+  // Nothing pinned and no active panel: fall back to the first panel, never a blank page.
+  if (shown.length === 0) shown = visiblePanelIds(mode, panels, pinned);
+  const shownSet = new Set(shown);
+  return { shown, hidden: ids.filter((id) => !shownSet.has(id)) };
+}
+
+/** One panel's class: mounted always, on screen only when the layer model says so. */
+export function panelClassName(visibility: PanelVisibility, id: string): string {
+  return visibility.shown.includes(id) ? "" : "hidden";
 }

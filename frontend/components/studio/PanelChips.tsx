@@ -19,7 +19,7 @@ export default function PanelChips({ panels, pinned, onShow, onPin }: PanelChips
   if (panels.length === 0) return null;
   return (
     <div data-testid="panel-chips" className="flex flex-wrap items-center gap-2 border-t border-white/10 pt-2">
-      <span className="text-[10px] uppercase tracking-wide text-zinc-500">Also on this page</span>
+      <span className="text-xs uppercase tracking-wide text-zinc-500">Also on this page</span>
       {panels.map((panel) => (
         <span key={panel.id} className="inline-flex items-center gap-1 border border-white/10 bg-[#13181D]">
           <button
