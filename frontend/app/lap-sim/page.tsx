@@ -2028,16 +2028,16 @@ export default function LapSimPage() {
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Vehicle</dt>
-                  <dd className="truncate font-mono text-gray-100">{vehicleLabel}</dd>
+                  <dd className="text-right font-mono text-gray-100 break-words">{vehicleLabel}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Track input</dt>
-                  <dd className="truncate font-mono text-gray-100">{trackInputLabel}</dd>
+                  <dd className="text-right font-mono text-gray-100 break-words">{trackInputLabel}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Elevation (Spa)</dt>
                   <dd className="font-mono text-gray-100">
-                    {selectedCircuitId === "spa" ? (includeElevation ? "On" : "Off") : "No elevation data"}
+                    {selectedCircuitId === "spa" ? (includeElevation ? "Enabled" : "Off") : "No elevation data"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
