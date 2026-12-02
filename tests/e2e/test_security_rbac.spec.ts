@@ -1,14 +1,5 @@
+import { login as loginAsEnterpriseAdmin } from './helpers/login';
 import { test, expect } from '@playwright/test';
-
-// Helper for authenticating as Enterprise Admin
-async function loginAsEnterpriseAdmin(page: any) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', process.env.SL_E2E_EMAIL!);
-  await page.fill('#login-password', process.env.SL_E2E_PASSWORD!);
-  await page.click('button[type="submit"]');
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('SuspensionLab PRO - Enterprise Security, Rate Limiting & Approval UX', () => {
   test.setTimeout(90000);
@@ -53,7 +44,8 @@ test.describe('SuspensionLab PRO - Enterprise Security, Rate Limiting & Approval
 
     // Verify user role badges and enterprise tier rendered
     await expect(page.getByText(process.env.SL_E2E_EMAIL!)).toBeVisible({ timeout: 15000 });
-    await expect(page.getByText(/ENTERPRISE/i).first()).toBeVisible();
+    await page.getByRole('button', { name: 'Billing', exact: true }).click();
+    await expect(page.getByText('Race Team & Consultancy Pass ($499/yr)', { exact: true })).toBeVisible();
 
     // Verify /auth/me in browser context returns permissions including setup:approve
     const meRes = await page.evaluate(async () => {

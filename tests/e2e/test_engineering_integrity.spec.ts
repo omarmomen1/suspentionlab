@@ -1,14 +1,5 @@
+import { login } from './helpers/login';
 import { test, expect } from '@playwright/test';
-
-// Helper for authenticating as Enterprise Admin
-async function login(page: any) {
-  await page.goto('/auth/login');
-  await page.waitForSelector('#login-email');
-  await page.fill('#login-email', process.env.SL_E2E_EMAIL!);
-  await page.fill('#login-password', process.env.SL_E2E_PASSWORD!);
-  await page.click('button[type="submit"]');
-  await expect(page).not.toHaveURL(/\/auth\/login/, { timeout: 15000 });
-}
 
 test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Verification', () => {
   test.setTimeout(90000);
@@ -18,7 +9,7 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
     await page.goto('/');
 
     // 1. Verify Command Center hero and title
-    await expect(page.getByText('Engineering Command Center')).toBeVisible({ timeout: 15000 });
+    await expect(page.getByText('Engineering Command Center', { exact: true })).toBeVisible({ timeout: 15000 });
 
     // 2. Check Decision Card: No fabricated "prop-spa-r29-cand" allowed!
     // Since 0 formal decisions are in the DB, it must show AWAITING SIGNED DECISION
@@ -35,8 +26,8 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
     const lateralGrip = page.getByText('Peak Lateral Grip').first().locator('..').locator('..');
     await expect(lateralGrip).toBeVisible();
     const gripText = await lateralGrip.innerText();
-    // Must be either a real measured number or the honest empty state
-    expect(gripText).toMatch(/(3\.48|NO VALID TELEMETRY|DATA UNAVAILABLE)/);
+    // No telemetry replay runs in this CI job, so a measured number would be fabricated.
+    expect(gripText).toContain('NO VALID TELEMETRY');
 
     // 5. Test Mathematical WHY? Provenance Popover
     const whyButton = lateralGrip.getByRole('button', { name: /WHY\?/i });
@@ -49,7 +40,7 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
     await expect(provenanceDialog.getByText(/Mathematical & Causal Provenance/i)).toBeVisible();
 
     // Close popover
-    await provenanceDialog.getByRole('button', { name: /Close/i }).click();
+    await provenanceDialog.getByRole('button', { name: 'Close dialog', exact: true }).click();
     await expect(provenanceDialog).not.toBeVisible();
   });
 
@@ -97,12 +88,18 @@ test.describe('SuspensionLab PRO - Engineering Integrity & Zero Fabrication Veri
     await stage4Btn.click();
     await expect(page.getByText(/Candidate Setup Parameters/i)).toBeVisible();
 
-    // 9. Generate Setup Proposal linked to this new question
-    const genPropBtn = page.locator('[data-testid="btn-generate-proposal"]');
-    if (await genPropBtn.isVisible()) {
-      await genPropBtn.click();
-      await expect(page.locator('[data-testid="approval-state-container"]')).toBeVisible({ timeout: 20000 });
-    }
+  });
+
+  // Step 9 of the old Test 2. Diagnosed locally: POST /twins/active/propose runs a synchronous optimisation that
+  // took ~41 s on a single-CPU box (backend 201), longer than the old 20 s wait. The approval container does mount
+  // once the proposal exists. Give it 90 s; if CI still times out this goes back to fixme with that reason.
+  test('Test 2b: generating a setup proposal shows the approval state', async ({ page }) => {
+    test.setTimeout(150000);
+    await login(page);
+    await page.goto('/investigate?id=q-tire-sat-t7');
+    await page.getByRole('button', { name: /STAGE 04/i }).click();
+    await page.locator('[data-testid="btn-generate-proposal"]').click();
+    await expect(page.locator('[data-testid="approval-state-container"]')).toBeVisible({ timeout: 90000 });
   });
 
   test('Test 3: Domain-Aware Causal Reasoning for Tire Saturation Question', async ({ page }) => {
