@@ -30,3 +30,53 @@ export const NVH_DETAILS: StudioItem[] = [
   item("nvh.detail.bands", "Boom and roar bands", "detail", 3),
 ];
 export const NVH_INVENTORY: StudioItem[] = [...NVH_NUMBERS, ...NVH_PANELS, ...NVH_DETAILS];
+
+export const TIRE_LOAD_NUMBERS: StudioItem[] = [
+  item("tire-load.number.static_load", "Static load per wheel", "number", 1),
+  item("tire-load.number.worst_loss", "Worst axle grip lost", "number", 1),
+  item("tire-load.number.transfers_computed", "Transfers computed", "number", 1),
+  item("tire-load.number.lowest_mu", "Lowest wheel friction", "number", 1),
+];
+export const TIRE_LOAD_PANELS: StudioItem[] = [
+  item("tire-load.panel.friction", "Friction over load", "panel", 2),
+  item("tire-load.panel.loss", "Axle grip lost", "panel", 2),
+  item("tire-load.panel.table", "Transfer table", "panel", 2),
+];
+export const TIRE_LOAD_DETAILS: StudioItem[] = [
+  item("tire-load.action.run", "Plot sensitivity", "action", 1),
+  item("tire-load.action.sample", "Load illustrative sample", "action", 3),
+  item("tire-load.control.source", "Curve source", "control", 3),
+  item("tire-load.control.kind", "Source kind", "control", 3),
+  item("tire-load.control.curve", "Tyre curve", "control", 3),
+  item("tire-load.control.static_load", "Static load per wheel", "control", 3),
+  item("tire-load.control.transfers", "Load transfers to test", "control", 3),
+  item("tire-load.detail.not_computed", "Transfers not computed", "detail", 3),
+  item("tire-load.detail.model_note", "Model and lap-time note", "detail", 3),
+];
+export const TIRE_LOAD_INVENTORY: StudioItem[] = [...TIRE_LOAD_NUMBERS, ...TIRE_LOAD_PANELS, ...TIRE_LOAD_DETAILS];
+
+export const AERO_NUMBERS: StudioItem[] = [
+  item("aero.number.points", "Operating points on the map", "number", 1),
+  item("aero.number.cl_range", "CL at the points", "number", 1),
+  item("aero.number.best_ld", "Best CL/CD", "number", 1),
+  item("aero.number.max_slope", "Steepest dCL per mm", "number", 1),
+];
+export const AERO_PANELS: StudioItem[] = [
+  item("aero.panel.surface", "CL over ride height", "panel", 2),
+  item("aero.panel.table", "Operating-point table", "panel", 2),
+];
+export const AERO_DETAILS: StudioItem[] = [
+  item("aero.action.run", "Plot map", "action", 1),
+  item("aero.action.sample", "Load illustrative sample", "action", 3),
+  item("aero.control.source", "Map source", "control", 3),
+  item("aero.control.kind", "Source kind", "control", 3),
+  item("aero.control.front", "Front ride heights", "control", 3),
+  item("aero.control.rear", "Rear ride heights", "control", 3),
+  item("aero.control.points", "Operating points", "control", 3),
+  item("aero.control.cl", "CL grid", "control", 3),
+  item("aero.control.cd", "CD grid", "control", 3),
+  item("aero.control.view", "3D surface / flat heatmap", "control", 3),
+  item("aero.detail.out_of_map", "Points outside the map", "detail", 3),
+  item("aero.detail.model_note", "Model and lap-time note", "detail", 3),
+];
+export const AERO_INVENTORY: StudioItem[] = [...AERO_NUMBERS, ...AERO_PANELS, ...AERO_DETAILS];

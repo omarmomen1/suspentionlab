@@ -3,6 +3,7 @@ import { useMemo, useState, Suspense } from "react";
 import Plot from "../../components/sim/Plot";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
+import VerdictRail from "../../components/v2/VerdictRail";
 import PanelChips from "../../components/studio/PanelChips";
 import ParamInput, { ParamGroup } from "../../components/studio/analysis/ParamInput";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
@@ -96,8 +97,8 @@ function NVHDashboard() {
   const peakFreq = results.freqs[peakIdx];
 
   const numbers: CockpitNumber[] = [
-    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: results.max_boom > 40 ? "warn" : "ok", hint: "30-50 Hz, A-weighted, relative to the input" },
-    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.max_roar, 1), unit: "dB", tone: results.max_roar > 45 ? "warn" : "ok", hint: "100-200 Hz, A-weighted, relative to the input" },
+    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: "ok", hint: "30-50 Hz, A-weighted, relative to the input" },
+    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.max_roar, 1), unit: "dB", tone: "ok", hint: "100-200 Hz, A-weighted, relative to the input" },
     { id: "nvh.number.peak_transmissibility", label: "Peak transmissibility", value: fmt(peakTx, 4), unit: "m/m", tone: "ok" },
     { id: "nvh.number.peak_frequency", label: "Frequency of peak", value: fmt(peakFreq, 1), unit: "Hz", tone: "ok" },
   ];
@@ -148,12 +149,12 @@ function NVHDashboard() {
       onPin={layers.pin}
       leftCards={
         <>
-          <StudioCard title="Verdict" testId="nvh-verdict">
+<VerdictRail status="NOT_RUN" statusLabel="Client-side preview" heroes={[]} solverVersion="client-side 2-DOF preview">
             <p data-testid="nvh-scope-note" className="text-xs leading-relaxed text-gray-400">
               Relative trend from a 2-DOF transmissibility model with A-weighting. Not an absolute
               sound-pressure prediction; no cavity or panel model. Use for setup-to-setup comparison only.
             </p>
-          </StudioCard>
+          </VerdictRail>
           <StudioCard title="Test conditions" testId="nvh-test-conditions">
             <dl className="space-y-1 text-xs">
               <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Range</dt><dd className="font-mono text-gray-100">0.1 to 250 Hz</dd></div>
