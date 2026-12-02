@@ -395,6 +395,12 @@ function HandlingDashboard() {
   // only sets one for the special cases, so fall back to the canonical state name.
   const verdictText = isRunning ? "Solving" : verdict.label ?? V2_LABEL[verdict.status];
 
+  // A number with no run behind it reads as a dash, never as a zero, so the cockpit and the
+  // verdict rail say the same thing: nothing has been solved yet. Each number dashes on its
+  // own source, because the yaw time constant comes from the scenario solve, not the diagram.
+  const noDiagram = isRunning || !diagramData;
+  const noScenario = isRunning || !scenarioData;
+
   return (
     <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0 bg-[#0a0a0c] text-white">
       {toast && (
@@ -424,10 +430,10 @@ function HandlingDashboard() {
           tone: isRunning ? "idle" : verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : "warn",
         }}
         numbers={[
-          { id: "handling.number.understeer_gradient", label: "Understeer gradient", value: isRunning ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
-          { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: isRunning ? "\u2014" : peakAy.toFixed(2), unit: "G" },
-          { id: "handling.number.yaw_time_constant", label: "Yaw time constant", value: isRunning ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
-          { id: "handling.number.limiting_axle", label: "Limiting axle", value: isRunning ? "\u2014" : limitingAxle },
+          { id: "handling.number.understeer_gradient", label: "Understeer gradient", value: noDiagram ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
+          { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: noDiagram ? "\u2014" : peakAy.toFixed(2), unit: "G" },
+          { id: "handling.number.yaw_time_constant", label: "Yaw time constant", value: noScenario ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
+          { id: "handling.number.limiting_axle", label: "Limiting axle", value: noDiagram ? "\u2014" : limitingAxle },
         ]}
         primaryAction={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning, disabled: isRunning }}
         onUndo={canUndo ? undo : undefined}

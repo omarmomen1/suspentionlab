@@ -58,6 +58,20 @@ describe("handling page inventory checklist", () => {
     }
   });
 
+  it("shows a dash, not a zero, for a number with no run behind it", () => {
+    const src = read(PAGE);
+    // The cockpit must agree with the verdict rail before the first solve: "BALANCED" or
+    // "0.00 deg/g" with no run is a fabricated answer, so each number dashes on its source.
+    const block = src.slice(src.indexOf("numbers={["), src.indexOf("]}", src.indexOf("numbers={[")));
+    expect(block).toContain("handling.number.understeer_gradient");
+    expect(block).not.toMatch(/value: isRunning \?/);
+    for (const line of block.split("\n").filter((l) => l.includes("handling.number."))) {
+      expect(line).toMatch(/value: no(Diagram|Scenario) \?/);
+    }
+    expect(src).toContain("const noDiagram = isRunning || !diagramData;");
+    expect(src).toContain("const noScenario = isRunning || !scenarioData;");
+  });
+
   it("keeps every panel mounted instead of unmounting the ones off screen", () => {
     const src = read(PAGE);
     expect(src).not.toMatch(/\{activeTab === \d+ &&/);
