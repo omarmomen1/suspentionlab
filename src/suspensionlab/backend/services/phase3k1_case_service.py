@@ -1678,7 +1678,7 @@ class Phase3K1CaseService:
         inv = await cls.detect_maneuver_anomaly(db, user_id=user_id, team_id=team_id, session_code=telem["session_code"])
 
         # 3. Persistent Engineering Question
-        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"])
+        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"], author="benchmark run")
 
         # 4. Multi-Pillar Evidence
         evidence = await cls.gather_multi_pillar_evidence(db, question_id=question["question_id"])

@@ -318,14 +318,14 @@ class EngineeringDecisionLoopService:
         value comes from the caller or from the investigation record.
         """
         q_code = f"Q-{question_number}"
-        if not author:
-            raise ValueError("author is required: the question must name who asked it")
 
         stmt = select(InvestigationRecord).where(InvestigationRecord.investigation_code == investigation_code)
         res = await db.execute(stmt)
         inv = res.scalar_one_or_none()
         if inv is None:
             raise LookupError(f"Investigation {investigation_code} not found.")
+        if not author:
+            raise ValueError("author is required: the question must name who asked it")
 
         sess_code = inv.session_code
         snap = inv.evidence_snapshot or {}

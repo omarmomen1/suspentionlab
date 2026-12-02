@@ -110,7 +110,7 @@ class InvestigationRecord(Base):
 
     detection_type = Column(String(64), nullable=False)  # e.g. "LATERAL_PERFORMANCE_DECREASE"
     symptom = Column(Text, nullable=False)  # e.g. "Front axle lateral grip saturation observed in Turn 8 apex"
-    affected_regime = Column(String(128), nullable=False)
+    affected_regime = Column(String(128), nullable=True)
     severity = Column(String(32), nullable=False, default="UNRATED")  # CRITICAL | WARNING | INFO
     status = Column(String(32), nullable=False, default="OPEN")  # OPEN | QUESTION_RAISED | RESOLVED
 

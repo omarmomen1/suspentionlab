@@ -20,6 +20,9 @@ def upgrade() -> None:
         b.alter_column("fit_r2", existing_type=sa.Float(), nullable=True)
         b.alter_column("holdout_r2", existing_type=sa.Float(), nullable=True)
         b.alter_column("holdout_rmse", existing_type=sa.Float(), nullable=True)
+    # The model no longer fills in a regime when none is given.
+    with op.batch_alter_table("telemetry_investigations") as b:
+        b.alter_column("affected_regime", existing_type=sa.String(128), nullable=True)
     op.execute(sa.text(
         "UPDATE blind_validations SET gate_verdict = 'INVALIDATED', fit_r2 = NULL, "
         "holdout_r2 = NULL, holdout_rmse = NULL "
