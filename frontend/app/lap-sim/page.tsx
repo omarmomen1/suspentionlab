@@ -2321,7 +2321,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Optimal Speed",
-                            line: { color: "#06B6D4", width: 2 },
+                            line: { color: "#C8F04B", width: 2 },
                           },
                           ...(parsedCsvData
                             ? [
@@ -2331,7 +2331,7 @@ export default function LapSimPage() {
                                   type: "scatter" as const,
                                   mode: "lines" as const,
                                   name: "Uploaded Driver Speed",
-                                  line: { color: "#F59E0B", width: 1.6, dash: "dot" as const },
+                                  line: { color: "#C8F04B", width: 1.6, dash: "dot" as const },
                                 },
                               ]
                             : []),
@@ -2339,7 +2339,7 @@ export default function LapSimPage() {
                         layout={darkLayout({
                           title: { text: "Speed Trace [km/h]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                          yaxis: { title: { text: "Speed [km/h]", font: { color: "#06B6D4" } } },
+                          yaxis: { title: { text: "Speed [km/h]", font: { color: "#C8F04B" } } },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
                           legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
                         })}
@@ -2359,7 +2359,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Lateral G (ay)",
-                            line: { color: "#F59E0B", width: 1.5 },
+                            line: { color: "#C8F04B", width: 1.5 },
                           },
                           {
                             x: tel?.s_m ?? [],
@@ -2393,7 +2393,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Throttle %",
-                            line: { color: "#10B981", width: 1.5 },
+                            line: { color: "#C8F04B", width: 1.5 },
                           },
                           {
                             x: tel?.s_m ?? [],
@@ -2427,7 +2427,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Downforce (Fz)",
-                            line: { color: "#06B6D4", width: 1.6 },
+                            line: { color: "#C8F04B", width: 1.6 },
                           },
                           {
                             x: tel?.s_m ?? [],
@@ -2438,13 +2438,13 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Aero Drag (Fx)",
-                            line: { color: "#F59E0B", width: 1.6 },
+                            line: { color: "#C8F04B", width: 1.6 },
                           },
                         ]}
                         layout={darkLayout({
                           title: { text: "Aerodynamic Downforce & Drag [N]", font: { size: 12, color: "#94A3B8", family: "JetBrains Mono, monospace" } },
                           xaxis: { title: { text: "Distance [m]", font: { color: "#71717a" } } },
-                          yaxis: { title: { text: "Force [N]", font: { color: "#06B6D4" } } },
+                          yaxis: { title: { text: "Force [N]", font: { color: "#C8F04B" } } },
                           margin: { t: 48, r: 20, b: 42, l: 54 },
                           legend: { orientation: "h", x: 0, y: 1.14, font: { size: 10, color: "#94A3B8" }, bgcolor: "transparent" },
                         })}
@@ -2464,7 +2464,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Front Ride Height",
-                            line: { color: "#06B6D4", width: 1.6 },
+                            line: { color: "#C8F04B", width: 1.6 },
                           },
                           {
                             x: tel?.s_m ?? [],
@@ -2480,7 +2480,7 @@ export default function LapSimPage() {
                             type: "scatter",
                             mode: "lines",
                             name: "Plank Limit (3mm)",
-                            line: { color: "#F59E0B", width: 1.2, dash: "dash" },
+                            line: { color: "#C8F04B", width: 1.2, dash: "dash" },
                           },
                         ]}
                         layout={darkLayout({
@@ -2549,9 +2549,9 @@ export default function LapSimPage() {
                                 labelfont: { size: 9, color: "#ffffff", family: "JetBrains Mono, monospace" },
                               },
                               colorscale: [
-                                [0.0, "#06B6D4"],
+                                [0.0, "#C8F04B"],
                                 [0.35, "#0D1017"],
-                                [0.7, "#F59E0B"],
+                                [0.7, "#C8F04B"],
                                 [1.0, "#F43F5E"],
                               ],
                               colorbar: {

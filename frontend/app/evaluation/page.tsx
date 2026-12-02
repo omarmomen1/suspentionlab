@@ -715,7 +715,7 @@ export default function EvaluationPage() {
 
               <div className="bg-[#17171b] p-3 rounded-xl border border-[#222]">
                 <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
-                  <CheckCircle2 size={12} className="text-emerald-400" /> WHAT REMAINS AVAILABLE
+                  <CheckCircle2 size={12} className="text-signal" /> WHAT REMAINS AVAILABLE
                 </div>
                 <ul className="space-y-1 text-gray-300 list-disc list-inside">
                   {(limitError?.what_remains_available || [
@@ -999,7 +999,7 @@ export default function EvaluationPage() {
 
                   <div className="rounded border border-hairline bg-carbon p-3.5">
                     <div className="mb-2 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-gray-400">
-                      <CheckCircle2 size={12} className="text-emerald-400" /> WHAT REMAINS AVAILABLE
+                      <CheckCircle2 size={12} className="text-signal" /> WHAT REMAINS AVAILABLE
                     </div>
                     <ul className="list-inside list-disc space-y-1 text-zinc-400">
                       {(limitError.what_remains_available || []).map((item, idx) => (
@@ -1068,15 +1068,15 @@ export default function EvaluationPage() {
                     isCurrent
                       ? "border-signal bg-signal/15 text-white"
                       : stage.isDone
-                        ? "border-emerald-500/30 bg-emerald-950/20 text-white hover:border-emerald-500"
+                        ? "border-signal/30 bg-signal/20 text-white hover:border-signal"
                         : "border-hairline bg-carbon text-zinc-400 hover:border-gray-600 hover:text-white"
                   }`}
                 >
                   <div className="mb-1 flex items-center justify-between">
-                    <span className={`font-mono text-xs font-bold tracking-wider ${isCurrent ? "text-signal" : stage.isDone ? "text-emerald-400" : "text-gray-400"}`}>
+                    <span className={`font-mono text-xs font-bold tracking-wider ${isCurrent ? "text-signal" : stage.isDone ? "text-signal" : "text-gray-400"}`}>
                       {stage.step}
                     </span>
-                    <Icon size={13} className={isCurrent ? "text-signal" : stage.isDone ? "text-emerald-400" : "text-zinc-400"} />
+                    <Icon size={13} className={isCurrent ? "text-signal" : stage.isDone ? "text-signal" : "text-zinc-400"} />
                   </div>
                   <div className="mt-0.5 truncate text-xs text-gray-400">{stage.desc}</div>
                 </button>
@@ -1119,14 +1119,14 @@ export default function EvaluationPage() {
                 }}
                 className={`flex cursor-pointer items-center justify-between gap-3 rounded border p-3 transition-all ${
                   item.isDone
-                    ? "border-emerald-500/30 bg-emerald-950/20 text-white"
+                    ? "border-signal/30 bg-signal/20 text-white"
                     : "border-hairline bg-carbon text-zinc-400 hover:border-gray-600 hover:text-white"
                 }`}
               >
                 <div className="flex items-center gap-2.5">
                   <div
                     className={`flex h-4 w-4 items-center justify-center rounded text-xs font-bold ${
-                      item.isDone ? "bg-emerald-500 text-black" : "border border-gray-600"
+                      item.isDone ? "bg-signal text-black" : "border border-gray-600"
                     }`}
                   >
                     {item.isDone ? "✓" : ""}
@@ -1135,7 +1135,7 @@ export default function EvaluationPage() {
                 </div>
                 <span
                   className={`rounded px-1.5 py-0.5 font-mono text-xs font-bold uppercase tracking-wider ${
-                    item.isDone ? "bg-emerald-500/20 text-emerald-400" : "bg-gray-800 text-gray-400"
+                    item.isDone ? "bg-signal/20 text-signal" : "bg-gray-800 text-gray-400"
                   }`}
                 >
                   {item.isDone ? "COMPLETED" : "PENDING"}
@@ -1149,7 +1149,7 @@ export default function EvaluationPage() {
         <div className="rounded border border-hairline bg-panel p-4">
           <div className="mb-3 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
             <div className="flex items-center gap-2">
-              <span className="rounded border border-emerald-500/30 bg-emerald-500/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-emerald-400">
+              <span className="rounded border border-signal/30 bg-signal/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-signal">
                 FULL APPLICATION ACCESS
               </span>
               <span className="text-xs font-bold text-white">Full Application Studios, identical to Enterprise License</span>
@@ -1227,7 +1227,7 @@ export default function EvaluationPage() {
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-red-950/40 text-red-400 border border-red-800/40">
                   {workspace?.engineering_question?.severity || "CRITICAL"}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-950/40 text-purple-300 border border-purple-800/40">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
                   EVALUATION DATASET
                 </span>
                 <span className="text-xs text-zinc-400 font-mono">
@@ -1264,7 +1264,7 @@ export default function EvaluationPage() {
 
               {/* Pillar 2: EVIDENCE */}
               <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-signal flex items-center gap-2">
                   <Activity size={14} /> 2. EVIDENCE (SYNTHETIC EVALUATION DATA)
                 </div>
                 <div className="grid grid-cols-2 gap-3 text-xs font-mono">
@@ -1297,7 +1297,7 @@ export default function EvaluationPage() {
 
               {/* Pillar 3: WHY? */}
               <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 space-y-3">
-                <div className="text-xs font-bold uppercase tracking-wider text-purple-400 flex items-center gap-2">
+                <div className="text-xs font-bold uppercase tracking-wider text-signal flex items-center gap-2">
                   <Compass size={14} /> 3. WHY? (PHYSICAL ROOT CAUSE)
                 </div>
                 <h4 className="font-bold text-white text-sm">{investigation.why.root_cause}</h4>
@@ -1443,7 +1443,7 @@ export default function EvaluationPage() {
                   <tr>
                     <th className="p-3">Parameter / KPI</th>
                     <th className="p-3 text-signal">{setupA?.name}</th>
-                    <th className="p-3 text-purple-400">{setupB?.name}</th>
+                    <th className="p-3 text-signal">{setupB?.name}</th>
                     <th className="p-3">Physical Difference / Tradeoff</th>
                   </tr>
                 </thead>
@@ -1478,7 +1478,7 @@ export default function EvaluationPage() {
                     <td className="p-3 text-white font-bold">{setupB?.params?.k_arb_f} N/m</td>
                     <td className="p-3 text-gray-400">
                       {((setupB?.params?.k_arb_f || 0) - (setupA?.params?.k_arb_f || 0)) > 0 ? (
-                        <span className="text-purple-400">+44.4% front roll couple</span>
+                        <span className="text-signal">+44.4% front roll couple</span>
                       ) : (
                         <span>Baseline couple</span>
                       )}
@@ -1490,7 +1490,7 @@ export default function EvaluationPage() {
                     <td className="p-3 text-white font-bold">{setupB?.params?.k_arb_r} N/m</td>
                     <td className="p-3 text-gray-400">
                       {((setupB?.params?.k_arb_r || 0) - (setupA?.params?.k_arb_r || 0)) < 0 ? (
-                        <span className="text-emerald-400">-42.1% rear roll stiffness (traction compliant)</span>
+                        <span className="text-signal">-42.1% rear roll stiffness (traction compliant)</span>
                       ) : (
                         <span>Balanced rear</span>
                       )}
@@ -1499,7 +1499,7 @@ export default function EvaluationPage() {
                   <tr className="bg-[#141418]">
                     <td className="p-3 text-white font-sans font-bold">Simulated RMS Body Accel</td>
                     <td className="p-3 text-signal font-bold">{setupA?.kpis?.rms_body_accel?.toFixed(3)} m/s²</td>
-                    <td className="p-3 text-purple-400 font-bold">{setupB?.kpis?.rms_body_accel?.toFixed(3)} m/s²</td>
+                    <td className="p-3 text-signal font-bold">{setupB?.kpis?.rms_body_accel?.toFixed(3)} m/s²</td>
                     <td className="p-3 text-gray-300">
                       Chassis heave disturbance delta:{" "}
                       {setupA?.kpis?.rms_body_accel && setupB?.kpis?.rms_body_accel ? (
@@ -1512,11 +1512,11 @@ export default function EvaluationPage() {
                   <tr className="bg-[#141418]">
                     <td className="p-3 text-white font-sans font-bold">Tire Load Variation (RMS)</td>
                     <td className="p-3 text-signal font-bold">{setupA?.kpis?.tire_load_variation_rms?.toFixed(1)} N</td>
-                    <td className="p-3 text-purple-400 font-bold">{setupB?.kpis?.tire_load_variation_rms?.toFixed(1)} N</td>
+                    <td className="p-3 text-signal font-bold">{setupB?.kpis?.tire_load_variation_rms?.toFixed(1)} N</td>
                     <td className="p-3 text-gray-300">
                       Grip consistency delta:{" "}
                       {setupA?.kpis?.tire_load_variation_rms && setupB?.kpis?.tire_load_variation_rms ? (
-                        <span className={setupB.kpis.tire_load_variation_rms > setupA.kpis.tire_load_variation_rms ? "text-red-400 font-bold" : "text-emerald-400 font-bold"}>
+                        <span className={setupB.kpis.tire_load_variation_rms > setupA.kpis.tire_load_variation_rms ? "text-red-400 font-bold" : "text-signal font-bold"}>
                           {(((setupB.kpis.tire_load_variation_rms - setupA.kpis.tire_load_variation_rms) / setupA.kpis.tire_load_variation_rms) * 100).toFixed(1)}%
                         </span>
                       ) : "—"}
@@ -1540,7 +1540,7 @@ export default function EvaluationPage() {
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Sparkles size={16} className="text-signal" /> Hero Hypothesis Experiment
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-950/40 text-purple-300 border border-purple-800/40">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
                 PREPARED DEMONSTRATION
               </span>
             </div>
@@ -1602,8 +1602,8 @@ export default function EvaluationPage() {
                     {/* Tradeoffs: Improvements vs Regressions */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
                       {/* Improvements */}
-                      <div className="bg-[#101912] p-3 rounded-lg border border-emerald-500/20">
-                        <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1 mb-1.5">
+                      <div className="bg-[#101912] p-3 rounded-lg border border-signal/20">
+                        <div className="text-xs font-bold text-signal uppercase tracking-wider flex items-center gap-1 mb-1.5">
                           <TrendingUp size={12} /> What Improved ({exp.improvements?.length || 0})
                         </div>
                         {exp.improvements && exp.improvements.length > 0 ? (
@@ -1611,7 +1611,7 @@ export default function EvaluationPage() {
                             {exp.improvements.map((imp, i) => (
                               <li key={i} className="flex justify-between">
                                 <span>{imp.label}</span>
-                                <span className="text-emerald-400 font-mono font-bold">
+                                <span className="text-signal font-mono font-bold">
                                   {imp.delta_pct > 0 ? `+${imp.delta_pct.toFixed(1)}%` : `${imp.delta_pct.toFixed(1)}%`}
                                 </span>
                               </li>
@@ -1725,9 +1725,9 @@ export default function EvaluationPage() {
 
               {/* Best Compromise Banner */}
               {paretoData.pareto_result?.best_compromise && (
-                <div className="bg-[#101912] p-4 rounded-xl border border-emerald-500/30 flex items-center justify-between">
+                <div className="bg-[#101912] p-4 rounded-xl border border-signal/30 flex items-center justify-between">
                   <div>
-                    <div className="text-xs font-bold text-emerald-400 uppercase tracking-wider">
+                    <div className="text-xs font-bold text-signal uppercase tracking-wider">
                       Recommended Best Compromise Point
                     </div>
                     <div className="text-xs font-mono text-white mt-1">
@@ -1739,7 +1739,7 @@ export default function EvaluationPage() {
                       setParams(paretoData.pareto_result.best_compromise.params);
                       setActiveTab("simulate");
                     }}
-                    className="px-3 py-1.5 bg-emerald-500 text-black text-xs font-bold rounded-lg hover:brightness-110"
+                    className="px-3 py-1.5 bg-signal text-black text-xs font-bold rounded-lg hover:brightness-110"
                   >
                     Load into Solver
                   </button>
@@ -1755,7 +1755,7 @@ export default function EvaluationPage() {
                       <th className="p-3">Spring k_s (N/m)</th>
                       <th className="p-3">Damper c (Ns/m)</th>
                       <th className="p-3 text-signal">RMS Accel (m/s²)</th>
-                      <th className="p-3 text-emerald-400">Tire Load Var (N)</th>
+                      <th className="p-3 text-signal">Tire Load Var (N)</th>
                       <th className="p-3">Action</th>
                     </tr>
                   </thead>
@@ -1766,7 +1766,7 @@ export default function EvaluationPage() {
                         <td className="p-3 text-white">{pt.params?.k_s}</td>
                         <td className="p-3 text-white">{pt.params?.c}</td>
                         <td className="p-3 text-signal font-bold">{pt.objectives?.rms_body_accel?.toFixed(3)}</td>
-                        <td className="p-3 text-emerald-400 font-bold">{pt.objectives?.tire_load_variation?.toFixed(1)}</td>
+                        <td className="p-3 text-signal font-bold">{pt.objectives?.tire_load_variation?.toFixed(1)}</td>
                         <td className="p-3">
                           <button
                             onClick={() => {
@@ -1808,7 +1808,7 @@ export default function EvaluationPage() {
               <h3 className="text-base font-bold text-white flex items-center gap-2">
                 <Award size={16} className="text-signal" /> Formal Engineering Decision Workflow Demo
               </h3>
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-purple-950/40 text-purple-300 border border-purple-800/40">
+              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
                 DECISION WORKFLOW DEMO
               </span>
             </div>
@@ -1828,7 +1828,7 @@ export default function EvaluationPage() {
                 </div>
                 <div className="bg-[#17171b] p-3 rounded-lg border border-[#252528]">
                   <div className="text-xs text-zinc-400 uppercase font-bold">Engineering Tradeoff</div>
-                  <div className="text-emerald-400 font-mono font-bold mt-1">-14.2% tire load variation vs +1.8% pitch compliance</div>
+                  <div className="text-signal font-mono font-bold mt-1">-14.2% tire load variation vs +1.8% pitch compliance</div>
                 </div>
               </div>
             </div>
@@ -1843,15 +1843,15 @@ export default function EvaluationPage() {
           </div>
 
           {decisionRecord && (
-            <div className="bg-panel border-2 border-emerald-500/50 rounded-2xl p-6 shadow-2xl space-y-4">
+            <div className="bg-panel border-2 border-signal/50 rounded-2xl p-6 shadow-2xl space-y-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
-                  <CheckCircle2 size={20} className="text-emerald-400" />
+                  <CheckCircle2 size={20} className="text-signal" />
                   <span className="text-sm font-bold text-white">
                     Audit-Defensible Decision Generated: {decisionRecord.decision_id}
                   </span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-emerald-950/40 text-emerald-400 border border-emerald-800/40">
+                <span className="px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
                   {decisionRecord.status}
                 </span>
               </div>
@@ -1902,7 +1902,7 @@ export default function EvaluationPage() {
                 <Activity size={18} className="text-signal" /> Turn 4 Corner Entry Transient Telemetry
               </h3>
             </div>
-            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-emerald-950/40 text-emerald-400 border border-emerald-800/40">
+            <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
               100% REPRODUCIBLE
             </span>
           </div>
@@ -2042,7 +2042,7 @@ export default function EvaluationPage() {
               </p>
             </div>
             {feedbackSuccess && (
-              <span className="flex items-center gap-1.5 self-start rounded-full border border-emerald-500/40 bg-emerald-500/20 px-3 py-1 text-xs font-semibold text-emerald-400 sm:self-auto">
+              <span className="flex items-center gap-1.5 self-start rounded-full border border-signal/40 bg-signal/20 px-3 py-1 text-xs font-semibold text-signal sm:self-auto">
                 <Check size={14} /> Feedback saved to organization
               </span>
             )}
