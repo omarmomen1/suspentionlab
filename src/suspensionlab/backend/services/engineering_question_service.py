@@ -183,18 +183,6 @@ class EngineeringQuestionService:
         res = await db.execute(stmt)
         questions = res.scalars().all()
 
-        # If zero questions exist for this tenant, auto-seed realistic baseline questions
-        if len(questions) == 0:
-            await EngineeringQuestionService.seed_baseline_questions(
-                db=db,
-                user_id=user_id,
-                user_name="Lead Dynamics Engineer",
-                organization_id=organization_id,
-                team_id=team_id,
-            )
-            res2 = await db.execute(stmt)
-            questions = res2.scalars().all()
-
         return [question_to_dict(q) for q in questions]
 
     @staticmethod
@@ -222,17 +210,6 @@ class EngineeringQuestionService:
 
         res = await db.execute(stmt)
         q = res.scalar_one_or_none()
-
-        if not q and question_id_or_uuid in ["q-damper-t9", "q-tire-sat-t7", "q-aero-balance"]:
-            await EngineeringQuestionService.seed_baseline_questions(
-                db=db,
-                user_id=user_id,
-                user_name="Lead Dynamics Engineer",
-                organization_id=organization_id,
-                team_id=team_id,
-            )
-            res2 = await db.execute(stmt)
-            q = res2.scalar_one_or_none()
 
         if not q:
             raise LookupError(f"Engineering question '{question_id_or_uuid}' not found.")
@@ -313,67 +290,3 @@ class EngineeringQuestionService:
         await db.refresh(q)
 
         return question_to_dict(q)
-
-    @staticmethod
-    async def seed_baseline_questions(
-        db: AsyncSession,
-        user_id: str,
-        user_name: str,
-        organization_id: Optional[str] = None,
-        team_id: Optional[str] = None,
-    ) -> None:
-        """Seed initial real-world physics questions if table is completely empty for this user."""
-        baselines = [
-            {
-                "question_id": "q-damper-t9",
-                "title": "Rear Entry Platform Instability — Rapid Extension in Turn 9–11",
-                "question_text": "High-speed trail-braking corner entry (164–191 km/h). Observed rapid rear suspension extension (+3.8 mm) causes sudden diffuser pitch sensitivity and loss of rear aerodynamic stability.",
-                "severity": "CRITICAL",
-                "source": "TELEMETRY_ANOMALY",
-                "linked_evidence": [
-                    {"label": "Observed Rear Ride Height", "value": "+3.8 mm", "residual": "+3.4 mm divergence", "source": "MoTeC Telemetry Session #381 (T9 Entry)", "state": "MEASURED"},
-                    {"label": "Damper Velocity", "value": "+42.1 mm/s", "residual": "+21.7 mm/s excess", "source": "Linear Potentiometer vs RK45 Integration", "state": "MEASURED"},
-                    {"label": "Diffuser Downforce", "value": "-4.2%", "residual": "Boundary layer stall", "source": "Aero Polar Table #28", "state": "SIMULATED"},
-                ],
-            },
-            {
-                "question_id": "q-tire-sat-t7",
-                "title": "Front Tire Saturation Increasing in Turn 7 High-Speed Apex",
-                "question_text": "Front axle lateral force saturation occurring prematurely at 182 km/h apex. Telemetry shows slip angle reaching 7.8 deg with lateral acceleration plateauing 0.12 G below quasi-steady model.",
-                "severity": "WARNING",
-                "source": "TELEMETRY_ANOMALY",
-                "linked_evidence": [
-                    {"label": "Front Slip Angle", "value": "7.8°", "residual": "0.2° below critical α_peak", "source": "Pacejka MF5.2 Formulation", "state": "ESTIMATED"},
-                    {"label": "Peak Lateral Grip", "value": "3.48 G", "residual": "-1.8% vs theoretical max", "source": "Triple-Axis Accelerometer + IMU Gyro", "state": "MEASURED"},
-                ],
-            },
-            {
-                "question_id": "q-aero-balance",
-                "title": "Aero Balance Shifted Rearward under High Dynamic Yaw",
-                "question_text": "Under combined braking and yaw rate > 28 deg/s, aerodynamic center of pressure migrates 1.2% rearward of target envelope, resulting in high-speed understeer on entry.",
-                "severity": "INFO",
-                "source": "SIMULATION_DISCREPANCY",
-                "linked_evidence": [
-                    {"label": "CoP Migration", "value": "+1.2% rearward", "residual": "ax < 0, ay > 3.0 G", "source": "Quarter-Car Heave & Pitch Solver", "state": "SIMULATED"},
-                    {"label": "Ride Height Variance", "value": "2.4 mm std", "residual": "Aero heave oscillation", "source": "Laser Height Sensor Array", "state": "MEASURED"},
-                ],
-            },
-        ]
-
-        for b in baselines:
-            # Check if exists
-            exists = (await db.execute(select(EngineeringQuestion).where(EngineeringQuestion.question_id == b["question_id"]))).scalar_one_or_none()
-            if not exists:
-                await EngineeringQuestionService.create_question(
-                    db=db,
-                    user_id=user_id,
-                    user_name=user_name,
-                    title=b["title"],
-                    question_text=b["question_text"],
-                    severity=b["severity"],
-                    source=b["source"],
-                    organization_id=organization_id,
-                    team_id=team_id,
-                    custom_question_id=b["question_id"],
-                    linked_evidence=b["linked_evidence"],
-                )
