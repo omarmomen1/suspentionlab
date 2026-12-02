@@ -13,12 +13,11 @@ export interface StudioFooterProps {
  * The strip along the bottom of every studio page: which build produced this screen, which
  * inputs, when it ran, and what it claims. It is the page's own receipt.
  */
-export default function StudioFooter({ provenance, build, inputHash, runAt, acceptance }: StudioFooterProps) {
+export default function StudioFooter({ provenance, build, inputHash, runAt }: StudioFooterProps) {
   const items: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
   if (build) items.push({ key: "build", label: "build", value: build, mono: true });
   if (inputHash) items.push({ key: "hash", label: "input hash", value: inputHash, mono: true });
   if (runAt) items.push({ key: "run", label: "run", value: runAt, mono: true });
-  items.push({ key: "acceptance", label: "acceptance claim", value: acceptance || "none" });
   return (
     <footer
       data-testid="studio-footer"

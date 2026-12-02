@@ -225,11 +225,11 @@ export default function LapDeltaView({
     return (
       <div className="w-full p-8 text-center bg-[#0D1017] border border-[#1f2430] rounded-xl flex flex-col items-center justify-center space-y-3">
         <div className="w-12 h-12 rounded-xl bg-[#151922] border border-[#252c3b] flex items-center justify-center">
-          <Pin size={20} className="text-amber-400" />
+          <Pin size={20} className="text-signal" />
         </div>
         <div className="text-sm font-bold text-white">Ghost Car Comparison Inactive</div>
         <p className="text-xs text-zinc-400 max-w-md">
-          Click <strong className="text-amber-400">&quot;Pin as Baseline (Setup A)&quot;</strong> after running a simulation, then tweak vehicle sliders to inspect live delta time, sector splits, and continuous time gain/loss.
+          Click <strong className="text-signal">&quot;Pin as Baseline (Setup A)&quot;</strong> after running a simulation, then tweak vehicle sliders to inspect live delta time, sector splits, and continuous time gain/loss.
         </p>
         {onPinBaseline && (
           <button
@@ -247,7 +247,7 @@ export default function LapDeltaView({
   if (comparison && "incompatible" in comparison) {
     return (
       <div className="w-full p-8 text-center bg-[#0D1017] border border-[#1f2430] rounded-xl flex flex-col items-center justify-center space-y-3">
-        <div className="text-sm font-bold text-amber-400">Incompatible Track Lengths - Delta N/A</div>
+        <div className="text-sm font-bold text-signal">Incompatible Track Lengths - Delta N/A</div>
         <p className="text-xs text-zinc-400 max-w-md">
           Baseline A ran {((comparison.lenA ?? 0) / 1000).toFixed(2)} km but Candidate B ran {((comparison.lenB ?? 0) / 1000).toFixed(2)} km
           (&gt;10% length mismatch). Lap-time deltas across different tracks are meaningless.
@@ -311,7 +311,7 @@ export default function LapDeltaView({
               </span>
               <ArrowRight size={11} className="text-zinc-300" />
               <span>
-                Candidate B: <strong className="text-amber-400">{comparison.timeB.toFixed(3)}s</strong>
+                Candidate B: <strong className="text-signal">{comparison.timeB.toFixed(3)}s</strong>
               </span>
             </div>
           )}
@@ -322,7 +322,7 @@ export default function LapDeltaView({
           {onPinBaseline && (
             <button
               onClick={onPinBaseline}
-              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#161c28] hover:bg-[#1e2536] text-amber-300 border border-amber-500/40 transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
+              className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#161c28] hover:bg-[#1e2536] text-zinc-100 border border-signal/40 transition-all flex items-center gap-1.5 cursor-pointer shadow-sm"
               title="Pin current vehicle parameters as Setup A baseline"
             >
               <Pin size={12} />
@@ -498,7 +498,7 @@ export default function LapDeltaView({
       {setupAParams && setupBParams && (
         <div className="pt-2 border-t border-[#1f2430]">
           <div className="text-xs font-bold uppercase tracking-wider text-zinc-400 mb-2 font-mono flex items-center gap-1.5">
-            <Sliders size={12} className="text-amber-400" />
+            <Sliders size={12} className="text-signal" />
             <span>Setup Parameter Variance</span>
           </div>
 
@@ -529,7 +529,7 @@ export default function LapDeltaView({
                   key={key}
                   className={`p-2 rounded-lg border text-xs font-mono flex flex-col justify-between ${
                     hasDiff
-                      ? "bg-[#161d2a] border-amber-500/40 text-zinc-200"
+                      ? "bg-[#161d2a] border-signal/40 text-zinc-200"
                       : "bg-[#10141d] border-[#1c2230] text-zinc-400"
                   }`}
                 >
@@ -537,14 +537,14 @@ export default function LapDeltaView({
                   <div className="flex items-baseline justify-between mt-1">
                     <span className="text-zinc-400">{numA}</span>
                     <span className="text-zinc-300">➔</span>
-                    <span className={hasDiff ? "text-amber-400 font-bold" : "text-zinc-400"}>
+                    <span className={hasDiff ? "text-signal font-bold" : "text-zinc-400"}>
                       {numB} {unit}
                     </span>
                   </div>
                   {hasDiff && (
                     <div
                       className={`text-xs mt-0.5 text-right font-bold ${
-                        diff > 0 ? "text-cyan-400" : "text-rose-400"
+                        diff > 0 ? "text-signal" : "text-rose-400"
                       }`}
                     >
                       {diff > 0 ? `+${diff.toFixed(2)}` : diff.toFixed(2)}
