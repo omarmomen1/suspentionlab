@@ -58,7 +58,7 @@ import { ParamSection, ParameterInput } from "../../components/sim/ParameterCont
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
   const l = darkLayout(spec as any) as any;
-  l.title = { ...(l.title ?? {}), x: 0, xanchor: "left", xref: "paper", yref: "container", y: 0.9, yanchor: "top" };
+  l.title = { ...(l.title ?? {}), x: 0.02, xanchor: "left", xref: "container", yref: "container", y: 0.9, yanchor: "top" };
   l.margin = { ...(l.margin ?? {}), t: 56, r: 12, l: 64 };
   l.yaxis = { ...(l.yaxis ?? {}), automargin: true, title: { ...((l.yaxis ?? {}).title ?? {}), standoff: 8 } };
   return l;
