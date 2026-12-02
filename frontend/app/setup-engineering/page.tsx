@@ -110,9 +110,9 @@ function SetupEngineeringInner() {
         setRunning(false);
         fetchManifest();
       })
-      .catch((err: any) => {
+      .catch(() => {
         setRunning(false);
-        setError(err?.message || "Workflow execution failed");
+        setError("The workflow could not run. No manifest was written; the server logged the cause.");
       });
   }, [fetchManifest]);
 
@@ -242,6 +242,11 @@ function SetupEngineeringInner() {
             {!populated && !busy && !error && manifest?.message && (
               <p className="mt-3 text-xs leading-relaxed text-gray-400" data-testid="setup-engineering-empty">{manifest.message}</p>
             )}
+            {!populated && !busy && !error && (
+              <p className="mt-3 text-xs leading-relaxed text-gray-400">
+                Running the workflow executes the full Phase 3L pipeline against the telemetry dataset installed on the server.
+              </p>
+            )}
             {error && (
               <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error}</p>
             )}
@@ -282,7 +287,7 @@ function SetupEngineeringInner() {
       <div className="space-y-4">
         <StudioCard title="Epistemic chain" testId="setup-engineering-epistemic">
           {!populated ? (
-            <div className="flex h-40 flex-col items-center justify-center gap-2 text-xs text-gray-400">
+            <div className="flex flex-col items-center justify-center gap-2 py-10 text-xs text-gray-400">
               <p>{busy ? "Loading the setup engineering manifest…" : "No workflow has run yet. Run the workflow to populate the causal chain."}</p>
             </div>
           ) : (
@@ -627,10 +632,12 @@ function SetupEngineeringInner() {
                 )}
                 {failureDiagnostic && (
                   <div className="mt-4 space-y-3 rounded-lg border border-white/10 bg-white/5 p-4 text-xs">
+                    <p className="rounded border border-white/10 bg-white/5 px-2 py-1 text-xs italic text-gray-400" data-testid="setup-engineering-diagnostic-reference">
+                      Reference: what this failure mode means. Not a result from your run.
+                    </p>
                     {[
-                      { key: "WHAT_FAILED", label: "What failed", cls: "text-gray-100" },
-                      { key: "WHY", label: "Why", cls: "text-gray-300" },
-                      { key: "WHAT_REMAINS_VALID", label: "What remains valid", cls: "text-gray-300" },
+                      { key: "WHAT_FAILED", label: "What fails in this mode", cls: "text-gray-100" },
+                      { key: "WHY", label: "Why it happens", cls: "text-gray-300" },
                       { key: "WHAT_CANNOT_BE_CLAIMED", label: "What cannot be claimed", cls: "text-red-300" },
                       { key: "WHAT_CAN_BE_DONE_NEXT", label: "What can be done next", cls: "text-gray-100" },
                     ].map(({ key, label, cls }) => (
