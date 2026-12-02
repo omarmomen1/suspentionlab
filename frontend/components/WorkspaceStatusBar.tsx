@@ -39,14 +39,14 @@ export default function WorkspaceStatusBar() {
   // detail cards are the studios' starting values, labelled as such.
   const vehicle =
     vehicleRaw.id === DEFAULT_VEHICLE_ID
-      ? { ...vehicleRaw, version: "default, no profile loaded" }
+      ? { ...vehicleRaw, version: "default" }
       : vehicleRaw;
   const setup =
     setupRaw.id === DEFAULT_SETUP_ID
-      ? { ...setupRaw, version: "default, no setup loaded" }
+      ? { ...setupRaw, version: "default" }
       : setupRaw;
-  const track =
-    trackRaw.id === DEFAULT_TRACK_ID ? { ...trackRaw, name: `${trackRaw.name} (default)` } : trackRaw;
+  const track = trackRaw;
+  const trackIsDefault = trackRaw.id === DEFAULT_TRACK_ID;
 
   const { user } = useAuth();
   const [isExpanded, setIsExpanded] = useState(false);
@@ -87,7 +87,7 @@ export default function WorkspaceStatusBar() {
           <span className="text-white/20 shrink-0">|</span>
 
           {/* Active Vehicle */}
-          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Vehicle: ${vehicle.name} (${vehicle.version})`}>
+          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
             <TruncatedLabel
@@ -104,7 +104,7 @@ export default function WorkspaceStatusBar() {
           <span className="text-white/20 hidden md:inline shrink-0">|</span>
 
           {/* Active Setup (md+) */}
-          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name} (${setup.version})`}>
+          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name}${setup.version === "default" ? " (default, no setup loaded)" : ` (${setup.version})`}`}>
             <Wrench size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Setup:</span>
             <TruncatedLabel
@@ -135,6 +135,9 @@ export default function WorkspaceStatusBar() {
               max={24}
               className="font-medium text-gray-200 max-w-[130px] overflow-hidden whitespace-nowrap align-middle"
             />
+            {trackIsDefault ? (
+              <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>
+            ) : null}
           </div>
         </div>
 
