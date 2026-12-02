@@ -97,8 +97,8 @@ function NVHDashboard() {
   const peakFreq = results.freqs[peakIdx];
 
   const numbers: CockpitNumber[] = [
-    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: "ok", hint: "30-50 Hz, A-weighted, relative to the input" },
-    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.max_roar, 1), unit: "dB", tone: "ok", hint: "100-200 Hz, A-weighted, relative to the input" },
+    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: "ok", hint: "30-50 Hz, A-weighted, relative to input, not SPL" },
+    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.max_roar, 1), unit: "dB", tone: "ok", hint: "100-200 Hz, A-weighted, relative to input, not SPL" },
     { id: "nvh.number.peak_transmissibility", label: "Peak transmissibility", value: fmt(peakTx, 4), unit: "m/m", tone: "ok" },
     { id: "nvh.number.peak_frequency", label: "Frequency of peak", value: fmt(peakFreq, 1), unit: "Hz", tone: "ok" },
   ];
@@ -187,6 +187,9 @@ function NVHDashboard() {
     >
       <StudioCard title="Transfer gain" bodyClassName="p-0">
         <div className="space-y-3 p-2">
+          <div>
+            <span className="inline-block rounded border border-white/10 bg-white/5 px-2 py-0.5 text-xs text-gray-400">Client-Side Interactive Solver (Preview)</span>
+          </div>
           <section
             id="panel-nvh.panel.transmissibility"
             data-testid="nvh-panel-transmissibility"
@@ -210,7 +213,7 @@ function NVHDashboard() {
           >
             <Plot
               data={[{ x: freqs, y: Array.from(results.a_weighted_db), type: "scatter", mode: "lines", name: "A-weighted transfer gain", line: { color: INK, width: 2 } }]}
-              layout={limeLayout("A-Weighted Transfer Gain (dB), 0 to 250 Hz", "Frequency (Hz)", "dB (relative, not SPL)", {
+              layout={limeLayout("A-Weighted Transfer Gain (dB), 0 to 250 Hz", "Frequency (Hz)", "dB (A-wtd, rel.)", {
                 shapes: bandShapes,
                 annotations: bandNotes,
                 showlegend: false,
