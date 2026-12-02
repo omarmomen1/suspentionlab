@@ -656,7 +656,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines+markers",
                         name: "Total Steer Angle δ",
-                        line: { color: "#00ff87", width: 2.5 },
+                        line: { color: "#C8F04B", width: 2.5 },
                         marker: { size: 4 },
                       },
                       {
@@ -804,7 +804,7 @@ function HandlingDashboard() {
                         mode: "lines",
                         name: "Geometric (Roll Center)",
                         stackgroup: "one",
-                        line: { color: "#00ff87" },
+                        line: { color: "#C8F04B" },
                       },
                       {
                         x: diagramData.points.map((p: any) => p.ay_g),
@@ -1033,7 +1033,7 @@ function HandlingDashboard() {
                         type: "scatter",
                         mode: "lines",
                         name: "Yaw Rate (Sim)",
-                        line: { color: "#00ff87", width: 2.5 },
+                        line: { color: "#C8F04B", width: 2.5 },
                       },
                       {
                         x: scenarioData.time_series.time,
@@ -1180,7 +1180,7 @@ function HandlingDashboard() {
                           type: "scatter",
                           mode: "lines",
                           name: `${comparisonData.setup_a_name}`,
-                          line: { color: "#00ff87", width: 2.5 },
+                          line: { color: "#C8F04B", width: 2.5 },
                         },
                         {
                           x: comparisonData.diagram_b.points.map((p: any) => p.ay_g),
@@ -1211,7 +1211,7 @@ function HandlingDashboard() {
                           type: "scatter",
                           mode: "lines",
                           name: `K_us (${comparisonData.setup_a_name})`,
-                          line: { color: "#00ff87", width: 2.5 },
+                          line: { color: "#C8F04B", width: 2.5 },
                         },
                         {
                           x: comparisonData.diagram_b.points.map((p: any) => p.ay_g),
@@ -1356,7 +1356,7 @@ function HandlingDashboard() {
                             type: "scatter",
                             mode: "lines+markers",
                             name: "Peak Lateral Accel (G)",
-                            line: { color: "#00ff87", width: 2.5 },
+                            line: { color: "#C8F04B", width: 2.5 },
                             marker: { size: 6 },
                           },
                         ]}
