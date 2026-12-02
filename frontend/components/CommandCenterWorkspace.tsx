@@ -250,7 +250,7 @@ export default function CommandCenterWorkspace() {
 
               <Link
                 href="/investigate"
-                className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(242,169,0,0.25)]"
+                className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(200,240,75,0.25)]"
               >
                 <span>Investigation Room</span>
                 <ArrowRight size={14} />
@@ -628,7 +628,7 @@ export default function CommandCenterWorkspace() {
               </span>
               <button
                 onClick={() => setIsCreateModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(242,169,0,0.25)] cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(200,240,75,0.25)] cursor-pointer"
               >
                 <Plus size={13} />
                 <span>NEW ENGINEERING QUESTION</span>

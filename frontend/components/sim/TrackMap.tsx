@@ -77,8 +77,8 @@ export const BOTTLENECK_COLORS = {
     color: "#F59E0B", // Precision Amber
     label: "Understeer",
     desc: "Front Axle Grip Saturated",
-    bg: "rgba(245, 158, 11, 0.12)",
-    border: "rgba(245, 158, 11, 0.35)",
+    bg: "rgba(200,240,75, 0.12)",
+    border: "rgba(200,240,75, 0.35)",
   },
   OVERSTEER_REAR: {
     color: "#10B981", // Emerald
