@@ -328,7 +328,7 @@ function CompareContent() {
                 <ol className="space-y-1.5">
                   {result.engineering_causality.map((step, i) => (
                     <li key={i} className="flex gap-2">
-                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-hairline font-mono text-[10px] text-signal">{i + 1}</span>
+                      <span className="mt-0.5 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border border-hairline font-mono text-xs text-signal">{i + 1}</span>
                       <span className="text-xs leading-relaxed text-gray-300">{step}</span>
                     </li>
                   ))}
