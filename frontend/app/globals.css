@@ -599,3 +599,17 @@
 /* V2 helpers: hairline borders and tabular numerals for telemetry readouts. */
 .v2-hairline { border: 1px solid var(--color-hairline); }
 .v2-num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+
+/* A disabled primary button reads as disabled: neutral fill, neutral border, neutral text,
+   no accent. Lime at reduced opacity renders as olive, which is a colour we do not use. */
+button:disabled.bg-signal,
+button:disabled[class*="bg-[#C8F04B]"],
+button:disabled[class*="bg-[#c8f04b]"],
+a[aria-disabled="true"].bg-signal {
+  background-color: #1a1d21 !important;
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  color: #6b7280 !important;
+  opacity: 1 !important;
+  box-shadow: none !important;
+  cursor: not-allowed;
+}
