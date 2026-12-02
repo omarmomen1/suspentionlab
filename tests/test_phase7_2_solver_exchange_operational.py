@@ -71,14 +71,14 @@ async def seeded_users():
             id=user_a_id,
             email=f"engineer_a_{user_a_id.hex[:6]}@oem.com",
             name="Engineer A",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         user_b = User(
             id=user_b_id,
             email=f"engineer_b_{user_b_id.hex[:6]}@competitor.com",
             name="Engineer B",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         db.add_all([user_a, user_b])

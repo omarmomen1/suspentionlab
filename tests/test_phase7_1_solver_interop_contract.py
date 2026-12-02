@@ -824,44 +824,60 @@ def test_adversarial_zip_bomb_rejection(tmp_path):
 
 
 def test_adversarial_api_routes():
-    """Adversarial & functional check on solver interop FastAPI routes."""
+    """Adversarial & functional check on solver interop FastAPI routes.
+
+    The router now carries a router-level ENTERPRISE plan dependency, so this
+    isolated mount has to present an authenticated ENTERPRISE caller; otherwise
+    every assertion here would be measuring the gate, not the route logic.
+    """
     from fastapi import FastAPI
     from suspensionlab.backend.api.routes.solver_interop_routes import router
+    from suspensionlab.backend.security.auth import UserContext, verify_api_key
 
     app = FastAPI()
     app.include_router(router, prefix="/api/v1")
-    client = TestClient(app)
+    app.dependency_overrides[verify_api_key] = lambda: UserContext(
+        user_id="00000000-0000-0000-0000-0000000000cc",
+        plan="ENTERPRISE",
+        email="interop-route-probe@suspensionlab.test",
+        name="Interop Route Probe",
+        onboarding_complete=True,
+    )
+    try:
+        client = TestClient(app)
 
-    # 1. List adapters
-    res = client.get("/api/v1/interop/adapters")
-    assert res.status_code == 200
-    data = res.json()
-    assert len(data) >= 5
-    ids = [d["adapter_id"] for d in data]
-    assert ids == sorted(ids)
+        # 1. List adapters
+        res = client.get("/api/v1/interop/adapters")
+        assert res.status_code == 200
+        data = res.json()
+        assert len(data) >= 5
+        ids = [d["adapter_id"] for d in data]
+        assert ids == sorted(ids)
 
-    # 2. Get specific adapter
-    res_adams = client.get("/api/v1/interop/adapters/adapter-msc-adams-v1")
-    assert res_adams.status_code == 200
-    assert res_adams.json()["solver_name"] == "MSC_ADAMS"
+        # 2. Get specific adapter
+        res_adams = client.get("/api/v1/interop/adapters/adapter-msc-adams-v1")
+        assert res_adams.status_code == 200
+        assert res_adams.json()["solver_name"] == "MSC_ADAMS"
 
-    # 3. Check unknown adapter -> 404
-    res_404 = client.get("/api/v1/interop/adapters/non-existent-adapter")
-    assert res_404.status_code == 404
+        # 3. Check unknown adapter -> 404
+        res_404 = client.get("/api/v1/interop/adapters/non-existent-adapter")
+        assert res_404.status_code == 404
 
-    # 4. Check units endpoint
-    res_units = client.post("/api/v1/interop/units/check", json={"unit_a": "N/m", "unit_b": "lb/in"})
-    assert res_units.status_code == 200
-    assert res_units.json()["status"] == "CONVERTIBLE"
+        # 4. Check units endpoint
+        res_units = client.post("/api/v1/interop/units/check", json={"unit_a": "N/m", "unit_b": "lb/in"})
+        assert res_units.status_code == 200
+        assert res_units.json()["status"] == "CONVERTIBLE"
 
-    # 5. Check frame consistency
-    res_frame = client.post("/api/v1/interop/frames/check", json={
-        "standard": "ISO_8855",
-        "name": "ISO",
-        "x_axis": "FORWARD",
-        "y_axis": "LEFT",
-        "z_axis": "UP",
-        "handedness": "RIGHT_HANDED",
-    })
-    assert res_frame.status_code == 200
-    assert res_frame.json()["is_valid"] is True
+        # 5. Check frame consistency
+        res_frame = client.post("/api/v1/interop/frames/check", json={
+            "standard": "ISO_8855",
+            "name": "ISO",
+            "x_axis": "FORWARD",
+            "y_axis": "LEFT",
+            "z_axis": "UP",
+            "handedness": "RIGHT_HANDED",
+        })
+        assert res_frame.status_code == 200
+        assert res_frame.json()["is_valid"] is True
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)

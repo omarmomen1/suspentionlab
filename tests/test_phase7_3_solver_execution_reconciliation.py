@@ -72,14 +72,14 @@ async def seeded_users():
             id=user_a_id,
             email=f"engineer_exec_a_{user_a_id.hex[:6]}@oem.com",
             name="Engineer Exec A",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         user_b = User(
             id=user_b_id,
             email=f"engineer_exec_b_{user_b_id.hex[:6]}@competitor.com",
             name="Engineer Exec B",
-            plan="PRO",
+            plan="ENTERPRISE",
             password_hash="test-hash",
         )
         db.add_all([user_a, user_b])
@@ -110,7 +110,7 @@ async def seeded_users():
             email=user_a.email,
             name="Engineer Exec A",
             onboarding_complete=True,
-            plan="PRO",
+            plan="ENTERPRISE",
             team_id=str(team_a_id),
         ),
         "user_b_id": user_b_id,
@@ -122,7 +122,7 @@ async def seeded_users():
             email=user_b.email,
             name="Engineer Exec B",
             onboarding_complete=True,
-            plan="PRO",
+            plan="ENTERPRISE",
             team_id=str(team_b_id),
         ),
     }
