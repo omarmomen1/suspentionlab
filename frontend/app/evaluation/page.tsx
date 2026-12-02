@@ -1975,7 +1975,7 @@ export default function EvaluationPage() {
               disabled={creatingDecision || isExpired || !decSetupName.trim() || !decReason.trim() || (!workspace?.engineering_question?.title && !decQuestionTitle.trim())}
               className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
-              {creatingDecision ? "Generating Cryptographic Record…" : "Create Formal Engineering Decision"}
+              {creatingDecision ? "Preparing demonstration…" : "Create Demonstration Decision"}
             </button>
           </div>
 
@@ -1985,11 +1985,11 @@ export default function EvaluationPage() {
                 <div className="flex items-center gap-2">
                   <CheckCircle2 size={20} className="text-signal" />
                   <span className="text-sm font-bold text-white">
-                    Audit-Defensible Decision Generated: {decisionRecord.decision_id}
+                    Demonstration decision created, exactly as you entered it
                   </span>
                 </div>
-                <span className="px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
-                  {decisionRecord.status}
+                <span className="px-2.5 py-0.5 rounded text-xs font-bold uppercase tracking-wider bg-carbon text-zinc-300 border border-white/15">
+                  Not saved
                 </span>
               </div>
 
@@ -1999,7 +1999,7 @@ export default function EvaluationPage() {
                   <span className="text-gray-200">{decisionRecord.reason}</span>
                 </div>
                 <div className="text-xs font-mono text-gray-400 bg-black/40 p-3 rounded-xl border border-white/5 break-all">
-                  SHA-256 Provenance Hash: {decisionRecord.provenance_hash}
+                  SHA-256 Provenance Hash (demonstration, not stored): {decisionRecord.provenance_hash}
                 </div>
               </div>
 

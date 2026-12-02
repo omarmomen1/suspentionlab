@@ -23,7 +23,8 @@ from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import require_permission, UserContext
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.engineering_question_service import EngineeringQuestionService
 from suspensionlab.backend.services.simulation_service import SimulationService
@@ -39,6 +40,10 @@ from suspensionlab.physics.magic_formula import TireCoeffs
 from suspensionlab.shared.models import HandlingRequest
 
 router = APIRouter()
+
+# Handling dynamics is a Pro feature in the UI (app/handling/page.tsx).
+# The server enforces the same tier so the page and the API cannot disagree.
+_PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 logger = logging.getLogger(__name__)
 
 
@@ -112,7 +117,7 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
 # Endpoints
 # ─────────────────────────────────────────────────────────────────────────────
 
-@router.post("/simulate/handling", response_model=JobResponse, status_code=status.HTTP_202_ACCEPTED)
+@router.post("/simulate/handling", response_model=JobResponse, status_code=status.HTTP_202_ACCEPTED, dependencies=_PRO_ONLY)
 async def simulate_handling(
     payload: HandlingRequest,
     user: Any = Depends(require_permission(Permission.SIMULATION_RUN)),
@@ -134,7 +139,7 @@ async def simulate_handling(
         raise HTTPException(status_code=500, detail="Internal simulation error.")
 
 
-@router.post("/handling/diagram")
+@router.post("/handling/diagram", dependencies=_PRO_ONLY)
 async def get_handling_diagram(
     req: HandlingDiagramRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
@@ -183,7 +188,7 @@ async def get_handling_diagram(
         raise HTTPException(status_code=500, detail="Handling diagram calculation failed.")
 
 
-@router.post("/handling/scenario")
+@router.post("/handling/scenario", dependencies=_PRO_ONLY)
 async def run_handling_scenario(
     req: HandlingScenarioRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
@@ -219,7 +224,7 @@ async def run_handling_scenario(
         raise HTTPException(status_code=500, detail="Handling scenario simulation failed.")
 
 
-@router.post("/handling/compare")
+@router.post("/handling/compare", dependencies=_PRO_ONLY)
 async def compare_setups_endpoint(
     req: SetupComparisonRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
@@ -255,7 +260,7 @@ async def compare_setups_endpoint(
         raise HTTPException(status_code=500, detail="Setup comparison failed.")
 
 
-@router.post("/handling/sweep")
+@router.post("/handling/sweep", dependencies=_PRO_ONLY)
 async def parameter_sweep_endpoint(
     req: ParameterSweepRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
@@ -299,7 +304,7 @@ async def parameter_sweep_endpoint(
         raise HTTPException(status_code=500, detail="Parameter sweep failed.")
 
 
-@router.post("/handling/investigate")
+@router.post("/handling/investigate", dependencies=_PRO_ONLY)
 async def investigate_handling_finding(
     req: InvestigateHandlingRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),

@@ -49,8 +49,8 @@ class EngineeringQuestion(Base):
     created_by = Column(String(128), nullable=False)
 
     # Core Engineering Context
-    vehicle_id = Column(String(128), nullable=False, default="Formula 1 2026 Spec (CAR 07)")
-    setup_id = Column(String(128), nullable=False, default="Spa-Francorchamps Aero Rev 28")
+    vehicle_id = Column(String(128), nullable=True)
+    setup_id = Column(String(128), nullable=True)
     title = Column(String(256), nullable=False)
     question_text = Column(Text, nullable=False)
     context = Column(JSON_TYPE, nullable=False, default=dict)

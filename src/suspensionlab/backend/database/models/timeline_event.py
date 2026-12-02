@@ -43,12 +43,12 @@ class TimelineEventRecord(Base):
     event_type = Column(String(64), nullable=False)  # e.g. calibration, setup_change, track_session, etc.
     title = Column(String(255), nullable=False)
     description = Column(Text, nullable=False)
-    author = Column(String(120), nullable=False)
+    author = Column(String(120), nullable=True)
     
     # Version Context
-    vehicle_ref = Column(String(120), nullable=False)
-    setup_ref = Column(String(120), nullable=False)
-    model_version = Column(String(64), nullable=False)
+    vehicle_ref = Column(String(120), nullable=True)
+    setup_ref = Column(String(120), nullable=True)
+    model_version = Column(String(64), nullable=True)
     
     # What Changed & Engineering Effects (Section 11 & 12)
     before_state = Column(JSON_TYPE, nullable=True)          # State prior to event

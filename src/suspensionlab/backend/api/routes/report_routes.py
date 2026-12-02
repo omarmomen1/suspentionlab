@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.services.build_id import resolve_build_id
 from suspensionlab.shared.models import SimulateRequest, PlanTier
-from suspensionlab.backend.security.auth import require_permission, UserContext, verify_api_key
+from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext, verify_api_key
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.shared_report import SharedReport
@@ -37,7 +37,9 @@ router = APIRouter(prefix="/reports", tags=["Reporting"])
 
 
 class CreateReportRequest(BaseModel):
-    simulation_run_id: str = "latest"
+    # Required: an empty body must be a 422 like every other endpoint, not a 500
+    # from a downstream lookup. Callers send the run label they want a report for.
+    simulation_run_id: str
     baseline_run_id: Optional[str] = None
     title: str = ""
     notes: str = ""
@@ -69,7 +71,7 @@ class DecisionReportVerifyRequest(BaseModel):
     public_key_hex: Optional[str] = None
 
 
-@router.post("/iso2631", response_class=Response)
+@router.post("/iso2631", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def generate_iso_report(
     request_data: SimulateRequest,
     user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
@@ -239,7 +241,7 @@ async def generate_iso_report(
     )
 
 
-@router.post("/decision_report", response_class=Response)
+@router.post("/decision_report", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def generate_engineering_decision_report(
     report_data: dict,
     user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
@@ -664,7 +666,7 @@ async def generate_engineering_decision_report(
     )
 
 
-@router.get("/hydrate/{run_id_or_label}")
+@router.get("/hydrate/{run_id_or_label}", dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def hydrate_report_endpoint(
     run_id_or_label: str,
     baseline_run_id: Optional[str] = None,
@@ -694,7 +696,7 @@ async def hydrate_report_endpoint(
         raise HTTPException(status_code=500, detail="Hydration error.")
 
 
-@router.post("/create_from_run")
+@router.post("/create_from_run", dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def create_from_run_endpoint(
     req: CreateReportRequest,
     user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
@@ -746,7 +748,7 @@ async def create_from_run_endpoint(
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
 
 
-@router.get("/record/{report_id_or_token}")
+@router.get("/record/{report_id_or_token}", dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def get_report_record_endpoint(
     report_id_or_token: str,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_READ)),

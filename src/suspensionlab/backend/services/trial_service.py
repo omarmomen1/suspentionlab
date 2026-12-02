@@ -20,6 +20,7 @@ Enforces:
 """
 from __future__ import annotations
 
+from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import uuid
 import math
 import logging
@@ -577,7 +578,7 @@ class TrialService:
             author="Evaluation Dynamics Engineer",
             vehicle_version="SLP-FS-EV-01",
             setup_version="Setup A — Baseline",
-            model_version="FS-QCAR-ODE-RK45-v2.2",
+            model_version=PHYSICS_VERSION,
             solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=run_label,
@@ -1281,73 +1282,42 @@ class TrialService:
         data: Dict[str, Any],
     ) -> Dict[str, Any]:
         """
-        Creates a formal audit-defensible EngineeringDecision for the trial evaluation user (Decision Workflow Demo).
+        Decision Workflow Demo. Returns an illustrative decision payload and writes NOTHING.
+
+        A demonstration decision must never become a row in the user's decision list or
+        timeline, where it would read like a real one. Nothing is stored, the evaluation
+        checklist is not ticked, and the response says so.
         """
         await TrialService.assert_trial_access(db, user, action="decision")
-        u_id = uuid.UUID(str(getattr(user, "user_id", None) or getattr(user, "id", None)))
 
-        dec_id = f"DEC-FS-{uuid.uuid4().hex[:6].upper()}"
-        # A decision record carries only what the user actually supplied. Required
-        # fields are rejected when absent; optional fields stay empty instead of
-        # being filled with demonstration content (P0 truthfulness).
+        # A demonstration decision echoes only what the user supplied. Required
+        # fields are refused when absent rather than filled with demonstration
+        # content (P0 truthfulness); nothing is stored either way.
         question_text = (data.get("question") or "").strip()
         if not question_text:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="question is required: a decision record cannot be created without the engineering question it answers.",
+                detail="question is required: a decision demo cannot be created without the engineering question it answers.",
             )
         reason = (data.get("reason") or "").strip()
         if not reason:
             raise HTTPException(
                 status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                detail="reason is required: a decision record cannot be created without the engineer's justification.",
+                detail="reason is required: a decision demo cannot be created without the engineer's justification.",
             )
         selected_option = data.get("selected_option") or {}
-        tradeoffs = data.get("tradeoffs") or []
-
-        decision = EngineeringDecision(
-            decision_id=dec_id,
-            question=question_text,
-            context=data.get("context") or {},
-            candidates=data.get("candidates") or [],
-            selected_option=selected_option,
-            reason=reason,
-            tradeoffs=tradeoffs,
-            risks=data.get("risks") or [],
-            simulation_evidence=data.get("simulation_evidence") or {},
-            telemetry_evidence=data.get("telemetry_evidence") or {},
-            validation_evidence=data.get("validation_evidence") or {},
-            status="RECOMMENDED",
-            author=getattr(user, "name", None) or getattr(user, "email", None) or "Unknown author",
-            artifact_hashes={
-                "provenance_sha256": compute_reproducibility_hash(
-                    selected_option.get("params", {}) if isinstance(selected_option, dict) else {},
-                    {},
-                ),
-            },
-            user_id=u_id,
-            team_id=getattr(user, "team_id", None),
-        )
-        db.add(decision)
-        trial = await TrialService.get_trial_for_user(db, user_id=u_id)
-        if trial:
-            meta = dict(trial.metadata_json or {})
-            actions = dict(meta.get("completed_actions") or {})
-            actions["create_decision"] = True
-            meta["completed_actions"] = actions
-            trial.metadata_json = meta
-        await db.commit()
-        await db.refresh(decision)
         return {
-            "decision_id": decision.decision_id,
-            "status": decision.status,
-            "question": decision.question,
-            "selected_option": decision.selected_option,
-            "reason": decision.reason,
-            "tradeoffs": decision.tradeoffs,
-            "created_at": decision.created_at.isoformat(),
-            "provenance_hash": decision.artifact_hashes.get("provenance_sha256"),
-            "evaluation_label": "PREPARED DEMONSTRATION",
+            "persisted": False,
+            "demonstration": True,
+            "evaluation_label": "PREPARED DEMONSTRATION - not saved, not part of your records",
+            "decision_id": None,
+            "status": None,
+            "question": data.get("question"),
+            "selected_option": data.get("selected_option"),
+            "reason": data.get("reason"),
+            "tradeoffs": data.get("tradeoffs"),
+            "created_at": None,
+            "provenance_hash": compute_reproducibility_hash(selected_option.get("params", {}), {}),
         }
 
     @staticmethod
@@ -2002,7 +1972,7 @@ class TrialService:
             author="Evaluation Dynamics Engineer",
             vehicle_version="SLP-FS-EV-01",
             setup_version="Setup A — Baseline",
-            model_version="FS-QCAR-ODE-RK45-v2.2",
+            model_version=PHYSICS_VERSION,
             solver="scipy.integrate.solve_ivp(RK45, rtol=1e-6)",
             backend="NumPy 1.26 / SciPy Vectorized C-Extension",
             simulation_id=run_label,

@@ -17,7 +17,11 @@ import { formatSimulationToast } from "../../lib/reportHonesty";
 import DamperScope from "../../components/v2/instruments/DamperScope";
 import type { LedgerRow } from "../../components/v2/instruments/LedgerTable";
 import { quarterCarLedgerRows } from "../../lib/v2/ledgers";
-import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
+import StudioCockpit from "../../components/studio/StudioShell";
+import StudioCard from "../../components/studio/StudioCard";
+import PanelChips from "../../components/studio/PanelChips";
+import { StudioItem } from "../../components/studio/viewMode";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
@@ -82,6 +86,14 @@ const TABS: PlotTabDef[] = [
   { label: "Sensitivity",       icon: FlaskConical },
 ];
 
+/** The seven analyses this page can show, in the cockpit's own vocabulary. */
+const QCAR_PANELS: StudioItem[] = TABS.map((t, i) => ({
+  id: `qcar-${i}`,
+  label: t.label,
+  kind: "panel",
+  layer: 2,
+}));
+
 // ──────── Plotly dark-theme base ───────────
 type SimResult = 
   | { error: true; message: string; detail?: string }
@@ -116,6 +128,7 @@ function QuarterCarDashboard() {
   const [traces,    setTraces]    = useState<Trace[]>([]);
   const [deltaMode, setDeltaMode] = useState<boolean>(false);
   const [activeTab, setActiveTab] = useState<number>(0);
+  const layers = useStudioLayers("quarter-car");
   const [toast,     setToast]     = useState<Toast | null>(null);
   const [autoRun, setAutoRun] = useState(false);
   const [customRoad, setCustomRoad] = useState<{
@@ -373,7 +386,7 @@ function QuarterCarDashboard() {
   } | null;
 
   // V2 verdict, ledger and pinned PDF rows.
-  const verdict = verdictStatus({ isRunning, error: effectiveError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null });
+  const verdict = verdictStatus({ isRunning, error: effectiveError, hasResults, validityTier: validity ? resolveValidityTier(validity) : null, hasBaseline: false });
   const ledgerSource = (results as any)?.run_id ? `solver run ${(results as any).run_id}` : "this session's solver run";
   const ledgerRows = useMemo(
     () => (hasResults ? quarterCarLedgerRows(r as any, (simParams ?? params) as any, verdict.status, ledgerSource) : []),
@@ -391,7 +404,7 @@ function QuarterCarDashboard() {
         <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 px-4 py-3 rounded-xl
           shadow-2xl border text-sm font-medium transition-all
           ${toast.type === "success"
-            ? "bg-[#0a1f12] border-emerald-800/50 text-emerald-300"
+            ? "bg-[#0a1f12] border-signal/40 text-signal"
             : "bg-[#1f0a0a] border-red-800/50 text-red-300"}`}
         >
           {toast.msg}
@@ -415,62 +428,6 @@ function QuarterCarDashboard() {
       </div>
 
 
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0 pb-3 border-b border-[#1e1e1e]">
-        <div className="flex flex-col">
-          <span className="text-xs font-bold tracking-[0.25em] text-signal uppercase">
-            2-DOF Vertical Dynamics · <SolverBadge />
-          </span>
-          <h1 className="text-2xl font-semibold tracking-tight text-white leading-tight">Quarter Car</h1>
-          <NextStepLink />
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <SimHistory storageKey="sl_sim_history_qcar" onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
-          <button onClick={saveProfile} disabled={isSaving}
-            className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg
-              text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40">
-            <Save size={13} className="text-signal" />
-            {isSaving ? "Saving…" : "Save Setup"}
-          </button>
-          <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows}
-            metrics={quarterCarExportMetrics(results)} />
-          <DataExport results={results} fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} />
-
-          <button id="btn-run" onClick={() => runSimulation()} disabled={isRunning}
-            className={`px-5 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-colors ${
-              isRunning
-                ? "bg-[#222] text-zinc-400 cursor-not-allowed"
-                : "bg-signal text-carbon border border-signal hover:bg-[#d6f56e]"
-            }`}>
-            {isRunning ? (
-              <><div className="w-3 h-3 border border-gray-600 border-t-gray-300 rounded-full animate-spin" />Solving…</>
-            ) : (
-              <><Play size={13} fill="currentColor" /> Run Solver</>
-            )}
-          </button>
-
-          <button onClick={() => setAutoRun(!autoRun)}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition-all ${
-              autoRun 
-                ? "bg-emerald-950/60 text-emerald-400 border border-emerald-900/50" 
-                : "bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] text-gray-400"
-            }`}>
-            <RefreshCw size={13} className={autoRun ? "animate-spin-slow" : ""} />
-            {autoRun ? "Live Update: ON" : "Live Update"}
-          </button>
-
-          <PlanGate required="PRO" compact feature="AI Auto-Tune">
-            <button onClick={() => setIsMagicModalOpen(true)} disabled={isTuning}
-              className="px-4 py-1.5 bg-cyan-600 hover:bg-cyan-500 text-white rounded-lg text-xs font-bold
-                flex items-center gap-1.5 transition-colors border border-cyan-400/30
-                disabled:opacity-50 disabled:cursor-not-allowed">
-              <Sparkles size={13} /> AI Auto-Tune
-            </button>
-          </PlanGate>
-        </div>
-      </div>
-
       {/* Magic Wand Modal */}
       {isMagicModalOpen ? (
         <div
@@ -482,9 +439,9 @@ function QuarterCarDashboard() {
             if (e.key === "Escape") setIsMagicModalOpen(false);
           }}
         >
-          <div className="w-full max-w-lg bg-[#111113] border border-[#222] rounded-2xl p-6 shadow-2xl">
+          <div className="w-full max-w-lg bg-panel border border-hairline rounded-2xl p-6 shadow-2xl">
             <h3 id="autotune-modal-title" className="text-lg font-semibold text-white flex items-center gap-2 mb-2">
-              <Sparkles className="text-[#5e17eb]" size={20} /> Generative AI Auto-Tuner
+              <Sparkles className="text-signal" size={20} /> Generative AI Auto-Tuner
             </h3>
             <p className="text-sm text-gray-400 mb-4">
               Describe the vehicle dynamics problem you want to solve in plain English. The AI will mathematically optimize your parameters and re-run the simulation.
@@ -493,19 +450,19 @@ function QuarterCarDashboard() {
             <textarea 
               id="magic-goal-input"
               autoFocus
-              className="w-full h-24 bg-[#0d0d0f] border border-[#2a2a2a] rounded-xl p-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#5e17eb] focus:ring-1 focus:ring-[#5e17eb]/30 mb-4"
+              className="w-full h-24 bg-carbon border border-hairline rounded-xl p-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-signal mb-4"
               placeholder="e.g., 'Make the ride much softer over this bumpy road without letting the suspension bottom out.'"
               value={magicGoal}
               onChange={(e) => setMagicGoal(e.target.value)}
             />
             {aiProposal ? (
-              <div className="mb-4 rounded-xl border border-amber-500/40 bg-amber-500/5 p-3" data-testid="ai-proposal-panel">
+              <div className="mb-4 rounded-xl border border-hairline bg-carbon p-3" data-testid="ai-proposal-panel">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-amber-300">{aiProposal.label}</span>
+                  <span className="text-xs font-semibold text-gray-200">{aiProposal.label}</span>
                   {aiProposal.badges.length > 0 ? (
                     <span className="flex gap-1">
                       {aiProposal.badges.map((b) => (
-                        <span key={b} className="text-xs px-1.5 py-0.5 rounded bg-[#1a1a1a] text-gray-300 border border-[#2a2a2a]">{b}</span>
+                        <span key={b} className="text-xs px-1.5 py-0.5 rounded bg-carbon text-gray-300 border border-hairline">{b}</span>
                       ))}
                     </span>
                   ) : null}
@@ -515,9 +472,9 @@ function QuarterCarDashboard() {
                     {aiProposal.changes.map((c) => (
                       <tr key={c.key}>
                         <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
-                        <td className="py-0.5 pr-2 line-through text-red-300">{c.from}</td>
+                        <td className="py-0.5 pr-2 line-through text-fault">{c.from}</td>
                         <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
-                        <td className="py-0.5 text-emerald-300">{c.to}</td>
+                        <td className="py-0.5 text-signal">{c.to}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -534,7 +491,7 @@ function QuarterCarDashboard() {
                     type="button"
                     onClick={applyAiProposal}
                     data-testid="ai-proposal-apply"
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white transition-colors"
+                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-signal text-black hover:opacity-90 transition-colors"
                   >
                     Apply changes
                   </button>
@@ -553,7 +510,7 @@ function QuarterCarDashboard() {
                 type="button"
                 onClick={autoTune}
                 disabled={isTuning || !magicGoal.trim()}
-                className="px-5 py-2 bg-[#5e17eb] hover:bg-[#7c3aed] text-white rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50 shadow-[0_0_15px_rgba(94,23,235,0.4)]"
+                className="px-5 py-2 bg-signal text-black hover:opacity-90 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
               >
                 {isTuning ? "Optimizing..." : "Optimize Setup"} <Sparkles size={14} />
               </button>
@@ -562,11 +519,93 @@ function QuarterCarDashboard() {
         </div>
       ) : null}
 
-      {/* Body */}
-      <StudioShell>
-
-        {/* Left Panel */}
-        <ShellLeft className="lg:w-60">
+      <StudioCockpit
+        pageId="quarter-car"
+        title="Quarter Car"
+        subtitle="2-DOF vertical dynamics · impedance matrix FRF · ISO 2631-1 Wk weighting"
+        methodLabel="2-DOF"
+        status={{
+          label: verdict.label ?? (hasResults ? "Run" : "Not run"),
+          tone: verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : verdict.status === "NOT_RUN" ? "idle" : "warn",
+        }}
+        numbers={[
+          { id: "fn", label: "Sprung ƒₙ (coupled)", value: hasResults ? Number((r as any)?.f_n_s ?? NaN).toFixed(2) : "\u2014", unit: "Hz" },
+          { id: "zeta", label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s.toFixed(3) : "\u2014" },
+          { id: "rms", label: "RMS body accel (Wk)", value: hasResults ? Number((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel ?? NaN).toFixed(3) : "\u2014", unit: "m/s2" },
+          { id: "travel", label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? ((r as any).peak_susp_travel * 1000).toFixed(1) : "\u2014", unit: "mm" },
+        ]}
+        primaryAction={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning, disabled: Boolean(paramValidationError) }}
+        secondaryActions={
+          <>
+            <SimHistory storageKey="sl_sim_history_qcar" onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
+            <button onClick={saveProfile} disabled={isSaving}
+              className="rounded border border-hairline bg-carbon px-2.5 py-1 font-mono text-xs text-gray-200 hover:border-signal hover:text-signal disabled:opacity-40">
+              {isSaving ? "Saving..." : "Save Setup"}
+            </button>
+            <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows}
+              metrics={quarterCarExportMetrics(results)} />
+            <DataExport results={results} fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} />
+            <button onClick={() => setAutoRun(!autoRun)}
+              className={`rounded border px-2.5 py-1 font-mono text-xs ${autoRun ? "border-signal/40 bg-signal/10 text-signal" : "border-hairline bg-carbon text-gray-300 hover:border-signal"}`}>
+              {autoRun ? "Live update on" : "Live update"}
+            </button>
+            <PlanGate required="PRO" compact feature="AI Auto-Tune">
+              <button onClick={() => setIsMagicModalOpen(true)} disabled={isTuning}
+                className="rounded border border-signal/40 bg-signal/10 px-2.5 py-1 font-mono text-xs text-signal disabled:opacity-40">
+                AI Auto-Tune
+              </button>
+            </PlanGate>
+          </>
+        }
+        leftCards={
+          <>
+            <VerdictRail
+              status={verdict.status}
+              statusLabel={verdict.label}
+              heroes={[
+                { label: "Sprung ƒₙ (coupled)", value: hasResults ? (r as any)?.f_n_s : null, unit: "Hz", decimals: 2 },
+                { label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s : null, decimals: 3 },
+                { label: "RMS body accel (Wk)", value: hasResults ? ((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel) : null, unit: "m/s2", decimals: 3 },
+                { label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? (r as any).peak_susp_travel * 1000 : null, unit: "mm", decimals: 1 },
+              ]}
+              solverVersion={(hasResults ? (results as any)?.solver_version : null)}
+              runId={(hasResults ? (results as any)?.run_id : null)}
+              inputSha256={(hasResults ? (results as any)?.input_sha256 : null)}
+            />
+            <StudioCard title="Test conditions" testId="qcar-test-conditions">
+              <dl className="space-y-1 text-xs">
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Road profile</dt>
+                  <dd className="truncate font-mono text-gray-100">{params.road_profile}</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Amplitude</dt>
+                  <dd className="font-mono text-gray-100">{params.amplitude} m</dd>
+                </div>
+                <div className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">Duration</dt>
+                  <dd className="font-mono text-gray-100">{params.duration} s</dd>
+                </div>
+              </dl>
+            </StudioCard>
+          </>
+        }
+        numbersColumn={{
+          rows: [
+            { label: "Sprung mass", value: Number(params.m_s).toFixed(0), unit: "kg" },
+            { label: "Unsprung mass", value: Number(params.m_u).toFixed(0), unit: "kg" },
+            { label: "Spring rate", value: Number(params.k_s).toFixed(0), unit: "N/m" },
+            { label: "Damping", value: Number(params.c).toFixed(0), unit: "Ns/m" },
+            { label: "Tire stiffness", value: Number(params.k_t).toFixed(0), unit: "N/m" },
+            { label: "Motion ratio", value: Number(params.MR).toFixed(2) },
+            { label: "Wheel rate", value: (Number(params.k_s) * Number(params.MR) ** 2).toFixed(0), unit: "N/m" },
+            { label: "Road profile", value: String(params.road_profile) },
+            { label: "Amplitude", value: String(params.amplitude), unit: "m" },
+            { label: "Frequency", value: String(params.frequency ?? "\u2014"), unit: "Hz" },
+            { label: "Duration", value: String(params.duration), unit: "s" },
+          ],
+          allInputs: (
+            <div className="space-y-4">
         <div className="w-full lg:w-60 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
           <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
@@ -667,11 +706,11 @@ function QuarterCarDashboard() {
                     </div>
                     <div className="flex justify-between text-zinc-400">
                       <span>Unsprung Freq f_u</span>
-                      <span className="text-cyan-400 font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
+                      <span className="text-signal font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
                     </div>
                     <div className="flex justify-between text-zinc-400">
                       <span>Damping Ratio ζ</span>
-                      <span className="text-emerald-400 font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
+                      <span className="text-signal font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
                     </div>
                     <div className="flex justify-between text-zinc-300">
                       <span>Wheel Rate k_w</span>
@@ -694,11 +733,21 @@ function QuarterCarDashboard() {
             </ParamSection>
           </div>
         </div>
-        </ShellLeft>
-
-        {/* Main Content */}
-        <ShellCenter>
-        <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
+            </div>
+          ),
+        }}
+        footer={{
+          build: (hasResults ? (results as any)?.solver_version : null) ?? null,
+          inputHash: (hasResults ? (results as any)?.input_sha256 : null) ?? null,
+          acceptance: verdict.label ?? (hasResults ? "run" : "not run"),
+        }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={QCAR_PANELS}
+      >
+        <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
 
           {/* Instant Analytical Modal Strip */}
           {(() => {
@@ -720,11 +769,11 @@ function QuarterCarDashboard() {
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Unsprung f_u (uncoupled):</span>
-                    <span className="text-cyan-400 font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
+                    <span className="text-signal font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Damping ζ (uncoupled):</span>
-                    <span className="text-emerald-400 font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
+                    <span className="text-signal font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Wheel Rate k_w:</span>
@@ -838,6 +887,7 @@ function QuarterCarDashboard() {
                 rmsBodyAccel={r.rms_body_accel}
                 rmsTireLoadN={r.rms_tire_load}
                 peakSuspTravelM={r.peak_susp_travel}
+                staticLoadN={(params.m_s + params.m_u) * 9.81}
                 runKey={`${r.time.length}-${r.rms_body_accel}-${r.rms_tire_load}`}
               />
 
@@ -915,12 +965,12 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Acceleration (m/s²)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  0.315, y1:  0.315, line: { color: "rgba(52,211,153,0.3)", dash: "dot", width: 1 } },
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -0.315, y1: -0.315, line: { color: "rgba(52,211,153,0.3)", dash: "dot", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  0.315, y1:  0.315, line: { color: "rgba(156,163,175,0.3)", dash: "dot", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -0.315, y1: -0.315, line: { color: "rgba(156,163,175,0.3)", dash: "dot", width: 1 } },
                             ...cursorShape,
                           ],
                           annotations: [{ x: 0.02, xref: "paper", y: 0.315, yref: "y",
-                            text: "ISO 0.315 m/s²", showarrow: false, font: { color: "#22c55e80", size: 9 }, xanchor: "left" }],
+                            text: "ISO 0.315 m/s²", showarrow: false, font: { color: "#9CA3AF80", size: 9 }, xanchor: "left" }],
                         })}
                         onHover={onTimePlotHover}
                         useResizeHandler style={{ width: "100%", height: "100%" }}
@@ -931,11 +981,11 @@ function QuarterCarDashboard() {
                     {/* Suspension Travel + Tire Deflection */}
                     <PlotBox
                       title="Suspension & Tire Deflection"
-                      description="Relative suspension travel and tire deflection with bump and droop stops"
+                      description="Relative suspension travel and tire deflection with assumed bump and droop stops (not taken from your car)"
                       summaryData={[
                         { label: "Max Susp Travel", value: `${(maxOf(r.susp_travel) * 1000).toFixed(1)} mm` },
                         { label: "Max Tire Deflection", value: `${(maxOf(r.tire_defl) * 1000).toFixed(1)} mm` },
-                        { label: "Jounce Stop Limit", value: "+60 mm" },
+                        { label: "Jounce stop (assumed)", value: "+60 mm, not from your car" },
                       ]}
                     >
                       <Plot
@@ -944,14 +994,16 @@ function QuarterCarDashboard() {
                           title: { text: "Suspension & Tire Deflection", font: { color: "#888", size: 11 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Deflection (mm)", font: { color: "#94A3B8", size: 10 } } },
+                          legend: { ...DARK_BASE.legend, y: -0.34 },
+                          margin: { ...DARK_BASE.margin, b: 84 },
                           shapes: [
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  60, y1:  60, line: { color: "rgba(245,158,11,0.4)", dash: "dash", width: 1 } },
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -40, y1: -40, line: { color: "rgba(245,158,11,0.4)", dash: "dash", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0:  60, y1:  60, line: { color: "rgba(156,163,175,0.4)", dash: "dash", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: -40, y1: -40, line: { color: "rgba(156,163,175,0.4)", dash: "dash", width: 1 } },
                             ...cursorShape,
                           ],
                           annotations: [
-                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Jounce Stop (+60mm)", showarrow: false, font: { color: "#f59e0b90", size: 8.5 }, xanchor: "left" },
-                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Rebound Stop (-40mm)", showarrow: false, font: { color: "#f59e0b90", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Assumed jounce stop (+60 mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Assumed rebound stop (-40 mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
                           ],
                         })}
                         onHover={onTimePlotHover}
@@ -974,7 +1026,7 @@ function QuarterCarDashboard() {
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Transmissibility (–)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [{ type: "line", x0: r.freq_at_peak_tx, x1: r.freq_at_peak_tx, y0: 0, y1: 1, yref: "paper",
-                            line: { color: "rgba(242,169,0,0.2)", dash: "dot", width: 1 } }],
+                            line: { color: "rgba(156,163,175,0.2)", dash: "dot", width: 1 } }],
                           annotations: [{ x: Math.log10(r.freq_at_peak_tx), xref: "x", y: 0.98, yref: "paper",
                             text: `${r.freq_at_peak_tx.toFixed(2)} Hz`, showarrow: false, font: { color: "#888", size: 9 }, xanchor: "left", xshift: 4 }],
                         })}
@@ -1157,9 +1209,9 @@ function QuarterCarDashboard() {
                         <div className="space-y-3 font-mono text-xs">
                           {[
                             { label: "Sprung ωₙ (coupled)",   val: `${r.omega_n_s.toFixed(4)} rad/s`, color: "#C8F04B" },
-                            { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#34d399" : "#f59e0b" },
+                            { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#C8F04B" : "#C8F04B" },
                             { label: "Sprung ωd (coupled)",   val: typeof r.zeta_s === "number" ? `${(r.omega_n_s * Math.sqrt(Math.max(0, 1 - r.zeta_s**2))).toFixed(4)} rad/s` : "Not available (overdamped)", color: "#D4D4D8" },
-                            { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#00aeff" },
+                            { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#C8F04B" },
                             { label: "Unsprung ζ (coupled)",  val: (r.zeta_u as number).toFixed(4),  color: "#D4D4D8" },
                             { label: "k_w",          val: `${r.k_w.toFixed(0)} N/m`,        color: "#D4D4D8" },
                           ].map(({ label, val, color }) => (
@@ -1204,7 +1256,7 @@ function QuarterCarDashboard() {
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "PSD ((m/s²)²/Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" },
                           shapes: [
                             { type: "rect", x0: 1, x1: 1.5, y0: 0, y1: 1, yref: "paper", xref: "x",
-                              fillcolor: "rgba(242,169,0,0.04)", line: { width: 0 } },
+                              fillcolor: "rgba(156,163,175,0.04)", line: { width: 0 } },
                           ],
                           annotations: [{ x: Math.log10(1.25), xref: "x", y: 0.95, yref: "paper",
                             text: "Ride band", showarrow: false, font: { color: "#C8F04B60", size: 9 } }],
@@ -1221,19 +1273,19 @@ function QuarterCarDashboard() {
                           { x: r.freq_hz, y: r.transmissibility_body, type: "scatter", mode: "lines",
                             name: "Body TX", line: { color: "#C8F04B", width: 2 } },
                           { x: r.freq_hz, y: r.transmissibility_wheel, type: "scatter", mode: "lines",
-                            name: "Wheel TX", line: { color: "#00aeff", width: 1.5 } },
+                            name: "Wheel TX", line: { color: "#C8F04B", width: 1.5 } },
                         ]}
                         layout={darkLayout({
                           title: { text: "Transmissibility with ISO Bands", font: { color: "#888", size: 11 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Frequency (Hz)", font: { color: "#94A3B8", size: 10 } }, type: "log" },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "|H(jω)| (–)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "rect", x0: 1, x1: 2, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(52,211,153,0.04)", line: { width: 0 } },
-                            { type: "rect", x0: 8, x1: 15, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(0,174,255,0.04)", line: { width: 0 } },
+                            { type: "rect", x0: 1, x1: 2, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(156,163,175,0.04)", line: { width: 0 } },
+                            { type: "rect", x0: 8, x1: 15, y0: 0, y1: 1, yref: "paper", xref: "x", fillcolor: "rgba(156,163,175,0.04)", line: { width: 0 } },
                           ],
                           annotations: [
-                            { x: Math.log10(1.4), xref: "x", y: 0.92, yref: "paper", text: "Ride", showarrow: false, font: { color: "#34d39960", size: 9 } },
-                            { x: Math.log10(11), xref: "x", y: 0.92, yref: "paper", text: "Wheel-hop", showarrow: false, font: { color: "#00aeff60", size: 9 } },
+                            { x: Math.log10(1.4), xref: "x", y: 0.92, yref: "paper", text: "Ride", showarrow: false, font: { color: "#C8F04B60", size: 9 } },
+                            { x: Math.log10(11), xref: "x", y: 0.92, yref: "paper", text: "Wheel-hop", showarrow: false, font: { color: "#E5E7EB60", size: 9 } },
                           ],
                         })}
                         useResizeHandler style={{ width: "100%", height: "100%" }}
@@ -1299,14 +1351,14 @@ function QuarterCarDashboard() {
                             return acc;
                           })(),
                           type: "scatter", mode: "lines", name: "Cumulative RMS",
-                          line: { color: "#bf5af2", width: 2 },
+                          line: { color: "#E5E7EB", width: 2 },
                         }]}
                         layout={darkLayout({
                           title: { text: "Cumulative RMS Acceleration", font: { color: "#888", size: 11 } },
                           xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#94A3B8", size: 10 } } },
                           yaxis: { ...DARK_BASE.yaxis, title: { text: "Cum. RMS (m/s²)", font: { color: "#94A3B8", size: 10 } } },
                           shapes: [
-                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: 0.315, y1: 0.315, line: { color: "rgba(52,211,153,0.3)", dash: "dot", width: 1 } },
+                            { type: "line", x0: 0, x1: 1, xref: "paper", y0: 0.315, y1: 0.315, line: { color: "rgba(156,163,175,0.3)", dash: "dot", width: 1 } },
                           ],
                         })}
                         useResizeHandler style={{ width: "100%", height: "100%" }}
@@ -1358,6 +1410,7 @@ function QuarterCarDashboard() {
           {hasResults && r && (
             <div className="space-y-3 shrink-0">
               <DamperScope
+                palette={{ cloud: "#E5E7EB", loop: "#C8F04B", histogram: "#C8F04B" }}
                 time={r.time}
                 zS={r.z_s}
                 zU={r.z_u}
@@ -1375,24 +1428,15 @@ function QuarterCarDashboard() {
             </div>
           )}
         </div>
-        </ShellCenter>
-        <ShellRight>
-          <VerdictRail
-            status={verdict.status}
-            statusLabel={verdict.label}
-            heroes={[
-              { label: "Sprung ƒₙ (coupled)", value: hasResults ? (r as any)?.f_n_s : null, unit: "Hz", decimals: 2 },
-              { label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s : null, decimals: 3 },
-              { label: "RMS body accel (Wk)", value: hasResults ? ((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel) : null, unit: "m/s²", decimals: 3 },
-              { label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? (r as any).peak_susp_travel * 1000 : null, unit: "mm", decimals: 1 },
-            ]}
-            solverVersion={(hasResults ? (results as any)?.solver_version : null)}
-            runId={(hasResults ? (results as any)?.run_id : null)}
-            inputSha256={(hasResults ? (results as any)?.input_sha256 : null)}
-            action={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning, disabled: Boolean(paramValidationError) }}
-          />
-        </ShellRight>
-      </StudioShell>
+        <PanelChips
+          panels={QCAR_PANELS}
+          activeId={`qcar-${activeTab}`}
+          pinned={layers.pinned}
+          onShow={(id) => setActiveTab(Number(id.replace("qcar-", "")))}
+          onPin={layers.pin}
+          variant="in-card"
+        />
+      </StudioCockpit>
     </div>
   );
 }

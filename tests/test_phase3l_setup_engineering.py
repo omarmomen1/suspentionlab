@@ -83,19 +83,16 @@ async def test_phase3l_complete_setup_engineering_workflow(async_test_db: AsyncS
     """
     user_id = str(uuid.uuid4())
     team_id = str(uuid.uuid4())
-    approver_name = "Elena Rostova"
-    approver_role = "Chief Race Engineer & Technical Director"
 
     bundle = await Phase3LSetupEngineeringService.execute_full_workflow(
         db=async_test_db,
         user_id=user_id,
         team_id=team_id,
-        approver_name=approver_name,
-        approver_role=approver_role,
     )
 
     # 1. Top-level status check
-    assert bundle["status"] == "SETUP_ENGINEERING_WORKFLOW_READY"
+    assert bundle["status"] == "SETUP_ENGINEERING_BENCHMARK_COMPLETE_NOT_APPROVED"
+    assert bundle["benchmark"]["is_benchmark"] is True
     assert "execution_timestamp_iso" in bundle
 
     # 2. Stage 1: Problem Definition
@@ -175,29 +172,15 @@ async def test_phase3l_complete_setup_engineering_workflow(async_test_db: AsyncS
     assert dec["outcome"] == "ACCEPT"
     assert dec["status"] == "VALIDATED"  # Pre-approval status
 
-    appr = bundle["approval"]
-    assert appr["status"] == "APPROVED"
-    assert appr["approver_name"] == approver_name
-    assert len(appr["approval_signature"]) == 64
-
-    # 12. Stage 11: Track-Test Prediction
-    pred = bundle["prediction"]
-    assert pred["prediction_id"] == "PRED-P3L-01"
-    assert pred["is_immutable"] is True
-    assert "peak_lateral_accel_g" in pred["expected_delta"]
-    assert len(pred["failure_conditions"]) >= 3
-
-    # 13. Stage 12: Post-Track Reconciliation
-    recon = bundle["reconciliation"]
-    assert recon["reconciliation_id"] == "RECON-P3L-01"
-    assert recon["directional_agreement"] is True
-    assert recon["reconciliation_status"] == "RECONCILED_CONFIRMED"
-    assert recon["original_prediction_hash_verified"] is True
+    # No approval, prediction or reconciliation: nobody signed it and no track session happened.
+    assert bundle["approval"] is None
+    assert bundle["prediction"] is None
+    assert bundle["reconciliation"] is None
 
     # 14. Stage 13: 14-Step Lineage
     lin = bundle["lineage"]
-    assert len(lin) == 14
-    assert lin[0]["stage"] == "RECONCILIATION"
+    assert len(lin) == 11
+    assert lin[0]["stage"] == "DECISION"
     assert lin[-1]["stage"] == "DATASET_PROVENANCE"
 
 
@@ -393,14 +376,13 @@ async def test_hostile_12_decision_has_complete_lineage(async_test_db: AsyncSess
     bundle = await Phase3LSetupEngineeringService.execute_full_workflow(
         db=async_test_db,
         user_id=user_id,
-        approver_name="Elena Rostova",
-        approver_role="Chief Race Engineer",
     )
     lineage = bundle["lineage"]
-    assert len(lineage) == 14
+    assert len(lineage) == 11
     stages = [s["stage"] for s in lineage]
-    assert "RECONCILIATION" in stages
-    assert "TRACK_PREDICTION" in stages
+    assert "RECONCILIATION" not in stages
+    assert "TRACK_PREDICTION" not in stages
+    assert "APPROVAL" not in stages
     assert "DECISION" in stages
     assert "BLIND_VALIDATION" in stages
     assert "MULTI_OBJECTIVE" in stages
@@ -530,7 +512,7 @@ async def test_phase3l_fastapi_rest_endpoints():
         resp_manifest = client.get("/api/v1/setup-engineering/manifest")
         assert resp_manifest.status_code == 200
         manifest_data = resp_manifest.json()
-        assert manifest_data["status"] == "SETUP_ENGINEERING_WORKFLOW_READY"
+        assert manifest_data["status"] == "SETUP_ENGINEERING_BENCHMARK_COMPLETE_NOT_APPROVED"
 
     finally:
         app.dependency_overrides.clear()
