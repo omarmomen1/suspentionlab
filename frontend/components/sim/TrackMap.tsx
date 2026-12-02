@@ -60,11 +60,11 @@ export type ColorMode = "bottleneck" | "speed" | "lateral_g" | "utilization" | "
 
 export const BOTTLENECK_COLORS = {
   POWER: {
-    color: "#06B6D4", // Telemetry Cyan
+    color: "#C8F04B", // Signal Lime
     label: "Power Limited",
     desc: "Full Throttle / Drag Limited",
-    bg: "rgba(6, 182, 212, 0.12)",
-    border: "rgba(6, 182, 212, 0.35)",
+    bg: "rgba(200, 240, 75, 0.12)",
+    border: "rgba(200, 240, 75, 0.35)",
   },
   BRAKING: {
     color: "#F43F5E", // Racing Coral
@@ -74,18 +74,18 @@ export const BOTTLENECK_COLORS = {
     border: "rgba(244, 63, 94, 0.35)",
   },
   UNDERSTEER_FRONT: {
-    color: "#F59E0B", // Precision Amber
+    color: "#E4E4E7", // Neutral White
     label: "Understeer",
     desc: "Front Axle Grip Saturated",
-    bg: "rgba(200,240,75, 0.12)",
-    border: "rgba(200,240,75, 0.35)",
+    bg: "rgba(228, 228, 231, 0.10)",
+    border: "rgba(228, 228, 231, 0.35)",
   },
   OVERSTEER_REAR: {
-    color: "#10B981", // Emerald
+    color: "#A1A1AA", // Neutral Grey
     label: "Oversteer",
     desc: "Rear Axle Traction Saturated",
-    bg: "rgba(16, 185, 129, 0.12)",
-    border: "rgba(16, 185, 129, 0.35)",
+    bg: "rgba(161, 161, 170, 0.12)",
+    border: "rgba(161, 161, 170, 0.35)",
   },
 };
 
@@ -104,7 +104,7 @@ export function getBottleneckColor(factor?: string): string {
   if (upper.includes("OVERSTEER") || upper.includes("REAR")) {
     return BOTTLENECK_COLORS.OVERSTEER_REAR.color;
   }
-  return "#A855F7";
+  return "#A1A1AA";
 }
 
 function interpolateColor(val: number, min: number, max: number, palette: string[]): string {
@@ -129,10 +129,10 @@ function interpolateColor(val: number, min: number, max: number, palette: string
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-const SPEED_PALETTE = ["#3b82f6", "#C8F04B", "#C8F04B", "#C8F04B", "#ef4444"];
-const LAT_PALETTE = ["#C8F04B", "#C8F04B", "#C8F04B", "#ef4444", "#C8F04B"];
-const UTIL_PALETTE = ["#22c55e", "#84cc16", "#C8F04B", "#C8F04B", "#ef4444"];
-const DELTA_PALETTE = ["#ef4444", "#C8F04B", "#C8F04B", "#C8F04B", "#C8F04B"];
+const SPEED_PALETTE = ["#131A08", "#3F5117", "#7A9B2C", "#C8F04B", "#E3F89A"];
+const LAT_PALETTE = ["#131A08", "#3F5117", "#7A9B2C", "#C8F04B", "#E3F89A"];
+const UTIL_PALETTE = ["#131A08", "#3F5117", "#7A9B2C", "#C8F04B", "#F43F5E"];
+const DELTA_PALETTE = ["#F43F5E", "#6E333E", "#22262E", "#7A9B2C", "#C8F04B"];
 
 export default function TrackMap({
   x_m,
@@ -296,7 +296,7 @@ export default function TrackMap({
 
     const nPoints = Math.min(rawX.length, rawY.length);
     for (let i = 0; i < nPoints - 1; i++) {
-      let col = "#06B6D4";
+      let col = "#C8F04B";
       const factor = rawFactors?.[i];
 
       if (colorMode === "bottleneck" && factor) {
@@ -444,8 +444,8 @@ export default function TrackMap({
       {/* Top Header & Colormap Mode Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#1f2430]">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-[#06B6D4]/15 border border-[#06B6D4]/40 flex items-center justify-center shadow-sm">
-            <MapPin size={13} className="text-[#06B6D4]" />
+          <div className="w-6 h-6 rounded-md bg-[#C8F04B]/15 border border-[#C8F04B]/40 flex items-center justify-center shadow-sm">
+            <MapPin size={13} className="text-[#C8F04B]" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -468,7 +468,7 @@ export default function TrackMap({
             onClick={() => setColorMode("bottleneck")}
             className={`px-2.5 py-1 text-xs font-bold rounded transition-all cursor-pointer ${
               colorMode === "bottleneck"
-                ? "bg-[#06B6D4] text-black shadow-md"
+                ? "bg-[#C8F04B] text-black shadow-md"
                 : "text-zinc-400 hover:text-white"
             }`}
           >
@@ -516,11 +516,11 @@ export default function TrackMap({
       {bottleneckStats && colorMode === "bottleneck" && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#121620] p-2 rounded-lg border border-[#1f2533]">
           {/* Power % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#06B6D4]/10 border border-[#06B6D4]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#06B6D4] shadow-sm shadow-[#06B6D4]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#C8F04B]/10 border border-[#C8F04B]/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#C8F04B] shadow-sm shadow-[#C8F04B]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Power %</div>
-              <div className="text-xs font-black text-[#06B6D4] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-[#C8F04B] font-mono leading-none mt-0.5">
                 {bottleneckStats.powerPct.toFixed(1)}%
               </div>
             </div>
@@ -538,22 +538,22 @@ export default function TrackMap({
           </div>
 
           {/* Understeer % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#F59E0B]/10 border border-[#F59E0B]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#F59E0B] shadow-sm shadow-[#F59E0B]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#E4E4E7]/10 border border-[#E4E4E7]/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#E4E4E7] shadow-sm shadow-[#E4E4E7]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Understeer %</div>
-              <div className="text-xs font-black text-[#F59E0B] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-[#E4E4E7] font-mono leading-none mt-0.5">
                 {bottleneckStats.understeerPct.toFixed(1)}%
               </div>
             </div>
           </div>
 
           {/* Oversteer % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#10B981]/10 border border-[#10B981]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#10B981] shadow-sm shadow-[#10B981]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#A1A1AA]/10 border border-[#A1A1AA]/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-[#A1A1AA] shadow-sm shadow-[#A1A1AA]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Oversteer %</div>
-              <div className="text-xs font-black text-[#10B981] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-[#A1A1AA] font-mono leading-none mt-0.5">
                 {bottleneckStats.oversteerPct.toFixed(1)}%
               </div>
             </div>
@@ -757,7 +757,7 @@ export default function TrackMap({
                 type="button"
                 onClick={() => setRightPanelMode("gg")}
                 className={`px-2 py-0.5 text-xs font-bold rounded transition-all cursor-pointer ${
-                  rightPanelMode === "gg" ? "bg-[#06B6D4] text-black shadow" : "text-zinc-400 hover:text-white"
+                  rightPanelMode === "gg" ? "bg-[#C8F04B] text-black shadow" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 G-G Circle
@@ -775,7 +775,7 @@ export default function TrackMap({
                     type: "scatter",
                     mode: "lines",
                     name: "ay Cornering Limit",
-                    line: { color: "#F59E0B", width: 2 },
+                    line: { color: "#E4E4E7", width: 2 },
                   },
                   {
                     x: ggvSpeedValues,
@@ -783,7 +783,7 @@ export default function TrackMap({
                     type: "scatter",
                     mode: "lines",
                     name: "ax Accel (Powertrain)",
-                    line: { color: "#06B6D4", width: 1.8, dash: "dot" },
+                    line: { color: "#C8F04B", width: 1.8, dash: "dot" },
                   },
                   {
                     x: ggvSpeedValues,
@@ -831,7 +831,7 @@ export default function TrackMap({
                       mode: "lines" as const,
                       name: `Limit @ ${vk} km/h (±${gTotal.toFixed(2)}g)`,
                       line: {
-                        color: idx === 0 ? "#06B6D4" : idx === 1 ? "#F59E0B" : "#F43F5E",
+                        color: idx === 0 ? "#C8F04B" : idx === 1 ? "#E4E4E7" : "#F43F5E",
                         dash: "dash" as const,
                         width: 1.2,
                       },
