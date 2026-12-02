@@ -576,7 +576,7 @@ function ReportContent() {
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
               <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black">G-G Friction Bowl & Driver Exploitation</h3>
-                <div className="h-[280px]">
+                <div className={(plotData?.gg_envelope) ? "h-[280px]" : ""}>
                   {plotData?.gg_envelope ? (
                     <Plot
                       data={[
@@ -611,7 +611,7 @@ function ReportContent() {
 
               <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
                 <h3 className="text-sm font-bold text-white print:text-black">Aerodynamic Downforce vs Speed</h3>
-                <div className="h-[280px]">
+                <div className={(Array.isArray(plotData?.aerodynamics?.speed_kmh) && plotData.aerodynamics.speed_kmh.length > 0) ? "h-[280px]" : ""}>
                   {Array.isArray(plotData?.aerodynamics?.speed_kmh) && plotData.aerodynamics.speed_kmh.length > 0 ? (
                     <Plot
                       data={[
@@ -657,7 +657,7 @@ function ReportContent() {
 
             <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <h3 className="text-sm font-bold text-white print:text-black">Kinematic Camber & Toe Gain Curves</h3>
-              <div className="h-[280px]">
+              <div className={(Array.isArray(plotData?.kinematics?.heave_travel_mm) && plotData.kinematics.heave_travel_mm.length > 0) ? "h-[280px]" : ""}>
                 {Array.isArray(plotData?.kinematics?.heave_travel_mm) && plotData.kinematics.heave_travel_mm.length > 0 ? (
                   <Plot
                     data={[
