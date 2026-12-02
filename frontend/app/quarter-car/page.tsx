@@ -889,11 +889,11 @@ function QuarterCarDashboard() {
                     {/* Suspension Travel + Tire Deflection */}
                     <PlotBox
                       title="Suspension & Tire Deflection"
-                      description="Relative suspension travel and tire deflection with bump and droop stops"
+                      description="Relative suspension travel and tire deflection with assumed bump and droop stops (not taken from your car)"
                       summaryData={[
                         { label: "Max Susp Travel", value: `${(maxOf(r.susp_travel) * 1000).toFixed(1)} mm` },
                         { label: "Max Tire Deflection", value: `${(maxOf(r.tire_defl) * 1000).toFixed(1)} mm` },
-                        { label: "Jounce Stop Limit", value: "+60 mm" },
+                        { label: "Jounce stop (assumed)", value: "+60 mm, not from your car" },
                       ]}
                     >
                       <Plot
@@ -910,8 +910,8 @@ function QuarterCarDashboard() {
                             ...cursorShape,
                           ],
                           annotations: [
-                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Jounce Stop (+60mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
-                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Rebound Stop (-40mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: 60, yref: "y", text: "Assumed jounce stop (+60 mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
+                            { x: 0.02, xref: "paper", y: -40, yref: "y", text: "Assumed rebound stop (-40 mm)", showarrow: false, font: { color: "#9CA3AF", size: 8.5 }, xanchor: "left" },
                           ],
                         })}
                         onHover={onTimePlotHover}
