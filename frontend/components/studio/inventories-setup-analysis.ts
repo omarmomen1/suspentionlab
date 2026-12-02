@@ -154,3 +154,24 @@ export const HALF_CAR_DETAILS: StudioItem[] = [
   item("half-car.detail.scope_note", "Model scope note", "detail", 3),
 ];
 export const HALF_CAR_INVENTORY: StudioItem[] = [...HALF_CAR_NUMBERS, ...HALF_CAR_PANELS, ...HALF_CAR_DETAILS];
+
+export const DURABILITY_NUMBERS: StudioItem[] = [
+  item("durability.number.score", "Durability score", "number", 1),
+  item("durability.number.comfort", "Comfort rating", "number", 1),
+  item("durability.number.vdv", "Vibration dose value", "number", 1),
+  item("durability.number.limiting", "Limiting component index", "number", 1),
+];
+export const DURABILITY_PANELS: StudioItem[] = [
+  item("durability.panel.components", "Component life", "panel", 2),
+  item("durability.panel.score", "Durability score gauge", "panel", 2),
+];
+export const DURABILITY_DETAILS: StudioItem[] = [
+  item("durability.action.run", "Analyze", "action", 1),
+  item("durability.control.road_class", "Road class", "control", 1),
+  item("durability.control.speed", "Vehicle speed", "control", 1),
+  item("durability.control.vehicle", "Vehicle parameters", "control", 3),
+  item("durability.detail.schematic", "Schematic constants badge", "detail", 2),
+  item("durability.detail.ranking", "Ranking disclaimer", "detail", 2),
+  item("durability.detail.summary", "Result summary", "detail", 2),
+];
+export const DURABILITY_INVENTORY: StudioItem[] = [...DURABILITY_NUMBERS, ...DURABILITY_PANELS, ...DURABILITY_DETAILS];
