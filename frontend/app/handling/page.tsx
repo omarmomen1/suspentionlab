@@ -36,8 +36,9 @@ import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
 import StudioCard from "../../components/studio/StudioCard";
 import PanelChips from "../../components/studio/PanelChips";
-import { StudioItem } from "../../components/studio/viewMode";
+import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { HANDLING_INVENTORY, HANDLING_PANELS } from "./inventory";
 import { verdictStatus, gateValidatedTier, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
@@ -74,13 +75,18 @@ const TABS = [
   { label: "Sensitivity", icon: Sliders },
 ];
 
-/** The six analyses this page can show, in the cockpit's own vocabulary. */
-const HANDLING_PANELS: StudioItem[] = TABS.map((t, i) => ({
-  id: `handling-${i}`,
-  label: t.label,
-  kind: "panel",
-  layer: 2,
-}));
+/**
+ * Tab index -> panel id. The ids themselves live in ./inventory, so the checklist the tests
+ * run and the sections this page mounts cannot drift apart.
+ */
+const PANEL_FOR_TAB: string[] = [
+  "handling.panel.diagram",
+  "handling.panel.load_transfer",
+  "handling.panel.tire_utilization",
+  "handling.panel.yaw_scenarios",
+  "handling.panel.setup_comparison",
+  "handling.panel.sensitivity",
+];
 
 type Toast = { msg: string; type: "success" | "error" };
 
@@ -89,6 +95,9 @@ function HandlingDashboard() {
   const [isRunning, setIsRunning] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
   const layers = useStudioLayers("handling");
+  // Every panel stays mounted: the mode only decides which one carries the hidden class, so a
+  // solved run, a scroll position or an unsolved sweep survives the Compact/Full toggle.
+  const visibility = panelVisibility(layers.mode, HANDLING_PANELS, layers.pinned, PANEL_FOR_TAB[activeTab]);
   const [toast, setToast] = useState<Toast | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [telemetryData, setTelemetryData] = useState<any | null>(null);
@@ -415,10 +424,10 @@ function HandlingDashboard() {
           tone: isRunning ? "idle" : verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : "warn",
         }}
         numbers={[
-          { id: "kus", label: "Understeer gradient", value: isRunning ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
-          { id: "ay", label: "Peak lateral grip", value: isRunning ? "\u2014" : peakAy.toFixed(2), unit: "G" },
-          { id: "tau", label: "Yaw time constant", value: isRunning ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
-          { id: "axle", label: "Limiting axle", value: isRunning ? "\u2014" : limitingAxle },
+          { id: "handling.number.understeer_gradient", label: "Understeer gradient", value: isRunning ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
+          { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: isRunning ? "\u2014" : peakAy.toFixed(2), unit: "G" },
+          { id: "handling.number.yaw_time_constant", label: "Yaw time constant", value: isRunning ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
+          { id: "handling.number.limiting_axle", label: "Limiting axle", value: isRunning ? "\u2014" : limitingAxle },
         ]}
         primaryAction={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning, disabled: isRunning }}
         onUndo={canUndo ? undo : undefined}
@@ -632,7 +641,7 @@ function HandlingDashboard() {
         onModeChange={layers.setMode}
         pinned={layers.pinned}
         onPin={layers.pin}
-        inventory={HANDLING_PANELS}
+        inventory={HANDLING_INVENTORY}
       >
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
@@ -650,7 +659,13 @@ function HandlingDashboard() {
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded border border-hairline bg-panel">
           <div className="min-h-0 flex-1 overflow-hidden">
             {/* TAB 0: Handling Diagram */}
-            {activeTab === 0 && diagramData && (
+            {diagramData && (
+              <section
+                id="panel-handling.panel.diagram"
+                data-testid="handling-panel-diagram"
+                data-panel-state={visibility.shown.includes("handling.panel.diagram") ? "shown" : "hidden"}
+                className={`${panelClassName(visibility, "handling.panel.diagram")} h-full min-h-0`}
+              >
               <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                 {/* Steer vs Ay */}
                 <PlotBox>
@@ -785,10 +800,17 @@ function HandlingDashboard() {
                   />
                 </PlotBox>
               </div>
+              </section>
             )}
 
             {/* TAB 1: Load Transfer Breakdown */}
-            {activeTab === 1 && diagramData && (
+            {diagramData && (
+              <section
+                id="panel-handling.panel.load_transfer"
+                data-testid="handling-panel-load_transfer"
+                data-panel-state={visibility.shown.includes("handling.panel.load_transfer") ? "shown" : "hidden"}
+                className={`${panelClassName(visibility, "handling.panel.load_transfer")} h-full min-h-0`}
+              >
               <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                 {/* Front Load Transfer Stacked */}
                 <PlotBox>
@@ -917,10 +939,17 @@ function HandlingDashboard() {
                   </div>
                 </div>
               </div>
+              </section>
             )}
 
             {/* TAB 2: 4-Corner Tire Utilization */}
-            {activeTab === 2 && diagramData && (
+            {diagramData && (
+              <section
+                id="panel-handling.panel.tire_utilization"
+                data-testid="handling-panel-tire_utilization"
+                data-panel-state={visibility.shown.includes("handling.panel.tire_utilization") ? "shown" : "hidden"}
+                className={`${panelClassName(visibility, "handling.panel.tire_utilization")} h-full min-h-0`}
+              >
               <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                 {/* 4-Wheel Schematic Display */}
                 <div className="bg-[#121215] p-5 flex flex-col justify-between">
@@ -1024,10 +1053,17 @@ function HandlingDashboard() {
                   />
                 </PlotBox>
               </div>
+              </section>
             )}
 
             {/* TAB 3: Dynamic Yaw Scenarios */}
-            {activeTab === 3 && scenarioData && (
+            {scenarioData && (
+              <section
+                id="panel-handling.panel.yaw_scenarios"
+                data-testid="handling-panel-yaw_scenarios"
+                data-panel-state={visibility.shown.includes("handling.panel.yaw_scenarios") ? "shown" : "hidden"}
+                className={`${panelClassName(visibility, "handling.panel.yaw_scenarios")} h-full min-h-0`}
+              >
               <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                 {/* Yaw Rate over time */}
                 <PlotBox>
@@ -1146,10 +1182,17 @@ function HandlingDashboard() {
                   </div>
                 </div>
               </div>
+              </section>
             )}
 
             {/* TAB 4: Setup Comparison */}
-            {activeTab === 4 && comparisonData && (
+            {comparisonData && (
+              <section
+                id="panel-handling.panel.setup_comparison"
+                data-testid="handling-panel-setup_comparison"
+                data-panel-state={visibility.shown.includes("handling.panel.setup_comparison") ? "shown" : "hidden"}
+                className={`${panelClassName(visibility, "handling.panel.setup_comparison")} h-full min-h-0`}
+              >
               <div className="flex flex-col h-full overflow-y-auto custom-scrollbar p-5 gap-4">
                 {/* Header Controls for Setup Comparison */}
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-[#222] gap-2">
@@ -1301,10 +1344,17 @@ function HandlingDashboard() {
                   </div>
                 </div>
               </div>
+              </section>
             )}
 
             {/* TAB 5: Parameter Sensitivity */}
-            {activeTab === 5 && (
+            {(
+              <section
+                id="panel-handling.panel.sensitivity"
+                data-testid="handling-panel-sensitivity"
+                data-panel-state={visibility.shown.includes("handling.panel.sensitivity") ? "shown" : "hidden"}
+                className={`${panelClassName(visibility, "handling.panel.sensitivity")} h-full min-h-0`}
+              >
               <div className="flex flex-col h-full p-5 gap-4 overflow-y-auto custom-scrollbar">
                 <div className="flex items-center justify-between pb-3 border-b border-[#222]">
                   <div className="flex items-center gap-3">
@@ -1383,6 +1433,7 @@ function HandlingDashboard() {
                   </div>
                 )}
               </div>
+              </section>
             )}
           </div>
           {diagramData?.points && diagramData.points.length > 0 && (
@@ -1396,9 +1447,12 @@ function HandlingDashboard() {
           </div>
           <PanelChips
             panels={HANDLING_PANELS}
-            activeId={`handling-${activeTab}`}
+            activeId={PANEL_FOR_TAB[activeTab]}
             pinned={layers.pinned}
-            onShow={(id) => setActiveTab(Number(id.replace("handling-", "")))}
+            onShow={(id) => {
+              const index = PANEL_FOR_TAB.indexOf(id);
+              if (index >= 0) setActiveTab(index);
+            }}
             onPin={layers.pin}
             variant="in-card"
           />
