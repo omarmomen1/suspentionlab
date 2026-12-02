@@ -459,18 +459,26 @@ export default function AuditPage() {
             <table className="w-full text-left text-xs border-collapse">
               <thead>
                 <tr className="border-b border-white/[0.08] bg-white/[0.02] text-gray-400 font-semibold uppercase tracking-wider text-xs">
-                  <th className="py-3 px-2 sm:px-4 w-12 sm:w-16 text-center">Seq #</th>
-                  <th className="py-3 px-2 sm:px-4">
+                  <th className="py-3 px-1.5 sm:px-4 w-10 sm:w-16 text-center">
+                    <span className="sm:hidden">Seq</span>
+                    <span className="hidden sm:inline">Seq #</span>
+                  </th>
+                  <th className="py-3 px-1.5 sm:px-4">
                     <span className="sm:hidden">Time</span>
                     <span className="hidden sm:inline">Timestamp (UTC)</span>
                   </th>
-                  <th className="py-3 px-2 sm:px-4">Event Type</th>
+                  <th className="py-3 px-1.5 sm:px-4">
+                    <span className="sm:hidden">Event</span>
+                    <span className="hidden sm:inline">Event Type</span>
+                  </th>
                   <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Actor</th>
                   <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Artifact</th>
                   <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Previous Hash</th>
                   <th className="py-3 px-2 sm:px-4 hidden sm:table-cell">Record Hash</th>
-                  <th className="py-3 px-2 sm:px-4 text-center">Integrity</th>
-                  <th className="py-3 px-2 sm:px-4 text-right">Details</th>
+                  <th className="py-3 px-1.5 sm:px-4 text-center">Integrity</th>
+                  <th className="py-3 px-1.5 sm:px-4 text-right">
+                    <span className="hidden sm:inline">Details</span>
+                  </th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-white/[0.04]">
@@ -494,12 +502,12 @@ export default function AuditPage() {
                       <tr key={entry.id} className="hover:bg-white/[0.02] transition-colors group">
                         
                         {/* Sequence Number */}
-                        <td className="py-3.5 px-2 sm:px-4 text-center font-mono font-bold text-gray-400">
+                        <td className="py-3.5 px-1.5 sm:px-4 text-center font-mono font-bold text-gray-400">
                           #{entry.sequence_number}
                         </td>
 
                         {/* Timestamp */}
-                        <td className="py-3.5 px-2 sm:px-4 font-mono text-gray-300 text-xs whitespace-nowrap">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-gray-300 text-xs whitespace-nowrap">
                           <span className="sm:hidden">
                             {entry.timestamp ? new Date(entry.timestamp).toISOString().slice(11, 19) : "—"}
                           </span>
@@ -509,20 +517,20 @@ export default function AuditPage() {
                         </td>
 
                         {/* Event Category Badge */}
-                        <td className="py-3.5 px-2 sm:px-4 whitespace-nowrap">
-                          <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold border ${cat.bg} ${cat.color} ${cat.border}`}>
-                            {entry.event}
+                        <td className="py-3.5 px-1.5 sm:px-4 max-w-[104px] sm:max-w-none">
+                          <span className={`inline-flex items-center gap-1 px-2 sm:px-2.5 py-0.5 rounded-full text-[11px] sm:text-xs font-semibold border max-w-full ${cat.bg} ${cat.color} ${cat.border}`}>
+                            <span className="truncate">{entry.event}</span>
                           </span>
                         </td>
 
                         {/* Actor */}
-                        <td className="py-3.5 px-2 sm:px-4 font-mono text-gray-300 text-xs max-w-[140px] truncate hidden sm:table-cell">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-gray-300 text-xs max-w-[140px] truncate hidden sm:table-cell">
                           <div className="truncate text-white font-medium">{entry.user_id || "system"}</div>
                           <div className="text-xs text-zinc-400">{entry.ip || "127.0.0.1"}</div>
                         </td>
 
                         {/* Artifact */}
-                        <td className="py-3.5 px-2 sm:px-4 font-mono text-gray-300 text-xs max-w-[150px] truncate hidden sm:table-cell">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-gray-300 text-xs max-w-[150px] truncate hidden sm:table-cell">
                           {entry.artifact_id ? (
                             <span className="text-signal bg-signal/10 px-1.5 py-0.5 rounded border border-signal/20">
                               {entry.artifact_id}
@@ -533,7 +541,7 @@ export default function AuditPage() {
                         </td>
 
                         {/* Previous Hash */}
-                        <td className="py-3.5 px-2 sm:px-4 font-mono text-xs text-zinc-400 max-w-[120px] truncate hidden sm:table-cell">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-xs text-zinc-400 max-w-[120px] truncate hidden sm:table-cell">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate">{entry.previous_hash || "GENESIS"}</span>
                             <button
@@ -546,7 +554,7 @@ export default function AuditPage() {
                         </td>
 
                         {/* Record Hash */}
-                        <td className="py-3.5 px-2 sm:px-4 font-mono text-xs text-gray-300 max-w-[120px] truncate hidden sm:table-cell">
+                        <td className="py-3.5 px-1.5 sm:px-4 font-mono text-xs text-gray-300 max-w-[120px] truncate hidden sm:table-cell">
                           <div className="flex items-center gap-1.5">
                             <span className="truncate">{entry.hash}</span>
                             <button
@@ -559,7 +567,7 @@ export default function AuditPage() {
                         </td>
 
                         {/* Integrity Badge - the one place colour carries meaning on this page */}
-                        <td className="py-3.5 px-2 sm:px-4 text-center whitespace-nowrap">
+                        <td className="py-3.5 px-1.5 sm:px-4 text-center whitespace-nowrap">
                           {verification === null ? (
                             <span className="inline-flex items-center gap-1 text-xs font-bold text-zinc-300 bg-white/[0.06] px-2 py-0.5 rounded-full border border-white/10">
                               <ShieldCheck size={11} /> UNCHECKED
@@ -576,7 +584,7 @@ export default function AuditPage() {
                         </td>
 
                         {/* Inspect Button */}
-                        <td className="py-3.5 px-2 sm:px-4 text-right whitespace-nowrap">
+                        <td className="py-3.5 px-1.5 sm:px-4 text-right whitespace-nowrap">
                           <button
                             onClick={() => setSelectedEntry(entry)}
                             aria-label={`Inspect sequence ${entry.sequence_number}`}
