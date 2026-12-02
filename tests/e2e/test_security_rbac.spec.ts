@@ -45,7 +45,7 @@ test.describe('SuspensionLab PRO - Enterprise Security, Rate Limiting & Approval
     // Verify user role badges and enterprise tier rendered
     await expect(page.getByText(process.env.SL_E2E_EMAIL!)).toBeVisible({ timeout: 15000 });
     await page.getByRole('button', { name: 'Billing', exact: true }).click();
-    await expect(page.getByText('Race Team & Consultancy Pass ($499/yr)', { exact: true })).toBeVisible();
+    await expect(page.getByText('Team Pass ($499 per seat/yr)', { exact: true })).toBeVisible();
 
     // Verify /auth/me in browser context returns permissions including setup:approve
     const meRes = await page.evaluate(async () => {

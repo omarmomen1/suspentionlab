@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import logging
 import uuid as _uuid
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
@@ -20,6 +21,7 @@ from sqlalchemy.exc import IntegrityError
 
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.organization import Organization
+from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.trial import Trial
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.security.auth import verify_api_key, PlanTier
@@ -34,6 +36,20 @@ from suspensionlab.backend.config import settings
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/billing", tags=["billing-gumroad"])
+
+# Team Pass pricing decision (Dec 2026): $499 per seat per year, 3 seats minimum.
+# Gumroad's seat picker starts at 1, so the minimum is enforced at activation.
+TEAM_PASS_MIN_SEATS = 3
+
+
+def _purchase_seat_count(purchase: dict) -> int | None:
+    """Seats bought with a per-seat (multiseat) Gumroad purchase. None when the
+    purchase carries no usable positive quantity."""
+    try:
+        seats = int(purchase.get("quantity"))
+    except (TypeError, ValueError):
+        return None
+    return seats if seats > 0 else None
 
 
 class LicenseVerificationRequest(BaseModel):
@@ -51,6 +67,7 @@ async def _apply_license_upgrade(
     user_data: dict | object,
     target_plan: PlanTier,
     license_key: str,
+    seats: int | None = None,
 ) -> LicenseVerificationResponse:
     """Persist plan upgrade, license key binding, and convert any active/expired trial."""
     raw_uid = user_data.get("user_id") if isinstance(user_data, dict) else getattr(user_data, "user_id", None)
@@ -66,6 +83,23 @@ async def _apply_license_upgrade(
     # Pass B: record entitlement provenance so a later Stripe subscription.deleted
     # can never downgrade a Gumroad/SLPRO entitlement.
     user_model.plan_source = "gumroad" if not license_key.startswith("SLPRO-") else "license_key"
+    # A fresh activation clears any recorded end-of-period from an earlier,
+    # cancelled subscription under a different license key.
+    user_model.plan_ends_at = None
+
+    if target_plan == PlanTier.ENTERPRISE:
+        # The seat count bought with a Gumroad Team Pass becomes the cap on the
+        # user's team (copied onto the team at creation in teams_routes.py).
+        if seats is not None:
+            user_model.team_pass_seats = seats
+        # A new Team Pass restores teams this user owns that a previous refund or
+        # cancellation already ended, mirroring the organization handling below.
+        owned_teams = await db.execute(select(Team).where(Team.owner_id == user_model.id))
+        for team in owned_teams.scalars().all():
+            team.plan = PlanTier.ENTERPRISE.value
+            team.plan_ends_at = None
+            if seats is not None:
+                team.seat_count = seats
 
     if user_model.organization_id:
         org_res = await db.execute(
@@ -189,15 +223,145 @@ async def verify_gumroad_license(
     if purchase.get("subscription_failed_at"):
         raise HTTPException(status_code=400, detail="The subscription for this license has failed.")
 
+    # Team Pass is $499 per seat/year with a 3-seat minimum. Gumroad cannot
+    # enforce the minimum at checkout (its seat picker starts at 1), so it is
+    # enforced here, BEFORE the key is redeemed, with the buyer told exactly how
+    # to fix the purchase.
+    seats: int | None = None
+    if target_plan == PlanTier.ENTERPRISE:
+        seats = _purchase_seat_count(purchase) or 1
+        if seats < TEAM_PASS_MIN_SEATS:
+            raise HTTPException(
+                status_code=400,
+                detail=(
+                    f"Team Pass starts at {TEAM_PASS_MIN_SEATS} seats ($499 per seat/year, "
+                    f"${TEAM_PASS_MIN_SEATS * 499}/year minimum), and this purchase covers "
+                    f"{seats} seat(s). The key was not redeemed. Open the purchase in your "
+                    f"Gumroad library and raise the seat count to at least {TEAM_PASS_MIN_SEATS}, "
+                    f"then activate again - or email enterprise@suspensionlab.pro with your "
+                    f"license key and we will sort out the extra seats or a refund."
+                ),
+            )
+
     # Note: the old `uses > 1` reuse check was dead code (the verify call always
     # sends increment_uses_count=false). Reuse is enforced atomically by the
     # uq_users_gumroad_license_key constraint -> 409 above.
 
-    return await _apply_license_upgrade(db, user_data, target_plan, license_key)
+    return await _apply_license_upgrade(db, user_data, target_plan, license_key, seats=seats)
 
 
 def _truthy(val) -> bool:
     return str(val).strip().lower() in ("1", "true", "yes")
+
+
+def _parse_gumroad_timestamp(raw: str) -> datetime | None:
+    try:
+        ts = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if ts.tzinfo is None:
+        ts = ts.replace(tzinfo=timezone.utc)
+    return ts
+
+
+async def _fetch_gumroad_purchase(product_id: str, license_key: str) -> dict | None:
+    """Server-to-server re-verification of a license against one configured product.
+    Returns the purchase dict, or None when Gumroad says the key is not valid."""
+    try:
+        async with httpx.AsyncClient() as client:
+            resp = await client.post(
+                "https://api.gumroad.com/v2/licenses/verify",
+                data={"product_id": product_id, "license_key": license_key, "increment_uses_count": "false"},
+                timeout=10.0,
+            )
+            data = resp.json()
+    except Exception as e:
+        logger.error("Failed to reach Gumroad API: %s", e)
+        raise HTTPException(status_code=502, detail="Failed to verify license with Gumroad.")
+    if not data.get("success"):
+        return None
+    return data.get("purchase", {}) or {}
+
+
+async def _handle_gumroad_subscription_end(
+    db: AsyncSession,
+    form,
+    resource_name: str,
+) -> dict:
+    """Handle Gumroad "cancellation" / "subscription_ended" resource notifications.
+
+    These only arrive at a post_url registered through Gumroad's resource
+    subscription API (the classic Ping endpoint receives sale pings only), and
+    the subscription payload carries no seller_id: just license_key, product_id
+    and dates. Both the license key and the product id are knowable by the buyer,
+    so the payload itself proves nothing. It is treated purely as a trigger: the
+    license is re-verified against Gumroad's API and the end date is taken from
+    Gumroad's response, never from the ping body.
+
+    On a normal buyer cancellation Gumroad sets cancelled_at to the end of the
+    paid period (the subscription stays alive until then), so the entitlement is
+    recorded to end at that timestamp rather than immediately. subscription_ended
+    carries ended_at, the moment access officially stopped. If Gumroad's own data
+    has no such date the subscription is not in that state (stale or forged ping)
+    and the plan is left untouched; we never invent a date.
+    """
+    license_key = str(form.get("license_key", "") or "").strip()
+    product_id = str(form.get("product_id", "") or "").strip()
+
+    known_products = {
+        p for p in (
+            (settings.gumroad_product_id or "").strip(),
+            (settings.gumroad_team_product_id or "").strip(),
+        ) if p
+    }
+    if not license_key or not product_id or product_id not in known_products:
+        logger.warning("Gumroad %s rejected: unknown product or missing license_key.", resource_name)
+        raise HTTPException(status_code=403, detail="Invalid subscription notification.")
+
+    result = await db.execute(
+        select(User).where(User.gumroad_license_key == license_key).with_for_update()
+    )
+    user_model = result.scalar_one_or_none()
+    if not user_model:
+        # Unknown key: acknowledge so Gumroad stops retrying.
+        logger.warning("Gumroad %s for unknown license key ending ...%s", resource_name, license_key[-4:])
+        return {"received": True}
+
+    purchase = await _fetch_gumroad_purchase(product_id, license_key)
+    if purchase is None:
+        logger.warning(
+            "Gumroad %s: license re-verification failed for key ending ...%s; ignoring.",
+            resource_name, license_key[-4:],
+        )
+        return {"received": True}
+
+    field = "subscription_cancelled_at" if resource_name == "cancellation" else "subscription_ended_at"
+    raw_end = str(purchase.get(field) or "").strip()
+    ends_at = _parse_gumroad_timestamp(raw_end) if raw_end else None
+    if ends_at is None:
+        logger.warning(
+            "Gumroad %s: verified purchase for user %s has no %s; plan left untouched.",
+            resource_name, user_model.id, field,
+        )
+        return {"received": True}
+
+    if user_model.plan_source in (None, "gumroad", "license_key"):
+        user_model.plan_ends_at = ends_at
+        owned = await db.execute(select(Team).where(Team.owner_id == user_model.id))
+        for team in owned.scalars().all():
+            team.plan_ends_at = ends_at
+        await db.commit()
+        logger.info(
+            "Gumroad %s: user %s and owned teams keep %s until %s.",
+            resource_name, user_model.id, user_model.plan, ends_at.isoformat(),
+        )
+    else:
+        logger.warning(
+            "Gumroad %s: user %s entitlement source is '%s'; leaving plan untouched.",
+            resource_name, user_model.id, user_model.plan_source,
+        )
+
+    return {"received": True}
 
 
 @router.post("/gumroad/ping")
@@ -210,12 +374,20 @@ async def gumroad_ping(
     refunded or charged back. Authenticated by matching the ping's seller_id
     against the configured GUMROAD_SELLER_ID.
     """
+    form = await request.form()
+
+    # Subscription resource notifications ("cancellation", "subscription_ended")
+    # use a different payload without seller_id; they are authenticated inside
+    # the handler by re-verifying the license against Gumroad's API.
+    resource_name = str(form.get("resource_name", "") or "").strip()
+    if resource_name in ("cancellation", "subscription_ended"):
+        return await _handle_gumroad_subscription_end(db, form, resource_name)
+
     seller_id = (settings.gumroad_seller_id or "").strip()
     if not seller_id:
         logger.error("GUMROAD_SELLER_ID is not configured; refusing Gumroad ping.")
         raise HTTPException(status_code=503, detail="Gumroad ping is not configured.")
 
-    form = await request.form()
     if str(form.get("seller_id", "")).strip() != seller_id:
         logger.warning("Gumroad ping rejected: seller_id mismatch.")
         raise HTTPException(status_code=403, detail="Invalid seller_id.")
@@ -225,7 +397,8 @@ async def gumroad_ping(
     chargebacked = _truthy(form.get("chargebacked")) or _truthy(form.get("disputed"))
 
     if not (refunded or chargebacked):
-        # Other ping types (sale, cancellation of a non-refunded sub) need no action.
+        # Sale pings need no action; cancellations arrive as subscription
+        # resource notifications and are handled above.
         return {"received": True}
 
     if not license_key:
@@ -244,6 +417,7 @@ async def gumroad_ping(
     if user_model.plan_source in (None, "gumroad", "license_key"):
         user_model.plan = PlanTier.FREE.value
         user_model.plan_source = None
+        user_model.plan_ends_at = None
         if user_model.organization_id:
             org_res = await db.execute(
                 select(Organization).where(Organization.id == user_model.organization_id)
@@ -252,6 +426,12 @@ async def gumroad_ping(
             if org and org.plan in (PlanTier.PRO.value, PlanTier.ENTERPRISE.value):
                 org.plan = PlanTier.FREE.value
                 org.subscription_status = "refunded" if refunded else "chargebacked"
+        # A refunded owner's team must not keep ENTERPRISE: every member inherits
+        # the team's plan, so the team row is ended with the buyer's entitlement.
+        owned = await db.execute(select(Team).where(Team.owner_id == user_model.id))
+        for team in owned.scalars().all():
+            team.plan = PlanTier.FREE.value
+            team.plan_ends_at = None
         await db.commit()
         logger.info(
             "Gumroad ping: downgraded user %s to FREE (%s).",

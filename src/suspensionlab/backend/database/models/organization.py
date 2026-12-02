@@ -41,6 +41,10 @@ class Organization(Base):
     billing_customer_id = Column(String(255), nullable=True)
     billing_subscription_id = Column(String(255), nullable=True)
     subscription_status = Column(String(50), default="active", nullable=False)
+    # UNUSED: nothing reads max_seats. It is written on organization creation and
+    # by the trial service, but no invitation or seat check enforces it, so it must
+    # not be read as a seat gate. Team Pass seats are unlimited by product decision
+    # (Dec 2026). Kept as a column only to avoid a drop migration on live data.
     max_seats = Column(Integer, default=50, nullable=False)
     max_teams = Column(Integer, default=10, nullable=False)
 

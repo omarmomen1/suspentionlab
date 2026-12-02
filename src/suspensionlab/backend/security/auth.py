@@ -54,6 +54,47 @@ def _normalize_plan_key(plan: Any) -> str:
     return str(plan or PlanTier.FREE.value).upper()
 
 
+def _plan_with_expiry(plan: Any, ends_at: Any) -> str:
+    """A paid plan whose recorded end (plan_ends_at) has passed counts as FREE.
+
+    Team Pass: a cancelled Gumroad subscription keeps access until the end of the
+    paid period; that timestamp is stored on the user and on owned teams. None
+    means no expiry.
+    """
+    key = _normalize_plan_key(plan)
+    if ends_at is not None and PLAN_LEVELS.get(key, 0) > 0:
+        if ends_at.tzinfo is None:
+            ends_at = ends_at.replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) >= ends_at:
+            return PlanTier.FREE.value
+    return key
+
+
+def _highest_plan(*plans: Any) -> str:
+    """Entitlement precedence: the highest of the user's own plan, their team's
+    plan and their organisation's plan.
+
+    Previously the organisation won outright, so a paying team member sitting in
+    a stale free/trial organisation was evaluated at the org's plan and lost the
+    team's ENTERPRISE. Paying money must never be worth less than not paying.
+    """
+    keys = [_normalize_plan_key(p) for p in plans if p is not None]
+    if not keys:
+        return PlanTier.FREE.value
+    return max(keys, key=lambda k: PLAN_LEVELS.get(k, 0))
+
+
+def _effective_user_plan(user: "User") -> str:
+    """The plan this request is evaluated at: highest of user, team and org,
+    with recorded entitlement end dates honoured for user and team."""
+    user_plan = _plan_with_expiry(user.plan, getattr(user, "plan_ends_at", None))
+    team_plan = None
+    if user.team and user.team.plan:
+        team_plan = _plan_with_expiry(user.team.plan, getattr(user.team, "plan_ends_at", None))
+    org_plan = user.organization.plan if user.organization and user.organization.plan else None
+    return _highest_plan(user_plan, team_plan, org_plan)
+
+
 def _format_trial_expiry(trial: Any) -> str | None:
     expires_at = getattr(trial, "expires_at", None)
     if expires_at is None:
@@ -263,11 +304,7 @@ async def verify_api_key(
             request.state.user_id = str(user.id)
             log_audit_event("LOGIN_SUCCESS", user_id=str(user.id), ip=ip)
 
-            effective_plan = user.plan
-            if user.organization and user.organization.plan:
-                effective_plan = user.organization.plan
-            elif user.team and user.team.plan:
-                effective_plan = user.team.plan
+            effective_plan = _effective_user_plan(user)
 
             # Calculate granted permissions
             perms = set()
@@ -365,11 +402,7 @@ async def verify_api_key(
                     if user:
                         request.state.user_id = str(user.id)
                         log_audit_event("LOGIN_SUCCESS", user_id=str(user.id), ip=ip)
-                        effective_plan = user.plan
-                        if user.organization and user.organization.plan:
-                            effective_plan = user.organization.plan
-                        elif user.team and user.team.plan:
-                            effective_plan = user.team.plan
+                        effective_plan = _effective_user_plan(user)
 
                         perms = set()
                         if user.team_id and user.team_role:
@@ -444,11 +477,7 @@ async def verify_api_key(
         if user:
             request.state.user_id = str(user.id)
             log_audit_event("LOGIN_SUCCESS", user_id=str(user.id), ip=ip)
-            effective_plan = user.plan
-            if user.organization and user.organization.plan:
-                effective_plan = user.organization.plan
-            elif user.team and user.team.plan:
-                effective_plan = user.team.plan
+            effective_plan = _effective_user_plan(user)
 
             perms = set()
             if user.team_id and user.team_role:

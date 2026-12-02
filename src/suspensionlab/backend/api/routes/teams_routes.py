@@ -10,7 +10,7 @@ from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, EmailStr, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -43,6 +43,9 @@ class TeamResponse(BaseModel):
     owner_id: str
     plan: str
     data_region: str = "eu-central"
+    # Team Pass seat cap bought with the owner's Gumroad purchase. None = no cap
+    # (legacy teams and SLPRO direct-invoice keys).
+    seat_count: int | None = None
     members: List[TeamMemberResponse]
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
@@ -73,6 +76,9 @@ async def create_team(
         suffix += 1
         slug = f"{base_slug}-{suffix}"
 
+    result = await db.execute(select(User).where(User.id == uuid.UUID(user.user_id)))
+    db_user = result.scalar_one()
+
     team_id = uuid.uuid4()
     team = Team(
         id=team_id,
@@ -80,12 +86,13 @@ async def create_team(
         slug=slug,
         owner_id=uuid.UUID(user.user_id),
         plan=PlanTier.ENTERPRISE,
+        # Team Pass: the buyer's purchased seat count becomes the team's cap.
+        # None = no cap (SLPRO direct-invoice keys and pre-seat-cap entitlements).
+        seat_count=db_user.team_pass_seats,
     )
     db.add(team)
     
     # Update user to be in the team
-    result = await db.execute(select(User).where(User.id == uuid.UUID(user.user_id)))
-    db_user = result.scalar_one()
     db_user.team_id = team_id
     db_user.team_role = "Owner"
 
@@ -103,6 +110,7 @@ async def create_team(
         owner_id=str(team.owner_id),
         plan=team.plan,
         data_region=team.data_region,
+        seat_count=team.seat_count,
         members=[TeamMemberResponse(id=str(db_user.id), name=db_user.name or "", email=db_user.email, role=db_user.team_role)]
     )
 
@@ -117,7 +125,7 @@ async def get_team(
     team_result = await db.execute(
         select(Team)
         .options(selectinload(Team.members))
-        .where(Team.id == user.team_id)
+        .where(Team.id == uuid.UUID(str(user.team_id)))
     )
     team = team_result.scalar_one_or_none()
     if not team:
@@ -130,6 +138,7 @@ async def get_team(
         owner_id=str(team.owner_id),
         plan=team.plan,
         data_region=team.data_region,
+        seat_count=team.seat_count,
         members=[
             TeamMemberResponse(
                 id=str(m.id),
@@ -160,7 +169,7 @@ async def invite_member(
     if inviter.team_role not in ["Owner", "Admin"]:
         raise HTTPException(status_code=403, detail="Viewer cannot perform write operations.")
 
-    team_result = await db.execute(select(Team).where(Team.id == user.team_id))
+    team_result = await db.execute(select(Team).where(Team.id == uuid.UUID(str(user.team_id))))
     team = team_result.scalar_one()
 
     user_result = await db.execute(select(User).where(User.email == req.email.lower()))
@@ -171,6 +180,21 @@ async def invite_member(
 
     if target_user.team_id:
         raise HTTPException(status_code=400, detail="User is already in a team.")
+
+    # Team Pass seat cap: the owner's Gumroad purchase bought seat_count seats
+    # ($499 per seat/year) and invitations may not exceed them. Removing a member
+    # frees the seat because the cap is checked against live membership.
+    if team.seat_count is not None:
+        count_res = await db.execute(select(func.count(User.id)).where(User.team_id == team.id))
+        if (count_res.scalar_one() or 0) >= team.seat_count:
+            raise HTTPException(
+                status_code=403,
+                detail=(
+                    f"All {team.seat_count} seats on this Team Pass are taken. "
+                    f"Remove a member to free a seat, or email enterprise@suspensionlab.pro "
+                    f"to add seats to the pass."
+                ),
+            )
 
     if req.role not in VALID_ROLES:
         raise HTTPException(status_code=400, detail=f"Invalid role specified. Valid roles: {VALID_ROLES}.")
@@ -199,7 +223,7 @@ async def remove_member(
     if inviter.team_role not in ["Owner", "Admin"] and member_id != user.user_id:
         raise HTTPException(status_code=403, detail="Viewer cannot perform write operations.")
 
-    team_result = await db.execute(select(Team).where(Team.id == user.team_id))
+    team_result = await db.execute(select(Team).where(Team.id == uuid.UUID(str(user.team_id))))
     team = team_result.scalar_one()
 
     if member_id == str(team.owner_id):
@@ -233,7 +257,7 @@ async def get_team_analytics(
     from suspensionlab.backend.database.models.job import JobRecord
     
     # Get all team members
-    members_result = await db.execute(select(User.id).where(User.team_id == user.team_id))
+    members_result = await db.execute(select(User.id).where(User.team_id == uuid.UUID(str(user.team_id))))
     member_ids = members_result.scalars().all()
     
     # Aggregate jobs for the team
