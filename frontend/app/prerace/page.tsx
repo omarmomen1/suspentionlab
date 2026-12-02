@@ -149,7 +149,6 @@ export default function PreRacePage() {
     ...(c.baseline.best_s != null ? [{ id: "prerace.number.base_best", label: `${brief.setup_sheet.baseline_label} best`, value: c.baseline.best_s.toFixed(3), unit: "s" }] : []),
     ...(c.candidate.best_s != null ? [{ id: "prerace.number.cand_best", label: `${brief.setup_sheet.candidate_label} best`, value: c.candidate.best_s.toFixed(3), unit: "s" }] : []),
   ] : [];
-  if (brief && c && numbers.length % 2 === 1) numbers.push({ id: "prerace.number.laps", label: "Laps compared", value: `${c.baseline.n} / ${c.candidate.n}`, tone: "plain" });
   const rows = brief ? brief.setup_sheet.rows.filter((r) => r.candidate != null).map((r) => ({ label: r.parameter, value: String(r.candidate), unit: r.unit || undefined })) : [];
   const sheetPanel = brief ? { item: PANELS[2], body: (
     <div className="overflow-x-auto">

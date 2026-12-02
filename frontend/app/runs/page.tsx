@@ -122,10 +122,6 @@ export default function RunsPage() {
     ] : []),
     ...(intact !== null ? [{ id: "runs.number.intact", label: "Seal check", value: intact ? "intact" : "broken", tone: (intact ? "ok" : "plain") as "ok" | "plain" }] : []),
   ];
-  if (numbers.length % 2 === 1) {
-    if (budget) numbers.push({ id: "runs.number.tolerance", label: "Budget tolerance", value: String(budget.tolerance_s), unit: "s", tone: "plain" });
-    else if (seal) numbers.push({ id: "runs.number.hash", label: "SHA-256", value: seal.sha256.slice(0, 8), tone: "plain" });
-  }
   const filled = (v: string) => v.trim() !== "" && v.trim() !== "{}";
   const rows = [
     ...(filled(bf.runId) ? [{ label: "Budget run", value: bf.runId }] : []),

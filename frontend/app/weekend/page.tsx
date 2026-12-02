@@ -94,9 +94,6 @@ export default function WeekendPage() {
     pickNumber("quali"), pickNumber("race"), pickNumber("wet"),
     best[0] ? { id: "weekend.number.best_change", label: "Best per garage minute", value: best[0].change, unit: `${best[0].gain_s_per_garage_minute.toFixed(4)} s/min`, tone: "ok" as const } : null,
   ].filter((n): n is CockpitNumber => Boolean(n)) : [];
-  // The cockpit card is a 2x2 grid: keep it even with a real count, never a blank cell.
-  if (res && numbers.length % 2 === 1) numbers.push({ id: "weekend.number.changes_ranked", label: "Changes ranked", value: String(best.length), tone: "plain" });
-
   const outcomeLines = form.outcomes.split("\n").filter((l) => l.trim()).length;
   const changeLines = form.changes.split("\n").filter((l) => l.trim()).length;
   const rows = [
