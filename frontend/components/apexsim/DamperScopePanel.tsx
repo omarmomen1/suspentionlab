@@ -23,8 +23,9 @@ export default function DamperScopePanel({ simResult }: DamperScopePanelProps) {
     const fArr = h.force_n;
     if (!vArr.length || vArr.length !== fArr.length) return null;
 
-    // Downsample smoothly for crisp SVG rendering
-    const stride = Math.max(1, Math.floor(vArr.length / 240));
+    // Downsample smoothly for crisp SVG rendering. 1000 points keeps the
+    // hysteresis loop smooth (240 rendered it as a coarse polygon).
+    const stride = Math.max(1, Math.floor(vArr.length / 1000));
     const pts: Array<{ v: number; f: number }> = [];
     for (let i = 0; i < vArr.length; i += stride) {
       pts.push({ v: vArr[i], f: fArr[i] });

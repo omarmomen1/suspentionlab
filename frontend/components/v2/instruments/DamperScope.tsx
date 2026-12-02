@@ -77,7 +77,9 @@ export default function DamperScope({ time, zS, zU, dzS, dzU, suspTravelM, dampe
   );
   // Work loop: force against displacement.
   const [xLo, xHi] = scale(loop.x_mm);
-  const path = thin(loop.x_mm.map((x, i) => [x, loop.force_N[i]] as [number, number]), 800)
+  // Budget matches the backend's HD trace decimation so a loop is never
+  // re-coarsened below what the solver returned (thin() is a no-op below it).
+  const path = thin(loop.x_mm.map((x, i) => [x, loop.force_N[i]] as [number, number]), 8000)
     .map(([x, f], i) => `${i ? "L" : "M"}${px(x, xLo, xHi).toFixed(1)},${py(f, fLo, fHi).toFixed(1)}`).join(" ");
   const hMax = Math.max(1e-9, ...hist.fraction);
 

@@ -8,7 +8,9 @@ from suspensionlab.backend.security.auth import verify_api_key, require_permissi
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.core.compute_governance import bounded_run, assert_user_concurrency, meter_simulation
 from suspensionlab.shared.models import HalfCarSimulateRequest, PlanTier
-from suspensionlab.physics.half_car import HalfCarParams, RoadProfile, run_half_car_analysis
+from suspensionlab.physics.half_car import HalfCarParams, RoadProfile
+# HD wrapper: same frozen physics, duration-aware aligned trace decimation.
+from suspensionlab.physics.trace_pipelines import run_half_car_analysis_hd
 from typing import Any
 
 router = APIRouter(dependencies=[Depends(require_plan(PlanTier.PRO))])
@@ -31,7 +33,7 @@ async def simulate_half_car(
         await meter_simulation(db, str(user.user_id), str(getattr(user, "plan", "FREE")))
         p = HalfCarParams(**payload.params.model_dump())
         r = RoadProfile(**payload.profile.model_dump())
-        raw_res = await bounded_run(run_half_car_analysis, p, r, timeout=30.0, model="half_car")
+        raw_res = await bounded_run(run_half_car_analysis_hd, p, r, timeout=30.0, model="half_car")
         res_dict = _serialize_numpy(raw_res)
         return res_dict
     except HTTPException:

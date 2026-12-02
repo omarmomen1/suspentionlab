@@ -256,10 +256,13 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                     elif job_type == "SIMULATE_QUARTER":
                         solver_name = "RK45"
                         backend_name = "scipy"
-                        from suspensionlab.physics.quarter_car import run_quarter_car_analysis
+                        # HD wrapper: same frozen physics, duration-aware aligned decimation
+                        # (frozen run_quarter_car_analysis strides traces to ~2000 pts and
+                        # renders work loops/phase plots as coarse polygons on long runs).
+                        from suspensionlab.physics.trace_pipelines import run_quarter_car_analysis_hd
                         p = QuarterCarParams(**payload["params"])
                         r = RoadProfile(**payload["profile"])
-                        raw_res = await asyncio.to_thread(run_quarter_car_analysis, p, r)
+                        raw_res = await asyncio.to_thread(run_quarter_car_analysis_hd, p, r)
                         iterations = getattr(raw_res, "step_count", 500)
                         if getattr(raw_res, "liftoff_time", None) is not None or getattr(raw_res, "minimum_Fz", 1.0) <= 0.0:
                             contact_loss = True
@@ -268,17 +271,19 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                     elif job_type == "SIMULATE_HALF":
                         solver_name = "BDF"
                         backend_name = "scipy"
-                        from suspensionlab.physics.half_car import HalfCarParams, run_half_car_analysis
+                        from suspensionlab.physics.half_car import HalfCarParams
+                        from suspensionlab.physics.trace_pipelines import run_half_car_analysis_hd
                         p = HalfCarParams(**payload["params"])
                         r = RoadProfile(**payload["profile"])
-                        raw_res = await asyncio.to_thread(run_half_car_analysis, p, r)
+                        raw_res = await asyncio.to_thread(run_half_car_analysis_hd, p, r)
                         iterations = getattr(raw_res, "step_count", 600)
                         res = _serialize_for_json(raw_res)
 
                     elif job_type == "SIMULATE_FULL":
                         solver_name = "BDF"
                         backend_name = "scipy"
-                        from suspensionlab.physics.full_car import FullCarParams, run_full_car_analysis, FourCornerRoadProfile
+                        from suspensionlab.physics.full_car import FullCarParams, FourCornerRoadProfile
+                        from suspensionlab.physics.trace_pipelines import run_full_car_analysis_hd
                         from suspensionlab.physics.quarter_car import _road_profile_fn
 
                         pdump = payload["params"].copy()
@@ -305,7 +310,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             z_rrl=z_road_r, 
                             z_rrr=z_road_r * asymmetry,
                         )
-                        raw_res = await asyncio.to_thread(run_full_car_analysis, p, profile)
+                        raw_res = await asyncio.to_thread(run_full_car_analysis_hd, p, profile)
                         iterations = 750
                         res = _serialize_for_json(raw_res)
 
