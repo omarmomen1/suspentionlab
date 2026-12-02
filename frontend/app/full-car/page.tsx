@@ -19,6 +19,7 @@ import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
+import { fullCarExportMetrics } from "../../lib/exportMetrics";
 import type { LedgerRow } from "../../components/v2/instruments/LedgerTable";
 import { fullCarLedgerRows } from "../../lib/v2/ledgers";
 import StudioShell, { ShellLeft, ShellCenter, ShellRight } from "../../components/v2/StudioShell";
@@ -433,7 +434,8 @@ function FullCarDashboard() {
           <button onClick={saveProfile} disabled={isSaving} className="px-3 py-1.5 bg-[#141416] border border-[#252525] hover:bg-[#1e1e20] rounded-lg text-xs font-medium flex items-center gap-1.5 transition-colors disabled:opacity-40">
             <Save size={13} className="text-signal" /> Save Setup
           </button>
-          <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows} />
+          <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows}
+            metrics={fullCarExportMetrics(lastValidResults ?? results)} />
           <DataExport results={results} fileName={`FCar_${params.m_s}`} />
 
           <button id="btn-run" onClick={runSimulation} disabled={isRunning}
