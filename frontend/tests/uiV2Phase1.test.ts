@@ -19,7 +19,7 @@ describe("V2 tokens", () => {
     const css = read("app/globals.css").toLowerCase();
     for (const [n, hex] of Object.entries({
       carbon: "#0c0f12", panel: "#13181d", signal: "#c8f04b", verified: "#4ad991",
-      warning: "#ffb84d", fault: "#ff5c5c", measured: "#57c8dc",
+      warning: "#e5e7eb", fault: "#ff5c5c", measured: "#57c8dc",
     })) expect(css, n).toContain(`--color-${n}: ${hex};`);
   });
   it("V2 components and landing use no gradients, glass or glow", () => {

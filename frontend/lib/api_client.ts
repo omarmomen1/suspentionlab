@@ -2391,9 +2391,17 @@ export class CorrelationApi {
     car_ref?: string;
     parameter_deltas?: Record<string, number>;
   }): Promise<InvestigationDropReport> {
+    // No sample session fallback: an investigation has to name the two real sessions it compares.
+    const current = payload.current_session || payload.current_session_id;
+    const previous = payload.previous_session || payload.previous_session_id;
+    if (!current || !previous) {
+      throw new Error(
+        "investigateDivergence needs the current and previous session ids. It will not fall back to a sample session."
+      );
+    }
     const body = {
-      current_session: payload.current_session || payload.current_session_id || "SESS-SILVERSTONE-FP2",
-      previous_session: payload.previous_session || payload.previous_session_id || "SESS-SILVERSTONE-FP1",
+      current_session: current,
+      previous_session: previous,
       parameter_deltas: payload.parameter_deltas,
     };
     return apiJson<InvestigationDropReport>("/api/v1/telemetry/investigate-divergence", {
@@ -2642,12 +2650,22 @@ export interface CaeNormalizedDataset {
     parameters: Record<string, number>;
     inputs_meta: Record<string, any>;
   };
-  sample_count: number;
-  time_start: number;
-  time_end: number;
-  dt_mean: number;
   channels_present: string[];
-  channels: Record<string, number[]>;
+  time_s: number[];
+  ddz_s: number[];
+  susp_travel_mm: number[];
+  tire_load_N: number[];
+  /** The backend returns the trace summaries under kpis, not at the top level. */
+  kpis: {
+    rms_body_accel_mps2?: number;
+    peak_body_accel_mps2?: number;
+    peak_susp_travel_mm?: number;
+    sample_count?: number;
+    duration_s?: number;
+    time_start?: number;
+    time_end?: number;
+    dt_mean?: number;
+  };
 }
 
 export interface CaeSolverComparisonResult {
