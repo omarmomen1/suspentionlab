@@ -848,7 +848,7 @@ function CorrelationCockpitContent() {
                   activeChannelData?.metrics?.r_squared != null
                     ? Number(activeChannelData.metrics.r_squared)
                     : null,
-                decimals: 3,
+                decimals: 4,
               },
               {
                 label: "RMSE",

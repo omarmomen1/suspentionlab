@@ -940,7 +940,7 @@ export default function EvaluationPage() {
               type="button"
               onClick={handleRunSimulation}
               disabled={simulating || isExpired || simsUsed >= simsLimit}
-              className="w-full rounded border border-signal bg-signal py-2 font-mono text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50"
+              className="w-full rounded border border-signal bg-signal py-2 font-mono text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400"
             >
               {simulating ? "Executing ODE Solution..." : "Run Simulation"}
             </button>
@@ -1260,11 +1260,11 @@ export default function EvaluationPage() {
                 <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-red-950/40 text-red-400 border border-red-800/40">
                   {workspace?.engineering_question?.severity || "CRITICAL"}
                 </span>
-                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-signal/40 text-signal border border-signal/40">
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-carbon text-signal border border-signal">
                   EVALUATION DATASET
                 </span>
                 <span className="text-xs text-zinc-400 font-mono">
-                  Track: {workspace?.vehicle?.track_ref} | Corner: Turn 4 Hairpin Entry
+                  {workspace?.vehicle?.track_ref ? `Track: ${workspace.vehicle.track_ref} | ` : ""}Corner: Turn 4 Hairpin Entry
                 </span>
               </div>
               <span className="text-xs text-gray-400 font-mono">
@@ -1276,9 +1276,11 @@ export default function EvaluationPage() {
               {workspace?.engineering_question?.title}
             </h2>
 
-            <p className="text-sm text-gray-300 leading-relaxed bg-[#0c0c0e] p-4 rounded-xl border border-[#1e1e22]">
-              {workspace?.engineering_question?.question_text}
-            </p>
+            {workspace?.engineering_question?.question_text && (
+              <p className="text-sm text-gray-300 leading-relaxed bg-[#0c0c0e] p-4 rounded-xl border border-[#1e1e22]">
+                {workspace.engineering_question.question_text}
+              </p>
+            )}
           </div>
 
           {/* Prebuilt Investigation (4 Pillars) */}
@@ -1608,7 +1610,7 @@ export default function EvaluationPage() {
             <button
               onClick={handleRunExperiment}
               disabled={experimenting || isExpired || simsUsed >= simsLimit}
-              className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {experimenting ? "Executing ODE Physics & Tradeoff Engine…" : "Run Prepared Experiment (Computes Real Tradeoffs)"}
             </button>
@@ -1739,7 +1741,7 @@ export default function EvaluationPage() {
             <button
               onClick={handleRunParetoOptimization}
               disabled={optimizing || isExpired || simsUsed >= simsLimit}
-              className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {optimizing ? "Sweeping Candidate Setups via SciPy ODE..." : "Execute Pareto Optimizer (Live Grid Search)"}
             </button>
@@ -1947,7 +1949,7 @@ export default function EvaluationPage() {
             <button
               onClick={handleCreateDecision}
               disabled={creatingDecision || isExpired || !decSetupName.trim() || !decReason.trim()}
-              className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
+              className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {creatingDecision ? "Generating Cryptographic Record…" : "Create Formal Engineering Decision"}
             </button>
@@ -2190,7 +2192,7 @@ export default function EvaluationPage() {
             <button
               onClick={handleSubmitFeedback}
               disabled={submittingFeedback || (!feedbackValuable.trim() && !feedbackPrevented.trim())}
-              className="flex cursor-pointer items-center gap-2 rounded border border-signal bg-signal px-6 py-2.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50 disabled:cursor-not-allowed"
+              className="flex cursor-pointer items-center gap-2 rounded border border-signal bg-signal px-6 py-2.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed"
             >
               {submittingFeedback ? "Saving Feedback..." : "Submit Engineering Feedback"} <ArrowRight size={14} />
             </button>
