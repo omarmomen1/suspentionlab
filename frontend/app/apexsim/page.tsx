@@ -450,14 +450,50 @@ export default function ApexSimStudioPage() {
     return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(q.value);
   };
 
+  // The right-hand column carries the setup the lap was actually solved on, not a short
+  // summary. Every row is read out of the manifest, so a value this run does not have is
+  // dropped rather than shown as a dash or a guess.
+  const manifestValue = (key: string, scale = 1): string | null => {
+    const q = activeManifest?.quantities?.[key];
+    if (!q || !Number.isFinite(q.value)) return null;
+    return new Intl.NumberFormat("en-US", { maximumFractionDigits: 3 }).format(q.value * scale);
+  };
+  const setupRow = (
+    label: string,
+    key: string,
+    unit: string,
+    scale = 1,
+  ): { label: string; value: string; unit: string } | null => {
+    const value = manifestValue(key, scale);
+    return value === null ? null : { label, value, unit };
+  };
+  const radToDeg = 180 / Math.PI;
   const apexNumbersRows = [
-    { label: "Front spring", value: fmtQuantity("spring_rate_front_n_per_m"), unit: "N/m" },
-    { label: "Rear spring", value: fmtQuantity("spring_rate_rear_n_per_m"), unit: "N/m" },
-    { label: "Front roll / ARB", value: fmtQuantity("roll_stiffness_front_nm_per_rad"), unit: "Nm/rad" },
-    { label: "Rear roll / ARB", value: fmtQuantity("roll_stiffness_rear_nm_per_rad"), unit: "Nm/rad" },
-    { label: "Ride height F", value: fmtQuantity("ride_height_front_m"), unit: "m" },
-    { label: "Ride height R", value: fmtQuantity("ride_height_rear_m"), unit: "m" },
-  ];
+    setupRow("Mass", "mass_kg", "kg"),
+    setupRow("Unsprung mass", "unsprung_mass_kg", "kg"),
+    setupRow("Wheelbase", "wheelbase_m", "m"),
+    setupRow("CG height", "cg_height_m", "m"),
+    setupRow("Track width F", "track_width_front_m", "m"),
+    setupRow("Track width R", "track_width_rear_m", "m"),
+    setupRow("Weight dist front", "weight_dist_front", "%", 100),
+    setupRow("Front spring", "spring_rate_front_n_per_m", "N/m"),
+    setupRow("Rear spring", "spring_rate_rear_n_per_m", "N/m"),
+    setupRow("Front roll / ARB", "roll_stiffness_front_nm_per_rad", "Nm/rad"),
+    setupRow("Rear roll / ARB", "roll_stiffness_rear_nm_per_rad", "Nm/rad"),
+    setupRow("Ride height F", "ride_height_front_m", "m"),
+    setupRow("Ride height R", "ride_height_rear_m", "m"),
+    setupRow("Camber F", "camber_front_rad", "deg", radToDeg),
+    setupRow("Camber R", "camber_rear_rad", "deg", radToDeg),
+    setupRow("Damper bump F", "damper_bump_front_n_s_per_m", "N s/m"),
+    setupRow("Damper rebound F", "damper_rebound_front_n_s_per_m", "N s/m"),
+    setupRow("Damper bump R", "damper_bump_rear_n_s_per_m", "N s/m"),
+    setupRow("Damper rebound R", "damper_rebound_rear_n_s_per_m", "N s/m"),
+    setupRow("Aero ClA front", "aero_cla_front_m2", "m2"),
+    setupRow("Aero ClA rear", "aero_cla_rear_m2", "m2"),
+    setupRow("Aero CdA", "aero_cda_m2", "m2"),
+    setupRow("Bumpstop travel F", "bumpstop_travel_front_m", "m"),
+    setupRow("Bumpstop travel R", "bumpstop_travel_rear_m", "m"),
+  ].filter((r): r is { label: string; value: string; unit: string } => r !== null);
 
   return (
     <StudioCockpit

@@ -88,7 +88,7 @@ export default function StudioShell({
     "p-1.5 text-zinc-500 hover:text-zinc-100 disabled:opacity-40 disabled:hover:text-zinc-500 transition-colors";
 
   return (
-    <div data-testid="studio-cockpit" data-page={pageId} className="flex h-full min-h-0 flex-col bg-black text-white">
+    <div data-testid="studio-cockpit" data-page={pageId} className="flex min-h-full flex-col bg-black text-white lg:h-full lg:min-h-0">
       <header className="shrink-0 border-b border-white/10 bg-[#090B10] px-4 py-2.5">
         <div className="flex flex-wrap items-center gap-3">
           <div className="min-w-0">
@@ -164,7 +164,7 @@ export default function StudioShell({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
+      <div className="flex-1 px-4 py-3 lg:min-h-0 lg:overflow-y-auto">
         {/* Narrow screens read in the order a person needs the answer: cockpit, verdict,
             conditions, numbers, then the panel. The numbers come before the charts, not after
             them, so nobody has to scroll past every plot to reach the result. */}
