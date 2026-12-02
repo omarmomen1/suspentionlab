@@ -315,3 +315,27 @@ def test_handling_validity_distinction():
     assert val.physically_valid is True
     assert val.model_validation_status == "PROVISIONAL"
     assert "PROVISIONAL" in val.summary
+
+
+def test_handling_diagram_stops_at_first_saturation():
+    """The Ay sweep must end at the first axle saturation (the physical limit).
+
+    Beyond first saturation there is no steady-state equilibrium; the old
+    both-axles break appended clipped-slip pseudo-equilibria whose steering
+    angle collapsed, rendering a spurious drop-back at the end of the curve.
+    """
+    diag = compute_handling_diagram(HandlingParams(), speed_kph=100.0, max_ay_g=1.30)
+    pts = diag["points"]
+    states = [pt["state"] for pt in pts]
+    first_sat = next(
+        (i for i, s in enumerate(states) if s in ("FRONT_SATURATED", "REAR_SATURATED")),
+        None,
+    )
+    assert first_sat is not None, "sweep to 1.30 G should reach axle saturation"
+    assert first_sat == len(pts) - 1, (
+        f"points exist beyond the first saturation (index {first_sat} of {len(pts)})"
+    )
+    assert math.isclose(diag["ay_peak_g"], pts[-1]["ay_g"], abs_tol=1e-3)
+    # Steering demand must not collapse at the limit point.
+    deltas = [pt["delta_steer_deg"] for pt in pts[-3:]]
+    assert deltas[-1] > deltas[-3], f"steering angle dropped near the limit: {deltas}"

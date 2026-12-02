@@ -324,7 +324,11 @@ def compute_handling_diagram(
             state=st
         ))
 
-        if sat_f and sat_r:
+        # Stop at the FIRST axle saturation: beyond it no steady-state equilibrium
+        # exists. Continuing appends clipped-slip-angle pseudo-equilibria whose
+        # steering angle collapses (both alphas pinned at their force peaks), which
+        # rendered as a spurious drop-back at the end of the steering curve.
+        if sat_f or sat_r:
             break
 
     # Calculate linear understeer gradient (average Kus between 0.1g and 0.3g)
