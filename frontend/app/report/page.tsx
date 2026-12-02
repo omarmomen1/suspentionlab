@@ -339,7 +339,7 @@ function ReportContent() {
                 STAGE 6: OFFICIAL REPORT
               </span>
               <span className="text-zinc-300">·</span>
-              <span className="text-xs text-gray-400 font-mono font-bold">{report.doc_id || "DOC-2026-SL-0001"}</span>
+              <span className="text-xs text-gray-400 font-mono font-bold">{report.doc_id || "NOT SET"}</span>
               <span className="text-zinc-300">·</span>
               <span className={`text-xs font-bold px-2 py-0.5 rounded border flex items-center gap-1 ${
                 isApproved
@@ -355,9 +355,9 @@ function ReportContent() {
               {report.title || "Engineering Decision & Compliance Report"}
             </h1>
             <p className="text-xs text-gray-400 print:text-gray-700 mt-1">
-              Vehicle: <strong className="text-gray-200 print:text-black">{report.vehicle_ref || "CAR-07"}</strong> &middot;
-              Track: <strong className="text-gray-200 print:text-black">{report.track_ref || "SPA-FRANCORCHAMPS"}</strong> &middot;
-              Setup: <strong className="text-amber-400 print:text-amber-800">{report.setup_ref || "REV-01"}</strong> &middot;
+              Vehicle: <strong className="text-gray-200 print:text-black">{report.vehicle_ref || "NOT SET"}</strong> &middot;
+              Track: <strong className="text-gray-200 print:text-black">{report.track_ref || "NOT SET"}</strong> &middot;
+              Setup: <strong className="text-amber-400 print:text-amber-800">{report.setup_ref || "NOT SET"}</strong> &middot;
               Run: <span className="font-mono text-gray-300">{report.run_id}</span>
             </p>
           </div>
@@ -429,15 +429,15 @@ function ReportContent() {
               runLabel={report.run_id}
               fileName={`SuspensionLab-PRO-Decision-Report-${report.run_id}`}
               title="Engineering Decision & Compliance Report"
-              docId={report.doc_id || "DOC-2026-SL-0001"}
-              vehicleRef={report.vehicle_ref || "CAR-07"}
-              setupRef={report.setup_ref || "REV-01"}
-              trackRef={report.track_ref || "SPA-FRANCORCHAMPS"}
-              tireRef={report.tire_ref || "TIRE-MF52-COMPOUND-SOFT"}
-              telemetryRef={report.telemetry_ref || "TELEMETRY-SYNC-Q2"}
+              docId={report.doc_id || "NOT SET"}
+              vehicleRef={report.vehicle_ref || "NOT SET"}
+              setupRef={report.setup_ref || "NOT SET"}
+              trackRef={report.track_ref || "NOT SET"}
+              tireRef={report.tire_ref || "NOT SET"}
+              telemetryRef={report.telemetry_ref || "NOT SET"}
               solverVersion={report.solver_version || "RK45 / BDF Adaptive Stiff"}
               physicsVersion={report.physics_version || "quarter-car-v2"}
-              softwareBuild={report.software_build || "UNSET"}
+              softwareBuild={report.software_build || "NOT SET"}
               inputHash={report.input_hash}
               resultHash={report.result_hash}
               artifactHash={report.artifact_hash}
@@ -863,7 +863,7 @@ function ReportContent() {
                     <ShieldCheck size={16} /> CHIEF ENGINEER DECISION SIGN-OFF: {report.status}
                   </span>
                   <span className="text-xs uppercase font-bold tracking-widest px-2 py-0.5 rounded bg-black/40">
-                    {report.approval?.role || "LEAD"}
+                    {report.approval?.role || "not recorded"}
                   </span>
                 </div>
                 {report.approval?.comment && (
