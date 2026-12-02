@@ -27,8 +27,8 @@ interface SensitivityResults {
   error?: boolean;
   message?: string;
   Z?: number[][];
-  X?: number[];
-  Y?: number[];
+  X?: number[] | number[][];
+  Y?: number[] | number[][];
   min_x?: number;
   min_y?: number;
   min_z?: number;
@@ -110,7 +110,7 @@ function SensitivitySweepDashboard() {
     ...(finite(r.min_x) ? [{ id: "sensitivity.number.best_x", label: `Best ${params.var_x}`, value: nf(r.min_x, 0) }] : []),
     ...(finite(r.min_y) ? [{ id: "sensitivity.number.best_y", label: `Best ${params.var_y}`, value: nf(r.min_y, 0) }] : []),
     ...(finite(r.min_z) ? [{ id: "sensitivity.number.score", label: "Objective score at minimum", value: nf(r.min_z, 4) }] : []),
-    { id: "sensitivity.number.points", label: "Grid points solved", value: String((r.X?.length ?? 0) * (r.Y?.length ?? 0)) },
+    { id: "sensitivity.number.points", label: "Grid points solved", value: String((r.X?.length ?? 0) * (Array.isArray(r.X?.[0]) ? (r.X[0] as number[]).length : (r.Y?.length ?? 0))) },
   ] : [];
 
   const visibility = panelVisibility(layers.mode, SENSITIVITY_PANELS, layers.pinned, activePanel);
@@ -118,7 +118,11 @@ function SensitivitySweepDashboard() {
     setActivePanel(id);
     if (layers.mode === "full" && typeof document !== "undefined") document.getElementById(`panel-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
-  const rangeOf = (v: number[] | undefined) => (v && v.length ? `${nf(Math.min(...v), 0)} to ${nf(Math.max(...v), 0)}` : null);
+  const rangeOf = (v: number[] | number[][] | undefined) => {
+    if (!v || !v.length) return null;
+    const flat = (v as Array<number | number[]>).flat().filter((n): n is number => Number.isFinite(n));
+    return flat.length ? `${nf(Math.min(...flat), 0)} to ${nf(Math.max(...flat), 0)}` : null;
+  };
   const rows = solved && r ? [
     { label: "X axis", value: params.var_x },
     { label: "Y axis", value: params.var_y },
