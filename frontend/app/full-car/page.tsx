@@ -27,6 +27,8 @@ import StudioCockpit from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { fullCarVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { FCAR_INVENTORY, FCAR_PANELS } from "./inventory";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -240,6 +242,18 @@ function FullCarDashboard() {
     c_f: 2500.0, c_r: 3000.0, k_arb_f: 20000.0, k_arb_r: 10000.0, L: 2.6, weight_dist: 50.0,
     tw_f: 1.6, tw_r: 1.6, speed_kph: 72.0, p_amp: 0.05
   });
+
+  // The status bar names one vehicle for the workspace; this page loads its own
+  // 7-DOF parameter set, so the header names what this studio actually runs.
+  const { setPageVehicle } = useWorkspace();
+  const pageVehicleLabel = useMemo(
+    () => fullCarVehicleLabel({ m_s: params.m_s, m_uf: params.m_uf, m_ur: params.m_ur, weight_dist: params.weight_dist }),
+    [params.m_s, params.m_uf, params.m_ur, params.weight_dist],
+  );
+  useEffect(() => {
+    setPageVehicle(pageVehicleLabel);
+    return () => setPageVehicle(null);
+  }, [setPageVehicle, pageVehicleLabel]);
 
   const showToast = (msg: string, type: Toast["type"]) => { setToast({ msg, type }); setTimeout(() => setToast(null), 3500); };
 

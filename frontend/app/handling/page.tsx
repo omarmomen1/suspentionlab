@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingExportMetrics } from "../../lib/exportMetrics";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
@@ -167,6 +168,18 @@ function HandlingDashboard() {
   }, [workspaceVehicle]);
 
   // Live front roll stiffness distribution derived from front/rear springs, track widths & ARBs
+  // The status bar names one vehicle for the workspace; this page runs its own
+  // handling parameter set, so the header names the car this studio actually runs.
+  const { setPageVehicle } = useWorkspace();
+  const pageVehicleLabel = useMemo(
+    () => handlingVehicleLabel({ m: params.m, h_cg: params.h_cg, tw_f: params.tw_f }),
+    [params.m, params.h_cg, params.tw_f],
+  );
+  useEffect(() => {
+    setPageVehicle(pageVehicleLabel);
+    return () => setPageVehicle(null);
+  }, [setPageVehicle, pageVehicleLabel]);
+
   const kRollFront = 0.5 * params.K_spring_f * params.tw_f * params.tw_f + params.K_arb_f;
   const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
   const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
