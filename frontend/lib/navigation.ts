@@ -409,6 +409,51 @@ export const NAV_V2: StudioToolGroup[] = [
         desc: "3D lap solver, Pacejka .tir, DamperScope & Trackside Setup Card",
         badge: "NEW",
       },
+      // The seven lap-weekend pages shipped with ApexSim 2.0. They were declared here as a
+      // single-route group, which the navbar renders as a plain link, so the pages were in
+      // the route config and in no menu. They belong under ApexSim 2.0 with the dropdown.
+      {
+        href: "/prerace",
+        label: "Pre-race brief",
+        desc: "Setup sheet, session comparison and ranked changes with stated confidence",
+        badge: "NEW",
+      },
+      {
+        href: "/14dof",
+        label: "14-DOF lap",
+        desc: "A short lap on the 14-DOF model: unsprung travel, wheel load and body attitude",
+        badge: "NEW",
+      },
+      {
+        href: "/stint",
+        label: "Stint and fuel",
+        desc: "Lap time by lap from your fuel and wear rates, and whether one stop pays",
+        badge: "NEW",
+      },
+      {
+        href: "/aero",
+        label: "Aero map",
+        desc: "Your ride-height aero map as a surface, with slopes at the points you pick",
+        badge: "NEW",
+      },
+      {
+        href: "/tire-load",
+        label: "Tyre load sensitivity",
+        desc: "How much axle grip a load transfer costs, from your own tyre curve",
+        badge: "NEW",
+      },
+      {
+        href: "/weekend",
+        label: "Weekend plan",
+        desc: "Setup picks for quali, race and wet, and the best changes per garage minute",
+        badge: "NEW",
+      },
+      {
+        href: "/runs",
+        label: "Run registry",
+        desc: "Seal a run, check a lap-time budget, verify a record has not changed",
+        badge: "NEW",
+      },
     ],
   },
   {
