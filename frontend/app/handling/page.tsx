@@ -32,6 +32,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
+import { rollStiffnessFrom } from "../../lib/rollStiffness";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -176,7 +177,6 @@ function HandlingDashboard() {
     }
   }, [workspaceVehicle]);
 
-  // Live front roll stiffness distribution derived from front/rear springs, track widths & ARBs
   // The status bar names one vehicle for the workspace; this page runs its own
   // handling parameter set, so the header names the car this studio actually runs.
   const { setPageVehicle } = useWorkspace();
@@ -189,9 +189,20 @@ function HandlingDashboard() {
     return () => setPageVehicle(null);
   }, [setPageVehicle, pageVehicleLabel]);
 
-  const kRollFront = 0.5 * params.K_spring_f * params.tw_f * params.tw_f + params.K_arb_f;
-  const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
-  const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
+  // Live front roll stiffness distribution derived from front/rear springs, track widths & ARBs.
+  // Springs and bars are wheel rates (N/m), so each enters its axle roll stiffness as
+  // 0.5 * k * track^2 Nm/rad. Adding the bar rate 1:1 understated the bars by 0.5 * track^2.
+  const rollStiffness = rollStiffnessFrom({
+    kSpringFront: params.K_spring_f,
+    kSpringRear: params.K_spring_r,
+    kArbFront: params.K_arb_f,
+    kArbRear: params.K_arb_r,
+    trackFront: params.tw_f,
+    trackRear: params.tw_r,
+  });
+  const kRollFront = rollStiffness.frontNmPerRad;
+  const kRollRear = rollStiffness.rearNmPerRad;
+  const computedRollDist = rollStiffness.frontShare ?? params.roll_dist;
 
   // Run initial solver on mount
   useEffect(() => {
@@ -572,13 +583,12 @@ function HandlingDashboard() {
             { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: "N/m" },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: "N/m" },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: "N/m" },
-            { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
+            { label: "Roll distribution (Kφ,f / Kφ,total)", value: (computedRollDist * 100).toFixed(1), unit: "%" },
             { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
             { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
             { label: "Roll stiffness F", value: kRollFront.toFixed(0), unit: "Nm/rad" },
             { label: "Roll stiffness R", value: kRollRear.toFixed(0), unit: "Nm/rad" },
-            { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
             { label: "Vehicle speed", value: params.v_init_kph.toFixed(0), unit: "km/h" },
             { label: "Maneuver", value: params.maneuver_type },
           ],
