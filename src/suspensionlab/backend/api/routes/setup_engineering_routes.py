@@ -81,6 +81,12 @@ _DATASET = Depends(_require_reference_dataset)
 
 # ── Wave 5A: Manifest baseline state ──────────────────────────────────────────
 
+# Where a completed workflow exports its manifest. A module constant so a test
+# can point it at a path that does not exist and exercise the empty state
+# deterministically instead of depending on what earlier tests left on disk.
+PHASE3L_MANIFEST_PATH = Path("data/phase3l_setup_engineering_manifest.json")
+
+
 @router.get("/manifest")
 async def get_setup_engineering_manifest(
     user: UserContext = Depends(require_permission(Permission.ENGINEERING_READ if hasattr(Permission, "ENGINEERING_READ") else Permission.SIMULATION_RUN)),
@@ -97,7 +103,7 @@ async def get_setup_engineering_manifest(
     this path 404'd (RFC7807) and the production /setup-engineering page
     crashed on it.
     """
-    manifest_path = Path("data/phase3l_setup_engineering_manifest.json")
+    manifest_path = PHASE3L_MANIFEST_PATH
     if manifest_path.exists():
         with open(manifest_path, "r", encoding="utf-8") as f:
             return json.load(f)

@@ -492,10 +492,14 @@ def test_scim_status_returns_200_honest_disabled():
 # 11. Setup-engineering manifest baseline
 # ─────────────────────────────────────────────────────────────────────────────
 
-def test_setup_engineering_manifest_returns_structured_empty_state():
+def test_setup_engineering_manifest_returns_structured_empty_state(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from suspensionlab.backend.api.routes import setup_engineering_routes as ser
     from suspensionlab.backend.security.auth import verify_api_key
+
+    # The endpoint serves an exported manifest when one exists, so the empty
+    # state is only testable against a path that has no manifest behind it.
+    monkeypatch.setattr(ser, "PHASE3L_MANIFEST_PATH", tmp_path / "no_manifest_here.json")
 
     app = _make_app_with_router(ser.router, {verify_api_key: lambda: _fake_user()})
     client = TestClient(app)
