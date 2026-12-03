@@ -32,6 +32,27 @@ export const CORNER_LABEL: Record<Lap14Corner, "FL" | "FR" | "RL" | "RR"> = {
 /** Platform cap measured in production on 2026-12-02: 504 after 300.65 s. */
 export const SYNC_RUN_LIMIT_S = 300;
 
+/**
+ * How long the page waits on its own request before it stops waiting and says so.
+ * The platform cap is 300 s; this leaves room for the platform's own 504 to
+ * arrive first, so a hung request ends in a timeout state instead of hanging.
+ */
+export const RUN_CLIENT_TIMEOUT_S = SYNC_RUN_LIMIT_S + 30;
+
+/**
+ * Longest track measured to complete in one request on production, 2026-12-03:
+ * a 4000 m lap finished with a 77.06 s lap time at 199.3 km/h after roughly four
+ * minutes of wall time, and a 1210 m lap took 96 s. Nothing in the solver or the
+ * request schema caps track length, and the length at which a lap would outrun
+ * the 300 s request cap has not been measured, so this number is what is known
+ * to work rather than a limit the solver applies.
+ *
+ * An earlier version of this copy claimed a 4000 m lap was cut off at about
+ * 103 s with a gateway error. That is contradicted by the completion above and
+ * has been removed.
+ */
+export const TRACK_LARGEST_MEASURED_M = 4000;
+
 export interface ThinMeta {
   source_hz: number;
   kept_hz: number;
@@ -182,13 +203,37 @@ export async function runLap14(
   fetcher: AuthFetcher,
   body: unknown,
   onPhase?: (phase: "running" | "queued" | "polling") => void,
+  options?: { clientTimeoutS?: number },
 ): Promise<Lap14Payload> {
   onPhase?.("running");
-  const res = await fetcher("/api/v1/lapsim/run", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const startedAt = Date.now();
+  const elapsedS = () => Math.round((Date.now() - startedAt) / 1000);
+  const clientTimeoutS = options?.clientTimeoutS ?? RUN_CLIENT_TIMEOUT_S;
+  const controller = typeof AbortController === "undefined" ? null : new AbortController();
+  const abortTimer = controller ? setTimeout(() => controller.abort(), clientTimeoutS * 1000) : null;
+
+  let res: Response;
+  try {
+    res = await fetcher("/api/v1/lapsim/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: controller?.signal,
+    });
+  } catch (e) {
+    if (controller?.signal.aborted) {
+      throw new LapRunError(
+        0,
+        `No response after ${elapsedS()} s, so the page stopped waiting at its ${clientTimeoutS} s client limit. The solver may still be running server-side. Retry, or shorten the track.`,
+      );
+    }
+    throw new LapRunError(
+      0,
+      `The request ended after ${elapsedS()} s without an HTTP status (${describeNetworkError(e)}). No result was received, so the page cannot tell whether the run was accepted. Retry.`,
+    );
+  } finally {
+    if (abortTimer) clearTimeout(abortTimer);
+  }
 
   if (res.status === 202) {
     const accepted = (await res.json().catch(() => ({}))) as { run_id?: string; id?: string };
@@ -196,33 +241,50 @@ export async function runLap14(
     if (!runId) throw new LapRunError(202, "Run accepted but the response carried no run id.");
     onPhase?.("queued");
     const deadline = Date.now() + 10 * 60 * 1000;
+    let missedStatusChecks = 0;
     for (;;) {
+      if (Date.now() > deadline) {
+        throw new LapRunError(
+          0,
+          `The run did not finish within ten minutes (run ${runId} was still going at ${elapsedS()} s).`,
+        );
+      }
       await new Promise((r) => setTimeout(r, 2000));
       onPhase?.("polling");
-      const s = await fetcher(`/api/v1/lapsim/runs/${encodeURIComponent(runId)}`);
+      let s: Response;
+      try {
+        s = await fetcher(`/api/v1/lapsim/runs/${encodeURIComponent(runId)}`);
+      } catch (e) {
+        missedStatusChecks += 1;
+        if (missedStatusChecks >= 3) {
+          throw new LapRunError(
+            0,
+            `Lost contact with run ${runId} at ${elapsedS()} s: ${missedStatusChecks} status checks in a row got no HTTP response (${describeNetworkError(e)}). The run may still finish server-side; retry to start a new one.`,
+          );
+        }
+        continue;
+      }
+      missedStatusChecks = 0;
       if (s.ok) {
         const j = (await s.json()) as { status?: string; payload?: Lap14Payload; error?: string } & Lap14Payload;
         if (j.status === "failed") throw new LapRunError(200, j.error || "The run failed.");
         if (j.status === "done" || j.payload) return j.payload ?? j;
         if (j.total_time_s !== undefined || j.telemetry) return j;
       }
-      if (Date.now() > deadline) throw new LapRunError(0, "The run did not finish within ten minutes.");
     }
   }
 
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     const detail = text.length > 0 && text.length < 400 ? `: ${text}` : "";
-    if (res.status === 504) {
-      throw new LapRunError(
-        504,
-        `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit. The lap needs more integration time than one request allows today.`,
-      );
-    }
-    if (res.status === 502 || res.status === 503) {
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      const platform =
+        res.status === 504
+          ? `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit; the lap needs more integration time than one request allows today.`
+          : `The platform returned HTTP ${res.status} with no solver result: the request was dropped before the solver answered. That is the platform, not a solver verdict on the car.`;
       throw new LapRunError(
         res.status,
-        "The run did not finish. The API gateway cut the request off before the solver returned a result, which is a platform failure rather than a limit of the model. Nothing from this run was kept.",
+        `${platform} The longest track measured to complete in one request is ${TRACK_LARGEST_MEASURED_M} m (about four minutes of wall time). Shorten the track and retry.`,
       );
     }
     if (res.status >= 500) {
@@ -237,6 +299,15 @@ export async function runLap14(
     );
   }
   return (await res.json()) as Lap14Payload;
+}
+
+/** A thrown fetch has no status; name what the browser said instead of showing it raw. */
+function describeNetworkError(e: unknown): string {
+  const raw = e instanceof Error ? e.message : String(e);
+  if (/failed to fetch|networkerror|load failed/i.test(raw)) {
+    return "the connection to the server dropped before it answered";
+  }
+  return raw;
 }
 
 /**

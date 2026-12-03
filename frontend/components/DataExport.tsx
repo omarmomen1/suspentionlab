@@ -7,9 +7,11 @@ interface DataExportProps {
   results: Record<string, unknown> | null;
   fileName?: string;
   className?: string;
+  /** When set, the export is disabled and this sentence explains why (e.g. no run yet). */
+  disabledReason?: string;
 }
 
-export default function DataExport({ results, fileName = "suspensionlab_export", className = "" }: DataExportProps) {
+export default function DataExport({ results, fileName = "suspensionlab_export", className = "", disabledReason }: DataExportProps) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
@@ -96,13 +98,16 @@ export default function DataExport({ results, fileName = "suspensionlab_export",
   return (
     <PlanGate required="PRO" compact feature="Export MATLAB">
       <div className="inline-flex flex-col items-start gap-1">
-        <button onClick={handleExport} disabled={exporting || !results}
+        <button onClick={handleExport} disabled={exporting || !results || Boolean(disabledReason)} title={disabledReason}
           className={`flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
             hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors disabled:opacity-40 ${className}`}>
           {exporting
             ? <><Loader2 size={13} className="animate-spin" /> Generating .m…</>
             : <><FileCode2 size={13} /> Export MATLAB</>}
         </button>
+        {!results && disabledReason && (
+          <span className="text-xs text-zinc-500">{disabledReason}</span>
+        )}
         {exportError && (
           <span className="text-xs text-rose-400 font-mono">{exportError}</span>
         )}
