@@ -264,6 +264,12 @@ def _result_to_dict(result) -> Dict:
     from suspensionlab.physics.dynamic_lap_sim import DynamicLapResult
     if isinstance(result, DynamicLapResult):
         d = result.to_dict()
+        # The frozen solver does not measure sectors: dynamic_lap_sim.py sets
+        # sec_times = [total_time / n_sec] * n_sec, so these values are the lap
+        # divided into equal parts and echoed back. A fabricated split must not
+        # reach a consumer under the name "sector times".
+        d.pop("sector_times_s", None)
+        d.pop("sector_times", None)
         if not result.lap_completed:
             d["solver_converged"] = False
             d["lap_time_s"] = None
@@ -284,8 +290,6 @@ def _result_to_dict(result) -> Dict:
             "solver_warnings": list(getattr(result, "solver_warnings", []) or []),
             "lap_time_s": None,
             "total_time_s": None,
-            "sector_times_s": [0.0, 0.0, 0.0],
-            "sector_times": [0.0, 0.0, 0.0],
             "max_speed_kmh": result.max_speed_kmh,
             "avg_speed_kmh": result.avg_speed_kmh,
             "telemetry": {
