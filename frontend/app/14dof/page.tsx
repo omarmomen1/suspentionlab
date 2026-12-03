@@ -248,7 +248,7 @@ export default function Lap14Page() {
             <ChartCard
               title="Unsprung travel"
               dataLabel={`14-DOF solver, ${meta ? `${meta.kept_hz} Hz line` : "thinned line"}`}
-              caption="Red diamonds are the exact solver extremes, taken from the full-rate record, not from the thinned line. Negative is bump."
+              caption="Red diamonds are the exact solver extremes, taken from the full-rate record, not from the thinned line. This is the hub height above its static position: negative is the hub below static, so the corner is loaded and the tyre squashed; positive is the hub above it, so the corner is unloaded."
             >
               <Plot data={travelPlot.data as never} layout={travelPlot.layout} style={{ width: "100%", height: 320 }} useResizeHandler />
             </ChartCard>
@@ -265,7 +265,7 @@ export default function Lap14Page() {
               <ChartCard
                 title="Vehicle view"
                 dataLabel="pitch, roll, travel, wheel load and wheel speed from the solver"
-                  caption="Starts at the sample with the largest wheel travel. Travel is drawn x8 so it is visible; the true values are in the readout. The car shape is schematic."
+                  caption="Starts at the sample with the largest wheel travel. Travel is drawn x8 so it is visible; the true values are in the readout. The wheels are drawn against the arch: a loaded corner, which the solver reports as negative travel, tucks its wheel up, and an unloaded corner hangs it down. The body pitches and rolls over them. The car shape is schematic."
               >
                 <VehicleAttitude3D className="h-[380px] w-full rounded-xl overflow-hidden md:h-[440px]" pitchDeg={att.pitchDeg} rollDeg={att.rollDeg} corners={corners} />
                 <div className="flex items-center gap-3 text-xs text-zinc-300">

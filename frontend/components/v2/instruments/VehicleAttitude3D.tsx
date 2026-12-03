@@ -26,6 +26,8 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
+import { bodyRotationRad, hubY, wheelSpinRad } from "../../../lib/v2/vehicleFrame";
+
 export const TRAVEL_EXAGGERATION = 8;
 
 const LIME = "#C8F04B";
@@ -36,7 +38,14 @@ const TRIM = "#5b6673";
 export interface CornerState {
   /** Corner label, used for the accessible description. */
   label: "FL" | "FR" | "RL" | "RR";
-  /** Unsprung travel in mm at this instant. Negative is bump (wheel up into the arch). */
+  /**
+   * Unsprung travel in mm at this instant: the hub height above its static
+   * position, positive up. Negative is the hub below static (tyre squashed,
+   * corner loaded, suspension compressed); positive is above it (tyre
+   * extended, corner unloaded, in droop). The view draws the wheel against the
+   * arch, so a negative value tucks the wheel up and a positive one hangs it
+   * down. vehicleFrame.ts carries the measurement behind that sign.
+   */
   travelMm: number;
   /** Wheel load in N at this instant. */
   loadN: number;
@@ -61,9 +70,9 @@ const WHEEL_W = 0.24;
 function Wheel({ x, z, travelMm, wheelSpeedRads }: { x: number; z: number; travelMm: number; wheelSpeedRads: number }) {
   const ref = useRef<THREE.Group>(null);
   useFrame((_, delta) => {
-    if (ref.current) ref.current.rotation.x += wheelSpeedRads * delta;
+    if (ref.current) ref.current.rotation.x += wheelSpinRad(wheelSpeedRads, delta);
   });
-  const y = -0.14 + (travelMm / 1000) * TRAVEL_EXAGGERATION;
+  const y = hubY(travelMm, TRAVEL_EXAGGERATION);
   return (
     <group position={[x, y, z]}>
       <group ref={ref}>
@@ -102,7 +111,6 @@ function SpringDamper({ from, to, compression }: { from: [number, number, number
 }
 
 function Car({ pitchDeg, rollDeg, corners }: Omit<VehicleAttitude3DProps, "className">) {
-  const rad = Math.PI / 180;
   const maxLoad = Math.max(...corners.map((c) => c.loadN), 1);
   const comp = (c: CornerState) => c.travelMm / 120; // rough compression fraction for the spring length
 
@@ -119,7 +127,7 @@ function Car({ pitchDeg, rollDeg, corners }: Omit<VehicleAttitude3DProps, "class
   return (
     <group>
       {/* body: pitch about x, roll about z */}
-      <group rotation={[pitchDeg * rad, 0, rollDeg * rad]}>
+      <group rotation={bodyRotationRad(pitchDeg, rollDeg)}>
         {/* monocoque */}
         <mesh position={[0, 0.12, 0.1]} castShadow receiveShadow>
           <boxGeometry args={[0.62, 0.34, 2.1]} />
@@ -189,7 +197,7 @@ function Car({ pitchDeg, rollDeg, corners }: Omit<VehicleAttitude3DProps, "class
       {/* corners: wheels, wishbones, springs and the load column */}
       {corners.map((c) => {
         const p = cornerPos[c.label];
-        const y = -0.14 + (c.travelMm / 1000) * TRAVEL_EXAGGERATION;
+        const y = hubY(c.travelMm, TRAVEL_EXAGGERATION);
         const loadFrac = c.loadN / maxLoad;
         return (
           <group key={c.label}>
