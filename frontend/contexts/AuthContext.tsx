@@ -1,6 +1,6 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
-import { getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
+import { EntitlementState, getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
 import { tryRefreshSession } from "../lib/api";
 
 export function resolveApiUrl(path: string): string {
@@ -57,6 +57,13 @@ interface AuthContextValue {
   /** Always null: tokens live exclusively in HttpOnly cookies (Wave 6). Kept for API compatibility. */
   token:    string | null;
   loading:  boolean;
+  /**
+   * Whether the plan answer is known. "failed" means /auth/me did not answer, which is
+   * not the same as the server refusing: a gate must never turn it into a paywall.
+   */
+  entitlement: EntitlementState;
+  /** Re-run the entitlement check after it failed. */
+  retryEntitlement: () => Promise<void>;
   sessionExpired: boolean;
   login:    (email: string, password: string) => Promise<AuthUser>;
   register: (email: string, password: string, name: string) => Promise<void>;
@@ -91,6 +98,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user,    setUser]    = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+  const [entitlement, setEntitlement] = useState<EntitlementState>("loading");
   const didInitRef = useRef(false);
   // True once this tab has held an authenticated session. Anonymous visitors on
   // public pages must never see "Session expired".
@@ -98,6 +106,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const fetchMe = useCallback(async (force = false): Promise<AuthUser | null> => {
     if (!force && cachedUser && Date.now() - lastFetchTime < CACHE_TTL_MS) {
+      setEntitlement("ready");
       return cachedUser;
     }
     if (mePromise) {
@@ -116,15 +125,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           cachedUser = userObj;
           lastFetchTime = Date.now();
           hadSessionRef.current = true;
+          setEntitlement("ready");
     setUser(userObj);
           return userObj;
-        } else {
+        } else if (res.status === 401 || res.status === 403) {
+          // The server answered: there is no session. That is a refusal we can act on.
           cachedUser = null;
+          setEntitlement("ready");
           setUser(null);
           return null;
+        } else {
+          // Any other status is the check failing, not a refusal. Keep what we already
+          // knew and mark the answer unknown so a gate shows a retry, never a paywall.
+          console.warn("Auth check failed with status", res.status);
+          setEntitlement("failed");
+          return cachedUser;
         }
       } catch (err) {
         console.warn("Auth check failed (network/offline):", err);
+        setEntitlement("failed");
         return cachedUser;
       } finally {
         mePromise = null;
@@ -133,6 +152,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     return mePromise;
   }, []);
+
+  const retryEntitlement = useCallback(async () => {
+    setEntitlement("loading");
+    try {
+      await fetchMe(true);
+    } finally {
+      setLoading(false);
+    }
+  }, [fetchMe]);
 
   // Restore session from cookies on mount (once) and purge legacy localStorage tokens
   useEffect(() => {
@@ -278,7 +306,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token: null, loading, sessionExpired, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
+    <AuthContext.Provider value={{ user, token: null, loading, entitlement, retryEntitlement, sessionExpired, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
       {children}
       {sessionExpired && <ReAuthModal />}
     </AuthContext.Provider>

@@ -1,6 +1,6 @@
 "use client";
 import { useAuth } from "../contexts/AuthContext";
-import { getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
+import { gateState, PLAN_LEVELS } from "../lib/planGate";
 import Link from "next/link";
 
 interface PlanGateProps {
@@ -50,12 +50,58 @@ const PRO_DELIVERABLES = [
 ];
 
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
-  const { user, loading } = useAuth();
-  const userLevel = getUserPlanLevel(user);
+  const { user, loading, entitlement, retryEntitlement } = useAuth();
   const requiredLevel = PLAN_LEVELS[required] ?? 1;
-  const hasAccess = userLevel >= requiredLevel;
+  // A paywall is only allowed after the server has actually answered. An unresolved or
+  // failed entitlement check is not an answer: a paying customer must never be shown
+  // "PRO REQUIRED" because a request was slow or the check fell over.
+  const state = gateState(entitlement ?? (loading ? "loading" : "ready"), user, requiredLevel);
 
-  if (loading) {
+  if (state === "retry") {
+    if (compact) {
+      return (
+        <button
+          type="button"
+          onClick={() => void retryEntitlement()}
+          aria-label="Access check failed. Check again"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+        >
+          <span className="text-xs font-bold tracking-[0.14em] uppercase">Access</span>
+          <span>· check again</span>
+        </button>
+      );
+    }
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        data-testid="plan-gate-retry"
+        className="my-8 mx-auto max-w-xl rounded-2xl bg-[#0e0f14] border border-amber-500/30 p-6 text-center space-y-3"
+      >
+        <p className="text-sm font-semibold text-white">We could not confirm your plan just now</p>
+        <p className="text-xs text-slate-300 leading-relaxed">
+          The access check did not come back, so this page cannot say whether {feature ? `"${feature}"` : "it"} is on your
+          account. Nothing has changed on your plan. Try the check again.
+        </p>
+        <button
+          type="button"
+          onClick={() => void retryEntitlement()}
+          className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:bg-[#d6f56e] transition-colors"
+        >
+          Check again
+        </button>
+        <p className="text-xs text-slate-500">
+          Still failing? Your plan is on{" "}
+          <Link href="/settings#billing" className="underline hover:text-slate-300">
+            settings
+          </Link>
+          .
+        </p>
+      </div>
+    );
+  }
+
+  if (state === "checking") {
     if (compact) {
       return (
         <span
@@ -78,7 +124,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
     );
   }
 
-  if (hasAccess) return <>{children}</>;
+  if (state === "allowed") return <>{children}</>;
 
   const copy = PLAN_COPY[required];
 
