@@ -7,13 +7,32 @@ interface DataExportProps {
   results: Record<string, unknown> | null;
   fileName?: string;
   className?: string;
+  /**
+   * Refuse the export while it is true. A page that has a solve in flight
+   * passes this, so the button cannot hand over the previous run's numbers.
+   */
+  disabled?: boolean;
+  /** Why the export is refused; shown on the button and as the alert when it is reached anyway. */
+  disabledReason?: string;
 }
 
-export default function DataExport({ results, fileName = "suspensionlab_export", className = "" }: DataExportProps) {
+export default function DataExport({
+  results,
+  fileName = "suspensionlab_export",
+  className = "",
+  disabled = false,
+  disabledReason,
+}: DataExportProps) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExport = useCallback(() => {
+    // The button is disabled while a solve is in flight. This guard covers the
+    // other ways in, so a half-finished solve can never export the last run.
+    if (disabled) {
+      setExportError(disabledReason ?? "The export is not available while a solve is in flight.");
+      return;
+    }
     if (!results) return;
     setExporting(true);
     setExportError(null);
@@ -91,12 +110,16 @@ export default function DataExport({ results, fileName = "suspensionlab_export",
     } finally {
       setExporting(false);
     }
-  }, [results, fileName]);
+  }, [results, fileName, disabled, disabledReason]);
 
   return (
     <PlanGate required="PRO" compact feature="Export MATLAB">
       <div className="inline-flex flex-col items-start gap-1">
-        <button onClick={handleExport} disabled={exporting || !results}
+        <button
+          onClick={handleExport}
+          disabled={exporting || disabled || !results}
+          aria-disabled={exporting || disabled || !results}
+          title={disabled ? disabledReason : undefined}
           className={`flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
             hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors disabled:opacity-40 ${className}`}>
           {exporting

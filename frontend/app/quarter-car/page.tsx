@@ -554,7 +554,12 @@ function QuarterCarDashboard() {
             </button>
             <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows}
               metrics={quarterCarExportMetrics(results)} />
-            <DataExport results={results} fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} />
+            <DataExport
+              results={results}
+              fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`}
+              disabled={isRunning}
+              disabledReason="A solve is running. The export opens when it finishes."
+            />
             <button onClick={() => setAutoRun(!autoRun)}
               className={`rounded border px-2.5 py-1 font-mono text-xs ${autoRun ? "border-signal/40 bg-signal/10 text-signal" : "border-hairline bg-carbon text-gray-300 hover:border-signal"}`}>
               {autoRun ? "Live update on" : "Live update"}
