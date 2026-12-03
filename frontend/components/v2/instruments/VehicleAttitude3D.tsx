@@ -93,9 +93,8 @@ function SpringDamper({ from, to, compression }: { from: [number, number, number
   const len = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]) * (1 - Math.min(Math.max(compression, -0.25), 0.25));
   const dir = new THREE.Vector3(to[0] - from[0], to[1] - from[1], to[2] - from[2]).normalize();
   const quat = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
-  const euler = new THREE.Euler().setFromQuaternion(quat);
   return (
-    <mesh position={mid} rotation={[euler.x, euler.y, euler.z]}>
+    <mesh position={mid} quaternion={quat}>
       <cylinderGeometry args={[0.035, 0.035, len, 12]} />
       <meshStandardMaterial color={LIME} roughness={0.35} metalness={0.6} />
     </mesh>
