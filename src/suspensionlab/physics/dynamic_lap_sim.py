@@ -613,6 +613,8 @@ class EngineOverrunMap:
 class TireCalibrationRecord:
     """Setup-level tire calibration parameter governance record."""
     s_tire: float = 1.0                # Scale factor on nominal Pacejka cornering stiffness pKy1
+    base_pKy1: float = 15.0            # Nominal pKy1 the scale was applied to, recorded so a
+                                       # multiplier cannot be moved between bases unnoticed
     calibration_version: str = "nominal_baseline_v1"
     dataset_association: str = "none"
     timestamp_iso: str = ""
@@ -622,7 +624,7 @@ class TireCalibrationRecord:
 
     def __post_init__(self):
         if not self.parameter_hash:
-            payload = f"{self.s_tire:.6f}:{self.calibration_version}:{self.dataset_association}"
+            payload = f"{self.base_pKy1:.6f}:{self.s_tire:.6f}:{self.calibration_version}:{self.dataset_association}"
             self.parameter_hash = hashlib.sha256(payload.encode()).hexdigest()
 
 
@@ -835,8 +837,10 @@ class DynamicVehicleParams:
             raise ValueError(f"s_tire scale {s_tire} out of physical range [0.01, 10.0].")
         from datetime import datetime, timezone
         now_iso = datetime.now(timezone.utc).isoformat()
+        base_pky1 = float(self.tire_coeffs.pKy1)
         record = TireCalibrationRecord(
             s_tire=float(s_tire),
+            base_pKy1=base_pky1,
             calibration_version=version,
             dataset_association=dataset,
             timestamp_iso=now_iso,
@@ -844,7 +848,10 @@ class DynamicVehicleParams:
             provenance=provenance,
         )
         self.tire_calibration = record
-        self.tire_coeffs.pKy1 = 15.0 * float(s_tire)
+        # Scale the stiffness actually in effect rather than a hardcoded nominal, so a caller
+        # that supplies its own coefficients is calibrated from its own base. Every caller in
+        # the repo passes the 15.0 nominal, so this is behaviour-identical for all of them.
+        self.tire_coeffs.pKy1 = base_pky1 * float(s_tire)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
