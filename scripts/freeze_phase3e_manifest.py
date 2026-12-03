@@ -117,4 +117,9 @@ def generate_manifest():
 
 
 if __name__ == "__main__":
+    _csv = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "data", "external", "stanford_vw_golf_thunderhill_2023_11.csv")
+    if not os.path.exists(_csv):
+        # Without the dataset this would rewrite a tracked manifest under docs/ from a partial file set.
+        print(f"REFUSING to run: {os.path.normpath(_csv)} is not present. A freeze from a partial file set would overwrite a tracked manifest.")
+        raise SystemExit(2)
     generate_manifest()

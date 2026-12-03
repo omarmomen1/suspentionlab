@@ -51,6 +51,12 @@ def run_producers(artifacts) -> None:
     for script in blocked:
         print(f"-> not running {script}: it needs {STANFORD_CSV}, which is not in the repo (the freeze scripts would also rewrite tracked docs/ manifests without it)")
     scripts = sorted({a.producer for a in missing if a.generatable})
+    if not (ROOT / STANFORD_CSV).exists():
+        # Never run a freeze_* script without the dataset: it overwrites tracked manifests in docs/.
+        refused = [x for x in scripts if Path(x).name.startswith("freeze_")]
+        for script in refused:
+            print(f"-> refusing {script}: the dataset is absent and it would overwrite tracked docs/ manifests")
+        scripts = [x for x in scripts if x not in refused]
     if not scripts:
         print("nothing to generate: no missing artifact has a producer that can run from a clean clone")
         return

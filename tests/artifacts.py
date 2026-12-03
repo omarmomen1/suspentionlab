@@ -77,6 +77,8 @@ class Artifact:
         if self.producer is None:
             return "no producer script in the repo"
         text = (ROOT / self.producer).read_text(encoding="utf-8", errors="ignore")
+        if (ROOT / STANFORD_CSV).exists():
+            return ""
         if "data/external" in text or "stanford_vw_golf" in text:
             return f"producer {self.producer} needs {STANFORD_CSV}, which is not in the repo (licence decision)"
         return ""
