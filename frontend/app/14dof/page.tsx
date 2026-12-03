@@ -4,7 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import PlanGate from "../../components/PlanGate";
 import PDFExport from "../../components/PDFExport";
-import { lap14Report } from "../../lib/report/lap14";
+import { lap14Report, trackFromPayload } from "../../lib/report/lap14";
 import Plot from "../../components/sim/Plot";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
@@ -61,8 +61,10 @@ const COLORS = [LIME, INK, MUTED, "#57C8DC"];
 
 /**
  * Longest track measured to finish in one request on production, 2026-12-03:
- * a 1210 m lap came back in 96 s of wall time. A 4000 m lap was cut off after
- * about 103 s with a gateway error and no partial result, so anything past this
+ * a 1210 m lap came back in 96 s of wall time. Nothing longer has been measured
+ * to finish. A 4000 m lap has been cut off at different times on different
+ * attempts (about 103 s on one, roughly 3.8 minutes on another) and completed on
+ * an earlier build, so the cut-off time is not a fixed number and a longer track
  * is unproven rather than known-bad.
  */
 const TRACK_CEILING_M = 1210;
@@ -87,7 +89,6 @@ export default function Lap14Page() {
   }, [setPageVehicle]);
   const [form, setForm] = useState<Form>(DEFAULT_FORM);
   const [result, setResult] = useState<Lap14Payload | null>(null);
-  const [trackLen, setTrackLen] = useState(0);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [bucket, setBucket] = useState(0);
@@ -116,7 +117,6 @@ export default function Lap14Page() {
         setErr("The run finished but returned no 14-DOF channels, so there is nothing to plot.");
       } else {
         setResult(res);
-        setTrackLen(track.distances[track.distances.length - 1]);
         const pb = peakTravelBucket(tel);
         setBucket(pb ?? 0);
       }
@@ -130,6 +130,9 @@ export default function Lap14Page() {
 
   const tel = result?.telemetry;
   const meta = thinMeta(tel);
+  // The track the finished run drove, read from the run's own channels. The
+  // form is what the next run will use; it never describes the run on screen.
+  const runTrack = useMemo(() => trackFromPayload(result), [result]);
   const factor = meta?.factor ?? 5;
   const times = useMemo(() => numArray(tel?.channel_times_s), [tel]);
   const nBuckets = times.length;
@@ -199,7 +202,7 @@ export default function Lap14Page() {
         </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
-          Bounded runs only, and the limits are measured rather than assumed. A run is one request. On production on 2026-12-03 a {TRACK_CEILING_M} m lap finished in 96 s of wall time; a 4000 m lap was cut off after about 103 s with a gateway error and no partial result. Longer tracks are unproven, not known to work, and this page will never show you part of a lap as if it were the lap.
+          Bounded runs only, and the limits are measured rather than assumed. A run is one request. The longest track measured to finish on production is {TRACK_CEILING_M} m, which came back in 96 s of wall time on 2026-12-03. Anything longer is unproven: a 4000 m lap has been cut off after about 103 s on one attempt and after roughly 3.8 minutes on another, and it completed on an earlier build, so a cut-off time is not a fixed number and a long track is not known to fail either. This page will never show you part of a lap as if it were the lap.
         </div>
 
         <section className="grid md:grid-cols-4 gap-3">
@@ -224,16 +227,13 @@ export default function Lap14Page() {
             {busy ? "Running, up to 5 minutes" : "Run 14-DOF lap"}
           </button>
           <PDFExport
-            fileName={`Lap14_${form.length}m_${form.radius}m`}
+            fileName={runTrack ? `Lap14_${runTrack.length.toFixed(0)}m_run` : "Lap14"}
+            disabled={busy}
+            disabledReason="A lap is running. The export opens when it finishes."
             buildReport={() =>
               lap14Report({
                 result,
-                track: {
-                  length: Number(form.length),
-                  radius: Number(form.radius),
-                  cornerStart: Number(form.cornerStart),
-                  cornerEnd: Number(form.cornerEnd),
-                },
+                running: busy,
                 knownLimits: KNOWN_LIMITS.map((l) => l.text),
               })
             }
@@ -247,11 +247,16 @@ export default function Lap14Page() {
 
         {result && tel && travelPlot && loadPlot && (
           <section className="space-y-5" aria-live="polite">
+            {busy && (
+              <div role="status" data-testid="previous-run-note" className="rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-zinc-300 max-w-3xl">
+                Previous run{runTrack ? `, ${runTrack.length.toFixed(0)} m` : ""}. A lap is running now; nothing below changes until it finishes, and the export stays closed until then.
+              </div>
+            )}
             <div className="grid md:grid-cols-4 gap-3">
               {([
                 ["Lap time", result.total_time_s != null ? `${result.total_time_s.toFixed(2)} s` : "not returned"],
                 ["Top speed", result.max_speed_kmh != null ? `${result.max_speed_kmh.toFixed(1)} km/h` : "not returned"],
-                ["Track", `${trackLen} m`],
+                ["Track", runTrack ? `${runTrack.length.toFixed(0)} m` : "not returned"],
                 ["Outcome", result.lap_completed === false ? "lap not completed" : result.lap_completed ? "lap completed" : "not returned"],
               ] as [string, string][]).map(([t, v]) => (
                 <div key={t} className="p-4 rounded-xl border border-white/10">
