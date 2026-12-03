@@ -81,22 +81,26 @@ If someone wires the published number into the product by calling
 the `26.32` that produced the published results. The number cannot be copied
 across the two bases. A calibration has to be recorded and reviewed as
 `pKy1`, with the base and the version named, or the same mistake recurs.
-
 ## What this PR does and does not do
 
 Does: establishes one place where the product's dynamic path applies its tire
-calibration, records the base and the provenance in the calibration record, and
-makes `apply_tire_calibration` scale the stiffness actually in effect instead of
-hardcoding 15.0. Today that is behaviour-neutral: every caller in the repo
-passes parameters whose `pKy1` is the 15.0 nominal, so scaling the current value
-and hardcoding 15.0 give the same result. The difference appears only when a
-caller supplies its own coefficients.
+calibration (`_build_dynamic_vehicle_params`), records the scale, version and
+dataset on the calibration record, and applies the scale to the stiffness
+actually in effect rather than to the helper's hardcoded nominal.
 
 Does not: pick the number. The scale applied by the product stays at 1.0
 (nominal, uncalibrated) in this PR. Choosing between `pKy1 = 16.0` (the re-fit),
 `17.4` (what the suite validates today) and `19.74`/`26.32` (the published
 values) is an owner decision, and it should be made as a `pKy1`, not as a
 `s_tire`.
+
+Does not: change `apply_tire_calibration`. That function lives in
+`src/suspensionlab/physics/dynamic_lap_sim.py`, one of the 81 protected physics
+files whose SHA256 is pinned in `pre_phase4_3_hashes.json`. It still scales a
+hardcoded 15.0, which is why the route re-applies the scale to the base in
+effect afterwards. Making the helper itself relative is a re-certification item
+and needs its own single-purpose PR, with the owner's approval, not a feature
+branch.
 
 ## What still has to be reconciled afterwards
 

@@ -489,12 +489,18 @@ def _build_dynamic_vehicle_params(
     # canonical .tir); the scale is nominal here until the owner picks a calibrated value.
     # See docs/calibration_base_reconciliation.md for why the base must be recorded and
     # why a published s_tire cannot be copied across bases.
+    base_pky1 = float(params.tire_coeffs.pKy1)
     params.apply_tire_calibration(
         s_tire=PRODUCT_TIRE_CALIBRATION_S_TIRE,
         version=PRODUCT_TIRE_CALIBRATION_VERSION,
         dataset=PRODUCT_TIRE_CALIBRATION_DATASET,
         provenance=PRODUCT_TIRE_CALIBRATION_PROVENANCE,
     )
+    # The frozen helper scales a hardcoded 15.0 nominal, so apply the scale to the stiffness
+    # actually in effect afterwards. That keeps a caller-supplied base intact, and it leaves
+    # apply_tire_calibration itself untouched: it is one of the 81 protected physics files,
+    # and changing it is a re-certification decision, not part of this branch.
+    params.tire_coeffs.pKy1 = base_pky1 * PRODUCT_TIRE_CALIBRATION_S_TIRE
     return params
 
 
