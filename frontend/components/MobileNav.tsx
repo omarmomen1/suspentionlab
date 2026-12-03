@@ -8,6 +8,7 @@
  */
 
 import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Menu, Sparkles, X } from "lucide-react";
@@ -20,6 +21,12 @@ import {
 
 export default function MobileNav({ defaultOpen = false }: { defaultOpen?: boolean }) {
   const [open, setOpen] = useState(defaultOpen);
+  // The navbar carries a backdrop blur, and a backdrop-filter makes that element the containing
+  // block for position:fixed children. Rendered inside it, this drawer was pinned to the 52px
+  // navigation bar instead of the screen. After hydration it is portalled to <body>; the
+  // pre-hydration render keeps it inline so the links are in the first HTML as well.
+  const [portalled, setPortalled] = useState(false);
+  useEffect(() => setPortalled(true), []);
   const pathname = usePathname();
   const studioMode = isStudioModeEnabled();
   const triggerRef = React.useRef<HTMLButtonElement>(null);
@@ -74,21 +81,9 @@ export default function MobileNav({ defaultOpen = false }: { defaultOpen?: boole
     };
   }, [open]);
 
-  return (
-    <>
-      {/* Hamburger — visible only below lg */}
-      <button
-        ref={triggerRef}
-        onClick={() => setOpen(true)}
-        className="lg:hidden p-1.5 text-gray-400 hover:text-white transition-colors"
-        aria-label="Open navigation menu"
-        aria-expanded={open}
-      >
-        <Menu size={18} />
-      </button>
-
-      {/* Drawer - kept mounted and visibility-toggled so the first open paints
-          links immediately (no empty first paint while a fresh tree mounts) */}
+  // Drawer - kept mounted and visibility-toggled so the first open paints
+  // links immediately (no empty first paint while a fresh tree mounts)
+  const drawerNode = (
       <div
           ref={drawerRef}
           className={`fixed inset-0 z-[60] lg:hidden transition-opacity duration-150 ${
@@ -203,6 +198,22 @@ export default function MobileNav({ defaultOpen = false }: { defaultOpen?: boole
             </nav>
           </div>
         </div>
+  );
+
+  return (
+    <>
+      {/* Hamburger — visible only below lg */}
+      <button
+        ref={triggerRef}
+        onClick={() => setOpen(true)}
+        className="lg:hidden p-1.5 text-gray-400 hover:text-white transition-colors"
+        aria-label="Open navigation menu"
+        aria-expanded={open}
+      >
+        <Menu size={18} />
+      </button>
+
+      {portalled ? createPortal(drawerNode, document.body) : drawerNode}
     </>
   );
 }

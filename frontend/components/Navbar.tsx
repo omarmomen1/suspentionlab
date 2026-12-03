@@ -100,7 +100,9 @@ export default function Navbar() {
       </div>
       <div
         className={`grid grid-cols-1 gap-1 ${
-          scrollable ? "max-h-[380px] overflow-y-auto custom-scrollbar" : ""
+          // Tall enough for a long group on a laptop screen, still capped so the panel
+          // never runs past the bottom of the window.
+          scrollable ? "max-h-[calc(100vh-88px)] overflow-y-auto custom-scrollbar" : ""
         }`}
       >
         {items.map((item) => {
@@ -203,7 +205,10 @@ export default function Navbar() {
             dropdownId,
             tool.label,
             tool.routes,
-            tool.dropdownAlign ?? "left"
+            tool.dropdownAlign ?? "left",
+            // A long group (ApexSim 2.0 has eight lap pages) scrolls inside the panel
+            // instead of running past the bottom of the window.
+            tool.routes.length > 6
           )}
       </div>
     );

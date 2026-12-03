@@ -49,10 +49,15 @@ test.describe('E2E Smoke Gate', () => {
     await loginAsEnterpriseAdmin(page);
     await page.goto('/');
     // Open the mobile drawer via the hamburger (Menu icon button)
-    const menuButton = page.getByRole('button', { name: /menu|open navigation|navigation/i }).first();
+    const menuButton = page.getByRole('button', { name: 'Open navigation menu' });
     await menuButton.click();
-    // Drawer should expose at least one navigation link
-    const drawerLink = page.locator('a[href="/kinematics"]').first();
+    // Drawer should expose at least one navigation link. Scoped to the drawer on purpose:
+    // the desktop nav carries the same hrefs and is hidden at this width, and the drawer is
+    // portalled to the body, so an unscoped first() match picks whichever one comes first in
+    // the DOM rather than the one the drawer actually shows.
+    const drawer = page.getByRole('dialog', { name: 'Navigation' });
+    await expect(drawer).toBeVisible({ timeout: 5000 });
+    const drawerLink = drawer.locator('a[href="/kinematics"]').first();
     await expect(drawerLink).toBeVisible({ timeout: 5000 });
     // Escape closes the drawer
     await page.keyboard.press('Escape');
