@@ -224,7 +224,7 @@ describe("Free Hook + Pro/Enterprise Paywalls Across Studio Tools", () => {
   const activeTrial = makeUser({ plan: "TRIAL", is_trial: true, trial_status: "ACTIVE", trial_expires_at: futureDate });
   const entUser = makeUser({ plan: "ENTERPRISE" });
 
-  it("gates PDFExport, DataExport, KinematicsExportModal, and KinematicsOptimizerPanel to PRO/TRIAL", () => {
+  it("gates PDFExport, DataExport, KinematicsExportModal, and KinematicsOptimizerPanel to PRO/TRIAL", async () => {
     const pdfFree = renderWithAuth(freeUser, React.createElement(PDFExport));
     expect(pdfFree).not.toContain("Export PDF Report");
     expect(pdfFree).toContain('href="/pricing"');
@@ -258,10 +258,11 @@ describe("Free Hook + Pro/Enterprise Paywalls Across Studio Tools", () => {
     expect(renderWithAuth(freeUser, React.createElement(KinematicsOptimizerPanel, optProps))).toContain("PRO REQUIRED");
     expect(renderWithAuth(proUser, React.createElement(KinematicsOptimizerPanel, optProps))).toContain("Run Multi-Objective Optimization");
 
-    // Verify PDFExport unapproved draft banner never renders [ APPROVED ]
-    const pdfSrc = fs.readFileSync(path.join(FRONTEND_ROOT, "components", "PDFExport.tsx"), "utf-8");
-    expect(pdfSrc).not.toContain('pdf.text(`[ ${approval?.status || "UNAPPROVED"} ]`');
-    expect(pdfSrc).toMatch(/rawStatus\.toUpperCase\(\)\s*!==\s*"APPROVED"\s*\?\s*rawStatus\s*:\s*"UNAPPROVED"/);
+    // Verify an unapproved export never renders an APPROVED decision.
+    const { legacyReport } = await import("../lib/report/legacy");
+    const draft = legacyReport({ title: "Report", approval: { status: "PROPOSED" } });
+    expect(JSON.stringify(draft)).not.toContain("APPROVED");
+    expect(draft.badge).toBe("SIMULATION PROVENANCE (UNVALIDATED)");
   });
 
   it("gates /full-car, /handling, /correlation, /compare, /setup-sensitivity, and /optimize to PRO", () => {

@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import PlanGate from "../../components/PlanGate";
+import PDFExport from "../../components/PDFExport";
+import { lap14Report } from "../../lib/report/lap14";
 import Plot from "../../components/sim/Plot";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
@@ -209,7 +211,7 @@ export default function Lap14Page() {
           ))}
         </section>
         <p className="text-xs text-zinc-500 max-w-3xl">
-          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. Vehicle parameters are the solver defaults. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
+          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. Vehicle parameters come from the 14-DOF solver default car (800 kg), not the workspace vehicle. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
         </p>
         {overCeiling && (
           <div role="alert" className="text-sm text-amber-300">
@@ -221,6 +223,21 @@ export default function Lap14Page() {
           <button onClick={run} disabled={busy} className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50">
             {busy ? "Running, up to 5 minutes" : "Run 14-DOF lap"}
           </button>
+          <PDFExport
+            fileName={`Lap14_${form.length}m_${form.radius}m`}
+            buildReport={() =>
+              lap14Report({
+                result,
+                track: {
+                  length: Number(form.length),
+                  radius: Number(form.radius),
+                  cornerStart: Number(form.cornerStart),
+                  cornerEnd: Number(form.cornerEnd),
+                },
+                knownLimits: KNOWN_LIMITS.map((l) => l.text),
+              })
+            }
+          />
         </div>
         {err && <div role="alert" className="text-sm text-rose-400 max-w-3xl">{err}</div>}
 

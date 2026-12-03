@@ -41,7 +41,10 @@ describe("Wave 6 Trust Badge & Solver Provenance", () => {
   });
 
   it("exported PDF footer carries the honest provenance badge line", () => {
-    const src = read("components/PDFExport.tsx");
+    // The badge is chosen where the document model is built, one builder per studio.
+    const src = ["lib/report/legacy.ts", "lib/report/handling.ts", "lib/report/lap14.ts"]
+      .map((f) => read(f))
+      .join("\n");
     expect(src).toContain("SIMULATION PROVENANCE");
     expect(src).toContain("SIGNED PROVENANCE");
     expect(src).not.toContain("Compliance Certificate");
