@@ -24,9 +24,18 @@ curvature and to the suspension's kinematics:
   load-transfer distribution (LLTD) and therefore the balance.
 
 The speed profile is solved with cyclic backward (braking) and forward
-(traction) passes. ``solver_converged`` is true only when the cyclic closure
-residual ``|v(0) - v(end)|`` closes inside the configured tolerance within the
-pass cap; ``closure_residual_ms`` is that residual in m/s.
+(traction) passes over the closed loop, iterated until the profile stops
+changing. ``solver_converged`` is true only when the seam speed stops moving
+between passes (``seam_speed_change_ms``) and no node moves by more than the
+tolerance (``pass_change``) within the pass cap.
+
+The start and the end of the lap are one segment apart, so on a circuit whose
+start/finish line sits inside an acceleration or braking zone ``v(0)`` and
+``v(end)`` are not equal and must not be: ``seam_gap_ms`` and ``seam_gap_pct``
+report that difference, and ``seam_excess_ms2`` reports how far the
+start/finish segment exceeds the car's longitudinal limit (0.0 when the seam is
+physically consistent). A converged profile is cyclic: moving the start/finish
+line to another node reproduces the rotated speed profile and the same lap time.
 
 Limitations, stated rather than hidden
 --------------------------------------
@@ -65,6 +74,8 @@ class LapConfig:
 
     rho: float = AIR_DENSITY
     max_passes: int = 24
+    # Tolerance on the per-pass change of the seam speed and of any node, in m/s.
+    # It is a convergence test on the iteration, not a limit on |v(0) - v(end)|.
     closure_tolerance_ms: float = 0.01
     sectors: int = 4
     max_lateral_g: float = 6.0
@@ -87,7 +98,10 @@ class LapResult:
     sector_times_s: List[float]
     sector_edges_s: List[float]
     solver_converged: bool
-    closure_residual_ms: float
+    seam_speed_change_ms: float  # how far v(0) moved across the last pass
+    seam_gap_ms: float  # |v(0) - v(end)|, the speed change across the start/finish segment
+    seam_gap_pct: float  # that gap as a percentage of v(0)
+    seam_excess_ms2: float  # how far the seam segment exceeds the longitudinal limit
     lap_completed: bool
     solver_warnings: List[str]
     passes_used: int
@@ -124,7 +138,10 @@ class LapResult:
         return {
             "lap_time_s": self.lap_time_s,
             "solver_converged": self.solver_converged,
-            "closure_residual_ms": self.closure_residual_ms,
+            "seam_speed_change_ms": self.seam_speed_change_ms,
+            "seam_gap_ms": self.seam_gap_ms,
+            "seam_gap_pct": self.seam_gap_pct,
+            "seam_excess_ms2": self.seam_excess_ms2,
             "lap_completed": self.lap_completed,
             "solver_warnings": list(self.solver_warnings),
             "passes_used": self.passes_used,
@@ -453,7 +470,7 @@ class ApexLapEngine:
         v_crest = np.full(n, np.inf, dtype=float)
         speed = np.full(n, np.inf, dtype=float)
         passes_used = 0
-        closure = float("inf")
+        seam_speed_change = float("inf")
         pass_change = float("inf")
 
         for pass_index in range(self.config.max_passes):
@@ -510,8 +527,8 @@ class ApexLapEngine:
                 if limit < speed[nxt]:
                     speed[nxt] = limit
 
-            # cyclic closure: how far the seam speed moved across one full pass
-            closure = abs(float(speed[0]) - seam_before)
+            # seam convergence: how far the seam speed moved across one full pass
+            seam_speed_change = abs(float(speed[0]) - seam_before)
             pass_change = float(np.max(np.abs(speed - previous)))
 
             # refresh travel and bumpstop engagement for the next pass
@@ -555,15 +572,15 @@ class ApexLapEngine:
 
             if (
                 pass_index > 0
-                and closure <= self.config.closure_tolerance_ms
+                and seam_speed_change <= self.config.closure_tolerance_ms
                 and pass_change <= self.config.closure_tolerance_ms
             ):
                 break
 
         solver_converged = bool(
-            math.isfinite(closure)
+            math.isfinite(seam_speed_change)
             and math.isfinite(pass_change)
-            and closure <= self.config.closure_tolerance_ms
+            and seam_speed_change <= self.config.closure_tolerance_ms
             and pass_change <= self.config.closure_tolerance_ms
         )
         finite = np.all(np.isfinite(speed)) and np.all(speed > 0.0)
@@ -574,7 +591,8 @@ class ApexLapEngine:
             )
         elif not solver_converged:
             warnings.append(
-                "the cyclic boundary did not close inside %.3f m/s in %d passes; the lap time is not converged"
+                "the seam speed was still moving by more than %.3f m/s per pass after %d passes; "
+                "the lap time is not converged"
                 % (self.config.closure_tolerance_ms, passes_used)
             )
 
@@ -583,6 +601,36 @@ class ApexLapEngine:
         for k in range(4):
             for node in range(n):
                 camber_final[k, node] = self._camber(k, float(travel[k, node]))
+
+        # The start/finish segment is one more segment of the loop and must obey
+        # the same longitudinal limit as every other one. Report its speed change
+        # and whether it is physically consistent, rather than presenting the
+        # seam speed's per-pass movement as a closure residual.
+        seam_gap_ms = float("nan")
+        seam_gap_pct = float("nan")
+        seam_excess_ms2 = float("nan")
+        if finite and self.track.closed:
+            seam_gap_ms = abs(float(speed[0]) - float(speed[-1]))
+            seam_gap_pct = (
+                100.0 * seam_gap_ms / float(speed[0]) if float(speed[0]) > 0.0 else float("nan")
+            )
+            a_y_seam = float(speed[-1]) ** 2 * float(kappa_h[-1])
+            a_needed = (float(speed[0]) ** 2 - float(speed[-1]) ** 2) / (2.0 * ds)
+            cap = self._longitudinal_limit(
+                c,
+                n - 1,
+                float(speed[-1]),
+                a_y_seam,
+                float(lltd_node[-1]),
+                camber_final[:, -1],
+                braking=bool(a_needed < 0.0),
+            )
+            seam_excess_ms2 = max(0.0, abs(a_needed) - cap)
+            if seam_excess_ms2 > 1e-6:
+                warnings.append(
+                    "the start/finish segment needs %.2f m/s2 more than the car can "
+                    "deliver; the profile is not cyclic at the seam" % seam_excess_ms2
+                )
 
         corner_loads = np.zeros((4, n), dtype=float)
         lat_g = np.zeros(n, dtype=float)
@@ -598,8 +646,13 @@ class ApexLapEngine:
             lat_g[node] = a_y / self.config.gravity
             long_g[node] = a_x / self.config.gravity
 
+        # Per-segment time at the mean of the segment's end speeds. That is exact
+        # for the constant-acceleration segment the solver assumes
+        # (t = 2 ds / (v0 + v1)), and it does not depend on which end of the
+        # segment the integration is anchored to.
+        segment_speed = 0.5 * (speed + np.roll(speed, -1))
         with np.errstate(divide="ignore", invalid="ignore"):
-            lap_time = float(np.sum(ds / speed)) if finite else None
+            lap_time = float(np.sum(ds / segment_speed)) if finite else None
         if lap_time is not None and not math.isfinite(lap_time):
             lap_time = None
             lap_completed = False
@@ -610,7 +663,7 @@ class ApexLapEngine:
         if lap_time is not None:
             for sector in range(self.config.sectors):
                 mask = sector_index == sector
-                sector_times.append(float(np.sum(ds / speed[mask])))
+                sector_times.append(float(np.sum(ds / segment_speed[mask])))
                 sector_edges.append(float(self.track.s[mask][0]))
         else:
             sector_times = [float("nan")] * self.config.sectors
@@ -707,7 +760,12 @@ class ApexLapEngine:
             sector_times_s=sector_times,
             sector_edges_s=sector_edges,
             solver_converged=solver_converged,
-            closure_residual_ms=float(closure) if math.isfinite(closure) else float("nan"),
+            seam_speed_change_ms=(
+                float(seam_speed_change) if math.isfinite(seam_speed_change) else float("nan")
+            ),
+            seam_gap_ms=seam_gap_ms,
+            seam_gap_pct=seam_gap_pct,
+            seam_excess_ms2=seam_excess_ms2,
             lap_completed=lap_completed,
             solver_warnings=warnings,
             passes_used=passes_used,

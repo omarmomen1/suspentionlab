@@ -164,7 +164,10 @@ export interface GgvEnvelopePayload {
 export interface LapRunContract {
   lap_time_s: number | null;
   solver_converged: boolean;
-  closure_residual_ms: number;
+  seam_speed_change_ms: number;
+  seam_gap_ms: number;
+  seam_gap_pct: number;
+  seam_excess_ms2: number;
   lap_completed: boolean;
   solver_warnings: string[];
   passes_used: number;

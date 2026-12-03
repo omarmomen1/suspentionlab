@@ -5,6 +5,11 @@ import math
 import numpy as np
 import pytest
 
+from suspensionlab.apexsim.lap_engine import ApexLapEngine
+from suspensionlab.apexsim.presets import vehicle_presets
+from suspensionlab.apexsim.rack_kinematics import reference_front_kinematics
+from suspensionlab.apexsim.tire_model import reference_tires
+from suspensionlab.apexsim.track_3d import reference_tracks
 from suspensionlab.apexsim.truth_registry import Quantity, measured
 from suspensionlab.apexsim.why_chain import WhyChainError, compare_setups
 
@@ -25,8 +30,8 @@ def test_skidpad_lap_time_is_the_circle_over_the_speed(fsae_engine, fsae_manifes
 def test_solver_reports_convergence_honestly(fsae_engine, fsae_manifest):
     result = fsae_engine.solve(fsae_manifest)
     assert result.solver_converged
-    assert math.isfinite(result.closure_residual_ms)
-    assert result.closure_residual_ms <= fsae_engine.config.closure_tolerance_ms
+    assert math.isfinite(result.seam_speed_change_ms)
+    assert result.seam_speed_change_ms <= fsae_engine.config.closure_tolerance_ms
     assert 1 <= result.passes_used <= fsae_engine.config.max_passes
     assert len(result.sector_times_s) == fsae_engine.config.sectors
     assert sum(result.sector_times_s) == pytest.approx(result.lap_time_s, rel=1e-12)
@@ -91,3 +96,30 @@ def test_manifest_validation_travels_with_the_result(fsae_engine, fsae_manifest)
     assert result.confidence_tier == validation.confidence_tier.value
     assert result.epistemic_warnings == validation.epistemic_warnings
     assert result.confidence_tier == "MIXED_ASSUMED"
+
+
+def test_seam_gap_is_reported_separately_from_the_convergence_metric():
+    """Spa's start/finish line sits inside an acceleration zone, so v(0) != v(end)
+    is expected on a closed lap. The profile is still cyclic: the seam speed change
+    per pass is the convergence metric, the gap across the line is reported on its
+    own, and the start/finish segment still respects the traction limit."""
+    import pytest
+
+    tires = reference_tires()
+    gt3 = vehicle_presets()["preset-gt3-1300kg"]
+    spa = reference_tracks()["ref-spa-francorchamps"]
+    engine = ApexLapEngine(
+        spa,
+        tires[gt3.tire_front_id],
+        tires[gt3.tire_rear_id],
+        reference_front_kinematics(),
+    )
+    res = engine.solve(gt3)
+
+    assert res.solver_converged is True
+    assert res.seam_speed_change_ms <= engine.config.closure_tolerance_ms
+    assert res.seam_gap_ms > 1.0
+    assert res.seam_gap_pct == pytest.approx(
+        100.0 * res.seam_gap_ms / float(res.speed_profile[0]), rel=1e-12
+    )
+    assert res.seam_excess_ms2 == pytest.approx(0.0, abs=1e-6)
