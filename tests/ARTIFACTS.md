@@ -50,3 +50,9 @@ CI runs `python scripts/ci_generate_fixtures.py --run` before pytest. With the d
 runs nothing and prints which producers it skipped and why. Once the dataset is available in CI
 (or the manifests are committed), the same step generates them and the skip count drops without any
 test change. A behavioural failure does not match the classifier and stays red.
+
+## Dataset in CI (option A)
+
+CI downloads the one Stanford file the fixtures use (`Nov2023/2023-11.csv`, CC BY-SA 4.0, DOI 10.25740/hh613qz0317)
+and checks its SHA-256 against `docs/phase3_dataset_manifest.md`. It is never committed. If the download or the
+hash check fails, the step warns and removes the file, and the external-dataset tests stay counted skips.
