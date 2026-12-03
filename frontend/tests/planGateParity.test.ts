@@ -167,6 +167,7 @@ describe("server and page agree, route by route", () => {
     ["app/full-car/page.tsx", 'PlanGate required="PRO"', "src/suspensionlab/backend/api/routes/simulate/full_car.py"],
     ["app/half-car/page.tsx", 'PlanGate required="PRO"', "src/suspensionlab/backend/api/routes/simulate/half_car.py"],
     ["app/handling/page.tsx", 'PlanGate required="PRO"', "src/suspensionlab/backend/api/routes/simulate/handling.py"],
+    ["app/14dof/page.tsx", 'PlanGate required="PRO"', "src/suspensionlab/backend/api/routes/lap_sim_routes.py"],
   ];
 
   for (const [page, gate, server] of cases) {

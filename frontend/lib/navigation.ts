@@ -226,6 +226,12 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
         badge: "NEW",
       },
       {
+        href: "/14dof",
+        label: "14-DOF lap",
+        desc: "A short lap on the 14-DOF model: unsprung travel, wheel load and body attitude",
+        badge: "NEW",
+      },
+      {
         href: "/stint",
         label: "Stint and fuel",
         desc: "Lap time by lap from your fuel and wear rates, and whether one stop pays",
