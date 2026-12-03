@@ -54,3 +54,31 @@ export function getUserPlanLevel(
   }
   return PLAN_LEVELS[user?.plan ?? "FREE"] ?? 0;
 }
+
+/**
+ * Whether the entitlement answer is known.
+ *
+ * "loading" means the check is still running. "failed" means the check itself did not
+ * come back: a 5xx, a proxy error, a dropped connection. Neither is a refusal from the
+ * server, so neither may be shown to the user as "you do not have this plan".
+ */
+export type EntitlementState = "loading" | "ready" | "failed";
+
+/** What a plan gate renders. */
+export type GateState = "checking" | "retry" | "allowed" | "paywall";
+
+/**
+ * The one decision a plan gate is allowed to make. A paywall is only returned once the
+ * server has actually answered and the answer was "not this plan"; an unresolved or
+ * failed check gets a checking or retry state instead.
+ */
+export function gateState(
+  entitlement: EntitlementState,
+  user: PlanGateUser | null | undefined,
+  requiredLevel: number,
+  now: Date = new Date()
+): GateState {
+  if (entitlement === "failed") return "retry";
+  if (entitlement !== "ready") return "checking";
+  return getUserPlanLevel(user, now) >= requiredLevel ? "allowed" : "paywall";
+}
