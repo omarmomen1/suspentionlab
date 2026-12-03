@@ -219,7 +219,44 @@ export async function runLap14(
         `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit. The lap needs more integration time than one request allows today.`,
       );
     }
-    throw new LapRunError(res.status, `Run failed (${res.status})${detail}`);
+    if (res.status === 502 || res.status === 503) {
+      throw new LapRunError(
+        res.status,
+        "The run did not finish. The API gateway cut the request off before the solver returned a result, which is a platform failure rather than a limit of the model. Nothing from this run was kept.",
+      );
+    }
+    if (res.status >= 500) {
+      throw new LapRunError(
+        res.status,
+        "The solver failed before it returned a result, so there is nothing to plot. Nothing from this run was kept.",
+      );
+    }
+    throw new LapRunError(
+      res.status,
+      `The run was rejected before it started${detail}. Nothing was simulated and nothing was kept.`,
+    );
   }
   return (await res.json()) as Lap14Payload;
+}
+
+/**
+ * The exact peak of a full-rate channel, with the time it happened at.
+ *
+ * The load channels arrive at full rate, so a peak can be placed on the sample
+ * it occurred on instead of on the thinned bucket that contains it. Sample k of
+ * the full-rate record sits between kept samples floor(k/factor) and the next
+ * one, the same mapping the plotted line uses, so marker and line agree.
+ */
+export function loadPeakAt(
+  values: number[],
+  factor: number,
+  times: number[],
+): { value: number; t: number } | null {
+  if (!values.length || !times.length) return null;
+  let idx = 0;
+  for (let k = 1; k < values.length; k++) if (values[k] > values[idx]) idx = k;
+  const b = Math.min(Math.floor(idx / factor), times.length - 1);
+  const next = times[Math.min(b + 1, times.length - 1)];
+  const t = times[b] + ((idx % factor) / factor) * (next - times[b]);
+  return { value: values[idx], t };
 }

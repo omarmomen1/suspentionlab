@@ -24,6 +24,7 @@ export default function WorkspaceStatusBar() {
     mode,
     setMode,
     vehicle: vehicleRaw,
+    pageVehicle,
     setup: setupRaw,
     track: trackRaw,
     tire,
@@ -41,6 +42,9 @@ export default function WorkspaceStatusBar() {
     vehicleRaw.id === DEFAULT_VEHICLE_ID
       ? { ...vehicleRaw, version: "default" }
       : vehicleRaw;
+  // A page that runs a car other than the workspace selection says so here, so
+  // the header never names a car the page is not solving with.
+  const shownVehicle = pageVehicle ?? vehicle;
   const setup =
     setupRaw.id === DEFAULT_SETUP_ID
       ? { ...setupRaw, version: "default" }
@@ -87,17 +91,17 @@ export default function WorkspaceStatusBar() {
           <span className="text-white/20 shrink-0">|</span>
 
           {/* Active Vehicle */}
-          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
+          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
             <TruncatedLabel
               label="Active Vehicle"
-              value={vehicle.name}
+              value={shownVehicle.name}
               max={28}
               className="font-semibold text-white max-w-[130px] sm:max-w-[190px] truncate min-w-[5ch] inline-block align-middle"
             />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
-              {vehicle.version}
+              {shownVehicle.version}
             </span>
           </div>
 

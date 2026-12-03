@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { attitudeAt, channel, cornerStatesAt, exactPeak, peakTravelBucket } from "../lib/v2/lap14";
+import { attitudeAt, channel, cornerStatesAt, exactPeak, loadPeakAt, peakTravelBucket } from "../lib/v2/lap14";
 
 const tel = {
   unsprung_travel_fl_mm: [0, -1, -2, -1],
@@ -49,5 +49,21 @@ describe("14dof page labels", () => {
     expect(src).toContain("45 m/s");
     expect(src).toContain("5.3%");
     expect(src).toContain("CORNER_EXIT");
+  });
+});
+
+describe("loadPeakAt", () => {
+  const times = [0, 0.25, 0.5, 0.75];
+  it("places the peak on the full-rate sample it happened on, not on the bucket", () => {
+    // sample 7 is in bucket 1 (7 / 5 = 1) and sits 2/5 of the way to bucket 2
+    const values = [1, 2, 3, 4, 5, 6, 7, 99, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
+    const p = loadPeakAt(values, 5, times);
+    expect(p).not.toBeNull();
+    expect(p!.value).toBe(99);
+    expect(p!.t).toBeCloseTo(0.25 + (2 / 5) * 0.25, 6);
+  });
+  it("returns null when there is nothing to plot", () => {
+    expect(loadPeakAt([], 5, times)).toBeNull();
+    expect(loadPeakAt([1, 2], 5, [])).toBeNull();
   });
 });

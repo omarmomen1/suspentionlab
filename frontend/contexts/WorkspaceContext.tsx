@@ -111,8 +111,20 @@ export interface ActiveVehicleContext {
   telemetrySession: string;
 }
 
+/**
+ * A vehicle the current page runs that is not the workspace selection, so the
+ * header can name the car the page is actually solving with.
+ */
+export interface PageVehicle {
+  name: string;
+  version: string;
+  note: string;
+}
+
 export interface WorkspaceContextType {
   mode: WorkspaceMode;
+  pageVehicle: PageVehicle | null;
+  setPageVehicle: (v: PageVehicle | null) => void;
   setMode: (mode: WorkspaceMode) => void;
   vehicle: VehicleState;
   setVehicle: (update: Partial<VehicleState>) => void;
@@ -260,6 +272,7 @@ const DEFAULT_MODEL_VERSION = "VehicleModel-7DOF-v12.4";
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<WorkspaceMode>("PRODUCTION");
   const [vehicle, setVehicleState] = useState<VehicleState>(DEFAULT_VEHICLE);
+  const [pageVehicle, setPageVehicleState] = useState<PageVehicle | null>(null);
   const [setup, setSetupState] = useState<SetupState>(DEFAULT_SETUP);
   const [track, setTrackState] = useState<TrackState>(DEFAULT_TRACK);
   const [tire, setTireState] = useState<TireState>(DEFAULT_TIRE);
@@ -366,6 +379,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
 
   const setMode = useCallback((m: WorkspaceMode) => setModeState(m), []);
   const setVehicle = useCallback((up: Partial<VehicleState>) => setVehicleState((p) => ({ ...p, ...up })), []);
+  const setPageVehicle = useCallback((v: PageVehicle | null) => setPageVehicleState(v), []);
   const setSetup = useCallback((up: Partial<SetupState>) => setSetupState((p) => ({ ...p, ...up })), []);
   const setTrack = useCallback((up: Partial<TrackState>) => setTrackState((p) => ({ ...p, ...up })), []);
   const setTire = useCallback((up: Partial<TireState>) => setTireState((p) => ({ ...p, ...up })), []);
@@ -481,6 +495,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       value={{
         mode,
         setMode,
+        pageVehicle,
+        setPageVehicle,
         vehicle,
         setVehicle,
         setup,

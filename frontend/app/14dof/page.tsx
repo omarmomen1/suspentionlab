@@ -1,10 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import PlanGate from "../../components/PlanGate";
 import Plot from "../../components/sim/Plot";
 import { useAuth } from "../../contexts/AuthContext";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { LAP14_VEHICLE } from "../../lib/v2/lap14Vehicle";
+import { buildTrack } from "../../lib/v2/lap14Track";
+import { loadPeakAt } from "../../lib/v2/lap14";
 import { INK, LIME, MUTED, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
   CORNER_LABEL,
@@ -32,7 +36,7 @@ function ChartCard({ title, dataLabel, caption, children }: { title: string; dat
     <div className="rounded-xl border border-white/10 p-4 space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-white font-semibold">{title}</h2>
-        <span className="text-xs font-bold uppercase tracking-wider rounded border border-white/20 px-2 py-0.5 text-zinc-300">Test track, default vehicle</span>
+        <span className="text-xs font-bold uppercase tracking-wider rounded border border-white/20 px-2 py-0.5 text-zinc-300">Test track, {LAP14_VEHICLE.name}, {LAP14_VEHICLE.version}</span>
         <span className="text-xs text-zinc-400">{dataLabel}</span>
       </div>
       {children}
@@ -53,8 +57,13 @@ const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm fo
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 const COLORS = [LIME, INK, MUTED, "#57C8DC"];
 
-/** Sync runs end at the platform limit; about 300 m of track fits, measured. */
-const TRACK_CEILING_M = 300;
+/**
+ * Longest track measured to finish in one request on production, 2026-12-03:
+ * a 1210 m lap came back in 96 s of wall time. A 4000 m lap was cut off after
+ * about 103 s with a gateway error and no partial result, so anything past this
+ * is unproven rather than known-bad.
+ */
+const TRACK_CEILING_M = 1210;
 
 interface Form {
   length: string;
@@ -64,28 +73,16 @@ interface Form {
 }
 const DEFAULT_FORM: Form = { length: "300", radius: "80", cornerStart: "100", cornerEnd: "220" };
 
-function buildTrack(f: Form) {
-  const length = Number(f.length);
-  const radius = Number(f.radius);
-  const a = Number(f.cornerStart);
-  const b = Number(f.cornerEnd);
-  if (![length, radius, a, b].every(Number.isFinite)) return { error: "Every field must be a number." } as const;
-  if (length < 50) return { error: "Track length must be at least 50 m." } as const;
-  if (radius < 15) return { error: "Corner radius must be at least 15 m." } as const;
-  if (!(a >= 0 && b > a && b <= length)) return { error: "The corner must start before it ends and sit inside the track." } as const;
-  const step = 5;
-  const n = Math.floor(length / step) + 1;
-  const distances = Array.from({ length: n }, (_, i) => i * step);
-  return {
-    distances,
-    curvatures: distances.map((d) => (d >= a && d <= b ? 1 / radius : 0)),
-    elevations: distances.map(() => 0),
-    bank_angles: distances.map(() => 0),
-  } as const;
-}
-
 export default function Lap14Page() {
   const { fetchWithAuth } = useAuth();
+  const { setPageVehicle } = useWorkspace();
+
+  // This page solves the solver's built-in default car, not the workspace
+  // vehicle, so the header names that car while the page is open.
+  useEffect(() => {
+    setPageVehicle({ name: LAP14_VEHICLE.name, version: LAP14_VEHICLE.version, note: LAP14_VEHICLE.note });
+    return () => setPageVehicle(null);
+  }, [setPageVehicle]);
   const [form, setForm] = useState<Form>(DEFAULT_FORM);
   const [result, setResult] = useState<Lap14Payload | null>(null);
   const [trackLen, setTrackLen] = useState(0);
@@ -164,9 +161,11 @@ export default function Lap14Page() {
         return times[b] + ((k % factor) / factor) * (next - times[b]);
       });
       data.push({ x, y: ch.values, name: CORNER_LABEL[c], type: "scatter", mode: "lines", line: { color: COLORS[i], width: 2 }, hovertemplate: `${CORNER_LABEL[c]} %{y:.0f} N<extra></extra>` });
-      const p = exactPeak(ch, "max");
-      if (p && p.bucket < times.length) {
-        data.push({ x: [times[p.bucket]], y: [p.value], showlegend: false, type: "scatter", mode: "markers", marker: { color: FAULT, size: 8, symbol: "diamond" }, hovertemplate: `${CORNER_LABEL[c]} peak ${p.value.toFixed(0)} N (exact)<extra></extra>` });
+      // The load channel is full rate, so the peak can be placed at the exact
+      // sample it happened on rather than at the bucket that contains it.
+      const peak = loadPeakAt(ch.values, factor, times);
+      if (peak) {
+        data.push({ x: [peak.t], y: [peak.value], showlegend: false, type: "scatter", mode: "markers", marker: { color: FAULT, size: 8, symbol: "diamond" }, hovertemplate: `${CORNER_LABEL[c]} peak ${peak.value.toFixed(0)} N at ${peak.t.toFixed(2)} s (exact)<extra></extra>` });
       }
     });
     return { data, layout: limeLayout("Wheel load", "Time (s)", "Load (N)") };
@@ -198,7 +197,7 @@ export default function Lap14Page() {
         </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
-          Bounded runs only. A run is one request and the platform stops it at {SYNC_RUN_LIMIT_S} s. Measured on 2026-12-02, about {TRACK_CEILING_M} m of track fits; a 1210 m lap was stopped at the limit. Longer laps are not supported yet, and this page will say so instead of returning a partial result.
+          Bounded runs only, and the limits are measured rather than assumed. A run is one request. On production on 2026-12-03 a {TRACK_CEILING_M} m lap finished in 96 s of wall time; a 4000 m lap was cut off after about 103 s with a gateway error and no partial result. Longer tracks are unproven, not known to work, and this page will never show you part of a lap as if it were the lap.
         </div>
 
         <section className="grid md:grid-cols-4 gap-3">
@@ -210,11 +209,11 @@ export default function Lap14Page() {
           ))}
         </section>
         <p className="text-xs text-zinc-500 max-w-3xl">
-          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. It is a test track you define, not a surveyed circuit. Vehicle parameters are the solver defaults.
+          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. Vehicle parameters are the solver defaults. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
         </p>
         {overCeiling && (
           <div role="alert" className="text-sm text-amber-300">
-            {lengthNum} m is past the roughly {TRACK_CEILING_M} m that fits in one request. The run will probably be stopped at {SYNC_RUN_LIMIT_S} s.
+            {lengthNum} m is past the {TRACK_CEILING_M} m measured to finish in one request. It may still finish, and it may be cut off; either way nothing partial is kept.
           </div>
         )}
 
@@ -248,7 +247,7 @@ export default function Lap14Page() {
             <ChartCard
               title="Unsprung travel"
               dataLabel={`14-DOF solver, ${meta ? `${meta.kept_hz} Hz line` : "thinned line"}`}
-              caption="Red diamonds are the exact solver extremes, taken from the full-rate record, not from the thinned line. Negative is bump."
+              caption="Red diamonds are the exact solver extremes, taken from the full-rate record, not from the thinned line; the value is exact and the marker sits at its bucket, which is the closest the thinned line can place it. This is the hub height above its static position: negative is the hub below static, so the corner is loaded and the tyre squashed; positive is the hub above it, so the corner is unloaded."
             >
               <Plot data={travelPlot.data as never} layout={travelPlot.layout} style={{ width: "100%", height: 320 }} useResizeHandler />
             </ChartCard>
@@ -256,7 +255,7 @@ export default function Lap14Page() {
             <ChartCard
               title="Wheel load"
               dataLabel="14-DOF solver, full-rate record"
-              caption="Red diamonds mark each corner's exact peak load."
+              caption="Red diamonds mark each corner's exact peak load, placed at the full-rate sample where it happened, not at the nearest plotted point."
             >
               <Plot data={loadPlot.data as never} layout={loadPlot.layout} style={{ width: "100%", height: 300 }} useResizeHandler />
             </ChartCard>
@@ -265,7 +264,7 @@ export default function Lap14Page() {
               <ChartCard
                 title="Vehicle view"
                 dataLabel="pitch, roll, travel, wheel load and wheel speed from the solver"
-                  caption="Starts at the sample with the largest wheel travel. Travel is drawn x8 so it is visible; the true values are in the readout. The car shape is schematic."
+                  caption="Starts at the sample with the largest wheel travel. Travel is drawn x8 so it is visible; the true values are in the readout. The wheels are drawn against the arch: a loaded corner, which the solver reports as negative travel, tucks its wheel up, and an unloaded corner hangs it down. The body pitches and rolls over them. The car shape is schematic."
               >
                 <VehicleAttitude3D className="h-[380px] w-full rounded-xl overflow-hidden md:h-[440px]" pitchDeg={att.pitchDeg} rollDeg={att.rollDeg} corners={corners} />
                 <div className="flex items-center gap-3 text-xs text-zinc-300">

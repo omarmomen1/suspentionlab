@@ -1952,7 +1952,7 @@ export default function LapSimPage() {
       <StudioCockpit
         pageId="lap-sim"
         title="Lap Time & Track Sim"
-        subtitle="Coupled aero, mass & suspension multi-body lap solver"
+        subtitle="Quasi-steady lap solver with coupled aero, mass and suspension. Flying start: it begins at the entry speed the solver picks for the first point, not from rest, so its lap time and lateral g are not comparable with the standing-start 14-DOF lap on /14dof."
         methodLabel={result?.model_version ?? "QSS Lap Sim v1"}
         status={cockpitStatus}
         numbers={cockpitNumbers}
