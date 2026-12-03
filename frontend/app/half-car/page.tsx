@@ -252,7 +252,8 @@ function HalfCarDashboard() {
             <p data-testid="half-car-scope-note" className="text-xs leading-relaxed text-gray-400">
               4-DOF pitch-plane model (heave, pitch, two wheel hops) with linear springs and optional
               non-linear damper curves, solved with RK45. Ride and body-control trends over the chosen
-              road profile, not a lap-time statement.
+              road profile, not a lap-time statement. Simulation output only: no measured vehicle or rig
+              data backs these numbers.
             </p>
             {results?.error && (
               <p role="alert" className="mt-3 whitespace-pre-wrap text-xs leading-snug text-red-300">{results.message as string}</p>

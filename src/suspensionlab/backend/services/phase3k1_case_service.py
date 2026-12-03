@@ -721,7 +721,7 @@ class Phase3K1CaseService:
             causal_chain=["Increased front roll stiffness -> accelerated front load transfer -> reduced roll angle"],
             constraints_passed=True,
             constraint_details=constraints,
-            validation_state="VALIDATED",
+            validation_state="UNVALIDATED",
             confidence=0.92,
             recommendation="Adopt SETUP-GTI-OPT for Turn 3 roll control",
             status="COMPLETED",

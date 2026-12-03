@@ -22,7 +22,7 @@ import {
   Cpu,
 } from "lucide-react";
 
-export type ModelValidityTier = "VALIDATED" | "CONDITIONAL" | "EXPERIMENTAL" | "OUT-OF-DOMAIN";
+export type ModelValidityTier = "VALIDATED" | "PROVISIONAL" | "CONDITIONAL" | "EXPERIMENTAL" | "OUT-OF-DOMAIN";
 
 export interface ValidityCheck {
   label: string;
@@ -34,6 +34,8 @@ export interface ValidityReport {
   score: number;
   band?: "High" | "Medium" | "Low";
   status_tier?: ModelValidityTier;
+  /** True only when a measured dataset backs this report (e.g. telemetry correlation). */
+  measured_backed?: boolean;
   summary?: string;
   checks: ValidityCheck[];
   provenance?: {
@@ -44,13 +46,20 @@ export interface ValidityReport {
   };
 }
 
-export function resolveValidityTier(report: ValidityReport): ModelValidityTier {
-  if (report.status_tier) return report.status_tier;
+/**
+ * VALIDATED means the model was checked against measured data. A high model-check score on
+ * its own is PROVISIONAL: the checks passed, but nothing measured backs the result. Pass
+ * hasMeasuredData = true only when a measured dataset really backs this report.
+ */
+export function resolveValidityTier(report: ValidityReport, hasMeasuredData = false): ModelValidityTier {
+  if (report.status_tier) {
+    return report.status_tier === "VALIDATED" && !hasMeasuredData ? "PROVISIONAL" : report.status_tier;
+  }
   const score = report.score ?? 0;
   const hasFatalCheck = report.checks?.some((c) => c.status === "fail");
 
   if (hasFatalCheck) return "OUT-OF-DOMAIN";
-  if (score >= 80) return "VALIDATED";
+  if (score >= 80) return hasMeasuredData ? "VALIDATED" : "PROVISIONAL";
   if (score >= 60) return "CONDITIONAL";
   if (score >= 35) return "EXPERIMENTAL";
   return "OUT-OF-DOMAIN";
@@ -71,11 +80,19 @@ const TIER_CONFIG: Record<
   { label: string; color: string; bg: string; border: string; desc: string; icon: typeof ShieldCheck }
 > = {
   VALIDATED: {
+    label: "VALIDATED",
+    color: "#C8F04B",
+    bg: "bg-black/30",
+    border: "border-signal/40",
+    desc: "Checked against measured data within the calibrated domain.",
+    icon: ShieldCheck,
+  },
+  PROVISIONAL: {
     label: "MODEL CHECKS: PASS",
     color: "#C8F04B",
     bg: "bg-black/30",
     border: "border-signal/40",
-    desc: "Not a comparison against measured data.",
+    desc: "Model checks passed. Not a comparison against measured data.",
     icon: ShieldCheck,
   },
   CONDITIONAL: {
@@ -115,7 +132,7 @@ export default function ModelValidity({ report }: { report: ValidityReport | nul
 
   if (!report || !report.checks || report.checks.length === 0) return null;
 
-  const tier = resolveValidityTier(report);
+  const tier = resolveValidityTier(report, report.measured_backed === true);
   const cfg = TIER_CONFIG[tier];
   const filled = Math.round(report.score / 10);
   const IconComponent = cfg.icon;

@@ -307,7 +307,8 @@ function SetupSensitivityContent() {
           >
             <p data-testid="setup-sensitivity-scope-note" className="text-xs leading-relaxed text-gray-400">
               Linear sensitivity of roll balance and downforce around the current setup at one operating
-              point. A ranking of which knob matters, not a lap-time statement.
+              point. A ranking of which knob matters, not a lap-time statement. Simulation output only: no
+              measured vehicle or rig data backs these numbers.
             </p>
             {rh?.note && (
               <p className="mt-3 text-xs leading-relaxed text-gray-400" data-testid="setup-sensitivity-note">{rh.note}</p>

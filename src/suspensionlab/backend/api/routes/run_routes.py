@@ -35,6 +35,38 @@ class CreateRunRequest(BaseModel):
     telemetry_ref: Optional[str] = None
 
 
+def _measured_correlation_pct(run) -> Optional[float]:
+    """Telemetry correlation recorded on this run, in percent, if there is one.
+
+    Reads the correlation fields the run record can carry: correlation_pct and
+    telemetry_correlation_pct as percentages, correlation as a 0..1 coefficient.
+    """
+    for src in (getattr(run, "model_validity", None), getattr(run, "result", None)):
+        if not isinstance(src, dict):
+            continue
+        for key in ("correlation_pct", "telemetry_correlation_pct"):
+            value = src.get(key)
+            if isinstance(value, (int, float)) and not isinstance(value, bool):
+                return float(value)
+        value = src.get("correlation")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            return float(value) * 100.0 if value <= 1.0 else float(value)
+    return None
+
+
+def run_validation_status(run) -> str:
+    """Validation state for a run node, from measured backing only.
+
+    VALIDATED requires a telemetry correlation of 85% or better. A model-check score is
+    not measured data: a run that only has model checks reads ESTIMATED, and a run with
+    no validity report at all reads UNVALIDATED.
+    """
+    correlation = _measured_correlation_pct(run)
+    if correlation is not None and correlation >= 85.0:
+        return "VALIDATED"
+    return "ESTIMATED" if getattr(run, "model_validity", None) else "UNVALIDATED"
+
+
 def _not_found(exc: LookupError) -> HTTPException:
     return HTTPException(status_code=404, detail="The requested resource was not found.")
 
@@ -210,7 +242,7 @@ async def get_lineage_graph(
     prev_run_id = None
     for r in runs:
         r_id = f"run-{r.label}"
-        val_status = "VALIDATED" if (r.model_validity or {}).get("score", 0) >= 80 else ("UNVALIDATED" if not r.model_validity else "ESTIMATED")
+        val_status = run_validation_status(r)
         r_type = "Validation Run" if "val" in r.label.lower() else ("Optimization Run" if r.objective else "Simulation Run")
         add_node(r_id, r_type, r.label, val_status, {
             "simulation_type": r.simulation_type,

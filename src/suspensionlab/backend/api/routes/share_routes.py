@@ -305,7 +305,7 @@ async def create_shared_report(
         token=token,
         url=f"/report/{token}",
         provenance=provenance,
-        message=("Report shared with verified engine provenance."
+        message=("Report shared with hash-sealed engine provenance."
                  if provenance == "verified"
                  else "Report shared. Note: contents were supplied by the client and are "
                       "labelled 'client-asserted' — they are NOT verified engine output."),

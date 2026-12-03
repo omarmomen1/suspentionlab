@@ -22,7 +22,7 @@ const jetbrainsMono = JetBrains_Mono({ subsets: ["latin"], variable: "--font-jet
 
 export const metadata: Metadata = {
   title:       "SuspensionLab Pro | Engineering Simulation",
-  description: "Enterprise-grade vehicle dynamics simulation environment.",
+  description: "Vehicle dynamics simulation and setup engineering, with every result labelled by how it was checked.",
 };
 
 import { WorkspaceProvider } from "../contexts/WorkspaceContext";

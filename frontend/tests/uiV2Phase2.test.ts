@@ -414,3 +414,33 @@ describe("verdict without a baseline", () => {
     for (const r of solver) { expect(r.status).toBe("NOT_RUN"); expect(r.statusLabel).toBe("No baseline"); }
   });
 });
+
+describe("VALIDATED tier gate", () => {
+  it("downgrades a VALIDATED tier when no measured data backs it", async () => {
+    const { gateValidatedTier } = await import("../lib/v2/status");
+    expect(gateValidatedTier("VALIDATED", false)).toBe("PROVISIONAL");
+    expect(gateValidatedTier("validated", false)).toBe("PROVISIONAL");
+    expect(gateValidatedTier("PROVISIONAL", false)).toBe("PROVISIONAL");
+    expect(gateValidatedTier("UNVALIDATED", false)).toBe("UNVALIDATED");
+    expect(gateValidatedTier(null, false)).toBeNull();
+    expect(gateValidatedTier("", false)).toBeNull();
+  });
+  it("keeps VALIDATED only when measured data is present", async () => {
+    const { gateValidatedTier } = await import("../lib/v2/status");
+    expect(gateValidatedTier("VALIDATED", true)).toBe("VALIDATED");
+  });
+});
+
+describe("EvidenceBadge states", () => {
+  it("renders PROVISIONAL with its own label, not the unknown-state fallback", async () => {
+    const { default: EvidenceBadge } = await import("../components/engineering/EvidenceBadge");
+    const html = renderToStaticMarkup(React.createElement(EvidenceBadge, { state: "PROVISIONAL" }));
+    expect(html).toContain("PROVISIONAL");
+    expect(html).toContain("not validated against measured data");
+  });
+  it("keeps VALIDATED available for a state that really is validated", async () => {
+    const { default: EvidenceBadge } = await import("../components/engineering/EvidenceBadge");
+    const html = renderToStaticMarkup(React.createElement(EvidenceBadge, { state: "VALIDATED" }));
+    expect(html).toContain("VALIDATED");
+  });
+});

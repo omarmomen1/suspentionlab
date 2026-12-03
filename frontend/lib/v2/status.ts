@@ -111,3 +111,19 @@ export function verdictStatus(v: VerdictInput): { status: V2Status; label?: stri
     default: return { status: "WARNING", label: "No validity report" };
   }
 }
+
+/**
+ * A VALIDATED model tier means the model was checked against measured data. No measured
+ * vehicle or rig dataset ships with this release, so a studio that has no measured reference
+ * must never show VALIDATED, even if a backend response carries it.
+ *
+ * Pass hasMeasuredData = true only when a measured dataset really backs the current result.
+ * A VALIDATED tier without one is downgraded to PROVISIONAL, which renders as WARNING.
+ */
+export function gateValidatedTier(raw: unknown, hasMeasuredData: boolean): string | null {
+  if (typeof raw !== "string") return null;
+  const tier = raw.trim();
+  if (!tier) return null;
+  if (tier.toUpperCase() === "VALIDATED" && !hasMeasuredData) return "PROVISIONAL";
+  return tier;
+}

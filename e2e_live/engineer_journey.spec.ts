@@ -111,7 +111,7 @@ test.describe('SuspensionLab PRO — Formula Student Dynamics Engineer Evaluatio
     const runExpBtn = page.locator('button:has-text("Run Prepared Experiment (Computes Real Tradeoffs)")').first();
     await expect(runExpBtn).toBeVisible();
     await runExpBtn.click();
-    await expect(page.locator('text=Experiment Provenance Ledger (Zero Fake Physics)')).toBeVisible({ timeout: 20000 });
+    await expect(page.locator('text=Experiment Provenance Ledger')).toBeVisible({ timeout: 20000 });
     await expect(page.locator('text=What Improved').first()).toBeVisible();
     await page.screenshot({ path: path.join(screenshotsDir, '06_experiment_tradeoffs_ledger.png') });
     console.log('✓ Hypothesis verified: Quantified roll angle improvement vs tire-load variation regression');

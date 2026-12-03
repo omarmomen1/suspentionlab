@@ -1595,7 +1595,7 @@ export default function EvaluationPage() {
             </div>
 
             <p className="text-xs text-gray-400">
-              Execute genuine hypothesis experiment: evaluate whether increasing front roll stiffness attenuates roll angle or exacerbates transient tire-load variation.
+              Prepared experiment: evaluate whether increasing front roll stiffness attenuates roll angle or exacerbates transient tire-load variation.
             </p>
 
             <div className="space-y-3">
@@ -1633,7 +1633,7 @@ export default function EvaluationPage() {
           {/* Experiment Provenance Ledger */}
           <div className="bg-[#111114] border border-[#222] rounded-2xl p-6 shadow-xl space-y-4">
             <h4 className="text-sm font-bold text-white flex items-center gap-2">
-              <FileText size={16} className="text-signal" /> Experiment Provenance Ledger (Zero Fake Physics)
+              <FileText size={16} className="text-signal" /> Experiment Provenance Ledger
             </h4>
 
             {workspace?.experiment_history && workspace.experiment_history.length > 0 ? (

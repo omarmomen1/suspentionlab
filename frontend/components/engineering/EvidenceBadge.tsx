@@ -9,6 +9,7 @@ export type EngineeringStateType =
   | "CORRELATED"
   | "PREDICTED"
   | "VALIDATED"
+  | "PROVISIONAL"
   | "UNVALIDATED"
   | "DEGRADED"
   | "FAILED"
@@ -73,6 +74,13 @@ const STATE_CONFIG: Record<
     text: "text-signal",
     dot: "bg-signal",
     desc: "Verified within proven physical operating envelope",
+  },
+  PROVISIONAL: {
+    bg: "bg-amber-950/40",
+    border: "border-amber-500/40",
+    text: "text-amber-400",
+    dot: "bg-amber-400",
+    desc: "Model checks pass; not validated against measured data",
   },
   UNVALIDATED: {
     bg: "bg-black/30",

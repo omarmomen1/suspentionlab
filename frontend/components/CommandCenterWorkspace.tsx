@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
+import { gateValidatedTier } from "../lib/v2/status";
 import {
   Car,
   Wrench,
@@ -75,6 +76,13 @@ export default function CommandCenterWorkspace() {
 
   // Live Vehicle Health Matrix state (from actual backend)
   const [healthData, setHealthData] = useState<VehicleHealthSummary | null>(null);
+
+  // A VALIDATED state is only shown when measured data backs it. The one measured figure this page
+  // can see is a telemetry correlation percentage, and the app's own rule for calling a model
+  // validated is a correlation of 85% or better. Without that, gateValidatedTier() downgrades a
+  // VALIDATED state to PROVISIONAL, so no badge here can claim validation the app has not done.
+  const measuredBacked = (healthData?.validation_health?.correlation_pct ?? 0) >= 85;
+  const gateState = (state: unknown) => gateValidatedTier(state, measuredBacked) ?? "UNVALIDATED";
   const [healthLoading, setHealthLoading] = useState(true);
   const [healthError, setHealthError] = useState<string | null>(null);
 
@@ -243,7 +251,7 @@ export default function CommandCenterWorkspace() {
               </button>
 
               <ValidationBadge
-                status={healthData?.validation_health.status || "UNVALIDATED"}
+                status={gateState(healthData?.validation_health.status)}
                 score={healthData?.validation_health.correlation_pct || 0}
                 size="md"
               />
@@ -338,7 +346,7 @@ export default function CommandCenterWorkspace() {
                       modelVersion: modelVersion,
                       solver: "Automated Rule Evaluator",
                       backend: "Python / Pydantic",
-                      validation: healthData?.model_confidence.status || "UNVALIDATED",
+                      validation: gateState(healthData?.model_confidence.status),
                       confidence: healthData?.model_confidence.score ? healthData.model_confidence.score / 100 : 0.5,
                     }}
                   />
@@ -348,7 +356,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.model_confidence.status === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
+                <span className={gateState(healthData?.model_confidence.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
                   {healthData?.model_confidence.band || "UNVALIDATED"}
                 </span>
                 <span className="text-zinc-400">
@@ -371,7 +379,7 @@ export default function CommandCenterWorkspace() {
                       modelVersion: "DAQ-v4.1",
                       solver: "Ring Buffer Crosshair Indexer",
                       backend: "FastAPI WebSocket Gateway",
-                      validation: "VALIDATED",
+                      validation: healthData?.telemetry_freshness.status === "STREAMING" ? "MEASURED" : "UNVALIDATED",
                       confidence: 0.95,
                     }}
                   />
@@ -404,7 +412,7 @@ export default function CommandCenterWorkspace() {
                       modelVersion: modelVersion,
                       solver: "scipy.integrate.solve_ivp (RK45)",
                       backend: "NumPy Vectorized C-Extension",
-                      validation: "VALIDATED",
+                      validation: "SIMULATED",
                       confidence: 0.92,
                     }}
                   />
@@ -435,7 +443,7 @@ export default function CommandCenterWorkspace() {
                       modelVersion: modelVersion,
                       solver: "V&V Engine",
                       backend: "Python unittest / Pytest",
-                      validation: healthData?.validation_health.status || "UNVALIDATED",
+                      validation: gateState(healthData?.validation_health.status),
                       confidence: 0.90,
                     }}
                   />
@@ -445,8 +453,8 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.validation_health.status === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
-                  {healthData?.validation_health.status || "UNVALIDATED"}
+                <span className={gateState(healthData?.validation_health.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
+                  {gateState(healthData?.validation_health.status)}
                 </span>
                 <span className="text-zinc-400">
                   {healthData?.validation_health.cases_passed ?? 0}/{healthData?.validation_health.cases_total ?? 0}
@@ -468,7 +476,7 @@ export default function CommandCenterWorkspace() {
                       modelVersion: modelVersion,
                       solver: "scipy.optimize.minimize (SLSQP)",
                       backend: "Fortran SLSQP Core",
-                      validation: "VALIDATED",
+                      validation: "ESTIMATED",
                       confidence: healthData?.digital_twin_health.confidence ?? null,
                     }}
                   />
@@ -478,7 +486,7 @@ export default function CommandCenterWorkspace() {
                 </div>
               </div>
               <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-signal font-bold">{healthData?.digital_twin_health.status || "VALIDATED"}</span>
+                <span className="text-signal font-bold">{gateState(healthData?.digital_twin_health.status)}</span>
                 <span className="text-zinc-400">
                   {healthData?.digital_twin_health.calibration_count ?? 0} Calibrations
                 </span>
@@ -688,7 +696,7 @@ export default function CommandCenterWorkspace() {
               { num: "02", name: "Calibration", desc: "Parameter Identification", state: "CALIBRATED", href: "/garage" },
               { num: "03", name: "Simulation", desc: "RK45 ODE Trajectory", state: "SIMULATED", href: "/quarter-car" },
               { num: "04", name: "Optimization", desc: "SLSQP Constrained", state: "PREDICTED", href: "/ai-engineer", active: true },
-              { num: "05", name: "Validation", desc: "V&V Evidence Suite", state: "VALIDATED", href: "/vnv" },
+              { num: "05", name: "Validation", desc: "V&V Evidence Suite", state: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED", href: "/vnv" },
               { num: "06", name: "Approval", desc: "HMAC Cryptographic Sign", state: "APPROVED", href: "/setup-sensitivity" },
             ].map((step) => (
               <Link
@@ -784,7 +792,7 @@ export default function CommandCenterWorkspace() {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-zinc-400">{r.result_hash?.substring(0, 12)}</span>
-                          <EvidenceBadge state="VALIDATED" size="xs" />
+                          <EvidenceBadge state={gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED"} size="xs" />
                         </div>
                       </Link>
                     ))

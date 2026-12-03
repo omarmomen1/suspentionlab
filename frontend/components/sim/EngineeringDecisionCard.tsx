@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import type { QCarParams } from "../../lib/qcarParams";
 import { resolveValidityTier, type ValidityReport } from "../ModelValidity";
+import { gateValidatedTier } from "../../lib/v2/status";
 
 export interface EngineeringDecisionCardProps {
   currentParams: QCarParams;
@@ -96,7 +97,9 @@ export default function EngineeringDecisionCard({
       : (results.kpis?.travel_max_mm ?? (results.susp_travel ? Math.max(...results.susp_travel.map(Math.abs)) * 1000 : null));
   const tireRms = results.rms_tire_load ?? results.kpis?.tire_load_rms ?? (results.tire_defl ? Math.sqrt(results.tire_defl.reduce((acc: number, v: number) => acc + v * v, 0) / results.tire_defl.length) * 1000 : null);
 
-  const validityTier = validity ? resolveValidityTier(validity) : "VALIDATED";
+  // No validity report means nothing has been checked. A VALIDATED tier also needs measured data
+  // behind it, and this card has none, so it is gated before it can reach the verdict line.
+  const validityTier = gateValidatedTier(validity ? resolveValidityTier(validity) : "UNVALIDATED", false) ?? "UNVALIDATED";
   const isOutOfDomain = validityTier === "OUT-OF-DOMAIN";
 
   let verdict = "NEUTRAL / BASELINE";
@@ -272,7 +275,9 @@ export default function EngineeringDecisionCard({
               </p>
             ) : validityTier !== "VALIDATED" ? (
               <p className="text-zinc-100 text-xs">
-                ! {validityTier} ({validity?.score ?? 0}%): Directionally valid; verify boundary checks before track sign-off.
+                {validity
+                  ? `! ${validityTier} (${validity.score ?? 0}%): model checks only. Not compared against measured data.`
+                  : "! UNVALIDATED: no validity report for this run. These numbers are model output, not a validated result."}
               </p>
             ) : (
               <p className="text-signal text-xs">
