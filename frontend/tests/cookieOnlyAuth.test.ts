@@ -108,9 +108,15 @@ describe("Wave 6 review fixes: session-expired signalling and re-auth email", ()
     const ctx = read("contexts/AuthContext.tsx");
     expect(ctx).toContain("const hadSessionRef = useRef(false)");
     // Three guarded sites: fetchWithAuth, the sl:session-expired listener, and the
-    // entitlement check's session-expired branch. None may fire unguarded.
-    expect((ctx.match(/if \(hadSessionRef\.current\) setSessionExpired\(true\)/g) || []).length).toBe(3);
-    expect(ctx).not.toMatch(/^\s*setSessionExpired\(true\);/m);
+    // entitlement check's session-expired branch. Every one must go through
+    // shouldOpenExpiryModal, which requires a held session and no deliberate sign-out;
+    // none may fire unguarded.
+    expect((ctx.match(/setSessionExpired\(true\)/g) || []).length).toBe(3);
+    const guarded =
+      /if \(shouldOpenExpiryModal\("session-expired", hadSessionRef\.current, isSigningOut\(\)\)\) \{\s*setSessionExpired\(true\);\s*\}/g;
+    expect((ctx.match(guarded) || []).length).toBe(3);
+    const check = read("lib/entitlementCheck.ts");
+    expect(check).toMatch(/hadSession && !signingOut/);
   });
 });
 

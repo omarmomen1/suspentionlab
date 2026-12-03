@@ -10,6 +10,7 @@
  * ESLint enforces this via `no-restricted-syntax` in eslint.config.mjs:
  * direct `fetch(...)` calls outside the allowlist are flagged.
  */
+import { isSigningOut } from "./signOut";
 
 export function getCsrfToken(): string {
   if (typeof document === "undefined") return "";
@@ -97,9 +98,10 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
     if (refreshed) {
       // Rotated cookies ride along automatically on the retry.
       res = await fetch(fullUrl, { ...options, credentials: "include", headers });
-    } else if (typeof window !== "undefined") {
+    } else if (typeof window !== "undefined" && !isSigningOut()) {
       // Refresh failed: tell AuthContext so it opens the same ReAuthModal that
-      // fetchWithAuth callers get (no hard logout, unsaved inputs stay mounted).
+      // fetchWithAuth callers get (no hard logout, unsaved inputs stay mounted). A 401
+      // during a deliberate sign-out is not an expiry and must never raise this.
       window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
   }

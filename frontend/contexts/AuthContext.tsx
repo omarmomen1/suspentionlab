@@ -1,7 +1,8 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { EntitlementState, getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
-import { checkEntitlement } from "../lib/entitlementCheck";
+import { checkEntitlement, mayApplyProfile, shouldOpenExpiryModal } from "../lib/entitlementCheck";
+import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 
 export function resolveApiUrl(path: string): string {
@@ -106,6 +107,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const hadSessionRef = useRef(false);
 
   const fetchMe = useCallback(async (force = false): Promise<AuthUser | null> => {
+    // A deliberate sign-out is in effect: no new check, and no refresh that could
+    // re-set the cookies the sign-out is clearing.
+    if (isSigningOut()) return null;
     if (!force && cachedUser && Date.now() - lastFetchTime < CACHE_TTL_MS) {
       setEntitlement("ready");
       return cachedUser;
@@ -120,6 +124,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         const outcome = await checkEntitlement(hadSessionRef.current, fetch, resolveApiUrl("/auth/me"));
         switch (outcome.kind) {
           case "profile": {
+            // A check that started before a deliberate sign-out must not resurrect the
+            // session after the state was cleared.
+            if (!mayApplyProfile(isSigningOut())) return null;
             const data = outcome.profile;
             const userObj = { ...data, plan: data.plan ?? "FREE" } as AuthUser;
             cachedUser = userObj;
@@ -143,7 +150,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // retry state and an entitled account never sees PRO REQUIRED. Guarded like
             // every other setSessionExpired: a logout that landed mid-check leaves this
             // tab anonymous, and anonymous visitors never see "Session expired".
-            if (hadSessionRef.current) setSessionExpired(true);
+            if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+              setSessionExpired(true);
+            }
             setEntitlement("failed");
             return cachedUser;
           case "unanswered":
@@ -206,6 +215,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     cachedUser = userObj;
     lastFetchTime = Date.now();
     hadSessionRef.current = true;
+    beginSession();
     setEntitlement("ready");
     setUser(userObj);
     setSessionExpired(false);
@@ -225,11 +235,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
     // Cookies set by server; hydrate the profile via /auth/me.
     cachedUser = null;
+    beginSession();
     setSessionExpired(false);
     await fetchMe(true);
   }, [fetchMe]);
 
   const logout = useCallback(async () => {
+    // A deliberate sign-out is not an expiry. Mark it and drop the held-session flag
+    // synchronously, before the first await: anything that resolves during the
+    // clear-cookie request (its cookies already gone, its refresh already failing) must
+    // not open the session-expired modal or bring the session back.
+    beginSignOut();
+    hadSessionRef.current = false;
     cachedUser = null;
     lastFetchTime = 0;
     setSessionExpired(false);
@@ -238,7 +255,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // ignore network errors on logout
     }
-    hadSessionRef.current = false;
     setEntitlement("ready");
     setUser(null);
     purgeLegacyStorage();
@@ -289,8 +305,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         return fetch(fullUrl, { ...options, credentials: "include", headers });
       }
       // Refresh failed: the session is gone. Open the re-auth gate instead of a
-      // hard logout so in-progress page state (unsaved inputs) stays mounted.
-      if (hadSessionRef.current) setSessionExpired(true);
+      // hard logout so in-progress page state (unsaved inputs) stays mounted. Never for
+      // a 401 that landed during a deliberate sign-out.
+      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+        setSessionExpired(true);
+      }
     }
     return res;
   }, [tryRefresh, getCsrfToken]);
@@ -300,7 +319,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onExpired = () => {
-      if (hadSessionRef.current) setSessionExpired(true);
+      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+        setSessionExpired(true);
+      }
     };
     window.addEventListener("sl:session-expired", onExpired);
     return () => window.removeEventListener("sl:session-expired", onExpired);

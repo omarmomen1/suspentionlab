@@ -69,3 +69,24 @@ export async function checkEntitlement(
 
   return { kind: "unanswered" };
 }
+
+/**
+ * Whether an entitlement outcome may open the session-expired modal. Only a real
+ * session-expired answer, in a tab that held a session, with no deliberate sign-out in
+ * flight. The signing-out check is what stops a logout's own 401s from opening it.
+ */
+export function shouldOpenExpiryModal(
+  kind: EntitlementCheck["kind"],
+  hadSession: boolean,
+  signingOut: boolean
+): boolean {
+  return kind === "session-expired" && hadSession && !signingOut;
+}
+
+/**
+ * Whether a profile answer may be applied to the app. A check that was in flight when a
+ * deliberate sign-out started must not resurrect the user after the state was cleared.
+ */
+export function mayApplyProfile(signingOut: boolean): boolean {
+  return !signingOut;
+}
