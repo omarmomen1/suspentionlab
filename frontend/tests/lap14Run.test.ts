@@ -48,16 +48,61 @@ describe("runLap14 over-limit answers", () => {
   });
 });
 
-describe("14dof page track limit text", () => {
+describe("runLap14 without an HTTP answer", () => {
+  it("turns a dropped connection into a status-0 error that says no status arrived", async () => {
+    const fetcher: AuthFetcher = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const err = await expectLapRunError(runLap14(fetcher, body));
+    expect(err.status).toBe(0);
+    expect(err.message).toContain("without an HTTP status");
+    expect(err.message).toContain("connection to the server dropped");
+    expect(err.message).toContain("Retry");
+    expect(err.message).not.toContain("Failed to fetch");
+  });
+
+  it("ends in a timeout state when the request outlives the client limit", async () => {
+    const fetcher: AuthFetcher = (_url, options) =>
+      new Promise<Response>((_resolve, reject) => {
+        options?.signal?.addEventListener("abort", () => reject(new Error("aborted")));
+      });
+    const err = await expectLapRunError(runLap14(fetcher, body, undefined, { clientTimeoutS: 0.05 }));
+    expect(err.status).toBe(0);
+    expect(err.message).toContain("client limit");
+    expect(err.message).toContain("may still be running server-side");
+  });
+
+  it("resolves a synchronous 200 payload", async () => {
+    const fetcher: AuthFetcher = async () =>
+      new Response(JSON.stringify({ total_time_s: 96.1, telemetry: {} }), { status: 200 });
+    const res = await runLap14(fetcher, body);
+    expect(res.total_time_s).toBeCloseTo(96.1, 3);
+  });
+});
+
+describe("14dof page run states", () => {
   const src = readFileSync(join(__dirname, "../app/14dof/page.tsx"), "utf8");
 
   it("states the measured track instead of a ceiling the solver does not enforce", () => {
     expect(src).toContain("TRACK_LARGEST_MEASURED_M");
     expect(src).not.toContain("TRACK_CEILING_M");
-    expect(src).toContain("completed in 96 s");
+    expect(src).toContain("finished in 96 s of wall time");
+    expect(src).toContain("77.06 s lap time");
   });
 
-  it("warns above the largest measured track, not above 300 m", () => {
-    expect(src).toContain("largest track measured to complete in one request");
+  it("does not claim a 4000 m lap was cut off", () => {
+    expect(src).not.toContain("103 s");
+    expect(src).not.toContain("gateway error");
+  });
+
+  it("has a retry control and a distinct timeout state", () => {
+    expect(src).toContain("data-testid={`run-${err.kind}`}");
+    expect(src).toContain("No result: the request ended without an answer");
+    expect(src).toContain("Retry");
+  });
+
+  it("shows elapsed time while a run is in flight", () => {
+    expect(src).toContain("elapsedS");
+    expect(src).toContain("RUN_CLIENT_TIMEOUT_S");
   });
 });

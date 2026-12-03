@@ -16,6 +16,7 @@ import {
   CORNER_LABEL,
   LAP14_CORNERS,
   LapRunError,
+  RUN_CLIENT_TIMEOUT_S,
   SYNC_RUN_LIMIT_S,
   TRACK_LARGEST_MEASURED_M,
   attitudeAt,
@@ -82,7 +83,7 @@ export default function Lap14Page() {
   const [form, setForm] = useState<Form>(DEFAULT_FORM);
   const [result, setResult] = useState<Lap14Payload | null>(null);
   const [trackLen, setTrackLen] = useState(0);
-  const [err, setErr] = useState<string | null>(null);
+  const [err, setErr] = useState<{ message: string; kind: "timeout" | "failed" } | null>(null);
   const [busy, setBusy] = useState(false);
   const [bucket, setBucket] = useState(0);
 
@@ -90,11 +91,24 @@ export default function Lap14Page() {
   const lengthNum = Number(form.length);
   const overCeiling = Number.isFinite(lengthNum) && lengthNum > TRACK_LARGEST_MEASURED_M;
 
+  // Elapsed seconds while a run is in flight, so a long request shows progress
+  // instead of a static label.
+  const [elapsedS, setElapsedS] = useState(0);
+  useEffect(() => {
+    if (!busy) {
+      setElapsedS(0);
+      return;
+    }
+    const started = Date.now();
+    const id = setInterval(() => setElapsedS(Math.round((Date.now() - started) / 1000)), 1000);
+    return () => clearInterval(id);
+  }, [busy]);
+
   async function run() {
     setErr(null);
     const track = buildTrack(form);
     if ("error" in track) {
-      setErr((track as { error: string }).error);
+      setErr({ message: (track as { error: string }).error, kind: "failed" });
       return;
     }
     setBusy(true);
@@ -107,7 +121,7 @@ export default function Lap14Page() {
       const tel = res.telemetry;
       if (!tel || channel(tel, "unsprung_travel_fl_mm").values.length === 0) {
         setResult(null);
-        setErr("The run finished but returned no 14-DOF channels, so there is nothing to plot.");
+        setErr({ message: "The run finished but returned no 14-DOF channels, so there is nothing to plot.", kind: "failed" });
       } else {
         setResult(res);
         setTrackLen(track.distances[track.distances.length - 1]);
@@ -116,7 +130,10 @@ export default function Lap14Page() {
       }
     } catch (e) {
       setResult(null);
-      setErr(e instanceof LapRunError || e instanceof Error ? e.message : "The run failed.");
+      const message = e instanceof LapRunError || e instanceof Error ? e.message : "The run failed.";
+      // status 0 is this page's own state: no HTTP answer (client timeout or a dropped connection).
+      const kind = e instanceof LapRunError && e.status === 0 ? "timeout" : "failed";
+      setErr({ message, kind });
     } finally {
       setBusy(false);
     }
@@ -215,7 +232,7 @@ export default function Lap14Page() {
 
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={run} disabled={busy} className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50">
-            {busy ? "Running, up to 5 minutes" : "Run 14-DOF lap"}
+            {busy ? `Running, ${elapsedS} s of up to ${RUN_CLIENT_TIMEOUT_S} s` : (result || err ? "Run 14-DOF lap again" : "Run 14-DOF lap")}
           </button>
           <PDFExport
             fileName={`Lap14_${form.length}m_${form.radius}m`}
@@ -233,7 +250,17 @@ export default function Lap14Page() {
             }
           />
         </div>
-        {err && <div role="alert" className="text-sm text-rose-400 max-w-3xl">{err}</div>}
+        {err && (
+          <div role="alert" data-testid={`run-${err.kind}`} className="rounded-xl border border-rose-400/30 bg-rose-400/5 p-3 max-w-3xl space-y-2">
+            <p className="text-sm font-semibold text-rose-200">
+              {err.kind === "timeout" ? "No result: the request ended without an answer" : "Run failed"}
+            </p>
+            <p className="text-sm text-rose-100/90">{err.message}</p>
+            <button onClick={run} disabled={busy} className="px-3 py-1.5 rounded-lg border border-rose-300/40 bg-rose-400/10 text-rose-100 font-semibold text-xs disabled:opacity-50">
+              Retry
+            </button>
+          </div>
+        )}
 
         {!result && !err && !busy && (
           <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400 max-w-3xl">No run yet. Set a short track and run it to see unsprung travel, wheel load and the vehicle view.</div>
