@@ -282,6 +282,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                     elif job_type == "SIMULATE_FULL":
                         solver_name = "BDF"
                         backend_name = "scipy"
+                        from suspensionlab.physics.arb_units import full_car_arb_from_wheel_rates
                         from suspensionlab.physics.full_car import FullCarParams, FourCornerRoadProfile
                         from suspensionlab.physics.trace_pipelines import run_full_car_analysis_hd
                         from suspensionlab.physics.quarter_car import _road_profile_fn
