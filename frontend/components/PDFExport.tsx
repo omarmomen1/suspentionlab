@@ -30,6 +30,8 @@ interface PDFExportProps {
   buildReport?: () => ReportDocument;
   /** An already-built document. Ignored when buildReport is present. */
   report?: ReportDocument;
+  /** When set, the export is disabled and this sentence explains why (e.g. no run yet). */
+  disabledReason?: string;
   /** Stored run label; when present the PDF is rendered server-side (SL-07). */
   runLabel?: string;
   captureId?: string;
@@ -94,6 +96,7 @@ export default function PDFExport({
   paramChanges,
   pinnedRows,
   approval,
+  disabledReason,
 }: PDFExportProps) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -176,7 +179,8 @@ export default function PDFExport({
     <PlanGate required="PRO" compact feature="Export PDF">
       <button
         onClick={handleExport}
-        disabled={exporting}
+        disabled={exporting || Boolean(disabledReason)}
+        title={disabledReason}
         className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors text-white disabled:opacity-40 shadow-sm"
       >
@@ -184,6 +188,9 @@ export default function PDFExport({
           ? <><Loader2 size={13} className="animate-spin text-signal" /> Generating PDF report…</>
           : <><FileDown size={13} className="text-signal" /> Export PDF Report</>}
       </button>
+      {disabledReason && !exportError && (
+        <span className="text-xs text-zinc-500">{disabledReason}</span>
+      )}
       {exportError && (
         <span role="alert" className="text-xs text-rose-400 font-mono max-w-[240px] truncate" title={exportError}>
           Export failed: {exportError}

@@ -401,6 +401,10 @@ function FullCarDashboard() {
   }, [results]);
 
   const activeResult = ((results && !results.error) ? results : lastValidResults) as FullCarResults | null;
+
+  // Nothing has been solved yet: the exports would write an empty report, so they
+  // stay disabled and say what is missing instead of producing a blank file.
+  const exportBlockedReason = results || lastValidResults ? undefined : "Run the solver first";
   // Zero-lie gate: verdict requires a payload with a real solved value, not
   // an error shell or an empty object.
   const hasResults = Boolean(
@@ -463,8 +467,9 @@ function FullCarDashboard() {
           <>
             <SimHistory storageKey="sl_sim_history_fcar" renderParams={(p) => [["Sprung mass", p.m_s], ["Ix", p.I_x], ["Iy", p.I_y], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["Speed", p.speed_kph]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
             <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows}
+              disabledReason={exportBlockedReason}
               metrics={fullCarExportMetrics(lastValidResults ?? results)} />
-            <DataExport results={results} fileName={`FCar_${params.m_s}`} />
+            <DataExport results={results} fileName={`FCar_${params.m_s}`} disabledReason={exportBlockedReason} />
             <NextStepLink />
           </>
         }
