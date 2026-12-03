@@ -32,6 +32,20 @@ export const CORNER_LABEL: Record<Lap14Corner, "FL" | "FR" | "RL" | "RR"> = {
 /** Platform cap measured in production on 2026-12-02: 504 after 300.65 s. */
 export const SYNC_RUN_LIMIT_S = 300;
 
+/**
+ * Longest track measured to complete in one request on production, 2026-12-03:
+ * a 4000 m lap finished with a 77.06 s lap time at 199.3 km/h after roughly four
+ * minutes of wall time, and a 1210 m lap took 96 s. Nothing in the solver or the
+ * request schema caps track length, and the length at which a lap would outrun
+ * the 300 s request cap has not been measured, so this number is what is known
+ * to work rather than a limit the solver applies.
+ *
+ * An earlier version of this copy claimed a 4000 m lap was cut off at about
+ * 103 s with a gateway error. That is contradicted by the completion above and
+ * has been removed.
+ */
+export const TRACK_LARGEST_MEASURED_M = 4000;
+
 export interface ThinMeta {
   source_hz: number;
   kept_hz: number;
@@ -213,16 +227,14 @@ export async function runLap14(
   if (!res.ok) {
     const text = await res.text().catch(() => "");
     const detail = text.length > 0 && text.length < 400 ? `: ${text}` : "";
-    if (res.status === 504) {
-      throw new LapRunError(
-        504,
-        `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit. The lap needs more integration time than one request allows today.`,
-      );
-    }
-    if (res.status === 502 || res.status === 503) {
+    if (res.status === 502 || res.status === 503 || res.status === 504) {
+      const platform =
+        res.status === 504
+          ? `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit; the lap needs more integration time than one request allows today.`
+          : `The platform returned HTTP ${res.status} with no solver result: the request was dropped before the solver answered. That is the platform, not a solver verdict on the car.`;
       throw new LapRunError(
         res.status,
-        "The run did not finish. The API gateway cut the request off before the solver returned a result, which is a platform failure rather than a limit of the model. Nothing from this run was kept.",
+        `${platform} The longest track measured to complete in one request is ${TRACK_LARGEST_MEASURED_M} m (about four minutes of wall time). Shorten the track and retry.`,
       );
     }
     if (res.status >= 500) {

@@ -17,6 +17,7 @@ import {
   LAP14_CORNERS,
   LapRunError,
   SYNC_RUN_LIMIT_S,
+  TRACK_LARGEST_MEASURED_M,
   attitudeAt,
   channel,
   cornerStatesAt,
@@ -59,13 +60,6 @@ const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm fo
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 const COLORS = [LIME, INK, MUTED, "#57C8DC"];
 
-/**
- * Longest track measured to finish in one request on production, 2026-12-03:
- * a 1210 m lap came back in 96 s of wall time. A 4000 m lap was cut off after
- * about 103 s with a gateway error and no partial result, so anything past this
- * is unproven rather than known-bad.
- */
-const TRACK_CEILING_M = 1210;
 
 interface Form {
   length: string;
@@ -94,7 +88,7 @@ export default function Lap14Page() {
 
   const edit = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const lengthNum = Number(form.length);
-  const overCeiling = Number.isFinite(lengthNum) && lengthNum > TRACK_CEILING_M;
+  const overCeiling = Number.isFinite(lengthNum) && lengthNum > TRACK_LARGEST_MEASURED_M;
 
   async function run() {
     setErr(null);
@@ -199,7 +193,7 @@ export default function Lap14Page() {
         </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
-          Bounded runs only, and the limits are measured rather than assumed. A run is one request. On production on 2026-12-03 a {TRACK_CEILING_M} m lap finished in 96 s of wall time; a 4000 m lap was cut off after about 103 s with a gateway error and no partial result. Longer tracks are unproven, not known to work, and this page will never show you part of a lap as if it were the lap.
+          Bounded runs only, and the limits are measured rather than assumed. A run is one request, and the platform stops a request at {SYNC_RUN_LIMIT_S} s. On production on 2026-12-03 a 1210 m lap finished in 96 s of wall time, and a {TRACK_LARGEST_MEASURED_M} m lap finished too: 77.06 s lap time at 199.3 km/h, about four minutes of wall time. Nothing in the solver or the request schema caps track length, and the length at which a lap would outrun the {SYNC_RUN_LIMIT_S} s request cap has not been measured. This page warns above the longest track measured and never shows part of a lap as if it were the lap.
         </div>
 
         <section className="grid md:grid-cols-4 gap-3">
@@ -215,7 +209,7 @@ export default function Lap14Page() {
         </p>
         {overCeiling && (
           <div role="alert" className="text-sm text-amber-300">
-            {lengthNum} m is past the {TRACK_CEILING_M} m measured to finish in one request. It may still finish, and it may be cut off; either way nothing partial is kept.
+            {lengthNum} m is past the longest track measured to finish in one request ({TRACK_LARGEST_MEASURED_M} m). It may finish, and it may be cut off; the length at which a lap outruns the {SYNC_RUN_LIMIT_S} s request cap has not been measured. Either way nothing partial is kept.
           </div>
         )}
 
