@@ -267,7 +267,7 @@ export default function Lap14Page() {
                 dataLabel="pitch, roll, travel, wheel load and wheel speed from the solver"
                   caption="Starts at the sample with the largest wheel travel. Travel is drawn x8 so it is visible; the true values are in the readout. The car shape is schematic."
               >
-                <VehicleAttitude3D pitchDeg={att.pitchDeg} rollDeg={att.rollDeg} corners={corners} />
+                <VehicleAttitude3D className="h-[380px] w-full rounded-xl overflow-hidden md:h-[440px]" pitchDeg={att.pitchDeg} rollDeg={att.rollDeg} corners={corners} />
                 <div className="flex items-center gap-3 text-xs text-zinc-300">
                   <label htmlFor="scrub14" className={lbl}>Time</label>
                   <input id="scrub14" type="range" min={0} max={nBuckets - 1} value={bucket} onChange={(e) => setBucket(Number(e.target.value))} className="flex-1 accent-[#C8F04B]" />

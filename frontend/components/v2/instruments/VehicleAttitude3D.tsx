@@ -21,8 +21,8 @@
  * built from primitives so it can ship without a mesh asset.
  */
 
-import { useMemo, useRef } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
+import { useEffect, useMemo, useRef } from "react";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { ContactShadows, OrbitControls } from "@react-three/drei";
 import * as THREE from "three";
 
@@ -218,13 +218,26 @@ function Car({ pitchDeg, rollDeg, corners }: Omit<VehicleAttitude3DProps, "class
   );
 }
 
+/** Pull the camera back on narrow panels so the whole car stays in frame. */
+function FitCamera() {
+  const camera = useThree((s) => s.camera);
+  const size = useThree((s) => s.size);
+  useEffect(() => {
+    const aspect = size.width / Math.max(size.height, 1);
+    const k = aspect >= 2 ? 1 : 1 + (2 - aspect) * 0.45;
+    camera.position.set(3.7 * k, 1.9 * k, 4.3 * k);
+    camera.updateProjectionMatrix();
+  }, [camera, size.width, size.height]);
+  return null;
+}
+
 export default function VehicleAttitude3D({ pitchDeg, rollDeg, corners, className = "" }: VehicleAttitude3DProps) {
   const description = corners
     .map((c) => `${c.label} ${c.travelMm.toFixed(2)} mm travel, ${Math.round(c.loadN)} newtons, ${Math.round(c.wheelSpeedRads)} radians per second`)
     .join("; ");
   return (
     <div className={className} role="img" aria-label={`Vehicle attitude and wheel hop. Pitch ${pitchDeg.toFixed(2)} degrees, roll ${rollDeg.toFixed(2)} degrees. ${description}. Wheel travel is drawn exaggerated ${TRAVEL_EXAGGERATION} times.`}>
-      <Canvas shadows camera={{ position: [4.6, 2.4, 5.2], fov: 34 }} dpr={[1, 1.75]}>
+      <Canvas shadows camera={{ position: [3.7, 1.9, 4.3], fov: 34 }} dpr={[1, 1.75]}>
         <color attach="background" args={["#0D1017"]} />
         <hemisphereLight args={["#aebfcf", "#141a20", 0.95]} />
         <directionalLight position={[5, 8, 4]} intensity={1.7} castShadow shadow-mapSize={[1024, 1024]} />
@@ -232,7 +245,8 @@ export default function VehicleAttitude3D({ pitchDeg, rollDeg, corners, classNam
         <Car pitchDeg={pitchDeg} rollDeg={rollDeg} corners={corners} />
         <ContactShadows position={[0, -0.44, 0]} opacity={0.55} scale={9} blur={2.4} far={2} />
         <gridHelper args={[16, 32, "#232a31", "#151a1f"]} position={[0, -0.45, 0]} />
-        <OrbitControls enablePan={false} minDistance={4} maxDistance={11} maxPolarAngle={Math.PI / 2.2} target={[0, 0.1, 0]} />
+        <FitCamera />
+        <OrbitControls enablePan={false} minDistance={3} maxDistance={10} maxPolarAngle={Math.PI / 2.2} target={[0, 0.1, 0]} />
       </Canvas>
     </div>
   );
