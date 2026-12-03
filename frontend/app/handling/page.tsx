@@ -31,7 +31,7 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
-import { handlingExportMetrics } from "../../lib/exportMetrics";
+import { handlingReport } from "../../lib/report/handling";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -66,6 +66,15 @@ const handlingLayout = (spec: Record<string, unknown>) => {
   l.yaxis = { ...(l.yaxis ?? {}), automargin: true, title: { ...((l.yaxis ?? {}).title ?? {}), standoff: 8 } };
   return l;
 };
+
+/**
+ * Request constants for the two handling solves. The export report reads them
+ * from here too, so the PDF can never describe a run the page did not send.
+ */
+const HANDLING_MAX_AY_G = 1.30;
+const HANDLING_STEER_DEG = 3.0;
+const HANDLING_DURATION_S = 6.0;
+const HANDLING_SETUP_ID = "SETUP-ACTIVE-01";
 
 const TABS = [
   { label: "Handling Diagram", icon: TrendingUp },
@@ -152,7 +161,7 @@ function HandlingDashboard() {
 
   // Seed mass/CoG/track from the shared Workspace vehicle when it changes, so
   // handling analysis never runs against a split-brain hardcoded car.
-  const { vehicle: workspaceVehicle } = useWorkspace();
+  const { vehicle: workspaceVehicle, activeVehicleContext } = useWorkspace();
   const handlingSeededFor = useRef<string | null>(null);
   useEffect(() => {
     if (workspaceVehicle && workspaceVehicle.id !== handlingSeededFor.current) {
@@ -237,8 +246,8 @@ function HandlingDashboard() {
           tire_coeffs: params.tire_coeffs,
         },
         speed_kph: params.v_init_kph,
-        max_ay_g: 1.30,
-        setup_id: "SETUP-ACTIVE-01",
+        max_ay_g: HANDLING_MAX_AY_G,
+        setup_id: HANDLING_SETUP_ID,
       });
 
       setDiagramData(diagRes.diagram);
@@ -265,8 +274,8 @@ function HandlingDashboard() {
         },
         scenario_type: params.maneuver_type,
         v_kph: params.v_init_kph,
-        steer_amplitude_deg: 3.0,
-        duration_s: 6.0,
+        steer_amplitude_deg: HANDLING_STEER_DEG,
+        duration_s: HANDLING_DURATION_S,
       });
       setScenarioData(scenRes);
 
@@ -414,6 +423,21 @@ function HandlingDashboard() {
   const noDiagram = isRunning || !diagramData;
   const noScenario = isRunning || !scenarioData;
 
+  // The workspace reports "No vehicle selected" until a real profile is loaded.
+  // That placeholder is not a vehicle, so it never reaches the report.
+  const vehicleLabel =
+    activeVehicleContext.vehicle && activeVehicleContext.vehicle !== "No vehicle selected"
+      ? activeVehicleContext.vehicle
+      : null;
+
+  // What the export may say about attached telemetry, from the parser's own array.
+  const telemetrySummary = telemetryData
+    ? {
+        name: "Uploaded telemetry CSV",
+        samples: Array.isArray(telemetryData.time) ? telemetryData.time.length : null,
+      }
+    : null;
+
   return (
     <div className="h-full flex flex-col p-5 pt-3 gap-3 min-h-0 bg-[#0a0a0c] text-white">
       {toast && (
@@ -483,7 +507,28 @@ function HandlingDashboard() {
               }}
             />
             <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`}
-              metrics={handlingExportMetrics(diagramData, scenarioData)} />
+              buildReport={() =>
+                handlingReport({
+                  params,
+                  rollDist: computedRollDist,
+                  request: {
+                    maneuver: params.maneuver_type,
+                    speedKph: params.v_init_kph,
+                    maxAyG: HANDLING_MAX_AY_G,
+                    steerAmplitudeDeg: HANDLING_STEER_DEG,
+                    durationS: HANDLING_DURATION_S,
+                    setupId: HANDLING_SETUP_ID,
+                  },
+                  diagram: diagramData,
+                  scenario: scenarioData,
+                  provenance: provenanceData,
+                  validity: validityData,
+                  warnings: assumptionsWarnings,
+                  vehicleLabel: vehicleLabel,
+                  telemetry: telemetrySummary,
+                })
+              }
+            />
             <DataExport results={diagramData} fileName="Handling_Analysis" />
           </>
         }
