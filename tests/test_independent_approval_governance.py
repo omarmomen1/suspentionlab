@@ -155,7 +155,6 @@ async def gov_env():
     }
 
 
-@pytest.mark.anyio
 async def test_13_attribute_binding_and_tamper_detection(gov_env):
     """
     Verify binding of all 13 canonical governance attributes:
@@ -205,7 +204,6 @@ async def test_13_attribute_binding_and_tamper_detection(gov_env):
         assert ver_res["signature_valid"] is False
 
 
-@pytest.mark.anyio
 async def test_attack_1_spoofed_approver_identity(gov_env):
     """ATTACK 1: Attacker attempts to forge sign-off with spoofed name/email/role."""
     admin_token = create_access_token({
@@ -251,7 +249,6 @@ async def test_attack_1_spoofed_approver_identity(gov_env):
         assert resp_viewer.status_code in (400, 403)
 
 
-@pytest.mark.anyio
 async def test_attack_2_reused_approval_across_reports(gov_env):
     """ATTACK 2: Reusing a valid approval signature from Report A on Report B."""
     async with SessionLocal() as db:
@@ -292,7 +289,6 @@ async def test_attack_2_reused_approval_across_reports(gov_env):
         assert ver["tamper_detected"] is True
 
 
-@pytest.mark.anyio
 async def test_attack_4_unvalidated_result_approval_blocked(gov_env):
     """ATTACK 4: Attempting to sign off on UNVALIDATED physics run raises error."""
     async with SessionLocal() as db:
@@ -325,7 +321,6 @@ async def test_attack_4_unvalidated_result_approval_blocked(gov_env):
         assert "unvalidated" in str(exc.value).lower()
 
 
-@pytest.mark.anyio
 async def test_attack_7_role_downgrade_enforcement(gov_env):
     """ATTACK 7: User with demoted role (Viewer) cannot approve reports."""
     async with SessionLocal() as db:
@@ -343,7 +338,6 @@ async def test_attack_7_role_downgrade_enforcement(gov_env):
         assert "not authorized" in str(exc.value).lower()
 
 
-@pytest.mark.anyio
 async def test_ed25519_third_party_independent_verification():
     """
     Verify Asymmetric Ed25519 signature enables third-party verification

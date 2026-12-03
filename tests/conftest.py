@@ -114,6 +114,9 @@ def ensure_default_db_schema():
     async def _create():
         async with engine.begin() as conn:
             await conn.run_sync(Base.metadata.create_all)
+        # asyncio.run closes this loop on return; do not leave a pooled asyncpg
+        # connection bound to it for the first test to check out.
+        await engine.dispose()
 
     asyncio.run(_create())
     yield
