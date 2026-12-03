@@ -107,7 +107,9 @@ describe("Wave 6 review fixes: session-expired signalling and re-auth email", ()
   it("ReAuthModal opens only when this tab had an authenticated session", () => {
     const ctx = read("contexts/AuthContext.tsx");
     expect(ctx).toContain("const hadSessionRef = useRef(false)");
-    expect((ctx.match(/if \(hadSessionRef\.current\) setSessionExpired\(true\)/g) || []).length).toBe(2);
+    // Three guarded sites: fetchWithAuth, the sl:session-expired listener, and the
+    // entitlement check's session-expired branch. None may fire unguarded.
+    expect((ctx.match(/if \(hadSessionRef\.current\) setSessionExpired\(true\)/g) || []).length).toBe(3);
     expect(ctx).not.toMatch(/^\s*setSessionExpired\(true\);/m);
   });
 });

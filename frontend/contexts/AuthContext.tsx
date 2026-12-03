@@ -1,6 +1,7 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { EntitlementState, getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
+import { checkEntitlement } from "../lib/entitlementCheck";
 import { tryRefreshSession } from "../lib/api";
 
 export function resolveApiUrl(path: string): string {
@@ -116,35 +117,42 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     mePromise = (async () => {
       try {
         // Cookie-only auth: the HttpOnly sl_token cookie is sent automatically.
-        const res = await fetch(resolveApiUrl("/auth/me"), {
-          credentials: "include",
-        });
-        if (res.ok) {
-          const data = await res.json();
-          const userObj: AuthUser = { ...data, plan: data.plan ?? "FREE" };
-          cachedUser = userObj;
-          lastFetchTime = Date.now();
-          hadSessionRef.current = true;
-          setEntitlement("ready");
-    setUser(userObj);
-          return userObj;
-        } else if (res.status === 401 || res.status === 403) {
-          // The server answered: there is no session. That is a refusal we can act on.
-          cachedUser = null;
-          setEntitlement("ready");
-          setUser(null);
-          return null;
-        } else {
-          // Any other status is the check failing, not a refusal. Keep what we already
-          // knew and mark the answer unknown so a gate shows a retry, never a paywall.
-          console.warn("Auth check failed with status", res.status);
-          setEntitlement("failed");
-          return cachedUser;
+        const outcome = await checkEntitlement(hadSessionRef.current, fetch, resolveApiUrl("/auth/me"));
+        switch (outcome.kind) {
+          case "profile": {
+            const data = outcome.profile;
+            const userObj = { ...data, plan: data.plan ?? "FREE" } as AuthUser;
+            cachedUser = userObj;
+            lastFetchTime = Date.now();
+            hadSessionRef.current = true;
+            setEntitlement("ready");
+            setUser(userObj);
+            return userObj;
+          }
+          case "anonymous":
+            // The server answered: this visitor has no session and never had one here.
+            // A signed-out visitor may see plan pages; the gate reads this as an answer.
+            cachedUser = null;
+            setEntitlement("ready");
+            setUser(null);
+            return null;
+          case "session-expired":
+            // A held session is gone and the refresh cookie could not bring it back.
+            // That is a session problem, never a plan problem: open the re-auth gate and
+            // keep the entitlement unknown, so the gate behind the modal stays on its
+            // retry state and an entitled account never sees PRO REQUIRED. Guarded like
+            // every other setSessionExpired: a logout that landed mid-check leaves this
+            // tab anonymous, and anonymous visitors never see "Session expired".
+            if (hadSessionRef.current) setSessionExpired(true);
+            setEntitlement("failed");
+            return cachedUser;
+          case "unanswered":
+            // The check itself did not come back: a 5xx, a proxy error, a dropped
+            // connection. Not a refusal. A gate shows a retry, never a paywall.
+            console.warn("Auth check did not come back");
+            setEntitlement("failed");
+            return cachedUser;
         }
-      } catch (err) {
-        console.warn("Auth check failed (network/offline):", err);
-        setEntitlement("failed");
-        return cachedUser;
       } finally {
         mePromise = null;
       }
@@ -198,6 +206,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     cachedUser = userObj;
     lastFetchTime = Date.now();
     hadSessionRef.current = true;
+    setEntitlement("ready");
     setUser(userObj);
     setSessionExpired(false);
     return userObj;
@@ -230,6 +239,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // ignore network errors on logout
     }
     hadSessionRef.current = false;
+    setEntitlement("ready");
     setUser(null);
     purgeLegacyStorage();
   }, []);
