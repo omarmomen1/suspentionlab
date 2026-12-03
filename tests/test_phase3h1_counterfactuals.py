@@ -25,22 +25,22 @@ def cf_data():
 def test_baseline_counterfactual(cf_data):
     """Verify CF_A baseline metrics match frozen Phase 3H baseline."""
     cf_a = cf_data["counterfactuals"]["CF_A_Baseline"]
-    assert cf_a["vx_rmse_mps"] == pytest.approx(4.4821, abs=0.01)
-    assert cf_a["exit_speed_error_mps"] == pytest.approx(7.3330, abs=0.01)
-    assert cf_a["integrated_energy_error_mj"] == pytest.approx(1.475, abs=0.02)
+    assert cf_a["vx_rmse_mps"] == pytest.approx(4.76377, abs=0.01)
+    assert cf_a["exit_speed_error_mps"] == pytest.approx(7.7368, abs=0.01)
+    assert cf_a["integrated_energy_error_mj"] == pytest.approx(1.5594, abs=0.02)
 
 
 def test_physical_gear_ratio_counterfactual(cf_data):
-    """Verify CF_B2 (measured torque + physical ratio 5.6426) improves Vx RMSE by ~38.3%."""
+    """Verify CF_B2 (measured torque + physical ratio 5.6426) improves Vx RMSE by ~35.1%."""
     cf_a = cf_data["counterfactuals"]["CF_A_Baseline"]
     cf_b2 = cf_data["counterfactuals"]["CF_B2_MeasTorque_PhysicalRatio"]
 
-    assert cf_b2["vx_rmse_mps"] == pytest.approx(2.7672, abs=0.01)
-    assert cf_b2["exit_speed_error_mps"] == pytest.approx(4.9446, abs=0.01)
-    assert cf_b2["integrated_energy_error_mj"] == pytest.approx(0.859, abs=0.02)
+    assert cf_b2["vx_rmse_mps"] == pytest.approx(3.09133, abs=0.01)
+    assert cf_b2["exit_speed_error_mps"] == pytest.approx(5.4257, abs=0.01)
+    assert cf_b2["integrated_energy_error_mj"] == pytest.approx(0.9615, abs=0.02)
 
     pct_improvement = (cf_a["vx_rmse_mps"] - cf_b2["vx_rmse_mps"]) / cf_a["vx_rmse_mps"] * 100.0
-    assert pct_improvement == pytest.approx(38.26, abs=0.5)
+    assert pct_improvement == pytest.approx(35.11, abs=0.5)
 
 
 def test_other_counterfactuals(cf_data):
@@ -48,13 +48,13 @@ def test_other_counterfactuals(cf_data):
     cfs = cf_data["counterfactuals"]
 
     # CF_C: Zero engine torque worsens error severely
-    assert cfs["CF_C_ZeroEngineTorque"]["vx_rmse_mps"] == pytest.approx(7.9255, abs=0.01)
+    assert cfs["CF_C_ZeroEngineTorque"]["vx_rmse_mps"] == pytest.approx(8.13869, abs=0.01)
 
     # CF_D: Zero aero drag has large impact
-    assert cfs["CF_D_ZeroAeroDrag"]["vx_rmse_mps"] == pytest.approx(2.3649, abs=0.01)
+    assert cfs["CF_D_ZeroAeroDrag"]["vx_rmse_mps"] == pytest.approx(2.5313, abs=0.01)
 
     # CF_F: Zero grade has large impact
-    assert cfs["CF_F_ZeroGrade"]["vx_rmse_mps"] == pytest.approx(2.7881, abs=0.01)
+    assert cfs["CF_F_ZeroGrade"]["vx_rmse_mps"] == pytest.approx(3.0969, abs=0.01)
 
 
 def test_contributor_classification_matrix(cf_data):

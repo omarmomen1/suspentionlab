@@ -114,7 +114,7 @@ def run_phase3h21_audit():
         brake_actuator_map=p_map,
         engine_overrun_map=EngineOverrunMap(is_enabled=True),
     )
-    p_vehicle.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+    p_vehicle.apply_tire_calibration(s_tire=1.0, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
     phi_bias = float(np.mean(df["rollAngle_rad"].values[:200]))
 
     gear_engine = GearInferenceEngine()

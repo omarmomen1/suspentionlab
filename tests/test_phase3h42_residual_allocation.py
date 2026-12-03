@@ -63,7 +63,7 @@ def test_component_quantities(allocation_data):
 
     # Wheel KE error (~12.1%)
     wheel_ke_j = comps["2_wheel_rotational_ke_approximation"]["amount_j"]
-    assert wheel_ke_j == pytest.approx(335.95, abs=2.0)
+    assert wheel_ke_j == pytest.approx(288.17, abs=2.0)
 
     # Euler quadrature error (~16.1%)
     euler_j = comps["3_euler_left_rectangle_quadrature_error"]["amount_j"]
@@ -71,7 +71,7 @@ def test_component_quantities(allocation_data):
 
     # Damper dissipation (~1.6%)
     damper_j = comps["4_suspension_damper_dissipation"]["amount_j"]
-    assert damper_j == pytest.approx(44.86, abs=1.0)
+    assert damper_j == pytest.approx(49.62, abs=1.0)
 
 
 def test_exact_numerical_closure(allocation_data):

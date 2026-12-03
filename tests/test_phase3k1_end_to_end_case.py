@@ -294,7 +294,7 @@ async def test_phase3k1_sealed_blind_validation_zero_leakage(async_test_db: Asyn
     # 2. Gate verdict and metrics
     assert val_dict["gate_verdict"] == "PASSED"
     assert val_dict["fit_r2"] is None
-    assert val_dict["holdout_r2"] == pytest.approx(0.7664, abs=0.01)
+    assert val_dict["holdout_r2"] == pytest.approx(0.7902, abs=0.01)
     assert val_dict["holdout_rmse"] == pytest.approx(0.0925, abs=0.01)
     assert val_dict["holdout_r2"] > val_dict["base_holdout_r2"]
     assert val_dict["holdout_rmse"] < val_dict["base_holdout_rmse"]

@@ -402,7 +402,7 @@ def run_residual_isolation_experiments() -> Dict[str, Any]:
     exp_tire = {}
     for mult in [0.85, 1.0, 1.15]:
         p = get_base()
-        p.tire_coeffs.pKy1 = 20.0 * 1.3161 * mult
+        p.tire_coeffs.pKy1 = 15.0 * 1.0 * mult  # 15.0 = nominal TireCoeffs.pKy1 base; calibration scale 1.0
         sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
         st = DynamicVehicleState(
             u_mps=float(seg_t4['Vx_mps'].iloc[0]),

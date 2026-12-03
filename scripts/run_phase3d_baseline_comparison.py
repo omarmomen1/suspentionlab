@@ -153,7 +153,7 @@ def get_phase3d_params(maneuver_key: str = "") -> DynamicVehicleParams:
         )
     )
     # Governed setup-level tire calibration
-    s_tire_val = 1.16
+    s_tire_val = 1.0
     p.apply_tire_calibration(
         s_tire=s_tire_val,
         version="golf_gti_phase3d_cal_v1",

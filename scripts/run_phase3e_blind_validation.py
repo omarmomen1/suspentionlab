@@ -122,7 +122,7 @@ def get_phase3c_baseline_params() -> DynamicVehicleParams:
     return p
 
 
-def get_phase3d_frozen_params(k_delta: float = 0.000451, s_tire: float = 1.16) -> DynamicVehicleParams:
+def get_phase3d_frozen_params(k_delta: float = 0.000451, s_tire: float = 1.0) -> DynamicVehicleParams:
     """Phase 3D frozen corrected parameters."""
     p = DynamicVehicleParams(
         mass_kg=1530.0, sprung_mass_kg=1410.0, wheelbase_m=2.63, a_m=1.05, b_m=1.58,
@@ -402,7 +402,7 @@ def run_phase3e_blind_evaluation():
 
     # 4. Instantiate Simulator Models
     sim_base = DynamicLapSimulator(params=get_phase3c_baseline_params(), dt_fixed_s=dt)
-    sim_3d = DynamicLapSimulator(params=get_phase3d_frozen_params(k_delta=0.000451, s_tire=1.16), dt_fixed_s=dt)
+    sim_3d = DynamicLapSimulator(params=get_phase3d_frozen_params(k_delta=0.000451, s_tire=1.0), dt_fixed_s=dt)
     # Special test isolation models
     sim_rigid = DynamicLapSimulator(params=get_phase3d_frozen_params(k_delta=0.0, s_tire=1.16), dt_fixed_s=dt)
     sim_nom_tire = DynamicLapSimulator(params=get_phase3d_frozen_params(k_delta=0.000451, s_tire=1.0), dt_fixed_s=dt)

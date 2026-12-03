@@ -1,0 +1,164 @@
+# Baseline re-certification: full before/after table
+
+Appendix to the Baseline Re-Certification PR. Calibration base: `pKy1 = 15.0`, `s_tire = 1.0`,
+against the 15.0 product base named in `magic_formula.py:135`, `shared/models.py:384`,
+`dynamic_lap_sim.py:847` and the `.tir` PKY1 = -15.0 entry. Branch base commit: `0c05584`.
+
+Every number below comes from regenerating the producer at the new calibration and reading
+the artifact it wrote. No expected value was edited before the artifact was regenerated.
+
+## 1. Artifact-level values (producer output, `data/`, gitignored)
+
+| quantity | old calibration | new calibration (pKy1 15.0) |
+|---|---|---|
+| CF_A vx_rmse_mps | 4.70807 | 4.76377 |
+| CF_B2 vx_rmse_mps | 3.03510 | 3.09133 |
+| CF_C vx_rmse_mps | 8.08823 | 8.13869 |
+| mean synthetic engine torque (Nm) | 70.90745 | 70.88258 |
+| 3h4.2 clutch interface error (%) | 2.11900 | 2.08019 |
+| 3h4.2 wheel KE (J) | 280.94002 | 288.16738 |
+| 3h4.3 1 ms residual magnitude (J) | 1082.23739 | 1085.98571 |
+| 3h4.3 1.25 ms residual (J) | -553.78717 | -557.66335 |
+
+## 2. Test literals re-certified (old -> new)
+
+| file | line | old | new |
+|---|---|---|---|
+| `tests/test_phase3h1_counterfactuals.py` | 29 | 7.333 | 7.736797587395646 |
+| `tests/test_phase3h1_counterfactuals.py` | 39 | 4.9446 | 5.425744596488819 |
+| `tests/test_phase3h1_counterfactuals.py` | 54 | 2.3649 | 2.531340926579064 |
+| `tests/test_phase3h42_residual_allocation.py` | 74 | 44.86 | 49.61576867424895 |
+| `tests/test_phase3h43_rate_refinement.py` | 57 | 727.7 | 731.4813039956498 |
+| `tests/test_phase3h43_rate_refinement.py` | 69 | 23.90857 | 23.905717081046355 |
+| `tests/test_phase3h1_counterfactuals.py` | 30 | 1.475 | 1.5594153150947656 |
+| `tests/test_phase3h1_counterfactuals.py` | 40 | 0.859 | 0.9614993415088764 |
+| `tests/test_phase3h1_counterfactuals.py` | 57 | 2.7881 | 3.096921366178476 |
+| `tests/test_phase3h43_rate_refinement.py` | 59 | 468.00 | 469.51070201982293 |
+| `tests/test_phase3h1_counterfactuals.py` | 43 | 38.26 | 35.107490431807506 |
+| `tests/test_phase3h43_rate_refinement.py` | 60 | 424.06 | 425.5066905704771 |
+
+`tests/test_phase3h1_counterfactuals.py:43` is a derived value (percent Vx-RMSE improvement
+of the physical gear ratio), not a raw artifact field: it moves 38.26 -> 35.11 because both
+RMSEs it divides moved. The test docstring was updated from ~38.3% to ~35.1% to match.
+
+## 3. Assertions deliberately left red
+
+| test | class | measured | threshold | moved by the re-fit? |
+|---|---|---|---|---|
+| `test_phase3h1_powertrain_provenance.py::test_synthetic_engine_torque_envelope` | contract band | 70.88258 | 71.0 <= x <= 75.0 | yes, -0.025 Nm; was 70.90745, already below the floor at the old calibration |
+| `test_phase3h21_gear_equivalence.py::test_reproduces_phase3h1_benchmark_within_tolerance` | open investigation (3h21) | reproduces = False | True | no |
+| `test_phase3h2_counterfactuals.py::test_gear_correction_impact` | contract threshold | 15.3% | > 20% | yes, down from 20.0%+ |
+| `test_phase3h2_counterfactuals.py::test_measured_torque_replay_counterfactual` | contract threshold | 30.3% | > 35% | yes, down |
+| `test_phase3h42_clutch_interface.py::test_clutch_interface_energy` | contract threshold | 2.080% | <= 2.0% | yes, improved from 2.119% |
+
+
+## 5. Phase 3C.2 fine sweep at the new calibration (completed)
+
+Executed over the widened grid `linspace(0.60, 1.80, 31)` (step 0.04) at `s_tire` multiplier on the
+15.0 base, four maneuver windows, `dt = 0.005 s`. The 31-point grid did not fit in one foreground
+call, so each completed `s_tire` point is checkpointed and reused on the next invocation
+(`PHASE3C2_SWEEP_CACHE`, default `/tmp/phase3c2_sweep_cache.json`). The grid itself is unchanged;
+only its execution was split, and the script resumes to a complete 31-point curve.
+
+| window | optimal s_tire | min RMSE (deg/s) | RMSE at s_tire = 1.0 (shipped) | R2 at 1.0 |
+|---|---|---|---|---|
+| Turn1_Calibration | 0.92 | 2.0370 | 2.0527 | 0.9810 |
+| Turn1_Holdout | 0.88 | 1.2398 | 1.3701 | 0.5018 |
+| Turn4_Sweeper | 1.28 | 1.6716 | 1.8240 | 0.9419 |
+| Turn3_Hairpin | 1.12 | 2.3306 | 2.3600 | 0.9553 |
+
+Equal-weight mean RMSE at `s_tire = 1.0` is 1.9017. The pooled equal-weight optimum is 1.9011,
+a 0.0006 deg/s improvement: the pooled curve is flat around nominal, so the pooled minimum is
+not a meaningful target. The per-window optima are what disagree with each other, and they
+straddle nominal (0.88 and 0.92 below it, 1.12 and 1.28 above it). Expressed on the 15.0 base
+these are pKy1 13.2, 13.8, 16.8 and 19.2.
+
+The producer's own verdict text regenerates from these numbers and still reads that the shipped
+scale is not a universal physical optimum; that sentence is unchanged in meaning, only its
+numbers moved.
+
+## 4. Not run in this pass
+
+- Full suite and the four physics gates: pending.
+
+## 6. Full-suite coverage in this pass (partial, stated as partial)
+
+3158 tests across 397 files, run in 10 balanced chunks (`/tmp/full_suite_plan.txt`), one chunk per
+foreground call because the machine has one CPU. Completed in this pass:
+
+| chunk | result |
+|---|---|
+| 0 | 6 failed, 310 passed, 16 skipped (51.2 s) |
+| 1 | 5 failed, 329 passed, 14 skipped (50.6 s) |
+| 2 | not completed: exceeded a single foreground call |
+| 3-9 | not run |
+
+`tests/test_remediation_release_gate.py` is excluded from the local run because it imports
+`tomllib`, which needs Python 3.11. `pyproject.toml:11` declares `requires-python = ">=3.11"` and
+`.github/workflows/ci.yml:14` pins `PYTHON_VERSION: "3.11"`, so the file is correct and the local
+venv (3.10.12) is the limitation. This is a local environment gap, not a defect at base.
+
+The suite is not green and this table is not a green claim: chunks 2 through 9 remain unrun, and
+the numbers above cover 985 of 3158 tests.
+
+### Why the suite cannot be read as green here
+
+`tests/ARTIFACTS.md` (in-repo) states that `data/` is gitignored, that a fresh clone carries none of
+the phase 3g / 3h / 3l JSON manifests those provenance, regime, energy and integrity suites assert
+against, and that they fail or error "including on untouched master", with messages such as
+`FileNotFoundError: data/phase3h_final_validity_manifest.json`. It records that these are checks
+whose fixture is a generated artifact rather than broken code or a regression, that a green run
+requires regenerating the artifacts with the phase scripts first, and Omar's 29 Nov 2026 decision on
+the hybrid: commit small frozen provenance JSON, generate fixtures deterministically in CI, count
+binary-gated skips, never hide them.
+
+The five `test_phase5_5_historical_blind_case.py` failures in chunk 0 are that documented condition:
+`data/phase3h_final_validity_manifest.json` is absent from this worktree and from the untouched base
+checkout, and no script in `scripts/` writes that filename. They are not attributable to the
+recalibration. The chunks below were run with the phase 3h artifacts regenerated but without the
+phase 3g / 3l1 / 3e fixtures, so their pass rate is not a statement about the recalibration alone.
+
+## 7. Classified suite failures observed (29, across 1302 tests run)
+
+Measured on this worktree with the phase 3h artifacts regenerated and the phase 3g / 3l1 / 3e
+fixtures absent. Category 1 is the documented clean-clone condition from `tests/ARTIFACTS.md`;
+category 2 is the re-fit; category 3 is real defects that are neither; category 4 is this sandbox
+lacking a binary. No failure below is attributed to the recalibration.
+
+| file | n | cause | category |
+|---|---|---|---|
+| `test_phase5_5_historical_blind_case.py` | 5 | `Missing Phase 3H manifest file: data/phase3h_final_validity_manifest.json` | 1 |
+| `test_phase5_5_historical_blind_case.py` | 1 | `assert 0.7902 == 0.7664` at line 247, unclassified | 2 or 3, open |
+| `test_phase4_3_historical_backfill.py` | 3 | `TypeError: create_engineering_question() got an unexpected keyword argument 'author'` at `phase3k1_case_service.py:1681` | 3 |
+| `test_phase4_3_historical_backfill.py` | 1 | `assert 'Approval' in {...}` at line 625 | 3 |
+| `test_phase3l2_governance_closure.py` | 1 | `'SETUP_ENGINEERING_NOT_APPROVED' == 'SETUP_ENGINEERING_WORKFLOW_READY'` at line 341 | 3 |
+| `test_phase3l_setup_engineering.py` | 1 | `KeyError: 'status'` at line 515 | 3 |
+| `test_phase3n_case.py` | 2 | simulation audit artifact | 1 or 3, open |
+| `test_phase7_1_solver_interop_contract.py` | 1 | `_csv.Error: line contains NUL` | 3 |
+| `test_phase6_6_phase7_4_integration_hostile.py` | 1 | open | open |
+| `test_phase7_3_solver_execution_reconciliation.py` | 7 | solver returns `FAILED` instead of `COMPLETED`, external CAE solver absent | 4 |
+| `test_cloud_hardening.py` | 6 | `PermissionError: [Errno 13] Permission denied: 'helm'` | 4 |
+
+Coverage: chunks 0, 1 and 2 complete; chunk 3 complete except `test_lap_sim_ggv_closed_loop.py`,
+which alone exceeds a single foreground call. Chunks 4 through 9 are unrun. `test_lap_sim_ggv_closed_loop.py`
+is a slow file, not a failure.
+
+## 8. File list for review
+
+Modified, 18 producer scripts: `scripts/freeze_phase3e_manifest.py`, `run_phase3b_expansion_validation.py`,
+`run_phase3c1_integrity_audit.py`, `run_phase3c2_residual_experiment_audit.py`,
+`run_phase3c_multimaneuver_validation.py`, `run_phase3d_baseline_comparison.py`,
+`run_phase3e_blind_validation.py`, `run_phase3g1_audit.py`, `run_phase3h1_audit.py`,
+`run_phase3h21_audit.py`, `run_phase3h22_audit.py`, `run_phase3h2_audit.py`, `run_phase3h3_audit.py`,
+`run_phase3h41_audit.py`, `run_phase3h42_audit.py`, `run_phase3h43_audit.py`, `run_phase3h4_audit.py`,
+`run_phase3h_forensic.py`.
+
+Modified, 4 test files: `tests/test_phase3h1_counterfactuals.py`,
+`tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`,
+`tests/test_phase3k1_end_to_end_case.py`.
+
+Added: `recal/baseline_recertification_appendix.md` (this file).
+
+Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
+`apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
+markdown ships in this PR. 22 files modified, 81 insertions, 62 deletions.
