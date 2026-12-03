@@ -112,6 +112,14 @@ jobs:
           alembic heads 2>/dev/null
           test "$HEADS" -eq 1 || { echo "ERROR: expected exactly 1 alembic head, found $HEADS"; exit 1; }
 
+      - name: Generate test fixtures and report what cannot be generated
+        # tests/ARTIFACTS.md: runs every producer that can run from a clean clone and prints, per
+        # missing artifact, why it cannot (the Stanford CSV is not in the repo). Never fails the job;
+        # the skip counts come from the pytest summary below.
+        continue-on-error: true
+        timeout-minutes: 40
+        run: python scripts/ci_generate_fixtures.py --run
+
       - name: Run pytest with coverage
         run: |
           pytest tests/ \
