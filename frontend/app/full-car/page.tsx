@@ -438,7 +438,7 @@ function FullCarDashboard() {
         onSave={saveProfile}
         secondaryActions={
           <>
-            <SimHistory storageKey="sl_sim_history_fcar" renderParams={(p) => [["Mass", p.m_s], ["Ix", p.I_x], ["Iy", p.I_y], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["Speed", p.speed_kph]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
+            <SimHistory storageKey="sl_sim_history_fcar" renderParams={(p) => [["Sprung mass", p.m_s], ["Ix", p.I_x], ["Iy", p.I_y], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["Speed", p.speed_kph]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
             <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows}
               metrics={fullCarExportMetrics(lastValidResults ?? results)} />
             <DataExport results={results} fileName={`FCar_${params.m_s}`} />
@@ -469,7 +469,10 @@ function FullCarDashboard() {
         }
         numbersColumn={{
           rows: [
-            { label: "Total mass", value: String(params.m_s), unit: "kg" },
+            // m_s is the sprung mass only. The static corner loads on the tire-load
+            // instrument add the unsprung masses, so the panel states both numbers.
+            { label: "Sprung mass", value: String(params.m_s), unit: "kg" },
+            { label: "Total mass (incl. unsprung)", value: String(params.m_s + 2 * params.m_uf + 2 * params.m_ur), unit: "kg" },
             { label: "Roll inertia Ix", value: String(params.I_x), unit: "kg·m²" },
             { label: "Pitch inertia Iy", value: String(params.I_y), unit: "kg·m²" },
             { label: "Wheelbase", value: String(params.L), unit: "m" },
