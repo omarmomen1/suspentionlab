@@ -49,6 +49,7 @@ from suspensionlab.backend.database.models.experiment import ExperimentRecord
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.database.models.timeline_event import TimelineEventRecord
+from suspensionlab.backend.database.models.user import User
 
 # Validation, Calibration & Production Physics
 from suspensionlab.validation.schema import UNIVERSAL_CHANNEL_DEFINITIONS, StandardChannels
@@ -1685,7 +1686,17 @@ class Phase3K1CaseService:
         inv = await cls.detect_maneuver_anomaly(db, user_id=user_id, team_id=team_id, session_code=telem["session_code"])
 
         # 3. Persistent Engineering Question
-        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"], author="benchmark run")
+        # `author` names who actually asked, so resolve the authenticated user
+        # instead of recording a persona. Same rule as trial_service:
+        # created_by is the user's name, falling back to the email. If no User row
+        # exists for this id, the id itself is the honest answer and the
+        # required-author guard in create_engineering_question cannot fire from
+        # this call site.
+        author_row = await db.get(User, uuid.UUID(str(user_id)))
+        author = (
+            getattr(author_row, "name", None) or getattr(author_row, "email", None)
+        ) if author_row is not None else None
+        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"], author=author or str(user_id))
 
         # 4. Multi-Pillar Evidence
         evidence = await cls.gather_multi_pillar_evidence(db, question_id=question["question_id"])
