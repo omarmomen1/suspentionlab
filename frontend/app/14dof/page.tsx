@@ -10,7 +10,7 @@ import StudioCockpit from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
-import { LAP14_INVENTORY, LAP14_PANELS } from "./inventory";
+import { LAP14_PANELS, lap14Inventory } from "./inventory";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { LAP14_VEHICLE } from "../../lib/v2/lap14Vehicle";
@@ -63,6 +63,12 @@ const KNOWN_LIMITS: { id: string; text: string }[] = [
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 const COLORS = [LIME, INK, MUTED, "#57C8DC"];
+
+/**
+ * The PDF export lives on this page since the report work landed (#116), rendered via
+ * <PDFExport> below, so lap14.action.export_pdf is part of "everything on this page".
+ */
+const LAP14_HAS_EXPORT = true;
 
 /**
  * Longest track measured to finish in one request on production, 2026-12-03:
@@ -216,7 +222,7 @@ export default function Lap14Page() {
           {
             id: "track_length",
             label: "Track",
-            value: trackLen > 0 ? String(trackLen) : Number.isFinite(lengthNum) && lengthNum > 0 ? String(lengthNum) : "\u2014",
+            value: runTrack ? runTrack.length.toFixed(0) : "\u2014",
             unit: "m",
           },
           {
@@ -230,7 +236,7 @@ export default function Lap14Page() {
         onModeChange={layers.setMode}
         pinned={layers.pinned}
         onPin={layers.pin}
-        inventory={LAP14_INVENTORY}
+        inventory={lap14Inventory(LAP14_HAS_EXPORT)}
         footer={{}}
       >
         <div id="sim-report" className="space-y-6">

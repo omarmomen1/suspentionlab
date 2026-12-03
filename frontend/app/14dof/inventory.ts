@@ -52,4 +52,21 @@ export const LAP14_DETAILS: StudioItem[] = [
   item("lap14.detail.thinning", "Sample-thinning note", "detail", 3),
 ];
 
+/**
+ * The PDF export is a page control that does not exist yet: the report work adds it.
+ * Declared here so the checklist already has a place for it, and only listed on the page
+ * when the page actually renders it, so the drawer never claims a control that is missing.
+ */
+export const LAP14_EXPORT_ITEM: StudioItem = item(
+  "lap14.action.export_pdf",
+  "Export the run as a PDF",
+  "action",
+  3,
+);
+
 export const LAP14_INVENTORY: StudioItem[] = [...LAP14_NUMBERS, ...LAP14_PANELS, ...LAP14_DETAILS];
+
+/** What the page should pass: its own inventory plus the export only if it renders one. */
+export function lap14Inventory(hasExport: boolean): StudioItem[] {
+  return hasExport ? [...LAP14_INVENTORY, LAP14_EXPORT_ITEM] : [...LAP14_INVENTORY];
+}
