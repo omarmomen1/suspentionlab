@@ -56,6 +56,11 @@ let apiRefreshPromise: Promise<boolean> | null = null;
  * cookie and rotates both cookies. Resolves true when the session was renewed. */
 export async function tryRefreshSession(): Promise<boolean> {
   if (typeof window === "undefined") return false;
+  // A deliberate sign-out is in effect: no refresh may leave this tab. One fired now
+  // races clear-cookie server-side (rotation vs blacklist), and the loser's outcome —
+  // re-set cookies or a reuse-detection wipe — poisons the session chain that the next
+  // fresh page load reads as an expired session.
+  if (isSigningOut()) return false;
   if (apiRefreshPromise) return apiRefreshPromise;
 
   apiRefreshPromise = (async () => {
@@ -96,8 +101,15 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
   if (res.status === 401 && !isAuthEndpoint) {
     const refreshed = await tryRefreshSession();
     if (refreshed) {
-      // Rotated cookies ride along automatically on the retry.
-      res = await fetch(fullUrl, { ...options, credentials: "include", headers });
+      // Rotated cookies ride along automatically on the retry — and the refresh ALSO
+      // rotated the csrf_token cookie, so the double-submit header must be re-read:
+      // replaying the stale header makes the backend reject the retry with a 401 and
+      // the mutation (e.g. revoking sessions) never reaches the route handler.
+      const retryHeaders: Record<string, string> = {
+        "X-CSRF-Token": getCsrfToken(),
+        ...(options.headers as Record<string, string> ?? {}),
+      };
+      res = await fetch(fullUrl, { ...options, credentials: "include", headers: retryHeaders });
     } else if (typeof window !== "undefined" && !isSigningOut()) {
       // Refresh failed: tell AuthContext so it opens the same ReAuthModal that
       // fetchWithAuth callers get (no hard logout, unsaved inputs stay mounted). A 401

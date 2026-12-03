@@ -302,7 +302,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (res.status === 401 && !isAuthRoute) {
       const refreshed = await tryRefresh();
       if (refreshed) {
-        return fetch(fullUrl, { ...options, credentials: "include", headers });
+        // The refresh rotated the csrf_token cookie, so the double-submit header must
+        // be re-read for the retry; the stale header gets the mutation rejected (401)
+        // before it ever reaches the route handler.
+        const retryHeaders = { "X-CSRF-Token": getCsrfToken(), ...options.headers };
+        return fetch(fullUrl, { ...options, credentials: "include", headers: retryHeaders });
       }
       // Refresh failed: the session is gone. Open the re-auth gate instead of a
       // hard logout so in-progress page state (unsaved inputs) stays mounted. Never for
