@@ -64,3 +64,21 @@ describe("F26: the cookie-only refresh must not send a JSON body", () => {
     expect(routes).toMatch(/class RefreshRequest\(BaseModel\):[\s\S]{0,800}?refresh_token:\s*str \| None = None/);
   });
 });
+
+describe("F27: Sign out of all sessions revokes server-side before clearing this jar", () => {
+  it("the labelled button runs the revoke-all endpoint, then logout", () => {
+    const page = read("app/settings/page.tsx");
+    const start = page.indexOf("const signOutEverywhere");
+    expect(start).toBeGreaterThan(-1);
+    const handler = page.slice(start, page.indexOf("};", start));
+    expect(handler).toContain("revokeAllOtherSessions()");
+    expect(handler).toContain("logout()");
+    expect(handler.indexOf("revokeAllOtherSessions")).toBeLessThan(handler.indexOf("logout()"));
+  });
+
+  it("the button labelled 'Sign out of all sessions' uses that handler, not bare logout", () => {
+    const page = read("app/settings/page.tsx");
+    expect(page).toMatch(/onClick=\{signOutEverywhere\}/);
+    expect(page).not.toMatch(/onClick=\{logout\}[\s\S]{0,400}?Sign out of all sessions/);
+  });
+});
