@@ -6,6 +6,11 @@ import PlanGate from "../../components/PlanGate";
 import PDFExport from "../../components/PDFExport";
 import { lap14Report, trackFromPayload } from "../../lib/report/lap14";
 import Plot from "../../components/sim/Plot";
+import StudioCockpit from "../../components/studio/StudioShell";
+import PanelChips from "../../components/studio/PanelChips";
+import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import { LAP14_INVENTORY, LAP14_PANELS } from "./inventory";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { LAP14_VEHICLE } from "../../lib/v2/lap14Vehicle";
@@ -92,6 +97,11 @@ export default function Lap14Page() {
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [bucket, setBucket] = useState(0);
+  // View mode and pinning for this page. Neither touches the solver, so switching mode
+  // never costs a run, and every panel stays mounted either way.
+  const layers = useStudioLayers("14dof");
+  const [activePanel, setActivePanel] = useState("lap14.panel.travel");
+  const visibility = panelVisibility(layers.mode, LAP14_PANELS, layers.pinned, activePanel);
 
   const edit = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
   const lengthNum = Number(form.length);
@@ -181,9 +191,50 @@ export default function Lap14Page() {
 
   return (
     <PlanGate required="PRO" feature="14-DOF lap simulation">
-      <main id="main-content" className="p-4 md:p-8 overflow-y-auto h-full space-y-6">
+      <StudioCockpit
+        pageId="14dof"
+        title="14-DOF lap"
+        subtitle="Short lap on the 14-DOF transient model: unsprung travel, wheel load and body attitude"
+        methodLabel="DYNAMIC_TRANSIENT_14DOF"
+        status={{
+          label: busy ? "Solving" : !result ? "No run" : result.lap_completed === false ? "Lap not completed" : "Run complete",
+          tone: busy || !result ? "idle" : result.lap_completed === false ? "warn" : "ok",
+        }}
+        numbers={[
+          {
+            id: "lap_time",
+            label: "Lap time",
+            value: result?.total_time_s != null ? result.total_time_s.toFixed(2) : "\u2014",
+            unit: "s",
+          },
+          {
+            id: "top_speed",
+            label: "Top speed",
+            value: result?.max_speed_kmh != null ? result.max_speed_kmh.toFixed(1) : "\u2014",
+            unit: "km/h",
+          },
+          {
+            id: "track_length",
+            label: "Track",
+            value: trackLen > 0 ? String(trackLen) : Number.isFinite(lengthNum) && lengthNum > 0 ? String(lengthNum) : "\u2014",
+            unit: "m",
+          },
+          {
+            id: "outcome",
+            label: "Outcome",
+            value: !result ? "\u2014" : result.lap_completed === false ? "not completed" : result.lap_completed ? "completed" : "\u2014",
+          },
+        ]}
+        primaryAction={{ label: busy ? "Running, up to 5 minutes" : "Run 14-DOF lap", onClick: run, loading: busy, disabled: busy }}
+        mode={layers.mode}
+        onModeChange={layers.setMode}
+        pinned={layers.pinned}
+        onPin={layers.pin}
+        inventory={LAP14_INVENTORY}
+        footer={{}}
+      >
+        <div id="sim-report" className="space-y-6">
         <header className="space-y-1">
-          <h1 className="text-2xl font-bold text-white">14-DOF lap</h1>
           <p className="text-sm text-zinc-400 max-w-3xl">
             A short lap on the 14-DOF transient model. The page shows what the solver produced: unsprung travel, wheel load and body attitude per corner. Nothing is filled in when a channel is missing.
           </p>
@@ -266,6 +317,7 @@ export default function Lap14Page() {
               ))}
             </div>
 
+            <div className={panelClassName(visibility, "lap14.panel.travel")}>
             <ChartCard
               title="Unsprung travel"
               dataLabel={`14-DOF solver, ${meta ? `${meta.kept_hz} Hz line` : "thinned line"}`}
@@ -274,6 +326,8 @@ export default function Lap14Page() {
               <Plot data={travelPlot.data as never} layout={travelPlot.layout} style={{ width: "100%", height: 320 }} useResizeHandler />
             </ChartCard>
 
+            </div>
+            <div className={panelClassName(visibility, "lap14.panel.load")}>
             <ChartCard
               title="Wheel load"
               dataLabel="14-DOF solver, full-rate record"
@@ -282,6 +336,8 @@ export default function Lap14Page() {
               <Plot data={loadPlot.data as never} layout={loadPlot.layout} style={{ width: "100%", height: 300 }} useResizeHandler />
             </ChartCard>
 
+            </div>
+            <div className={panelClassName(visibility, "lap14.panel.attitude")}>
             {att && nBuckets > 0 && (
               <ChartCard
                 title="Vehicle view"
@@ -303,10 +359,21 @@ export default function Lap14Page() {
                 </div>
               </ChartCard>
             )}
+            </div>
+            <PanelChips
+              panels={LAP14_PANELS}
+              activeId={activePanel}
+              pinned={layers.pinned}
+              onShow={setActivePanel}
+              onPin={layers.pin}
+              variant="in-card"
+              caption="Panels: every chart on this page stays mounted; this only decides which are on screen."
+            />
             {meta && <p className="text-xs text-zinc-500 max-w-3xl">Travel lines show every {meta.factor}th sample of the {meta.source_hz} Hz record. The red peak markers come from the full-rate record, so a thinned line never hides a peak.</p>}
           </section>
         )}
-      </main>
+        </div>
+      </StudioCockpit>
     </PlanGate>
   );
 }
