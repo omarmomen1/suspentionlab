@@ -51,12 +51,11 @@ def run_producers(artifacts) -> None:
     for script in blocked:
         print(f"-> not running {script}: it needs {STANFORD_CSV}, which is not in the repo (the freeze scripts would also rewrite tracked docs/ manifests without it)")
     scripts = sorted({a.producer for a in missing if a.generatable})
-    if not (ROOT / STANFORD_CSV).exists():
-        # Never run a freeze_* script without the dataset: it overwrites tracked manifests in docs/.
-        refused = [x for x in scripts if Path(x).name.startswith("freeze_")]
-        for script in refused:
-            print(f"-> refusing {script}: the dataset is absent and it would overwrite tracked docs/ manifests")
-        scripts = [x for x in scripts if x not in refused]
+    # freeze_* scripts rewrite tracked docs/ manifests, so CI never runs them, with or without the dataset.
+    refused = [x for x in scripts if Path(x).name.startswith("freeze_")]
+    for script in refused:
+        print(f"-> refusing {script}: freeze scripts overwrite tracked docs/ manifests and never run here")
+    scripts = [x for x in scripts if x not in refused]
     if not scripts:
         print("nothing to generate: no missing artifact has a producer that can run from a clean clone")
         return
@@ -64,6 +63,25 @@ def run_producers(artifacts) -> None:
         print(f"-> running {script}")
         result = subprocess.run([sys.executable, script], cwd=ROOT)
         print(f"   exit {result.returncode}")
+    guard_tracked_files()
+
+
+def git_lines(*args: str) -> list[str]:
+    out = subprocess.run(["git", *args], cwd=ROOT, capture_output=True, text=True).stdout
+    return [line for line in out.splitlines() if line]
+
+
+def guard_tracked_files() -> None:
+    """A producer may only write gitignored paths. Revert and name any tracked file it touched."""
+    touched = git_lines("diff", "--name-only")
+    print(f"tracked files modified by producers: {len(touched)}")
+    for path in touched:
+        print(f"   REVERTING {path}")
+    if touched:
+        subprocess.run(["git", "checkout", "--", *touched], cwd=ROOT, check=False)
+    for path in git_lines("ls-files", "--others", "--exclude-standard"):
+        print(f"   untracked, not gitignored: {path}")
+    print(f"tracked files modified after the guard: {len(git_lines('diff', '--name-only'))}")
 
 
 def main() -> int:
