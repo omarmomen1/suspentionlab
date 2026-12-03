@@ -23,13 +23,14 @@ import { gateState } from "../lib/planGate";
 const PRO = { plan: "PRO" };
 const FREE = { plan: "FREE" };
 
-function render(props: Partial<React.ComponentProps<typeof PlanGate>> = {}) {
+function render(props: { compact?: boolean } = {}) {
   return renderToStaticMarkup(
-    React.createElement(
-      PlanGate,
-      { required: "PRO", feature: "Handling Dynamics & Bicycle Model", ...props },
-      React.createElement("div", null, "cockpit")
-    )
+    React.createElement(PlanGate, {
+      required: "PRO" as const,
+      feature: "Handling Dynamics & Bicycle Model",
+      children: React.createElement("div", null, "cockpit"),
+      ...props,
+    })
   );
 }
 
