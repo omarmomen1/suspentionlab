@@ -333,10 +333,17 @@ class Phase3K1CaseService:
         team_id: Optional[str] = None,
         investigation_code: str = "INV-P3K1-01",
         question_id: str = "Q-P3K1-01",
+        author: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Creates persistent EngineeringQuestion entity linking authentic dataset and context.
+
+        `author` names who asked the question and is required: a question with an
+        invented author is a fabricated record. Mirrors
+        EngineeringDecisionLoopService.create_engineering_question.
         """
+        if not author:
+            raise ValueError("author is required: the question must name who asked it")
         question_text = (
             "Can front axle roll stiffness and front damper bump damping be optimized "
             "to reduce peak chassis roll angle and attenuate transient roll oscillation in Turn 3 Approach "
@@ -385,7 +392,7 @@ class Phase3K1CaseService:
             organization_id=None,
             team_id=uuid.UUID(str(team_id)) if team_id else None,
             created_by_user_id=uuid.UUID(str(user_id)),
-            created_by="Principal Vehicle Dynamics Specialist",
+            created_by=author,
             vehicle_id=cls.VEHICLE_IDENTITY,
             setup_id="SETUP-GTI-BASE",
             title="Front Roll Stiffness & Damping Optimization for Turn 3 Transient Attitude",
@@ -1754,6 +1761,10 @@ class Phase3K1CaseService:
             "timeline": timeline,
             "lineage": lineage,
         }
+        # A completed case is retrievable by whoever ran it: export here, not only
+        # in the route, so GET /phase3k1/case finds the case the service just
+        # produced instead of 404ing on a file no caller wrote.
+        cls.export_case_json(bundle)
         return bundle
 
     # ──────────────────────────────────────────────────────────────────────────

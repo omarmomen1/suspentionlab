@@ -85,16 +85,25 @@ _DATASET = Depends(_require_reference_dataset)
 async def get_setup_engineering_manifest(
     user: UserContext = Depends(require_permission(Permission.ENGINEERING_READ if hasattr(Permission, "ENGINEERING_READ") else Permission.SIMULATION_RUN)),
 ):
-    """Return the current setup-engineering workflow manifest.
+    """Return the setup-engineering workflow manifest.
 
-    Wave 5A: previously this endpoint did not exist and the production
-    /setup-engineering page crashed on a raw 404 (RFC7807). Now returns HTTP
-    200 with a structured EMPTY baseline state; every section is null until a
-    real workflow has been run, which the frontend renders as an honest
-    empty state.
+    One handler only: two routes on this path shadowed each other, and the
+    baseline route was registered first, so the exported manifest and its
+    `status` were unreachable.
+
+    If a workflow exported a manifest, that manifest is returned verbatim with
+    its real status. Otherwise the response is the structured EMPTY baseline,
+    with `status` saying plainly that no workflow has run. Wave 5A: previously
+    this path 404'd (RFC7807) and the production /setup-engineering page
+    crashed on it.
     """
+    manifest_path = Path("data/phase3l_setup_engineering_manifest.json")
+    if manifest_path.exists():
+        with open(manifest_path, "r", encoding="utf-8") as f:
+            return json.load(f)
     return {
         "manifest_version": "3L-1.0",
+        "status": "SETUP_ENGINEERING_NOT_RUN",
         "state": "EMPTY",
         "message": "No setup-engineering workflow has been run yet. Define a problem to begin.",
         "problem": None,
@@ -598,13 +607,3 @@ async def execute_full_workflow_endpoint(
         raise HTTPException(status_code=500, detail="Internal server error. The details have been logged server-side.")
 
 
-@router.get("/manifest")
-async def get_manifest_endpoint(
-    user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
-):
-    """Retrieves the exported Phase 3L setup engineering JSON manifest."""
-    manifest_path = Path("data/phase3l_setup_engineering_manifest.json")
-    if not manifest_path.exists():
-        raise HTTPException(status_code=404, detail="Manifest not found. Run /execute-workflow first.")
-    with open(manifest_path, "r", encoding="utf-8") as f:
-        return json.load(f)
