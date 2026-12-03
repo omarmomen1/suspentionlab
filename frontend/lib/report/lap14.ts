@@ -110,9 +110,11 @@ function runSection(input: Lap14ReportInput): ReportSection {
       typeof result?.lap_completed === "boolean"
         ? field("Lap outcome", result.lap_completed ? "completed" : "not completed")
         : absent("Lap outcome", why),
-      Array.isArray(result?.sector_times_s) && result!.sector_times_s!.length > 0
-        ? field("Sector times", result!.sector_times_s!.map((s) => `${s.toFixed(2)} s`).join(" · "))
-        : absent("Sector times", why),
+      // No sector-times row on purpose. The frozen solver does not measure
+      // sectors: dynamic_lap_sim.py sets sec_times = [total_time / n_sec] * n_sec,
+      // so the payload's sector_times_s is the lap time divided into equal parts
+      // and echoed back. Printing that beside a lap time would read as measured
+      // splits. Silence is the honest option here.
     ],
   };
 }
