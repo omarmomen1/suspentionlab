@@ -7,6 +7,7 @@ import Plot from "../../components/sim/Plot";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { LAP14_VEHICLE } from "../../lib/v2/lap14Vehicle";
+import { buildTrack } from "../../lib/v2/lap14Track";
 import { loadPeakAt } from "../../lib/v2/lap14";
 import { INK, LIME, MUTED, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
@@ -71,26 +72,6 @@ interface Form {
   cornerEnd: string;
 }
 const DEFAULT_FORM: Form = { length: "300", radius: "80", cornerStart: "100", cornerEnd: "220" };
-
-function buildTrack(f: Form) {
-  const length = Number(f.length);
-  const radius = Number(f.radius);
-  const a = Number(f.cornerStart);
-  const b = Number(f.cornerEnd);
-  if (![length, radius, a, b].every(Number.isFinite)) return { error: "Every field must be a number." } as const;
-  if (length < 50) return { error: "Track length must be at least 50 m." } as const;
-  if (radius < 15) return { error: "Corner radius must be at least 15 m." } as const;
-  if (!(a >= 0 && b > a && b <= length)) return { error: "The corner must start before it ends and sit inside the track." } as const;
-  const step = 5;
-  const n = Math.floor(length / step) + 1;
-  const distances = Array.from({ length: n }, (_, i) => i * step);
-  return {
-    distances,
-    curvatures: distances.map((d) => (d >= a && d <= b ? 1 / radius : 0)),
-    elevations: distances.map(() => 0),
-    bank_angles: distances.map(() => 0),
-  } as const;
-}
 
 export default function Lap14Page() {
   const { fetchWithAuth } = useAuth();
@@ -228,7 +209,7 @@ export default function Lap14Page() {
           ))}
         </section>
         <p className="text-xs text-zinc-500 max-w-3xl">
-          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. It is a test track you define, not a surveyed circuit. Vehicle parameters are the solver defaults. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
+          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. Vehicle parameters are the solver defaults. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
         </p>
         {overCeiling && (
           <div role="alert" className="text-sm text-amber-300">
