@@ -48,7 +48,6 @@ describe("14-DOF report and sector times", () => {
   it("has no sector-times row, even when the payload carries the field", () => {
     const doc = lap14Report({
       result: payload(),
-      track: { length: 300, radius: 80, cornerStart: 100, cornerEnd: 220 },
       knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
     } as never);
     const flat = JSON.stringify(doc);
@@ -60,7 +59,6 @@ describe("14-DOF report and sector times", () => {
   it("still prints the run's real numbers", () => {
     const doc = lap14Report({
       result: payload(),
-      track: { length: 300, radius: 80, cornerStart: 100, cornerEnd: 220 },
       knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
     } as never);
     const flat = JSON.stringify(doc);

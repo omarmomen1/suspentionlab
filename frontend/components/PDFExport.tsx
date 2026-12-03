@@ -30,6 +30,13 @@ interface PDFExportProps {
   buildReport?: () => ReportDocument;
   /** An already-built document. Ignored when buildReport is present. */
   report?: ReportDocument;
+  /**
+   * Refuse the export while it is true. A page that has a run in flight passes
+   * this, so the button cannot produce a document from the previous run.
+   */
+  disabled?: boolean;
+  /** Why the export is refused; shown on the button and as the alert when it is reached anyway. */
+  disabledReason?: string;
   /** Stored run label; when present the PDF is rendered server-side (SL-07). */
   runLabel?: string;
   captureId?: string;
@@ -72,6 +79,8 @@ export default function PDFExport({
   buildReport,
   report,
   runLabel,
+  disabled = false,
+  disabledReason,
   fileName = "SuspensionLab-Engineering-Report",
   title,
   docId,
@@ -99,6 +108,13 @@ export default function PDFExport({
   const [exportError, setExportError] = useState<string | null>(null);
 
   const handleExport = useCallback(async () => {
+    // The button is disabled while a run is in flight. This guard covers the
+    // other ways in (keyboard, a programmatic click, a future caller), so a
+    // half-finished run can never be exported as the run.
+    if (disabled) {
+      setExportError(disabledReason ?? "The export is not available while a run is in flight.");
+      return;
+    }
     setExporting(true);
     setExportError(null);
     try {
@@ -148,6 +164,8 @@ export default function PDFExport({
     buildReport,
     report,
     runLabel,
+    disabled,
+    disabledReason,
     fileName,
     title,
     docId,
@@ -176,7 +194,9 @@ export default function PDFExport({
     <PlanGate required="PRO" compact feature="Export PDF">
       <button
         onClick={handleExport}
-        disabled={exporting}
+        disabled={exporting || disabled}
+        aria-disabled={exporting || disabled}
+        title={disabled ? disabledReason : undefined}
         className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors text-white disabled:opacity-40 shadow-sm"
       >

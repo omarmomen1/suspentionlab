@@ -157,7 +157,9 @@ describe("the 14-DOF export is the lap", () => {
     lap_completed: true,
     model_version: "dynamic-transient-14dof-v3.2",
     telemetry: {
-      channel_times_s: [0, 1, 2],
+      channel_times_s: [0, 1, 2, 3],
+      distances: [0, 100, 220, 300],
+      curvatures: [0, 0.0125, 0.0125, 0],
       channels_thinning: { source_hz: 100, kept_hz: 20, factor: 5, alignment: "", peaks: "" },
       unsprung_travel_fl_mm: [-1, -2, -3],
       unsprung_travel_fl_mm_min: [-1, -4, -3],
@@ -168,15 +170,20 @@ describe("the 14-DOF export is the lap", () => {
   };
 
   it("prints the lap numbers the payload returned", () => {
-    const doc = lap14Report({ result: payload as never, track: { length: 300, radius: 80, cornerStart: 100, cornerEnd: 220 }, knownLimits: ["A limit."] });
+    const doc = lap14Report({ result: payload as never, knownLimits: ["A limit."] });
     const run = doc.sections.find((s) => s.title === "Run definition");
     const lap = run?.fields?.find((f) => f.label === "Lap time");
     expect(lap?.value).toBe("9.63");
     expect(doc.caveats).toContain("A limit.");
+    // The track comes from the run's own channels, not from the page's form.
+    expect(doc.subject).toContain("300 m test track");
+    expect(doc.subject).toContain("80 m corner");
+    expect(run?.fields?.find((f) => f.label === "Track length")?.value).toBe("300");
+    expect(run?.fields?.find((f) => f.label === "Corner radius")?.value).toBe("80");
   });
 
   it("takes corner extremes from the exact buckets, not the thinned line", () => {
-    const doc = lap14Report({ result: payload as never, track: { length: 300, radius: 80, cornerStart: 100, cornerEnd: 220 }, knownLimits: [] });
+    const doc = lap14Report({ result: payload as never, knownLimits: [] });
     const table = doc.sections.find((s) => s.table?.columns[0] === "Corner")?.table;
     expect(table?.rows[0]).toEqual(["FL", "-4.00", "0.70", "3400"]);
   });

@@ -1,8 +1,10 @@
 /**
  * lib/report/lap14.ts
  *
- * The export document for /14dof. The page holds one lap payload, the track it
- * built and the model's known limits; this turns exactly those into a report.
+ * The export document for /14dof. It turns one finished lap payload and the
+ * model's known limits into a report. The track in the document is read from
+ * the payload's own distance and curvature channels, never from the page's
+ * form, so a document can never describe a track the run did not drive.
  *
  * The lap payload is thinned (every `factor`-th sample is kept) but carries
  * exact per-bucket extrema, so the corner table prints true solver peaks while
@@ -29,17 +31,95 @@ import { CORNER_LABEL, LAP14_CORNERS, channel, exactPeak, numArray, thinMeta, ty
 import { LAP14_VEHICLE } from "../v2/lap14Vehicle";
 
 export interface Lap14Track {
+  /** Distance the run covered, from the payload's own distance channel. */
   length: number;
-  radius: number;
-  cornerStart: number;
-  cornerEnd: number;
+  /** The corner the curvature channel shows, when it shows one. */
+  corner: { radius: number; start: number; end: number } | null;
 }
 
 export interface Lap14ReportInput {
   result: Lap14Payload | null;
-  track: Lap14Track;
   knownLimits: string[];
+  /**
+   * True while a lap is in flight. The export then carries no run at all: the
+   * previous lap must never be printed under the track now in the form.
+   */
+  running?: boolean;
   now?: Date;
+}
+
+/** The solver's own threshold for corner mode, used here to find the corner in the record. */
+const CORNER_CURVATURE = 0.002;
+
+const NO_TRACK = "The lap payload carries no distance channel, so the track it simulated is not printed.";
+
+/** A payload channel, whether it arrives as a bare array or as {values: []}. */
+function seriesOf(value: unknown): number[] {
+  if (Array.isArray(value)) return numArray(value);
+  if (value && typeof value === "object" && "values" in (value as Record<string, unknown>)) {
+    return numArray((value as Record<string, unknown>).values);
+  }
+  return [];
+}
+
+/**
+ * The track the run actually drove, read from the run's own channels.
+ *
+ * This is the fix for a document that described a 1210 m track while printing
+ * a 300 m run: the track now comes from the payload, so the two cannot part.
+ */
+export function trackFromPayload(result: Lap14Payload | null): Lap14Track | null {
+  const tel = result?.telemetry as Record<string, unknown> | undefined;
+  const distances = seriesOf(tel?.distances);
+  if (distances.length < 2) return null;
+  const length = distances[distances.length - 1];
+
+  const curvatures = seriesOf(tel?.curvatures);
+  const n = Math.min(curvatures.length, distances.length);
+  let first = -1;
+  let last = -1;
+  const magnitudes: number[] = [];
+  for (let i = 0; i < n; i++) {
+    const k = Math.abs(curvatures[i]);
+    if (k > CORNER_CURVATURE) {
+      if (first < 0) first = i;
+      last = i;
+      magnitudes.push(k);
+    }
+  }
+  if (first < 0) return { length, corner: null };
+  magnitudes.sort((a, b) => a - b);
+  const median = magnitudes[Math.floor(magnitudes.length / 2)];
+  if (!(median > 0)) return { length, corner: null };
+
+  // The track builder ramps curvature in and out over a few metres, so the
+  // non-zero span is wider than the corner itself. The corner is the section at
+  // full radius: the first and last sample within 10% of the median curvature.
+  const full = median * 0.9;
+  let cornerStart = distances[first];
+  let cornerEnd = distances[last];
+  for (let i = first; i <= last; i++) {
+    if (Math.abs(curvatures[i]) >= full) {
+      cornerStart = distances[i];
+      break;
+    }
+  }
+  for (let i = last; i >= first; i--) {
+    if (Math.abs(curvatures[i]) >= full) {
+      cornerEnd = distances[i];
+      break;
+    }
+  }
+  return {
+    length,
+    corner: { radius: 1 / median, start: cornerStart, end: cornerEnd },
+  };
+}
+
+function trackLine(track: Lap14Track): string {
+  const base = `${track.length.toFixed(0)} m test track`;
+  if (!track.corner) return `${base} · no corner in the curvature channel`;
+  return `${base} · one ${track.corner.radius.toFixed(0)} m corner from ${track.corner.start.toFixed(0)} to ${track.corner.end.toFixed(0)} m`;
 }
 
 /** Every nth sample, so a long lap record still fits a readable page. */
@@ -58,19 +138,19 @@ function decimate(x: number[], y: number[], max = MAX_POINTS): { x: number[]; y:
 }
 
 function provenance(input: Lap14ReportInput): ReportField[] {
-  const { result, track } = input;
+  const { result } = input;
   const model = str(result?.model_version);
   const meta = thinMeta(result?.telemetry);
+  const track = trackFromPayload(result);
 
   return [
     field(
       "Vehicle",
       `${LAP14_VEHICLE.name} · ${LAP14_VEHICLE.version} · ${LAP14_VEHICLE.note} (not echoed by the lap response).`
     ),
-    field(
-      "Track",
-      `${track.length} m test track · one ${track.radius} m corner from ${track.cornerStart} to ${track.cornerEnd} m`
-    ),
+    track
+      ? field("Track", `${trackLine(track)} (read from the run's distance and curvature channels)`)
+      : absent("Track", NO_TRACK),
     field("Tire model", "DYNAMIC, as requested for this run"),
     model
       ? field("Solver", `DYNAMIC_TRANSIENT_14DOF · model ${model}`)
@@ -91,25 +171,42 @@ function provenance(input: Lap14ReportInput): ReportField[] {
 }
 
 function runSection(input: Lap14ReportInput): ReportSection {
-  const { result, track } = input;
+  const { result } = input;
   const why = "The lap payload did not return this field.";
+  const track = trackFromPayload(result);
+  const noCorner = "The curvature channel shows no corner on this run.";
+  const trackFields: ReportField[] = track
+    ? [
+        field("Track length", track.length.toFixed(0), "m"),
+        track.corner
+          ? field("Corner radius", track.corner.radius.toFixed(0), "m")
+          : absent("Corner radius", noCorner),
+        track.corner
+          ? field("Corner entry", track.corner.start.toFixed(0), "m")
+          : absent("Corner entry", noCorner),
+        track.corner
+          ? field("Corner exit", track.corner.end.toFixed(0), "m")
+          : absent("Corner exit", noCorner),
+      ]
+    : [
+        absent("Track length", NO_TRACK),
+        absent("Corner radius", NO_TRACK),
+        absent("Corner entry", NO_TRACK),
+        absent("Corner exit", NO_TRACK),
+      ];
   return {
     title: "Run definition",
-    intro: "One lap on the 14-DOF transient model over the test track defined below.",
+    intro:
+      "One lap on the 14-DOF transient model. The track below is read from the run's own distance and curvature channels, not from the page's form.",
     fields: [
-      field("Track length", track.length.toFixed(0), "m"),
-      field("Corner radius", track.radius.toFixed(0), "m"),
-      field("Corner entry", track.cornerStart.toFixed(0), "m"),
-      field("Corner exit", track.cornerEnd.toFixed(0), "m"),
+      ...trackFields,
       numField("Lap time", result?.total_time_s, "s", 2, why),
       numField("Top speed", result?.max_speed_kmh, "km/h", 1, why),
       numField("Minimum speed", result?.min_speed_kmh, "km/h", 1, why),
       numField("Average speed", result?.avg_speed_kmh, "km/h", 1, why),
       numField("Energy used", result?.energy_used_kj, "kJ", 1, why),
       numField("Average power", result?.avg_power_kw, "kW", 1, why),
-      typeof result?.lap_completed === "boolean"
-        ? field("Lap outcome", result.lap_completed ? "completed" : "not completed")
-        : absent("Lap outcome", why),
+      lapOutcome(result, why),
       // No sector-times row on purpose. The frozen solver does not measure
       // sectors: dynamic_lap_sim.py sets sec_times = [total_time / n_sec] * n_sec,
       // so the payload's sector_times_s is the lap time divided into equal parts
@@ -195,22 +292,42 @@ function chartsSection(result: Lap14Payload | null): ReportSection | null {
   return { title: "Channels the run produced", charts: [...travel, ...loads] };
 }
 
+/** What the run did: completed, or stopped at the distance the payload reports. */
+function lapOutcome(result: Lap14Payload | null, why: string): ReportField {
+  if (typeof result?.lap_completed !== "boolean") return absent("Lap outcome", why);
+  if (result.lap_completed) return field("Lap outcome", "completed");
+  const stopped = num((result as Record<string, unknown>)?.termination_distance_m);
+  const reason = str((result as Record<string, unknown>)?.termination_reason);
+  const parts = ["not completed"];
+  if (stopped != null) parts.push(`stopped at ${stopped.toFixed(0)} m`);
+  if (reason) parts.push(reason);
+  return field("Lap outcome", parts.join(" · "));
+}
+
 export function lap14Report(input: Lap14ReportInput): ReportDocument {
   const now = input.now ?? new Date();
-  const hasRun = Boolean(input.result?.telemetry);
+  const running = Boolean(input.running);
+  // While a lap is in flight the payload is the previous run. Nothing here may
+  // read it: the document refuses instead of describing a run that is not the
+  // one the page is now set up for.
+  const effective: Lap14ReportInput = { ...input, result: running ? null : input.result };
+  const hasRun = Boolean(effective.result?.telemetry);
+  const track = hasRun ? trackFromPayload(effective.result) : null;
   const sections: ReportSection[] = [];
 
   if (hasRun) {
-    sections.push(runSection(input));
-    const corners = cornerTable(input.result);
+    sections.push(runSection(effective));
+    const corners = cornerTable(effective.result);
     if (corners) sections.push(corners);
-    const chans = chartsSection(input.result);
+    const chans = chartsSection(effective.result);
     if (chans) sections.push(chans);
   }
 
-  const subject = hasRun
-    ? `14-DOF lap · ${input.track.length} m test track · ${input.track.radius} m corner`
-    : "14-DOF lap · no run in this export";
+  const subject = running
+    ? "14-DOF lap · a lap is in flight"
+    : hasRun
+      ? `14-DOF lap · ${track ? trackLine(track) : "track not in the payload"}`
+      : "14-DOF lap · no run in this export";
 
   return {
     title: "14-DOF lap report",
@@ -220,8 +337,10 @@ export function lap14Report(input: Lap14ReportInput): ReportDocument {
     hasRun,
     emptyReason: hasRun
       ? undefined
-      : "This page has not run a lap yet, so there is no run data to report. Run the lap, then export again.",
-    provenance: provenance(input),
+      : running
+        ? "A lap is running, so there is no finished run to export. This document only ever carries a completed lap, never the previous one under the track now in the form. Export again when the lap finishes."
+        : "This page has not run a lap yet, so there is no run data to report. Run the lap, then export again.",
+    provenance: provenance(effective),
     sections,
     caveats: uniqueLines([
       "Simulation only: no measured vehicle, tyre or rig data backs these numbers, and the model is not correlated to a real car.",
