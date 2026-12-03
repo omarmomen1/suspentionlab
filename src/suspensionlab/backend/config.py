@@ -141,8 +141,15 @@ class Settings(BaseSettings):
     rate_limit_auth: str = "120/minute"
 
     gumroad_product_permalink: str = "suspensionlab-pro"
-    gumroad_product_id: Optional[str] = None
-    gumroad_team_product_id: Optional[str] = None
+    # Gumroad cannot convert a one-time product into a membership product, so
+    # replacing a product means publishing a new one with a new id. Both id
+    # settings accept a comma-separated list so old and new products stay valid
+    # at the same time: unredeemed keys on a retired product and cancellation
+    # pings for subscriptions bought on it keep working through the switch.
+    # A single id behaves exactly as before; an empty value keeps the
+    # permalink fallback above.
+    gumroad_product_id: Optional[str] = None          # one id or "id_old,id_new"
+    gumroad_team_product_id: Optional[str] = None     # one id or "id_old,id_new"
     gumroad_seller_id: Optional[str] = None            # Gumroad Ping webhook authenticity check
     jwt_secret_key: Optional[str] = None
     jwt_keys: Optional[str] = None
