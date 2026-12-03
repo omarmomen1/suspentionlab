@@ -8,6 +8,7 @@ from suspensionlab.shared.models import FullCarParamsSchema, PlanTier
 from suspensionlab.backend.security.auth import require_plan, require_permission
 from suspensionlab.backend.security.permissions import Permission
 from typing import Any
+from suspensionlab.physics.arb_units import full_car_arb_from_wheel_rates
 from suspensionlab.physics.full_car import FullCarParams, build_full_car_state_space
 from suspensionlab.physics.quarter_car import QuarterCarParams
 from suspensionlab.physics.fmi_exporter import build_and_package_quarter_car_fmu
@@ -100,7 +101,7 @@ async def export_simulink(
     Loads state-space matrices (A, B, C, D) directly into the MATLAB workspace for Simulink State-Space blocks.
     """
     try:
-        params = FullCarParams(**params_schema.model_dump())
+        params = FullCarParams(**full_car_arb_from_wheel_rates(params_schema.model_dump()))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     A, B, C_mat, D_mat = build_full_car_state_space(params)
@@ -157,7 +158,7 @@ async def export_adams(
     - py: MSC ADAMS View Python automation script (.py)
     """
     try:
-        p = FullCarParams(**params_schema.model_dump())
+        p = FullCarParams(**full_car_arb_from_wheel_rates(params_schema.model_dump()))
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
 

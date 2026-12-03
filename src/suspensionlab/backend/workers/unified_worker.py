@@ -292,7 +292,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             pdump["lateral_accel_g"] = float(pdump.pop("lateral_accel_mps2")) / 9.81
                         else:
                             pdump.pop("lateral_accel_mps2", None)
-                        p = FullCarParams(**pdump)
+                        p = FullCarParams(**full_car_arb_from_wheel_rates(pdump))
                         
                         base_profile = RoadProfile(**payload["profile"])
                         zr_fn, _ = _road_profile_fn(base_profile)

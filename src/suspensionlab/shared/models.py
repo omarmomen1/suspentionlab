@@ -253,8 +253,16 @@ class FullCarParamsSchema(BaseModel):
     k_sr: float = Field(default=35_000.0, gt=100.0, le=2000000.0)
     c_f: float = Field(default=2_500.0, ge=0.0, le=200000.0)
     c_r: float = Field(default=3_000.0, ge=0.0, le=200000.0)
-    k_arb_f: float = Field(default=20_000.0, ge=0.0, le=1000000.0)
-    k_arb_r: float = Field(default=10_000.0, ge=0.0, le=1000000.0)
+    k_arb_f: float = Field(
+        default=20_000.0, ge=0.0, le=1000000.0,
+        description="Front anti-roll bar rate at the wheel [N/m]. Converted to the "
+                    "wheel-to-wheel differential rate where FullCarParams consumes it.",
+    )
+    k_arb_r: float = Field(
+        default=10_000.0, ge=0.0, le=1000000.0,
+        description="Rear anti-roll bar rate at the wheel [N/m]. Converted to the "
+                    "wheel-to-wheel differential rate where FullCarParams consumes it.",
+    )
     k_tf: float = Field(default=250_000.0, gt=1000.0, le=10000000.0)
     k_tr: float = Field(default=250_000.0, gt=1000.0, le=10000000.0)
     L: float = Field(default=2.6, gt=0.5, le=20.0)
