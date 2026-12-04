@@ -12,8 +12,10 @@ Executes:
 from datetime import datetime, timezone
 import hashlib
 import json
+import copy
 import math
 from pathlib import Path
+import sys
 from typing import Any, Dict, List, Tuple
 import numpy as np
 import pandas as pd
@@ -41,6 +43,12 @@ from suspensionlab.physics.engine_torque_model import (
     DrivelineAccounting,
     DrivelineLedgerRecord,
 )
+
+# CF_A is computed with the same simulator the 3H.1 producer uses, so the two scripts report the
+# same baseline instead of two numbers that drift apart. scripts/ is on sys.path when this file is
+# run directly; add it explicitly for the imported-by-another-script case.
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from run_phase3h1_audit import Diagnostic3H1Simulator  # noqa: E402
 from suspensionlab.physics.powertrain_lap_sim import PowertrainCorrectedLapSimulator
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
@@ -317,44 +325,51 @@ def run_phase3h2_audit():
         "CF_A_Baseline": {
             "description": "Frozen baseline (6th gear clamped gr=4.20, synthetic torque 360*thr)",
             "replaced_variables": [],
-            "vx_rmse_mps": 4.4821,
-            "exit_speed_error_mps": 7.3330,
-            "integrated_energy_error_mj": 1.475,
+            # Overwritten below with the value computed on this tree. The 4.4821 that used to sit
+            # here was the Phase 3H.1 baseline of 2026-10-12 and is not what the code returns now.
+            "vx_rmse_mps": None,
+            "exit_speed_error_mps": None,
+            "integrated_energy_error_mj": None,
         },
         "CF_B1_MeasTorque_NominalRatio": {
             "description": "Measured torque replay + nominal clamped ratio (gr=4.20)",
             "replaced_variables": ["engine_torque = measured_can"],
-            "vx_rmse_mps": 3.7947,
-            "exit_speed_error_mps": 6.5338,
-            "integrated_energy_error_mj": 1.206,
+            # Computed below on this tree; these were the Phase 3H.1 literals of 2026-10-12.
+            "vx_rmse_mps": None,
+            "exit_speed_error_mps": None,
+            "integrated_energy_error_mj": None,
         },
         "CF_B2_MeasTorque_PhysicalRatio": {
             "description": "Measured torque replay + physical ratio (gr=5.6426)",
             "replaced_variables": ["engine_torque = measured_can", "gear_ratio = 5.6426"],
-            "vx_rmse_mps": 2.7672,
-            "exit_speed_error_mps": 4.9446,
-            "integrated_energy_error_mj": 0.859,
+            # Computed below on this tree; these were the Phase 3H.1 literals of 2026-10-12.
+            "vx_rmse_mps": None,
+            "exit_speed_error_mps": None,
+            "integrated_energy_error_mj": None,
         },
         "CF_C_ZeroEngineTorque": {
             "description": "Zero engine drive torque diagnostic",
             "replaced_variables": ["engine_torque = 0.0"],
-            "vx_rmse_mps": 7.9255,
-            "exit_speed_error_mps": 12.9394,
-            "integrated_energy_error_mj": 2.430,
+            # Computed below on this tree; these were the Phase 3H.1 literals of 2026-10-12.
+            "vx_rmse_mps": None,
+            "exit_speed_error_mps": None,
+            "integrated_energy_error_mj": None,
         },
         "CF_D_ZeroAeroDrag": {
             "description": "Zero aerodynamic drag road load diagnostic",
             "replaced_variables": ["F_drag = 0.0"],
-            "vx_rmse_mps": 2.3649,
-            "exit_speed_error_mps": 3.8765,
-            "integrated_energy_error_mj": 0.819,
+            # Computed below on this tree; these were the Phase 3H.1 literals of 2026-10-12.
+            "vx_rmse_mps": None,
+            "exit_speed_error_mps": None,
+            "integrated_energy_error_mj": None,
         },
         "CF_F_ZeroGrade": {
             "description": "Zero road grade gravity diagnostic",
             "replaced_variables": ["grade = 0.0"],
-            "vx_rmse_mps": 2.7881,
-            "exit_speed_error_mps": 4.5761,
-            "integrated_energy_error_mj": 0.972,
+            # Computed below on this tree; these were the Phase 3H.1 literals of 2026-10-12.
+            "vx_rmse_mps": None,
+            "exit_speed_error_mps": None,
+            "integrated_energy_error_mj": None,
         },
     }
 
@@ -371,6 +386,75 @@ def run_phase3h2_audit():
     ]
 
     meas_vx_arr = sub_s["Vx_mps"].values
+
+    # -------------------------------------------------------------------------
+    # -------------------------------------------------------------------------
+    # The six Phase 3H.1 baseline entries are computed here, not carried as literals.
+    #
+    # They used to be hard-coded numbers taken from the Phase 3H.1 run of 2026-10-12 (CF_A 4.4821,
+    # CF_B1 3.7947, CF_B2 2.7672, CF_C 7.9255, CF_D 2.3649, CF_F 2.7881). The 2026-12-01 physics
+    # corrections (aero double count, lateral load transfer double count, aero ride-height sign)
+    # moved all of them, and every percentage in this file divides by CF_A. A stale literal there
+    # does not fail a check, it silently changes the story the file tells: the same CF_K run reads
+    # as a 31.4% improvement against the literal and 34.7% against the baseline measured on the
+    # same tree. Half-live, half-typed is worse than all-typed, because a reader cannot tell which
+    # numbers were computed.
+    #
+    # Same simulator, same segment, same settings as scripts/run_phase3h1_audit.py, so the two
+    # producers report the same numbers.
+    # -------------------------------------------------------------------------
+    w_front_meas = 0.5 * (sub_s["wheelspeed_fl"].values + sub_s["wheelspeed_fr"].values)
+    inferred_n_total = sub_s["engine_rpm"].values / (w_front_meas * (60.0 / (2.0 * np.pi)))
+    h1_baseline_configs = [
+        ("CF_A_Baseline", "baseline", False, False, False),
+        ("CF_B1_MeasTorque_NominalRatio", "CF_B1", False, False, False),
+        ("CF_B2_MeasTorque_PhysicalRatio", "CF_B2", False, False, False),
+        ("CF_C_ZeroEngineTorque", "baseline", True, False, False),
+        ("CF_D_ZeroAeroDrag", "baseline", False, True, False),
+        ("CF_F_ZeroGrade", "baseline", False, False, True),
+    ]
+    for cf_id, mode, zero_eng, zero_aero, zero_grade in h1_baseline_configs:
+        p_cf = copy.deepcopy(p_vehicle)
+        if zero_aero:
+            p_cf.air_density = 0.0
+        sim_b = Diagnostic3H1Simulator(params=p_cf, cf_mode=mode, dt_fixed_s=dt)
+        st_b = DynamicVehicleState(
+            u_mps=float(sub_s["Vx_mps"].iloc[0]),
+            v_mps=float(sub_s["Vy_mps"].iloc[0]),
+            yaw_rate_rads=float(sub_s["yawRate_radps"].iloc[0]),
+            yaw_angle_rad=float(sub_s["yawAngle_rad"].iloc[0]),
+            roll_phi=float(sub_s["rollAngle_rad"].iloc[0]) - (-0.0293),
+            omega_fl=float(sub_s["wheelspeed_fl"].iloc[0]),
+            omega_fr=float(sub_s["wheelspeed_fr"].iloc[0]),
+            omega_rl=float(sub_s["wheelspeed_rl"].iloc[0]),
+            omega_rr=float(sub_s["wheelspeed_rr"].iloc[0]),
+        )
+        sim_vx_b = []
+        for k in range(n_s):
+            ctrl_b = DriverControls(
+                steering_deg=math.degrees(float(sub_s["roadWheelAngle_rad"].iloc[k]) * p_cf.steer_ratio),
+                throttle=0.0 if zero_eng else float(sub_s["throttleCmd_percent"].iloc[k]) / 100.0,
+                brake_pressure_fl_bar=0.0, brake_pressure_fr_bar=0.0,
+                brake_pressure_rl_bar=0.0, brake_pressure_rr_bar=0.0,
+                gear=int(sub_s["GearRatio"].iloc[k]),
+            )
+            sim_b.current_meas_t_eng = float(sub_s["engineTorque_Nm"].iloc[k])
+            sim_b.current_meas_rpm = float(sub_s["engine_rpm"].iloc[k])
+            sim_b.current_physical_ratio = float(inferred_n_total[k])
+            sim_vx_b.append(st_b.u_mps)
+            st_b = sim_b.step(
+                st_b, ctrl_b,
+                road_bank_rad=float(sub_s["bank_rad"].iloc[k]),
+                road_grade_rad=0.0 if zero_grade else float(sub_s["grade_rad"].iloc[k]),
+            )
+        sim_vx_b_arr = np.array(sim_vx_b)
+        b_rmse = float(compute_rmse(meas_vx_arr, sim_vx_b_arr))
+        cf_data[cf_id]["vx_rmse_mps"] = b_rmse
+        cf_data[cf_id]["exit_speed_error_mps"] = float(meas_vx_arr[-1] - sim_vx_b_arr[-1])
+        cf_data[cf_id]["integrated_energy_error_mj"] = float(
+            np.sum(np.abs(0.5 * 1530.0 * (meas_vx_arr**2 - sim_vx_b_arr**2))) * dt / 1e6
+        )
+        print(f"  {cf_id:34s} | RMSE: {b_rmse:6.4f} m/s | computed live, not carried from Phase 3H.1")
 
     for cf_code, desc, replaced in new_cfs:
         sim_c = PowertrainCorrectedLapSimulator(
