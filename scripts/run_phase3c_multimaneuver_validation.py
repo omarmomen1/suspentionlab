@@ -338,7 +338,7 @@ def main():
         anti_dive_front=0.20, anti_lift_rear=0.15, anti_squat_rear=0.15, anti_lift_front=0.10,
     )
     # Identified cornering stiffness multiplier from Turn 1 calibration
-    p_cal.tire_coeffs.pKy1 *= 1.3161
+    p_cal.tire_coeffs.pKy1 *= 1.0  # shipped calibration: nominal base pKy1 = 15.0, scale 1.0
     sim = DynamicLapSimulator(params=p_cal, dt_fixed_s=dt)
 
     # Static offsets [cm]
@@ -701,7 +701,7 @@ def main():
             'subsystem': 'tire_cornering_stiffness',
             'pattern': 'Nominal literature passenger tire cornering stiffness was ~24% too compliant for high-performance track tires.',
             'measured_impact': 'Yaw rate under-prediction and delayed phase response at high slip angles (> 4 deg).',
-            'recommended_fix': 'Retain calibrated track tire scale factor s_tire = 1.3161 in high-performance vehicle profile.',
+            'recommended_fix': 'Ship the tire calibration at the nominal base (s_tire = 1.0 on pKy1 = 15.0).',
         },
         {
             'rank': 4,
@@ -727,7 +727,7 @@ def main():
     full_phase3c_data = {
         'input_independence_matrix': independence_matrix,
         'fixed_calibration_parameters': {
-            's_tire': 1.3161,
+            's_tire': 1.0,
             's_susp': 0.9807,
             'k_steer_compliance': 0.000451,
             'phi_mount_bias_deg': -1.68,
@@ -852,7 +852,7 @@ Results from the superseded 1.3161 base:
 
 1. **Potentiometer Unit Mislabeling [Sensor Issue]**: Apply explicit $0.01\\times$ conversion in telemetry ingestion gateway.
 2. **Inertial Pitch vs. Chassis Pitch [Coordinate Transform]**: Calculate chassis suspension pitch via $(z_f - z_r) / L$ to isolate track elevation grade.
-3. **Passenger vs. Track Tire Stiffness [Parameter Error]**: Retain calibrated track tire scale factor $s_{tire} = 1.3161$ in high-performance vehicle profile.
+3. **Passenger vs. Track Tire Stiffness [Parameter Error]**: Ship the tire calibration at the nominal base ($s_{tire} = 1.0$ on $pKy1 = 15.0$).
 4. **Steering Linkage Compliance [Missing Physics]**: Incorporate linear compliance term $\\delta_{eff} = \\delta_{rack} - k_{\\delta} a_y$ in vehicle kinematics.
 5. **Acoustic Accelerometer Vibration [Model-Form Error]**: Explicitly report raw and 10 Hz filtered metrics; apply 10 Hz low-pass filter for lumped-chassis comparisons.
 """

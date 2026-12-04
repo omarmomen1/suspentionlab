@@ -111,14 +111,6 @@
       "note": "Value written into the frozen manifest by the freeze script; it is the script's input, not a comparison."
     },
     {
-      "file": "scripts/run_phase3c2_residual_experiment_audit.py",
-      "key": "baseline_1_3161_rmse",
-      "value": 1.3161,
-      "line": 125,
-      "shape": "expression",
-      "note": "1.3161 is a sweep parameter value (s_tire) used to select a point from a sweep computed in the same run, not an expected result."
-    },
-    {
       "file": "scripts/run_phase3e1_longitudinal_forensic_audit.py",
       "key": "engine_drag_delta_v",
       "value": 31.0,
