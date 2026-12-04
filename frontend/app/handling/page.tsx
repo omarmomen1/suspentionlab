@@ -32,6 +32,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
+import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
@@ -125,15 +126,6 @@ function HandlingDashboard() {
   const [assumptionsWarnings, setAssumptionsWarnings] = useState<string[]>([]);
   const [showValidityModal, setShowValidityModal] = useState(false);
   const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
-
-  // Setup B parameters for comparison
-  const [setupBParams, setSetupBParams] = useState({
-    roll_dist: 0.62,
-    K_arb_f: 28000.0,
-    K_arb_r: 8000.0,
-    h_cg: 0.40,
-    m: 1200.0,
-  });
 
   // Sensitivity sweep settings
   const [sweepParamName, setSweepParamName] = useState("roll_dist");
@@ -233,21 +225,7 @@ function HandlingDashboard() {
     try {
       // 1. Fetch Steady-state handling diagram
       const diagRes = await HandlingApi.getHandlingDiagram({
-        params: {
-          m: params.m,
-          h_cg: params.h_cg,
-          roll_dist: computedRollDist,
-          K_spring_f: params.K_spring_f,
-          K_spring_r: params.K_spring_r,
-          K_arb_f: params.K_arb_f,
-          K_arb_r: params.K_arb_r,
-          tw_f: params.tw_f,
-          tw_r: params.tw_r,
-          C_l: params.C_l,
-          C_d: params.C_d,
-          frontal_area: params.frontal_area,
-          tire_coeffs: params.tire_coeffs,
-        },
+        params: handlingSolverParams(params),
         speed_kph: params.v_init_kph,
         max_ay_g: HANDLING_MAX_AY_G,
         setup_id: HANDLING_SETUP_ID,
@@ -260,21 +238,7 @@ function HandlingDashboard() {
 
       // 2. Fetch Dynamic Scenario
       const scenRes = await HandlingApi.runHandlingScenario({
-        params: {
-          m: params.m,
-          h_cg: params.h_cg,
-          roll_dist: computedRollDist,
-          K_spring_f: params.K_spring_f,
-          K_spring_r: params.K_spring_r,
-          K_arb_f: params.K_arb_f,
-          K_arb_r: params.K_arb_r,
-          tw_f: params.tw_f,
-          tw_r: params.tw_r,
-          C_l: params.C_l,
-          C_d: params.C_d,
-          frontal_area: params.frontal_area,
-          tire_coeffs: params.tire_coeffs,
-        },
+        params: handlingSolverParams(params),
         scenario_type: params.maneuver_type,
         v_kph: params.v_init_kph,
         steer_amplitude_deg: HANDLING_STEER_DEG,
@@ -284,29 +248,8 @@ function HandlingDashboard() {
 
       // 3. Auto-compute Setup Comparison with Setup B
       const compRes = await HandlingApi.compareHandlingSetups({
-        setup_a: {
-          m: params.m,
-          h_cg: params.h_cg,
-          roll_dist: computedRollDist,
-          K_spring_f: params.K_spring_f,
-          K_spring_r: params.K_spring_r,
-          K_arb_f: params.K_arb_f,
-          K_arb_r: params.K_arb_r,
-          tw_f: params.tw_f,
-          tw_r: params.tw_r,
-          C_l: params.C_l,
-          C_d: params.C_d,
-          frontal_area: params.frontal_area,
-          tire_coeffs: params.tire_coeffs,
-        },
-        setup_b: {
-          m: setupBParams.m,
-          h_cg: setupBParams.h_cg,
-          roll_dist: setupBParams.roll_dist,
-          K_arb_f: setupBParams.K_arb_f,
-          K_arb_r: setupBParams.K_arb_r,
-          tire_coeffs: params.tire_coeffs,
-        },
+        setup_a: handlingSolverParams(params),
+        setup_b: handlingSetupB(params),
         name_a: "Setup A (Active)",
         name_b: "Setup B (Stiffer Front ARB)",
         speed_kph: params.v_init_kph,
@@ -324,26 +267,32 @@ function HandlingDashboard() {
 
   const runSensitivitySweep = async () => {
     try {
-      const minVal = sweepParamName === "roll_dist" ? 0.40 : (sweepParamName === "h_cg" ? 0.30 : 1000.0);
-      const maxVal = sweepParamName === "roll_dist" ? 0.70 : (sweepParamName === "h_cg" ? 0.55 : 1500.0);
-      const res = await HandlingApi.runParameterSweep({
-        base_params: {
-          m: params.m,
-          h_cg: params.h_cg,
-          roll_dist: computedRollDist,
-          K_spring_f: params.K_spring_f,
-          K_spring_r: params.K_spring_r,
-          K_arb_f: params.K_arb_f,
-          K_arb_r: params.K_arb_r,
-          tw_f: params.tw_f,
-          tw_r: params.tw_r,
-        },
-        parameter_name: sweepParamName,
-        min_val: minVal,
-        max_val: maxVal,
-        steps: 6,
-        speed_kph: params.v_init_kph,
-      });
+      const [minVal, maxVal] =
+        sweepParamName === "roll_dist" ? [0.40, 0.70]
+        : sweepParamName === "h_cg" ? [0.30, 0.55]
+        : massSweepRange(params.m);
+      const steps = 6;
+      const values = Array.from({ length: steps }, (_, i) => minVal + ((maxVal - minVal) * i) / (steps - 1));
+      let res: any;
+      if (sweepParamName === "m") {
+        // The backend sweep assigns m after building the car, which leaves the sprung and
+        // unsprung masses behind. Build a car per mass instead.
+        const points = await massSweep(
+          (pp) => HandlingApi.getHandlingDiagram({ params: pp, speed_kph: params.v_init_kph, max_ay_g: HANDLING_MAX_AY_G, setup_id: HANDLING_SETUP_ID }),
+          params,
+          values,
+        );
+        res = { parameter_name: "m", speed_kph: params.v_init_kph, sweep_results: points };
+      } else {
+        res = await HandlingApi.runParameterSweep({
+          base_params: handlingSolverParams(params),
+          parameter_name: sweepParamName,
+          min_val: minVal,
+          max_val: maxVal,
+          steps,
+          speed_kph: params.v_init_kph,
+        });
+      }
       setSweepData(res);
       showToast("Parameter sensitivity sweep updated", "success");
     } catch (err: any) {
@@ -1475,7 +1424,7 @@ function HandlingDashboard() {
                     >
                       <option value="roll_dist">Front Roll Stiffness Distribution (40% - 70%)</option>
                       <option value="h_cg">Sprung CG Height (0.30m - 0.55m)</option>
-                      <option value="m">Vehicle Mass (1000kg - 1500kg)</option>
+                      <option value="m">Vehicle Mass (80% to 120% of current)</option>
                     </select>
                   </div>
                   <button
