@@ -8,7 +8,6 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import {
   ShieldCheck,
   AlertTriangle,
@@ -33,6 +32,7 @@ import {
   ArrowUpDown,
   X
 } from "lucide-react";
+import { AUDIT_PANELS as PANELS, AUDIT_INVENTORY as INVENTORY } from "./inventory";
 
 interface AuditEntry {
   id: string;
@@ -80,20 +80,6 @@ const EVENT_CATEGORIES: Record<string, { label: string }> = {
   ROLE: { label: "Team / Role" },
   SECURITY: { label: "Security" },
 };
-
-const PANELS = [item("audit.panel.ledger", "Audit ledger", "panel", 1)];
-const INVENTORY = [
-  item("audit.number.blocks", "Ledger depth", "number", 1),
-  item("audit.number.showing", "Entries shown", "number", 1),
-  item("audit.number.verified", "Last verified", "number", 1),
-  item("audit.number.categories", "Entries by category", "number", 2),
-  item("audit.action.verify", "Verify chain", "action", 1),
-  item("audit.action.csv", "Export CSV", "action", 1),
-  item("audit.action.json", "Export verified JSON", "action", 1),
-  item("audit.control.filters", "Search and filters", "control", 1),
-  item("audit.detail.inspect", "Inspect an entry (canonical envelope, metadata)", "detail", 2),
-  ...PANELS,
-];
 
 /**
  * Event names are long identifiers (SIMULATION_COMPLETE). The badge wraps at the

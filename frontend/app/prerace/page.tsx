@@ -10,9 +10,9 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { LIME, limeLayout } from "../../lib/chartTheme";
 import { isSampleDraft, rankedChanges, SAMPLE_DRAFT } from "../../lib/preraceCharts";
+import { PRERACE_PANELS as PANELS, PRERACE_INVENTORY as INVENTORY } from "./inventory";
 
 type Row = { parameter: string; unit: string; baseline: number | null; candidate: number | null; delta: number | null; changed: boolean; note?: string };
 type Rec = { parameter: string; change: string; expected_delta_lap_s: number; label: string; confidence: { level: string; why: string } };
@@ -23,27 +23,6 @@ type Brief = {
   recommendations: { change_first: Rec | null; do: Rec[]; avoid: Rec[]; confidence_rule: string; reason_empty: string | null };
 };
 
-const PANELS = [
-  item("prerace.panel.spread", "Lap spread by session", "panel", 2),
-  item("prerace.panel.effects", "Known effects, fastest first", "panel", 2),
-  item("prerace.panel.setup", "Setup sheet", "panel", 2),
-  item("prerace.panel.doavoid", "Do and avoid", "panel", 2),
-];
-const INVENTORY = [
-  item("prerace.number.verdict", "Session verdict", "number", 1),
-  item("prerace.number.mean_delta", "Mean difference", "number", 1),
-  item("prerace.number.base_best", "Baseline best lap", "number", 1),
-  item("prerace.number.cand_best", "Candidate best lap", "number", 1),
-  item("prerace.control.sessions", "Baseline and candidate: label, source, lap times", "control", 2),
-  item("prerace.control.setup", "Setup lines", "control", 2),
-  item("prerace.control.effects", "Known effects lines", "control", 2),
-  item("prerace.action.build", "Build brief", "action", 1),
-  item("prerace.action.sample", "Load illustrative sample", "action", 2),
-  item("prerace.action.clear", "Clear saved inputs", "action", 3),
-  item("prerace.detail.change_first", "Change first", "detail", 1),
-  ...PANELS,
-  item("prerace.detail.rules", "Comparison rule and confidence rule", "detail", 3),
-];
 const num = (s: string) => s.split(/[\s,;]+/).filter(Boolean).map(Number);
 const f3 = (v: number | null | undefined) => (v == null ? "n/a" : v.toFixed(3));
 

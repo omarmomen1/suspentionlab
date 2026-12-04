@@ -26,25 +26,7 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
-
-const PANELS = [
-  item("vnv.panel.log", "Benchmark case log", "panel", 2),
-  item("vnv.panel.models", "Cases by model", "panel", 2),
-];
-const INVENTORY = [
-  item("vnv.number.total", "Total test cases", "number", 1),
-  item("vnv.number.passed", "Passing cases", "number", 1),
-  item("vnv.number.failed", "Failed cases", "number", 1),
-  item("vnv.number.compliance", "Suite compliance", "number", 1),
-  item("vnv.control.model", "Physics model filter", "control", 1),
-  item("vnv.action.run", "Run V&V Suite", "action", 1),
-  item("vnv.action.report", "Evidence Report", "action", 1),
-  item("vnv.action.download", "Download Markdown (.md)", "action", 2),
-  item("vnv.detail.empirical", "Empirical validation statement", "detail", 1),
-  ...PANELS,
-  item("vnv.detail.case", "Per-case explanation and provenance", "detail", 3),
-];
+import { VNV_PANELS as PANELS, VNV_INVENTORY as INVENTORY } from "./inventory";
 
 export default function VnVPage() {
   const { user, fetchWithAuth } = useAuth();

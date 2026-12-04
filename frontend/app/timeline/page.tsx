@@ -34,7 +34,6 @@ import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell"
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import {
   TimelineDecisionApi,
@@ -42,6 +41,7 @@ import {
   EventComparisonReport,
   EngineeringDecisionData,
 } from "../../lib/api_client";
+import { TIMELINE_PANELS as PANELS, TIMELINE_INVENTORY as INVENTORY } from "./inventory";
 
 const EVENT_TYPE_LABELS: Record<string, string> = {
   vehicle_change: "Vehicle Config",
@@ -56,23 +56,6 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   track_session: "Track Session",
   engineering_decision: "Decision Record",
 };
-
-const PANELS = [
-  item("timeline.panel.feed", "Timeline feed", "panel", 2),
-  item("timeline.panel.compare", "What changed? (diff engine)", "panel", 2),
-  item("timeline.panel.decisions", "Engineering decisions", "panel", 2),
-];
-const INVENTORY = [
-  item("timeline.number.events", "Events", "number", 1),
-  item("timeline.number.decisions", "Decisions", "number", 1),
-  item("timeline.number.signed", "Signed decisions", "number", 1),
-  item("timeline.number.types", "Events by type", "number", 2),
-  item("timeline.control.filter", "Filter event type", "control", 1),
-  item("timeline.action.refresh", "Refresh history", "action", 1),
-  item("timeline.action.diff", "Execute diff analysis", "action", 1),
-  item("timeline.action.sign", "Sign decision (HMAC)", "action", 1),
-  ...PANELS,
-];
 
 const LIME = "text-[#C8F04B]";
 const pill = (ok: boolean) =>

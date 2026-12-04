@@ -9,30 +9,10 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 import { EMPTY_WEEKEND, OBJECTIVE_NAMES, parseWeekend, SAMPLE_WEEKEND, type WeekendForm, type WeekendResult } from "../../lib/weekendModel";
+import { WEEKEND_PANELS as PANELS, WEEKEND_INVENTORY as INVENTORY } from "./inventory";
 
-const PANELS = [
-  item("weekend.panel.quali", "Qualifying pick", "panel", 2),
-  item("weekend.panel.race", "Race pick", "panel", 2),
-  item("weekend.panel.wet", "Wet pick", "panel", 2),
-  item("weekend.panel.gain", "Changes worth the garage time", "panel", 2),
-  item("weekend.panel.qvr", "Same setup, quali against race", "panel", 2),
-];
-const INVENTORY = [
-  item("weekend.number.quali", "Qualifying pick", "number", 1),
-  item("weekend.number.race", "Race pick", "number", 1),
-  item("weekend.number.wet", "Wet pick", "number", 1),
-  item("weekend.number.best_change", "Best change per garage minute", "number", 1),
-  item("weekend.number.changes_ranked", "Changes ranked", "number", 3),
-  item("weekend.control.outcomes", "Outcomes entry", "control", 2),
-  item("weekend.control.changes", "Changes entry", "control", 2),
-  item("weekend.action.build", "Build plan", "action", 1),
-  item("weekend.action.sample", "Load illustrative sample", "action", 2),
-  ...PANELS,
-  item("weekend.detail.note", "Service note", "detail", 3),
-];
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 
