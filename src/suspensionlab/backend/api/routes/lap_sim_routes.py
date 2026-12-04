@@ -435,6 +435,12 @@ def _build_dynamic_vehicle_params(
     rh_f = sc.ride_height_front if sc and sc.ride_height_front else 30.0
     rh_r = sc.ride_height_rear if sc and sc.ride_height_rear else 55.0
 
+    # Tire coefficients: the request's, when it supplied any, otherwise the nominal set.
+    # The 14-DOF path used to drop them entirely, so a user who set pKy1 in the payload was
+    # silently simulated with the nominal tire. The fallback is explicit here rather than
+    # implicit in a dataclass default.
+    tire_coeffs = vehicle.tire_coeffs if vehicle.tire_coeffs is not None else TireCoeffs()
+
     return DynamicVehicleParams(
         mass_kg=mp.total_mass,
         wheelbase_m=mp.wheelbase,
@@ -459,6 +465,7 @@ def _build_dynamic_vehicle_params(
         diff_rear=diff_cfg,
         drivetrain_layout=drivetrain,
         tire_model_type=tm.upper(),
+        tire_coeffs=tire_coeffs,
     )
 
 
