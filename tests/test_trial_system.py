@@ -16,6 +16,7 @@ Tests cover:
 10. Clean trial deletion mechanism with dry_run safety by default.
 11. Filesystem traversal prevention and path leakage protection.
 """
+import re
 import uuid
 from datetime import datetime, timedelta, timezone
 import pytest
@@ -36,7 +37,25 @@ from suspensionlab.backend.services.trial_service import TrialService
 
 # ─── Helper Functions ────────────────────────────────────────────────────────
 
+def unique_trial_email(request: pytest.FixtureRequest) -> str:
+    """A trial email that is unique to this test, derived from the test name.
+
+    The address is built from the test name so a failure still says which test produced
+    it, and carries a random suffix so a row left behind in the session-scoped database
+    by an earlier run cannot make this test's registration fail.
+    """
+    slug = re.sub(r"[^a-z0-9]+", "-", request.node.name.lower()).strip("-")
+    return f"{slug}-{uuid.uuid4().hex[:8]}@apex.com"
+
+
 async def register_trial_helper(client: AsyncClient, email: str, org_name: str = "Apex GT3 Racing"):
+    """Register a trial account and fail loudly when the registration did not succeed.
+
+    Returns the response only when it is a 201. Any other status is raised with the code
+    and the body in the message: a bare `return resp` let a duplicate registration, a
+    rate limit or a 500 surface later as KeyError("token") at the call site, which cannot
+    say what actually happened.
+    """
     resp = await client.post(
         "/api/v1/trials/register",
         json={
@@ -46,6 +65,10 @@ async def register_trial_helper(client: AsyncClient, email: str, org_name: str =
             "organization_name": org_name,
         },
     )
+    if resp.status_code != 201:
+        raise AssertionError(
+            f"trial registration for {email!r} failed: HTTP {resp.status_code}, body={resp.text!r}"
+        )
     return resp
 
 
@@ -399,11 +422,13 @@ async def test_simulation_quota_enforcement(client: AsyncClient, db_session: Asy
 
 
 @pytest.mark.asyncio
-async def test_vehicle_project_quota_enforcement(client: AsyncClient, db_session: AsyncSession):
+async def test_vehicle_project_quota_enforcement(
+    client: AsyncClient, db_session: AsyncSession, request: pytest.FixtureRequest
+):
     """
     Verify that trial users cannot create additional vehicle projects (limit is 1).
     """
-    reg_resp = await register_trial_helper(client, "vehicle_limit_test@apex.com")
+    reg_resp = await register_trial_helper(client, unique_trial_email(request))
     token = reg_resp.json()["token"]
 
     # Attempt to create another vehicle twin
@@ -421,6 +446,29 @@ async def test_vehicle_project_quota_enforcement(client: AsyncClient, db_session
     assert err["error"] == "TRIAL_LIMIT_EXCEEDED"
     assert err["limit_type"] == "VEHICLE_LIMIT"
     assert "1 vehicle limit" in err["what_limit_was_reached"]
+
+
+@pytest.mark.asyncio
+async def test_register_trial_helper_reports_duplicate_registration_clearly(
+    client: AsyncClient, request: pytest.FixtureRequest
+):
+    """A duplicate registration must be reported as the 409 it is, not as a missing token.
+
+    The second registration for the same address returns 409 "An account with this email
+    address already exists.". The helper now raises with that status and body; before the
+    change it returned the 409 response and the failure only appeared later as
+    KeyError("token") at the call site.
+    """
+    email = unique_trial_email(request)
+    await register_trial_helper(client, email)
+
+    with pytest.raises(AssertionError) as excinfo:
+        await register_trial_helper(client, email)
+
+    message = str(excinfo.value)
+    assert "HTTP 409" in message, message
+    assert "already exists" in message, message
+    assert email in message, message
 
 
 @pytest.mark.asyncio
