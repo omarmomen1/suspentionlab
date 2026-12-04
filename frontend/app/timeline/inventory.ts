@@ -12,7 +12,6 @@ export const TIMELINE_INVENTORY: StudioItem[] = [
   item("timeline.number.events", "Events", "number", 1),
   item("timeline.number.decisions", "Decisions", "number", 1),
   item("timeline.number.signed", "Signed decisions", "number", 1),
-  item("timeline.number.types", "Events by type", "number", 2),
   item("timeline.control.filter", "Filter event type", "control", 1),
   item("timeline.action.refresh", "Refresh history", "action", 1),
   item("timeline.action.diff", "Execute diff analysis", "action", 1),

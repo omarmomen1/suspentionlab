@@ -15,7 +15,6 @@ export const REPORT_INVENTORY: StudioItem[] = [
   item("report.number.grip", "Front turn-in grip", "number", 1),
   item("report.number.stability", "Rear platform stability", "number", 1),
   item("report.number.correlation", "Telemetry correlation", "number", 1),
-  item("report.number.nvh", "Ride comfort numbers", "number", 2),
   item("report.control.run", "Select simulation run", "control", 1),
   item("report.control.baseline", "Compare against baseline run", "control", 1),
   item("report.action.sign", "Sign and approve", "action", 1),
