@@ -59,6 +59,23 @@ router = APIRouter(tags=["Lap Simulation"], dependencies=[Depends(require_plan(P
 
 MAX_GPS_POINTS = 10_000
 
+# ── Tire calibration for the dynamic (14-DOF) path ─────────────────────────────
+# One place where the product decides which tire stiffness it simulates. The base is the
+# codebase nominal pKy1 = 15.0 (TireCoeffs default; PKY1 = -15.0 in the canonical .tir),
+# recorded on the calibration record so a multiplier cannot drift between bases.
+#
+# The scale below is NOMINAL: 1.0, uncalibrated, i.e. today's product behaviour. Choosing a
+# calibrated value is an owner decision and is deliberately not made here. Whatever is chosen
+# must be expressed as a pKy1, because the same s_tire means 15.0*s here and 20.0*s in the
+# Phase 3C audit scripts. See docs/calibration_base_reconciliation.md.
+PRODUCT_TIRE_CALIBRATION_S_TIRE = 1.0
+PRODUCT_TIRE_CALIBRATION_VERSION = "nominal_baseline_v1"
+PRODUCT_TIRE_CALIBRATION_DATASET = "none"
+PRODUCT_TIRE_CALIBRATION_PROVENANCE = (
+    "Nominal manufacturer baseline; uncalibrated. The product's dynamic lap path applies no "
+    "track calibration until one is approved."
+)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Pydantic input models
@@ -441,7 +458,7 @@ def _build_dynamic_vehicle_params(
     # implicit in a dataclass default.
     tire_coeffs = vehicle.tire_coeffs if vehicle.tire_coeffs is not None else TireCoeffs()
 
-    return DynamicVehicleParams(
+    params = DynamicVehicleParams(
         mass_kg=mp.total_mass,
         wheelbase_m=mp.wheelbase,
         a_m=mp.cog_dist_front,
@@ -467,6 +484,24 @@ def _build_dynamic_vehicle_params(
         tire_model_type=tm.upper(),
         tire_coeffs=tire_coeffs,
     )
+    # Single point where the product's dynamic (14-DOF) path applies its tire calibration.
+    # The base is the codebase nominal (TireCoeffs.pKy1 = 15.0, and PKY1 = -15.0 in the
+    # canonical .tir); the scale is nominal here until the owner picks a calibrated value.
+    # See docs/calibration_base_reconciliation.md for why the base must be recorded and
+    # why a published s_tire cannot be copied across bases.
+    base_pky1 = float(params.tire_coeffs.pKy1)
+    params.apply_tire_calibration(
+        s_tire=PRODUCT_TIRE_CALIBRATION_S_TIRE,
+        version=PRODUCT_TIRE_CALIBRATION_VERSION,
+        dataset=PRODUCT_TIRE_CALIBRATION_DATASET,
+        provenance=PRODUCT_TIRE_CALIBRATION_PROVENANCE,
+    )
+    # The frozen helper scales a hardcoded 15.0 nominal, so apply the scale to the stiffness
+    # actually in effect afterwards. That keeps a caller-supplied base intact, and it leaves
+    # apply_tire_calibration itself untouched: it is one of the 81 protected physics files,
+    # and changing it is a re-certification decision, not part of this branch.
+    params.tire_coeffs.pKy1 = base_pky1 * PRODUCT_TIRE_CALIBRATION_S_TIRE
+    return params
 
 
 def _extract_track_segments(request_data: Dict[str, Any]) -> List[TrackSegment]:
