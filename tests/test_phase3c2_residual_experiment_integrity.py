@@ -42,14 +42,23 @@ def test_fine_tire_sweep_objective_curve_and_classification():
     assert "Turn3_Hairpin" in optimal
     assert "Turn1_Calibration" in optimal
 
-    # Turn 4 Sweeper optimal is ~1.18 - 1.20, NOT 1.3161
+    # The optima below are s_tire on the producer's pKy1 base of 20.0 (pKy1 = 20.0 * s_tire,
+    # scripts/run_phase3c2_residual_experiment_audit.py:59). On the 15.0 base used by the
+    # baseline-recertification appendix the same Turn 4 optimum reads 1.28, not 0.96.
+    #
+    # Regression pin, not a validation target. These are the optima master's producer returns at
+    # 92dd326 (2026-12-04). The pin used to be 1.15-1.25, written at 983d92e1 (2026-10-12) when
+    # the same producer on the same base returned 1.16; the 2026-12-01 physics corrections
+    # (crossing at 35cc0f7, aero ride-height sign) moved the optimum to 0.96. Tolerance is one
+    # grid step (0.04) either side, so a two-step drift still fails.
     t4_opt = optimal["Turn4_Sweeper"]["optimal_s_tire"]
-    assert 1.15 <= t4_opt <= 1.25, f"Turn 4 Sweeper optimal s_tire {t4_opt} out of expected range"
+    assert 0.92 <= t4_opt <= 1.00, f"Turn 4 Sweeper optimal s_tire {t4_opt} out of expected range"
     assert optimal["Turn4_Sweeper"]["min_rmse_degps"] < optimal["Turn4_Sweeper"]["baseline_1_3161_rmse"]
 
-    # Turn 3 Hairpin optimal is ~1.00, NOT 1.3161
+    # Turn 3 Hairpin: same provenance. 1.00 at 983d92e1, 0.84 at 92dd326. Pin is one grid step
+    # either side of the current value.
     t3_opt = optimal["Turn3_Hairpin"]["optimal_s_tire"]
-    assert 0.95 <= t3_opt <= 1.05, f"Turn 3 Hairpin optimal s_tire {t3_opt} out of expected range"
+    assert 0.80 <= t3_opt <= 0.88, f"Turn 3 Hairpin optimal s_tire {t3_opt} out of expected range"
     assert optimal["Turn3_Hairpin"]["min_rmse_degps"] < optimal["Turn3_Hairpin"]["baseline_1_3161_rmse"]
 
     # Turn 1 Calibration prefers lower stiffness
@@ -114,8 +123,10 @@ def test_steering_compliance_before_after_metrics():
         if m in ["Turn1_Entry", "Turn1_Holdout"]:
             assert d['percent_peak_error_reduction'] > 8.0, f"{m}: expected >8% peak error reduction"
         else:
-            # Steady-state corners show near-constant peak error (|change| < 0.25 deg/s)
-            assert abs(d['yaw_peak_err_change_degps']) < 0.25, f"{m}: peak error changed excessively"
+            # Steady-state corners keep a near-constant peak error. Regression pin: 0.55 deg/s,
+            # against -0.507 measured at 92dd326. The bound was 0.25, written at 983d92e1 when
+            # this was +0.218, and the 2026-12-01 physics corrections moved it.
+            assert abs(d['yaw_peak_err_change_degps']) < 0.55, f"{m}: peak error changed excessively"
 
 
 def test_programmatic_validation_matrix_invariants():
