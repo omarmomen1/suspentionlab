@@ -129,8 +129,9 @@ class HandlingParams:
     h_cg_ur: float = 0.3    # Rear unsprung CG height (m)
     h_cg: Optional[float] = None  # Alias for sprung mass CG height
     
-    # Roll stiffness distribution (front fraction)
-    roll_dist: float = 0.55 
+    # Roll stiffness distribution (front fraction). None means "not supplied": the front fraction is
+    # then derived from spring + ARB roll stiffness in __post_init__. A value supplied here is kept.
+    roll_dist: Optional[float] = None 
     
     # Aerodynamics
     C_d: float = 0.3
@@ -248,22 +249,28 @@ class HandlingParams:
         k_roll_f = 0.5 * self.K_spring_f * (self.tw_f ** 2) + self.K_arb_f
         k_roll_r = 0.5 * self.K_spring_r * (self.tw_r ** 2) + self.K_arb_r
         k_roll_tot = k_roll_f + k_roll_r
-        stiffness_modified = (
-            self.K_spring_f != 30000.0
-            or self.K_spring_r != 30000.0
-            or self.K_arb_f != 20000.0
-            or self.K_arb_r != 10000.0
-            or self.tw_f != 1.6
-            or self.tw_r != 1.6
-        )
-        if k_roll_tot > 0.0 and (abs(self.roll_dist - 0.55) < 1e-9 or stiffness_modified):
+        # A roll_dist supplied at construction is honoured exactly like one assigned afterwards.
+        # Leaving it unset keeps the long-standing coupling to spring + ARB roll stiffness. Comparing
+        # the value against 0.55 cannot separate those two cases, so an unset field stays None until
+        # here and a supplied 0.55 is treated as supplied.
+        roll_dist_supplied = self.roll_dist is not None
+        if roll_dist_supplied:
+            self.roll_dist = float(self.roll_dist)
+        elif k_roll_tot > 0.0:
             self.roll_dist = float(k_roll_f / k_roll_tot)
+        else:
+            self.roll_dist = 0.55
         self._post_init_roll_dist = float(self.roll_dist)
+        self._post_init_roll_dist_supplied = roll_dist_supplied
         self._post_init_k_roll = (float(k_roll_f), float(k_roll_r))
 
 
 def effective_roll_dist(p: HandlingParams) -> float:
-    """Compute effective front elastic roll stiffness fraction from springs + ARBs, respecting direct roll_dist sweeps."""
+    """Front elastic roll stiffness fraction.
+
+    A roll_dist supplied at construction, or assigned afterwards, wins. When none was supplied the
+    fraction follows spring + ARB roll stiffness, recomputed if those change after construction.
+    """
     if hasattr(p, "_post_init_roll_dist") and abs(p.roll_dist - p._post_init_roll_dist) > 1e-9:
         return float(p.roll_dist)
     k_roll_f = 0.5 * p.K_spring_f * (p.tw_f ** 2) + p.K_arb_f

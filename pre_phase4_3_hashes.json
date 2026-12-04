@@ -32,7 +32,7 @@
     "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
     "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f",
     "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
-    "src/suspensionlab/physics/handling_model.py": "619cbae5b250462012b3bd2f01ec2955f6cac636b44290d6ee117516e8912218",
+    "src/suspensionlab/physics/handling_model.py": "1b48776ddae1b0b6fa34659ae1c7cfa2e7ca407b52183fd962673fbd821bf16c",
     "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
     "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
     "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656",
@@ -163,6 +163,10 @@
     "wave_corner_exit_driver_notes": "Re-certification, single-purpose (after the aero ride-height re-cert on master): dynamic_lap_sim.py CORNER_EXIT maneuver gets a closed-loop driver option (sideslip countersteer, default) and an explicit maneuver_outcome (CLEAN_EXIT / LARGE_SIDESLIP / SPIN_OR_TRACTION_LOSS) so a spun car is never reported as an exit; open_loop keeps the old fixed input as a traction-limit probe. Independent test: tests/test_corner_exit_stability.py. Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and pinned manifest SHA-256 values in tests. Previous hash preserved in wave_corner_exit_driver_previous_hashes.",
     "wave_corner_exit_driver_previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "d0416a08de614faa6ad1e335fce3e9bef2fdd389a115c5c4708922b8ffbeb682"
+    },
+    "roll_dist_construction_notes": "Re-certification, single-purpose: handling_model.py only, and no constant or equation changed. HandlingParams.roll_dist now defaults to None, meaning not supplied, and __post_init__ keeps a value passed to the constructor instead of overwriting it with the spring/ARB-derived front fraction whenever the stiffness differed from the dataclass defaults. Before, a construction-time roll_dist was silently discarded on every preset and payload that carries real stiffnesses: 0.55, 0.64 and 0.70 all produced the same front roll stiffness (0.5594 on the compact_hatchback preset). Unset behaviour is unchanged, the front fraction still follows spring + ARB roll stiffness and still recomputes when those change after construction. Independent test: tests/test_handling_roll_dist_construction.py (fails before, passes after). Other 80 frozen files unchanged.",
+    "roll_dist_construction_previous_hashes": {
+      "src/suspensionlab/physics/handling_model.py": "619cbae5b250462012b3bd2f01ec2955f6cac636b44290d6ee117516e8912218"
     }
   }
 }
