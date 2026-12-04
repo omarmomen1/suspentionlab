@@ -10,6 +10,7 @@
  * so and carries no sections.
  */
 
+import { HANDLING_ARB_ROLL_STIFFNESS_UNIT } from "./handlingArbUnits";
 import {
   ReportChart,
   ReportDocument,
@@ -189,8 +190,8 @@ function setupTable(params: HandlingReportInput["params"], rollDist: number): Re
       row("Track width, rear", params.tw_r.toFixed(2), "m"),
       row("Spring rate, front", params.K_spring_f.toFixed(0), "N/m"),
       row("Spring rate, rear", params.K_spring_r.toFixed(0), "N/m"),
-      row("ARB rate, front", params.K_arb_f.toFixed(0), "N/m"),
-      row("ARB rate, rear", params.K_arb_r.toFixed(0), "N/m"),
+      row("ARB rate, front", params.K_arb_f.toFixed(0), HANDLING_ARB_ROLL_STIFFNESS_UNIT),
+      row("ARB rate, rear", params.K_arb_r.toFixed(0), HANDLING_ARB_ROLL_STIFFNESS_UNIT),
       row("Roll stiffness split, front", (rollDist * 100).toFixed(1), "%"),
       row("Lift coefficient Cl", params.C_l.toFixed(2), "—"),
       row("Drag coefficient Cd", params.C_d.toFixed(2), "—"),

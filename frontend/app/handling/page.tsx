@@ -28,6 +28,7 @@ import {
   Car,
 } from "lucide-react";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
+import { handlingArbNumberRows } from "../../lib/report/handlingArbUnits";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
@@ -590,8 +591,7 @@ function HandlingDashboard() {
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
             { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: "N/m" },
             { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: "N/m" },
-            { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: "N/m" },
-            { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: "N/m" },
+            ...handlingArbNumberRows(params.K_arb_f, params.K_arb_r),
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
             { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
