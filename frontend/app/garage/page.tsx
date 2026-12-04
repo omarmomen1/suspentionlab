@@ -4,12 +4,12 @@ import { Car, Search, Trash2, Plus, ArrowRight, X, Layers, RefreshCw, AlertTrian
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
-import { item } from "../../components/records/items";
 import Link from "next/link";
 
 import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
+import { GARAGE_INVENTORY as INVENTORY } from "./inventory";
 
 interface VehicleProfile {
   id: string;
@@ -43,21 +43,6 @@ const VEHICLE_META: Record<string, { label: string; color: string; href: string 
   HALF_CAR:    { label: "Half Car (4-DOF)",    color: "text-gray-300", href: "/half-car"    },
   FULL_CAR:    { label: "Full Car (7-DOF)",    color: "text-gray-300", href: "/full-car"    },
 };
-
-const INVENTORY = [
-  item("garage.number.saved", "Saved setups", "number", 1),
-  item("garage.number.shown", "Shown after filters", "number", 1),
-  item("garage.number.types", "Vehicle types", "number", 1),
-  item("garage.number.updated", "Last updated", "number", 1),
-  item("garage.control.search", "Search setups", "control", 1),
-  item("garage.control.filter", "Vehicle type filter", "control", 1),
-  item("garage.action.refresh", "Refresh", "action", 1),
-  item("garage.action.new", "New setup", "action", 1),
-  item("garage.panel.setups", "Saved setups", "panel", 2),
-  item("garage.action.load", "Load setup", "action", 2),
-  item("garage.action.delete", "Delete setup", "action", 2),
-  item("garage.detail.params", "Every parameter of the selected setup", "detail", 2),
-];
 
 function SkeletonCard() {
   return (

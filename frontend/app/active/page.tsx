@@ -13,24 +13,9 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { LIME, MUTED } from "../../lib/chartTheme";
+import { ACTIVE_PANELS as PANELS, ACTIVE_INVENTORY as INVENTORY } from "./inventory";
 
-const PANELS = [
-  item("active.panel.accel", "Body acceleration", "panel", 2),
-  item("active.panel.travel", "Suspension travel", "panel", 2),
-];
-const INVENTORY = [
-  item("active.number.passive", "Passive RMS acceleration", "number", 1),
-  item("active.number.active", "Active RMS acceleration", "number", 1),
-  item("active.number.improvement", "Comfort improvement", "number", 1),
-  item("active.control.skyhook", "Skyhook gain and MR base damping", "control", 2),
-  item("active.control.plant", "Sprung and unsprung mass, spring rate, tire stiffness, motion ratio", "control", 2),
-  item("active.control.input", "Bump height", "control", 2),
-  item("active.action.run", "Run Skyhook", "action", 1),
-  item("active.action.undo", "Undo, redo and reset parameters", "action", 2),
-  ...PANELS,
-];
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 const DARK_BASE = {

@@ -21,29 +21,7 @@ import VerdictRail from "../../components/v2/VerdictRail";
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
-
-const PANELS = [
-  item("report.panel.executive", "1. Executive decision", "panel", 2),
-  item("report.panel.lap", "2. Lap and G-G", "panel", 2),
-  item("report.panel.kinematics", "3. Kinematics", "panel", 2),
-  item("report.panel.nvh", "4. Ride and NVH", "panel", 2),
-  item("report.panel.twin", "5. Digital twin lineage", "panel", 2),
-];
-const INVENTORY = [
-  item("report.number.lap", "Simulated lap delta", "number", 1),
-  item("report.number.grip", "Front turn-in grip", "number", 1),
-  item("report.number.stability", "Rear platform stability", "number", 1),
-  item("report.number.correlation", "Telemetry correlation", "number", 1),
-  item("report.number.nvh", "Ride comfort numbers", "number", 2),
-  item("report.control.run", "Select simulation run", "control", 1),
-  item("report.control.baseline", "Compare against baseline run", "control", 1),
-  item("report.action.sign", "Sign and approve", "action", 1),
-  item("report.action.reject", "Reject", "action", 1),
-  item("report.action.pdf", "Export PDF", "action", 1),
-  item("report.action.share", "Share token", "action", 1),
-  ...PANELS,
-];
+import { REPORT_PANELS as PANELS, REPORT_INVENTORY as INVENTORY } from "./inventory";
 
 const DARK_PLOT_BASE = {
   paper_bgcolor: "transparent",

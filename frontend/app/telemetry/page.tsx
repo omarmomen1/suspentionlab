@@ -20,8 +20,8 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { isSampleTelemetryFilename } from "../../lib/sampleTelemetry";
+import { TELEMETRY_PANELS as PANELS, TELEMETRY_INVENTORY as INVENTORY } from "./inventory";
 
 /**
  * Wave 15 item 3: the telemetry home.
@@ -46,26 +46,6 @@ interface SessionRow {
   health_status: string | null;
   blocking_reasons: string[];
 }
-
-const PANELS = [
-  item("telemetry.panel.sessions", "Your sessions", "panel", 2),
-  item("telemetry.panel.qa", "QA", "panel", 2),
-  item("telemetry.panel.channels", "Channel map", "panel", 2),
-  item("telemetry.panel.health", "Health per channel", "panel", 2),
-  item("telemetry.panel.segments", "Lap segments", "panel", 2),
-];
-const INVENTORY = [
-  item("telemetry.number.samples", "Samples", "number", 1),
-  item("telemetry.number.duration", "Duration", "number", 1),
-  item("telemetry.number.rate", "Sample rate", "number", 1),
-  item("telemetry.number.channels", "Channels", "number", 1),
-  item("telemetry.number.speed", "Mean speed and peak g", "number", 2),
-  item("telemetry.control.upload", "Upload a telemetry session", "action", 1),
-  item("telemetry.control.label", "Session label", "control", 1),
-  item("telemetry.action.refresh", "Refresh sessions", "action", 1),
-  item("telemetry.action.correlation", "Correlation cockpit", "action", 1),
-  ...PANELS,
-];
 
 function fmt(value: unknown, digits = 2, fallback = "-"): string {
   if (value === null || value === undefined || value === "") return fallback;
@@ -248,9 +228,9 @@ export default function TelemetrySessionsPage() {
     has(summary?.duration_s) ? { id: "telemetry.number.duration", label: "Duration", value: fmt(summary.duration_s, 1), unit: "s" } : null,
     has(summary?.sample_rate_hz) ? { id: "telemetry.number.rate", label: "Sample rate", value: fmt(summary.sample_rate_hz, 1), unit: "Hz" } : null,
     { id: "telemetry.number.channels", label: "Channels", value: String(channelRows.length) },
+    has(summary?.mean_speed_ms) ? { id: "telemetry.number.speed", label: "Mean speed", value: fmt(summary.mean_speed_ms, 2), unit: "m/s" } : null,
   ] as (CockpitNumber | null)[]).filter((n): n is CockpitNumber => n !== null) : [];
   const col: { label: string; value: string; unit?: string }[] = detail ? [
-    has(summary?.mean_speed_ms) ? { label: "Mean speed", value: fmt(summary.mean_speed_ms, 2), unit: "m/s" } : null,
     has(summary?.peak_lat_g) ? { label: "Peak lat", value: fmt(summary.peak_lat_g, 2), unit: "g" } : null,
     has(summary?.peak_long_g) ? { label: "Peak long", value: fmt(summary.peak_long_g, 2), unit: "g" } : null,
     has(summary?.peak_vert_g) ? { label: "Peak vert", value: fmt(summary.peak_vert_g, 2), unit: "g" } : null,

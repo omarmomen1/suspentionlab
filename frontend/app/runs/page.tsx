@@ -9,34 +9,13 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { LIME, MUTED, OK, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
   EMPTY_BUDGET, EMPTY_SEAL, explainRunError, parseBudget, parseSeal, SAMPLE_BUDGET, SAMPLE_SEAL,
   type BudgetForm, type BudgetResult, type SealForm, type SealResult,
 } from "../../lib/runsModel";
+import { RUNS_PANELS as PANELS, RUNS_INVENTORY as INVENTORY } from "./inventory";
 
-const PANELS = [
-  item("runs.panel.budget", "Lap-time budget", "panel", 2),
-  item("runs.panel.seal", "Seal a run", "panel", 2),
-  item("runs.panel.verify", "Verify a sealed run", "panel", 2),
-];
-const INVENTORY = [
-  item("runs.number.delta", "Lap time delta", "number", 1),
-  item("runs.number.off_by", "Budget off by", "number", 1),
-  item("runs.number.label", "Run label", "number", 1),
-  item("runs.number.export", "Export as a result", "number", 1),
-  item("runs.number.tolerance", "Budget tolerance", "number", 3),
-  item("runs.number.hash", "SHA-256 (short)", "number", 3),
-  item("runs.number.intact", "Seal check", "number", 3),
-  ...PANELS,
-  item("runs.action.budget", "Check budget", "action", 1),
-  item("runs.action.seal", "Seal run", "action", 1),
-  item("runs.action.verify", "Verify", "action", 1),
-  item("runs.action.sample_budget", "Load budget sample", "action", 2),
-  item("runs.action.sample_seal", "Load run sample", "action", 2),
-  item("runs.detail.hash", "SHA-256 of the canonical record", "detail", 3),
-];
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
 const btn = "px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50";

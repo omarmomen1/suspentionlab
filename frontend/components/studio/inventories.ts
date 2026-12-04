@@ -265,10 +265,3 @@ export const EVALUATION_INVENTORY: StudioItem[] = [
   ...EVALUATION_DETAILS,
 ];
 
-export const STUDIO_INVENTORIES: Record<string, StudioItem[]> = {
-  apexsim: APEXSIM_INVENTORY,
-  kinematics: KINEMATICS_INVENTORY,
-  "lap-sim": LAPSIM_INVENTORY,
-  correlation: CORRELATION_INVENTORY,
-  evaluation: EVALUATION_INVENTORY,
-};

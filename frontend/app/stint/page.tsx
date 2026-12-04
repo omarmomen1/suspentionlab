@@ -9,29 +9,13 @@ import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
-import { item } from "../../components/records/items";
 import { FAULT, GRID, INK, LIME, LIME_FILL, MUTED, limeLayout } from "../../lib/chartTheme";
 import { buildRequest, cumulative, EMPTY_FORM, KINDS, mmss, SAMPLE_FORM, type Compound, type StintForm, type StintResult } from "../../lib/stintModel";
+import { STINT_PANELS as PANELS, STINT_INVENTORY as INVENTORY } from "./inventory";
 
 const box = "w-full rounded-lg bg-black/40 border border-white/10 p-2 text-sm font-mono text-gray-200";
 const lbl = "text-xs font-bold uppercase tracking-wider text-zinc-400";
-const PANELS = [
-  item("stint.panel.laps", "Lap time by lap", "panel", 2),
-  item("stint.panel.gap", "Gap between compounds", "panel", 2),
-];
-const INVENTORY = [
-  item("stint.number.no_stop", "Best without a stop", "number", 1),
-  item("stint.number.one_stop", "Best one stop", "number", 1),
-  item("stint.number.gain", "Stop gain or cost", "number", 1),
-  item("stint.number.stop_lap", "Stop after lap", "number", 1),
-  item("stint.control.inputs", "Race inputs: laps, base lap, fuel, pit loss, fuel source", "control", 2),
-  item("stint.control.compounds", "Compounds with wear bands and sources", "control", 2),
-  item("stint.action.build", "Build stint plan", "action", 1),
-  item("stint.action.sample", "Load illustrative sample", "action", 2),
-  item("stint.control.scrub", "Inspect lap scrubber", "control", 2),
-  ...PANELS,
-  item("stint.detail.note", "Service note", "detail", 3),
-];
+
 const LINE_COLORS = [LIME, INK, MUTED, "#6B7280"];
 
 export default function StintPage() {
