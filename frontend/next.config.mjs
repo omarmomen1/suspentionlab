@@ -3,6 +3,13 @@ const nextConfig = {
   async redirects() {
     return [
       {
+        // The page lives at /lap-sim; /lapsim was a 404 with nothing in the app
+        // linking to it. Keep the short spelling working.
+        source: "/lapsim",
+        destination: "/lap-sim",
+        permanent: false,
+      },
+      {
         source: "/login",
         destination: "/auth/login",
         permanent: false,
