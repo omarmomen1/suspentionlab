@@ -4,7 +4,9 @@ on:
   push:
     branches: [main, master, staging, phase-7-6]
   pull_request:
-    branches: [main, master, staging, phase-7-6]
+    # feat/stanford-ci-dataset-fetch is a temporary test affordance so stacked PRs based on #144 get a
+    # run. Remove it before merge: widening this list permanently is a CI cost decision, not ours.
+    branches: [main, master, staging, phase-7-6, feat/stanford-ci-dataset-fetch]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -112,11 +114,11 @@ jobs:
           alembic heads 2>/dev/null
           test "$HEADS" -eq 1 || { echo "ERROR: expected exactly 1 alembic head, found $HEADS"; exit 1; }
 
-      - name: Fetch the Stanford dataset for external-dataset tests (non-fatal)
+      - name: Fetch the Stanford dataset for external-dataset tests
         # Option A: download the single file the fixtures use (Stanford Dynamic Design Lab, CC BY-SA 4.0,
-        # DOI 10.25740/hh613qz0317). It is never committed. On a failed download or a SHA-256 mismatch the
-        # file is removed, this step says so, and the suite falls back to the counted skips.
-        continue-on-error: true
+        # DOI 10.25740/hh613qz0317). It is never committed. A failed download or a SHA-256 mismatch fails
+        # this step and the job. A suite that skips when its data is wrong reads as green, and that is
+        # worse than a suite that fails.
         timeout-minutes: 5
         run: |
           DEST=data/external/stanford_vw_golf_thunderhill_2023_11.csv
@@ -127,8 +129,8 @@ jobs:
              && [ "$(sha256sum "$DEST" | cut -d' ' -f1)" = "$SHA" ]; then
             echo "dataset present: $(stat -c %s "$DEST") bytes, SHA-256 verified"
           else
-            echo "::warning::Stanford dataset unavailable or SHA-256 mismatch; external-dataset tests will be counted skips"
-            rm -f "$DEST"
+            echo "::error::Stanford dataset unavailable or SHA-256 mismatch; refusing to fall back to counted skips"
+            exit 1
           fi
 
       - name: Generate test fixtures and report what cannot be generated

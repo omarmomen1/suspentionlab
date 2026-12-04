@@ -55,9 +55,10 @@ test change. A behavioural failure does not match the classifier and stays red.
 
 CI downloads the one Stanford file the fixtures use (`Nov2023/2023-11.csv`, CC BY-SA 4.0, DOI 10.25740/hh613qz0317)
 and checks its SHA-256 against `docs/phase3_dataset_manifest.md`. It is never committed. If the download or the
-hash check fails, the step warns and removes the file, and the external-dataset tests stay counted skips.
+hash check fails the step fails the job: a suite that skips when its data is wrong reads as green, and that is worse
+than a suite that fails.
 
-With the file present the producer chain turns 242 skips into runs, and 24 of those runs fail on numbers and
+With the file present the producer chain turns 242 skips into runs, and 23 of those runs fail on numbers and
 service-signature drift that the skips had been hiding. Those failures are the point of this change: they are
 visible in CI now instead of hidden behind a skip, and they are the current work list. Do not make the suite
 green by editing an expected value or adding a skip - fix the defect, or record the drift honestly.
