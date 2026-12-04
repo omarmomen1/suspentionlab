@@ -10,6 +10,7 @@
  * so and carries no sections.
  */
 
+import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../units";
 import {
   ReportChart,
   ReportDocument,
@@ -187,10 +188,12 @@ function setupTable(params: HandlingReportInput["params"], rollDist: number): Re
       row("CG height", params.h_cg.toFixed(2), "m"),
       row("Track width, front", params.tw_f.toFixed(2), "m"),
       row("Track width, rear", params.tw_r.toFixed(2), "m"),
-      row("Spring rate, front", params.K_spring_f.toFixed(0), "N/m"),
-      row("Spring rate, rear", params.K_spring_r.toFixed(0), "N/m"),
-      row("ARB rate, front", params.K_arb_f.toFixed(0), "N/m"),
-      row("ARB rate, rear", params.K_arb_r.toFixed(0), "N/m"),
+      row("Spring rate, front", params.K_spring_f.toFixed(0), SPRING_RATE_UNIT),
+      row("Spring rate, rear", params.K_spring_r.toFixed(0), SPRING_RATE_UNIT),
+      // The solver adds this to the spring roll stiffness, so it is a roll
+      // stiffness term in N*m/rad, not a wheel rate in N/m.
+      row("ARB rate, front", params.K_arb_f.toFixed(0), ARB_RATE_UNIT),
+      row("ARB rate, rear", params.K_arb_r.toFixed(0), ARB_RATE_UNIT),
       row("Roll stiffness split, front", (rollDist * 100).toFixed(1), "%"),
       row("Lift coefficient Cl", params.C_l.toFixed(2), "—"),
       row("Drag coefficient Cd", params.C_d.toFixed(2), "—"),

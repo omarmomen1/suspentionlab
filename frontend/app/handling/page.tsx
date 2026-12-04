@@ -32,6 +32,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
+import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -588,10 +589,10 @@ function HandlingDashboard() {
             { label: "CG height", value: params.h_cg.toFixed(2), unit: "m" },
             { label: "Track width F", value: params.tw_f.toFixed(2), unit: "m" },
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
-            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: "N/m" },
-            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: "N/m" },
-            { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: "N/m" },
-            { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: "N/m" },
+            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
+            { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
             { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
@@ -668,7 +669,7 @@ function HandlingDashboard() {
               <ParameterInput
                 label="Front ARB Stiffness"
                 val={params.K_arb_f}
-                unit="Nm/rad"
+                unit={ARB_RATE_UNIT}
                 step={1000.0}
                 min={0}
                 onChange={(v) => setParams({ ...params, K_arb_f: v })}
@@ -676,7 +677,7 @@ function HandlingDashboard() {
               <ParameterInput
                 label="Rear ARB Stiffness"
                 val={params.K_arb_r}
-                unit="Nm/rad"
+                unit={ARB_RATE_UNIT}
                 step={1000.0}
                 min={0}
                 onChange={(v) => setParams({ ...params, K_arb_r: v })}
