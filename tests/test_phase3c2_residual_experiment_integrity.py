@@ -123,10 +123,23 @@ def test_steering_compliance_before_after_metrics():
         if m in ["Turn1_Entry", "Turn1_Holdout"]:
             assert d['percent_peak_error_reduction'] > 8.0, f"{m}: expected >8% peak error reduction"
         else:
-            # Steady-state corners keep a near-constant peak error. Regression pin: 0.55 deg/s,
-            # against -0.507 measured at 92dd326. The bound was 0.25, written at 983d92e1 when
-            # this was +0.218, and the 2026-12-01 physics corrections moved it.
-            assert abs(d['yaw_peak_err_change_degps']) < 0.55, f"{m}: peak error changed excessively"
+            # Steady-state corners should barely move the peak yaw error when compliance is
+            # switched on. The bound is 10% of the without-compliance peak, so it scales with the
+            # metric instead of being a number picked to fit today's value.
+            #
+            # Note what is being compared: yaw_peak_err_degps is max(|measured - predicted|), a
+            # magnitude, so this is a difference of two magnitudes and it can legitimately change
+            # sign. It did. At 983d92e1 the model was balanced on average (+0.06 deg/s) with a
+            # single over-prediction spike at t = 67.00 s, and compliance overshot that spike into
+            # an under-prediction, so the magnitude grew by 0.218. At 92dd326 the corrected model
+            # over-predicts yaw through the whole sweeper (mean -0.46 deg/s, 59% of samples), so
+            # compliance removes a real over-prediction and the magnitude falls by 0.507
+            # (peak 6.3374 -> 5.8303). Same physics story, opposite direction.
+            #
+            # If this fires on a legitimate physics change, look at what changed before touching
+            # the number. A bound that is widened every time it fires is not a bound.
+            peak0 = k0['yaw_peak_err_degps']
+            assert abs(d['yaw_peak_err_change_degps']) < 0.10 * peak0, f"{m}: peak error changed excessively"
 
 
 def test_programmatic_validation_matrix_invariants():
