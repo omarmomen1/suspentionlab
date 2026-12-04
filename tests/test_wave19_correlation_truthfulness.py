@@ -18,8 +18,17 @@ from suspensionlab.backend.services.telemetry_correlation_service import Telemet
 PAGE = os.path.join(os.path.dirname(__file__), "..", "frontend", "app", "correlation", "page.tsx")
 
 
+COMPONENT = os.path.join(
+    os.path.dirname(__file__), "..", "frontend", "components", "correlation", "CorrelationVerdictRail.tsx"
+)
+
+
 def _page():
     return open(PAGE, encoding="utf-8").read()
+
+
+def _component():
+    return open(COMPONENT, encoding="utf-8").read()
 
 
 def test_compare_without_upload_returns_no_telemetry_by_default():
@@ -70,10 +79,28 @@ def test_compare_with_upload_marks_reference_uploaded():
 
 
 def test_no_correlated_label_on_synthetic_reference():
-    """The zero-lie gate refuses CORRELATED unless the reference is uploaded."""
+    """The zero-lie gate refuses CORRELATED unless the reference is uploaded.
+
+    The gate moved out of the page into CorrelationVerdictRail.tsx (one function now drives both
+    the cockpit chip and the verdict rail). This test reads the component for the gate itself
+    and the page for its use. The behavioural check, which renders the rail for a synthetic
+    reference with a good R2 and asserts it says "SAMPLE - NO VERDICT" and never CORRELATED, is
+    frontend/tests/correlationScoreState.test.ts.
+    """
     page = _page()
+    component = _component()
     assert "SAMPLE - NO VERDICT (upload telemetry to correlate)" in page
-    assert "const verdictAllowed = r2Ok && !referenceIsSynthetic;" in page
+    # the gate: scored well AND not a synthetic reference
+    assert 'const verdictAllowed = scoreState === "good" && !referenceIsSynthetic;' in component
+    # a synthetic reference is answered before verdictAllowed is consulted, for the chip and the rail
+    assert 'referenceIsSynthetic ? { label: "SAMPLE DATA"' in component
+    assert 'referenceIsSynthetic ? "SAMPLE - NO VERDICT"' in component
+    # CORRELATED only on the verdictAllowed branch
+    assert 'verdictAllowed ? { label: "CORRELATED"' in component
+    assert 'verdictAllowed ? "CORRELATED"' in component
+    # the page takes verdictAllowed from that one function
+    assert "const verdictAllowed = verdictView.verdictAllowed;" in page
+    assert "correlationVerdictView({ data: modelComparisonData, activeR2, referenceIsSynthetic })" in page
     # the green badge must be gated on verdictAllowed, not on r2 alone
     assert 'activeChannelData.epistemic_label === "CORRELATED" && verdictAllowed' in page
     assert 'activeChannelData.epistemic_label === "CORRELATED" && r2Ok' not in page
