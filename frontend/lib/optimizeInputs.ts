@@ -35,3 +35,26 @@ export function cornerSprungMass(massKg: number | null | undefined): CornerMass 
       "A real axle split would move front and rear corners apart.",
   };
 }
+
+/** The vehicle fields /optimize reads. The last three are not on VehicleState yet, so they are always undefined today. */
+export interface OptimizeVehicle {
+  mass_kg?: number | null;
+  unsprung_mass_kg?: number;
+  tire_rate_n_m?: number;
+  motion_ratio?: number;
+}
+
+/** base_params exactly as the page sends them to the batch optimizer. */
+export function optimizeBaseParams(vehicle: OptimizeVehicle): {
+  m_s: number | undefined;
+  m_u: number | undefined;
+  k_t: number | undefined;
+  MR: number | undefined;
+} {
+  return {
+    m_s: cornerSprungMass(vehicle.mass_kg).m_s,
+    m_u: vehicle.unsprung_mass_kg,
+    k_t: vehicle.tire_rate_n_m,
+    MR: vehicle.motion_ratio,
+  };
+}

@@ -6,7 +6,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import Link from "next/link";
 import { Zap } from "lucide-react";
 import PlanGate from "../../components/PlanGate";
-import { cornerSprungMass } from "../../lib/optimizeInputs";
+import { cornerSprungMass, optimizeBaseParams } from "../../lib/optimizeInputs";
 import { ExperimentApi, ParetoFrontierResponse, ParetoCandidate } from "../../lib/api_client";
 import StudioShell from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
@@ -64,12 +64,7 @@ function OptimizeContent() {
     try {
       setCurrentStep(2); // awaiting the solver
       const res = await ExperimentApi.batchOptimize({
-        base_params: {
-          m_s: massInfo?.m_s,
-          m_u: (vehicle as any).unsprung_mass_kg,
-          k_t: (vehicle as any).tire_rate_n_m,
-          MR: (vehicle as any).motion_ratio,
-        },
+        base_params: optimizeBaseParams(vehicle),
         param_ranges: {
           k_s: [ksMin, ksMax, ksSteps],
           c: [cMin, cMax, cSteps],

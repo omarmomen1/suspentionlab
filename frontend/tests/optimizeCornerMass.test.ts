@@ -1,8 +1,6 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { CORNER_MASS_LABEL, cornerSprungMass } from "../lib/optimizeInputs";
+import { CORNER_MASS_LABEL, cornerSprungMass, optimizeBaseParams } from "../lib/optimizeInputs";
 
 /**
  * /optimize drives a quarter-car solver, but sent the whole vehicle mass as m_s.
@@ -27,9 +25,13 @@ describe("optimize corner sprung mass", () => {
     }
   });
 
-  it("the page no longer sends vehicle.mass_kg as m_s", () => {
-    const src = readFileSync(path.join(__dirname, "../app/optimize/page.tsx"), "utf8");
-    expect(src).not.toMatch(/m_s:\s*vehicle\.mass_kg/);
-    expect(src).toMatch(/cornerSprungMass\(vehicle\.mass_kg\)/);
+  it("builds the request exactly as the page sends it: corner mass for GT3 Spec Baseline, nothing invented for the rest", () => {
+    const gt3 = { mass_kg: 1320, wheelbase_m: 2.65, track_width_m: 1.62, cg_height_m: 0.42 };
+    expect(optimizeBaseParams(gt3)).toEqual({ m_s: 330, m_u: undefined, k_t: undefined, MR: undefined });
+  });
+
+  it("passes real unsprung mass, tyre rate and motion ratio through untouched when a vehicle has them", () => {
+    const v = { mass_kg: 1000, unsprung_mass_kg: 35, tire_rate_n_m: 300000, motion_ratio: 0.9 };
+    expect(optimizeBaseParams(v)).toEqual({ m_s: 250, m_u: 35, k_t: 300000, MR: 0.9 });
   });
 });
