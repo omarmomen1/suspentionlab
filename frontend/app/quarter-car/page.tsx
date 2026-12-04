@@ -553,7 +553,9 @@ function QuarterCarDashboard() {
               {isSaving ? "Saving..." : "Save Setup"}
             </button>
             <PDFExport captureId="sim-report" fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`} pinnedRows={pinnedPdfRows}
-              metrics={quarterCarExportMetrics(results)} />
+              metrics={quarterCarExportMetrics(results)}
+              disabled={isRunning}
+              disabledReason="A solve is running. The export opens when it finishes." />
             <DataExport
               results={results}
               fileName={`QCar_${Math.round(params.k_s)}_${Math.round(params.c)}`}
