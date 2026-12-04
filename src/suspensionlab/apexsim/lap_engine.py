@@ -351,10 +351,10 @@ class ApexLapEngine:
         lat_f = c["mass"] * a_y * c["h"] * lltd / c["track_f"]
         lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / c["track_r"]
         return (
-            n_front / 2.0 - lat_f / 2.0,
-            n_front / 2.0 + lat_f / 2.0,
-            n_rear / 2.0 - lat_r / 2.0,
-            n_rear / 2.0 + lat_r / 2.0,
+            n_front / 2.0 - lat_f,
+            n_front / 2.0 + lat_f,
+            n_rear / 2.0 - lat_r,
+            n_rear / 2.0 + lat_r,
         )
 
     def _camber(self, corner_index: int, travel_m: float) -> float:
@@ -809,10 +809,10 @@ class ApexLapEngine:
             lat_f = mass * a_y * c["h"] * base_lltd / c["track_f"]
             lat_r = mass * a_y * c["h"] * (1.0 - base_lltd) / c["track_r"]
             return (
-                0.5 * n_front - 0.5 * lat_f,
-                0.5 * n_front + 0.5 * lat_f,
-                0.5 * n_rear - 0.5 * lat_r,
-                0.5 * n_rear + 0.5 * lat_r,
+                0.5 * n_front - lat_f,
+                0.5 * n_front + lat_f,
+                0.5 * n_rear - lat_r,
+                0.5 * n_rear + lat_r,
             )
 
         max_lat_g: List[float] = []

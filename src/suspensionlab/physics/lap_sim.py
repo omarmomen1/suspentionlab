@@ -3111,10 +3111,10 @@ class LapSimVehicle:
         dFz_lat_f = lat_frac_f * m * ay * mp.h_cog / mp.track_front
         dFz_lat_r = (1.0 - lat_frac_f) * m * ay * mp.h_cog / mp.track_rear
 
-        Fz_FL = max(Fz0_front / 2.0 - dFz_long / 2.0 - dFz_lat_f / 2.0, 10.0)
-        Fz_FR = max(Fz0_front / 2.0 - dFz_long / 2.0 + dFz_lat_f / 2.0, 10.0)
-        Fz_RL = max(Fz0_rear  / 2.0 + dFz_long / 2.0 - dFz_lat_r / 2.0, 10.0)
-        Fz_RR = max(Fz0_rear  / 2.0 + dFz_long / 2.0 + dFz_lat_r / 2.0, 10.0)
+        Fz_FL = max(Fz0_front / 2.0 - dFz_long / 2.0 - dFz_lat_f, 10.0)
+        Fz_FR = max(Fz0_front / 2.0 - dFz_long / 2.0 + dFz_lat_f, 10.0)
+        Fz_RL = max(Fz0_rear  / 2.0 + dFz_long / 2.0 - dFz_lat_r, 10.0)
+        Fz_RR = max(Fz0_rear  / 2.0 + dFz_long / 2.0 + dFz_lat_r, 10.0)
         return Fz_FL, Fz_FR, Fz_RL, Fz_RR
 
 
