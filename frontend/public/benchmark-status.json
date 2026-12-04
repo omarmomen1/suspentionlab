@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "generated_by": "scripts/generate_benchmark_status.py",
-  "git_sha": "d102eb9fbe16b220ac27e337a2442122869bb41f",
-  "generated_at": "2026-11-29T23:38:58+00:00",
+  "git_sha": "407b4bc7993f9872caea32f09a1ee28d2938f29c",
+  "generated_at": "2026-12-04T00:11:21+00:00",
   "pytest_exit_code": 0,
   "scope_note": "Solver self-consistency benchmarks against exact analytical references. Not a validation against measured vehicle data.",
   "benchmarks": [
@@ -115,6 +115,291 @@
             "symmetry_leakage": 1e-06
           },
           "reference": "Symmetric 4-corner heave equals a quarter car carrying m_s/4 (exact)."
+        }
+      ]
+    },
+    {
+      "id": "B-05",
+      "name": "Half-car pitch plane",
+      "description": "Symmetric-plane heave and pitch vs exact coupled two-DOF hand calculations, both hop modes vs their plane references, static axle loads, road-step steady state, unilateral tire contact.",
+      "verdict": "PASS",
+      "checks": [
+        {
+          "test": "test_b05_hop_modes_match_both_plane_hand_calculations",
+          "verdict": "PASS",
+          "measured": {
+            "hand_body_heave_hz": 1.154989,
+            "hand_body_pitch_hz": 1.228351,
+            "hand_hop_high_hz": 13.242217,
+            "hand_hop_low_hz": 13.216422,
+            "solver_body_heave_hz": 1.154989,
+            "solver_body_pitch_hz": 1.228351,
+            "solver_hop_high_hz": 13.242217,
+            "solver_hop_low_hz": 13.216422,
+            "worst_delta_pct": 0.0
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Heave-plane and pitch-plane coupled roots, both body and hop"
+        },
+        {
+          "test": "test_b05_road_step_steady_state_is_the_step_height[0.02]",
+          "verdict": "PASS",
+          "measured": {
+            "front_n": 6278.398079,
+            "rear_n": 6278.398112,
+            "step_m": 0.02,
+            "theta_settled_rad": 0.0,
+            "z_s_settled_m": 0.02
+          },
+          "tolerance": {
+            "load_rel_err_max": 0.0001,
+            "theta_abs_max_rad": 1e-05,
+            "z_s_abs_err_m": 0.0001
+          },
+          "reference": "Whole vehicle rides the step: z_s = h, theta = 0, loads return to static"
+        },
+        {
+          "test": "test_b05_road_step_steady_state_is_the_step_height[0.05]",
+          "verdict": "PASS",
+          "measured": {
+            "front_n": 6278.395197,
+            "rear_n": 6278.395281,
+            "step_m": 0.05,
+            "theta_settled_rad": 0.0,
+            "z_s_settled_m": 0.05
+          },
+          "tolerance": {
+            "load_rel_err_max": 0.0001,
+            "theta_abs_max_rad": 1e-05,
+            "z_s_abs_err_m": 0.0001
+          },
+          "reference": "Whole vehicle rides the step: z_s = h, theta = 0, loads return to static"
+        },
+        {
+          "test": "test_b05_road_step_steady_state_is_the_step_height[0.08]",
+          "verdict": "PASS",
+          "measured": {
+            "front_n": 6278.392314,
+            "rear_n": 6278.392449,
+            "step_m": 0.08,
+            "theta_settled_rad": 0.0,
+            "z_s_settled_m": 0.08
+          },
+          "tolerance": {
+            "load_rel_err_max": 0.0001,
+            "theta_abs_max_rad": 1e-05,
+            "z_s_abs_err_m": 0.0001
+          },
+          "reference": "Whole vehicle rides the step: z_s = h, theta = 0, loads return to static"
+        },
+        {
+          "test": "test_b05_solver_is_deterministic",
+          "verdict": "PASS",
+          "measured": {
+            "f_n_heave_hz": 1.154989,
+            "f_n_pitch_hz": 1.228351,
+            "rms_heave_accel": 0.474644,
+            "rms_pitch_accel": 0.32203
+          },
+          "tolerance": {
+            "abs": 0.0
+          },
+          "reference": "Repeat run of the same case"
+        },
+        {
+          "test": "test_b05_static_axle_loads_match_weight_distribution[45_55_weight_dist-overrides1]",
+          "verdict": "PASS",
+          "measured": {
+            "front_hand_n": 6867.0,
+            "front_n": 6867.0,
+            "max_abs_theta_rad": 0.0,
+            "max_abs_z_s_m": 0.0,
+            "rear_hand_n": 5689.8,
+            "rear_n": 5689.8
+          },
+          "tolerance": {
+            "motion_abs_max": 1e-12,
+            "rel_err_max": 1e-06
+          },
+          "reference": "Static axle loads from weight distribution; zero motion at reference"
+        },
+        {
+          "test": "test_b05_static_axle_loads_match_weight_distribution[50_50_nominal-overrides0]",
+          "verdict": "PASS",
+          "measured": {
+            "front_hand_n": 6278.4,
+            "front_n": 6278.4,
+            "max_abs_theta_rad": 0.0,
+            "max_abs_z_s_m": 0.0,
+            "rear_hand_n": 6278.4,
+            "rear_n": 6278.4
+          },
+          "tolerance": {
+            "motion_abs_max": 1e-12,
+            "rel_err_max": 1e-06
+          },
+          "reference": "Static axle loads from weight distribution; zero motion at reference"
+        },
+        {
+          "test": "test_b05_static_axle_loads_match_weight_distribution[unequal_unsprung-overrides2]",
+          "verdict": "PASS",
+          "measured": {
+            "front_hand_n": 6711.549231,
+            "front_n": 6711.549231,
+            "max_abs_theta_rad": 0.0,
+            "max_abs_z_s_m": 0.0,
+            "rear_hand_n": 5943.350769,
+            "rear_n": 5943.350769
+          },
+          "tolerance": {
+            "motion_abs_max": 1e-12,
+            "rel_err_max": 1e-06
+          },
+          "reference": "Static axle loads from weight distribution; zero motion at reference"
+        },
+        {
+          "test": "test_b05_symmetric_heave_mode_matches_coupled_quarter_car[heavy_stiff]",
+          "verdict": "PASS",
+          "measured": {
+            "delta_pct": 0.0,
+            "f_hand_hz": 1.113299,
+            "f_n_heave_hz": 1.113299
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Quarter car carrying m_s/2 on one axle: exact coupled 2-DOF roots"
+        },
+        {
+          "test": "test_b05_symmetric_heave_mode_matches_coupled_quarter_car[nominal]",
+          "verdict": "PASS",
+          "measured": {
+            "delta_pct": 0.0,
+            "f_hand_hz": 1.154989,
+            "f_n_heave_hz": 1.154989
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Quarter car carrying m_s/2 on one axle: exact coupled 2-DOF roots"
+        },
+        {
+          "test": "test_b05_symmetric_heave_mode_matches_coupled_quarter_car[soft]",
+          "verdict": "PASS",
+          "measured": {
+            "delta_pct": 0.0,
+            "f_hand_hz": 0.964488,
+            "f_n_heave_hz": 0.964488
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Quarter car carrying m_s/2 on one axle: exact coupled 2-DOF roots"
+        },
+        {
+          "test": "test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation[heavy_stiff]",
+          "verdict": "PASS",
+          "measured": {
+            "delta_pct": 0.0,
+            "f_hand_hz": 1.11529,
+            "f_n_pitch_hz": 1.11529
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Rotational quarter car: I_y vs 2 k (L/2)^2 with I_u = 2 m_u (L/2)^2"
+        },
+        {
+          "test": "test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation[nominal]",
+          "verdict": "PASS",
+          "measured": {
+            "delta_pct": 0.0,
+            "f_hand_hz": 1.228351,
+            "f_n_pitch_hz": 1.228351
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Rotational quarter car: I_y vs 2 k (L/2)^2 with I_u = 2 m_u (L/2)^2"
+        },
+        {
+          "test": "test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation[soft]",
+          "verdict": "PASS",
+          "measured": {
+            "delta_pct": 0.0,
+            "f_hand_hz": 1.024982,
+            "f_n_pitch_hz": 1.024982
+          },
+          "tolerance": {
+            "delta_pct_max": 0.5
+          },
+          "reference": "Rotational quarter car: I_y vs 2 k (L/2)^2 with I_u = 2 m_u (L/2)^2"
+        },
+        {
+          "test": "test_b05_symmetric_plane_decouples_heave_and_pitch[heavy_stiff]",
+          "verdict": "PASS",
+          "measured": {
+            "heave_mode_pitch_share": 0.0,
+            "pitch_mode_heave_share": 0.0
+          },
+          "tolerance": {
+            "share_max": 1e-06
+          },
+          "reference": "Symmetry: decoupled heave and pitch modes on a = b, equal rates"
+        },
+        {
+          "test": "test_b05_symmetric_plane_decouples_heave_and_pitch[nominal]",
+          "verdict": "PASS",
+          "measured": {
+            "heave_mode_pitch_share": 0.0,
+            "pitch_mode_heave_share": 0.0
+          },
+          "tolerance": {
+            "share_max": 1e-06
+          },
+          "reference": "Symmetry: decoupled heave and pitch modes on a = b, equal rates"
+        },
+        {
+          "test": "test_b05_symmetric_plane_decouples_heave_and_pitch[soft]",
+          "verdict": "PASS",
+          "measured": {
+            "heave_mode_pitch_share": 0.0,
+            "pitch_mode_heave_share": 0.0
+          },
+          "tolerance": {
+            "share_max": 1e-06
+          },
+          "reference": "Symmetry: decoupled heave and pitch modes on a = b, equal rates"
+        },
+        {
+          "test": "test_b05_unilateral_tire_load_never_goes_negative[0.08-False]",
+          "verdict": "PASS",
+          "measured": {
+            "depth_m": 0.08,
+            "liftoff_detected": 0.0,
+            "min_fz_front_n": 3516.9002,
+            "min_fz_rear_n": 3428.339054
+          },
+          "tolerance": {
+            "min_fz_floor_n": 0.0
+          },
+          "reference": "Unilateral contact: Fz >= 0, and liftoff only when an axle reaches zero"
+        },
+        {
+          "test": "test_b05_unilateral_tire_load_never_goes_negative[0.2-True]",
+          "verdict": "PASS",
+          "measured": {
+            "depth_m": 0.2,
+            "liftoff_detected": 1.0,
+            "min_fz_front_n": 0.0,
+            "min_fz_rear_n": 0.0
+          },
+          "tolerance": {
+            "min_fz_floor_n": 0.0
+          },
+          "reference": "Unilateral contact: Fz >= 0, and liftoff only when an axle reaches zero"
         }
       ]
     }

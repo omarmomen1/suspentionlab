@@ -38,6 +38,9 @@ BENCHMARKS = [
      "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. A fit against measured tire data is NOT_RUN; the tire models are published-reference baselines."),
     ("B-04", "test_b04_full_car_heave.py", "Full-car heave mode",
      "Symmetric 4-corner heave vs the exact quarter-car hand calculation, plus roll/pitch symmetry."),
+    ("B-05", "test_b05_half_car_pitch_plane.py", "Half-car pitch plane",
+     "Symmetric-plane heave and pitch vs exact coupled two-DOF hand calculations, both hop modes vs "
+     "their plane references, static axle loads, road-step steady state, unilateral tire contact."),
 ]
 
 

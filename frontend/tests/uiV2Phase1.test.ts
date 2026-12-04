@@ -193,8 +193,8 @@ describe("benchmark-status.json internal consistency (behavioral)", () => {
 
 describe("benchmark-status.json", () => {
   const status = JSON.parse(read("public/benchmark-status.json"));
-  it("has B-01..B-04 with verdicts, measured values, tolerances, sha and timestamp", () => {
-    expect(status.benchmarks.map((b: { id: string }) => b.id)).toEqual(["B-01", "B-02", "B-03", "B-04"]);
+  it("has B-01..B-05 with verdicts, measured values, tolerances, sha and timestamp", () => {
+    expect(status.benchmarks.map((b: { id: string }) => b.id)).toEqual(["B-01", "B-02", "B-03", "B-04", "B-05"]);
     expect(status.git_sha).toMatch(/^[0-9a-f]{40}$|^unknown$/);
     expect(Number.isNaN(Date.parse(status.generated_at))).toBe(false);
     for (const b of status.benchmarks) {
