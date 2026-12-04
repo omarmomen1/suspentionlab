@@ -393,7 +393,10 @@ def run_residual_isolation_experiments() -> Dict[str, Any]:
             wheel_radius_m=0.3198,
             anti_dive_front=0.20, anti_lift_rear=0.15, anti_squat_rear=0.15, anti_lift_front=0.10,
         )
-        p.tire_coeffs.pKy1 *= 1.3161
+        # Recertified base: nominal pKy1 = 15.0 (TireCoeffs default), no Turn 1 legacy factor.
+        # Mirrors run_phase3c2_residual_experiment_audit.get_base_params(), whose default moved
+        # from 1.3161 to 1.0, and the tire experiment below, which overrides this with 15.0 * mult.
+        p.tire_coeffs.pKy1 = 15.0 * 1.0
         return p
 
     # A. Tire stiffness perturbation on Turn 4 Sweeper
@@ -402,7 +405,7 @@ def run_residual_isolation_experiments() -> Dict[str, Any]:
     exp_tire = {}
     for mult in [0.85, 1.0, 1.15]:
         p = get_base()
-        p.tire_coeffs.pKy1 = 20.0 * 1.3161 * mult
+        p.tire_coeffs.pKy1 = 15.0 * 1.0 * mult  # 15.0 = nominal TireCoeffs.pKy1 base; calibration scale 1.0
         sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
         st = DynamicVehicleState(
             u_mps=float(seg_t4['Vx_mps'].iloc[0]),

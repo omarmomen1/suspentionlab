@@ -35,7 +35,7 @@ def test_fine_tire_sweep_objective_curve_and_classification():
 
     tire_audit = data['tire_stiffness_fine_sweep']
     assert tire_audit['classification'] == "CALIBRATION_ARTIFACT_NOT_GLOBAL_OPTIMUM"
-    assert tire_audit['is_1_3161_globally_supported'] is False
+    assert tire_audit['is_shipped_scale_globally_supported'] is False
 
     optimal = tire_audit['optimal_analysis']
     assert "Turn4_Sweeper" in optimal
@@ -45,12 +45,12 @@ def test_fine_tire_sweep_objective_curve_and_classification():
     # Turn 4 Sweeper optimal is ~1.18 - 1.20, NOT 1.3161
     t4_opt = optimal["Turn4_Sweeper"]["optimal_s_tire"]
     assert 1.15 <= t4_opt <= 1.25, f"Turn 4 Sweeper optimal s_tire {t4_opt} out of expected range"
-    assert optimal["Turn4_Sweeper"]["min_rmse_degps"] < optimal["Turn4_Sweeper"]["baseline_1_3161_rmse"]
+    assert optimal["Turn4_Sweeper"]["min_rmse_degps"] < optimal["Turn4_Sweeper"]["baseline_shipped_rmse"]
 
     # Turn 3 Hairpin optimal is ~1.00, NOT 1.3161
     t3_opt = optimal["Turn3_Hairpin"]["optimal_s_tire"]
     assert 0.95 <= t3_opt <= 1.05, f"Turn 3 Hairpin optimal s_tire {t3_opt} out of expected range"
-    assert optimal["Turn3_Hairpin"]["min_rmse_degps"] < optimal["Turn3_Hairpin"]["baseline_1_3161_rmse"]
+    assert optimal["Turn3_Hairpin"]["min_rmse_degps"] < optimal["Turn3_Hairpin"]["baseline_shipped_rmse"]
 
     # Turn 1 Calibration prefers lower stiffness
     t1_opt = optimal["Turn1_Calibration"]["optimal_s_tire"]
