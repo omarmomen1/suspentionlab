@@ -2,6 +2,7 @@
 import { useState, useCallback } from "react";
 import { Loader2, FileCode2 } from "lucide-react";
 import PlanGate from "./PlanGate";
+import { genericMatlabScript } from "../lib/export/matlab";
 
 interface DataExportProps {
   results: Record<string, unknown> | null;
@@ -14,6 +15,13 @@ interface DataExportProps {
   disabled?: boolean;
   /** Why the export is refused; shown on the button and as the alert when it is reached anyway. */
   disabledReason?: string;
+  /**
+   * Build the whole script for a payload the flat writer cannot shape, such as
+   * /handling's list of diagram points. When present it replaces `results`.
+   */
+  buildScript?: () => string;
+  /** One line naming the model the file came from. Only quarter-car bags get a default note. */
+  modelNote?: string;
 }
 
 export default function DataExport({
@@ -22,6 +30,8 @@ export default function DataExport({
   className = "",
   disabled = false,
   disabledReason,
+  buildScript,
+  modelNote,
 }: DataExportProps) {
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState<string | null>(null);
@@ -33,65 +43,18 @@ export default function DataExport({
       setExportError(disabledReason ?? "The export is not available while a solve is in flight.");
       return;
     }
-    if (!results) return;
+    if (!results && !buildScript) return;
     setExporting(true);
     setExportError(null);
     
     try {
-      let mScript = `% SuspensionLab Simulation Export\n`;
-      mScript += `% Generated on: ${new Date().toISOString()}\n`;
-      mScript += `% Note: f_n_s / zeta_s / omega_n_s are coupled 4-state ODE eigenvalues (distinct from uncoupled sqrt(k_w/m_s) preview).\n\n`;
-      
-      const arrays: Record<string, number[]> = {};
-      const scalars: Record<string, number | string> = {};
-
-      // Parse results into arrays and scalars
-      for (const [key, value] of Object.entries(results)) {
-        if (Array.isArray(value) && value.length > 0 && typeof value[0] === "number") {
-          arrays[key] = value as number[];
-        } else if (typeof value === "number" || typeof value === "string") {
-          scalars[key] = value;
-        }
-      }
-
-      // Write scalars
-      mScript += `% --- Parameters & KPIs ---\n`;
-      for (const [key, value] of Object.entries(scalars)) {
-        if (typeof value === "string") {
-          mScript += `${key} = '${value.replace(/'/g, "''")}';\n`;
-        } else {
-          mScript += `${key} = ${value};\n`;
-        }
-      }
-      mScript += `\n`;
-
-      // Write arrays
-      mScript += `% --- Time Series & Arrays ---\n`;
-      for (const [key, value] of Object.entries(arrays)) {
-        // Format array as MATLAB vector: [v1, v2, v3, ...]
-        mScript += `${key} = [`;
-        mScript += value.map(v => Number.isFinite(v) ? v.toString() : "NaN").join(", ");
-        mScript += `];\n`;
-      }
-      mScript += `\n`;
-
-      // Add basic plotting if time exists
-      if (arrays["time"]) {
-        mScript += `% --- Basic Visualization ---\n`;
-        mScript += `figure('Name', 'SuspensionLab Results', 'Color', 'w');\n`;
-        
-        const yVars = ["z_s", "ddz_s", "susp_travel", "a_y", "yaw_rate"];
-        const toPlot = yVars.filter(v => arrays[v]);
-        
-        if (toPlot.length > 0) {
-          toPlot.forEach((v, idx) => {
-            mScript += `subplot(${toPlot.length}, 1, ${idx + 1});\n`;
-            mScript += `plot(time, ${v}, 'LineWidth', 1.5);\n`;
-            mScript += `grid on;\n`;
-            mScript += `ylabel('${v.replace(/_/g, "\\_")}');\n`;
-            if (idx === toPlot.length - 1) mScript += `xlabel('Time (s)');\n`;
-          });
-        }
+      // A page that knows its payload builds its own script. Everything else
+      // hands over a bag of channels for the flat writer.
+      let mScript: string;
+      if (buildScript) {
+        mScript = buildScript();
+      } else {
+        mScript = genericMatlabScript(results ?? {}, { fileName, modelNote });
       }
 
       // Trigger download
@@ -110,7 +73,7 @@ export default function DataExport({
     } finally {
       setExporting(false);
     }
-  }, [results, fileName, disabled, disabledReason]);
+  }, [results, fileName, disabled, disabledReason, buildScript, modelNote]);
 
   return (
     <PlanGate required="PRO" compact feature="Export MATLAB">
