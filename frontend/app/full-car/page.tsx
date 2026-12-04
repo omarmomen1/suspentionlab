@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useJobPolling } from "../../hooks/useJobPolling";
 import { promptModal } from "../../components/sim/ModalHost";
+import { FULL_CAR_MASS_INPUT_LABEL, fullCarMassNote, fullCarTotalMassKg } from "../../lib/fullCarMass";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 
 import {
@@ -504,7 +505,7 @@ function FullCarDashboard() {
             // m_s is the sprung mass only. The static corner loads on the tire-load
             // instrument add the unsprung masses, so the panel states both numbers.
             { label: "Sprung mass", value: String(params.m_s), unit: "kg" },
-            { label: "Total mass (incl. unsprung)", value: String(params.m_s + 2 * params.m_uf + 2 * params.m_ur), unit: "kg" },
+            { label: "Total mass (incl. unsprung)", value: String(fullCarTotalMassKg(params)), unit: "kg" },
             { label: "Roll inertia Ix", value: String(params.I_x), unit: "kg·m²" },
             { label: "Pitch inertia Iy", value: String(params.I_y), unit: "kg·m²" },
             { label: "Wheelbase", value: String(params.L), unit: "m" },
@@ -543,7 +544,8 @@ function FullCarDashboard() {
               </select>
             </div>
             <ParamSection title="Inertia">
-              <ParameterInput label="Total Mass" val={params.m_s} unit="kg" min={1} onChange={(v) => setParams({ ...params, m_s: v })} />
+              <ParameterInput label={FULL_CAR_MASS_INPUT_LABEL} val={params.m_s} unit="kg" min={1} onChange={(v) => setParams({ ...params, m_s: v })} />
+              <p className="text-xs text-gray-500 -mt-2" data-testid="fcar-total-mass-note">{fullCarMassNote(params)}</p>
               <ParameterInput label="Roll Inertia Ix" val={params.I_x} unit="kg·m²" min={1} onChange={(v) => setParams({ ...params, I_x: v })} />
               <ParameterInput label="Pitch Inertia Iy" val={params.I_y} unit="kg·m²" min={1} onChange={(v) => setParams({ ...params, I_y: v })} />
               <ParameterInput label="Wheelbase L" val={params.L} unit="m" step={0.1} min={0.1} onChange={(v) => setParams({ ...params, L: v })} />
