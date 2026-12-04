@@ -133,32 +133,82 @@ async def _apply_license_upgrade(
     )
 
 
+def _product_id_list(raw: str | None) -> list[str]:
+    """Parse a Gumroad product-id setting into the ids it names.
+
+    Gumroad cannot convert a one-time product into a membership product, so
+    replacing a product means publishing a new one under a new id. Both id
+    settings accept a comma-separated list, which lets the old and the new
+    product be valid at the same time during the switch: keys already sold on
+    the old product still activate, and cancellation notifications for old
+    subscriptions are still accepted.
+
+    Order is preserved and duplicates are dropped, so the first id is the one
+    a caller sees first and a repeated id is never tried twice.
+    """
+    ids: list[str] = []
+    for chunk in (raw or "").split(","):
+        pid = chunk.strip()
+        if pid and pid not in ids:
+            ids.append(pid)
+    return ids
+
+
+def _configured_pro_product_ids() -> list[str]:
+    return _product_id_list(settings.gumroad_product_id)
+
+
+def _configured_team_product_ids() -> list[str]:
+    return _product_id_list(settings.gumroad_team_product_id)
+
+
+def _configured_product_ids() -> list[str]:
+    """Every product id this server maps to a plan (Pro or Team Pass)."""
+    ids = _configured_pro_product_ids()
+    for tid in _configured_team_product_ids():
+        if tid not in ids:
+            ids.append(tid)
+    return ids
+
+
 def _build_gumroad_verify_candidates(license_key: str) -> list[tuple[PlanTier, dict[str, str]]]:
-    """Build ordered (target_plan, payload) candidates for Gumroad license verification."""
-    pro_id = (settings.gumroad_product_id or "").strip()
-    team_id = (settings.gumroad_team_product_id or "").strip()
+    """Build ordered (target_plan, payload) candidates for Gumroad license verification.
+
+    One candidate per configured product id. The permalink is used only when no
+    product id is configured at all, which is the pre-existing fallback.
+    """
+    pro_ids = _configured_pro_product_ids()
+    team_ids = _configured_team_product_ids()
     permalink = (settings.gumroad_product_permalink or "").strip()
 
     candidates: list[tuple[PlanTier, dict[str, str]]] = []
-    if pro_id:
+    for pro_id in pro_ids:
         candidates.append((PlanTier.PRO, {"product_id": pro_id, "license_key": license_key, "increment_uses_count": "false"}))
-    elif permalink:
+    if not pro_ids and permalink:
         candidates.append((PlanTier.PRO, {"product_permalink": permalink, "license_key": license_key, "increment_uses_count": "false"}))
 
-    if team_id and team_id != pro_id:
-        candidates.append((PlanTier.ENTERPRISE, {"product_id": team_id, "license_key": license_key, "increment_uses_count": "false"}))
+    for team_id in team_ids:
+        if team_id not in pro_ids:
+            candidates.append((PlanTier.ENTERPRISE, {"product_id": team_id, "license_key": license_key, "increment_uses_count": "false"}))
 
     return candidates
 
 
 async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier]:
-    """Verify a Gumroad license against configured product_id / product_permalink and team product_id."""
+    """Verify a Gumroad license against every configured product id.
+
+    The plan comes from the product the purchase actually belongs to, never from
+    the position of that product in the configured list. A purchase Gumroad
+    accepts for a product this server does not map to a plan is refused with the
+    product id named, rather than being granted or downgraded silently.
+    """
     candidates = _build_gumroad_verify_candidates(license_key)
     if not candidates:
         raise HTTPException(status_code=503, detail="Gumroad configuration is missing.")
 
     url = "https://api.gumroad.com/v2/licenses/verify"
-    team_id = (settings.gumroad_team_product_id or "").strip()
+    pro_ids = _configured_pro_product_ids()
+    team_ids = _configured_team_product_ids()
 
     async with httpx.AsyncClient() as client:
         for candidate_plan, payload in candidates:
@@ -170,12 +220,41 @@ async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier]:
                 raise HTTPException(status_code=502, detail="Failed to verify license with Gumroad.")
 
             if data.get("success"):
-                purchase = data.get("purchase", {})
-                if team_id and purchase.get("product_id") == team_id:
+                purchase = data.get("purchase", {}) or {}
+                purchase_product_id = str(purchase.get("product_id") or "").strip()
+                if purchase_product_id and purchase_product_id in team_ids:
                     return data, PlanTier.ENTERPRISE
-                return data, candidate_plan
+                if purchase_product_id and purchase_product_id in pro_ids:
+                    return data, PlanTier.PRO
+                if "product_permalink" in payload:
+                    # The permalink lookup pins no product id; the purchase is the
+                    # one that permalink names, so the candidate's plan stands.
+                    return data, candidate_plan
+                logger.error(
+                    "Gumroad accepted a license for product id %r, which is not configured here.",
+                    purchase_product_id,
+                )
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"Gumroad accepted this license key for product id {purchase_product_id!r}, "
+                        "which this server does not map to a SuspensionLab plan. The key was not "
+                        f"redeemed and no plan was changed. Product ids configured here: "
+                        f"{', '.join(_configured_product_ids()) or 'none'}."
+                    ),
+                )
 
-    raise HTTPException(status_code=400, detail="Invalid or deactivated license key.")
+    tried = [p["product_id"] for _plan, p in candidates if "product_id" in p]
+    raise HTTPException(
+        status_code=400,
+        detail=(
+            "Gumroad did not accept this license key for any SuspensionLab product configured on "
+            f"this server (product ids tried: {', '.join(tried) if tried else 'none, the permalink fallback was used'}). "
+            "The key was not redeemed and no plan was changed. If you have just bought a new "
+            "membership, the store may not be configured for it yet - email "
+            "support@suspensionlab.pro with your license key and we will activate it."
+        ),
+    )
 
 
 @router.post("/verify-license", response_model=LicenseVerificationResponse)
@@ -308,15 +387,26 @@ async def _handle_gumroad_subscription_end(
     license_key = str(form.get("license_key", "") or "").strip()
     product_id = str(form.get("product_id", "") or "").strip()
 
-    known_products = {
-        p for p in (
-            (settings.gumroad_product_id or "").strip(),
-            (settings.gumroad_team_product_id or "").strip(),
-        ) if p
-    }
-    if not license_key or not product_id or product_id not in known_products:
-        logger.warning("Gumroad %s rejected: unknown product or missing license_key.", resource_name)
-        raise HTTPException(status_code=403, detail="Invalid subscription notification.")
+    known_products = _configured_product_ids()
+    if not license_key or not product_id:
+        logger.warning("Gumroad %s rejected: missing product_id or license_key.", resource_name)
+        raise HTTPException(
+            status_code=403,
+            detail=f"Gumroad {resource_name} notification is missing its product_id or license_key.",
+        )
+    if product_id not in known_products:
+        logger.warning(
+            "Gumroad %s rejected: product id %r is not configured here (configured: %s).",
+            resource_name, product_id, ", ".join(known_products) or "none",
+        )
+        raise HTTPException(
+            status_code=403,
+            detail=(
+                f"Gumroad {resource_name} notification refused: product id {product_id!r} is not a "
+                f"SuspensionLab product configured on this server (configured: "
+                f"{', '.join(known_products) or 'none'}). Nothing was changed."
+            ),
+        )
 
     result = await db.execute(
         select(User).where(User.gumroad_license_key == license_key).with_for_update()
