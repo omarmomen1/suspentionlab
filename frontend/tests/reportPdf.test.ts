@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import fs from "fs";
 import { handlingReport, type HandlingReportInput } from "../lib/report/handling";
 import { lap14Report } from "../lib/report/lap14";
 import { legacyReport } from "../lib/report/legacy";
@@ -228,5 +229,53 @@ describe("axis ranges come from the data", () => {
     expect(r.min).toBe(0);
     expect(r.max).toBeGreaterThanOrEqual(1.167);
     expect(ticks(r)[0]).toBe(0);
+  });
+});
+
+describe("setup units", () => {
+  const table = () => handlingReport(input()).sections.find((s) => s.table?.columns[0] === "Parameter")?.table;
+
+  it("quotes the ARB rate in the unit the solver takes it in", () => {
+    const units = Object.fromEntries((table()?.rows ?? []).map((r) => [r[0], r[2]]));
+    // K_arb is added to 0.5 * K_spring * track^2 to form roll stiffness, so it is
+    // a roll stiffness term in N*m/rad. N/m would be a wheel rate, a different bar.
+    expect(units["ARB rate, front"]).toBe("Nm/rad");
+    expect(units["ARB rate, rear"]).toBe("Nm/rad");
+    expect(units["Spring rate, front"]).toBe("N/m");
+    expect(units["Spring rate, rear"]).toBe("N/m");
+  });
+
+  it("prints the values unchanged", () => {
+    const values = Object.fromEntries((table()?.rows ?? []).map((r) => [r[0], r[1]]));
+    expect(values["ARB rate, front"]).toBe("20000");
+    expect(values["ARB rate, rear"]).toBe("10000");
+    expect(values["Requested roll stiffness split, front"]).toBe("55.0");
+  });
+
+  it("takes the label from one place, not a copy in each file", () => {
+    const page = fs.readFileSync(new URL("../app/handling/page.tsx", import.meta.url), "utf8");
+    const report = fs.readFileSync(new URL("../lib/report/handling.ts", import.meta.url), "utf8");
+    for (const source of [page, report]) expect(source).toContain("ARB_RATE_UNIT");
+    // No ARB row may carry a unit string of its own.
+    expect(page).not.toMatch(/ARB [FR]".*unit: "/);
+    expect(report).not.toMatch(/row\("ARB rate[^)]*"(N\/m|Nm\/rad)"/);
+  });
+});
+
+describe("the two roll stiffness numbers say which is which", () => {
+  const doc = () => handlingReport(input());
+
+  it("names the split the request carried, and keeps its value", () => {
+    const table = doc().sections.find((s) => s.table?.columns[0] === "Parameter")?.table;
+    const rows = Object.fromEntries((table?.rows ?? []).map((r) => [r[0], r[1]]));
+    expect(rows["Requested roll stiffness split, front"]).toBe("55.0");
+    expect(rows["Roll stiffness split, front"]).toBeUndefined();
+  });
+
+  it("names the share the solver computed, and keeps its value", () => {
+    const fields = doc().sections.flatMap((s) => s.fields ?? []);
+    const solved = fields.find((f) => f.label === "Solved front roll stiffness share");
+    expect(solved?.value).toBe("54.7");
+    expect(fields.find((f) => f.label === "Front roll stiffness share")).toBeUndefined();
   });
 });

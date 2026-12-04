@@ -10,6 +10,7 @@
  * so and carries no sections.
  */
 
+import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../units";
 import {
   ReportChart,
   ReportDocument,
@@ -100,7 +101,7 @@ function provenanceRows(input: HandlingReportInput): ReportField[] {
   rows.push(
     field(
       "Setup",
-      `${request.setupId} · roll stiffness split ${(input.rollDist * 100).toFixed(1)}% front`
+      `${request.setupId} · requested roll stiffness split ${(input.rollDist * 100).toFixed(1)}% front`
     )
   );
 
@@ -187,11 +188,15 @@ function setupTable(params: HandlingReportInput["params"], rollDist: number): Re
       row("CG height", params.h_cg.toFixed(2), "m"),
       row("Track width, front", params.tw_f.toFixed(2), "m"),
       row("Track width, rear", params.tw_r.toFixed(2), "m"),
-      row("Spring rate, front", params.K_spring_f.toFixed(0), "N/m"),
-      row("Spring rate, rear", params.K_spring_r.toFixed(0), "N/m"),
-      row("ARB rate, front", params.K_arb_f.toFixed(0), "N/m"),
-      row("ARB rate, rear", params.K_arb_r.toFixed(0), "N/m"),
-      row("Roll stiffness split, front", (rollDist * 100).toFixed(1), "%"),
+      row("Spring rate, front", params.K_spring_f.toFixed(0), SPRING_RATE_UNIT),
+      row("Spring rate, rear", params.K_spring_r.toFixed(0), SPRING_RATE_UNIT),
+      // The solver adds this to the spring roll stiffness, so it is a roll
+      // stiffness term in N*m/rad, not a wheel rate in N/m.
+      row("ARB rate, front", params.K_arb_f.toFixed(0), ARB_RATE_UNIT),
+      row("ARB rate, rear", params.K_arb_r.toFixed(0), ARB_RATE_UNIT),
+      // The split the request carried in, not the one the solver computed from
+      // these rates. The computed share is printed in the steady-state section.
+      row("Requested roll stiffness split, front", (rollDist * 100).toFixed(1), "%"),
       row("Lift coefficient Cl", params.C_l.toFixed(2), "—"),
       row("Drag coefficient Cd", params.C_d.toFixed(2), "—"),
       row("Frontal area", params.frontal_area.toFixed(2), "m²"),
@@ -214,7 +219,7 @@ function steadyState(input: HandlingReportInput): ReportSection | null {
       : absent("Limiting axle", why),
     numField("Neutral-steer lateral acceleration", d.neutral_steer_ay_g, "g", 3, why),
     numField("Critical speed", d.critical_speed_kph, "km/h", 0, "No finite critical speed: the car is not oversteer-unstable in this sweep."),
-    numField("Front roll stiffness share", lts.front_roll_stiffness_pct, "%", 1, why),
+    numField("Solved front roll stiffness share", lts.front_roll_stiffness_pct, "%", 1, why),
     numField("Front static weight share", lts.front_weight_pct, "%", 1, why),
     numField("Front aero downforce at test speed", lts.front_aero_downforce_n, "N", 1, why),
     numField("Rear aero downforce at test speed", lts.rear_aero_downforce_n, "N", 1, why),

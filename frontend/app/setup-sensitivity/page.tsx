@@ -12,6 +12,7 @@ import { SETUP_SENS_INVENTORY, SETUP_SENS_PANELS } from "../../components/studio
 import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useAuth } from "../../contexts/AuthContext";
 import PlanGate from "../../components/PlanGate";
+import { KN_PER_M } from "../../lib/units";
 import SetupDiffViewer from "../../components/sim/SetupDiffViewer";
 import { INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 
@@ -244,8 +245,10 @@ function SetupSensitivityContent() {
     ...(ab?.understeer_tendency ? [{ label: "Understeer tendency", value: ab.understeer_tendency === "more" ? "More understeer" : ab.understeer_tendency === "less" ? "Less understeer" : "Balanced" }] : []),
     { label: "Front spring rate", value: fmt(si.k_spring_front_nm / 1000, 1), unit: "kN/m" },
     { label: "Rear spring rate", value: fmt(si.k_spring_rear_nm / 1000, 1), unit: "kN/m" },
-    { label: "Front ARB rate", value: fmt(si.k_arb_front_nm / 1000, 1), unit: "kN/m" },
-    { label: "Rear ARB rate", value: fmt(si.k_arb_rear_nm / 1000, 1), unit: "kN/m" },
+    // Wheel rate: the backend builds roll stiffness as 0.5*k*track^2 + k_arb*track^2,
+    // so this field is N/m, shown here in kN/m. Not the handling model's Nm/rad term.
+    { label: "Front ARB rate", value: fmt(si.k_arb_front_nm / 1000, 1), unit: KN_PER_M },
+    { label: "Rear ARB rate", value: fmt(si.k_arb_rear_nm / 1000, 1), unit: KN_PER_M },
     { label: "Front ride height", value: fmt(si.ride_height_front_mm, 0), unit: "mm" },
     { label: "Rear ride height", value: fmt(si.ride_height_rear_mm, 0), unit: "mm" },
     { label: "Speed at operating point", value: fmt(result.operating_point.speed_kmh, 0), unit: "km/h" },
@@ -550,8 +553,8 @@ function SetupSensitivityContent() {
                       {[
                         { label: "Front spring rate", value: `${(si.k_spring_front_nm / 1000).toFixed(1)} kN/m` },
                         { label: "Rear spring rate", value: `${(si.k_spring_rear_nm / 1000).toFixed(1)} kN/m` },
-                        { label: "Front ARB rate", value: `${(si.k_arb_front_nm / 1000).toFixed(1)} kN/m` },
-                        { label: "Rear ARB rate", value: `${(si.k_arb_rear_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "Front ARB rate", value: `${(si.k_arb_front_nm / 1000).toFixed(1)} ${KN_PER_M}` },
+                        { label: "Rear ARB rate", value: `${(si.k_arb_rear_nm / 1000).toFixed(1)} ${KN_PER_M}` },
                         { label: "ARB balance (front)", value: `${(si.arb_balance_fraction * 100).toFixed(1)}%`, ok: si.arb_balance_fraction >= 0.44 && si.arb_balance_fraction <= 0.54 },
                         { label: "Front ride height", value: `${si.ride_height_front_mm.toFixed(0)} mm`, ok: si.ride_height_front_mm >= 15 },
                         { label: "Rear ride height", value: `${si.ride_height_rear_mm.toFixed(0)} mm`, ok: si.ride_height_rear_mm >= 25 },

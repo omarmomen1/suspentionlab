@@ -13,6 +13,7 @@ import {
   ArrowRight,
   Sliders,
 } from "lucide-react";
+import { N_PER_MM } from "../../lib/units";
 import Plot from "./Plot";
 import { darkLayout } from "./theme";
 import DifferenceRibbon from "../v2/instruments/DifferenceRibbon";
@@ -509,10 +510,12 @@ export default function LapDeltaView({
               { label: "Downforce Cl", key: "cl", unit: "" },
               { label: "Drag Cd", key: "cd", unit: "" },
               { label: "Tire Grip μ", key: "tire_mu", unit: "" },
-              { label: "Front Spring", key: "front_spring_rate", unit: "N/mm" },
-              { label: "Rear Spring", key: "rear_spring_rate", unit: "N/mm" },
-              { label: "Front ARB", key: "front_arb", unit: "N/mm" },
-              { label: "Rear ARB", key: "rear_arb", unit: "N/mm" },
+              { label: "Front Spring", key: "front_spring_rate", unit: N_PER_MM },
+              { label: "Rear Spring", key: "rear_spring_rate", unit: N_PER_MM },
+              // The lap-sim setup panel works in N/mm wheel rates (lap-sim/page.tsx),
+              // which it multiplies by 1000 before the model sees them.
+              { label: "Front ARB", key: "front_arb", unit: N_PER_MM },
+              { label: "Rear ARB", key: "rear_arb", unit: N_PER_MM },
               { label: "Front RC", key: "front_rc_height", unit: "mm" },
               { label: "Rear RC", key: "rear_rc_height", unit: "mm" },
             ].map(({ label, key, unit }) => {

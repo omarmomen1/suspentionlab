@@ -21,6 +21,7 @@ import {
   WhatChangedResponse,
   RunDecisionResponse,
 } from "../../lib/api_client";
+import { ARB_WHEEL_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 
 export interface ActiveSetupSnapshot {
   k_spring_front: number;
@@ -55,10 +56,12 @@ function computeLocalSetupDiff(
     label: string;
     unit: string;
   }> = [
-    { key: "k_spring_front", label: "Front Spring Stiffness (k_s,f)", unit: "N/m" },
-    { key: "k_spring_rear", label: "Rear Spring Stiffness (k_s,r)", unit: "N/m" },
-    { key: "k_arb_front", label: "Front ARB Stiffness (k_arb,f)", unit: "N/m" },
-    { key: "k_arb_rear", label: "Rear ARB Stiffness (k_arb,r)", unit: "N/m" },
+    { key: "k_spring_front", label: "Front Spring Stiffness (k_s,f)", unit: SPRING_RATE_UNIT },
+    { key: "k_spring_rear", label: "Rear Spring Stiffness (k_s,r)", unit: SPRING_RATE_UNIT },
+    // Wheel rates, the same field the sensitivity page and the canonical spec
+    // quote: the backend multiplies these by the track term for roll stiffness.
+    { key: "k_arb_front", label: "Front ARB Stiffness (k_arb,f, at wheel)", unit: ARB_WHEEL_RATE_UNIT },
+    { key: "k_arb_rear", label: "Rear ARB Stiffness (k_arb,r, at wheel)", unit: ARB_WHEEL_RATE_UNIT },
     { key: "ride_height_front", label: "Front Ride Height (h_f)", unit: "mm" },
     { key: "ride_height_rear", label: "Rear Ride Height (h_r)", unit: "mm" },
   ];
