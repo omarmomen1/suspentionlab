@@ -511,8 +511,9 @@ class SuspensionConfig:
 
     Attributes
     ----------
-    k_spring_front    : float  Front spring rate at the wheel [N/m]
-    k_spring_rear     : float  Rear spring rate at the wheel [N/m]
+    k_spring_front    : float  Front coil spring rate, measured along the spring [N/m]
+                               (wheel rate = k_spring * motion_ratio**2)
+    k_spring_rear     : float  Rear coil spring rate, measured along the spring [N/m]
     k_arb_front       : float  Front anti-roll bar rate at the wheel [N/m]
                                (effective roll stiffness contribution per wheel)
     k_arb_rear        : float  Rear anti-roll bar rate at the wheel [N/m]
@@ -525,8 +526,8 @@ class SuspensionConfig:
     Notes on roll stiffness
     -----------------------
     Per-axle roll stiffness [Nm/rad]:
-        K_phi_front = (k_spring_front + k_arb_front) * track_front² / 2
-        K_phi_rear  = (k_spring_rear  + k_arb_rear)  * track_rear²  / 2
+        K_phi_front = (k_spring_front * motion_ratio_front² + k_arb_front) * track_front² / 2
+        K_phi_rear  = (k_spring_rear  * motion_ratio_rear²  + k_arb_rear)  * track_rear²  / 2
 
     ARB balance = K_phi_front / (K_phi_front + K_phi_rear)
     This determines understeer/oversteer balance under cornering.
