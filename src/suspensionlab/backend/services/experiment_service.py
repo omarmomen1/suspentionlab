@@ -363,6 +363,32 @@ def check_engineering_constraints(cand_params: Dict[str, Any], cand_metrics: Dic
     return all_passed, constraints
 
 
+def _grid_corner_warnings(frontier_rows, bounds):
+    """One warning per Pareto-optimal row that sits on a swept parameter bound.
+
+    bounds: {name: (lo, hi, n_steps)}. Same tolerance (1e-6 of the span) and wording
+    as ParetoFrontier.corner_warnings, computed from numbers the response already holds.
+    """
+    warnings = []
+    for row in frontier_rows:
+        pinned = []
+        for name, (lo, hi, _n) in bounds.items():
+            if name not in row.get("params", {}):
+                continue
+            v = float(row["params"][name])
+            span = abs(hi - lo) or 1.0
+            if abs(v - lo) <= 1e-6 * span:
+                pinned.append(f"{name}=LOWER({lo})")
+            elif abs(v - hi) <= 1e-6 * span:
+                pinned.append(f"{name}=UPPER({hi})")
+        if pinned:
+            warnings.append(
+                "Corner solution: Pareto-optimal point pins " + ", ".join(pinned)
+                + " \u2014 the true optimum may lie outside the searched range; widen the bounds."
+            )
+    return warnings
+
+
 class ExperimentService:
     @staticmethod
     async def run_experiment(
@@ -838,6 +864,10 @@ class ExperimentService:
 
         frontier = opt.optimize(qc_params, prof, objectives, constraints, ranges_tuple)
         frontier_dict = frontier.to_dict()
+        corner_warnings = _grid_corner_warnings(frontier_dict.get("frontier", []), ranges_tuple)
+        # The optimizer ships at most 50 feasible rows while the counts cover the whole
+        # sweep; compare them here so a truncation is stated rather than left to notice.
+        truncated = int(frontier_dict.get("n_feasible", 0)) > len(frontier_dict.get("all_feasible", []))
 
         # Add engineering explanations to candidates
         candidates = []
@@ -916,9 +946,25 @@ class ExperimentService:
             "pareto_optimal_count": frontier_dict.get("n_pareto_optimal", 0),
             "objectives": frontier_dict.get("objectives", []),
             "candidates": candidates,
+            # Counts above describe the whole sweep. `candidates` is capped by the
+            # optimizer, so say so instead of leaving the reader to compare numbers.
+            "candidates_shipped": len(candidates),
+            "candidates_truncated": truncated,
+            "candidates_note": (
+                f"Showing {len(candidates)} of {frontier_dict.get('n_feasible', 0)} feasible setups; "
+                f"{frontier_dict.get('n_pareto_optimal', 0)} are Pareto-optimal across the full sweep, "
+                "and the listed rows may include fewer of them."
+                if truncated else None
+            ),
             "pareto_frontier": [c for c in candidates if c["is_pareto_optimal"]],
             "best_compromise": best,
             "best_compromise_explanation": best_explanation,
+            # A Pareto-optimal point that sits on a parameter bound means the true
+            # optimum probably lies outside the swept range. Computed here from the
+            # frontier rows and the swept bounds (same rule and wording as
+            # ParetoFrontier.corner_warnings) so the page cannot present a corner
+            # solution as an unqualified recommendation.
+            "corner_warnings": corner_warnings,
             "validation_state": "UNVALIDATED",
             # Wave 16 item 1: this is a grid sweep with Pareto ranking, not NSGA-II.
             "solver": "scipy.integrate.solve_ivp(RK45, rtol=1e-6) + exhaustive grid sweep with Pareto ranking",
