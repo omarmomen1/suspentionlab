@@ -1,5 +1,6 @@
 "use client";
 
+import { buildLapSimVehicle } from "../../lib/lapSimVehicle";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
@@ -1447,27 +1448,7 @@ export default function LapSimPage() {
         mode: currentTab,
         track: selectedCircuitId === "fsae_michigan" ? "fsae_endurance" : selectedCircuitId,
         circuit_id: selectedCircuitId,
-        vehicle: {
-          total_mass: activeCfg.mass,
-          wheelbase: activeCfg.wheelbase,
-          cog_dist_front: activeCfg.cog_dist_front,
-          h_cog: activeCfg.h_cog,
-          max_power_kw: activeCfg.power_kw,
-          brake_front_bias: activeCfg.brake_bias_front / 100,
-          cl_base: activeCfg.cl,
-          cd_base: activeCfg.cd,
-          aero_balance_front: activeCfg.aero_balance_front / 100.0,
-          frontal_area: activeCfg.frontal_area,
-          tire_mu: activeCfg.tire_mu,
-          front_spring_rate: activeCfg.front_spring_rate,
-          rear_spring_rate: activeCfg.rear_spring_rate,
-          front_arb: activeCfg.front_arb,
-          rear_arb: activeCfg.rear_arb,
-          front_rc_height: activeCfg.front_rc_height,
-          rear_rc_height: activeCfg.rear_rc_height,
-          static_rh_front_mm: activeCfg.static_rh_front_mm,
-          static_rh_rear_mm: activeCfg.static_rh_rear_mm,
-        },
+        vehicle: buildLapSimVehicle(activeCfg),
       };
 
       if (includeElevation && selectedCircuitId === "spa") payload.with_elevation = true;

@@ -1,0 +1,22 @@
+{
+  "total_mass": 295,
+  "wheelbase_m": 1.55,
+  "weight_dist_front": 0.48387096774193544,
+  "cg_height_m": 0.28,
+  "track_front_m": 1.22,
+  "track_rear_m": 1.2,
+  "max_power_kw": 80,
+  "brake_front_bias": 0.6,
+  "cl_base": 1.85,
+  "cd_base": 1.05,
+  "aero_balance_front": 0.48,
+  "tire_mu": 1.45,
+  "front_spring_rate": 55,
+  "rear_spring_rate": 65,
+  "front_arb": 18,
+  "rear_arb": 14,
+  "front_rc_height": 25,
+  "rear_rc_height": 32,
+  "static_rh_front_mm": 35,
+  "static_rh_rear_mm": 42
+}
