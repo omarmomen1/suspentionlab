@@ -84,7 +84,7 @@ describe("BlueprintSVG", () => {
     expect(s).toContain("2D Blueprint");
     expect(s).toContain("3D Rig");
     expect(s).toContain("SuspensionKinematics3D");
-    expect(s).toContain("staticAlignmentFor");
+    expect(s).toContain("withStaticAlignment");
   });
 });
 
