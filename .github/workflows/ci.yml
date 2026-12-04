@@ -112,6 +112,39 @@ jobs:
           alembic heads 2>/dev/null
           test "$HEADS" -eq 1 || { echo "ERROR: expected exactly 1 alembic head, found $HEADS"; exit 1; }
 
+      # ── PROPOSAL (not required, not a merge candidate as-is) ─────────────────
+      # The Stanford dataset is public, needs no auth, and is already pinned by
+      # SHA-256 in docs/phase3_dataset_manifest.md and docs/phase3d_parameter_governance.md.
+      # Fetching it here is what turns the phase 3/5 provenance artifacts from
+      # clean-clone skips into real tests. Cached on the hash: a warm run restores
+      # and checksums, it does not download.
+      - name: Restore the Stanford validation dataset from cache
+        uses: actions/cache@v4   # TODO pin to a sha before this can merge (repo convention)
+        with:
+          path: data/external/stanford_vw_golf_thunderhill_2023_11.csv
+          key: stanford-vw-golf-thunderhill-2023-11-489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3
+
+      # On a hash mismatch this step FAILS the job. A cached file that does not match is
+      # refetched, never trusted, and the fetched file is checksummed before any producer
+      # reads it. There is deliberately no fallback path that could pass a stale or
+      # tampered file through to the producers.
+      - name: Fetch and verify the Stanford validation dataset
+        env:
+          DATASET_URL: https://stacks.stanford.edu/file/hh613qz0317/VehicleDynamicsDataset/Nov2023/2023-11.csv
+          DATASET_SHA256: 489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3
+        run: |
+          set -euo pipefail
+          target=data/external/stanford_vw_golf_thunderhill_2023_11.csv
+          mkdir -p "$(dirname "$target")"
+          if [ -f "$target" ] && echo "$DATASET_SHA256  $target" | sha256sum -c --status; then
+            echo "cache hit: $target already matches the pinned SHA-256"
+          else
+            echo "fetching $DATASET_URL"
+            curl -fsSL --retry 3 --retry-delay 5 -o "$target" "$DATASET_URL"
+          fi
+          echo "$DATASET_SHA256  $target" | sha256sum -c -
+          stat -c '%s bytes  %n' "$target"
+
       - name: Generate test fixtures and report what cannot be generated
         # tests/ARTIFACTS.md: runs every producer that can run from a clean clone and prints, per
         # missing artifact, why it cannot (the Stanford CSV is not in the repo). Never fails the job;
@@ -121,6 +154,9 @@ jobs:
         run: python scripts/ci_generate_fixtures.py --run
 
       - name: Run pytest with coverage
+        # PROPOSAL: continue-on-error only on this branch, so newly-executing tests
+        # are visible as a list rather than as a red gate. Remove before any merge.
+        continue-on-error: true
         run: |
           pytest tests/ \
             --cov=src/suspensionlab \
