@@ -553,7 +553,31 @@ NOT_TESTABLE = [
     ("powertrain / gear / ERS / brake models", "engine torque, gear ratios, brake torque not measured for the Civic."),
     ("aero map", "needs wind-tunnel or coast-down data. Not available."),
     ("optimiser, Monte Carlo, setup score, decision engine", "operate on solver outputs, no vehicle-level measurable of their own."),
+    ("per-wheel vertical loads on the Civic",
+     "no wheel-force transducer data for this car, so the per-wheel loads can only be checked against the rigid-body identity "
+     "m a_y h / t at the vehicle level. The front/rear split of the roll moment stays an ASSUMED input (lltd), so a transfer "
+     "total that matches measured data does not make the split measured."),
+    ("any measured skidpad or lap time, for a preset or for the Civic",
+     "no measured skidpad or circuit time exists for the FSAE or GT3 presets (both synthetic) or for the Civic. ApexSim lap "
+     "times are checked against the solver's own previous run, which is arithmetic, not measurement."),
 ]
+
+COVERAGE = {
+    "checked_against_a_measured_car": [
+        "lap_sim lateral load transfer: m a_y h / t built from measured mass 1143.8 kg, CG height 0.513 m and mean track 1.4695 m, 3917.12 N at 1 g.",
+        "lap_sim static sum and static front share: measured weight and the measured 0.604 front distribution.",
+        "lap_sim longitudinal transfer: M a h / L, measured mass and CG height.",
+        "full_car, handling_diagram and dynamic_14dof transfer and static sums: the same vehicle-level measured reference.",
+        "Golf replay: measured yaw rate, speeds, wheel speeds, accelerations, roll and suspension travel from the Stanford lap.",
+    ],
+    "correct_arithmetic_only": [
+        "ApexSim skidpad and circuit lap times, all four presets: no measured lap or skidpad time exists for any preset or for the Civic, and the FSAE and GT3 presets are synthetic. A change there is the same model re-run with corrected arithmetic.",
+        "ApexSim corner loads at its own peak lateral g: the reference uses the solver's own a_y. The only measured bound in it is the rollover threshold t / (2h) = 1.43 g.",
+        "anything downstream of wheel loads inside the QSS lap sim (grip margin, lap times): no measured counterpart for the Civic.",
+        "the wheel-lift limiter: not exercised by any measured check. At 1 g the Civic is below its 1.43 g rollover threshold, so nothing lifts; its only engagement here is AX.llt at the model's own 1.50 g.",
+        "the Golf replay not moving when the load-transfer convention changed (0 of 96 channel-horizon metrics) is not evidence the fix is right: it only shows the 14-DOF path does not call the fixed functions.",
+    ],
+}
 
 
 def run_part_a() -> Dict[str, Any]:
@@ -576,7 +600,8 @@ def run_part_a() -> Dict[str, Any]:
                                 note=traceback.format_exc().splitlines()[-3].strip()))
     for solver, why in NOT_TESTABLE:
         checks.append(Check(solver, "NT", "not testable with held data", None, None, None, why, "n/a", "NOT_TESTABLE"))
-    return {"vehicle": civic.raw, "assumed_inputs": ASSUMED, "class_ranges": ranges, "checks": [asdict(c) for c in checks]}
+    return {"vehicle": civic.raw, "assumed_inputs": ASSUMED, "class_ranges": ranges, "coverage": COVERAGE,
+            "checks": [asdict(c) for c in checks]}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -790,6 +815,13 @@ def print_part_a(res: Dict[str, Any]) -> None:
     print("\nRide-band sensitivity to the ASSUMED wheel rates (shows the sanity verdict is set by the assumption):")
     for row in sensitivity_ride_band():
         print("  ", row)
+    print("\nWHAT THESE NUMBERS ARE CHECKED AGAINST (read this before treating a green tick as coverage):")
+    print("  checked against a measured car:")
+    for line in COVERAGE["checked_against_a_measured_car"]:
+        print("   -", line)
+    print("  correct arithmetic only, no measured counterpart:")
+    for line in COVERAGE["correct_arithmetic_only"]:
+        print("   -", line)
 
 
 def print_part_b(res: Dict[str, Any]) -> None:

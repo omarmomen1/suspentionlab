@@ -137,5 +137,17 @@ def test_unmeasurable_areas_are_named_not_silently_skipped(part_a):
     untestable = [c for c in part_a["checks"] if c["status"] == "NOT_TESTABLE"]
     assert untestable, "no area is declared untestable; they must be named, not skipped"
     names = " ".join(c["solver"] + " " + c["physical_check"] for c in untestable).lower()
-    for area in ["kinematics", "tyre", "damper", "powertrain", "aero", "optimiser"]:
+    for area in ["kinematics", "tyre", "damper", "powertrain", "aero", "optimiser",
+                 "per-wheel vertical loads", "skidpad or lap time"]:
         assert area in names, f"{area} is not declared untestable"
+
+
+def test_coverage_verdict_is_stated(part_a):
+    """A green tick must not read as coverage that does not exist: the output names what is measured."""
+    cov = part_a["coverage"]
+    measured = " ".join(cov["checked_against_a_measured_car"]).lower()
+    arithmetic = " ".join(cov["correct_arithmetic_only"]).lower()
+    assert "lap_sim lateral load transfer" in measured
+    assert "golf replay" in measured
+    for expected in ["apexsim skidpad and circuit lap times", "wheel-lift limiter", "not evidence the fix is right"]:
+        assert expected in arithmetic, expected
