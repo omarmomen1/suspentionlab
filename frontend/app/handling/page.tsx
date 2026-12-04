@@ -43,6 +43,7 @@ import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { HANDLING_INVENTORY, HANDLING_PANELS } from "./inventory";
+import { solveDebounceMs, solveOnMount } from "../../lib/solveSchedule";
 import { verdictStatus, gateValidatedTier, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
@@ -188,8 +189,12 @@ function HandlingDashboard() {
   const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
   const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
 
-  // Run initial solver on mount
+  // Spend a run on mount only where the page policy allows it. Handling does
+  // not: the workspace vehicle is seeded a tick after mount, so a mount run is
+  // paid on the default car and superseded immediately. "Solve Handling" or the
+  // first parameter change starts the analysis instead.
   useEffect(() => {
+    if (!solveOnMount("handling")) return;
     runFullAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -203,7 +208,7 @@ function HandlingDashboard() {
     }
     const timer = setTimeout(() => {
       runFullAnalysis();
-    }, 300);
+    }, solveDebounceMs("handling"));
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
