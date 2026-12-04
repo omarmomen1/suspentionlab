@@ -594,10 +594,21 @@ def run_phase3h1_audit():
         }
         print(f"  {cf_id:34s} | RMSE: {m_cf['rmse']:.4f} m/s | Exit Err: {exit_err_cf:+.4f} m/s | Energy Err: {integrated_energy_err_j/1e6:.3f} MJ")
 
+    # Derived from this run's own counterfactuals. A typed-in improvement goes stale the
+    # moment the physics moves, and this one had: 1.715 m/s / 38.3% was the pre-#74 value.
+    _cf_a_rmse = float(cf_results["CF_A_Baseline"]["vx_rmse_mps"])
+    _cf_b2_rmse = float(cf_results["CF_B2_MeasTorque_PhysicalRatio"]["vx_rmse_mps"])
+    _gear_correction_delta_mps = _cf_a_rmse - _cf_b2_rmse
+    _gear_correction_pct = _gear_correction_delta_mps / _cf_a_rmse * 100.0
+
     final_classifications = {
         "transmission_gear_clamping_discrepancy": {
             "classification": "PRIMARY_CONTRIBUTOR",
-            "justification": "Simulator clamped gear from 3rd (physical ratio 5.6426) to 6th (ratio 4.200), under-delivering axle torque by 36.9%. Correcting ratio in CF_B2 drops RMSE by 1.715 m/s (38.3%).",
+            "justification": (
+                "Simulator clamped gear from 3rd (physical ratio 5.6426) to 6th (ratio 4.200), "
+                f"under-delivering axle torque by 36.9%. Correcting ratio in CF_B2 drops RMSE by "
+                f"{_gear_correction_delta_mps:.3f} m/s ({_gear_correction_pct:.1f}%)."
+            ),
         },
         "synthetic_engine_torque_envelope": {
             "classification": "SECONDARY_CONTRIBUTOR",
@@ -774,7 +785,7 @@ $$P_{{\\text{{axle}}}} = T_{{\\text{{axle}}}} \\cdot \\omega_{{\\text{{wheel}}}}
 
 | Candidate Cause | Epistemic Classification | Quantitative Impact |
 | :--- | :---: | :--- |
-| **Gear Clamping Discrepancy** | **`PRIMARY_CONTRIBUTOR`** | 6th gear (4.20) forced vs 3rd gear (5.6426); correcting ratio in CF_B2 drops RMSE from 4.482 to 2.767 m/s (-38.3%). |
+| **Gear Clamping Discrepancy** | **`PRIMARY_CONTRIBUTOR`** | 6th gear (4.20) forced vs 3rd gear (5.6426); correcting ratio in CF_B2 drops RMSE from {_cf_a_rmse:.3f} to {_cf_b2_rmse:.3f} m/s (-{_gear_correction_pct:.1f}%). |
 | **Synthetic Torque Curve Error** | **`SECONDARY_CONTRIBUTOR`** | Crankshaft torque error is 15.3% (73.1 Nm vs 86.28 Nm); compounds at the axle. |
 | **Aerodynamic Drag Road Load** | **`PRIMARY_CONTRIBUTOR`** | CF_D (Zero Aero) reduces RMSE by 2.117 m/s (-47.2%); consumes 144.6 kJ retarding work. |
 | **Road Grade Gravity Road Load** | **`PRIMARY_CONTRIBUTOR`** | CF_F (Zero Grade) reduces RMSE by 1.694 m/s (-37.8%); extracts 126.2 kJ retarding work. |
