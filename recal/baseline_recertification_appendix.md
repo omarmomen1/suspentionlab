@@ -69,6 +69,24 @@ are unchanged here and still assert only that `0.7664` is absent.
 | `test_phase3h2_counterfactuals.py::test_gear_correction_impact` | contract threshold | 15.3% | > 20% | yes, down from 20.0%+ |
 | `test_phase3h2_counterfactuals.py::test_measured_torque_replay_counterfactual` | contract threshold | 30.3% | > 35% | yes, down |
 | `test_phase3h42_clutch_interface.py::test_clutch_interface_energy` | contract threshold | 2.080% | <= 2.0% | yes, improved from 2.119% |
+| `test_phase3c2_residual_experiment_integrity.py::test_fine_tire_sweep_objective_curve_and_classification` | stale expected range | Turn 4 optimum 1.28 at RMSE 1.6716; Turn 3 optimum 1.12 at RMSE 2.3306, both on the 15.0 base | `1.15 <= t4_opt <= 1.25` and `0.95 <= t3_opt <= 1.05` | yes, the base change moved the axis under the bounds |
+
+That c2 row is red on any tree where the artifacts exist, and invisible in CI, which skips the module
+in a clean clone: `data/` is gitignored, so the artifact it reads exists at no commit and the artifact
+gate skips all five of its tests. The bounds miss by one grid step on flat minima, measured from the
+31-point sweep in section 5:
+
+| window | asserted | measured optimum | RMSE at optimum | neighbours |
+|---|---|---|---|---|
+| Turn4_Sweeper | 1.15 to 1.25 | 1.28 | 1.6716 | 1.24 at 1.6725 (+0.0009), 1.32 at 1.6758 (+0.0042) |
+| Turn3_Hairpin | 0.95 to 1.05 | 1.12 | 2.3306 | 1.08 at 2.3326 (+0.0021), 1.16 at 2.3350 (+0.0044) |
+
+A minimum that is flat to 0.0009 across a grid step is a grid artefact in the bound, not a
+disagreement about the model. Two re-pins are prepared and neither is applied: `1.23 <= t4_opt <=
+1.33` with `1.07 <= t3_opt <= 1.17`, which keeps the old +/-0.05 width around the measured optima, or
+the grid-aligned `1.24 <= t4_opt <= 1.32` with `1.08 <= t3_opt <= 1.16`. The re-pin is held for his
+word on which base the pins should describe, since a bound written in `s_tire` terms means a
+different pKy1 on the 20.0 base than on the 15.0 one. Both asserts are unchanged in this PR.
 
 
 ## 4. Not run in this pass
@@ -237,4 +255,4 @@ Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 23 files across ten commits, 366 insertions, 78 deletions.
+markdown ships in this PR. 23 files across eleven commits, 384 insertions, 78 deletions.
