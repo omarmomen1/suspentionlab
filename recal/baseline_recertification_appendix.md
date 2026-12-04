@@ -22,24 +22,40 @@ the artifact it wrote. No expected value was edited before the artifact was rege
 
 ## 2. Test literals re-certified (old -> new)
 
-| file | line | old | new |
-|---|---|---|---|
-| `tests/test_phase3h1_counterfactuals.py` | 29 | 7.333 | 7.736797587395646 |
-| `tests/test_phase3h1_counterfactuals.py` | 39 | 4.9446 | 5.425744596488819 |
-| `tests/test_phase3h1_counterfactuals.py` | 54 | 2.3649 | 2.531340926579064 |
-| `tests/test_phase3h42_residual_allocation.py` | 74 | 44.86 | 49.61576867424895 |
-| `tests/test_phase3h43_rate_refinement.py` | 57 | 727.7 | 731.4813039956498 |
-| `tests/test_phase3h43_rate_refinement.py` | 69 | 23.90857 | 23.905717081046355 |
-| `tests/test_phase3h1_counterfactuals.py` | 30 | 1.475 | 1.5594153150947656 |
-| `tests/test_phase3h1_counterfactuals.py` | 40 | 0.859 | 0.9614993415088764 |
-| `tests/test_phase3h1_counterfactuals.py` | 57 | 2.7881 | 3.096921366178476 |
-| `tests/test_phase3h43_rate_refinement.py` | 59 | 468.00 | 469.51070201982293 |
-| `tests/test_phase3h1_counterfactuals.py` | 43 | 38.26 | 35.107490431807506 |
-| `tests/test_phase3h43_rate_refinement.py` | 60 | 424.06 | 425.5066905704771 |
+All 21, taken from the diff against master 73cd65e rather than transcribed.
 
-`tests/test_phase3h1_counterfactuals.py:43` is a derived value (percent Vx-RMSE improvement
-of the physical gear ratio), not a raw artifact field: it moves 38.26 -> 35.11 because both
-RMSEs it divides moved. The test docstring was updated from ~38.3% to ~35.1% to match.
+| file | old | new |
+|---|---|---|
+| `tests/test_phase3h1_counterfactuals.py` | 4.4821 | 4.76377 |
+| `tests/test_phase3h1_counterfactuals.py` | 7.3330 | 7.7368 |
+| `tests/test_phase3h1_counterfactuals.py` | 1.475 | 1.5594 |
+| `tests/test_phase3h1_counterfactuals.py` | 2.7672 | 3.09133 |
+| `tests/test_phase3h1_counterfactuals.py` | 4.9446 | 5.4257 |
+| `tests/test_phase3h1_counterfactuals.py` | 0.859 | 0.9615 |
+| `tests/test_phase3h1_counterfactuals.py` | 38.26 | 35.11 |
+| `tests/test_phase3h1_counterfactuals.py` | 7.9255 | 8.13869 |
+| `tests/test_phase3h1_counterfactuals.py` | 2.3649 | 2.5313 |
+| `tests/test_phase3h1_counterfactuals.py` | 2.7881 | 3.0969 |
+| `tests/test_phase3h42_residual_allocation.py` | 335.95 | 288.17 |
+| `tests/test_phase3h42_residual_allocation.py` | 44.86 | 49.62 |
+| `tests/test_phase3h43_rate_refinement.py` | 1080.18 | 1085.99 |
+| `tests/test_phase3h43_rate_refinement.py` | 727.70 | 731.48 |
+| `tests/test_phase3h43_rate_refinement.py` | 556.18 | 557.66 |
+| `tests/test_phase3h43_rate_refinement.py` | 468.00 | 469.51 |
+| `tests/test_phase3h43_rate_refinement.py` | 424.06 | 425.51 |
+| `tests/test_phase3h43_rate_refinement.py` | -556.18 | -557.66 |
+| `tests/test_phase3h43_rate_refinement.py` | 23.90857 | 23.9057 |
+| `tests/test_phase3k1_end_to_end_case.py` | 0.7664 | 0.7902 |
+| `tests/test_phase5_5_historical_blind_case.py` | 0.7664 | 0.7902 |
+
+`tests/test_phase3h1_counterfactuals.py` :43 is a derived value, the percent Vx-RMSE improvement of
+the physical gear ratio, not a raw artifact field: it moves 38.26 -> 35.11 because both RMSEs it
+divides moved. The test docstring was updated from ~38.3% to ~35.1% to match, and the docs still
+publish ~38.3%, which is no longer supported.
+
+`tests/test_phase5_5_historical_blind_case.py:247` re-certifies the same 3K.1 `holdout_r2` as
+`tests/test_phase3k1_end_to_end_case.py:297`, from the same artifact, in a second file. It is a
+duplicate site rather than a separate measurement.
 
 ## 3. Assertions deliberately left red
 
@@ -153,12 +169,12 @@ Modified, 18 producer scripts: `scripts/freeze_phase3e_manifest.py`, `run_phase3
 `run_phase3h41_audit.py`, `run_phase3h42_audit.py`, `run_phase3h43_audit.py`, `run_phase3h4_audit.py`,
 `run_phase3h_forensic.py`.
 
-Modified, 4 test files: `tests/test_phase3h1_counterfactuals.py`,
+Modified, 5 test files: `tests/test_phase3h1_counterfactuals.py`,
 `tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`,
-`tests/test_phase3k1_end_to_end_case.py`.
+`tests/test_phase3k1_end_to_end_case.py`, `tests/test_phase5_5_historical_blind_case.py`.
 
 Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 22 files modified, 81 insertions, 62 deletions.
+markdown ships in this PR. 24 files across two commits, 262 insertions, 63 deletions.
