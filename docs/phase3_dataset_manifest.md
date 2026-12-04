@@ -239,7 +239,7 @@ Raw physical accelerometer telemetry preserves high-frequency structural acousti
 
 All models evaluated with the declared calibration base ($pKy1 = 15.0$, $s_{tire} = 1.0$ nominal, $s_{susp} = 0.9807$, $k_\delta = 0.000451$, $\phi_{bias} = -1.68^\circ$).
 
-> **Superseded calibration.** $s_{tire} = 1.3161$ was the base these producers applied until 3 December 2026, when PR #129 moved every audit producer to the declared 15.0 base at $s_{tire} = 1.0$. 1.3161 remains the Phase 3C.1 identified calibration recorded in `docs/phase3c1_calibration_provenance.md`, which is still accurate. The table below is the record from that earlier base, kept as history rather than as the current model's output.
+> **Superseded calibration.** $s_{tire} = 1.3161$ was the base these producers applied until 3 December 2026, when PR #157 moved every audit producer to the declared 15.0 base at $s_{tire} = 1.0$. 1.3161 remains the Phase 3C.1 identified calibration recorded in `docs/phase3c1_calibration_provenance.md`, which is still accurate. The table below is the record from that earlier base, kept as history rather than as the current model's output.
 
 Results from the superseded 1.3161 base:
 
