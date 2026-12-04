@@ -34,7 +34,11 @@ from typing import Any, Dict, List, Tuple
 import numpy as np
 import pandas as pd
 
+import sys as _sys
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+_sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+from phase_artifacts import NOT_AVAILABLE  # noqa: E402  (sibling audit helper)
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT))
 
@@ -570,12 +574,21 @@ def run_phase3h1_audit():
         ke_sim = 0.5 * 1530.0 * (sim_vx_cf_arr**2)
         integrated_energy_err_j = float(np.sum(np.abs(ke_meas - ke_sim)) * dt)
 
+        # Delta against this run's own CF_A baseline, not a remembered number.
+        # CF_A is the first configuration evaluated, so it is in cf_results by
+        # the time any later case needs it; if the order ever changes the delta
+        # is NOT_AVAILABLE rather than a comparison against a typed-in constant.
+        _baseline_rmse = (cf_results.get("CF_A_Baseline") or {}).get("vx_rmse_mps")
         cf_results[cf_id] = {
             "description": cf_id,
             "vx_rmse_mps": m_cf["rmse"],
             "exit_speed_error_mps": exit_err_cf,
             "sim_exit_speed_mps": float(sim_vx_cf_arr[-1]),
-            "delta_rmse_vs_baseline_mps": float(m_cf["rmse"] - 4.4821),
+            "delta_rmse_vs_baseline_mps": (
+                float(m_cf["rmse"] - _baseline_rmse)
+                if isinstance(_baseline_rmse, (int, float))
+                else NOT_AVAILABLE
+            ),
             "integrated_energy_error_j": integrated_energy_err_j,
             "integrated_energy_error_mj": integrated_energy_err_j / 1e6,
         }

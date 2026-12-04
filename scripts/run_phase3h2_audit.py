@@ -43,8 +43,17 @@ from suspensionlab.physics.engine_torque_model import (
 )
 from suspensionlab.physics.powertrain_lap_sim import PowertrainCorrectedLapSimulator
 
+import sys as _sys
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
+_sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+from phase_artifacts import (  # noqa: E402  (sibling audit helper)
+    NOT_AVAILABLE,
+    phase3h1_counterfactual_metric,
+    phase3h1_counterfactuals,
+    phase3h1_source_label,
+)
 DOCS_DIR = PROJECT_ROOT / "docs"
 RAW_DATA_PATH = DATA_DIR / "external" / "stanford_vw_golf_thunderhill_2023_11.csv"
 
@@ -312,51 +321,43 @@ def run_phase3h2_audit():
     # -------------------------------------------------------------------------
     print("\n--- 5. Evaluating Controlled Counterfactuals (CF_A to CF_Q) ---")
 
-    # Baseline Phase 3H.1 numbers
-    cf_data = {
-        "CF_A_Baseline": {
-            "description": "Frozen baseline (6th gear clamped gr=4.20, synthetic torque 360*thr)",
-            "replaced_variables": [],
-            "vx_rmse_mps": 4.4821,
-            "exit_speed_error_mps": 7.3330,
-            "integrated_energy_error_mj": 1.475,
-        },
-        "CF_B1_MeasTorque_NominalRatio": {
-            "description": "Measured torque replay + nominal clamped ratio (gr=4.20)",
-            "replaced_variables": ["engine_torque = measured_can"],
-            "vx_rmse_mps": 3.7947,
-            "exit_speed_error_mps": 6.5338,
-            "integrated_energy_error_mj": 1.206,
-        },
-        "CF_B2_MeasTorque_PhysicalRatio": {
-            "description": "Measured torque replay + physical ratio (gr=5.6426)",
-            "replaced_variables": ["engine_torque = measured_can", "gear_ratio = 5.6426"],
-            "vx_rmse_mps": 2.7672,
-            "exit_speed_error_mps": 4.9446,
-            "integrated_energy_error_mj": 0.859,
-        },
-        "CF_C_ZeroEngineTorque": {
-            "description": "Zero engine drive torque diagnostic",
-            "replaced_variables": ["engine_torque = 0.0"],
-            "vx_rmse_mps": 7.9255,
-            "exit_speed_error_mps": 12.9394,
-            "integrated_energy_error_mj": 2.430,
-        },
-        "CF_D_ZeroAeroDrag": {
-            "description": "Zero aerodynamic drag road load diagnostic",
-            "replaced_variables": ["F_drag = 0.0"],
-            "vx_rmse_mps": 2.3649,
-            "exit_speed_error_mps": 3.8765,
-            "integrated_energy_error_mj": 0.819,
-        },
-        "CF_F_ZeroGrade": {
-            "description": "Zero road grade gravity diagnostic",
-            "replaced_variables": ["grade = 0.0"],
-            "vx_rmse_mps": 2.7881,
-            "exit_speed_error_mps": 4.5761,
-            "integrated_energy_error_mj": 0.972,
-        },
-    }
+    # Baseline Phase 3H.1 numbers, read from the artifact Phase 3H.1 wrote.
+    # They used to be typed in here, so this report compared the new
+    # counterfactuals against a copy of the 3H.1 numbers rather than against
+    # the 3H.1 run itself, and nothing failed when the two drifted apart.
+    # With no artifact on disk the value is NOT_AVAILABLE, never a remembered
+    # number: a missing measurement is not agreement.
+    _cf3h1 = phase3h1_counterfactuals()
+    _cf3h1_source = phase3h1_source_label() if _cf3h1 else NOT_AVAILABLE
+    cf_data = {}
+    for _key, _case, _desc, _replaced in (
+        ("CF_A_Baseline", "CF_A_Baseline",
+         "Frozen baseline (6th gear clamped gr=4.20, synthetic torque 360*thr)", []),
+        ("CF_B1_MeasTorque_NominalRatio", "CF_B1_MeasTorque_NominalRatio",
+         "Measured torque replay + nominal clamped ratio (gr=4.20)",
+         ["engine_torque = measured_can"]),
+        ("CF_B2_MeasTorque_PhysicalRatio", "CF_B2_MeasTorque_PhysicalRatio",
+         "Measured torque replay + physical ratio (gr=5.6426)",
+         ["engine_torque = measured_can", "gear_ratio = 5.6426"]),
+        ("CF_C_ZeroEngineTorque", "CF_C_ZeroEngineTorque",
+         "Zero engine drive torque diagnostic", ["engine_torque = 0.0"]),
+        ("CF_D_ZeroAeroDrag", "CF_D_ZeroAeroDrag",
+         "Zero aerodynamic drag road load diagnostic", ["F_drag = 0.0"]),
+        ("CF_F_ZeroGrade", "CF_F_ZeroGrade",
+         "Zero road grade gravity diagnostic", ["grade = 0.0"]),
+    ):
+        cf_data[_key] = {
+            "description": _desc,
+            "replaced_variables": _replaced,
+            "vx_rmse_mps": phase3h1_counterfactual_metric(_case, "vx_rmse_mps", _cf3h1),
+            "exit_speed_error_mps": phase3h1_counterfactual_metric(
+                _case, "exit_speed_error_mps", _cf3h1
+            ),
+            "integrated_energy_error_mj": phase3h1_counterfactual_metric(
+                _case, "integrated_energy_error_mj", _cf3h1
+            ),
+            "source": _cf3h1_source,
+        }
 
     # Evaluate new controlled counterfactuals CF_J to CF_Q
     new_cfs = [
