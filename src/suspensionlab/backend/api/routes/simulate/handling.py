@@ -131,7 +131,11 @@ async def simulate_handling(
             user_id=user.user_id,
             plan=user.plan,
             job_type="SIMULATE_HANDLING",
-            payload=payload.model_dump(),
+            # exclude_unset: a field the caller did not send must not be materialised as if it
+            # had been chosen. HandlingParams derives roll_dist from the car's spring + ARB roll
+            # stiffness when it is absent; the schema default of 0.55 would pin an arbitrary
+            # number instead and make every default request report the same front fraction.
+            payload=payload.model_dump(exclude_unset=True),
             db=db,
             team_id=getattr(user, "team_id", None)
         )
