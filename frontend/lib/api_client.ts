@@ -2053,6 +2053,12 @@ export interface ParetoFrontierResponse {
   pareto_frontier: ParetoCandidate[];
   best_compromise?: ParetoCandidate | null;
   best_compromise_explanation?: string;
+  /** Pareto-optimal points pinned to a parameter bound: the optimum may be outside the sweep. */
+  corner_warnings?: string[];
+  /** Rows in `candidates`; the counts above describe the full sweep. */
+  candidates_shipped?: number;
+  candidates_truncated?: boolean;
+  candidates_note?: string | null;
   validation_state: string;
   solver: string;
 }

@@ -192,6 +192,10 @@ function OptimizeContent() {
 
   const gridSize = ksSteps * cSteps;
   const fallbackWarnings: string[] = ((frontierData as any)?.fallback_warnings as string[] | undefined) ?? [];
+  // The optimizer flags every Pareto-optimal point that pins a parameter bound. Those
+  // points are corner solutions: the search box ended before the real optimum did.
+  const cornerWarnings: string[] = ((frontierData as any)?.corner_warnings as string[] | undefined) ?? [];
+  const cornerWarningsShown = Array.from(new Set(cornerWarnings)).slice(0, 3);
 
   const candCols = [
     { key: "id", header: "Candidate", render: (c: ParetoCandidate) => c.candidate_id },
@@ -315,6 +319,30 @@ function OptimizeContent() {
               ]}
             />
           </StudioCard>
+          {cornerWarnings.length > 0 ? (
+            <Callout title="Pareto-optimal points sit on the edge of the swept range" testId="corner-warnings">
+              <p className="mb-1">
+                A Pareto-optimal point sitting on a parameter bound means the true optimum is probably outside the
+                range you swept. The recommendation below describes this grid, not the car.
+              </p>
+              <ul className="space-y-1">
+                {cornerWarningsShown.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+              {cornerWarnings.length > cornerWarningsShown.length ? (
+                <p className="mt-1 text-xs text-gray-400">
+                  {cornerWarnings.length - cornerWarningsShown.length} more Pareto-optimal points pin a bound. Widen
+                  the range and run the sweep again before using any of them.
+                </p>
+              ) : null}
+            </Callout>
+          ) : null}
+          {frontierData?.candidates_truncated && frontierData.candidates_note ? (
+            <Callout title="The candidate list is truncated" testId="candidates-truncated">
+              <p>{frontierData.candidates_note}</p>
+            </Callout>
+          ) : null}
           {fallbackWarnings.length > 0 ? (
             <Callout title="Vehicle parameter provenance and fallbacks" testId="fallback-warnings">
               <ul className="space-y-1">
