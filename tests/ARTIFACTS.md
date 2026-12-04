@@ -51,8 +51,13 @@ runs nothing and prints which producers it skipped and why. Once the dataset is 
 (or the manifests are committed), the same step generates them and the skip count drops without any
 test change. A behavioural failure does not match the classifier and stays red.
 
-## Why CI does not download the dataset
+## Dataset in CI (option A, restored)
 
-With the Stanford CSV present, the producer chain turned 242 skips into runs, but 24 of them failed on numbers and
-service-signature drift that the skips had been hiding. Until those are fixed, CI keeps the counted skips.
-The CSV is never committed (CC BY-SA 4.0, DOI 10.25740/hh613qz0317).
+CI downloads the one Stanford file the fixtures use (`Nov2023/2023-11.csv`, CC BY-SA 4.0, DOI 10.25740/hh613qz0317)
+and checks its SHA-256 against `docs/phase3_dataset_manifest.md`. It is never committed. If the download or the
+hash check fails, the step warns and removes the file, and the external-dataset tests stay counted skips.
+
+With the file present the producer chain turns 242 skips into runs, and 24 of those runs fail on numbers and
+service-signature drift that the skips had been hiding. Those failures are the point of this change: they are
+visible in CI now instead of hidden behind a skip, and they are the current work list. Do not make the suite
+green by editing an expected value or adding a skip - fix the defect, or record the drift honestly.
