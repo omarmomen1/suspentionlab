@@ -432,6 +432,20 @@ class HandlingParamsSchema(BaseModel):
     I_z: float = Field(default=2000.0, gt=100.0, le=100000.0, description="Yaw moment of inertia [kg·m²]")
     h_cg: float = Field(default=0.4, gt=0.05, le=5.0, description="CG height [m]")
     roll_dist: float = Field(default=0.55, ge=0.0, le=1.0, description="Front roll stiffness fraction")
+    # Chassis stiffness, damper and aero terms the handling model uses. They are listed here so a
+    # caller-supplied setup reaches the worker instead of being dropped by the schema: this model
+    # ignores unknown fields, so anything missing here silently ran the job on the defaults.
+    K_spring_f: float = Field(default=30000.0, gt=0.0, description="Front spring rate at the wheel [N/m]")
+    K_spring_r: float = Field(default=30000.0, gt=0.0, description="Rear spring rate at the wheel [N/m]")
+    K_arb_f: float = Field(default=20000.0, ge=0.0, description="Front anti-roll bar roll stiffness [Nm/rad]")
+    K_arb_r: float = Field(default=10000.0, ge=0.0, description="Rear anti-roll bar roll stiffness [Nm/rad]")
+    C_damper_f: float = Field(default=3000.0, gt=0.0, description="Front damper rate at the wheel [N*s/m]")
+    C_damper_r: float = Field(default=3000.0, gt=0.0, description="Rear damper rate at the wheel [N*s/m]")
+    tw_f: float = Field(default=1.6, gt=0.1, description="Front track width [m]")
+    tw_r: float = Field(default=1.6, gt=0.1, description="Rear track width [m]")
+    C_l: float = Field(default=0.1, description="Lift coefficient [-]")
+    C_d: float = Field(default=0.3, description="Drag coefficient [-]")
+    frontal_area: float = Field(default=2.2, gt=0.0, description="Frontal area [m^2]")
     tire_coeffs: Optional[TireCoeffsSchema] = None
 
 class TelemetryDataSchema(BaseModel):
