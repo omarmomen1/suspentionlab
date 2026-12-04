@@ -3,27 +3,26 @@
  *
  * The vehicle the 14-DOF page actually solves.
  *
- * The page sends no vehicle block with its run, so the API builds
- * DynamicVehicleParams from its own defaults: mass_kg = 800.0 kg in
- * physics/dynamic_lap_sim.py (710 kg sprung plus 4 x 22.5 kg unsprung), with
- * that file's default springs, aero, gearing and tyre coefficients. The
- * workspace vehicle selection never reaches this page, so the header must not
- * claim it does.
+ * The page sends no vehicle block, so the route (lap_sim_routes.py,
+ * _build_dynamic_vehicle_params) builds the car from the lap-sim defaults in
+ * physics/lap_sim.py (MassProperties, AeroMap, PowertrainModel,
+ * SuspensionConfig) and copies them into DynamicVehicleParams. It is NOT the
+ * DynamicVehicleParams dataclass default in dynamic_lap_sim.py: the two differ
+ * in springs, ARB, Cl, Cd, frontal area, CG height, rev limit and gearing.
+ * An earlier label described the dataclass default and was wrong.
  *
- * The page could not honestly run the workspace's GT3 either: the workspace
- * holds mass, wheelbase, track and CG height, and nothing about powertrain,
- * tyre coefficients, wheel radius or unsprung masses, so a run built from it
- * would be a 1320 kg body on the default car's tyres and gearing. That car
- * exists nowhere, so the page states the car it really runs instead.
+ * Only the mass is stated here, because it is the one number checked against
+ * the route's source. Every other value is set by the backend and may change
+ * there, so the page lists none of them. A wrong table is worse than no table.
  *
- * tests/lap14Vehicle.test.ts pins the mass against the solver source, so this
- * label cannot drift away from the model.
+ * tests/lap14Vehicle.test.ts pins the mass against lap_sim.py and checks the
+ * route still builds the car from those defaults.
  */
 export const LAP14_VEHICLE = {
-  name: "14-DOF solver default",
+  name: "Lap-sim default car",
   version: "800 kg",
-  note: "the solver's built-in default car, not the workspace vehicle",
+  note: "values are set by the backend, not the workspace vehicle",
 } as const;
 
-/** Mass of the solver's default vehicle, in kg, as declared in dynamic_lap_sim.py. */
+/** Mass of the car the route builds, in kg, as declared in lap_sim.py MassProperties. */
 export const LAP14_DEFAULT_MASS_KG = 800;

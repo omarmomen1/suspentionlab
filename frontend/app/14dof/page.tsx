@@ -92,7 +92,7 @@ export default function Lap14Page() {
   const { fetchWithAuth } = useAuth();
   const { setPageVehicle } = useWorkspace();
 
-  // This page solves the solver's built-in default car, not the workspace
+  // This page solves the backend's default car, not the workspace
   // vehicle, so the header names that car while the page is open.
   useEffect(() => {
     setPageVehicle({ name: LAP14_VEHICLE.name, version: LAP14_VEHICLE.version, note: LAP14_VEHICLE.note });
@@ -271,7 +271,7 @@ export default function Lap14Page() {
           ))}
         </section>
         <p className="text-xs text-zinc-500 max-w-3xl">
-          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. Vehicle parameters come from the 14-DOF solver default car (800 kg), not the workspace vehicle. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
+          The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. The vehicle is the backend's lap-sim default car (800 kg). Its springs, anti-roll bars, aero, gearing and tyres are set by the backend and are not shown here, and the workspace vehicle is not used. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
         </p>
         {overCeiling && (
           <div role="alert" className="text-sm text-amber-300">
