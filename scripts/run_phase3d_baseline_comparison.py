@@ -121,7 +121,9 @@ def get_baseline_params() -> DynamicVehicleParams:
         brake_max_torque_nm=4800.0, brake_front_bias=0.62,
         steering_compliance_rad_per_mps2=0.0 # Rigid baseline
     )
-    # Turn 1 legacy baseline parameter (15.0 * 1.3161)
+    # Turn 1 legacy baseline parameter (15.0 * 1.3161 = 19.7415), frozen Phase 3C baseline.
+    # Deliberately not moved to the recertified 15.0 base: this is the comparison arm for
+    # get_phase3d_params() below, and equal bases would make the comparison vacuous.
     p.tire_coeffs.pKy1 = 15.0 * 1.3161
     return p
 

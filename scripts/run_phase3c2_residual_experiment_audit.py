@@ -155,7 +155,7 @@ def run_fine_tire_sweep(df: pd.DataFrame, dt: float = 0.005) -> Dict[str, Any]:
         f"Turn 4 Sweeper optimal is s_tire = {t4_opt:.2f} (RMSE: {optimal_per_maneuver['Turn4_Sweeper']['min_rmse_degps']:.2f} deg/s vs the shipped-calibration RMSE below). "
         f"Turn 3 Hairpin optimal is s_tire = {t3_opt:.2f} (RMSE: {optimal_per_maneuver['Turn3_Hairpin']['min_rmse_degps']:.2f} deg/s vs the shipped-calibration RMSE below). "
         f"Turn 1 Calibration prefers lower stiffness (s_tire = {t1_cal_opt:.2f}). "
-        f"The shipped scale was an early joint calibration point from Turn 1 rather than a globally supported physical parameter."
+        f"The 1.3161 scale that preceded the current shipped base was an early joint calibration point from Turn 1, not a globally supported physical parameter."
     )
 
     return {

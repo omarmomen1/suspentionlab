@@ -2,7 +2,7 @@
 
 Appendix to the Baseline Re-Certification PR. Calibration base: `pKy1 = 15.0`, `s_tire = 1.0`,
 against the 15.0 product base named in `magic_formula.py:135`, `shared/models.py:384`,
-`dynamic_lap_sim.py:847` and the `.tir` PKY1 = -15.0 entry. Branch base commit: `0c05584`.
+`dynamic_lap_sim.py:847` and the `.tir` PKY1 = -15.0 entry. Branch base commit: `73cd65e` (merge-base with `origin/master`).
 
 Every number below comes from regenerating the producer at the new calibration and reading
 the artifact it wrote. No expected value was edited before the artifact was regenerated.
@@ -75,6 +75,10 @@ fail, and both pass again on the unmodified source.
 | `test_phase3h42_clutch_interface.py::test_clutch_interface_energy` | contract threshold | 2.080% | <= 2.0% | yes, improved from 2.119% |
 
 
+## 4. Not run in this pass
+
+- Full suite and the four physics gates: pending.
+
 ## 5. Phase 3C.2 fine sweep at the new calibration (completed)
 
 Executed over the widened grid `linspace(0.60, 1.80, 31)` (step 0.04) at `s_tire` multiplier on the
@@ -99,10 +103,6 @@ these are pKy1 13.2, 13.8, 16.8 and 19.2.
 The producer's own verdict text regenerates from these numbers and still reads that the shipped
 scale is not a universal physical optimum; that sentence is unchanged in meaning, only its
 numbers moved.
-
-## 4. Not run in this pass
-
-- Full suite and the four physics gates: pending.
 
 ## 6. Full-suite coverage in this pass (partial, stated as partial)
 
@@ -141,7 +141,7 @@ checkout, and no script in `scripts/` writes that filename. They are not attribu
 recalibration. The chunks below were run with the phase 3h artifacts regenerated but without the
 phase 3g / 3l1 / 3e fixtures, so their pass rate is not a statement about the recalibration alone.
 
-## 7. Classified suite failures observed (29, across 1302 tests run)
+## 7. Classified suite failures observed (28, across 1302 tests run)
 
 Measured on this worktree with the phase 3h artifacts regenerated and the phase 3g / 3l1 / 3e
 fixtures absent. Category 1 is the documented clean-clone condition from `tests/ARTIFACTS.md`;
@@ -151,7 +151,6 @@ lacking a binary. No failure below is attributed to the recalibration.
 | file | n | cause | category |
 |---|---|---|---|
 | `test_phase5_5_historical_blind_case.py` | 5 | `Missing Phase 3H manifest file: data/phase3h_final_validity_manifest.json` | 1 |
-| `test_phase5_5_historical_blind_case.py` | 1 | `assert 0.7902 == 0.7664` at line 247, unclassified | 2 or 3, open |
 | `test_phase4_3_historical_backfill.py` | 3 | `TypeError: create_engineering_question() got an unexpected keyword argument 'author'` at `phase3k1_case_service.py:1681` | 3 |
 | `test_phase4_3_historical_backfill.py` | 1 | `assert 'Approval' in {...}` at line 625 | 3 |
 | `test_phase3l2_governance_closure.py` | 1 | `'SETUP_ENGINEERING_NOT_APPROVED' == 'SETUP_ENGINEERING_WORKFLOW_READY'` at line 341 | 3 |
@@ -162,11 +161,31 @@ lacking a binary. No failure below is attributed to the recalibration.
 | `test_phase7_3_solver_execution_reconciliation.py` | 7 | solver returns `FAILED` instead of `COMPLETED`, external CAE solver absent | 4 |
 | `test_cloud_hardening.py` | 6 | `PermissionError: [Errno 13] Permission denied: 'helm'` | 4 |
 
+The `assert 0.7902 == 0.7664` row at `test_phase5_5_historical_blind_case.py:247` that stood here at
+`be13a21` is gone: that literal was re-certified to `0.7902` in `91a8e06`, so the row described a
+failure this branch itself removed. Nothing else in this table changed.
+
 Coverage: chunks 0, 1 and 2 complete; chunk 3 complete except `test_lap_sim_ggv_closed_loop.py`,
 which alone exceeds a single foreground call. Chunks 4 through 9 are unrun. `test_lap_sim_ggv_closed_loop.py`
 is a slow file, not a failure.
 
-## 8. File list for review
+## 8. Audit response on this head
+
+Four producer sites, and what changed at each.
+
+| site | before | after | why |
+|---|---|---|---|
+| `run_phase3e_blind_validation.py` `sim_rigid` | `s_tire=1.16` | `s_tire=1.0` | at `73cd65e` the rigid arm and `sim_3d` shared `s_tire=1.16`, so the steering-compliance test differed in `k_delta` alone. Moving `sim_3d` to 1.0 left the rigid arm on 1.16, so the test varied two parameters. pKy1 now 15.0 against 15.0, `k_delta` 0.0 against 0.000451. |
+| `run_phase3e_blind_validation.py` tire special test | compared `sim_3d` (pKy1 15.0) with `sim_nom_tire` (pKy1 15.0) | compares a new `sim_legacy_tire` arm (s_tire 1.16, pKy1 17.4) with `sim_nom_tire` (pKy1 15.0) | the branch made the two arms identical, so `pct_difference` was identically zero for every maneuver and the findings sentence still claimed a 1.16 result. The restored arm is the same parameter set `sim_3d` had at `73cd65e`. |
+| `run_phase3c1_integrity_audit.py` `get_base()` | `pKy1 *= 1.3161` (19.7415) | `pKy1 = 15.0 * 1.0` (15.0) | experiment A was moved to the 15.0 base by `f306d99` while experiments B (brake torque) and C (steering compliance) stayed on the legacy base in the same function. `run_phase3c2`'s equivalent `get_base_params()` default moved to 1.0 in the same commit. |
+| `run_phase3c2_residual_experiment_audit.py` verdict | "The shipped scale was an early joint calibration point from Turn 1" | "The 1.3161 scale that preceded the current shipped base was an early joint calibration point from Turn 1" | the shipped scale is nominal 1.0; 1.3161 is the scale that preceded it. |
+
+Deliberately not moved, and now labelled in code as frozen Phase 3C baselines:
+`run_phase3d_baseline_comparison.py:127` and `run_phase3e_blind_validation.py:126`, both
+`15.0 * 1.3161` (pKy1 19.7415). They are the comparison arms the Phase 3D model is scored against;
+moving them to 15.0 would make baseline and evaluated model the same car.
+
+## 9. File list for review
 
 Modified, 18 producer scripts: `scripts/freeze_phase3e_manifest.py`, `run_phase3b_expansion_validation.py`,
 `run_phase3c1_integrity_audit.py`, `run_phase3c2_residual_experiment_audit.py`,
@@ -185,4 +204,4 @@ Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 25 files across four commits, 276 insertions, 63 deletions.
+markdown ships in this PR. 25 files across five commits, 331 insertions, 77 deletions.

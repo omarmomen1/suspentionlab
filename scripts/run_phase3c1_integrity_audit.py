@@ -393,7 +393,10 @@ def run_residual_isolation_experiments() -> Dict[str, Any]:
             wheel_radius_m=0.3198,
             anti_dive_front=0.20, anti_lift_rear=0.15, anti_squat_rear=0.15, anti_lift_front=0.10,
         )
-        p.tire_coeffs.pKy1 *= 1.3161
+        # Recertified base: nominal pKy1 = 15.0 (TireCoeffs default), no Turn 1 legacy factor.
+        # Mirrors run_phase3c2_residual_experiment_audit.get_base_params(), whose default moved
+        # from 1.3161 to 1.0, and the tire experiment below, which overrides this with 15.0 * mult.
+        p.tire_coeffs.pKy1 = 15.0 * 1.0
         return p
 
     # A. Tire stiffness perturbation on Turn 4 Sweeper
