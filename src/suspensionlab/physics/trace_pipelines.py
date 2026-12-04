@@ -252,6 +252,8 @@ def run_half_car_analysis_hd(p, profile):
         f_n_pitch=modal["f_n_pitch"],
         f_n_uf=modal["f_n_uf"],
         f_n_ur=modal["f_n_ur"],
+        hop_label_split=modal["hop_label_split"],
+        hop_modes=modal["hop_modes"],
 
         time=take_aligned(time_data["time"], idx),
         z_s=take_aligned(time_data["z_s"], idx),

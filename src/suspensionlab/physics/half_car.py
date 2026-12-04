@@ -154,6 +154,13 @@ class HalfCarResult:
     f_n_uf: float = 0.0
     f_n_ur: float = 0.0
 
+    # How the two hop modes were labelled: "front_rear" when the plane can tell
+    # the axles apart, "phase" when it cannot and they are the in-phase and
+    # out-of-phase combinations. hop_modes carries each mode's frequency and
+    # character either way.
+    hop_label_split: str = "front_rear"
+    hop_modes: List[Any] = field(default_factory=list)
+
     # Time domain
     time: np.ndarray = field(default_factory=lambda: np.array([]))
     z_s: np.ndarray = field(default_factory=lambda: np.array([]))
@@ -267,51 +274,114 @@ def build_state_space(p: HalfCarParams) -> tuple[np.ndarray, np.ndarray]:
     return A, B
 
 
+# Two hop modes whose front and rear amplitudes agree to this are not a
+# front/rear pair: on a symmetric plane both mode shapes carry the same front
+# and rear amplitude, and the two modes are the in-phase and out-of-phase
+# combinations of the two axles.
+_HOP_SHARE_TIE_TOL = 1e-6
+
+
 def compute_modal_properties(p: HalfCarParams) -> dict:
+    """Natural frequencies of the pitch plane, and what each mode is.
+
+    Body modes are heave and pitch, identified by the largest displacement in
+    the eigenvector once pitch is scaled by the half wheelbase.
+
+    The two wheel-hop modes are labelled front and rear only when the plane can
+    tell the axles apart. On a symmetric plane (a = b, equal spring, damper and
+    tire rates, equal unsprung masses) both mode shapes carry the same front
+    and rear amplitude, so the modes are the in-phase and out-of-phase
+    combinations and neither one is a front mode or a rear mode. There the two
+    hop frequencies are still reported, ascending, ``hop_label_split`` says the
+    split is by phase rather than by axle, and each mode's character is in
+    ``hop_modes``. Reporting one of them and leaving the other at 0.0 would
+    state that a hop mode that exists does not exist.
+    """
     from scipy.linalg import eig
+
     A, _ = build_state_space(p)
     eigs, vecs = eig(A)
-    
-    # Identify modes via dominant eigenvectors
+
     f_n_heave = 0.0
     f_n_pitch = 0.0
-    f_n_uf = 0.0
-    f_n_ur = 0.0
-    
+    hop_modes: list[dict] = []
+
     seen = set()
     for i in range(len(eigs)):
         lam = eigs[i]
         if lam.imag <= 1e-6:
             continue
-            
+
         key = round(abs(lam), 4)  # group conjugate pairs
         if key in seen:
             continue
         seen.add(key)
-            
-        wn = abs(lam)
-        fn = wn / (2.0 * np.pi)
-        
-        mode_shape = np.abs(vecs[:, i])
+
+        fn = abs(lam) / (2.0 * np.pi)
+        v = vecs[:, i]
         # Indices: 0: zs, 1: dzs, 2: theta, 3: dtheta, 4: zuf, 5: dzuf, 6: zur, 7: dzur
         # Scale pitch (rad) by half wheelbase (m) to match heave displacement (m) units
-        mode_shape[2] *= p.L / 2.0
-        dom_idx = np.argmax(mode_shape[[0, 2, 4, 6]]) # check displacements
-        
-        if dom_idx == 0:
-            f_n_heave = float(fn)
-        elif dom_idx == 1:
-            f_n_pitch = float(fn)
-        elif dom_idx == 2:
-            f_n_uf = float(fn)
-        elif dom_idx == 3:
-            f_n_ur = float(fn)
-    
+        heave_disp = float(abs(v[0]))
+        pitch_disp = float(abs(v[2]) * p.L / 2.0)
+        front_disp = float(abs(v[4]))
+        rear_disp = float(abs(v[6]))
+
+        if max(heave_disp, pitch_disp) >= max(front_disp, rear_disp):
+            if heave_disp >= pitch_disp:
+                f_n_heave = float(fn)
+            else:
+                f_n_pitch = float(fn)
+            continue
+
+        unsprung_total = front_disp + rear_disp
+        front_share = front_disp / unsprung_total if unsprung_total > 0.0 else 0.5
+        hop_modes.append({
+            "f_hz": float(fn),
+            "front_share": float(front_share),
+            "rear_share": float(1.0 - front_share),
+            # Same sign in both axles is the in-phase (heave-plane) combination.
+            "in_phase": bool(np.real(v[4]) * np.real(v[6]) >= 0.0),
+        })
+
+    hop_modes.sort(key=lambda m: m["f_hz"])
+
+    separable = len(hop_modes) == 2 and all(
+        abs(m["front_share"] - m["rear_share"]) > _HOP_SHARE_TIE_TOL for m in hop_modes
+    )
+    if separable:
+        front_mode = max(hop_modes, key=lambda m: m["front_share"])
+        rear_mode = min(hop_modes, key=lambda m: m["front_share"])
+        for m in hop_modes:
+            m["character"] = "front" if m is front_mode else "rear"
+        f_n_uf = front_mode["f_hz"]
+        f_n_ur = rear_mode["f_hz"]
+        hop_label_split = "front_rear"
+    else:
+        for m in hop_modes:
+            m["character"] = "in_phase" if m["in_phase"] else "out_of_phase"
+        if len(hop_modes) == 2:
+            f_n_uf, f_n_ur = hop_modes[0]["f_hz"], hop_modes[1]["f_hz"]
+        elif len(hop_modes) == 1:
+            f_n_uf, f_n_ur = hop_modes[0]["f_hz"], 0.0
+        else:
+            f_n_uf, f_n_ur = 0.0, 0.0
+        hop_label_split = "phase"
+
     return {
         "f_n_heave": float(f_n_heave),
         "f_n_pitch": float(f_n_pitch),
         "f_n_uf": float(f_n_uf),
         "f_n_ur": float(f_n_ur),
+        "hop_label_split": hop_label_split,
+        "hop_modes": [
+            {
+                "f_hz": m["f_hz"],
+                "character": m["character"],
+                "front_share": m["front_share"],
+                "rear_share": m["rear_share"],
+            }
+            for m in hop_modes
+        ],
     }
 
 
@@ -661,6 +731,8 @@ def run_half_car_analysis(
         f_n_pitch=modal["f_n_pitch"],
         f_n_uf=modal["f_n_uf"],
         f_n_ur=modal["f_n_ur"],
+        hop_label_split=modal["hop_label_split"],
+        hop_modes=modal["hop_modes"],
 
         time=time_data["time"][::step],
         z_s=time_data["z_s"][::step],

@@ -30,7 +30,7 @@
     "src/suspensionlab/physics/fmi_exporter.py": "7d8fccddfffbbd290a25745a4a1551d599c998d9f6760388d1912516be193fca",
     "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
     "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
-    "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f",
+    "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
     "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
     "src/suspensionlab/physics/handling_model.py": "1b48776ddae1b0b6fa34659ae1c7cfa2e7ca407b52183fd962673fbd821bf16c",
     "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
@@ -167,6 +167,10 @@
     "roll_dist_construction_notes": "Re-certification, single-purpose: handling_model.py only, and no constant or equation changed. HandlingParams.roll_dist now defaults to None, meaning not supplied, and __post_init__ keeps a value passed to the constructor instead of overwriting it with the spring/ARB-derived front fraction whenever the stiffness differed from the dataclass defaults. Before, a construction-time roll_dist was silently discarded on every preset and payload that carries real stiffnesses: 0.55, 0.64 and 0.70 all produced the same front roll stiffness (0.5594 on the compact_hatchback preset). Unset behaviour is unchanged, the front fraction still follows spring + ARB roll stiffness and still recomputes when those change after construction. Independent test: tests/test_handling_roll_dist_construction.py (fails before, passes after). Other 80 frozen files unchanged.",
     "roll_dist_construction_previous_hashes": {
       "src/suspensionlab/physics/handling_model.py": "619cbae5b250462012b3bd2f01ec2955f6cac636b44290d6ee117516e8912218"
-    }
+    },
+    "halfcar_hop_label_previous_hashes": {
+      "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
+    },
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
   }
 }
