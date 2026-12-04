@@ -32,6 +32,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
+import { createRunGate, runHandlingAnalysis } from "../../lib/handlingRun";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
@@ -220,50 +221,51 @@ function HandlingDashboard() {
     params.tire_coeffs,
   ]);
 
-  const runFullAnalysis = async () => {
-    setIsRunning(true);
-    try {
-      // 1. Fetch Steady-state handling diagram
-      const diagRes = await HandlingApi.getHandlingDiagram({
-        params: handlingSolverParams(params),
-        speed_kph: params.v_init_kph,
-        max_ay_g: HANDLING_MAX_AY_G,
-        setup_id: HANDLING_SETUP_ID,
-      });
-
-      setDiagramData(diagRes.diagram);
-      setValidityData(diagRes.validity);
-      setProvenanceData(diagRes.provenance);
-      setAssumptionsWarnings(Array.isArray(diagRes.assumptions_warnings) ? diagRes.assumptions_warnings : []);
-
-      // 2. Fetch Dynamic Scenario
-      const scenRes = await HandlingApi.runHandlingScenario({
-        params: handlingSolverParams(params),
-        scenario_type: params.maneuver_type,
-        v_kph: params.v_init_kph,
-        steer_amplitude_deg: HANDLING_STEER_DEG,
-        duration_s: HANDLING_DURATION_S,
-      });
-      setScenarioData(scenRes);
-
-      // 3. Auto-compute Setup Comparison with Setup B
-      const compRes = await HandlingApi.compareHandlingSetups({
-        setup_a: handlingSolverParams(params),
-        setup_b: handlingSetupB(params),
-        name_a: "Setup A (Active)",
-        name_b: "Setup B (Stiffer Front ARB)",
-        speed_kph: params.v_init_kph,
-      });
-      setComparisonData(compRes);
-
-      saveSimulationToHistory("sl_sim_history_handling", { ...params, roll_dist: computedRollDist }, diagRes.diagram);
-      showToast("Handling analysis solved successfully", "success");
-    } catch (err: any) {
-      showToast(err?.message || "Failed to solve handling dynamics", "error");
-    } finally {
-      setIsRunning(false);
-    }
-  };
+  const runGate = useRef(createRunGate()).current;
+  const runFullAnalysis = () =>
+    runHandlingAnalysis({
+      gate: runGate,
+      params,
+      api: {
+        diagram: (p) =>
+          HandlingApi.getHandlingDiagram({
+            params: handlingSolverParams(p),
+            speed_kph: p.v_init_kph,
+            max_ay_g: HANDLING_MAX_AY_G,
+            setup_id: HANDLING_SETUP_ID,
+          }),
+        scenario: (p) =>
+          HandlingApi.runHandlingScenario({
+            params: handlingSolverParams(p),
+            scenario_type: p.maneuver_type,
+            v_kph: p.v_init_kph,
+            steer_amplitude_deg: HANDLING_STEER_DEG,
+            duration_s: HANDLING_DURATION_S,
+          }),
+        compare: (p) =>
+          HandlingApi.compareHandlingSetups({
+            setup_a: handlingSolverParams(p),
+            setup_b: handlingSetupB(p),
+            name_a: "Setup A (Active)",
+            name_b: "Setup B (Stiffer Front ARB)",
+            speed_kph: p.v_init_kph,
+          }),
+      },
+      set: {
+        running: setIsRunning,
+        diagram: setDiagramData,
+        validity: setValidityData,
+        provenance: setProvenanceData,
+        warnings: setAssumptionsWarnings,
+        scenario: setScenarioData,
+        comparison: setComparisonData,
+      },
+      onSolved: (diagRes) => {
+        saveSimulationToHistory("sl_sim_history_handling", { ...params, roll_dist: computedRollDist }, diagRes.diagram);
+        showToast("Handling analysis solved successfully", "success");
+      },
+      onError: (err) => showToast(err?.message || "Failed to solve handling dynamics", "error"),
+    });
 
   const runSensitivitySweep = async () => {
     try {
