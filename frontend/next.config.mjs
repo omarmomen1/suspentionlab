@@ -12,6 +12,13 @@ const nextConfig = {
         destination: "/",
         permanent: false,
       },
+      {
+        // The 7-DOF model page is /full-car; /7dof was a 404 with nothing in the
+        // app linking to it. Keep the old URL working instead of dropping it.
+        source: "/7dof",
+        destination: "/full-car",
+        permanent: false,
+      },
     ];
   },
 
