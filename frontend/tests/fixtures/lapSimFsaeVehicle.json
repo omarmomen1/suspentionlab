@@ -10,6 +10,7 @@
   "cl_base": 1.85,
   "cd_base": 1.05,
   "aero_balance_front": 0.48,
+  "frontal_area": 1.05,
   "tire_mu": 1.45,
   "front_spring_rate": 55,
   "rear_spring_rate": 65,

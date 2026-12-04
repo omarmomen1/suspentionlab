@@ -21,6 +21,7 @@ def test_fsae_geometry_reaches_the_solver():
     assert abs(vp.weight_dist_front - 0.75 / 1.55) < 1e-12
     assert vp.track_front_m == 1.22
     assert vp.track_rear_m == 1.20
+    assert vp.frontal_area_m2 == 1.05
 
 
 def test_the_old_names_were_dropped_silently():

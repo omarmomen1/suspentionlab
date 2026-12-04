@@ -7,7 +7,7 @@ import { buildLapSimVehicle, frontWeightShare, type LapSimVehicleCfg } from "../
 const FSAE: LapSimVehicleCfg = {
   mass: 295, power_kw: 80, tire_mu: 1.45, brake_bias_front: 60, cl: 1.85, cd: 1.05, aero_balance_front: 48,
   front_spring_rate: 55, rear_spring_rate: 65, front_arb: 18, rear_arb: 14, front_rc_height: 25, rear_rc_height: 32,
-  static_rh_front_mm: 35, static_rh_rear_mm: 42, wheelbase: 1.55, cog_dist_front: 0.8, h_cog: 0.28,
+  static_rh_front_mm: 35, static_rh_rear_mm: 42, wheelbase: 1.55, cog_dist_front: 0.8, h_cog: 0.28, frontal_area: 1.05,
   track_width_f: 1.22, track_width_r: 1.2,
 };
 
