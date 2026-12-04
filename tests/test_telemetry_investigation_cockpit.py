@@ -93,7 +93,16 @@ def test_cockpit_multi_model_comparison(model_type):
     assert report["model_type"] == model_type
     assert "sensor_alignment_manifest" in report
     assert "anti_tautology_statement" in report["sensor_alignment_manifest"]
-    assert len(report["channels"]) > 0
+    if model_type in ("handling", "lap_sim"):
+        # The canonical synthetic trace carries no measured channel these models are scored
+        # against (lat_g and yaw_rate, or speed and lat_g, per the model's own list). They used
+        # to report scores computed on substituted channels. Nothing is scored, and the report
+        # lists what was not measured instead.
+        assert report["channels"] == []
+        assert len(report["channels_not_measured"]) > 0
+        assert report["overall_correlation_r2"] is None
+    else:
+        assert len(report["channels"]) > 0
 
     for ch in report["channels"]:
         # Synthetic (non-uploaded) reference data can never be labelled CORRELATED: the

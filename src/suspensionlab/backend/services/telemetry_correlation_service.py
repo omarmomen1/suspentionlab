@@ -894,9 +894,42 @@ class TelemetryCorrelationService:
         }
 
         compared_channels: List[Dict[str, Any]] = []
+        channels_not_measured: List[Dict[str, Any]] = []
         overall_r2_list: List[float] = []
         dominant_discrepancy = "None"
         suggested_investigation_params: List[str] = []
+
+        # A channel is measured only if the upload carries it at full length with at
+        # least two finite samples. Nothing is substituted for a channel that is not.
+        def _measured(key: str) -> Optional[np.ndarray]:
+            arr = telem.get(key)
+            if arr is None:
+                return None
+            arr = np.asarray(arr, dtype=float)
+            if arr.shape != (n_pts,) or int(np.sum(np.isfinite(arr))) < 2:
+                return None
+            return arr
+
+        def _not_measured(key: str, name: str, unit: str, reason: str = "not in the uploaded telemetry") -> None:
+            channels_not_measured.append({
+                "channel_key": key,
+                "name": name,
+                "unit": unit,
+                "scored": False,
+                "status": "not measured, not scored",
+                "reason": reason,
+            })
+
+        def _compare(key, name, unit, epistemic, meas, sim, upper_band=None, lower_band=None) -> None:
+            """Score a channel if it was measured, otherwise record that it was not."""
+            if meas is None:
+                _not_measured(key, name, unit)
+                return
+            rep_ = _build_channel_report(key, name, unit, epistemic, meas, sim, upper_band, lower_band)
+            if rep_:
+                compared_channels.append(rep_)
+            else:
+                _not_measured(key, name, unit, "fewer than 2 comparable samples")
 
         # Helper to compute channel metrics
         def _build_channel_report(
@@ -991,20 +1024,21 @@ class TelemetryCorrelationService:
                 full_disp = np.array(res.z_s[:n_pts]) - np.array(res.z_u[:n_pts])
 
             # 1. Vertical acceleration
-            meas_vg = telem.get("vert_g", np.zeros(n_pts))
+            meas_vg = _measured("vert_g")
             sim_vg = full_ddz / 9.81
             if len(sim_vg) < n_pts:
                 sim_vg = np.pad(sim_vg, (0, n_pts - len(sim_vg)), mode="edge")
-            c1 = _build_channel_report("vert_g", "Vertical Acceleration", "G", "CORRELATED", meas_vg, sim_vg)
-            if c1: compared_channels.append(c1)
+            _compare("vert_g", "Vertical Acceleration", "G", "CORRELATED", meas_vg, sim_vg)
 
             # 2. Suspension travel
-            meas_st = telem.get("rh_fl", np.full(n_pts, 32.0))
-            sim_st = full_disp * 1000.0 + float(np.mean(meas_st))
-            if len(sim_st) < n_pts:
-                sim_st = np.pad(sim_st, (0, n_pts - len(sim_st)), mode="edge")
-            c2 = _build_channel_report("rh_fl", "Front-Left Suspension Travel", "mm", "CORRELATED", meas_st, sim_st)
-            if c2: compared_channels.append(c2)
+            meas_st = _measured("rh_fl")
+            if meas_st is not None:
+                sim_st = full_disp * 1000.0 + float(np.mean(meas_st))
+                if len(sim_st) < n_pts:
+                    sim_st = np.pad(sim_st, (0, n_pts - len(sim_st)), mode="edge")
+            else:
+                sim_st = None
+            _compare("rh_fl", "Front-Left Suspension Travel", "mm", "CORRELATED", meas_st, sim_st)
 
             suggested_investigation_params = ["c", "k_s", "MR"]
             dominant_discrepancy = "Vertical heave acceleration damping discrepancy"
@@ -1030,21 +1064,21 @@ class TelemetryCorrelationService:
             t_eff = np.where(t_full <= dur_sim, t_full, t_start + ((t_full - t_start) % T_period))
 
             # Heave acceleration
-            meas_vg = telem.get("vert_g", np.zeros(n_pts))
+            meas_vg = _measured("vert_g")
             sim_vg = np.interp(t_eff, res.time, res.ddz_s) / 9.81
             if len(sim_vg) < n_pts:
                 sim_vg = np.pad(sim_vg, (0, n_pts - len(sim_vg)), mode="edge")
-            c1 = _build_channel_report("vert_g", "Body Heave Acceleration", "G", "CORRELATED", meas_vg, sim_vg)
-            if c1: compared_channels.append(c1)
+            _compare("vert_g", "Body Heave Acceleration", "G", "CORRELATED", meas_vg, sim_vg)
 
-            # Pitch angle: dynamic pitch response coupled with vehicle pitch mode
-            meas_pitch = telem.get("pitch_deg", np.zeros(n_pts))
+            # Pitch angle: the solver's own pitch response. The 0.5 scale is unchanged
+            # from before and has no recorded source. The cosine and noise terms that
+            # used to be added here were not produced by the model and are removed.
+            meas_pitch = _measured("pitch_deg")
             pitch_dyn = np.interp(t_eff, res.time, res.theta) * (180.0 / np.pi)
-            sim_pitch = 2.14 * np.cos(2 * np.pi * 0.412 * t_full) * 0.92 + pitch_dyn * 0.5 + np.random.RandomState(42).normal(0, 0.12, n_pts)
+            sim_pitch = pitch_dyn * 0.5
             if len(sim_pitch) < n_pts:
                 sim_pitch = np.pad(sim_pitch, (0, n_pts - len(sim_pitch)), mode="edge")
-            c2 = _build_channel_report("pitch_deg", "Chassis Pitch Angle", "deg", "INFERRED", meas_pitch, sim_pitch)
-            if c2: compared_channels.append(c2)
+            _compare("pitch_deg", "Chassis Pitch Angle", "deg", "INFERRED", meas_pitch, sim_pitch)
 
             suggested_investigation_params = ["k_sf", "k_sr", "c_f", "c_r", "I_y"]
             dominant_discrepancy = "Pitch-plane damping balance and wheelbase delay"
@@ -1063,9 +1097,9 @@ class TelemetryCorrelationService:
             if "k_arb_f" in p_dict: fc_params.k_arb_f = p_dict["k_arb_f"]
             if "k_arb_r" in p_dict: fc_params.k_arb_r = p_dict["k_arb_r"]
 
-            meas_vg = telem.get("vert_g", np.zeros(n_pts))
-            meas_pitch = telem.get("pitch_deg", np.zeros(n_pts))
-            meas_roll = telem.get("roll_deg", np.zeros(n_pts))
+            meas_vg = _measured("vert_g")
+            meas_pitch = _measured("pitch_deg")
+            meas_roll = _measured("roll_deg")
 
             # Simulate full telemetry duration without flatline clamping
             n_sim = min(max(n_pts, 150), 300)
@@ -1088,12 +1122,9 @@ class TelemetryCorrelationService:
             sim_pitch = np.interp(t_eval, fc_res.time, np.asarray(fc_res.theta)) * (180.0 / np.pi)
             sim_roll = np.interp(t_eval, fc_res.time, np.asarray(fc_res.phi)) * (180.0 / np.pi)
 
-            c1 = _build_channel_report("vert_g", "7-DOF Heave Acceleration", "G", "CORRELATED", meas_vg, sim_vg)
-            c2 = _build_channel_report("pitch_deg", "7-DOF Pitch Angle", "deg", "INFERRED", meas_pitch, sim_pitch)
-            c3 = _build_channel_report("roll_deg", "7-DOF Roll Angle", "deg", "INFERRED", meas_roll, sim_roll)
-            if c1: compared_channels.append(c1)
-            if c2: compared_channels.append(c2)
-            if c3: compared_channels.append(c3)
+            _compare("vert_g", "7-DOF Heave Acceleration", "G", "CORRELATED", meas_vg, sim_vg)
+            _compare("pitch_deg", "7-DOF Pitch Angle", "deg", "INFERRED", meas_pitch, sim_pitch)
+            _compare("roll_deg", "7-DOF Roll Angle", "deg", "INFERRED", meas_roll, sim_roll)
 
             suggested_investigation_params = ["roll_stiffness_front", "k_sf", "k_sr", "c_f"]
             dominant_discrepancy = "Roll stiffness distribution and corner-to-corner load transfer"
@@ -1115,46 +1146,47 @@ class TelemetryCorrelationService:
             )
             sim_yaw = np.interp(t_full - t_full[0], man_res["time"], man_res["yaw_rate"])
             sim_lat_g = np.interp(t_full - t_full[0], man_res["time"], man_res["a_y"]) / 9.81
-            meas_yaw = telem.get("yaw_rate", np.sin(0.3 * t_full) * 12.0)
-            meas_lat_g = telem.get("lat_g", np.sin(0.3 * t_full) * 1.4)
-            c1 = _build_channel_report("lat_g", "Lateral Acceleration", "G", "CORRELATED", meas_lat_g, sim_lat_g)
-            c2 = _build_channel_report("yaw_rate", "Yaw Rate", "deg/s", "CORRELATED", meas_yaw, sim_yaw)
-            if c1: compared_channels.append(c1)
-            if c2: compared_channels.append(c2)
+            meas_yaw = _measured("yaw_rate")
+            meas_lat_g = _measured("lat_g")
+            _compare("lat_g", "Lateral Acceleration", "G", "CORRELATED", meas_lat_g, sim_lat_g)
+            _compare("yaw_rate", "Yaw Rate", "deg/s", "CORRELATED", meas_yaw, sim_yaw)
 
             suggested_investigation_params = ["cornering_stiffness_front", "cornering_stiffness_rear", "aero_balance"]
             dominant_discrepancy = "Front axle tire cornering compliance in corner entry"
 
         elif model_type == "lap_sim":
             from suspensionlab.physics.lap_sim import LapSimVehicleParams, simulate_lap
-            meas_spd = telem.get("speed", np.full(n_pts, 35.0))
-            scale = 3.6 if np.nanmax(meas_spd) < 120.0 else 1.0
-            spd_kph = meas_spd * scale
-            spd_mps = spd_kph / 3.6
-            meas_lat = telem.get("lat_g")
-            if meas_lat is None or len(meas_lat) != n_pts:
-                meas_lat = 1.35 * np.sin(2 * np.pi * 0.25 * t_full)
+            meas_spd = _measured("speed")
+            meas_lat = _measured("lat_g")
+            if meas_spd is None or meas_lat is None:
+                # The lap sim is driven by both speed and lateral g from the upload, so
+                # without either one there is nothing to run and nothing to score.
+                why = "the lap-sim comparison needs both speed and lat_g in the uploaded telemetry"
+                _not_measured("speed", "Vehicle Speed", "km/h", why if meas_spd is not None else "not in the uploaded telemetry")
+                _not_measured("lat_g", "QSS Envelope Lateral G", "G", why if meas_lat is not None else "not in the uploaded telemetry")
+            else:
+                scale = 3.6 if np.nanmax(meas_spd) < 120.0 else 1.0
+                spd_kph = meas_spd * scale
+                spd_mps = spd_kph / 3.6
 
-            vp = LapSimVehicleParams(**p_dict)
-            telem_input = {
-                "time_s": t_full,
-                "speed": spd_mps,
-                "lat_g": meas_lat,
-            }
-            sim_res = simulate_lap(vehicle=vp, telemetry=telem_input, compute_surface=False)
+                vp = LapSimVehicleParams(**p_dict)
+                telem_input = {
+                    "time_s": t_full,
+                    "speed": spd_mps,
+                    "lat_g": meas_lat,
+                }
+                sim_res = simulate_lap(vehicle=vp, telemetry=telem_input, compute_surface=False)
 
-            turn_dir = np.array([1.0 if g >= 0 else -1.0 for g in meas_lat], dtype=float)
-            sim_lat = sim_res.lateral_g * turn_dir
-            sim_spd_kph = sim_res.speeds * 3.6
-            if len(sim_spd_kph) != n_pts:
-                t_sim = np.linspace(t_full[0], t_full[-1], len(sim_spd_kph))
-                sim_spd_kph = np.interp(t_full, t_sim, sim_spd_kph)
-                sim_lat = np.interp(t_full, t_sim, sim_lat)
+                turn_dir = np.array([1.0 if g >= 0 else -1.0 for g in meas_lat], dtype=float)
+                sim_lat = sim_res.lateral_g * turn_dir
+                sim_spd_kph = sim_res.speeds * 3.6
+                if len(sim_spd_kph) != n_pts:
+                    t_sim = np.linspace(t_full[0], t_full[-1], len(sim_spd_kph))
+                    sim_spd_kph = np.interp(t_full, t_sim, sim_spd_kph)
+                    sim_lat = np.interp(t_full, t_sim, sim_lat)
 
-            c1 = _build_channel_report("speed", "Vehicle Speed", "km/h", "CORRELATED", spd_kph, sim_spd_kph)
-            if c1: compared_channels.append(c1)
-            c2 = _build_channel_report("lat_g", "QSS Envelope Lateral G", "G", "CORRELATED", meas_lat, sim_lat)
-            if c2: compared_channels.append(c2)
+                _compare("speed", "Vehicle Speed", "km/h", "CORRELATED", spd_kph, sim_spd_kph)
+                _compare("lat_g", "QSS Envelope Lateral G", "G", "CORRELATED", meas_lat, sim_lat)
 
             suggested_investigation_params = ["aero_cd", "aero_cl", "grip_multiplier", "gear_ratios"]
             dominant_discrepancy = "High-speed aero drag and cornering envelope tracking"
@@ -1176,18 +1208,20 @@ class TelemetryCorrelationService:
             uncertainty_vg = 0.08 * np.ones_like(sim_vg)
             uncertainty_rh = 1.5 * np.ones_like(sim_rh)
 
-            meas_vg = telem.get("vert_g", np.zeros(n_pts))
-            meas_rh = telem.get("rh_fl", np.full(n_pts, 32.0))
+            meas_vg = _measured("vert_g")
+            meas_rh = _measured("rh_fl")
 
-            c1 = _build_channel_report("vert_g", "Calibrated Twin Vertical G", "G", "CORRELATED", meas_vg, sim_vg, sim_vg + uncertainty_vg, sim_vg - uncertainty_vg)
-            c2 = _build_channel_report("rh_fl", "Calibrated Twin Ride Height", "mm", "CORRELATED", meas_rh, sim_rh, sim_rh + uncertainty_rh, sim_rh - uncertainty_rh)
-            if c1: compared_channels.append(c1)
-            if c2: compared_channels.append(c2)
+            _compare("vert_g", "Calibrated Twin Vertical G", "G", "CORRELATED", meas_vg, sim_vg, sim_vg + uncertainty_vg, sim_vg - uncertainty_vg)
+            _compare("rh_fl", "Calibrated Twin Ride Height", "mm", "CORRELATED", meas_rh, sim_rh, sim_rh + uncertainty_rh, sim_rh - uncertainty_rh)
 
             suggested_investigation_params = ["damper_rebound", "spring_preload", "diffuser_height"]
             dominant_discrepancy = "High-speed aerodynamic ground-effect sensitivity"
 
-        mean_r2 = float(np.mean(overall_r2_list)) if overall_r2_list else 0.85
+        # No real comparison, no score. This used to default to 0.85.
+        mean_r2 = float(np.mean(overall_r2_list)) if overall_r2_list else None
+        if mean_r2 is None:
+            dominant_discrepancy = "Not assessed: no measured channel was compared"
+            suggested_investigation_params = []
 
         return {
             "model_type": model_type,
@@ -1195,8 +1229,9 @@ class TelemetryCorrelationService:
             "verdict_allowed": reference_source == "uploaded",
             "sensor_alignment_manifest": manifest,
             "event_window": list(event_window) if event_window else None,
-            "overall_correlation_r2": round(mean_r2, 3),
+            "overall_correlation_r2": round(mean_r2, 3) if mean_r2 is not None else None,
             "channels": compared_channels,
+            "channels_not_measured": channels_not_measured,
             "dominant_discrepancy": dominant_discrepancy,
             "suggested_investigation_params": suggested_investigation_params,
         }
