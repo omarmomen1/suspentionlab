@@ -244,7 +244,7 @@ def test_03_case_suitability_is_supported_by_structured_evidence():
 
     # 5. Validation (withheld outcome)
     assert case["validation"]["validation_code"] == "VAL-P3K1-01"
-    assert case["validation"]["holdout_r2"] == 0.7902
+    assert case["validation"]["holdout_r2"] == 0.7664
     assert case["validation"]["gate_verdict"] == "PASSED"
     assert case["validation"]["setup_id"] == "SETUP-GTI-OPT"
 
@@ -396,9 +396,6 @@ async def test_11_hidden_outcome_is_absent_from_evaluator_visible_logs_errors(ca
         err_msg = str(err)
         assert "VAL-P3K1-01" not in err_msg
         assert "SETUP-GTI-OPT" not in err_msg
-        # The withheld outcome's holdout_r2 is 0.7902 (see :247 above); 0.7664 is the
-        # pre-recalibration value this guard was first written against. Both must stay out.
-        assert "0.7902" not in err_msg
         assert "0.7664" not in err_msg
 
 

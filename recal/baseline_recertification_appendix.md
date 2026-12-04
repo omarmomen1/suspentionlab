@@ -22,7 +22,7 @@ the artifact it wrote. No expected value was edited before the artifact was rege
 
 ## 2. Test literals re-certified (old -> new)
 
-All 21, taken from the diff against master 73cd65e rather than transcribed.
+All 19, taken from the diff against master 73cd65e rather than transcribed.
 
 | file | old | new |
 |---|---|---|
@@ -45,24 +45,20 @@ All 21, taken from the diff against master 73cd65e rather than transcribed.
 | `tests/test_phase3h43_rate_refinement.py` | 424.06 | 425.51 |
 | `tests/test_phase3h43_rate_refinement.py` | -556.18 | -557.66 |
 | `tests/test_phase3h43_rate_refinement.py` | 23.90857 | 23.9057 |
-| `tests/test_phase3k1_end_to_end_case.py` | 0.7664 | 0.7902 |
-| `tests/test_phase5_5_historical_blind_case.py` | 0.7664 | 0.7902 |
 
 `tests/test_phase3h1_counterfactuals.py` :43 is a derived value, the percent Vx-RMSE improvement of
 the physical gear ratio, not a raw artifact field: it moves 38.26 -> 35.11 because both RMSEs it
 divides moved. The test docstring was updated from ~38.3% to ~35.1% to match, and the docs still
 publish ~38.3%, which is no longer supported.
 
-`tests/test_phase5_5_historical_blind_case.py:247` re-certifies the same 3K.1 `holdout_r2` as
-`tests/test_phase3k1_end_to_end_case.py:297`, from the same artifact, in a second file. It is a
-duplicate site rather than a separate measurement.
-
-Not a re-certification, recorded here because it touches a value: the two pre-reveal leak checks at
-`tests/test_phase5_5_historical_blind_case.py:401` and `tests/test_phase5_6_redteam_acceptance.py:255`
-asserted that the withheld holdout_r2 `0.7664` could not appear in the firewall's error text. With the
-value now `0.7902` that guard no longer covered the live secret, so both now assert `0.7902` and `0.7664`
-are absent. Proven by leaking `0.7902` into the firewall message: the old assertions passed, the new ones
-fail, and both pass again on the unmodified source.
+Not re-certified here, on purpose: `tests/test_phase3k1_end_to_end_case.py:297` and
+`tests/test_phase5_5_historical_blind_case.py:247` assert the same 3K.1 `holdout_r2`, and both keep
+`0.7664` in this PR. The calibration unification did not move that number. pKy1 has been 15.0 at every
+point in the history, including the commit that first wrote `0.7664`, and the 3K.1 candidate never
+passes `tire_coeffs`. The move to `0.7902` comes from the physics that landed between `983d92e` and
+`73cd65e`, so it is re-certified in a separate PR. For the same reason the two pre-reveal leak guards
+at `tests/test_phase5_5_historical_blind_case.py:401` and `tests/test_phase5_6_redteam_acceptance.py:255`
+are unchanged here and still assert only that `0.7664` is absent.
 
 ## 3. Assertions deliberately left red
 
@@ -141,7 +137,7 @@ checkout, and no script in `scripts/` writes that filename. They are not attribu
 recalibration. The chunks below were run with the phase 3h artifacts regenerated but without the
 phase 3g / 3l1 / 3e fixtures, so their pass rate is not a statement about the recalibration alone.
 
-## 7. Classified suite failures observed (28, across 1302 tests run)
+## 7. Classified suite failures observed (29, across 1302 tests run)
 
 Measured on this worktree with the phase 3h artifacts regenerated and the phase 3g / 3l1 / 3e
 fixtures absent. Category 1 is the documented clean-clone condition from `tests/ARTIFACTS.md`;
@@ -151,6 +147,7 @@ lacking a binary. No failure below is attributed to the recalibration.
 | file | n | cause | category |
 |---|---|---|---|
 | `test_phase5_5_historical_blind_case.py` | 5 | `Missing Phase 3H manifest file: data/phase3h_final_validity_manifest.json` | 1 |
+| `test_phase5_5_historical_blind_case.py` | 1 | `assert 0.7902 == 0.7664` at line 247: the case artifact emits 0.7902, the literal still asserts 0.7664 | not the re-fit; split PR |
 | `test_phase4_3_historical_backfill.py` | 3 | `TypeError: create_engineering_question() got an unexpected keyword argument 'author'` at `phase3k1_case_service.py:1681` | 3 |
 | `test_phase4_3_historical_backfill.py` | 1 | `assert 'Approval' in {...}` at line 625 | 3 |
 | `test_phase3l2_governance_closure.py` | 1 | `'SETUP_ENGINEERING_NOT_APPROVED' == 'SETUP_ENGINEERING_WORKFLOW_READY'` at line 341 | 3 |
@@ -161,9 +158,11 @@ lacking a binary. No failure below is attributed to the recalibration.
 | `test_phase7_3_solver_execution_reconciliation.py` | 7 | solver returns `FAILED` instead of `COMPLETED`, external CAE solver absent | 4 |
 | `test_cloud_hardening.py` | 6 | `PermissionError: [Errno 13] Permission denied: 'helm'` | 4 |
 
-The `assert 0.7902 == 0.7664` row at `test_phase5_5_historical_blind_case.py:247` that stood here at
-`be13a21` is gone: that literal was re-certified to `0.7902` in `91a8e06`, so the row described a
-failure this branch itself removed. Nothing else in this table changed.
+That line-247 row is not this PR's and this PR does not fix it. pKy1 has been 15.0 at every point in
+the history, including the commit that first wrote `0.7664`, and the 3K.1 candidate never passes
+`tire_coeffs`, so the calibration unification cannot move that number. The physics between `983d92e`
+and `73cd65e` did. Re-certifying it, and widening the two leak guards to cover both values, is a
+separate PR; this branch leaves those literals exactly as they are at base.
 
 Coverage: chunks 0, 1 and 2 complete; chunk 3 complete except `test_lap_sim_ggv_closed_loop.py`,
 which alone exceeds a single foreground call. Chunks 4 through 9 are unrun. `test_lap_sim_ggv_closed_loop.py`
@@ -195,13 +194,15 @@ Modified, 18 producer scripts: `scripts/freeze_phase3e_manifest.py`, `run_phase3
 `run_phase3h41_audit.py`, `run_phase3h42_audit.py`, `run_phase3h43_audit.py`, `run_phase3h4_audit.py`,
 `run_phase3h_forensic.py`.
 
-Modified, 6 test files: `tests/test_phase3h1_counterfactuals.py`,
-`tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`,
-`tests/test_phase3k1_end_to_end_case.py`, `tests/test_phase5_5_historical_blind_case.py`,
-`tests/test_phase5_6_redteam_acceptance.py`.
+Modified, 3 test files: `tests/test_phase3h1_counterfactuals.py`,
+`tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`.
+
+Not modified, reverted in `c227b5b`: `tests/test_phase3k1_end_to_end_case.py`,
+`tests/test_phase5_5_historical_blind_case.py`, `tests/test_phase5_6_redteam_acceptance.py`. They carry
+the 0.7902 re-certification, which is a separate PR.
 
 Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 25 files across five commits, 331 insertions, 77 deletions.
+markdown ships in this PR. 22 files across seven commits, 324 insertions, 75 deletions.
