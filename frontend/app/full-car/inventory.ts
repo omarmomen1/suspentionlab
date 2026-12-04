@@ -48,7 +48,7 @@ export const FCAR_DETAILS: StudioItem[] = [
 
   // Vehicle and environment inputs.
   item("fcar.control.presets", "7-DOF full-car presets", "control", 3),
-  item("fcar.control.total_mass", "Total mass", "control", 3),
+  item("fcar.control.total_mass", "Sprung mass", "control", 3),
   item("fcar.control.roll_inertia", "Roll inertia Ix", "control", 3),
   item("fcar.control.pitch_inertia", "Pitch inertia Iy", "control", 3),
   item("fcar.control.wheelbase", "Wheelbase", "control", 3),

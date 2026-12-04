@@ -58,6 +58,6 @@ describe("/full-car mass and static corner loads", () => {
     expect(src).toContain('label: "Sprung mass"');
     expect(src).toContain('label: "Total mass (incl. unsprung)"');
     expect(src).not.toContain('label: "Total mass", value: String(params.m_s)');
-    expect(src).toContain("params.m_s + 2 * params.m_uf + 2 * params.m_ur");
+    expect(src).toContain("fullCarTotalMassKg(params)");
   });
 });
