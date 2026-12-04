@@ -54,8 +54,15 @@ from suspensionlab.physics.engine_torque_model import (
 )
 from suspensionlab.physics.powertrain_lap_sim import PowertrainCorrectedLapSimulator
 
+import sys as _sys
+
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_ROOT / "data"
+_sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
+from phase_artifacts import (  # noqa: E402  (sibling audit helper)
+    NOT_AVAILABLE,
+    phase3h1_counterfactual_metric,
+)
 DOCS_DIR = PROJECT_ROOT / "docs"
 RAW_DATA_PATH = DATA_DIR / "external" / "stanford_vw_golf_thunderhill_2023_11.csv"
 
@@ -199,11 +206,20 @@ def run_phase3h21_audit():
     max_vx_diff = float(np.max(vx_diff))
     mean_vx_diff = float(np.mean(vx_diff))
 
-    # Also evaluate Phase 3H.1 CF_B2 benchmark comparison
-    # In Phase 3H.1, Diagnostic3H1Simulator had RMSE 2.7672 m/s
-    cf_k_benchmark_3h1_rmse = 2.7672
+    # Phase 3H.1 CF_B2 benchmark comparison, read from the artifact Phase 3H.1
+    # wrote. The number used to be typed in here (2.7672), which made this a
+    # comparison against a copy rather than against the 3H.1 run; with no
+    # artifact on disk the delta is NOT_AVAILABLE instead of a remembered
+    # benchmark that the current run would appear to reproduce.
+    cf_k_benchmark_3h1_rmse = phase3h1_counterfactual_metric(
+        "CF_B2_MeasTorque_PhysicalRatio", "vx_rmse_mps"
+    )
     cf_k_actual_3h2_rmse = rmse_b
-    delta_vs_3h1_benchmark = float(abs(cf_k_actual_3h2_rmse - cf_k_benchmark_3h1_rmse))
+    delta_vs_3h1_benchmark = (
+        float(abs(cf_k_actual_3h2_rmse - cf_k_benchmark_3h1_rmse))
+        if isinstance(cf_k_benchmark_3h1_rmse, (int, float))
+        else NOT_AVAILABLE
+    )
 
     gear_equivalence_data = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
