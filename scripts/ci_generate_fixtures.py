@@ -21,6 +21,9 @@ sys.path.insert(0, str(ROOT))
 
 from tests.artifacts import ARTIFACT_CLASSES, EXTERNAL_DATASET, STANFORD_CSV, discover  # noqa: E402
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from producer_order import MANIFEST_RULE, expand_dependencies, order_producers  # noqa: E402
+
 
 def report(artifacts) -> int:
     by_kind = {k: [] for k in ARTIFACT_CLASSES}
@@ -50,7 +53,11 @@ def run_producers(artifacts) -> None:
     blocked = sorted({a.producer for a in missing if not a.generatable})
     for script in blocked:
         print(f"-> not running {script}: it needs {STANFORD_CSV}, which is not in the repo (the freeze scripts would also rewrite tracked docs/ manifests without it)")
-    scripts = sorted({a.producer for a in missing if a.generatable})
+    # Dependency order, not alphabetical. Alphabetical put run_phase3c1_integrity_audit.py
+    # before the run_phase3c_multimaneuver_validation.py that writes the results JSON it
+    # opens, so the chain failed on its first link and every artifact downstream stayed
+    # missing. See scripts/producer_order.py for the edges and for the manifest cycle rule.
+    scripts = order_producers(expand_dependencies({a.producer for a in missing if a.generatable}))
     # freeze_* scripts rewrite tracked docs/ manifests, so CI never runs them, with or without the dataset.
     refused = [x for x in scripts if Path(x).name.startswith("freeze_")]
     for script in refused:
@@ -59,6 +66,8 @@ def run_producers(artifacts) -> None:
     if not scripts:
         print("nothing to generate: no missing artifact has a producer that can run from a clean clone")
         return
+    print(f"producer order ({len(scripts)} scripts): {scripts}")
+    print(f"manifest rule: {MANIFEST_RULE}")
     for script in scripts:
         print(f"-> running {script}")
         result = subprocess.run([sys.executable, script], cwd=ROOT)
