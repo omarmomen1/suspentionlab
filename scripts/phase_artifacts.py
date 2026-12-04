@@ -84,56 +84,105 @@ TOLERANCE_KEY_PATTERN = re.compile(
     re.I,
 )
 
+# Constants that are structure rather than measurement: a halving, a percent
+# conversion, a megajoule scaling. They show up inside ordinary arithmetic on
+# result lines and are not remembered results.
+STRUCTURAL_CONSTANTS = frozenset(
+    {0, 1, 2, 3, 4, 10, 100, 1000, 1000000, 0.0, 1.0, 2.0, 0.5, 100.0, 1000.0, 1e-6, 1e6}
+)
+
 
 def _is_number(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool)
 
 
-def scan_expected_value_literals(scripts_dir: Optional[Path] = None) -> list:
-    """Numeric literals under result-shaped names in ``scripts/run_phase*.py``.
+def _embedded_constants(node: Any) -> list:
+    """Numeric constants used as operands inside an expression.
 
-    Returns ``[{"file", "key", "value", "line"}, ...]`` sorted by file and line.
-    Tolerance-shaped names (max, threshold, limit, ...) are exempt: a threshold
-    is a decision, not a measurement.
+    ``float(metric - 4.4821)`` is a comparison against a remembered number
+    just as much as ``"rmse": 4.4821`` is, and neither the dict-value scan nor
+    the ``NAME = number`` scan sees it.
+    """
+    found = []
+    for sub in ast.walk(node):
+        if not isinstance(sub, ast.BinOp):
+            continue
+        for operand in (sub.left, sub.right):
+            if not (isinstance(operand, ast.Constant) and _is_number(operand.value)):
+                continue
+            if operand.value in STRUCTURAL_CONSTANTS:
+                continue
+            found.append((operand.value, operand.lineno))
+    return found
+
+
+def _is_result_name(name: str) -> bool:
+    return bool(RESULT_KEY_PATTERN.search(name)) and not TOLERANCE_KEY_PATTERN.search(name)
+
+
+def scan_scripts(scripts_dir: Optional[Path] = None):
+    """(hits, unparsed) over ``scripts/*.py``.
+
+    ``unparsed`` names the files that could not be read as Python, so the guard
+    cannot be bypassed by making a script unparseable: the test pins the known
+    set.
     """
     root = Path(scripts_dir) if scripts_dir is not None else PROJECT_ROOT / "scripts"
     found = []
-    for path in sorted(root.glob("run_phase*.py")):
+    unparsed = []
+    for path in sorted(root.glob("*.py")):
         try:
             label = str(path.resolve().relative_to(PROJECT_ROOT))
         except ValueError:
             label = str(path)
-        tree = ast.parse(path.read_text(encoding="utf-8"))
+        try:
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+        except (SyntaxError, UnicodeDecodeError):
+            unparsed.append(label)
+            continue
+
+        def add(key: str, value: Any, line: int, shape: str, _label: str = label) -> None:
+            found.append(
+                {"file": _label, "key": key, "value": value, "line": line, "shape": shape}
+            )
+
         for node in ast.walk(tree):
             if isinstance(node, ast.Dict):
                 for k, v in zip(node.keys, node.values):
                     if not (isinstance(k, ast.Constant) and isinstance(k.value, str)):
                         continue
-                    if not (isinstance(v, ast.Constant) and _is_number(v.value)):
+                    if not _is_result_name(k.value):
                         continue
-                    if not RESULT_KEY_PATTERN.search(k.value):
-                        continue
-                    if TOLERANCE_KEY_PATTERN.search(k.value):
-                        continue
-                    found.append(
-                        {"file": label, "key": k.value, "value": v.value, "line": v.lineno}
-                    )
+                    if isinstance(v, ast.Constant) and _is_number(v.value):
+                        add(k.value, v.value, v.lineno, "dict")
+                    else:
+                        for value, line in _embedded_constants(v):
+                            add(k.value, value, line, "expression")
             elif isinstance(node, ast.Assign):
-                if not (isinstance(node.value, ast.Constant) and _is_number(node.value.value)):
+                if isinstance(node.value, ast.Constant) and _is_number(node.value.value):
+                    for target in node.targets:
+                        if isinstance(target, ast.Name) and _is_result_name(target.id):
+                            add(target.id, node.value.value, node.value.lineno, "assign")
                     continue
                 for target in node.targets:
-                    if not isinstance(target, ast.Name):
+                    if not (isinstance(target, ast.Name) and _is_result_name(target.id)):
                         continue
-                    if not RESULT_KEY_PATTERN.search(target.id):
-                        continue
-                    if TOLERANCE_KEY_PATTERN.search(target.id):
-                        continue
-                    found.append(
-                        {
-                            "file": label,
-                            "key": target.id,
-                            "value": node.value.value,
-                            "line": node.value.lineno,
-                        }
-                    )
-    return sorted(found, key=lambda r: (r["file"], r["line"], r["key"]))
+                    for value, line in _embedded_constants(node.value):
+                        add(target.id, value, line, "expression")
+    return sorted(found, key=lambda r: (r["file"], r["line"], r["key"])), unparsed
+
+
+def scan_expected_value_literals(scripts_dir: Optional[Path] = None) -> list:
+    """Numeric literals under result-shaped names anywhere in ``scripts/*.py``.
+
+    Returns ``[{"file", "key", "value", "line", "shape"}, ...]`` sorted by file
+    and line. ``shape`` is ``dict`` for a dict value, ``assign`` for a bare
+    ``NAME = number``, and ``expression`` for a number embedded inside an
+    expression, which is how a remembered baseline hides when it is not the
+    whole value.
+
+    Tolerance-shaped names (max, threshold, limit, ...) are exempt: a threshold
+    is a decision, not a measurement.
+    """
+    hits, _unparsed = scan_scripts(scripts_dir)
+    return hits

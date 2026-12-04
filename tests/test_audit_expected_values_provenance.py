@@ -6,6 +6,11 @@ current run with a copy of an older number rather than with the older run. The
 copies drift silently: nothing fails when the artifact and the literal disagree,
 and the report keeps printing a confident delta.
 
+The scan covers every script in scripts/, not only the run_phase* reports, and
+it looks in three places: a dict value, a bare ``NAME = number``, and a number
+embedded inside an expression such as ``float(metric - 4.4821)``, which is how a
+remembered baseline hides when it is not the whole value.
+
 The baseline in scripts/audit_expected_value_baseline.json is the set of such
 literals that exist today, each with a note on what it is. This test fails when
 a new one appears, so the decision to hardcode a number has to be made out loud.
@@ -80,6 +85,21 @@ def test_baseline_entries_carry_a_note():
         if not str(e.get("note", "")).strip()
     ]
     assert not missing, "Baseline entries without a note:\n" + "\n".join(missing)
+
+
+def test_unparseable_scripts_are_known():
+    """A script that cannot be parsed would silently drop out of the scan."""
+    _hits, unparsed = phase_artifacts.scan_scripts()
+    known = {
+        # A generated template that is not valid Python 3.10 on its own.
+        "scripts/test_enterprise.py",
+        # Starts with a UTF-8 BOM.
+        "scripts/validate_deployment_secrets.py",
+    }
+    assert set(unparsed) == known, (
+        "The set of scripts the guard cannot parse changed. A new entry means part of "
+        f"scripts/ is now unchecked: {sorted(set(unparsed) - known)}"
+    )
 
 
 def test_phase3h1_reader_reads_the_artifact(tmp_path):

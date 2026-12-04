@@ -1,236 +1,401 @@
 {
-  "purpose": "Every expected or prior-phase number that an audit script in scripts/run_phase*.py carries as a literal instead of reading it from an artifact. The test in tests/test_audit_expected_values_provenance.py fails when a literal appears that is not listed here, so a remembered number cannot come back silently. Remove entries as they are replaced by artifact reads; never add one without saying where the number came from.",
-  "how_to_add": "Fix the script to read the artifact. Only if the number genuinely is a record of an earlier run with no artifact to read, add it here with a note saying which run and which document it comes from.",
+  "purpose": "Every expected or prior-phase number that a script in scripts/ carries as a literal instead of reading it from an artifact: dict values, bare NAME = number assignments, and numbers embedded inside expressions such as float(metric - 4.4821). The test in tests/test_audit_expected_values_provenance.py fails when a literal appears that is not listed here, so a remembered number cannot come back silently. Remove entries as they are replaced by artifact reads; never add one without saying where the number came from.",
+  "how_to_add": "Fix the script to read the artifact. Only if the number genuinely is a record of an earlier run, a published reference, or a physical constant, add it here with a note saying which.",
+  "unparsed_scripts": [
+    "scripts/test_enterprise.py",
+    "scripts/validate_deployment_secrets.py"
+  ],
   "entries": [
+    {
+      "file": "scripts/audit_every_physics_number.py",
+      "key": "delta_st_hand",
+      "value": 9.81,
+      "line": 525,
+      "shape": "expression",
+      "note": "Physical constants inside delta expressions (9.81 m/s2, 5.0)."
+    },
+    {
+      "file": "scripts/audit_every_physics_number.py",
+      "key": "hand_delta_df",
+      "value": 5.0,
+      "line": 938,
+      "shape": "expression",
+      "note": "Physical constants inside delta expressions (9.81 m/s2, 5.0)."
+    },
+    {
+      "file": "scripts/benchmark_forensic_suite.py",
+      "key": "total_errors",
+      "value": 0,
+      "line": 542,
+      "shape": "assign",
+      "note": "Recorded forensic value; not verified against a committed artifact."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "pub_delta_fz_total",
+      "value": 1.6,
+      "line": 617,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "pub_delta_fz_total",
+      "value": 1200.0,
+      "line": 617,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "pub_delta_fz_total",
+      "value": 9.81,
+      "line": 617,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "delta_ack_deg",
+      "value": 180.0,
+      "line": 727,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "delta_linear_deg",
+      "value": 180.0,
+      "line": 731,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "delta_Fz_geom_f",
+      "value": 0.1,
+      "line": 737,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "delta_Fz_geom_r",
+      "value": 0.12,
+      "line": 738,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/external_benchmark_validation.py",
+      "key": "delta_nonlin_deg",
+      "value": 180.0,
+      "line": 757,
+      "shape": "expression",
+      "note": "Published reference values and geometry constants inside published-benchmark delta expressions (1.6 m2 frontal area, 1200 kg, 9.81, 180 deg). These are the benchmark's own numbers, which is the point of the script."
+    },
+    {
+      "file": "scripts/freeze_phase3d_baseline.py",
+      "key": "test_phase3c2_residual_experiment_integrity.py",
+      "value": 5,
+      "line": 86,
+      "shape": "dict",
+      "note": "Value written into the frozen baseline manifest by the freeze script; it is the script's input, not a comparison."
+    },
+    {
+      "file": "scripts/freeze_phase3e_manifest.py",
+      "key": "steering_compliance_k_delta",
+      "value": 0.000451,
+      "line": 83,
+      "shape": "dict",
+      "note": "Value written into the frozen manifest by the freeze script; it is the script's input, not a comparison."
+    },
+    {
+      "file": "scripts/run_phase3c2_residual_experiment_audit.py",
+      "key": "baseline_1_3161_rmse",
+      "value": 1.3161,
+      "line": 125,
+      "shape": "expression",
+      "note": "1.3161 is a sweep parameter value (s_tire) used to select a point from a sweep computed in the same run, not an expected result."
+    },
+    {
+      "file": "scripts/run_phase3e1_longitudinal_forensic_audit.py",
+      "key": "engine_drag_delta_v",
+      "value": 31.0,
+      "line": 275,
+      "shape": "expression",
+      "note": "Gear ratios (9.633) and a speed constant (31.0) inside a delta expression."
+    },
+    {
+      "file": "scripts/run_phase3e1_longitudinal_forensic_audit.py",
+      "key": "engine_drag_delta_v",
+      "value": 9.633,
+      "line": 275,
+      "shape": "expression",
+      "note": "Gear ratios (9.633) and a speed constant (31.0) inside a delta expression."
+    },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_mps",
       "value": 0.7384,
       "line": 581,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_radps",
       "value": 1.8956,
       "line": 582,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_rpm",
       "value": 2136.15,
       "line": 583,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_rmse_nm",
       "value": 30.1,
       "line": 584,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_mj",
       "value": 0.1416,
       "line": 585,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_mps",
       "value": 2.9799,
       "line": 593,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_radps",
       "value": 8.7855,
       "line": 594,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_rpm",
       "value": 468.6,
       "line": 595,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_rmse_nm",
       "value": 68.75,
       "line": 596,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_mj",
       "value": 1.0726,
       "line": 597,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_mps",
       "value": 4.1226,
       "line": 605,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_radps",
       "value": 13.3063,
       "line": 606,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_rpm",
       "value": 718.11,
       "line": 607,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_rmse_nm",
       "value": 52.41,
       "line": 608,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_mj",
       "value": 1.3623,
       "line": 609,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_mps",
       "value": 1.9162,
       "line": 617,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_radps",
       "value": 9.7324,
       "line": 618,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_rpm",
       "value": 871.42,
       "line": 619,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_mean_nm",
       "value": 12.0,
       "line": 620,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_rmse_nm",
       "value": 125.46,
       "line": 620,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_mj",
       "value": 0.3864,
       "line": 621,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_mps",
       "value": 5.934,
       "line": 629,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_radps",
       "value": 18.2516,
       "line": 630,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_rpm",
       "value": 1007.88,
       "line": 631,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_rmse_nm",
       "value": 58.54,
       "line": 632,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "residual_mj",
       "value": 1.3107,
       "line": 633,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "predictive_powertrain_baseline_rmse_mps",
       "value": 4.1169,
       "line": 678,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_contribution_mps",
       "value": 1.2992,
       "line": 681,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_sensitivity_mps",
       "value": 2.1613,
       "line": 687,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_sensitivity_mps",
       "value": 1.6571,
       "line": 694,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "rmse_sensitivity_mps",
       "value": 0.45,
       "line": 701,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h21_audit.py",
       "key": "persistent_non_powertrain_error_mps",
       "value": 2.8177,
       "line": 706,
-      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported rather than guessed at. Each line is a candidate for the same read-the-artifact treatment."
+      "shape": "dict",
+      "note": "Results of the Phase 3H.2.1 run itself, copied in when the report was written. Not verified against a committed artifact; left unchanged and reported."
     },
     {
       "file": "scripts/run_phase3h22_audit.py",
       "key": "vx_rmse_mps",
       "value": 4.1169,
       "line": 472,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -238,6 +403,7 @@
       "key": "vx_rmse_mps",
       "value": 2.8177,
       "line": 476,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -245,6 +411,7 @@
       "key": "vx_rmse_mps",
       "value": 1.9556,
       "line": 480,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -252,6 +419,7 @@
       "key": "vx_rmse_mps",
       "value": 2.4598,
       "line": 484,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -259,6 +427,7 @@
       "key": "delta_rmse_mps",
       "value": 1.2992,
       "line": 490,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -266,6 +435,7 @@
       "key": "delta_rmse_mps",
       "value": 2.1613,
       "line": 495,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -273,6 +443,7 @@
       "key": "delta_rmse_mps",
       "value": 1.6571,
       "line": 500,
+      "shape": "dict",
       "note": "Phase 3H.2 and 3H.2.1 results quoted inside the Phase 3H.2.2 report. Not verified against a committed artifact; left unchanged and reported."
     },
     {
@@ -280,6 +451,7 @@
       "key": "p3h41_residual_total",
       "value": 2787.169007176233,
       "line": 446,
+      "shape": "assign",
       "note": "Residual closure target for the Phase 3H.4.2 report: a stated goal, not a measurement."
     },
     {
@@ -287,21 +459,56 @@
       "key": "suspension_spring_potential_energy_delta_j",
       "value": 35.1,
       "line": 780,
-      "note": "Single recorded suspension spring energy delta. Not verified against a committed artifact; left unchanged and reported."
+      "shape": "dict",
+      "note": "Single recorded suspension spring energy delta. Not verified against a committed artifact."
     },
     {
       "file": "scripts/run_phase3h4_audit.py",
       "key": "delta_time_s",
       "value": 0.04,
       "line": 350,
-      "note": "Recorded value in the Phase 3H.4 report. Not verified against a committed artifact; left unchanged and reported."
+      "shape": "dict",
+      "note": "Recorded value in the Phase 3H.4 report. Not verified against a committed artifact."
+    },
+    {
+      "file": "scripts/run_phase3h_forensic.py",
+      "key": "cumulative_delta_vx_mps",
+      "value": 9.0,
+      "line": 441,
+      "shape": "expression",
+      "note": "Zero-by-definition cumulative sum, plus the mass and time constants the sum is scaled by (1530.0 kg, 9.0 s)."
+    },
+    {
+      "file": "scripts/run_phase3h_forensic.py",
+      "key": "cumulative_delta_vx_mps",
+      "value": 1530.0,
+      "line": 441,
+      "shape": "expression",
+      "note": "Zero-by-definition cumulative sum, plus the mass and time constants the sum is scaled by (1530.0 kg, 9.0 s)."
+    },
+    {
+      "file": "scripts/run_phase3h_forensic.py",
+      "key": "cumulative_delta_vx_mps",
+      "value": 9.0,
+      "line": 448,
+      "shape": "expression",
+      "note": "Zero-by-definition cumulative sum, plus the mass and time constants the sum is scaled by (1530.0 kg, 9.0 s)."
+    },
+    {
+      "file": "scripts/run_phase3h_forensic.py",
+      "key": "cumulative_delta_vx_mps",
+      "value": 1530.0,
+      "line": 448,
+      "shape": "expression",
+      "note": "Zero-by-definition cumulative sum, plus the mass and time constants the sum is scaled by (1530.0 kg, 9.0 s)."
     },
     {
       "file": "scripts/run_phase3h_forensic.py",
       "key": "cumulative_delta_vx_mps",
       "value": 0.0,
       "line": 457,
-      "note": "Cumulative delta Vx of zero, which is the definition of the cumulative sum at its start."
+      "shape": "dict",
+      "note": "Zero-by-definition cumulative sum, plus the mass and time constants the sum is scaled by (1530.0 kg, 9.0 s)."
     }
   ]
 }
