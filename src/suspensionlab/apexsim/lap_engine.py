@@ -699,6 +699,17 @@ class ApexLapEngine:
             else:
                 regimes.append("POWER")
 
+        contact_nodes = int(np.count_nonzero(np.any(bump_margin < 0.0, axis=0)))
+        if contact_nodes:
+            k_deep, n_deep = np.unravel_index(int(np.argmin(bump_margin)), bump_margin.shape)
+            warnings.append(
+                "BUMPSTOP_CONTACT: a wheel is on its bump stop at %d of %d nodes; deepest %.1f mm past the stop "
+                "start at %s, s = %.0f m. The run models the stop (added stiffness); it is a design limit, "
+                "not a convergence failure."
+                % (contact_nodes, n, -1000.0 * float(bump_margin[k_deep, n_deep]), CORNERS[int(k_deep)],
+                   float(self.track.s[int(n_deep)]))
+            )
+
         return LapResult(
             lap_time_s=lap_time,
             speed_profile=speed,

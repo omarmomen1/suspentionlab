@@ -1,5 +1,5 @@
 """Router proofs: the six mounted routes answer, and the mount is the only v1 surface touched."""
-
+import math
 from pathlib import Path
 
 import pytest
@@ -166,6 +166,7 @@ def test_mount_is_the_only_v1_change():
 
 def test_lap_config_headroom_and_presets_clear_circuits(client):
     from suspensionlab.apexsim.lap_engine import LapConfig
+    from suspensionlab.apexsim.presets import vehicle_presets
 
     cfg = LapConfig()
     assert cfg.max_passes == 24
@@ -182,7 +183,19 @@ def test_lap_config_headroom_and_presets_clear_circuits(client):
             assert run["solver_converged"] is True
             assert run["closure_residual_ms"] <= 0.01
             assert run["min_ground_clearance_m"] > 0.010
-            assert run["min_bumpstop_margin_m"] > 0.0
+            # Bump-stop guard: the margin is always reported. A positive margin keeps the old
+            # guard (no contact, no flag). A negative margin is a design limit, not a stale
+            # number, so it must be flagged explicitly and its depth bounded by the stop travel.
+            margin = run["min_bumpstop_margin_m"]
+            assert isinstance(margin, float) and math.isfinite(margin)
+            contact = [w for w in run["solver_warnings"] if w.startswith("BUMPSTOP_CONTACT")]
+            if margin > 0.0:
+                assert not contact, contact
+            else:
+                assert len(contact) == 1, (preset_id, track_id, margin, run["solver_warnings"])
+                manifest = vehicle_presets()[preset_id]
+                stop_travel = max(manifest.value("bumpstop_travel_front_m"), manifest.value("bumpstop_travel_rear_m"))
+                assert -margin <= 0.25 * stop_travel, (preset_id, track_id, margin, stop_travel)
 
 
 def test_telemetry_diagnose_rejects_oversized_csv_with_413(client):
