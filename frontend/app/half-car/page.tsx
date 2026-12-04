@@ -18,6 +18,7 @@ import { promptModal } from "../../components/sim/ModalHost";
 import PDFExport from "../../components/PDFExport";
 import PlanGate from "../../components/PlanGate";
 import { halfCarExportMetrics } from "../../lib/exportMetrics";
+import { hopRows } from "../../lib/halfCarHop";
 import { formatModesToast } from "../../lib/reportHonesty";
 import DataExport from "../../components/DataExport";
 import ComparePanel from "../../components/ComparePanel";
@@ -33,6 +34,11 @@ import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 interface HalfCarResults {
   f_n_heave: number;
   f_n_pitch: number;
+  /** Both hop modes, with the split the backend used: "front_rear" or "phase". */
+  f_n_uf?: number;
+  f_n_ur?: number;
+  hop_label_split?: string;
+  hop_modes?: { f_hz: number; character: string; front_share: number; rear_share: number }[];
   [key: string]: any;
 }
 
@@ -192,8 +198,7 @@ function HalfCarDashboard() {
   ] : [];
 
   const rows = r ? [
-    ...(finite(r.f_n_uf) ? [{ label: "Front wheel-hop frequency", value: fmt(r.f_n_uf, 2), unit: "Hz" }] : []),
-    ...(finite(r.f_n_ur) ? [{ label: "Rear wheel-hop frequency", value: fmt(r.f_n_ur, 2), unit: "Hz" }] : []),
+    ...hopRows(r),
     ...(finite(r.rms_pitch_accel) ? [{ label: "RMS pitch acceleration", value: fmt(r.rms_pitch_accel, 3), unit: "rad/s2" }] : []),
     ...(finite(r.rms_susp_travel_r) ? [{ label: "RMS rear suspension travel", value: fmt(r.rms_susp_travel_r * 1000, 1), unit: "mm" }] : []),
     { label: "Road profile", value: params.road_profile },
@@ -453,8 +458,9 @@ function HalfCarDashboard() {
                   <div className="space-y-3 font-mono text-xs">
                     <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Heave mode</span><span className="text-[#C8F04B]">{r.f_n_heave.toFixed(2)} Hz</span></div>
                     <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Pitch mode</span><span className="text-[#C8F04B]">{r.f_n_pitch.toFixed(2)} Hz</span></div>
-                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front hop</span><span className="text-white">{r.f_n_uf.toFixed(2)} Hz</span></div>
-                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Rear hop</span><span className="text-white">{r.f_n_ur.toFixed(2)} Hz</span></div>
+                    {hopRows(r, { short: true }).map((row) => (
+                      <div key={row.label} className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">{row.label}</span><span className="text-white">{row.value} {row.unit}</span></div>
+                    ))}
                   </div>
                 </div>
               </div>
