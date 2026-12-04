@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   SOLVE_DEBOUNCE_MS,
   createDebouncedRunner,
+  createSolveBaseline,
+  solveInputKey,
   solveDebounceMs,
   solveOnMount,
   solvePolicy,
@@ -115,5 +117,36 @@ describe("createDebouncedRunner", () => {
 
     vi.advanceTimersByTime(1);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("solve baseline (seeding is not an edit)", () => {
+  const base = { m: 800, h: 0.3 };
+  const seeded = { m: 1320, h: 0.42 };
+  const k = (o: { m: number; h: number }) => solveInputKey([o.m, o.h]);
+
+  it("does not solve when the inputs only moved to the seeded baseline", () => {
+    const b = createSolveBaseline();
+    b.set(k(seeded)); // seeding records where the screen now stands
+    expect(b.shouldSolve(k(seeded))).toBe(false);
+  });
+
+  it("solves on the first real edit and on every edit after it", () => {
+    const b = createSolveBaseline();
+    b.set(k(seeded));
+    expect(b.shouldSolve(k({ m: 1400, h: 0.42 }))).toBe(true);
+    // editing back to the seeded value is now an edit, not the baseline
+    expect(b.shouldSolve(k(seeded))).toBe(true);
+  });
+
+  it("solves normally when no baseline was recorded", () => {
+    const b = createSolveBaseline();
+    expect(b.has()).toBe(false);
+    expect(b.shouldSolve(k(base))).toBe(true);
+  });
+
+  it("builds equal keys for equal inputs and different keys otherwise", () => {
+    expect(k(seeded)).toBe(k({ ...seeded }));
+    expect(k(seeded)).not.toBe(k(base));
   });
 });

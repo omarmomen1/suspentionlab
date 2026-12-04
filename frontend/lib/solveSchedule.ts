@@ -87,3 +87,35 @@ export function createDebouncedRunner(
     isPending: () => timer !== null,
   };
 }
+
+/** Stable key for the inputs that trigger a debounced run. */
+export function solveInputKey(values: readonly unknown[]): string {
+  return JSON.stringify(values);
+}
+
+export interface SolveBaseline {
+  /** Record the inputs the screen already agrees with (page defaults or a seeded car). */
+  set: (key: string) => void;
+  has: () => boolean;
+  /**
+   * Should an input change schedule a run? False while the inputs still equal
+   * the recorded baseline: that is the page being seeded, not the user editing.
+   * The first real change clears the baseline, so later edits always solve.
+   */
+  shouldSolve: (key: string) => boolean;
+}
+
+export function createSolveBaseline(): SolveBaseline {
+  let baseline: string | null = null;
+  return {
+    set(key) {
+      baseline = key;
+    },
+    has: () => baseline !== null,
+    shouldSolve(key) {
+      if (baseline !== null && key === baseline) return false;
+      baseline = null;
+      return true;
+    },
+  };
+}
