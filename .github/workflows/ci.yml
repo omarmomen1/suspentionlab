@@ -4,7 +4,9 @@ on:
   push:
     branches: [main, master, staging, phase-7-6]
   pull_request:
-    branches: [main, master, staging, phase-7-6]
+    # feat/stanford-ci-dataset-fetch is a temporary test affordance so stacked PRs based on #144 get a
+    # run. Remove it before merge: widening this list permanently is a CI cost decision, not ours.
+    branches: [main, master, staging, phase-7-6, feat/stanford-ci-dataset-fetch]
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
