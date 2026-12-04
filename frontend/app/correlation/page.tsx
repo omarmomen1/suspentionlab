@@ -1,5 +1,6 @@
 "use client";
 
+import { correlationModelInputs } from "../../lib/correlationModelParams";
 import React, { useState, useEffect, useMemo } from "react";
 import {
   Activity,
@@ -487,6 +488,9 @@ function CorrelationCockpitContent() {
       const telemPayload = overrideTelemetry ?? parsedTelemetry;
       const res = await CorrelationApi.compareModel({
         model_type: modelType,
+        ...(correlationModelInputs(modelType, vehicle).modelParams
+          ? { model_params: correlationModelInputs(modelType, vehicle).modelParams }
+          : {}),
         ...(telemPayload && telemPayload.time && telemPayload.time.length > 1
           ? { telemetry_data: telemPayload }
           : {}),
@@ -593,7 +597,9 @@ function CorrelationCockpitContent() {
   useEffect(() => {
     if (parsedTelemetry) loadModelComparison(selectedModel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedModel, parsedTelemetry]);
+  }, [selectedModel, parsedTelemetry, vehicle?.id, vehicle?.mass_kg, vehicle?.track_width_m, vehicle?.cg_height_m, vehicle?.wheelbase_m]);
+
+  const modelInputs = correlationModelInputs(selectedModel, vehicle);
 
   const activeChannelData = modelComparisonData?.channels?.find((c: any) => c.channel_key === selectedChannelKey) || modelComparisonData?.channels?.[0];
 
@@ -1405,6 +1411,19 @@ function CorrelationCockpitContent() {
                   </button>
                 ))}
               </div>
+            </div>
+
+            <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 space-y-2" data-testid="correlation-model-inputs">
+              <div className="text-xs font-mono text-neutral-400 uppercase">What the model was given</div>
+              <p className="text-xs text-neutral-300">{modelInputs.summary}</p>
+              <ul className="text-xs font-mono text-neutral-400 space-y-0.5">
+                {modelInputs.rows.map((r) => (
+                  <li key={r.key} title={r.note}>
+                    <span className="text-neutral-200">{r.label}</span>: {r.value}{" "}
+                    <span className="text-neutral-500">({r.source.replace("_", " ")})</span>
+                  </li>
+                ))}
+              </ul>
             </div>
 
             {/* Synchronized Traces Display */}
