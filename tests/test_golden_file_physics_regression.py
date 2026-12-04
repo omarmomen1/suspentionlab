@@ -43,6 +43,14 @@ def test_quarter_car_modal_frequencies_golden():
     The damped eigenvalue method shifts the sprung mode down slightly
     (~1.20 Hz at the default zeta), so the exact golden assertion uses the
     undamped analytical estimates; eigenvalue results must stay within 5%.
+
+    These 1.23 and 12.56 Hz figures are the uncoupled closed forms. Benchmark
+    B-01 in benchmark-status.json reports the same parameter set as coupled
+    eigenvalues, 1.2001 Hz body and 12.38 Hz hop, and both shifts come from
+    the mass and tire coupling rather than from a disagreement between the two
+    files: 2.8% on the body, 1.4% on the hop. Neither pair may be edited to
+    match the other. The same distinction was worked out for the MATLAB export
+    against the on-screen preview in docs/enterprise_deep_audit.md line 31.
     """
     p = QuarterCarParams()
     k_w = p.k_w
