@@ -1,8 +1,8 @@
 {
   "schema_version": 2,
   "generated_by": "scripts/generate_benchmark_status.py",
-  "git_sha": "3e4d173714dca49b002c80b82c98753c722d058c",
-  "generated_at": "2026-12-04T00:13:59+00:00",
+  "git_sha": "2b7a7bd0dc7a3bbc345dc7f01d672a420052756f",
+  "generated_at": "2026-12-04T00:14:35+00:00",
   "pytest_exit_code": 0,
   "scope_note": "Solver self-consistency benchmarks against exact analytical references. Not a validation against measured vehicle data.",
   "benchmarks": [
@@ -176,8 +176,7 @@
           "test": "test_b05_symmetric_heave_mode_matches_coupled_quarter_car",
           "verdict": "PASS",
           "measured": {
-            "worst_heave_delta_pct": 0.0,
-            "worst_set_is_nominal": 1.0
+            "worst_heave_delta_pct": 0.0
           },
           "tolerance": {
             "delta_pct_max": 0.5
@@ -188,8 +187,7 @@
           "test": "test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation",
           "verdict": "PASS",
           "measured": {
-            "worst_pitch_delta_pct": 0.0,
-            "worst_set_is_nominal": 0.0
+            "worst_pitch_delta_pct": 0.0
           },
           "tolerance": {
             "delta_pct_max": 0.5

@@ -165,7 +165,7 @@ def test_b05_symmetric_heave_mode_matches_coupled_quarter_car(record):
 
     worst = max(deltas, key=deltas.get)
     record(
-        measured={"worst_heave_delta_pct": deltas[worst], "worst_set_is_nominal": 1.0 if worst == "nominal" else 0.0},
+        measured={"worst_heave_delta_pct": deltas[worst]},
         tolerance={"delta_pct_max": TOL_PCT},
         reference=f"Quarter car carrying m_s/2: exact coupled 2-DOF roots. Worst set: {worst}. Three parameter sets.",
     )
@@ -182,7 +182,7 @@ def test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation(record):
 
     worst = max(deltas, key=deltas.get)
     record(
-        measured={"worst_pitch_delta_pct": deltas[worst], "worst_set_is_nominal": 1.0 if worst == "nominal" else 0.0},
+        measured={"worst_pitch_delta_pct": deltas[worst]},
         tolerance={"delta_pct_max": TOL_PCT},
         reference=(
             "Rotational quarter car: I_y against 2 k (L/2)^2 with I_u = 2 m_u (L/2)^2. "
