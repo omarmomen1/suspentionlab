@@ -18,14 +18,19 @@
  *    page read this one: ARB_RATE_UNIT.
  *
  * 2. A wheel rate, N/m, the rate felt at one wheel. The canonical suspension
- *    spec's k_arb is documented at the wheel (physics/arb_units.py) and its
- *    roll stiffness multiplies it by the track term,
+ *    spec's k_arb is listed at the wheel in N/m
+ *    (physics/constraint_optimizer.py:385, k_arb_front and k_arb_rear), and its
+ *    roll stiffness adds it to the spring's wheel rate before the track term,
  *
- *        K_phi = 0.5 * k_spring * mr^2 * track^2 + k_arb * track^2
+ *        K_phi = (k_spring + k_arb) * track^2 / 2
  *
- *    (physics/suspension_aero_coupling.py). The setup diff, the sensitivity
- *    page and the lap-sim setup panel read this one, in N/m, kN/m or N/mm:
- *    ARB_WHEEL_RATE_UNIT, KN_PER_M, N_PER_MM.
+ *    (physics/suspension_aero_coupling.py:528). k_spring there is already a
+ *    wheel rate, which is why no motion-ratio factor appears: the mr^2 belongs
+ *    to the step that turns a spring rate into a wheel rate, and it has already
+ *    happened by the time these two numbers reach this formula.
+ *
+ *    The setup diff, the sensitivity page and the lap-sim setup panel read this
+ *    one, in N/m, kN/m or N/mm: ARB_WHEEL_RATE_UNIT, KN_PER_M, N_PER_MM.
  *
  * Quoting the wheel rate in Nm/rad, or the roll-stiffness term in N/m, is the
  * defect this module exists to prevent. Pick the constant that matches the
