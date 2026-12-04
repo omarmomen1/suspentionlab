@@ -188,11 +188,6 @@ function SetupSensitivityContent() {
   const setS = (key: keyof SuspensionSetup) => (v: number) =>
     setSetup(prev => ({ ...prev, [key]: v }));
 
-  // Derived roll stiffness (client-side preview, updated from result when available)
-  const K_phi_f = ((setup.k_spring_front + setup.k_arb_front) * 1.55 ** 2) / 2;
-  const K_phi_r = ((setup.k_spring_rear  + setup.k_arb_rear)  * 1.52 ** 2) / 2;
-  const arb_bal_preview = K_phi_f / (K_phi_f + K_phi_r);
-
   const si = result?.suspension_info;
   const ab = result?.arb_balance;
   const rh = result?.ride_height_sensitivity;
@@ -227,7 +222,8 @@ function SetupSensitivityContent() {
       }]
     : [];
 
-  const balance = si?.arb_balance_fraction ?? arb_bal_preview;
+  // One number on this page: the backend's. No client-side second implementation.
+  const balance = si?.arb_balance_fraction ?? 0;
   const hasRun = Boolean(result && !error);
 
   const numbers: CockpitNumber[] = hasRun && si && ab && rh ? [
