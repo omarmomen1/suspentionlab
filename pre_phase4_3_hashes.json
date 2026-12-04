@@ -39,7 +39,7 @@
     "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
     "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
     "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
-    "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a",
+    "src/suspensionlab/physics/lap_sim.py": "0579a33f9aef9795239334ae9c15a5da2eeb11b1717354783599b2f67056c0d5",
     "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
     "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
     "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "wave_lateral_transfer_convention_notes": "Re-certification, single-purpose: lap_sim.py LapSimVehicle.wheel_loads applied half of the axle lateral load transfer to each wheel (outer +dFz/2, inner -dFz/2), so the axle carried half the roll moment m*a_y*h. Fixed to the rigid-body convention (outer +dFz, inner -dFz). The same fix is in apexsim/lap_engine.py (not in the frozen set). Independent tests: tests/test_lap_sim_lateral_load_transfer_reference.py, tests/apexsim/test_apexsim_lateral_load_transfer_reference.py. lap_sim.py is not listed in the phase3g/3h/3h1/3o/3p manifests, so no manifest changed. Previous hash preserved in wave_lateral_transfer_convention_previous_hashes.",
+    "wave_lateral_transfer_convention_previous_hashes": {
+      "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a"
+    }
   }
 }
