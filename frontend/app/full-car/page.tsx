@@ -463,7 +463,9 @@ function FullCarDashboard() {
           <>
             <SimHistory storageKey="sl_sim_history_fcar" renderParams={(p) => [["Sprung mass", p.m_s], ["Ix", p.I_x], ["Iy", p.I_y], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["Speed", p.speed_kph]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
             <PDFExport captureId="sim-report" fileName={`FCar_${params.m_s}`} pinnedRows={pinnedPdfRows}
-              metrics={fullCarExportMetrics(lastValidResults ?? results)} />
+              metrics={fullCarExportMetrics(lastValidResults ?? results)}
+              disabled={isRunning}
+              disabledReason="A solve is running. The export opens when it finishes." />
             <DataExport
               results={results}
               fileName={`FCar_${params.m_s}`}

@@ -230,7 +230,9 @@ function HalfCarDashboard() {
         <>
           <SimHistory storageKey="sl_sim_history_hcar" renderParams={(p, m) => [["m_s", p.m_s], ["k_sf", p.k_sf], ["k_sr", p.k_sr], ["RMS", m?.rms_body_accel], ["TX", m?.peak_transmissibility], ["fₙ", m?.f_n_s]]} onRestore={(p) => { setParams(prev => ({ ...prev, ...p })); showToast("Restored from history", "success"); }} />
           <SecondaryButton onClick={saveProfile} disabled={isSaving}>Save setup</SecondaryButton>
-          <PDFExport captureId="sim-report" fileName={`HCar_${params.m_s}`} metrics={halfCarExportMetrics(results)} />
+          <PDFExport captureId="sim-report" fileName={`HCar_${params.m_s}`} metrics={halfCarExportMetrics(results)}
+            disabled={isRunning}
+            disabledReason="A solve is running. The export opens when it finishes." />
           <DataExport
             results={results}
             fileName={`HCar_${params.m_s}`}
