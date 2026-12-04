@@ -36,6 +36,11 @@ from suspensionlab.physics.dynamic_lap_sim import (
 
 DATA_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'external', 'stanford_vw_golf_thunderhill_2023_11.csv'))
 
+# Nominal pKy1 base the sweep multiplies. Named, and not a bare literal, because the sweep's
+# checkpoint key carries it: the same s_tire means a different pKy1 under a different base, so a
+# cache written under one base must never be reused under another.
+PKY1_NOMINAL_BASE = 15.0
+
 # Deliverables paths
 AUDIT_JSON_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'data', 'phase3c2_residual_experiment_audit.json'))
 AUDIT_MD_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', 'docs', 'phase3c2_residual_experiment_audit.md'))
@@ -56,7 +61,7 @@ def get_base_params(s_tire: float = 1.0) -> DynamicVehicleParams:
         anti_dive_front=0.20, anti_lift_rear=0.15, anti_squat_rear=0.15, anti_lift_front=0.10,
         brake_max_torque_nm=4800.0, brake_front_bias=0.62
     )
-    p.tire_coeffs.pKy1 = 15.0 * s_tire  # 15.0 = nominal TireCoeffs.pKy1 base, not an invented 20.0
+    p.tire_coeffs.pKy1 = PKY1_NOMINAL_BASE * s_tire  # nominal TireCoeffs.pKy1 base, not an invented 20.0
     return p
 
 
@@ -81,8 +86,10 @@ def run_fine_tire_sweep(df: pd.DataFrame, dt: float = 0.005) -> Dict[str, Any]:
     sweep_results = {m_name: [] for m_name in maneuver_windows}
 
     # Resumable checkpoint: the 31-point grid over four windows does not fit in one
-    # foreground call, so each completed s_tire point is persisted and reused on the
-    # next invocation. The grid itself is unchanged; only its execution is split.
+    # foreground call, so each completed s_tire point is persisted and reused on the next
+    # invocation. The grid is 0.60 to 1.80 in 31 points at step 0.04; it is not the
+    # pre-branch 0.80 to 1.80 in 26 points. The key carries the pKy1 base as well as
+    # s_tire, so a cache written under another base cannot be reused here.
     cache_path = os.environ.get("PHASE3C2_SWEEP_CACHE", "/tmp/phase3c2_sweep_cache.json")
     cached = {}
     if os.path.exists(cache_path):
@@ -90,7 +97,7 @@ def run_fine_tire_sweep(df: pd.DataFrame, dt: float = 0.005) -> Dict[str, Any]:
             cached = json.load(_fh)
 
     for s_val in s_values:
-        _key = f"{s_val:.4f}"
+        _key = f"{PKY1_NOMINAL_BASE:.4f}:{s_val:.4f}"
         if _key in cached:
             for m_name in maneuver_windows:
                 sweep_results[m_name].append(cached[_key][m_name])

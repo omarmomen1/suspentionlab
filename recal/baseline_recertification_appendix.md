@@ -75,13 +75,34 @@ are unchanged here and still assert only that `0.7664` is absent.
 
 - Full suite and the four physics gates: pending.
 
-## 5. Phase 3C.2 fine sweep at the new calibration (completed)
+## 5. Phase 3C.2 fine sweep at the new calibration (completed; table not re-verified)
 
 Executed over the widened grid `linspace(0.60, 1.80, 31)` (step 0.04) at `s_tire` multiplier on the
 15.0 base, four maneuver windows, `dt = 0.005 s`. The 31-point grid did not fit in one foreground
 call, so each completed `s_tire` point is checkpointed and reused on the next invocation
-(`PHASE3C2_SWEEP_CACHE`, default `/tmp/phase3c2_sweep_cache.json`). The grid itself is unchanged;
-only its execution was split, and the script resumes to a complete 31-point curve.
+(`PHASE3C2_SWEEP_CACHE`, default `/tmp/phase3c2_sweep_cache.json`).
+
+**Correction to the sentence that stood here.** It read: "The grid itself is unchanged; only its
+execution was split, and the script resumes to a complete 31-point curve." That is false. The grid
+before this branch was `np.linspace(0.80, 1.80, 26)` (`:69` at `73cd65e`, docstring "from 0.80 to
+1.80"); the grid here is `np.linspace(0.60, 1.80, 31)`, docstring "from 0.60 to 1.80". The lower bound
+moved from 0.80 to 0.60 and the point count from 26 to 31. What is true: the step (0.04), the upper
+bound (1.80) and the four windows are unchanged, and every one of the old 26 points is still
+evaluated, because 0.80 - 0.60 = 0.20 = 5 x 0.04, so the old grid is a subset of the new one. The same
+false sentence stands in the commit message of `f306d99` ("the grid, step, bounds and windows are
+unchanged"), which cannot be corrected without rewriting the branch, and it stood in the producer's
+own comment and in the PR body; both of those are corrected in this head.
+
+**Provenance of the table below.** These numbers came from a run whose checkpoint key was `s_tire`
+alone (`:100` now, `:93` before this head), so an entry written under another pKy1 base would be reused without
+notice. The key now carries the base, `f"{PKY1_NOMINAL_BASE:.4f}:{s_val:.4f}"` with
+`PKY1_NOMINAL_BASE = 15.0` named at `:42`, so a cache from another base no longer matches and is
+ignored. The numbers have not been re-measured under the fixed key: the producer needs
+`data/external/stanford_vw_golf_thunderhill_2023_11.csv`, which is gitignored, absent from the repo and
+from a clean clone, and deliberately not downloaded in CI (`tests/ARTIFACTS.md`); a run here stops at
+`pd.read_csv` with `FileNotFoundError: .../data/external/stanford_vw_golf_thunderhill_2023_11.csv`.
+The table is recorded, not re-verified. If a clean re-run moves any value, the movement is reported old
+against new rather than replaced silently.
 
 | window | optimal s_tire | min RMSE (deg/s) | RMSE at s_tire = 1.0 (shipped) | R2 at 1.0 |
 |---|---|---|---|---|
@@ -205,4 +226,4 @@ Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 22 files across seven commits, 324 insertions, 75 deletions.
+markdown ships in this PR. 22 files across eight commits, 352 insertions, 75 deletions.
