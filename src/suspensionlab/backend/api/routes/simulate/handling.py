@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
 import numpy as np
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -28,6 +28,7 @@ from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.engineering_question_service import EngineeringQuestionService
 from suspensionlab.backend.services.simulation_service import SimulationService
+from suspensionlab.backend.api.route_cache import RouteCache, cache_key
 from suspensionlab.physics.handling_analysis import (
     assess_handling_validity,
     build_handling_provenance,
@@ -47,6 +48,13 @@ router = APIRouter()
 # The server enforces the same tier so the page and the API cannot disagree.
 _PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 logger = logging.getLogger(__name__)
+
+# The two synchronous solve routes below are pure functions of their request payload, so an
+# identical payload is answered from memory instead of re-running the sweep.  Trial accounting
+# stays above the cache: a hit still consumes the unit it would have consumed while computing.
+_DIAGRAM_CACHE = RouteCache()
+_SCENARIO_CACHE = RouteCache()
+_COMPARE_CACHE = RouteCache()
 
 
 class JobResponse(BaseModel):
@@ -148,6 +156,7 @@ async def simulate_handling(
 @router.post("/handling/diagram", dependencies=_PRO_ONLY)
 async def get_handling_diagram(
     req: HandlingDiagramRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -164,6 +173,12 @@ async def get_handling_diagram(
         from suspensionlab.backend.services.trial_service import TrialService
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
         await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+
+    cache_key_diagram = cache_key("handling/diagram", req.model_dump())
+    cached = _DIAGRAM_CACHE.get(cache_key_diagram)
+    if cached is not None:
+        response.headers["X-Cache"] = "hit"
+        return cached
 
     try:
         p = _build_params_obj(req.params)
@@ -183,12 +198,16 @@ async def get_handling_diagram(
         if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
             fallback_warnings.append("Roll center heights defaulted (0.10 m front / 0.12 m rear) without a K&C LUT.")
 
-        return {
+        result = {
             "diagram": diagram,
             "validity": validity.to_dict(),
             "provenance": provenance,
             "assumptions_warnings": fallback_warnings,
         }
+        _DIAGRAM_CACHE.record_compute()
+        _DIAGRAM_CACHE.put(cache_key_diagram, result)
+        response.headers["X-Cache"] = "miss"
+        return result
     except Exception as exc:
         logger.exception("Handling diagram generation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Handling diagram calculation failed.")
@@ -197,6 +216,7 @@ async def get_handling_diagram(
 @router.post("/handling/scenario", dependencies=_PRO_ONLY)
 async def run_handling_scenario(
     req: HandlingScenarioRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -213,6 +233,12 @@ async def run_handling_scenario(
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
         await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
 
+    cache_key_scenario = cache_key("handling/scenario", req.model_dump())
+    cached = _SCENARIO_CACHE.get(cache_key_scenario)
+    if cached is not None:
+        response.headers["X-Cache"] = "hit"
+        return cached
+
     try:
         p = _build_params_obj(req.params)
         res = simulate_yaw_response_scenario(
@@ -224,6 +250,9 @@ async def run_handling_scenario(
         )
         validity = assess_handling_validity(p, res.get("time_series"))
         res["validity"] = validity.to_dict()
+        _SCENARIO_CACHE.record_compute()
+        _SCENARIO_CACHE.put(cache_key_scenario, res)
+        response.headers["X-Cache"] = "miss"
         return res
     except Exception as exc:
         logger.exception("Handling scenario failed: %s", exc)
@@ -233,6 +262,7 @@ async def run_handling_scenario(
 @router.post("/handling/compare", dependencies=_PRO_ONLY)
 async def compare_setups_endpoint(
     req: SetupComparisonRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
@@ -250,6 +280,12 @@ async def compare_setups_endpoint(
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
         await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
 
+    cache_key_compare = cache_key("handling/compare", req.model_dump())
+    cached = _COMPARE_CACHE.get(cache_key_compare)
+    if cached is not None:
+        response.headers["X-Cache"] = "hit"
+        return cached
+
     try:
         p_a = _build_params_obj(req.setup_a)
         p_b = _build_params_obj(req.setup_b)
@@ -260,6 +296,9 @@ async def compare_setups_endpoint(
             name_a=req.name_a,
             name_b=req.name_b,
         )
+        _COMPARE_CACHE.record_compute()
+        _COMPARE_CACHE.put(cache_key_compare, report)
+        response.headers["X-Cache"] = "miss"
         return report
     except Exception as exc:
         logger.exception("Handling setup comparison failed: %s", exc)
