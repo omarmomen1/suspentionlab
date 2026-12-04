@@ -916,9 +916,25 @@ class ExperimentService:
             "pareto_optimal_count": frontier_dict.get("n_pareto_optimal", 0),
             "objectives": frontier_dict.get("objectives", []),
             "candidates": candidates,
+            # Counts above describe the whole sweep. `candidates` is capped by the
+            # optimizer, so say so instead of leaving the reader to compare numbers.
+            "candidates_shipped": len(candidates),
+            "candidates_truncated": bool(frontier_dict.get("all_feasible_truncated", False)),
+            "candidates_note": (
+                f"Showing {len(candidates)} of {frontier_dict.get('n_feasible', 0)} feasible setups; "
+                f"{frontier_dict.get('n_pareto_optimal', 0)} are Pareto-optimal across the full sweep, "
+                "and the listed rows may include fewer of them."
+                if frontier_dict.get("all_feasible_truncated", False) else None
+            ),
             "pareto_frontier": [c for c in candidates if c["is_pareto_optimal"]],
             "best_compromise": best,
             "best_compromise_explanation": best_explanation,
+            # A Pareto-optimal point that sits on a parameter bound means the true
+            # optimum probably lies outside the swept range. The optimizer already
+            # computes that (ParetoFrontier.corner_warnings) and /intelligence/pareto
+            # already returns it; this response used to drop it, so the page could
+            # present a corner solution as an unqualified recommendation.
+            "corner_warnings": frontier_dict.get("corner_warnings", []),
             "validation_state": "UNVALIDATED",
             # Wave 16 item 1: this is a grid sweep with Pareto ranking, not NSGA-II.
             "solver": "scipy.integrate.solve_ivp(RK45, rtol=1e-6) + exhaustive grid sweep with Pareto ranking",

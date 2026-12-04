@@ -1,0 +1,43 @@
+"""batch-optimize must not hide a corner solution or a truncated candidate list."""
+from suspensionlab.backend.services.experiment_service import ExperimentService
+
+BASE = {"m_s": 320, "m_u": 45, "k_t": 220000, "MR": 0.85}
+
+
+def _run(ks, c):
+    return ExperimentService.batch_optimize_pareto(
+        base_params=BASE,
+        param_ranges={"k_s": ks, "c": c},
+        road_profile={"speed_mps": 30},
+    )
+
+
+def test_corner_warnings_are_in_the_response_and_match_the_bounds():
+    res = _run([15000, 55000, 4], [900, 3900, 4])
+    assert "corner_warnings" in res
+    pinned = [w for w in res["corner_warnings"] if "LOWER" in w or "UPPER" in w]
+    assert pinned, "default-style sweep pins a bound; the response must say so"
+    # Independent check from the shipped points: a frontier point on a bound exists.
+    bounds = {"k_s": (15000.0, 55000.0), "c": (900.0, 3900.0)}
+    on_edge = any(
+        abs(pt["params"][k] - lo) < 1e-6 or abs(pt["params"][k] - hi) < 1e-6
+        for pt in res["pareto_frontier"] for k, (lo, hi) in bounds.items()
+    )
+    assert on_edge
+
+
+def test_small_grid_is_not_marked_truncated():
+    res = _run([15000, 55000, 3], [900, 3900, 3])
+    assert res["total_evaluated"] == 9
+    assert res["candidates_truncated"] is False
+    assert res["candidates_note"] is None
+    assert res["candidates_shipped"] == len(res["candidates"]) == res["feasible_count"]
+
+
+def test_grid_over_50_points_says_it_was_truncated():
+    res = _run([15000, 55000, 8], [900, 3900, 8])  # 64 points, cap is 50
+    assert res["total_evaluated"] == 64
+    assert res["candidates_shipped"] == len(res["candidates"]) == 50
+    assert res["feasible_count"] > res["candidates_shipped"]
+    assert res["candidates_truncated"] is True
+    assert "50 of" in res["candidates_note"]

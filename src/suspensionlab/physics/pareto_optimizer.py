@@ -302,6 +302,9 @@ class ParetoFrontier:
             "objectives":       [o.name for o in self.objectives],
             "frontier":         [_pt(p, i) for i, p in enumerate(frontier)],
             "all_feasible":     [_pt(p, i) for i, p in enumerate(all_pts[:50])],  # cap for API
+            # The cap above must never be silent: n_feasible counts the whole sweep.
+            "all_feasible_shipped":   min(len(all_pts), 50),
+            "all_feasible_truncated": len(all_pts) > 50,
             "best_compromise":  _pt(best, 0) if best else None,
             "corner_warnings":  self.corner_warnings(),
         }
