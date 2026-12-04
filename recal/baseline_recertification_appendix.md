@@ -75,7 +75,7 @@ are unchanged here and still assert only that `0.7664` is absent.
 
 - Full suite and the four physics gates: pending.
 
-## 5. Phase 3C.2 fine sweep at the new calibration (completed; table not re-verified)
+## 5. Phase 3C.2 fine sweep at the new calibration (completed, verified on a clean re-run)
 
 Executed over the widened grid `linspace(0.60, 1.80, 31)` (step 0.04) at `s_tire` multiplier on the
 15.0 base, four maneuver windows, `dt = 0.005 s`. The 31-point grid did not fit in one foreground
@@ -93,16 +93,20 @@ false sentence stands in the commit message of `f306d99` ("the grid, step, bound
 unchanged"), which cannot be corrected without rewriting the branch, and it stood in the producer's
 own comment and in the PR body; both of those are corrected in this head.
 
-**Provenance of the table below.** These numbers came from a run whose checkpoint key was `s_tire`
-alone (`:100` now, `:93` before this head), so an entry written under another pKy1 base would be reused without
-notice. The key now carries the base, `f"{PKY1_NOMINAL_BASE:.4f}:{s_val:.4f}"` with
-`PKY1_NOMINAL_BASE = 15.0` named at `:42`, so a cache from another base no longer matches and is
-ignored. The numbers have not been re-measured under the fixed key: the producer needs
-`data/external/stanford_vw_golf_thunderhill_2023_11.csv`, which is gitignored, absent from the repo and
-from a clean clone, and deliberately not downloaded in CI (`tests/ARTIFACTS.md`); a run here stops at
-`pd.read_csv` with `FileNotFoundError: .../data/external/stanford_vw_golf_thunderhill_2023_11.csv`.
-The table is recorded, not re-verified. If a clean re-run moves any value, the movement is reported old
-against new rather than replaced silently.
+**How the table below was verified.** The Stanford file was fetched unauthenticated from
+`https://stacks.stanford.edu/file/hh613qz0317/VehicleDynamicsDataset/Nov2023/2023-11.csv`: 16,934,088
+bytes, SHA-256 `489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3`, matching the pin at
+`docs/PHASE_3C1_VALIDATION_INTEGRITY_REPORT.md:19`. The checkpoint cache was deleted first, then the
+sweep was re-run from an empty cache in a fresh worktree of this branch at `e2b9270` with `dt = 0.005`
+over the four windows: 31 of 31 points, and all four optima reproduce exactly to four decimals. That is
+why this table reads as measured rather than recorded.
+
+The checkpoint key carried `s_tire` alone before this head, so an entry written under another pKy1 base
+would have been reused without notice. It now carries the base,
+`f"{PKY1_NOMINAL_BASE:.4f}:{s_val:.4f}"` with `PKY1_NOMINAL_BASE = 15.0` named at `:42`, so a cache from
+another base no longer matches and is ignored. The clean re-run also settles which base the cached
+values sat on: they were 15.0 values, not 20.0 ones, because a 20.0-base cache reused under 15.0 would
+have returned the base-20.0 curve instead of this one.
 
 | window | optimal s_tire | min RMSE (deg/s) | RMSE at s_tire = 1.0 (shipped) | R2 at 1.0 |
 |---|---|---|---|---|
@@ -111,11 +115,17 @@ against new rather than replaced silently.
 | Turn4_Sweeper | 1.28 | 1.6716 | 1.8240 | 0.9419 |
 | Turn3_Hairpin | 1.12 | 2.3306 | 2.3600 | 0.9553 |
 
-Equal-weight mean RMSE at `s_tire = 1.0` is 1.9017. The pooled equal-weight optimum is 1.9011,
-a 0.0006 deg/s improvement: the pooled curve is flat around nominal, so the pooled minimum is
-not a meaningful target. The per-window optima are what disagree with each other, and they
-straddle nominal (0.88 and 0.92 below it, 1.12 and 1.28 above it). Expressed on the 15.0 base
-these are pKy1 13.2, 13.8, 16.8 and 19.2.
+Equal-weight mean RMSE at `s_tire = 1.0` is 1.9017, and no point on the grid does better: the
+equal-weight mean over the four windows, computed from the 31-point sweep above, is minimized at
+`s_tire = 1.00` itself, with 0.96 at 1.9036 and 1.04 at 1.9100. The pooled curve is flat around
+nominal, so the pooled minimum is not a meaningful target. The per-window optima are what disagree
+with each other, and they straddle nominal (0.88 and 0.92 below it, 1.12 and 1.28 above it). Expressed
+on the 15.0 base these are pKy1 13.2, 13.8, 16.8 and 19.2.
+
+**Correction.** This paragraph previously read "The pooled equal-weight optimum is 1.9011, a 0.0006
+deg/s improvement". That figure has no producer: no script or artifact in the tree yields it, and this
+sweep's own pooled curve never goes below 1.9017. It is replaced by the reproducible values above,
+which come from the same 31-point run that produced the table.
 
 The producer's own verdict text regenerates from these numbers and still reads that the shipped
 scale is not a universal physical optimum; that sentence is unchanged in meaning, only its
@@ -215,8 +225,9 @@ Modified, 18 producer scripts: `scripts/freeze_phase3e_manifest.py`, `run_phase3
 `run_phase3h41_audit.py`, `run_phase3h42_audit.py`, `run_phase3h43_audit.py`, `run_phase3h4_audit.py`,
 `run_phase3h_forensic.py`.
 
-Modified, 3 test files: `tests/test_phase3h1_counterfactuals.py`,
-`tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`.
+Modified, 4 test files: `tests/test_phase3h1_counterfactuals.py`,
+`tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`, and
+`tests/test_phase3c2_residual_experiment_integrity.py` (three JSON key names, no range touched).
 
 Not modified, reverted in `c227b5b`: `tests/test_phase3k1_end_to_end_case.py`,
 `tests/test_phase5_5_historical_blind_case.py`, `tests/test_phase5_6_redteam_acceptance.py`. They carry
@@ -226,4 +237,4 @@ Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 22 files across eight commits, 352 insertions, 75 deletions.
+markdown ships in this PR. 23 files across nine commits, 366 insertions, 78 deletions.
