@@ -7,7 +7,7 @@
 
 | Candidate Cause | Epistemic Classification | Quantitative Impact |
 | :--- | :---: | :--- |
-| **Gear Clamping Discrepancy** | **`PRIMARY_CONTRIBUTOR`** | 6th gear (4.20) forced vs 3rd gear (5.6426); correcting ratio in CF_B2 drops RMSE from 4.482 to 2.767 m/s (-38.3%). |
+| **Gear Clamping Discrepancy** | **`PRIMARY_CONTRIBUTOR`** | 6th gear (4.20) forced vs 3rd gear (5.6426); correcting ratio in CF_B2 drops RMSE from 4.708 to 3.035 m/s (-35.5%). |
 | **Synthetic Torque Curve Error** | **`SECONDARY_CONTRIBUTOR`** | Crankshaft torque error is 15.3% (73.1 Nm vs 86.28 Nm); compounds at the axle. |
 | **Aerodynamic Drag Road Load** | **`PRIMARY_CONTRIBUTOR`** | CF_D (Zero Aero) reduces RMSE by 2.117 m/s (-47.2%); consumes 144.6 kJ retarding work. |
 | **Road Grade Gravity Road Load** | **`PRIMARY_CONTRIBUTOR`** | CF_F (Zero Grade) reduces RMSE by 1.694 m/s (-37.8%); extracts 126.2 kJ retarding work. |
