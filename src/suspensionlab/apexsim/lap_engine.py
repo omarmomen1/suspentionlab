@@ -55,6 +55,7 @@ import numpy as np
 from suspensionlab.apexsim.aero_map import AeroMapEvaluator, AeroMapRangeError
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
 from suspensionlab.apexsim.tire_model import TireModel
+from suspensionlab.shared.lateral_transfer import limit_lateral_transfer
 from suspensionlab.apexsim.track_3d import AIR_DENSITY, GRAVITY, Track3D
 from suspensionlab.apexsim.truth_registry import (
     LAP_ENGINE_REQUIRED,
@@ -350,6 +351,8 @@ class ApexLapEngine:
         n_rear = vertical * (1.0 - c["wdf"]) + aero * cla_r + long_transfer
         lat_f = c["mass"] * a_y * c["h"] * lltd / c["track_f"]
         lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / c["track_r"]
+        # wheel-lift limit; unmet roll moment moves to the other axle (shared/lateral_transfer.py)
+        lat_f, lat_r = limit_lateral_transfer(n_front, n_rear, c["track_f"], c["track_r"], lat_f, lat_r)
         return (
             n_front / 2.0 - lat_f,
             n_front / 2.0 + lat_f,
@@ -808,6 +811,7 @@ class ApexLapEngine:
             n_rear = vertical * (1.0 - c["wdf"]) + aero * c["cla_r"]
             lat_f = mass * a_y * c["h"] * base_lltd / c["track_f"]
             lat_r = mass * a_y * c["h"] * (1.0 - base_lltd) / c["track_r"]
+            lat_f, lat_r = limit_lateral_transfer(n_front, n_rear, c["track_f"], c["track_r"], lat_f, lat_r)
             return (
                 0.5 * n_front - lat_f,
                 0.5 * n_front + lat_f,
