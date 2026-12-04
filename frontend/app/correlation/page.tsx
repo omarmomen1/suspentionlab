@@ -1,5 +1,7 @@
 "use client";
 
+import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
+import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
 import React, { useState, useEffect, useMemo } from "react";
 import {
@@ -46,7 +48,6 @@ import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { CORRELATION_INVENTORY, CORRELATION_NUMBERS, CORRELATION_PANELS } from "../../components/studio/inventories";
-import VerdictRail from "../../components/v2/VerdictRail";
 import {
   SAMPLE_TELEMETRY_DATASETS,
   fetchSampleCsvText,
@@ -605,14 +606,16 @@ function CorrelationCockpitContent() {
 
   // Zero-lie gate: never show green CORRELATED below the R^2 >= 0.70 acceptance threshold.
   const activeR2 = Number(activeChannelData?.metrics?.r_squared);
-  const r2Ok = Number.isFinite(activeR2) && activeR2 >= 0.70;
 
   // Wave 19 items 1-3: the response declares its reference source and wins over the
   // local sample flag. A verdict requires uploaded telemetry, never the canned trace.
   const referenceSource: string | undefined = (modelComparisonData as any)?.reference_source;
   const referenceIsSynthetic =
     referenceSource !== undefined ? referenceSource !== "uploaded" : isSampleDataset;
-  const verdictAllowed = r2Ok && !referenceIsSynthetic;
+  const verdictView = correlationVerdictView({ data: modelComparisonData, activeR2, referenceIsSynthetic });
+  const scoreState = verdictView.scoreState;
+  const r2Ok = scoreState === "good";
+  const verdictAllowed = verdictView.verdictAllowed;
 
   const displayEpistemicLabel = referenceIsSynthetic
     ? "SAMPLE - NO VERDICT (upload telemetry to correlate)"
@@ -713,13 +716,7 @@ function CorrelationCockpitContent() {
     }
   };
 
-  const cockpitStatus = !modelComparisonData
-    ? { label: "NO DATA", tone: "idle" as const }
-    : referenceIsSynthetic
-      ? { label: "SAMPLE DATA", tone: "warn" as const }
-      : verdictAllowed
-        ? { label: "CORRELATED", tone: "ok" as const }
-        : { label: "UNVERIFIED", tone: "bad" as const };
+  const cockpitStatus = verdictView.chip;
 
   const modelLabel =
     [
@@ -823,27 +820,10 @@ function CorrelationCockpitContent() {
       onPin={layers.pin}
       leftCards={
         <>
-          <VerdictRail
-            status={
-              !modelComparisonData
-                ? null
-                : referenceIsSynthetic
-                  ? "WARNING"
-                  : verdictAllowed
-                    ? "VERIFIED"
-                    : "FAILED"
-            }
-            statusLabel={
-              !modelComparisonData
-                ? undefined
-                : referenceIsSynthetic
-                  ? "SAMPLE - NO VERDICT"
-                  : verdictAllowed
-                    ? "CORRELATED"
-                    : "UNVERIFIED (R2 < 0.70)"
-            }
-            solverVersion="Deterministic detector + ODE models"
-            runId={null}
+          <CorrelationVerdictRail
+            data={modelComparisonData}
+            activeR2={activeR2}
+            referenceIsSynthetic={referenceIsSynthetic}
             heroes={[
               {
                 label: "R2",
@@ -1416,6 +1396,9 @@ function CorrelationCockpitContent() {
             <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 space-y-2" data-testid="correlation-model-inputs">
               <div className="text-xs font-mono text-neutral-400 uppercase">What the model was given</div>
               <p className="text-xs text-neutral-300">{modelInputs.summary}</p>
+              <p className="text-xs text-neutral-300" data-testid="correlation-excitation">
+                <span className="text-neutral-200">Input to the model:</span> {correlationExcitation(selectedModel).text}
+              </p>
               <ul className="text-xs font-mono text-neutral-400 space-y-0.5">
                 {modelInputs.rows.map((r) => (
                   <li key={r.key} title={r.note}>
@@ -1425,6 +1408,17 @@ function CorrelationCockpitContent() {
                 ))}
               </ul>
             </div>
+
+            {Array.isArray(modelComparisonData?.channels_not_measured) && modelComparisonData.channels_not_measured.length > 0 && (
+              <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 space-y-1" data-testid="correlation-not-measured">
+                <div className="text-xs font-mono text-neutral-400 uppercase">Not measured, not scored</div>
+                <ul className="text-xs font-mono text-neutral-300 space-y-0.5">
+                  {modelComparisonData.channels_not_measured.map((c: any) => (
+                    <li key={c.channel_key}>{c.name} ({c.unit}): {c.reason}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             {/* Synchronized Traces Display */}
             {activeChannelData && (
