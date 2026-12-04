@@ -15,6 +15,7 @@ from typing import Dict, Any, Optional
 
 from suspensionlab.physics.quarter_car import QuarterCarParams
 from suspensionlab.physics.half_car import HalfCarParams
+from suspensionlab.physics.arb_units import wheel_rate_to_differential
 from suspensionlab.physics.full_car import FullCarParams
 from suspensionlab.physics.handling_model import HandlingParams
 
@@ -122,8 +123,10 @@ class CanonicalVehicleSpec:
             k_sr=self.k_sr,
             c_f=self.c_f,
             c_r=self.c_r,
-            k_arb_f=self.k_arb_f,
-            k_arb_r=self.k_arb_r,
+            # CanonicalVehicleSpec.k_arb_* is a rate at the wheel; FullCarParams
+            # consumes the wheel-to-wheel differential rate. Convert here.
+            k_arb_f=wheel_rate_to_differential(self.k_arb_f),
+            k_arb_r=wheel_rate_to_differential(self.k_arb_r),
             k_tf=self.k_tf,
             k_tr=self.k_tr,
             L=self.L,

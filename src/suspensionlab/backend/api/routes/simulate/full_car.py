@@ -8,6 +8,7 @@ from suspensionlab.backend.security.auth import verify_api_key, require_permissi
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.core.compute_governance import bounded_run, assert_user_concurrency, meter_simulation
 from suspensionlab.shared.models import FullCarSimulateRequest, PlanTier
+from suspensionlab.physics.arb_units import full_car_arb_from_wheel_rates
 from suspensionlab.physics.full_car import FullCarParams, FourCornerRoadProfile, FullCarDivergedError
 # HD wrapper: same frozen physics, duration-aware aligned trace decimation.
 from suspensionlab.physics.trace_pipelines import run_full_car_analysis_hd
@@ -39,7 +40,8 @@ async def simulate_full_car(
             pdump["lateral_accel_g"] = float(pdump.pop("lateral_accel_mps2")) / 9.81
         else:
             pdump.pop("lateral_accel_mps2", None)
-        p = FullCarParams(**pdump)
+        # The request schema quotes ARB rates at the wheel; FullCarParams wants the differential rate.
+        p = FullCarParams(**full_car_arb_from_wheel_rates(pdump))
 
         base_profile = RoadProfile(**payload.profile.model_dump())
         zr_fn, _ = _road_profile_fn(base_profile)
