@@ -67,6 +67,11 @@ export interface HandlingReportInput {
   vehicleLabel?: string | null;
   /** Uploaded telemetry, when one is attached. */
   telemetry?: { name: string; samples: number | null } | null;
+  /**
+   * True while a solve is in flight. The export then carries no run at all:
+   * the payloads in hand belong to the previous run and must not be printed.
+   */
+  running?: boolean;
   now?: Date;
 }
 
@@ -398,8 +403,14 @@ function caveatLines(input: HandlingReportInput): string[] {
  * steady-state charts, wheel loads, the dynamic scenario and the model's own
  * assumptions. Without one it carries no sections at all and says why.
  */
-export function handlingReport(input: HandlingReportInput): ReportDocument {
-  const now = input.now ?? new Date();
+export function handlingReport(inputIn: HandlingReportInput): ReportDocument {
+  const now = inputIn.now ?? new Date();
+  const running = Boolean(inputIn.running);
+  // While a solve is in flight, every payload in hand is the previous run.
+  // They are dropped here so no field, chart or run id can reach the document.
+  const input: HandlingReportInput = running
+    ? { ...inputIn, diagram: null, scenario: null, provenance: null, validity: null }
+    : inputIn;
   const hasRun = Boolean(input.diagram);
   const sections: ReportSection[] = [];
 
@@ -429,9 +440,11 @@ export function handlingReport(input: HandlingReportInput): ReportDocument {
   }
 
   const request = input.request;
-  const subject = hasRun
-    ? `Handling · ${maneuverLabel(request.maneuver)} · ${request.speedKph.toFixed(0)} km/h · ${request.setupId}`
-    : "Handling · no run in this export";
+  const subject = running
+    ? "Handling · a solve is in flight"
+    : hasRun
+      ? `Handling · ${maneuverLabel(request.maneuver)} · ${request.speedKph.toFixed(0)} km/h · ${request.setupId}`
+      : "Handling · no run in this export";
 
   return {
     title: "Handling run report",
@@ -441,8 +454,12 @@ export function handlingReport(input: HandlingReportInput): ReportDocument {
     hasRun,
     emptyReason: hasRun
       ? undefined
-      : "This page has not solved a handling run yet, so there is no run data to report. Solve the handling diagram, then export again.",
-    provenance: provenanceRows(input),
+      : running
+        ? "A solve is running, so there is no finished run to export. This document only ever carries a completed run, never the previous one under the settings now on the page. Export again when the solve finishes."
+        : "This page has not solved a handling run yet, so there is no run data to report. Solve the handling diagram, then export again.",
+    provenance: running
+      ? [absent("Run", "A solve is running, so this export carries no finished run to describe.")]
+      : provenanceRows(input),
     sections,
     caveats: hasRun ? caveatLines(input) : [],
     caveatsTitle: "Model validity statement",

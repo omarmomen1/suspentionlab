@@ -457,6 +457,18 @@ function HandlingDashboard() {
         </div>
       )}
 
+      {isRunning && (
+        <div
+          role="status"
+          data-testid="previous-run-note"
+          className="mb-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-zinc-300"
+        >
+          Solving. The cockpit numbers stay blank until this finishes. The charts below and both exports still refer to the
+          previous run{provenanceData?.handling_run_id ? ` (${provenanceData.handling_run_id})` : ""}, and the exports are
+          closed until this solve finishes.
+        </div>
+      )}
+
       <StudioCockpit
         pageId="handling"
         title="Vehicle Dynamics & Load Transfer"
@@ -507,8 +519,11 @@ function HandlingDashboard() {
               }}
             />
             <PDFExport captureId="sim-report" fileName={`Handling_${params.maneuver_type}`}
+              disabled={isRunning}
+              disabledReason="A solve is running. The export opens when it finishes."
               buildReport={() =>
                 handlingReport({
+                  running: isRunning,
                   params,
                   rollDist: computedRollDist,
                   request: {
@@ -529,7 +544,12 @@ function HandlingDashboard() {
                 })
               }
             />
-            <DataExport results={diagramData} fileName="Handling_Analysis" />
+            <DataExport
+              results={diagramData}
+              fileName="Handling_Analysis"
+              disabled={isRunning}
+              disabledReason="A solve is running. The export opens when it finishes."
+            />
           </>
         }
         leftCards={
