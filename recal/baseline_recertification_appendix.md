@@ -75,7 +75,7 @@ are unchanged here and still assert only that `0.7664` is absent.
 
 - Full suite and the four physics gates: pending.
 
-## 5. Phase 3C.2 fine sweep at the new calibration (completed, verified on a clean re-run)
+## 5. Phase 3C.2 fine sweep at the new calibration (completed, verified on a local re-run at `e2b9270`)
 
 Executed over the widened grid `linspace(0.60, 1.80, 31)` (step 0.04) at `s_tire` multiplier on the
 15.0 base, four maneuver windows, `dt = 0.005 s`. The 31-point grid did not fit in one foreground
@@ -104,7 +104,7 @@ why this table reads as measured rather than recorded.
 The checkpoint key carried `s_tire` alone before this head, so an entry written under another pKy1 base
 would have been reused without notice. It now carries the base,
 `f"{PKY1_NOMINAL_BASE:.4f}:{s_val:.4f}"` with `PKY1_NOMINAL_BASE = 15.0` named at `:42`, so a cache from
-another base no longer matches and is ignored. The clean re-run also settles which base the cached
+another base no longer matches and is ignored. The local re-run at `e2b9270` also settles which base the cached
 values sat on: they were 15.0 values, not 20.0 ones, because a 20.0-base cache reused under 15.0 would
 have returned the base-20.0 curve instead of this one.
 
@@ -237,4 +237,4 @@ Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 23 files across nine commits, 366 insertions, 78 deletions.
+markdown ships in this PR. 23 files across ten commits, 366 insertions, 78 deletions.
