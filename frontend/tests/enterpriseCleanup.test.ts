@@ -66,7 +66,9 @@ describe("Enterprise Cleanup — Studio P1 Remediation", () => {
     expect(qc).toContain("State-Space Summary (Coupled 4-State Eigenvalues)");
     expect(qc).toContain("Sprung ƒₙ (coupled)");
     expect(qc).toContain('apiFetch("/api/v1/profiles/"');
-    expect(read("components/DataExport.tsx")).toContain("coupled 4-state ODE eigenvalues");
+    // The note moved into the writer, where only a quarter-car bag earns it.
+    expect(read("lib/export/matlab.ts")).toContain("coupled 4-state ODE eigenvalues");
+    expect(read("components/DataExport.tsx")).toContain("genericMatlabScript");
   });
 
   it("aligns /experiment q1 to k_s, adds NO_CHANGE in /compare, cleans /vnv and /nvh", () => {

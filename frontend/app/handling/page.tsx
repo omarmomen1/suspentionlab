@@ -43,6 +43,7 @@ import { HANDLING_INVENTORY, HANDLING_PANELS } from "./inventory";
 import { verdictStatus, gateValidatedTier, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
+import { handlingMatlabScript } from "../../lib/export/handlingMatlab";
 import PlanGate from "../../components/PlanGate";
 import SimHistory, { saveSimulationToHistory } from "../../components/SimHistory";
 import TirUploader from "../../components/TirUploader";
@@ -549,6 +550,28 @@ function HandlingDashboard() {
               fileName="Handling_Analysis"
               disabled={isRunning}
               disabledReason="A solve is running. The export opens when it finishes."
+              buildScript={() => {
+                // A solve in flight has no finished payload; the previous run's numbers are
+                // still on screen, so the file refuses rather than exporting them again.
+                if (isRunning) throw new Error("A solve is in flight; the export waits for it to finish.");
+                return handlingMatlabScript({
+                  diagram: diagramData,
+                  scenario: scenarioData,
+                  provenance: provenanceData,
+                  validity: validityData,
+                  params,
+                  rollDist: computedRollDist,
+                  request: {
+                    maneuver: params.maneuver_type,
+                    speedKph: params.v_init_kph,
+                    maxAyG: HANDLING_MAX_AY_G,
+                    steerAmplitudeDeg: HANDLING_STEER_DEG,
+                    durationS: HANDLING_DURATION_S,
+                    setupId: HANDLING_SETUP_ID,
+                  },
+                  vehicleLabel,
+                });
+              }}
             />
           </>
         }

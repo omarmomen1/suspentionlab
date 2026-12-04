@@ -469,6 +469,7 @@ function FullCarDashboard() {
               fileName={`FCar_${params.m_s}`}
               disabled={isRunning}
               disabledReason="A solve is running. The export opens when it finishes."
+              modelNote="7-DOF full-car model: sprung-mass heave, roll and pitch plus four unsprung masses. Eigenvalues belong to the coupled 7-DOF system."
             />
             <NextStepLink />
           </>
