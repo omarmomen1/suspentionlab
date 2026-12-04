@@ -21,8 +21,9 @@ Three independent properties are pinned:
    static loads, because the model is written in perturbations about static
    equilibrium.
 
-Every check is run across three different parameter sets (soft, nominal,
-heavy-and-stiff) so a value that only agrees at one tuning cannot pass.
+Each test runs its property across several parameter sets or input depths, so a
+value that only agrees at one tuning cannot pass. The wall tile carries one row
+per property; the assertion messages name the case that failed.
 """
 import math
 
@@ -33,6 +34,7 @@ from suspensionlab.physics.half_car import (
     HalfCarParams,
     RoadProfile,
     build_state_space,
+    compute_modal_properties,
     run_half_car_analysis,
 )
 
@@ -44,9 +46,8 @@ TOL_PCT = 0.5
 SYM_TOL = 1e-6
 G = 9.81
 
-# Three parameter sets: a soft passenger car, the class of the production
-# defaults, and a heavy stiff car. Each is a symmetric pitch plane (a = b) so
-# the closed-form decoupling below applies.
+# Three symmetric pitch planes: a soft passenger car, the class of the
+# production defaults, and a heavy stiff car.
 SYMMETRIC_SETS = {
     "soft": dict(
         m_s=1200.0, I_y=1800.0, m_uf=40.0, m_ur=40.0,
@@ -95,8 +96,8 @@ def _coupled_roots(m_sprung, m_unsprung, k_wheel, c_wheel, k_tire):
 def _heave_reference(p: HalfCarParams):
     """Heave of a symmetric plane: a quarter car carrying half the sprung mass.
 
-    Both corners move together, so the body sees m_s/2 per axle and each axle
-    carries its own unsprung mass on its own tire rate.
+    Both corners move together, so the body sees m_s/2 and one axle's unsprung
+    mass on that axle's tire rate.
     """
     assert p.k_sf == p.k_sr and p.c_f == p.c_r and p.k_tf == p.k_tr
     assert p.m_uf == p.m_ur
@@ -145,55 +146,70 @@ def _mode_shares(p: HalfCarParams):
     return out
 
 
-@pytest.mark.parametrize("set_name", sorted(SYMMETRIC_SETS))
-def test_b05_symmetric_heave_mode_matches_coupled_quarter_car(set_name, record):
-    p = _symmetric(**SYMMETRIC_SETS[set_name])
-    f_hand = _heave_reference(p)[0]
-    f_solver = run_half_car_analysis(p, RoadProfile(profile_type="step", amplitude=0.0, duration=0.5)).f_n_heave
+def _static_front(p: HalfCarParams) -> float:
+    return (p.m_s * p.b / (p.a + p.b) + p.m_uf) * G
 
-    delta = abs(f_solver - f_hand) / f_hand * 100.0
+
+def _static_rear(p: HalfCarParams) -> float:
+    return (p.m_s * p.a / (p.a + p.b) + p.m_ur) * G
+
+
+def test_b05_symmetric_heave_mode_matches_coupled_quarter_car(record):
+    deltas = {}
+    for name, overrides in SYMMETRIC_SETS.items():
+        p = _symmetric(**overrides)
+        f_hand = _heave_reference(p)[0]
+        f_solver = compute_modal_properties(p)["f_n_heave"]
+        deltas[name] = abs(f_solver - f_hand) / f_hand * 100.0
+        assert deltas[name] < TOL_PCT, f"{name}: heave {f_solver:.6f} Hz vs hand {f_hand:.6f} Hz ({deltas[name]:.3e} %)"
+
+    worst = max(deltas, key=deltas.get)
     record(
-        measured={"f_n_heave_hz": f_solver, "f_hand_hz": f_hand, "delta_pct": delta},
+        measured={"worst_heave_delta_pct": deltas[worst], "worst_set_is_nominal": 1.0 if worst == "nominal" else 0.0},
         tolerance={"delta_pct_max": TOL_PCT},
-        reference="Quarter car carrying m_s/2 on one axle: exact coupled 2-DOF roots",
+        reference=f"Quarter car carrying m_s/2: exact coupled 2-DOF roots. Worst set: {worst}. Three parameter sets.",
     )
-    assert delta < TOL_PCT, f"{set_name}: heave {f_solver:.6f} Hz vs hand {f_hand:.6f} Hz ({delta:.3e} %)"
 
 
-@pytest.mark.parametrize("set_name", sorted(SYMMETRIC_SETS))
-def test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation(set_name, record):
-    p = _symmetric(**SYMMETRIC_SETS[set_name])
-    f_hand = _pitch_reference(p)[0]
-    f_solver = run_half_car_analysis(p, RoadProfile(profile_type="step", amplitude=0.0, duration=0.5)).f_n_pitch
+def test_b05_symmetric_pitch_mode_matches_torsional_hand_calculation(record):
+    deltas = {}
+    for name, overrides in SYMMETRIC_SETS.items():
+        p = _symmetric(**overrides)
+        f_hand = _pitch_reference(p)[0]
+        f_solver = compute_modal_properties(p)["f_n_pitch"]
+        deltas[name] = abs(f_solver - f_hand) / f_hand * 100.0
+        assert deltas[name] < TOL_PCT, f"{name}: pitch {f_solver:.6f} Hz vs hand {f_hand:.6f} Hz ({deltas[name]:.3e} %)"
 
-    delta = abs(f_solver - f_hand) / f_hand * 100.0
+    worst = max(deltas, key=deltas.get)
     record(
-        measured={"f_n_pitch_hz": f_solver, "f_hand_hz": f_hand, "delta_pct": delta},
+        measured={"worst_pitch_delta_pct": deltas[worst], "worst_set_is_nominal": 1.0 if worst == "nominal" else 0.0},
         tolerance={"delta_pct_max": TOL_PCT},
-        reference="Rotational quarter car: I_y vs 2 k (L/2)^2 with I_u = 2 m_u (L/2)^2",
+        reference=(
+            "Rotational quarter car: I_y against 2 k (L/2)^2 with I_u = 2 m_u (L/2)^2. "
+            f"Worst set: {worst}. Three parameter sets."
+        ),
     )
-    assert delta < TOL_PCT, f"{set_name}: pitch {f_solver:.6f} Hz vs hand {f_hand:.6f} Hz ({delta:.3e} %)"
 
 
-@pytest.mark.parametrize("set_name", sorted(SYMMETRIC_SETS))
-def test_b05_symmetric_plane_decouples_heave_and_pitch(set_name, record):
+def test_b05_symmetric_plane_decouples_heave_and_pitch(record):
     """On a symmetric plane the heave mode must carry no pitch and the pitch
     mode no heave. This is the property that makes the hand calculations above
     the right reference in the first place, so it is checked, not assumed."""
-    p = _symmetric(**SYMMETRIC_SETS[set_name])
-    modes = _mode_shares(p)
-    heave_modes = [m for m in modes if m["heave_share"] > 0.5]
-    pitch_modes = [m for m in modes if m["pitch_share"] > 0.5]
-    assert len(heave_modes) == 1 and len(pitch_modes) == 1, modes
+    leaks = {}
+    for name, overrides in SYMMETRIC_SETS.items():
+        modes = _mode_shares(_symmetric(**overrides))
+        heave_modes = [m for m in modes if m["heave_share"] > 0.5]
+        pitch_modes = [m for m in modes if m["pitch_share"] > 0.5]
+        assert len(heave_modes) == 1 and len(pitch_modes) == 1, (name, modes)
+        leaks[name] = max(heave_modes[0]["pitch_share"], pitch_modes[0]["heave_share"])
+        assert leaks[name] < SYM_TOL, (name, leaks[name])
 
-    h, q = heave_modes[0], pitch_modes[0]
+    worst = max(leaks, key=leaks.get)
     record(
-        measured={"heave_mode_pitch_share": h["pitch_share"], "pitch_mode_heave_share": q["heave_share"]},
+        measured={"worst_symmetry_leak": leaks[worst]},
         tolerance={"share_max": SYM_TOL},
-        reference="Symmetry: decoupled heave and pitch modes on a = b, equal rates",
+        reference=f"Decoupled heave and pitch on a = b with equal rates. Worst set: {worst}. Three parameter sets.",
     )
-    assert h["pitch_share"] < SYM_TOL, h
-    assert q["heave_share"] < SYM_TOL, q
 
 
 def test_b05_hop_modes_match_both_plane_hand_calculations(record):
@@ -209,113 +225,101 @@ def test_b05_hop_modes_match_both_plane_hand_calculations(record):
     p = _symmetric()
     hand = sorted(_heave_reference(p) + _pitch_reference(p))
     solver = sorted(m["f_hz"] for m in _mode_shares(p))
-
     assert len(hand) == len(solver) == 4, (hand, solver)
+
     deltas = [abs(s - h) / h * 100.0 for s, h in zip(solver, hand)]
-    # Scalar measurements only: the status file requires every measured field
-    # to be a finite number.
     record(
         measured={
-            "solver_body_heave_hz": solver[0], "solver_body_pitch_hz": solver[1],
-            "solver_hop_low_hz": solver[2], "solver_hop_high_hz": solver[3],
-            "hand_body_heave_hz": hand[0], "hand_body_pitch_hz": hand[1],
-            "hand_hop_low_hz": hand[2], "hand_hop_high_hz": hand[3],
-            "worst_delta_pct": max(deltas),
+            "worst_mode_delta_pct": max(deltas),
+            "solver_hop_low_hz": solver[2],
+            "solver_hop_high_hz": solver[3],
         },
         tolerance={"delta_pct_max": TOL_PCT},
-        reference="Heave-plane and pitch-plane coupled roots, both body and hop",
+        reference="Heave-plane and pitch-plane coupled roots, both body and both hop modes",
     )
     assert max(deltas) < TOL_PCT, list(zip(solver, hand, deltas))
 
 
-@pytest.mark.parametrize(
-    "label,overrides",
-    [
-        ("50_50_nominal", dict(a=1.3, b=1.3, L=2.6)),
-        ("45_55_weight_dist", dict(a=1.17, b=1.43, L=2.6)),
-        ("unequal_unsprung", dict(a=1.2, b=1.4, L=2.6, m_uf=38.0, m_ur=52.0)),
-    ],
-)
-def test_b05_static_axle_loads_match_weight_distribution(label, overrides, record):
+def test_b05_static_axle_loads_match_weight_distribution(record):
     """No road input: the model sits at its reference state and each axle
-    carries its analytic share of the weight, (m_s b/L + m_uf) g front and
-    (m_s a/L + m_ur) g rear."""
-    p = _symmetric(**overrides)
-    res = run_half_car_analysis(p, RoadProfile(profile_type="step", amplitude=0.0, duration=1.0))
+    carries its analytic share of the weight."""
+    cases = {
+        "50_50_nominal": dict(a=1.3, b=1.3, L=2.6),
+        "45_55_weight_dist": dict(a=1.17, b=1.43, L=2.6),
+        "unequal_unsprung": dict(a=1.2, b=1.4, L=2.6, m_uf=38.0, m_ur=52.0),
+    }
+    errors = {}
+    for name, overrides in cases.items():
+        p = _symmetric(**overrides)
+        res = run_half_car_analysis(p, RoadProfile(profile_type="step", amplitude=0.0, duration=1.0))
+        front, rear = float(np.mean(res.total_Fz_f)), float(np.mean(res.total_Fz_r))
+        errors[name] = max(
+            abs(front - _static_front(p)) / _static_front(p),
+            abs(rear - _static_rear(p)) / _static_rear(p),
+        )
+        assert errors[name] < 1e-6, (name, front, rear, _static_front(p), _static_rear(p))
+        # Reference state means no motion at all, not just small motion.
+        assert float(np.max(np.abs(res.z_s))) < 1e-12, name
+        assert float(np.max(np.abs(res.theta))) < 1e-12, name
 
-    front_hand = (p.m_s * p.b / (p.a + p.b) + p.m_uf) * G
-    rear_hand = (p.m_s * p.a / (p.a + p.b) + p.m_ur) * G
-    front = float(np.mean(res.total_Fz_f))
-    rear = float(np.mean(res.total_Fz_r))
-    body = float(np.max(np.abs(res.z_s)))
-    pitch = float(np.max(np.abs(res.theta)))
-
+    worst = max(errors, key=errors.get)
     record(
-        measured={
-            "front_n": front, "rear_n": rear,
-            "front_hand_n": front_hand, "rear_hand_n": rear_hand,
-            "max_abs_z_s_m": body, "max_abs_theta_rad": pitch,
-        },
-        tolerance={"rel_err_max": 1e-6, "motion_abs_max": 1e-12},
-        reference="Static axle loads from weight distribution; zero motion at reference",
+        measured={"worst_static_load_rel_err": errors[worst]},
+        tolerance={"rel_err_max": 1e-6},
+        reference=(
+            "Axle loads (m_s b/L + m_uf) g and (m_s a/L + m_ur) g with zero body motion. "
+            f"Worst case: {worst}. Three weight distributions."
+        ),
     )
-    assert abs(front - front_hand) / front_hand < 1e-6, (front, front_hand)
-    assert abs(rear - rear_hand) / rear_hand < 1e-6, (rear, rear_hand)
-    assert body < 1e-12 and pitch < 1e-12, (body, pitch)
 
 
-@pytest.mark.parametrize("step_m", [0.02, 0.05, 0.08])
-def test_b05_road_step_steady_state_is_the_step_height(step_m, record):
+def test_b05_road_step_steady_state_is_the_step_height(record):
     """Once both axles ride a step of height h the body must sit at exactly h,
     with zero pitch and the axles back at their static loads."""
     p = _symmetric()
-    res = run_half_car_analysis(p, RoadProfile(profile_type="step", amplitude=step_m, duration=8.0))
+    errors = {}
+    for step_m in (0.02, 0.05, 0.08):
+        res = run_half_car_analysis(p, RoadProfile(profile_type="step", amplitude=step_m, duration=8.0))
+        tail = res.time > res.time[-1] - 1.0
+        z_s = float(np.mean(res.z_s[tail]))
+        theta = float(np.mean(res.theta[tail]))
+        front = float(np.mean(res.total_Fz_f[tail]))
+        rear = float(np.mean(res.total_Fz_r[tail]))
+        errors[step_m] = abs(z_s - step_m)
+        assert errors[step_m] < 1e-4, (step_m, z_s)
+        assert abs(theta) < 1e-5, (step_m, theta)
+        assert abs(front - _static_front(p)) / _static_front(p) < 1e-4, (step_m, front)
+        assert abs(rear - _static_rear(p)) / _static_rear(p) < 1e-4, (step_m, rear)
 
-    tail = res.time > res.time[-1] - 1.0
-    z_s = float(np.mean(res.z_s[tail]))
-    theta = float(np.mean(res.theta[tail]))
-    front_hand = (p.m_s * p.b / (p.a + p.b) + p.m_uf) * G
-    rear_hand = (p.m_s * p.a / (p.a + p.b) + p.m_ur) * G
-    front = float(np.mean(res.total_Fz_f[tail]))
-    rear = float(np.mean(res.total_Fz_r[tail]))
-
+    worst = max(errors, key=errors.get)
     record(
-        measured={
-            "step_m": step_m, "z_s_settled_m": z_s, "theta_settled_rad": theta,
-            "front_n": front, "rear_n": rear,
-        },
-        tolerance={"z_s_abs_err_m": 1e-4, "theta_abs_max_rad": 1e-5, "load_rel_err_max": 1e-4},
-        reference="Whole vehicle rides the step: z_s = h, theta = 0, loads return to static",
+        measured={"worst_step_settle_err_m": errors[worst], "worst_step_m": float(worst)},
+        tolerance={"settle_err_m": 1e-4},
+        reference="Whole vehicle rides the step: z_s = h, theta = 0, loads return to static. Three step heights.",
     )
-    assert abs(z_s - step_m) < 1e-4, (z_s, step_m)
-    assert abs(theta) < 1e-5, theta
-    assert abs(front - front_hand) / front_hand < 1e-4, (front, front_hand)
-    assert abs(rear - rear_hand) / rear_hand < 1e-4, (rear, rear_hand)
 
 
-@pytest.mark.parametrize("depth_m,expect_liftoff", [(0.08, False), (0.20, True)])
-def test_b05_unilateral_tire_load_never_goes_negative(depth_m, expect_liftoff, record):
+def test_b05_unilateral_tire_load_never_goes_negative(record):
     """A pothole pulls load off the axle but a tire cannot pull the car down:
     the reported normal load must never go below zero, and the liftoff flag
     must agree with whether an axle actually reached zero."""
     p = _symmetric()
-    res = run_half_car_analysis(p, RoadProfile(profile_type="pothole", amplitude=depth_m, duration=3.0))
+    results = {}
+    for depth_m, expect_liftoff in ((0.08, False), (0.20, True)):
+        res = run_half_car_analysis(p, RoadProfile(profile_type="pothole", amplitude=depth_m, duration=3.0))
+        min_f = float(np.min(res.total_Fz_f))
+        min_r = float(np.min(res.total_Fz_r))
+        assert min_f >= 0.0 and min_r >= 0.0, (depth_m, min_f, min_r)
+        reached_zero = min_f <= 1e-3 or min_r <= 1e-3
+        assert bool(res.tire_liftoff_detected) == expect_liftoff, (depth_m, res.tire_liftoff_detected)
+        assert reached_zero == expect_liftoff, (depth_m, reached_zero)
+        results[depth_m] = min(min_f, min_r)
 
-    min_f = float(np.min(res.total_Fz_f))
-    min_r = float(np.min(res.total_Fz_r))
     record(
-        measured={
-            "depth_m": depth_m, "min_fz_front_n": min_f, "min_fz_rear_n": min_r,
-            # 1.0 / 0.0 so every measured field stays a finite number.
-            "liftoff_detected": 1.0 if res.tire_liftoff_detected else 0.0,
-        },
+        measured={"min_fz_deep_pothole_n": results[0.20], "min_fz_shallow_pothole_n": results[0.08]},
         tolerance={"min_fz_floor_n": 0.0},
-        reference="Unilateral contact: Fz >= 0, and liftoff only when an axle reaches zero",
+        reference="Unilateral contact: Fz >= 0, liftoff only when an axle reaches zero. Two pothole depths.",
     )
-    assert min_f >= 0.0 and min_r >= 0.0, (min_f, min_r)
-    reached_zero = min_f <= 1e-3 or min_r <= 1e-3
-    assert bool(res.tire_liftoff_detected) == expect_liftoff, (res.tire_liftoff_detected, expect_liftoff)
-    assert reached_zero == expect_liftoff, (reached_zero, expect_liftoff)
 
 
 def test_b05_solver_is_deterministic(record):
@@ -326,12 +330,9 @@ def test_b05_solver_is_deterministic(record):
     second = run_half_car_analysis(p, profile)
 
     record(
-        measured={
-            "f_n_heave_hz": first.f_n_heave, "f_n_pitch_hz": first.f_n_pitch,
-            "rms_heave_accel": first.rms_heave_accel, "rms_pitch_accel": first.rms_pitch_accel,
-        },
+        measured={"f_n_heave_hz": first.f_n_heave, "f_n_pitch_hz": first.f_n_pitch},
         tolerance={"abs": 0.0},
-        reference="Repeat run of the same case",
+        reference="Repeat run of the same case must be bit-identical",
     )
     assert first.f_n_heave == second.f_n_heave
     assert first.f_n_pitch == second.f_n_pitch
