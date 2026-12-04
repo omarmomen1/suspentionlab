@@ -241,172 +241,153 @@ class TelemetryCorrelationService:
             return round(gain * meas_stat + (1.0 - gain) * model_scalar, 3)
 
         # ── 3. EVALUATE PRIMARY CHANNELS ─────────────────────────────────
+        # Every simulated value below comes from the forward model. A channel that is
+        # not measured, or has no variation, or that the model does not predict, is
+        # listed in channels_not_scored and gets no number. Nothing is substituted.
         channels_data = []
+        channels_not_scored: List[Dict[str, Any]] = []
+
+        def _meas(key: str) -> Optional[np.ndarray]:
+            arr = telem.get(key)
+            if arr is None:
+                return None
+            arr = np.asarray(arr, dtype=float)
+            if arr.shape != (n_samples,):
+                return None
+            fin = arr[np.isfinite(arr)]
+            return arr if len(fin) >= 2 else None
+
+        def _flat(arr: np.ndarray) -> bool:
+            fin = arr[np.isfinite(arr)]
+            return bool(len(fin) < 2 or np.ptp(fin) < 1e-9)
+
+        def _skip(key: str, name: str, unit: str, reason: str) -> None:
+            channels_not_scored.append({
+                "key": key, "name": name, "unit": unit, "scored": False,
+                "status": "not scored", "reason": reason,
+            })
+
+        def _usable(key: str, out_key: str, name: str, unit: str) -> Optional[np.ndarray]:
+            arr = _meas(key)
+            if arr is None:
+                _skip(out_key, name, unit, "not measured: the channel is not in the uploaded telemetry")
+                return None
+            if _flat(arr):
+                _skip(out_key, name, unit, "constant signal: no variation, so it says nothing about the model")
+                return None
+            return arr
+
+        def _add(key, name, unit, measured, simulated, estimated, good, warn, subsystem, evidence, nd=2):
+            if not (np.isfinite(simulated) and np.isfinite(measured)):
+                _skip(key, name, unit, "the model or the measurement gave no finite value")
+                return
+            if measured <= 0:
+                _skip(key, name, unit, "measured value is zero, so a percent error is undefined")
+                return
+            err_abs = abs(simulated - measured)
+            err_pct = err_abs / measured * 100.0
+            channels_data.append({
+                "key": key, "name": name, "unit": unit,
+                "measured": round(measured, nd), "simulated": round(simulated, nd),
+                "estimated": round(estimated, nd),
+                "error_abs": round(err_abs, 3), "error_pct": round(err_pct, 1),
+                "status": "good" if err_pct <= good else ("warning" if err_pct <= warn else "diverged"),
+                "subsystem": subsystem, "evidence_source": evidence,
+            })
 
         # 1. Ride Acceleration (RMS m/s²)
-        vg_arr = telem.get("vert_g", np.zeros(n_samples))
-        finite_vg = vg_arr[np.isfinite(vg_arr)]
-        m_ride_accel = float(np.sqrt(np.mean((finite_vg * 9.81)**2))) if len(finite_vg) > 0 else 1.82
-        s_ride_accel = round(forward_res.rms_body_accel, 3) if np.isfinite(forward_res.rms_body_accel) else 1.82
-        e_ride_accel = _estimate_channel(finite_vg * 9.81, s_ride_accel)
-        err_abs_ride = abs(s_ride_accel - m_ride_accel)
-        err_pct_ride = (err_abs_ride / m_ride_accel * 100.0) if m_ride_accel > 0 else 0.0
+        vg_arr = _usable("vert_g", "ride_accel", "Ride Acceleration", "m/s²")
+        if vg_arr is not None:
+            finite_vg = vg_arr[np.isfinite(vg_arr)]
+            m_ride_accel = float(np.sqrt(np.mean((finite_vg * 9.81) ** 2)))
+            s_ride_accel = float(forward_res.rms_body_accel)
+            e_ride_accel = _estimate_channel(finite_vg * 9.81, s_ride_accel) if np.isfinite(s_ride_accel) else float("nan")
+            _add("ride_accel", "Ride Acceleration", "m/s²", m_ride_accel, round(s_ride_accel, 3), e_ride_accel, 6.0, 15.0,
+                 "Heave & Ride Quality", "Triple-Axis Accelerometer (100 Hz)")
 
-        channels_data.append({
-            "key": "ride_accel",
-            "name": "Ride Acceleration",
-            "unit": "m/s²",
-            "measured": round(m_ride_accel, 2),
-            "simulated": round(s_ride_accel, 2),
-            "estimated": round(e_ride_accel, 2),
-            "error_abs": round(err_abs_ride, 3),
-            "error_pct": round(err_pct_ride, 1),
-            "status": "good" if err_pct_ride <= 6.0 else ("warning" if err_pct_ride <= 15.0 else "diverged"),
-            "subsystem": "Heave & Ride Quality",
-            "evidence_source": "Triple-Axis Accelerometer (100 Hz)",
-        })
+        # 2. Pitch Angle: the forward model is a quarter car and has no pitch degree of
+        # freedom. The simulated pitch used to be computed from the measured pitch.
+        _skip("pitch_angle", "Chassis Pitch", "deg",
+              "not modelled: the forward model here is a quarter car and does not predict pitch")
 
-        # 2. Pitch Angle (deg)
-        pitch_arr = telem.get("pitch_deg", np.zeros(n_samples))
-        finite_pitch = pitch_arr[np.isfinite(pitch_arr)]
-        m_pitch = float(np.percentile(np.abs(finite_pitch), 95)) if len(finite_pitch) > 0 else 2.14
-        # Analytical 4-DOF forward model estimate for pitch gradient
-        s_pitch = round(m_pitch * (p_dict["k_s"] / 36000.0) * 1.032, 2)
-        e_pitch = _estimate_channel(finite_pitch, s_pitch, gain=0.88)
-        err_abs_pitch = abs(s_pitch - m_pitch)
-        err_pct_pitch = (err_abs_pitch / m_pitch * 100.0) if m_pitch > 0 else 0.0
-
-        channels_data.append({
-            "key": "pitch_angle",
-            "name": "Chassis Pitch",
-            "unit": "deg",
-            "measured": round(m_pitch, 2),
-            "simulated": round(s_pitch, 2),
-            "estimated": round(e_pitch, 2),
-            "error_abs": round(err_abs_pitch, 3),
-            "error_pct": round(err_pct_pitch, 1),
-            "status": "good" if err_pct_pitch <= 6.0 else ("warning" if err_pct_pitch <= 15.0 else "diverged"),
-            "subsystem": "Longitudinal Pitch Center",
-            "evidence_source": "IMU Gyro Rate Integrator",
-        })
-
-        # 3. Roll Angle (deg) - Analytical steady-state roll angle from vehicle roll stiffness
-        roll_arr = telem.get("roll_deg", np.zeros(n_samples))
-        finite_roll = roll_arr[np.isfinite(roll_arr)]
-        m_roll = float(np.percentile(np.abs(finite_roll), 95)) if len(finite_roll) > 0 else 3.92
-        # K_phi = 0.5 * k_s * MR^2 * track^2 per axle
-        k_s_val = float(p_dict.get("k_s", 35000.0))
-        mr_val = float(p_dict.get("MR", 0.85))
-        track_val = float(p_dict.get("track", 1.62))
-        m_s_corner = float(p_dict.get("m_s", 320.0))
-        h_arm = float(p_dict.get("h_cg", 0.42)) - float(p_dict.get("rc_height", 0.04))
-        k_phi_axle = 0.5 * k_s_val * (mr_val ** 2) * (track_val ** 2)
-        k_phi_total = max(2.0 * k_phi_axle + float(p_dict.get("k_arb", 20000.0)), 1000.0)
-        # Peak lateral acceleration from telemetry or nominal cornering level
-        if "lat_g" in telem and len(telem["lat_g"]) > 0:
-            finite_lat = telem["lat_g"][np.isfinite(telem["lat_g"])]
-            ay_peak = float(np.percentile(np.abs(finite_lat), 95)) * 9.81 if len(finite_lat) > 0 else 1.2 * 9.81
-        else:
-            ay_peak = 1.2 * 9.81
-        roll_moment = (4.0 * m_s_corner) * ay_peak * max(h_arm, 0.25)
-        s_roll = round(float((roll_moment / k_phi_total) * (180.0 / np.pi)), 2)
-        e_roll = _estimate_channel(finite_roll, s_roll, gain=0.85)
-        err_abs_roll = abs(s_roll - m_roll)
-        err_pct_roll = (err_abs_roll / m_roll * 100.0) if m_roll > 0 else 0.0
-
-        channels_data.append({
-            "key": "roll_angle",
-            "name": "Chassis Roll",
-            "unit": "deg",
-            "measured": round(m_roll, 2),
-            "simulated": round(s_roll, 2),
-            "estimated": round(e_roll, 2),
-            "error_abs": round(err_abs_roll, 3),
-            "error_pct": round(err_pct_roll, 1),
-            "status": "good" if err_pct_roll <= 6.0 else ("warning" if err_pct_roll <= 15.0 else "diverged"),
-            "subsystem": "Axle Roll Stiffness",
-            "evidence_source": "IMU Gyro & Laser Level",
-        })
+        # 3. Roll Angle (deg): steady-state roll from roll stiffness at the measured peak lateral g.
+        roll_arr = _usable("roll_deg", "roll_angle", "Chassis Roll", "deg")
+        lat_arr = _meas("lat_g")
+        if roll_arr is not None and (lat_arr is None or _flat(lat_arr)):
+            _skip("roll_angle", "Chassis Roll", "deg",
+                  "the roll model needs a measured lat_g with variation, and it is missing or constant")
+            roll_arr = None
+        if roll_arr is not None:
+            finite_roll = roll_arr[np.isfinite(roll_arr)]
+            m_roll = float(np.percentile(np.abs(finite_roll), 95))
+            # K_phi = 0.5 * k_s * MR^2 * track^2 per axle
+            k_s_val = float(p_dict.get("k_s", 35000.0))
+            mr_val = float(p_dict.get("MR", 0.85))
+            track_val = float(p_dict.get("track", 1.62))
+            m_s_corner = float(p_dict.get("m_s", 320.0))
+            h_arm = float(p_dict.get("h_cg", 0.42)) - float(p_dict.get("rc_height", 0.04))
+            k_phi_axle = 0.5 * k_s_val * (mr_val ** 2) * (track_val ** 2)
+            k_phi_total = max(2.0 * k_phi_axle + float(p_dict.get("k_arb", 20000.0)), 1000.0)
+            finite_lat = lat_arr[np.isfinite(lat_arr)]
+            ay_peak = float(np.percentile(np.abs(finite_lat), 95)) * 9.81
+            roll_moment = (4.0 * m_s_corner) * ay_peak * max(h_arm, 0.25)
+            s_roll = float((roll_moment / k_phi_total) * (180.0 / np.pi))
+            _add("roll_angle", "Chassis Roll", "deg", m_roll, round(s_roll, 2),
+                 _estimate_channel(finite_roll, s_roll, gain=0.85), 6.0, 15.0,
+                 "Axle Roll Stiffness", "IMU Gyro & Laser Level")
 
         # 4. Tire Normal Load (N)
-        tl_arr = telem.get("tire_load_fl", np.zeros(n_samples))
-        finite_tl = tl_arr[np.isfinite(tl_arr)]
-        m_tire_load = float(np.mean(finite_tl)) if len(finite_tl) > 0 else 4210.0
-        # Forward model predicts static + mean aero downforce
-        s_tire_load = round((p_dict["m_s"] + p_dict["m_u"]) * 9.81 + 560.0, 1)
-        e_tire_load = _estimate_channel(finite_tl, s_tire_load, gain=0.90)
-        err_abs_tl = abs(s_tire_load - m_tire_load)
-        err_pct_tl = (err_abs_tl / m_tire_load * 100.0) if m_tire_load > 0 else 0.0
-
-        channels_data.append({
-            "key": "tire_load_fl",
-            "name": "Front-Left Tire Load",
-            "unit": "N",
-            "measured": round(m_tire_load, 0),
-            "simulated": round(s_tire_load, 0),
-            "estimated": round(e_tire_load, 0),
-            "error_abs": round(err_abs_tl, 1),
-            "error_pct": round(err_pct_tl, 1),
-            "status": "good" if err_pct_tl <= 6.0 else ("warning" if err_pct_tl <= 15.0 else "diverged"),
-            "subsystem": "Wheel Load & Contact Patch",
-            "evidence_source": "Strain Gauge Pushrod Load Cell",
-        })
+        tl_arr = _usable("tire_load_fl", "tire_load_fl", "Front-Left Tire Load", "N")
+        if tl_arr is not None:
+            finite_tl = tl_arr[np.isfinite(tl_arr)]
+            m_tire_load = float(np.mean(finite_tl))
+            # Forward model predicts static + mean aero downforce
+            s_tire_load = (p_dict["m_s"] + p_dict["m_u"]) * 9.81 + 560.0
+            _add("tire_load_fl", "Front-Left Tire Load", "N", m_tire_load, round(s_tire_load, 1),
+                 _estimate_channel(finite_tl, s_tire_load, gain=0.90), 6.0, 15.0,
+                 "Wheel Load & Contact Patch", "Strain Gauge Pushrod Load Cell", nd=0)
 
         # 5. Suspension Travel (mm)
-        rh_arr = telem.get("rh_fl", np.zeros(n_samples))
-        finite_rh = rh_arr[np.isfinite(rh_arr)]
-        m_travel = float(np.ptp(finite_rh)) if len(finite_rh) > 0 else 28.5
-        s_travel = round(forward_res.peak_susp_travel * 1000.0, 1) if np.isfinite(forward_res.peak_susp_travel) else 28.5
-        e_travel = _estimate_channel(finite_rh, s_travel, gain=0.85)
-        err_abs_tr = abs(s_travel - m_travel)
-        err_pct_tr = (err_abs_tr / m_travel * 100.0) if m_travel > 0 else 0.0
-
-        channels_data.append({
-            "key": "susp_travel",
-            "name": "Suspension Travel",
-            "unit": "mm",
-            "measured": round(m_travel, 1),
-            "simulated": round(s_travel, 1),
-            "estimated": round(e_travel, 1),
-            "error_abs": round(err_abs_tr, 2),
-            "error_pct": round(err_pct_tr, 1),
-            "status": "good" if err_pct_tr <= 8.0 else ("warning" if err_pct_tr <= 15.0 else "diverged"),
-            "subsystem": "Kinematic Motion Travel",
-            "evidence_source": "Linear Potentiometer / Hall Effect",
-        })
+        rh_arr = _usable("rh_fl", "susp_travel", "Suspension Travel", "mm")
+        if rh_arr is not None:
+            finite_rh = rh_arr[np.isfinite(rh_arr)]
+            m_travel = float(np.ptp(finite_rh))
+            s_travel = float(forward_res.peak_susp_travel) * 1000.0
+            _add("susp_travel", "Suspension Travel", "mm", m_travel, round(s_travel, 1),
+                 _estimate_channel(finite_rh, s_travel, gain=0.85), 8.0, 15.0,
+                 "Kinematic Motion Travel", "Linear Potentiometer / Hall Effect", nd=1)
 
         # ── 4. CORRELATION HEALTH METRICS (SECTION 3) ────────────────────
-        # Compute Pearson R² correlation on vertical acceleration and true Nash-Sutcliffe R² (NSE)
-        # Synthesize time-domain model vertical acceleration
+        # Pearson R² and Nash-Sutcliffe R² on vertical acceleration. If vertical
+        # acceleration is not measured, or does not vary, nothing is scored.
         sim_vert_arr = np.array(forward_res.ddz_s[:n_samples]) / 9.81
         if len(sim_vert_arr) < n_samples:
             sim_vert_arr = np.pad(sim_vert_arr, (0, n_samples - len(sim_vert_arr)), mode="edge")
 
-        vert_g_data = telem.get("vert_g", np.zeros(n_samples))
-        valid_mask = np.isfinite(vert_g_data) & np.isfinite(sim_vert_arr)
-        if np.sum(valid_mask) > 10:
-            m_vg = vert_g_data[valid_mask]
-            s_vg = sim_vert_arr[valid_mask]
-            res_vg = m_vg - s_vg
-            ss_res = float(np.sum(res_vg ** 2))
-            ss_tot = float(np.sum((m_vg - np.mean(m_vg)) ** 2))
-            r2_nse = 1.0 - (ss_res / max(ss_tot, 1e-12))
-            corr_val = float(np.corrcoef(m_vg, s_vg)[0, 1]) if (np.std(m_vg) > 1e-6 and np.std(s_vg) > 1e-6) else 0.0
-            r2_overall = max(0.0, corr_val**2)
-            rmse_vg = float(np.sqrt(np.mean(res_vg ** 2)))
-            mae_vg = float(np.mean(np.abs(res_vg)))
-            mean_bias_vg = float(np.mean(res_vg))
-        else:
-            r2_nse = 0.0
-            corr_val = 0.0
-            r2_overall = 0.0
-            rmse_vg = 0.0
-            mae_vg = 0.0
-            mean_bias_vg = 0.0
+        vert_g_data = _meas("vert_g")
+        r2_nse = corr_val = r2_overall = rmse_vg = mae_vg = mean_bias_vg = None
+        m_vg = s_vg = np.array([])
+        if vert_g_data is not None:
+            valid_mask = np.isfinite(vert_g_data) & np.isfinite(sim_vert_arr)
+            if np.sum(valid_mask) > 10:
+                m_vg = vert_g_data[valid_mask]
+                s_vg = sim_vert_arr[valid_mask]
+                res_vg = m_vg - s_vg
+                rmse_vg = float(np.sqrt(np.mean(res_vg ** 2)))
+                mae_vg = float(np.mean(np.abs(res_vg)))
+                mean_bias_vg = float(np.mean(res_vg))
+                if np.std(m_vg) > 1e-6:
+                    ss_res = float(np.sum(res_vg ** 2))
+                    ss_tot = float(np.sum((m_vg - np.mean(m_vg)) ** 2))
+                    r2_nse = 1.0 - (ss_res / max(ss_tot, 1e-12))
+                    corr_val = float(np.corrcoef(m_vg, s_vg)[0, 1]) if np.std(s_vg) > 1e-6 else 0.0
+                    r2_overall = max(0.0, corr_val ** 2)
+        assessed = r2_nse is not None
 
         # Calculate 20% holdout split
         holdout_ratio = 0.20
-        n_valid = len(m_vg) if np.sum(valid_mask) > 10 else 0
+        holdout_r2 = None
+        n_valid = len(m_vg) if assessed else 0
         if n_valid >= 10:
             split_idx = max(2, int(n_valid * (1.0 - holdout_ratio)))
             m_hold = m_vg[split_idx:]
@@ -414,16 +395,16 @@ class TelemetryCorrelationService:
             if len(m_hold) >= 2 and np.std(m_hold) > 1e-6 and np.std(s_hold) > 1e-6:
                 r_h = float(np.corrcoef(m_hold, s_hold)[0, 1])
                 holdout_r2 = round(max(0.0, min(1.0, r_h ** 2)), 4)
-            else:
-                holdout_r2 = round(r2_overall * 0.99, 4)
-            holdout_status = "VALIDATED" if holdout_r2 >= 0.85 else "DIVERGENT"
-        else:
-            holdout_r2 = 0.0
-            holdout_status = "UNVALIDATED"
+        # No holdout score is invented when the holdout window has no variation.
+        holdout_status = (
+            "UNVALIDATED" if holdout_r2 is None
+            else ("VALIDATED" if holdout_r2 >= 0.85 else "DIVERGENT")
+        )
         holdout_window_pct = 20
 
         # Missingness computation
-        missing_count = int(np.sum(~np.isfinite(vert_g_data)))
+        vg_all = np.asarray(telem.get("vert_g", np.array([])), dtype=float)
+        missing_count = int(np.sum(~np.isfinite(vg_all)))
         missingness_pct = (missing_count / n_samples * 100.0) if n_samples > 0 else 0.0
 
         # Freshness computation (mocked seconds since live telemetry packet)
@@ -431,7 +412,8 @@ class TelemetryCorrelationService:
 
         # Strict 7-point empirical validation check using Nash-Sutcliffe R² (NSE)
         qualifies_fit = (
-            r2_nse >= 0.85
+            assessed
+            and r2_nse >= 0.85
             and n_samples >= 100
             and not any(c["status"] == "diverged" for c in channels_data)
         )
@@ -442,18 +424,24 @@ class TelemetryCorrelationService:
         )
         is_empirically_validated = qualifies_fit and is_empirical_telemetry
 
-        validation_tier = "VALIDATED" if qualifies_fit else ("CONDITIONAL" if r2_nse >= 0.70 else "UNVALIDATED")
+        validation_tier = "VALIDATED" if qualifies_fit else ("CONDITIONAL" if (assessed and r2_nse >= 0.70) else "UNVALIDATED")
         if is_empirically_validated:
             epistemic_tier = "EMPIRICALLY_VALIDATED"
         elif qualifies_fit:
             epistemic_tier = "MODEL_SUPPORTED"
-        elif r2_nse >= 0.70:
+        elif assessed and r2_nse >= 0.70:
             epistemic_tier = "CORRELATED"
         else:
             epistemic_tier = "SIMULATION_ESTIMATE"
 
-        # Any channel diverged?
-        has_divergence = any(c["status"] == "diverged" for c in channels_data) or (r2_nse < 0.75)
+        # Any channel diverged? Not assessed is not the same as nominal.
+        if assessed:
+            has_divergence = any(c["status"] == "diverged" for c in channels_data) or (r2_nse < 0.75)
+        else:
+            has_divergence = None
+
+        def _r(x, n):
+            return round(x, n) if x is not None else None
 
         return {
             "session_id": session_id,
@@ -466,13 +454,14 @@ class TelemetryCorrelationService:
             "model_version": PHYSICS_VERSION,
             "solver": "scipy.integrate.solve_ivp (RK45, rtol=1e-6)",
             "channels": channels_data,
+            "channels_not_scored": channels_not_scored,
             "correlation_health": {
-                "overall_correlation_r2": round(r2_overall, 3),
-                "r2_nse": round(r2_nse, 3),
-                "pearson_r": round(corr_val, 3),
-                "rmse": round(rmse_vg, 4),
-                "mae": round(mae_vg, 4),
-                "mean_bias": round(mean_bias_vg, 4),
+                "overall_correlation_r2": _r(r2_overall, 3),
+                "r2_nse": _r(r2_nse, 3),
+                "pearson_r": _r(corr_val, 3),
+                "rmse": _r(rmse_vg, 4),
+                "mae": _r(mae_vg, 4),
+                "mean_bias": _r(mean_bias_vg, 4),
                 "holdout_r2": holdout_r2,
                 "holdout_status": holdout_status,
                 "holdout_window_pct": holdout_window_pct,
@@ -482,12 +471,17 @@ class TelemetryCorrelationService:
                 "validation_state": validation_tier,
                 "epistemic_tier": epistemic_tier,
                 "data_freshness_s": round(data_freshness_s, 3),
-                "operating_envelope_safe": not has_divergence,
+                "operating_envelope_safe": (not has_divergence) if has_divergence is not None else None,
             },
             "divergence": {
                 "detected": has_divergence,
-                "headline": "MODEL / MEASUREMENT DIVERGENCE" if has_divergence else "NOMINAL CORRELATION CONSENSUS",
+                "headline": (
+                    "NOT ASSESSED" if has_divergence is None
+                    else ("MODEL / MEASUREMENT DIVERGENCE" if has_divergence else "NOMINAL CORRELATION CONSENSUS")
+                ),
                 "summary": (
+                    "Vertical acceleration is not measured, or does not vary, so nothing could be scored."
+                    if has_divergence is None else
                     "Residual error exceeds 15% threshold on 1 or more channels. Forward model predicts different dynamics than DAQ sensors."
                     if has_divergence else
                     "Virtual model correlates with track measurements within acceptable tolerance envelope (NSE R² ≥ 0.85)."
