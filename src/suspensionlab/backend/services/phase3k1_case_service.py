@@ -49,6 +49,7 @@ from suspensionlab.backend.database.models.experiment import ExperimentRecord
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.database.models.timeline_event import TimelineEventRecord
+from suspensionlab.backend.database.models.user import User
 
 # Validation, Calibration & Production Physics
 from suspensionlab.validation.schema import UNIVERSAL_CHANNEL_DEFINITIONS, StandardChannels
@@ -333,10 +334,17 @@ class Phase3K1CaseService:
         team_id: Optional[str] = None,
         investigation_code: str = "INV-P3K1-01",
         question_id: str = "Q-P3K1-01",
+        author: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Creates persistent EngineeringQuestion entity linking authentic dataset and context.
+
+        `author` names who asked the question and is required: a question with an
+        invented author is a fabricated record. Mirrors
+        EngineeringDecisionLoopService.create_engineering_question.
         """
+        if not author:
+            raise ValueError("author is required: the question must name who asked it")
         question_text = (
             "Can front axle roll stiffness and front damper bump damping be optimized "
             "to reduce peak chassis roll angle and attenuate transient roll oscillation in Turn 3 Approach "
@@ -385,7 +393,7 @@ class Phase3K1CaseService:
             organization_id=None,
             team_id=uuid.UUID(str(team_id)) if team_id else None,
             created_by_user_id=uuid.UUID(str(user_id)),
-            created_by="Principal Vehicle Dynamics Specialist",
+            created_by=author,
             vehicle_id=cls.VEHICLE_IDENTITY,
             setup_id="SETUP-GTI-BASE",
             title="Front Roll Stiffness & Damping Optimization for Turn 3 Transient Attitude",
@@ -1678,7 +1686,17 @@ class Phase3K1CaseService:
         inv = await cls.detect_maneuver_anomaly(db, user_id=user_id, team_id=team_id, session_code=telem["session_code"])
 
         # 3. Persistent Engineering Question
-        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"], author="benchmark run")
+        # `author` names who actually asked, so resolve the authenticated user
+        # instead of recording a persona. Same rule as trial_service:
+        # created_by is the user's name, falling back to the email. If no User row
+        # exists for this id, the id itself is the honest answer and the
+        # required-author guard in create_engineering_question cannot fire from
+        # this call site.
+        author_row = await db.get(User, uuid.UUID(str(user_id)))
+        author = (
+            getattr(author_row, "name", None) or getattr(author_row, "email", None)
+        ) if author_row is not None else None
+        question = await cls.create_engineering_question(db, user_id=user_id, team_id=team_id, investigation_code=inv["investigation_code"], author=author or str(user_id))
 
         # 4. Multi-Pillar Evidence
         evidence = await cls.gather_multi_pillar_evidence(db, question_id=question["question_id"])
@@ -1754,6 +1772,10 @@ class Phase3K1CaseService:
             "timeline": timeline,
             "lineage": lineage,
         }
+        # A completed case is retrievable by whoever ran it: export here, not only
+        # in the route, so GET /phase3k1/case finds the case the service just
+        # produced instead of 404ing on a file no caller wrote.
+        cls.export_case_json(bundle)
         return bundle
 
     # ──────────────────────────────────────────────────────────────────────────

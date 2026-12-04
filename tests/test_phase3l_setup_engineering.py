@@ -508,7 +508,12 @@ async def test_phase3l_fastapi_rest_endpoints():
         assert sim_data["solver_status"] == "SUCCESS"
         assert "metrics" in sim_data
 
-        # 4. Manifest endpoint
+        # 4. Manifest endpoint. Run the workflow in this test: a manifest left
+        # behind by an earlier test is not evidence that this endpoint works.
+        resp_workflow = client.post("/api/v1/setup-engineering/execute-workflow")
+        assert resp_workflow.status_code == 200, resp_workflow.text
+        assert resp_workflow.json()["status"] == "SETUP_ENGINEERING_BENCHMARK_COMPLETE_NOT_APPROVED"
+
         resp_manifest = client.get("/api/v1/setup-engineering/manifest")
         assert resp_manifest.status_code == 200
         manifest_data = resp_manifest.json()

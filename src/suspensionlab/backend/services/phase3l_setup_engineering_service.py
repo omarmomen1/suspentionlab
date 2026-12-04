@@ -2385,6 +2385,9 @@ class Phase3LSetupEngineeringService:
             "execution_timestamp_iso": _utcnow().isoformat(),
         }
 
+        # Same rule as 3K.1: a completed workflow is retrievable by whoever ran
+        # it, so the manifest is exported here and not only by the route.
+        cls.export_manifest(bundle)
         return bundle
 
     @classmethod

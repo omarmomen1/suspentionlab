@@ -559,6 +559,17 @@ async def test_12_phase3k1_backward_reconstruction(p43_db: AsyncSession):
     team_id = str(uuid.uuid4())
 
     await Phase3K1CaseService.execute_end_to_end_case(p43_db, user_id=user_id, team_id=team_id)
+    # The workflow no longer self-approves (f4a0099 dropped the fabricated approval), so the
+    # Approval node only exists once a human signs off. Sign off here rather than asserting a
+    # node the workflow must not create on its own.
+    await Phase3K1CaseService.request_human_approval(
+        p43_db,
+        user_id=user_id,
+        team_id=team_id,
+        decision_code="DEC-P3K1-01",
+        approver_name="Test Fixture Approver",
+        approver_role="Engineering Reviewer",
+    )
 
     report = await EvidenceGraphBackfillService.backfill_scope(p43_db, team_id=team_id, user_id=user_id)
     assert report.edges_created >= 4
@@ -609,6 +620,16 @@ async def test_14_phase3l_reconstruction(p43_db: AsyncSession):
 
     bundle = await Phase3LSetupEngineeringService.execute_full_workflow(p43_db, user_id=user_id, team_id=team_id)
     assert bundle["decision"]["decision_id"] == "DEC-P3L-01"
+    # Same reason as test_12: the setup workflow no longer fabricates an approval, so a human
+    # sign-off is what puts an Approval node in the lineage.
+    await Phase3LSetupEngineeringService.request_human_approval(
+        p43_db,
+        user_id=user_id,
+        team_id=team_id,
+        decision_code="DEC-P3L-01",
+        approver_name="Test Fixture Approver",
+        approver_role="Engineering Reviewer",
+    )
 
     report = await EvidenceGraphBackfillService.backfill_scope(p43_db, team_id=team_id, user_id=user_id)
     assert report.edges_created >= 4
