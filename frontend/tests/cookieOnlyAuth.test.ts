@@ -158,11 +158,14 @@ describe("apiFetch cookie-only behaviour (executed, not grepped)", () => {
     expect(getAuthToken()).toBe("");
   });
 
-  it("a 401 triggers a cookie refresh with an empty body, then retries", async () => {
+  it("a 401 triggers a cookie refresh with no body, then retries", async () => {
     responses = [{ status: 401 }, { status: 200 }, { status: 200 }];
     const res = await apiFetch("/api/v1/x");
     expect(calls.map((c) => c.url)).toEqual(["/api/v1/x", "/api/v1/auth/refresh", "/api/v1/x"]);
-    expect(calls[1].init.body).toBe("{}");
+    // Cookie-only refresh: any JSON body (even "{}") is validated against
+    // RefreshRequest, and while refresh_token was required FastAPI answered 422
+    // before the handler's cookie fallback could run (live finding F26).
+    expect(calls[1].init.body).toBeUndefined();
     expect(calls[1].init.credentials).toBe("include");
     expect(res.status).toBe(200);
     expect(events).toEqual([]);

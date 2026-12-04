@@ -66,11 +66,13 @@ export async function tryRefreshSession(): Promise<boolean> {
   apiRefreshPromise = (async () => {
     try {
       const refreshUrl = normalizeApiUrl("/api/v1/auth/refresh");
+      // No body: the endpoint reads the HttpOnly sl_refresh_token cookie. A JSON body
+      // (even `{}`) is validated against RefreshRequest, whose refresh_token field was
+      // required, so FastAPI answered 422 before the handler's cookie fallback could
+      // run: every browser refresh failed and any 401 became "Session expired" (F26).
       const res = await fetch(refreshUrl, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
         credentials: "include",
-        body: JSON.stringify({}),
       });
       return res.ok;
     } catch {

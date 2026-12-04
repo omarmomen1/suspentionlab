@@ -158,6 +158,18 @@ export default function SettingsPage() {
     }
   };
 
+  // "Sign out of all sessions" must revoke the OTHER sessions server-side before it
+  // clears this browser. Calling logout() alone only clears this jar: every other
+  // session stayed valid and the count grew on the next sign-in (live finding F27).
+  const signOutEverywhere = async () => {
+    try {
+      await EnterpriseApi.revokeAllOtherSessions();
+    } catch (err) {
+      console.error("Revoke all sessions error", err);
+    }
+    logout();
+  };
+
   useEffect(() => {
     if (!loading && user) loadSessions();
   }, [loading, user?.user_id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -646,7 +658,7 @@ export default function SettingsPage() {
 
                   <div className="pt-4 border-t border-[#1e1e1e]">
                     <button
-                      onClick={logout}
+                      onClick={signOutEverywhere}
                       className="px-3 py-1.5 rounded-lg border border-red-500/30 text-red-500 hover:bg-red-950/20 text-xs transition-colors"
                     >
                       Sign out of all sessions

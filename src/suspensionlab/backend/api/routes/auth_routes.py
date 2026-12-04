@@ -126,7 +126,12 @@ class AuthResponse(BaseModel):
     redirect_url: str = "/quarter-car"
 
 class RefreshRequest(BaseModel):
-    refresh_token: str
+    # Optional: the browser is cookie-only and sends no body (older bundles sent `{}`).
+    # While this field was required, FastAPI rejected that body with 422 BEFORE the
+    # handler ran, so the sl_refresh_token cookie fallback below was unreachable and
+    # every browser refresh failed — surfacing as "Session expired" on a healthy
+    # session while nothing rotated or revoked (F26).
+    refresh_token: str | None = None
 
 @router.post("/refresh", dependencies=[Depends(RateLimiter("rate_limit_refresh"))])
 async def refresh_token_endpoint(
