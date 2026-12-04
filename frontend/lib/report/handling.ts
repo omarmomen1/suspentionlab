@@ -11,6 +11,7 @@
  */
 
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../units";
+import { HANDLING_AERO_LABEL } from "../handlingAero";
 import {
   ReportChart,
   ReportDocument,
@@ -197,7 +198,7 @@ function setupTable(params: HandlingReportInput["params"], rollDist: number): Re
       // The split the request carried in, not the one the solver computed from
       // these rates. The computed share is printed in the steady-state section.
       row("Requested roll stiffness split, front", (rollDist * 100).toFixed(1), "%"),
-      row("Lift coefficient Cl", params.C_l.toFixed(2), "—"),
+      row(HANDLING_AERO_LABEL, params.C_l.toFixed(2), "—"),
       row("Drag coefficient Cd", params.C_d.toFixed(2), "—"),
       row("Frontal area", params.frontal_area.toFixed(2), "m²"),
     ],

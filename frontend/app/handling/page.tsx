@@ -33,6 +33,7 @@ import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
+import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -617,7 +618,7 @@ function HandlingDashboard() {
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
-            { label: "Lift coefficient Cl", value: params.C_l.toFixed(2), unit: "" },
+            { label: HANDLING_AERO_LABEL, value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
             { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
             { label: "Roll stiffness F", value: kRollFront.toFixed(0), unit: "Nm/rad" },
