@@ -2,6 +2,7 @@
 // Full Car Page
 
 "use client";
+import { fullCarCornerLabel, FULL_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
 import { useState, useRef, Suspense, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -510,10 +511,10 @@ function FullCarDashboard() {
             { label: "Pitch inertia Iy", value: String(params.I_y), unit: "kg·m²" },
             { label: "Wheelbase", value: String(params.L), unit: "m" },
             { label: "Weight dist (F)", value: String(params.weight_dist), unit: "%" },
-            { label: "Front spring", value: String(params.k_sf), unit: "N/m" },
-            { label: "Rear spring", value: String(params.k_sr), unit: "N/m" },
-            { label: "Front damping", value: String(params.c_f), unit: "N·s/m" },
-            { label: "Rear damping", value: String(params.c_r), unit: "N·s/m" },
+            { label: "Front spring (per corner)", value: String(params.k_sf), unit: "N/m" },
+            { label: "Rear spring (per corner)", value: String(params.k_sr), unit: "N/m" },
+            { label: "Front damping (per corner)", value: String(params.c_f), unit: "N·s/m" },
+            { label: "Rear damping (per corner)", value: String(params.c_r), unit: "N·s/m" },
             { label: "Speed", value: String(params.speed_kph), unit: "km/h" },
             { label: "Step height", value: String(params.p_amp), unit: "m" },
           ],
@@ -552,16 +553,17 @@ function FullCarDashboard() {
               <ParameterInput label="Weight Dist (F)" val={params.weight_dist} unit="%" step={1} min={10} onChange={(v) => setParams({ ...params, weight_dist: v })} />
             </ParamSection>
             <ParamSection title="Front Axle">
-              <ParameterInput label="Unsprung Mass" val={params.m_uf} unit="kg" onChange={(v) => setParams({ ...params, m_uf: v })} />
-              <ParameterInput label="Spring Rate" val={params.k_sf} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sf: v })} />
-              <ParameterInput label="Damping" val={params.c_f} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_f: v })} />
+              <p className="text-xs text-gray-400" data-testid="full-car-basis-note">{FULL_CAR_BASIS_NOTE}</p>
+              <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_uf} unit="kg" onChange={(v) => setParams({ ...params, m_uf: v })} />
+              <ParameterInput label={fullCarCornerLabel("Spring Rate")} val={params.k_sf} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sf: v })} />
+              <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_f} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_f: v })} />
               <ParameterInput label="Anti-Roll Bar" val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} onChange={(v) => setParams({ ...params, k_arb_f: v })} />
               <ParameterInput label="Track Width" val={params.tw_f} unit="m" step={0.05} onChange={(v) => setParams({ ...params, tw_f: v })} />
             </ParamSection>
             <ParamSection title="Rear Axle">
-              <ParameterInput label="Unsprung Mass" val={params.m_ur} unit="kg" onChange={(v) => setParams({ ...params, m_ur: v })} />
-              <ParameterInput label="Spring Rate" val={params.k_sr} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sr: v })} />
-              <ParameterInput label="Damping" val={params.c_r} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_r: v })} />
+              <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_ur} unit="kg" onChange={(v) => setParams({ ...params, m_ur: v })} />
+              <ParameterInput label={fullCarCornerLabel("Spring Rate")} val={params.k_sr} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sr: v })} />
+              <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_r} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_r: v })} />
               <ParameterInput label="Anti-Roll Bar" val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} onChange={(v) => setParams({ ...params, k_arb_r: v })} />
               <ParameterInput label="Track Width" val={params.tw_r} unit="m" step={0.05} onChange={(v) => setParams({ ...params, tw_r: v })} />
             </ParamSection>
