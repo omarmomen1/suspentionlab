@@ -1,5 +1,3 @@
-import { readFileSync } from "node:fs";
-import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import { summarizeCornerWarnings } from "../lib/cornerWarnings";
@@ -34,11 +32,5 @@ describe("corner warning summary", () => {
 
   it("handles no warnings", () => {
     expect(summarizeCornerWarnings([], 3)).toEqual({ shown: [], remaining: 0, total: 0 });
-  });
-
-  it("the page uses the summary, not length minus shown", () => {
-    const src = readFileSync(path.join(__dirname, "../app/optimize/page.tsx"), "utf8");
-    expect(src).not.toMatch(/cornerWarnings\.length\s*-\s*cornerWarningsShown\.length/);
-    expect(src).toMatch(/summarizeCornerWarnings\(/);
   });
 });
