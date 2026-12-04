@@ -208,25 +208,25 @@ export default function Lap14Page() {
         }}
         numbers={[
           {
-            id: "lap_time",
+            id: "lap14.number.lap_time",
             label: "Lap time",
             value: result?.total_time_s != null ? result.total_time_s.toFixed(2) : "\u2014",
             unit: "s",
           },
           {
-            id: "top_speed",
+            id: "lap14.number.top_speed",
             label: "Top speed",
             value: result?.max_speed_kmh != null ? result.max_speed_kmh.toFixed(1) : "\u2014",
             unit: "km/h",
           },
           {
-            id: "track_length",
+            id: "lap14.number.track_length",
             label: "Track",
             value: runTrack ? runTrack.length.toFixed(0) : "\u2014",
             unit: "m",
           },
           {
-            id: "outcome",
+            id: "lap14.number.outcome",
             label: "Outcome",
             value: !result ? "\u2014" : result.lap_completed === false ? "not completed" : result.lap_completed ? "completed" : "\u2014",
           },
