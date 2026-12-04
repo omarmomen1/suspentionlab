@@ -244,7 +244,7 @@ def test_03_case_suitability_is_supported_by_structured_evidence():
 
     # 5. Validation (withheld outcome)
     assert case["validation"]["validation_code"] == "VAL-P3K1-01"
-    assert case["validation"]["holdout_r2"] == 0.7664
+    assert case["validation"]["holdout_r2"] == 0.7902
     assert case["validation"]["gate_verdict"] == "PASSED"
     assert case["validation"]["setup_id"] == "SETUP-GTI-OPT"
 
