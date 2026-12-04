@@ -249,7 +249,7 @@ describe("setup units", () => {
     const values = Object.fromEntries((table()?.rows ?? []).map((r) => [r[0], r[1]]));
     expect(values["ARB rate, front"]).toBe("20000");
     expect(values["ARB rate, rear"]).toBe("10000");
-    expect(values["Roll stiffness split, front"]).toBe("55.0");
+    expect(values["Requested roll stiffness split, front"]).toBe("55.0");
   });
 
   it("takes the label from one place, not a copy in each file", () => {
@@ -259,5 +259,23 @@ describe("setup units", () => {
     // No ARB row may carry a unit string of its own.
     expect(page).not.toMatch(/ARB [FR]".*unit: "/);
     expect(report).not.toMatch(/row\("ARB rate[^)]*"(N\/m|Nm\/rad)"/);
+  });
+});
+
+describe("the two roll stiffness numbers say which is which", () => {
+  const doc = () => handlingReport(input());
+
+  it("names the split the request carried, and keeps its value", () => {
+    const table = doc().sections.find((s) => s.table?.columns[0] === "Parameter")?.table;
+    const rows = Object.fromEntries((table?.rows ?? []).map((r) => [r[0], r[1]]));
+    expect(rows["Requested roll stiffness split, front"]).toBe("55.0");
+    expect(rows["Roll stiffness split, front"]).toBeUndefined();
+  });
+
+  it("names the share the solver computed, and keeps its value", () => {
+    const fields = doc().sections.flatMap((s) => s.fields ?? []);
+    const solved = fields.find((f) => f.label === "Solved front roll stiffness share");
+    expect(solved?.value).toBe("54.7");
+    expect(fields.find((f) => f.label === "Front roll stiffness share")).toBeUndefined();
   });
 });
