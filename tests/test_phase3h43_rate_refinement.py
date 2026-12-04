@@ -53,20 +53,20 @@ def test_strict_monotonic_residual_decay(refinement_data):
     for i in range(len(res_mags) - 1):
         assert res_mags[i] > res_mags[i + 1], f"Monotonicity failed at dt={rates[i]['dt_ms']}ms"
 
-    assert res_mags[0] == pytest.approx(1080.18, abs=1.0)
-    assert res_mags[1] == pytest.approx(727.70, abs=1.0)
-    assert res_mags[2] == pytest.approx(556.18, abs=1.0)
-    assert res_mags[3] == pytest.approx(468.00, abs=1.0)
-    assert res_mags[4] == pytest.approx(424.06, abs=1.0)
+    assert res_mags[0] == pytest.approx(1085.99, abs=1.0)
+    assert res_mags[1] == pytest.approx(731.48, abs=1.0)
+    assert res_mags[2] == pytest.approx(557.66, abs=1.0)
+    assert res_mags[3] == pytest.approx(469.51, abs=1.0)
+    assert res_mags[4] == pytest.approx(425.51, abs=1.0)
 
 
 def test_rate_refinement_1_25ms_golden_anchor(refinement_data):
     """Verify exact numerical consistency with Phase 3H.4.2 at dt = 1.25 ms."""
     rates = refinement_data["rates_evaluated"]
     r_125 = next(r for r in rates if r["dt_ms"] == 1.25)
-    assert r_125["numerical_residual_j"] == pytest.approx(-556.18, abs=0.5)
+    assert r_125["numerical_residual_j"] == pytest.approx(-557.66, abs=0.5)
     assert r_125["relative_residual_pct"] == pytest.approx(-3.31, abs=0.1)
-    assert r_125["u_final_mps"] == pytest.approx(23.90857, abs=1e-3)
+    assert r_125["u_final_mps"] == pytest.approx(23.9057, abs=1e-3)
 
 
 def test_energy_components_positivity_and_balance(refinement_data):

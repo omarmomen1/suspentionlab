@@ -138,7 +138,7 @@ def run_phase3g1_audit():
         brake_actuator_map=p_map,
         engine_overrun_map=EngineOverrunMap(is_enabled=True),
     )
-    p.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+    p.apply_tire_calibration(s_tire=1.0, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
     sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
     controller = BrakeDistributionController(static_front_bias=0.614)
 
