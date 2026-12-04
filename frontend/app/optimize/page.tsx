@@ -15,6 +15,7 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import type { CockpitNumber } from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { BTN, BTN_PRIMARY, Callout, DataTable, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
+import { summarizeCornerWarnings } from "../../lib/cornerWarnings";
 import { OPTIMIZE_INVENTORY, OPTIMIZE_NUMBERS, OPTIMIZE_PANELS } from "./inventory";
 
 const isOptimal = (c: ParetoCandidate) => c.pareto_rank === 0 || c.is_pareto_optimal;
@@ -195,7 +196,8 @@ function OptimizeContent() {
   // The optimizer flags every Pareto-optimal point that pins a parameter bound. Those
   // points are corner solutions: the search box ended before the real optimum did.
   const cornerWarnings: string[] = ((frontierData as any)?.corner_warnings as string[] | undefined) ?? [];
-  const cornerWarningsShown = Array.from(new Set(cornerWarnings)).slice(0, 3);
+  const cornerSummary = summarizeCornerWarnings(cornerWarnings, 3);
+  const cornerWarningsShown = cornerSummary.shown;
 
   const candCols = [
     { key: "id", header: "Candidate", render: (c: ParetoCandidate) => c.candidate_id },
@@ -330,9 +332,9 @@ function OptimizeContent() {
                   <li key={i}>{w}</li>
                 ))}
               </ul>
-              {cornerWarnings.length > cornerWarningsShown.length ? (
+              {cornerSummary.remaining > 0 ? (
                 <p className="mt-1 text-xs text-gray-400">
-                  {cornerWarnings.length - cornerWarningsShown.length} more Pareto-optimal points pin a bound. Widen
+                  {cornerSummary.remaining} more Pareto-optimal {cornerSummary.remaining === 1 ? "point pins" : "points pin"} a different bound than the lines above. Widen
                   the range and run the sweep again before using any of them.
                 </p>
               ) : null}
