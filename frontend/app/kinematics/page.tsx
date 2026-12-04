@@ -1,5 +1,6 @@
 "use client";
 
+import { alignmentOfPreset, withStaticAlignment, staticAlignmentText, STATIC_ALIGNMENT_NOTE, type StaticAlignment } from "../../lib/kinematicsStatic";
 import React, { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Plot from "../../components/sim/Plot";
 import { useAuth } from "../../contexts/AuthContext";
@@ -234,12 +235,6 @@ const BENCHMARK_CATALOG: Record<
     },
   },
 };
-
-/** Static alignment (spindle camber/toe) for a preset, sent to the solver alongside the hardpoints. */
-function staticAlignmentFor(presetId: string): { static_camber_deg: number; static_toe_deg: number } {
-  const p = BENCHMARK_CATALOG[presetId];
-  return { static_camber_deg: p?.static_camber_deg ?? 0.0, static_toe_deg: p?.static_toe_deg ?? 0.0 };
-}
 
 // ─── Plot Theme ───────────────────────────────────────────────────────────────
 const THEME = {
@@ -499,10 +494,12 @@ export default function KinematicsPage() {
   const [hp, setHP] = useState<Hardpoints>(DEFAULT_HP);
   const [hoveredHP, setHoveredHP] = useState<string | null>(null);
   const [selectedPreset, setSelectedPreset] = useState<string>("gt3_touring");
+  const [staticA, setStaticA] = useState<StaticAlignment>(alignmentOfPreset(BENCHMARK_CATALOG["gt3_touring"]));
 
   // State: Setup B (Candidate for Comparison)
   const [hpB, setHPB] = useState<Hardpoints>(BENCHMARK_CATALOG["gt3_camber_shim_5mm"].hardpoints);
   const [selectedPresetB, setSelectedPresetB] = useState<string>("gt3_camber_shim_5mm");
+  const [staticB, setStaticB] = useState<StaticAlignment>(alignmentOfPreset(BENCHMARK_CATALOG["gt3_camber_shim_5mm"]));
   const [resultB, setResultB] = useState<KinematicsSolveResponse | null>(null);
 
   // Setup comparison mode toggle
@@ -633,7 +630,7 @@ export default function KinematicsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hardpoints: { ...hp, ...staticAlignmentFor(selectedPreset) },
+          hardpoints: withStaticAlignment(hp, staticA),
           ...(Number.isFinite(Number(mrWheelbase)) && Number(mrWheelbase) > 500 && Number(mrWheelbase) < 6000 && mrWheelbase.trim() !== ""
             ? { wheelbase_mm: Number(mrWheelbase) } : {}),
         }),
@@ -649,7 +646,7 @@ export default function KinematicsPage() {
     } finally {
       setMrFieldBusy(false);
     }
-  }, [fetchWithAuth, hp, selectedPreset, mrWheelbase]);
+  }, [fetchWithAuth, hp, staticA, mrWheelbase]);
 
   // Solve Sweep Function for Setup A
   const solve = useCallback(async () => {
@@ -661,7 +658,7 @@ export default function KinematicsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hardpoints: { ...hp, ...staticAlignmentFor(selectedPreset) },
+          hardpoints: withStaticAlignment(hp, staticA),
           z_min_mm: zMin,
           z_max_mm: zMax,
           n_steps: nSteps,
@@ -698,7 +695,7 @@ export default function KinematicsPage() {
     } finally {
       setLoading(false);
     }
-  }, [fetchWithAuth, hp, selectedPreset, zMin, zMax, nSteps, computeMrField]);
+  }, [fetchWithAuth, hp, staticA, zMin, zMax, nSteps, computeMrField]);
 
   // Solve Sweep for Setup B (for comparison overlay)
   const solveSetupB = useCallback(async () => {
@@ -707,7 +704,7 @@ export default function KinematicsPage() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          hardpoints: { ...hpB, ...staticAlignmentFor(selectedPresetB) },
+          hardpoints: withStaticAlignment(hpB, staticB),
           z_min_mm: zMin,
           z_max_mm: zMax,
           n_steps: nSteps,
@@ -720,7 +717,7 @@ export default function KinematicsPage() {
     } catch (err) {
       console.error("Failed to solve Setup B sweep:", err);
     }
-  }, [fetchWithAuth, hpB, selectedPresetB, zMin, zMax, nSteps]);
+  }, [fetchWithAuth, hpB, staticB, zMin, zMax, nSteps]);
 
   // Run full physics comparison between Setup A and Setup B
   const runComparison = useCallback(async () => {
@@ -730,8 +727,8 @@ export default function KinematicsPage() {
       const nameB = BENCHMARK_CATALOG[selectedPresetB]?.name || "Setup B";
 
       const compData = await KinematicsApi.compareSetups({
-        setup_a: { name: nameA, hardpoints: hp },
-        setup_b: { name: nameB, hardpoints: hpB },
+        setup_a: { name: nameA, hardpoints: withStaticAlignment(hp, staticA) },
+        setup_b: { name: nameB, hardpoints: withStaticAlignment(hpB, staticB) },
         z_min_mm: zMin,
         z_max_mm: zMax,
         n_steps: nSteps,
@@ -744,7 +741,7 @@ export default function KinematicsPage() {
     } finally {
       setComparisonLoading(false);
     }
-  }, [selectedPreset, selectedPresetB, hp, hpB, zMin, zMax, nSteps, solveSetupB]);
+  }, [selectedPreset, selectedPresetB, hp, hpB, staticA, staticB, zMin, zMax, nSteps, solveSetupB]);
 
   // Load benchmark preset for Setup A
   const applyPreset = (key: string) => {
@@ -752,6 +749,7 @@ export default function KinematicsPage() {
     if (BENCHMARK_CATALOG[key]) {
       const b = BENCHMARK_CATALOG[key];
       setHP(b.hardpoints);
+      setStaticA(alignmentOfPreset(b));
       setZMin(b.zRange[0]);
       setZMax(b.zRange[1]);
       setTireRadiusM(b.tireRadiusM);
@@ -764,6 +762,7 @@ export default function KinematicsPage() {
     if (BENCHMARK_CATALOG[key]) {
       const b = BENCHMARK_CATALOG[key];
       setHPB(b.hardpoints);
+      setStaticB(alignmentOfPreset(b));
     }
   };
 
@@ -775,6 +774,9 @@ export default function KinematicsPage() {
     setSelectedPreset(selectedPresetB);
     setHPB(tempHP);
     setSelectedPresetB(tempPreset);
+    const tempStatic = staticA;
+    setStaticA(staticB);
+    setStaticB(tempStatic);
   };
 
   // Solve automatically on initial mount
@@ -1155,6 +1157,11 @@ export default function KinematicsPage() {
                   <dt className="text-gray-400">Geometry preset</dt>
                   <dd className="truncate font-mono text-gray-100">{selectedPreset}</dd>
                 </div>
+                <div className="flex items-baseline justify-between gap-2" title={STATIC_ALIGNMENT_NOTE}>
+                  <dt className="text-gray-400">Static alignment</dt>
+                  <dd className="font-mono text-gray-100">{staticAlignmentText(staticA)}</dd>
+                </div>
+                <p className="text-xs text-gray-500" data-testid="kinematics-static-alignment-note">{STATIC_ALIGNMENT_NOTE}</p>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Travel</dt>
                   <dd className="font-mono text-gray-100">{currentTravel.toFixed(1)} mm</dd>

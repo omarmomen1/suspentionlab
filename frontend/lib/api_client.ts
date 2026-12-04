@@ -886,8 +886,8 @@ export class KinematicsApi {
   }
 
   static async compareSetups(payload: {
-    setup_a: { name?: string; hardpoints: Record<string, number[]> };
-    setup_b: { name?: string; hardpoints: Record<string, number[]> };
+    setup_a: { name?: string; hardpoints: Record<string, number[] | number> };
+    setup_b: { name?: string; hardpoints: Record<string, number[] | number> };
     z_min_mm?: number;
     z_max_mm?: number;
     n_steps?: number;
