@@ -57,6 +57,13 @@ publish ~38.3%, which is no longer supported.
 `tests/test_phase3k1_end_to_end_case.py:297`, from the same artifact, in a second file. It is a
 duplicate site rather than a separate measurement.
 
+Not a re-certification, recorded here because it touches a value: the two pre-reveal leak checks at
+`tests/test_phase5_5_historical_blind_case.py:401` and `tests/test_phase5_6_redteam_acceptance.py:255`
+asserted that the withheld holdout_r2 `0.7664` could not appear in the firewall's error text. With the
+value now `0.7902` that guard no longer covered the live secret, so both now assert `0.7902` and `0.7664`
+are absent. Proven by leaking `0.7902` into the firewall message: the old assertions passed, the new ones
+fail, and both pass again on the unmodified source.
+
 ## 3. Assertions deliberately left red
 
 | test | class | measured | threshold | moved by the re-fit? |
@@ -169,12 +176,13 @@ Modified, 18 producer scripts: `scripts/freeze_phase3e_manifest.py`, `run_phase3
 `run_phase3h41_audit.py`, `run_phase3h42_audit.py`, `run_phase3h43_audit.py`, `run_phase3h4_audit.py`,
 `run_phase3h_forensic.py`.
 
-Modified, 5 test files: `tests/test_phase3h1_counterfactuals.py`,
+Modified, 6 test files: `tests/test_phase3h1_counterfactuals.py`,
 `tests/test_phase3h42_residual_allocation.py`, `tests/test_phase3h43_rate_refinement.py`,
-`tests/test_phase3k1_end_to_end_case.py`, `tests/test_phase5_5_historical_blind_case.py`.
+`tests/test_phase3k1_end_to_end_case.py`, `tests/test_phase5_5_historical_blind_case.py`,
+`tests/test_phase5_6_redteam_acceptance.py`.
 
 Added: `recal/baseline_recertification_appendix.md` (this file).
 
 Not touched: the 81 frozen v1 physics files, `pre_phase4_3_hashes.json`, and
 `apply_tire_calibration` itself. `docs/` is reverted after every producer run, so no generated
-markdown ships in this PR. 24 files across two commits, 262 insertions, 63 deletions.
+markdown ships in this PR. 25 files across four commits, 276 insertions, 63 deletions.
