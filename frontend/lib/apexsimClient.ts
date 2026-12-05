@@ -527,10 +527,17 @@ export interface WorkspaceSetupLike {
  * Roll by phi moves each wheel by +/- phi*track/2; a wheel rate k gives a force
  * k*phi*track/2 at lever track/2 on both sides:
  *     M/phi = 2 * k * (track/2)^2 = 0.5 * k * track^2
- * This is the per-wheel reading. The repo's handling model counts the ARB as
- * k_arb*track^2 (physics/handling_model.py roll_stiffness_front), a factor of 2
- * higher; that ARB convention is the owner's open ruling, and if it applies here
- * ARB_ROLL_LEVER_FACTOR becomes 1.0, nothing else changes.
+ * This is the per-wheel reading, and it is the reading this repo has settled on:
+ * arb_units.py `wheel_rate_to_roll_stiffness` (L55-57) is 0.5*k*track^2, and
+ * every site that takes a wheel rate uses it (vehicle_presets.py L145-146,
+ * suspension_aero_coupling.py L528-529, lap_sim.py L344-353, with a worked
+ * conversion at phase3m_case_service.py L140: 25,000 N/m at 1.54 m is 29,645
+ * N*m/rad). The 1.0 sites (trace_pipelines.py L442-443,
+ * suspension_aero_coupling.py L557 and L562) consume FullCarParams'
+ * wheel-to-wheel differential rate, which arb_units.py L23 documents as half the
+ * wheel rate, so they are a different quantity rather than a disagreement.
+ * handling_model.py does not use k*track^2 at all: its K_arb_f is already
+ * N*m/rad and is added straight (L158-159, L249-250).
  */
 export const ARB_ROLL_LEVER_FACTOR = 0.5;
 
@@ -539,8 +546,27 @@ export function arbWheelRateToRollStiffnessNmPerRad(kArbWheelNPerM: number, trac
 }
 
 /**
+ * The workspace setup's `k_spring_*` is a SPRING-SEAT rate, not a wheel rate.
+ *
+ * It is passed through unchanged on purpose. The lap engine applies the motion
+ * ratio itself (apexsim/lap_engine.py L290-292, `k_spring * mr^2`), exactly as
+ * the canonical-spec boundary does (physics/vehicle_presets.py L87-88 and
+ * L161-162, `k_sf * MR_f^2`). Applying a motion ratio here would apply it twice,
+ * and the workspace carries no motion ratio to apply in any case.
+ *
+ * If this is ever revisited, change this constant and the test that pins it
+ * (tests/apexsimArbMapping.test.ts), not the pass-through.
+ */
+export const WORKSPACE_SPRING_RATE_REFERENCE = "spring_seat" as const;
+
+/**
  * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
- * Mapped fields carry USER_INPUT provenance; unmapped fields retain ASSUMED_DEFAULT.
+ *
+ * Only values are mapped here. The backend does not relabel them: an override
+ * keeps the preset quantity's own provenance (apexsim/router.py L307), so a
+ * value taken from the active setup still reads as the preset's ASSUMED_DEFAULT,
+ * and the rebound rate derived below reads as a class-typical number it is not.
+ * Labelling those honestly is the next change, not this one.
  */
 export function mapWorkspaceToApexSimOverrides(
   vehicle: WorkspaceVehicleLike | null | undefined,
@@ -557,6 +583,8 @@ export function mapWorkspaceToApexSimOverrides(
     if (typeof vehicle.cg_height_m === "number" && vehicle.cg_height_m > 0.05) out.cg_height_m = vehicle.cg_height_m;
   }
   if (setup) {
+    // Spring-seat rate, passed through untouched: the solver applies MR^2.
+    // See WORKSPACE_SPRING_RATE_REFERENCE above.
     if (typeof setup.k_spring_front === "number" && setup.k_spring_front > 0) {
       out.spring_rate_front_n_per_m = setup.k_spring_front;
     }

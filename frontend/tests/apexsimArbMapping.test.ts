@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { arbWheelRateToRollStiffnessNmPerRad, mapWorkspaceToApexSimOverrides } from "../lib/apexsimClient";
+import {
+  WORKSPACE_SPRING_RATE_REFERENCE,
+  arbWheelRateToRollStiffnessNmPerRad,
+  mapWorkspaceToApexSimOverrides,
+} from "../lib/apexsimClient";
 
 const VEHICLE = { name: "GT3", mass_kg: 1320, wheelbase_m: 2.65, track_width_m: 1.62, cg_height_m: 0.42 };
 const SETUP = { name: "Rev 28", k_arb_front: 45000, k_arb_rear: 22000 };
@@ -44,5 +48,28 @@ describe("/apexsim workspace ARB rate reaches the solver in the solver's unit", 
   it("a zero or missing bar rate maps nothing", () => {
     const m = mapWorkspaceToApexSimOverrides(VEHICLE, { k_arb_front: 0 });
     expect(m.roll_stiffness_front_nm_per_rad).toBeUndefined();
+  });
+});
+
+describe("/apexsim carries the workspace spring rate as a spring-seat rate", () => {
+  // The lap engine multiplies spring_rate_* by the motion ratio squared itself
+  // (apexsim/lap_engine.py L290-292), so a mapper that also applied one would
+  // apply it twice. These tests fail if anyone "fixes" the pass-through.
+
+  it("passes the spring rate through untouched, no motion ratio applied", () => {
+    const m = mapWorkspaceToApexSimOverrides(VEHICLE, { k_spring_front: 32000, k_spring_rear: 38000 });
+    expect(m.spring_rate_front_n_per_m).toBe(32000);
+    expect(m.spring_rate_rear_n_per_m).toBe(38000);
+  });
+
+  it("declares which end of the motion ratio the number is quoted at", () => {
+    expect(WORKSPACE_SPRING_RATE_REFERENCE).toBe("spring_seat");
+  });
+
+  it("would be 2.78x too soft at MR 0.6 if the wheel rate were sent instead", () => {
+    // Guard on the size of the mistake this convention prevents.
+    const seat = 32000;
+    const asIfWheelRate = seat * 0.6 * 0.6;
+    expect(seat / asIfWheelRate).toBeCloseTo(1 / 0.36, 6);
   });
 });
