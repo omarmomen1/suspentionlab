@@ -42,8 +42,10 @@ describe("SuggestedTuningCard (rendered)", () => {
       React.createElement(SuggestedTuningCard, { data: { dominant_discrepancy: "Not assessed: no measured channel was compared", suggested_investigation_params: [] } }),
     );
     expect(html).toContain("correlation-dominant-discrepancy");
-    expect(html).toContain("Not assessed: no measured channel was compared");
-    expect(html).toContain(">Not assessed<");
+    expect(html).toContain("no measured channel was compared");
+    expect(html).not.toContain("Not assessed: ");
+    expect(html.match(/Not assessed/g)?.length).toBe(1);
+    expect(html.indexOf(">Not assessed<")).toBeLessThan(html.indexOf("no measured channel"));
     expect(html).not.toContain("c, k_s");
   });
   it("a real result renders the backend params", () => {
