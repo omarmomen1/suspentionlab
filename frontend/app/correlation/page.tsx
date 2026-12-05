@@ -1,5 +1,7 @@
 "use client";
 
+import { correlationTuningView } from "../../lib/correlationTuning";
+import SuggestedTuningCard from "../../components/correlation/SuggestedTuningCard";
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
 import { DERIVED_RH_FL, DERIVED_VERT_G, derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
 import { correlationExcitation } from "../../lib/correlationExcitation";
@@ -594,7 +596,7 @@ function CorrelationCockpitContent() {
         discrepancy_magnitude: ch.metrics.rmse,
         discrepancy_unit: ch.unit,
         systematic_bias: ch.metrics.systematic_bias,
-        suggested_params: modelComparisonData?.suggested_investigation_params || ["c", "k_s"],
+        suggested_params: correlationTuningView(modelComparisonData).params,
         notes: `Model discrepancy on ${ch.name} (${ch.metrics.rmse} ${ch.unit}) against ${selectedModel}.`,
       });
       setCreatedQuestionInfo(res);
@@ -1673,12 +1675,7 @@ function CorrelationCockpitContent() {
                     {activeChannelData.metrics.systematic_bias?.status || "UNBIASED"}
                   </div>
                 </div>
-                <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
-                  <div className="text-xs uppercase text-neutral-400">Suggested Tuning</div>
-                  <div className="text-xs font-bold text-signal mt-1">
-                    {(modelComparisonData?.suggested_investigation_params || ["c", "k_s"]).join(", ")}
-                  </div>
-                </div>
+                <SuggestedTuningCard data={modelComparisonData} />
               </div>
 
               {/* Residual Histogram Visualization */}
