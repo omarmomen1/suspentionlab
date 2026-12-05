@@ -16,6 +16,8 @@ import type { CockpitNumber } from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { BTN, BTN_PRIMARY, Callout, DataTable, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
 import { summarizeCornerWarnings } from "../../lib/cornerWarnings";
+import { batchRunPolicy, browserStorage, loadLastRun, optimizeRunKey, saveLastRun } from "../../lib/batchRunControl";
+import { useBatchRunControl } from "../../lib/useBatchRunControl";
 import { OPTIMIZE_INVENTORY, OPTIMIZE_NUMBERS, OPTIMIZE_PANELS } from "./inventory";
 
 const isOptimal = (c: ParetoCandidate) => c.pareto_rank === 0 || c.is_pareto_optimal;
@@ -48,10 +50,20 @@ function OptimizeContent() {
   const [lastOptimizedAt, setLastOptimizedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  // A sweep is the most expensive request the app makes: one click can spend a
+  // day of the deployment's CPU allowance. It only runs when asked, and the guard
+  // refuses a second start while one is in flight or inside the cooldown after it.
+  const batchRun = useBatchRunControl(batchRunPolicy.optimize.cooldownMs);
+  const cooldownSeconds = Math.ceil(batchRun.cooldownRemainingMs / 1000);
+
   const runBatchOptimization = async (userTriggered = false) => {
     // Wave 16 item 2: no selected vehicle, no run. No hardcoded car.
     if (!vehicle) {
       setError("Select a vehicle in the workspace first - the sweep has to optimize your car, not a default.");
+      return;
+    }
+    if (!batchRun.tryStart()) {
+      // A second click while the sweep is running, or during its cooldown, does nothing.
       return;
     }
     setIsRunning(true);
@@ -59,6 +71,7 @@ function OptimizeContent() {
     // Wave 16 item 4: progress reflects the request, not a timer.
     setCurrentStep(1); // submitted
 
+    let failed = false;
     try {
       setCurrentStep(2); // awaiting the solver
       const res = await ExperimentApi.batchOptimize({
@@ -79,6 +92,10 @@ function OptimizeContent() {
 
       setFrontierData(res);
       setLastOptimizedAt(new Date().toLocaleTimeString());
+      // Remembered so a navigation back to this page still shows the last sweep.
+      if (vehicle) {
+        saveLastRun(optimizeRunKey(vehicle.id), res, browserStorage());
+      }
       if (res.best_compromise) {
         setSelectedCandidate(res.best_compromise);
       } else if (res.candidates && res.candidates.length > 0) {
@@ -90,19 +107,35 @@ function OptimizeContent() {
         }, 300);
       }
     } catch (err: any) {
+      failed = true;
       setError(err?.message || "Failed to execute Pareto batch optimization.");
     } finally {
       setIsRunning(false);
       setCurrentStep(0);
+      // A failed sweep leaves no cooldown, so Retry works straight away.
+      batchRun.finish(failed ? "failed" : "completed");
     }
   };
 
-  // Wave 16 item 2: nothing runs until a vehicle is selected. The old mount-time
-  // call swept a hardcoded car before the user asked for anything.
+  // Nothing runs on mount any more. Opening the page used to start a sweep of the
+  // selected car (and before that, of a hardcoded one), which spent a full batch
+  // of solves before the user asked for anything.
+  //
+  // Instead the last sweep for this vehicle is restored, so the page still shows
+  // numbers after a navigation. The key is per vehicle, so one car's sweep never
+  // appears against another.
   useEffect(() => {
-    if (vehicle) {
-      runBatchOptimization(false);
-    }
+    setFrontierData(null);
+    setSelectedCandidate(null);
+    setLastOptimizedAt(null);
+    setError(null);
+    if (!vehicle) return;
+    const stored = loadLastRun<ParetoFrontierResponse>(optimizeRunKey(vehicle.id), browserStorage());
+    if (!stored) return;
+    setFrontierData(stored.value);
+    setLastOptimizedAt(new Date(stored.savedAt).toLocaleTimeString());
+    const best = stored.value.best_compromise ?? stored.value.candidates?.[0] ?? null;
+    if (best) setSelectedCandidate(best);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [vehicle?.id]);
 
@@ -192,6 +225,11 @@ function OptimizeContent() {
     .filter((n): n is CockpitNumber => Boolean(n));
 
   const gridSize = ksSteps * cSteps;
+  const sweepLabel = isRunning
+    ? "Evaluating candidates..."
+    : cooldownSeconds > 0
+      ? `Run again in ${cooldownSeconds}s`
+      : `Run grid-search sweep (${gridSize} points)`;
   const fallbackWarnings: string[] = ((frontierData as any)?.fallback_warnings as string[] | undefined) ?? [];
   // The optimizer flags every Pareto-optimal point that pins a parameter bound. Those
   // points are corner solutions: the search box ended before the real optimum did.
@@ -284,7 +322,7 @@ function OptimizeContent() {
       methodLabel="Grid-search sweep"
       status={frontierData ? { label: `${frontierData.total_evaluated} evaluated`, tone: "ok" } : { label: isRunning ? "Running" : "Not run", tone: "idle" }}
       numbers={cockpitNumbers}
-      primaryAction={{ label: `Run grid-search sweep (${gridSize} points)`, onClick: () => runBatchOptimization(true), loading: isRunning }}
+      primaryAction={{ label: sweepLabel, onClick: () => runBatchOptimization(true), loading: isRunning }}
       secondaryActions={
         <>
           <LinkButton href="/">Command Center</LinkButton>
@@ -397,9 +435,18 @@ function OptimizeContent() {
               Vehicle speed: <span className="font-mono text-gray-100">{(roadSpeed * 3.6).toFixed(0)} km/h</span>
               <input type="range" min={15} max={60} value={roadSpeed} onChange={(e) => setRoadSpeed(Number(e.target.value))} className="mt-1 w-full accent-signal" />
             </label>
-            <button id="run-batch-optimize-btn" type="button" onClick={() => runBatchOptimization(true)} disabled={isRunning} className={`${BTN_PRIMARY} w-full`}>
-              {isRunning ? "Evaluating candidates..." : `Run grid-search sweep (${gridSize} points)`}
+            <button
+              id="run-batch-optimize-btn"
+              type="button"
+              onClick={() => runBatchOptimization(true)}
+              disabled={isRunning || cooldownSeconds > 0}
+              className={`${BTN_PRIMARY} w-full`}
+            >
+              {sweepLabel}
             </button>
+            <p className="text-xs text-gray-500">
+              One sweep evaluates {gridSize} setups on the solver. It runs when you ask, and it waits {batchRunPolicy.optimize.cooldownMs / 1000}s after a run before another can start.
+            </p>
           </div>
         ),
       }}

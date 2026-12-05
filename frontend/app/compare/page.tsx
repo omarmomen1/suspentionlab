@@ -14,10 +14,21 @@ import VerdictRail from "../../components/v2/VerdictRail";
 import { BTN, BTN_PRIMARY, Callout, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
 import { COMPARE_INVENTORY, COMPARE_NUMBERS, COMPARE_PANELS } from "./inventory";
 import { ExperimentApi, DeepComparisonResponse, MetricDeltaEntry, formatApiError } from "../../lib/api_client";
+import { batchRunPolicy, browserStorage, COMPARE_LAST_RUN_KEY, loadLastRun, saveLastRun } from "../../lib/batchRunControl";
+import { useBatchRunControl } from "../../lib/useBatchRunControl";
 
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 /** A unit the run reports as "-" is dimensionless, so it is left off rather than printed as a dash. */
 const unitText = (u?: string): string => (u && u.trim() !== "-" && u.trim() !== "" ? u : "");
+
+/** What the page keeps so a return visit shows the last comparison instead of an empty shell. */
+interface StoredComparison {
+  setupA: Record<string, number>;
+  setupB: Record<string, number>;
+  presetId: string;
+  result: DeepComparisonResponse;
+  ranAt: string;
+}
 
 interface PresetComparison {
   id: string;
@@ -53,26 +64,52 @@ function CompareContent() {
   const [durableExpId, setDurableExpId] = useState<string | null>(null);
   const [ranAt, setRanAt] = useState<string | null>(null);
 
+  // An A/B comparison is two solver runs. It happens when the user asks, and the
+  // guard refuses a second start while one is in flight, so a double click on Run
+  // or a preset cannot buy two comparisons.
+  const batchRun = useBatchRunControl(batchRunPolicy.compare.cooldownMs);
+
   const run = async (a: Record<string, number> = setupA, b: Record<string, number> = setupB) => {
+    if (!batchRun.tryStart()) {
+      return;
+    }
     setIsLoading(true);
     setError(null);
+    let failed = false;
     try {
       const res = await ExperimentApi.compareSetups({ setup_a: a, setup_b: b });
+      const ranAtIso = new Date().toISOString();
       setResult(res);
-      setRanAt(new Date().toISOString());
+      setRanAt(ranAtIso);
+      saveLastRun<StoredComparison>(
+        COMPARE_LAST_RUN_KEY,
+        { setupA: a, setupB: b, presetId, result: res, ranAt: ranAtIso },
+        browserStorage(),
+      );
     } catch (err: any) {
+      failed = true;
       setError(formatApiError ? formatApiError(err, "compare setups") : err?.message ?? "Comparison failed.");
       setResult(null);
     } finally {
       setIsLoading(false);
+      batchRun.finish(failed ? "failed" : "completed");
     }
   };
 
   // A stored experiment loads its own baseline and candidate; nothing is merged in.
+  // With no experiment id nothing runs: the page used to compare the first preset
+  // against itself on mount, which cost two solves before anyone asked. The last
+  // comparison is restored instead so the panels are not empty on a return visit.
   useEffect(() => {
     const expId = searchParams.get("exp_id");
     if (!expId) {
-      run();
+      const stored = loadLastRun<StoredComparison>(COMPARE_LAST_RUN_KEY, browserStorage());
+      if (!stored) return;
+      setSetupA(stored.value.setupA);
+      setSetupB(stored.value.setupB);
+      setPresetId(stored.value.presetId);
+      setResult(stored.value.result);
+      setRanAt(stored.value.ranAt);
       return;
     }
     setDurableExpId(expId);
