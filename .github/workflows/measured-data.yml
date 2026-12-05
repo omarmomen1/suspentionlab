@@ -1,0 +1,184 @@
+name: Measured data
+
+# Runs the tests that read the Stanford dataset (or a data/ artifact a producer writes from it)
+# and compares the result with tests/measured_data_worklist.json.
+#
+# Not part of the CI gate: nothing here is a required check, so it cannot block a merge. It is
+# also not hidden: the check is named with its own count ("Measured data: 23 known (13
+# unclassified), 0 new") and it goes RED on exactly three things:
+#   NEW      a failing test that is not on the work list
+#   FIXED    a listed test that now passes (remove it from the list)
+#   NOT RUN  a listed test that skipped or did not run (the fetch or a producer did not deliver)
+# A failed dataset fetch, a SHA mismatch or a pytest crash fails the "measure" job itself.
+# There is no continue-on-error anywhere in this file.
+
+on:
+  pull_request:
+    branches: [main, master]
+    paths:
+      - "src/suspensionlab/physics/**"
+      - "src/suspensionlab/apexsim/**"
+      - "scripts/**"
+      - "tests/**"
+      - "docs/phase3*"
+      - ".github/workflows/measured-data.yml"
+  push:
+    branches: [main, master]
+    paths:
+      - "src/suspensionlab/physics/**"
+      - "src/suspensionlab/apexsim/**"
+      - "scripts/**"
+      - "tests/**"
+      - "docs/phase3*"
+      - ".github/workflows/measured-data.yml"
+  schedule:
+    - cron: "17 2 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: measured-data-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+  STANFORD_URL: https://stacks.stanford.edu/file/hh613qz0317/VehicleDynamicsDataset/Nov2023/2023-11.csv
+  STANFORD_SHA256: 489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3
+  STANFORD_BYTES: "16934088"
+
+jobs:
+  measure:
+    name: Measure (fetch dataset, run producers, run the dataset tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    outputs:
+      headline: ${{ steps.report.outputs.headline }}
+      verdict: ${{ steps.report.outputs.verdict }}
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: susplab
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: suspensionlab_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+    env:
+      DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: "1"
+      REDIS_URL: redis://localhost:6379/0
+      ENVIRONMENT: DEV
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -e ".[dev,prod]"
+
+      - name: Build native kinematics_core extension
+        # Same recipe as the Python Unit Tests job, so the environment matches the one the work list was measured in.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
+      - name: Run Alembic migrations (test DB)
+        run: alembic upgrade head
+
+      - name: Fetch the Stanford dataset and verify it
+        # Public, no token. Fails the job on any download problem or hash mismatch: there is no
+        # fallback to skips, because a skip would read as green. CC BY-SA 4.0, fetched at run time,
+        # never committed (data/ is gitignored).
+        run: |
+          set -euo pipefail
+          mkdir -p data/external
+          f=data/external/stanford_vw_golf_thunderhill_2023_11.csv
+          curl -fsSL --retry 3 --retry-delay 5 -o "$f" "$STANFORD_URL" \
+            || { echo "::error::dataset download failed: $STANFORD_URL"; exit 1; }
+          echo "$STANFORD_SHA256  $f" | sha256sum -c - \
+            || { echo "::error::dataset SHA-256 mismatch: the file at the pinned URL changed or was truncated"; exit 1; }
+          size=$(stat -c %s "$f")
+          test "$size" = "$STANFORD_BYTES" || { echo "::error::dataset size $size, expected $STANFORD_BYTES"; exit 1; }
+          echo "dataset present: $size bytes, SHA-256 verified"
+
+      - name: Generate fixtures from the dataset
+        # Same producer run as the Python Unit Tests job. The generator prints each producer's exit code
+        # and exits 0 by design; a producer that does not deliver shows up below as NOT RUN or NEW.
+        timeout-minutes: 40
+        run: python scripts/ci_generate_fixtures.py --run
+
+      - name: Run the dataset tests
+        id: pytest
+        run: |
+          mapfile -t FILES < <(python scripts/measured_data_report.py select)
+          echo "selected ${#FILES[@]} test files"
+          set +e
+          pytest "${FILES[@]}" --no-cov -q -p no:cacheprovider -rfE --junitxml=measured-data-junit.xml
+          rc=$?
+          set -e
+          echo "pytest exit code: $rc"
+          # 0 = all passed, 1 = some tests failed (the expected case, judged by the report step).
+          # Anything else (2 interrupted, 3 internal error, 4 usage, 5 nothing collected) is a broken run.
+          if [ "$rc" -ne 0 ] && [ "$rc" -ne 1 ]; then
+            echo "::error::pytest did not complete normally (exit code $rc)"
+            exit "$rc"
+          fi
+
+      - name: Compare with the work list
+        id: report
+        run: python scripts/measured_data_report.py report --junit measured-data-junit.xml --github-output "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: measured-data-junit
+          path: measured-data-junit.xml
+          if-no-files-found: warn
+
+  report:
+    # This is the check he reads. Its name carries the count; it is red only when something moved
+    # that nobody has classified (NEW), when a fixed test is still on the list (FIXED), when a listed
+    # test did not run (NOT RUN), or when the measure job itself failed.
+    name: "Measured data: ${{ needs.measure.outputs.headline || 'did not complete' }}"
+    needs: measure
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verdict
+        env:
+          MEASURE_RESULT: ${{ needs.measure.result }}
+          VERDICT: ${{ needs.measure.outputs.verdict }}
+          HEADLINE: ${{ needs.measure.outputs.headline }}
+        run: |
+          if [ "$MEASURE_RESULT" != "success" ]; then
+            echo "::error::the measure job did not complete ($MEASURE_RESULT): dataset fetch, producers or pytest broke. See that job."
+            exit 1
+          fi
+          if [ "$VERDICT" != "ok" ]; then
+            echo "::error::Measured data needs attention: $HEADLINE. The step summary of the measure job lists each test."
+            exit 1
+          fi
+          echo "Measured data: $HEADLINE. Known failures are on the work list; none are new."

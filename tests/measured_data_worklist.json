@@ -1,0 +1,207 @@
+{
+ "description": "Tests that read the Stanford dataset and currently fail, with their pinned and measured values. Maintained by hand; see scripts/measured_data_report.py. 23 entries fail on master with the dataset (PR 144 run); 2 more are marked only_after_pr151.",
+ "entries": [
+  {
+   "id": "tests/test_phase3c2_residual_experiment_integrity.py::test_fine_tire_sweep_objective_curve_and_classification",
+   "category": "stale_pin_decision_pending",
+   "pinned": "Turn 4 optimum 1.15 to 1.25; Turn 3 0.95 to 1.05",
+   "measured": "Turn 4 0.96, Turn 3 0.84 (master producer base 20.0); 1.28 / 1.12 on PR 129 base 15.0",
+   "note": "Out of range on both producer bases. Which base is the reference is a decision (PR 129 vs 154).",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3c2_residual_experiment_integrity.py::test_steering_compliance_before_after_metrics",
+   "category": "open_unexplained",
+   "pinned": "peak-error change bound 0.25",
+   "measured": "+0.218 on the older tree, -0.507 now",
+   "note": "Sign flip, mechanism not explained. Do not widen the bound to admit it.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3f1_low_pressure_audit.py::test_turn5_final_speed_bias_identified",
+   "category": "unclassified",
+   "pinned": "< 0.1",
+   "measured": "0.1439",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h1_counterfactuals.py::test_baseline_counterfactual",
+   "category": "stale_pin_with_finding",
+   "pinned": "4.4821 +/- 0.01",
+   "measured": "4.708072",
+   "note": "Live baseline walked 4.482051 (983d92e1) to 4.708072 (master) across the Dec 1 corrections, and the corrected model fits measured Vx worse (CF_K 2.8177 to 3.0736). Do not just re-pin.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h1_counterfactuals.py::test_physical_gear_ratio_counterfactual",
+   "category": "stale_pin_with_finding",
+   "pinned": "2.7672 +/- 0.01",
+   "measured": "3.035099",
+   "note": "Live baseline walked 4.482051 (983d92e1) to 4.708072 (master) across the Dec 1 corrections, and the corrected model fits measured Vx worse (CF_K 2.8177 to 3.0736). Do not just re-pin.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h1_counterfactuals.py::test_other_counterfactuals",
+   "category": "stale_pin_with_finding",
+   "pinned": "7.9255 +/- 0.01",
+   "measured": "8.088230",
+   "note": "Live baseline walked 4.482051 (983d92e1) to 4.708072 (master) across the Dec 1 corrections, and the corrected model fits measured Vx worse (CF_K 2.8177 to 3.0736). Do not just re-pin.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h1_powertrain_provenance.py::test_synthetic_engine_torque_envelope",
+   "category": "unclassified",
+   "pinned": "mean torque ~73.1 Nm",
+   "measured": "70.907 Nm",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h21_gear_equivalence.py::test_reproduces_phase3h1_benchmark_within_tolerance",
+   "category": "hardcode_defect",
+   "pinned": "verdict True (2.7672 vs 3.124816 within 0.1)",
+   "measured": "verdict False (delta 0.3576)",
+   "note": "2.7672 is a literal at scripts/run_phase3h21_audit.py:204; live CF_B2 is 3.035. Updating the constant would be changing an expected number to match output.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h42_clutch_interface.py::test_clutch_interface_energy",
+   "category": "unclassified",
+   "pinned": "error < 2.0%",
+   "measured": "2.119%",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h42_residual_allocation.py::test_component_quantities",
+   "category": "unclassified",
+   "pinned": "335.95 +/- 2",
+   "measured": "280.94",
+   "note": "A 16% move and the largest in the list. If it is not a stale pin it is the most important defect here.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h43_rate_refinement.py::test_strict_monotonic_residual_decay",
+   "category": "unclassified",
+   "pinned": "1080.18 +/- 1",
+   "measured": "1082.237",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h43_rate_refinement.py::test_rate_refinement_1_25ms_golden_anchor",
+   "category": "unclassified",
+   "pinned": "-556.18 +/- 0.5",
+   "measured": "-553.787",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3k1_end_to_end_case.py::test_complete_phase3k1_end_to_end_case",
+   "category": "unclassified",
+   "pinned": "0.851 +/- 0.02",
+   "measured": "0.8823",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3k1_end_to_end_case.py::test_phase3k1_sealed_blind_validation_zero_leakage",
+   "category": "unclassified",
+   "pinned": "0.7664 +/- 0.01",
+   "measured": "0.7902",
+   "note": "Same number as phase5_5 test_03.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3l2_governance_closure.py::test_6_damper_provenance",
+   "category": "unclassified",
+   "pinned": "2244.46",
+   "measured": "2241.56",
+   "note": "Same number as the phase3m test below.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3m_independent_engineering_case.py::test_4_phase3j1_damping_provenance_preserved",
+   "category": "unclassified",
+   "pinned": "2244.46",
+   "measured": "2241.56",
+   "note": "Same number as the phase3l2 test above.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3n_case.py::test_11_temporal_holdout_non_inferiority",
+   "category": "unclassified",
+   "pinned": "< 0.02898",
+   "measured": "0.02946",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase5_5_historical_blind_case.py::test_01_selected_case_resolves_to_authoritative_source_artifacts",
+   "category": "missing_artifact_no_producer",
+   "pinned": "data/phase3h_final_validity_manifest.json exists",
+   "measured": "file missing",
+   "note": "No script in the repo produces this file, so no number fix can clear this test. The artifact gate in tests/conftest.py does not convert it to a skip.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase5_5_historical_blind_case.py::test_04_genuine_blinding_eligibility_is_classified_honestly",
+   "category": "missing_artifact_no_producer",
+   "pinned": "data/phase3h_final_validity_manifest.json exists",
+   "measured": "file missing",
+   "note": "No script in the repo produces this file, so no number fix can clear this test. The artifact gate in tests/conftest.py does not convert it to a skip.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase5_5_historical_blind_case.py::test_18_authorized_reveal_succeeds",
+   "category": "missing_artifact_no_producer",
+   "pinned": "data/phase3h_final_validity_manifest.json exists",
+   "measured": "file missing",
+   "note": "No script in the repo produces this file, so no number fix can clear this test. The artifact gate in tests/conftest.py does not convert it to a skip.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase5_5_historical_blind_case.py::test_24_repeated_case_execution_does_not_corrupt_source_artifacts",
+   "category": "missing_artifact_no_producer",
+   "pinned": "data/phase3h_final_validity_manifest.json exists",
+   "measured": "file missing",
+   "note": "No script in the repo produces this file, so no number fix can clear this test. The artifact gate in tests/conftest.py does not convert it to a skip.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase5_5_historical_blind_case.py::test_03_case_suitability_is_supported_by_structured_evidence",
+   "category": "unclassified",
+   "pinned": "0.7664",
+   "measured": "0.7902",
+   "note": "Same number as phase3k1 sealed blind test.",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase5_5_historical_blind_case.py::test_19_outcome_identity_resolves_to_authoritative_source",
+   "category": "unclassified",
+   "pinned": "hash 57e5a95b5494...",
+   "measured": "hash d6b8aa5fe10b...",
+   "note": "",
+   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
+  },
+  {
+   "id": "tests/test_phase3h2_counterfactuals.py::test_gear_correction_impact",
+   "category": "hardcode_defect",
+   "pinned": "> 20% improvement",
+   "measured": "16.5%",
+   "note": "Divides by the literal CF_A 4.4821 (scripts/run_phase3h2_audit.py:320); against the live baseline it is 20.51%. Fails only once PR 151 producer ordering lands.",
+   "source": "CI run of PR 151 (adds producer ordering): 25 failed, 2951 passed, 209 skipped",
+   "only_after_pr151": true
+  },
+  {
+   "id": "tests/test_phase3h2_counterfactuals.py::test_measured_torque_replay_counterfactual",
+   "category": "hardcode_defect",
+   "pinned": "> 35% improvement",
+   "measured": "31.4%",
+   "note": "Same literal denominator; against the live baseline 34.72%. Fails only once PR 151 producer ordering lands.",
+   "source": "CI run of PR 151 (adds producer ordering): 25 failed, 2951 passed, 209 skipped",
+   "only_after_pr151": true
+  }
+ ]
+}
