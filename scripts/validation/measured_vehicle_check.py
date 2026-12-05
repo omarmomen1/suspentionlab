@@ -730,7 +730,12 @@ def run_part_b(csv_path: pathlib.Path, horizons=(0.5, 1.0, 2.0, 5.0), stride_s=5
                     res[h][key].append(_metrics(pv, mv))
                 for key, (pk, col) in travel_map.items():
                     pv = pred[pk][:nh]
-                    mv = m[col].values[:nh]
+                    # The dataset column is named _m but holds centimetres: its range is
+                    # 4.8-14.7, which is only physical as cm (a road car has ~10 cm of
+                    # travel, not 14 m). Convert before comparing, so the metres the model
+                    # returns are compared against metres. Without this the travel nRMSE is
+                    # pinned near 1.0 by the unit mismatch, not by model error.
+                    mv = m[col].values[:nh] / 100.0
                     pv, mv = pv - pv.mean(), mv - mv.mean()
                     mm = _metrics(pv, mv)
                     res[h][key].append(mm)
@@ -755,7 +760,7 @@ def run_part_b(csv_path: pathlib.Path, horizons=(0.5, 1.0, 2.0, 5.0), stride_s=5
         "interpretation": "~3.1 means rad/s (1/R, R~0.32 m), not km/h",
         "suspension_position_range": [float(min(d.suspFLpos_m.min(), d.suspFRpos_m.min(), d.suspRLpos_m.min())),
                                       float(max(d.suspFLpos_m.max(), d.suspFRpos_m.max(), d.suspRLpos_m.max()))],
-        "suspension_unit_note": "column is named _m but values 4.8..14.7 are only plausible as cm; unit NOT verified from the dataset",
+        "suspension_unit_note": "column is named _m but values 4.8..14.7 are only plausible as cm, so the travel comparison divides them by 100 before comparing to the metres the model returns; the unit is NOT verified from the dataset, only argued from plausibility",
         "corr_ay_vs_Vx_times_yaw": float(np.corrcoef(d.ayCG_mps2, d.Vx_mps * d.yawRate_radps)[0, 1]),
     }
     return result
