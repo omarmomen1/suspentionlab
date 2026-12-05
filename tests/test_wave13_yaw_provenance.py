@@ -8,8 +8,6 @@ and the step-steer answer. These tests pin that every result says where they
 came from, and that the page flags them until they are replaced.
 """
 
-import os
-
 import pytest
 
 from suspensionlab.physics.yaw_dynamics import (
@@ -18,14 +16,6 @@ from suspensionlab.physics.yaw_dynamics import (
     GENERIC_C_ALPHA_WARNING,
     c_alpha_provenance,
 )
-
-REPO = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-PAGE = os.path.join(REPO, "frontend", "app", "yaw-dynamics", "page.tsx")
-
-
-def _page():
-    with open(PAGE, encoding="utf-8") as f:
-        return f.read()
 
 
 @pytest.mark.asyncio
@@ -56,7 +46,14 @@ async def test_yaw_response_includes_c_alpha_source(authenticated_client):
 
 @pytest.mark.asyncio
 async def test_generic_defaults_produce_warning_state(authenticated_client):
-    """Untouched defaults carry the warning; edited values clear it."""
+    """Untouched defaults carry the warning; edited values clear it.
+
+    The page's half of this - which of the two sentences it shows, and that
+    typing both axle stiffnesses clears the flag - is asserted against
+    yawStiffnessWarning in frontend/tests/yawVehicle.test.ts. It used to be
+    checked here by matching strings in page.tsx, which pinned the page's
+    implementation without proving what it does.
+    """
     generic = await authenticated_client.post(
         "/api/v1/intelligence/yaw", json={"params": {}, "v_ms": 50.0}
     )
@@ -72,13 +69,6 @@ async def test_generic_defaults_produce_warning_state(authenticated_client):
     edited_body = edited.json()
     assert edited_body["generic_c_alpha_warning"] is None
     assert edited_body["c_alpha"]["is_generic"] is False
-
-    # the page carries the same sentence and clears it on edit
-    page = _page()
-    assert GENERIC_C_ALPHA_WARNING in page
-    assert "const genericCAlpha = frontIsGeneric || rearIsGeneric;" in page
-    assert 'data-testid="generic-c-alpha-warning"' in page
-    assert 'data-testid="generic-c-alpha-diagram-note"' in page
 
 
 def test_tire_model_derived_stiffness_is_labeled():

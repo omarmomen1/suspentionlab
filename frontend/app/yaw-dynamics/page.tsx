@@ -15,14 +15,11 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { formatApiError } from "../../lib/api_client";
+import {
+  YAW_PROVENANCE_LABEL, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestParams, yawStiffnessWarning,
+  type YawPageParams, type YawSolverParams,
+} from "../../lib/yawVehicle";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
-
-// Wave 13: the generic defaults. They are not tire data, and they drive every
-// number on this page until someone replaces them.
-const GENERIC_C_ALPHA_FRONT = 120_000.0;
-const GENERIC_C_ALPHA_REAR = 140_000.0;
-const GENERIC_C_ALPHA_WARNING =
-  "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
 
 interface StabilityMetrics {
   understeer_gradient_deg_per_g: number;
@@ -60,7 +57,8 @@ interface TransientResult {
   feasibility_warning?: string;
 }
 
-const DEFAULT_VEHICLE = {
+const DEFAULT_VEHICLE: YawPageParams = {
+  entered:        [],
   mass:           800.0,
   Iz:             1200.0,
   wheelbase:      2.70,
@@ -85,12 +83,8 @@ function YawDynamicsDashboard() {
   useEffect(() => {
     if (vehicle && vehicle.id !== yawSeededFor.current) {
       yawSeededFor.current = vehicle.id;
-      setParams((p) => ({
-        ...p,
-        mass: vehicle.mass_kg ?? p.mass,
-        wheelbase: vehicle.wheelbase_m ?? p.wheelbase,
-        cog_dist_front: vehicle.wheelbase_m ? Number((vehicle.wheelbase_m / 2).toFixed(3)) : p.cog_dist_front,
-      }));
+      // Iz, CoG and Ca follow the vehicle's mass and wheelbase unless the user typed them.
+      setParams((p) => seedYawFromVehicle(p, vehicle));
     }
   }, [vehicle, setParams]);
 
@@ -102,38 +96,27 @@ function YawDynamicsDashboard() {
 
   const [metrics,   setMetrics]   = useState<StabilityMetrics | null>(null);
   const [mmmResult, setMmmResult] = useState<MMMResult | null>(null);
-  // Wave 13 item 3: the badge comes from the backend, not from a local guess.
-  const [cAlphaSource, setCAlphaSource] = useState<{
-    front?: string;
-    rear?: string;
-    warning?: string | null;
-  } | null>(null);
   const [transient, setTransient] = useState<TransientResult | null>(null);
   const [loading,   setLoading]   = useState(false);
   const [error,     setError]     = useState<string | null>(null);
   const [ranAt,     setRanAt]     = useState<string | null>(null);
 
-  // Wave 13 item 1: the warning clears the moment either stiffness is edited.
-  const frontIsGeneric = Math.abs(params.C_alpha_front - GENERIC_C_ALPHA_FRONT) < 1e-6;
-  const rearIsGeneric = Math.abs(params.C_alpha_rear - GENERIC_C_ALPHA_REAR) < 1e-6;
-  const genericCAlpha = frontIsGeneric || rearIsGeneric;
+  // The warning stays until the user types both stiffnesses: a value scaled from
+  // the generic car is still not tire data.
+  const frontProv = yawProvenance(params, "C_alpha_front");
+  const rearProv = yawProvenance(params, "C_alpha_rear");
+  const stiffnessWarning = yawStiffnessWarning(params);
+  const edit = (patch: Partial<YawSolverParams>) => setParams((p) => applyYawEdit(p, patch));
 
-  const sourceLabel = (axle: "front" | "rear") => {
-    const fromBackend = cAlphaSource?.[axle];
-    if (fromBackend === "generic_default") return "source: generic default";
-    if (fromBackend === "tire_model") return "source: tire model";
-    if (fromBackend === "user") return "source: user input";
-    if (fromBackend === "configured") return "source: configured";
-    return (axle === "front" ? frontIsGeneric : rearIsGeneric)
-      ? "source: generic default"
-      : "source: user input";
-  };
+  const sourceLabel = (axle: "front" | "rear") =>
+    YAW_PROVENANCE_LABEL[axle === "front" ? frontProv : rearProv];
 
   const runAnalysis = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
-      const body = { params, v_ms: simParams.v_ms, n_beta: 31, n_delta: 13 };
+      const solverParams = yawRequestParams(params);
+      const body = { params: solverParams, v_ms: simParams.v_ms, n_beta: 31, n_delta: 13 };
 
       const [yawRes, transRes] = await Promise.all([
         fetchWithAuth("/api/v1/intelligence/yaw", {
@@ -144,7 +127,7 @@ function YawDynamicsDashboard() {
         fetchWithAuth("/api/v1/intelligence/yaw/transient", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ params, v_ms: simParams.v_ms, radius_m: simParams.radius_m, t_total_s: simParams.t_total_s, dt_s: 0.005 }),
+          body: JSON.stringify({ params: solverParams, v_ms: simParams.v_ms, radius_m: simParams.radius_m, t_total_s: simParams.t_total_s, dt_s: 0.005 }),
         }),
       ]);
 
@@ -156,11 +139,6 @@ function YawDynamicsDashboard() {
 
       setMetrics(yawData.stability_metrics);
       setMmmResult(yawData.mmm);
-      setCAlphaSource({
-        front: yawData.c_alpha_source?.front,
-        rear: yawData.c_alpha_source?.rear,
-        warning: yawData.generic_c_alpha_warning ?? null,
-      });
       setTransient(transData);
       setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: any) {
@@ -317,26 +295,26 @@ function YawDynamicsDashboard() {
         allInputs: (
           <div className="space-y-4" data-testid="yaw-all-inputs">
             <ParamGroup title="Vehicle">
-              <ParamInput id="yaw-mass" label="Mass" unit="kg" step={10} value={params.mass} onChange={(v) => setParams({ ...params, mass: v })} />
-              <ParamInput id="yaw-iz" label="Yaw inertia Iz" unit="kg m2" step={50} value={params.Iz} onChange={(v) => setParams({ ...params, Iz: v })} />
-              <ParamInput id="yaw-wheelbase" label="Wheelbase" unit="m" step={0.05} value={params.wheelbase} onChange={(v) => setParams({ ...params, wheelbase: v })} />
-              <ParamInput id="yaw-cog" label="CoG to front" unit="m" step={0.05} value={params.cog_dist_front} onChange={(v) => setParams({ ...params, cog_dist_front: v })} />
-              <ParamInput id="yaw-caf" label="Ca front (axle)" unit="kN/rad" step={5} value={params.C_alpha_front / 1000} onChange={(v) => setParams({ ...params, C_alpha_front: v * 1000 })} />
+              <ParamInput id="yaw-mass" label="Mass" unit="kg" step={10} value={params.mass} onChange={(v) => edit({ mass: v })} />
+              <ParamInput id="yaw-iz" label="Yaw inertia Iz" unit="kg m2" step={50} value={params.Iz} onChange={(v) => edit({ Iz: v })} />
+              <ParamInput id="yaw-wheelbase" label="Wheelbase" unit="m" step={0.05} value={params.wheelbase} onChange={(v) => edit({ wheelbase: v })} />
+              <ParamInput id="yaw-cog" label="CoG to front" unit="m" step={0.05} value={params.cog_dist_front} onChange={(v) => edit({ cog_dist_front: v })} />
+              <ParamInput id="yaw-caf" label="Ca front (axle)" unit="kN/rad" step={5} value={params.C_alpha_front / 1000} onChange={(v) => edit({ C_alpha_front: v * 1000 })} />
               <div className="text-right font-mono text-xs text-gray-500 -mt-2" data-testid="c-alpha-front-source">
                 {sourceLabel("front")}
               </div>
-              <ParamInput id="yaw-car" label="Ca rear (axle)" unit="kN/rad" step={5} value={params.C_alpha_rear / 1000} onChange={(v) => setParams({ ...params, C_alpha_rear: v * 1000 })} />
+              <ParamInput id="yaw-car" label="Ca rear (axle)" unit="kN/rad" step={5} value={params.C_alpha_rear / 1000} onChange={(v) => edit({ C_alpha_rear: v * 1000 })} />
               <div className="text-right font-mono text-xs text-gray-500 -mt-2" data-testid="c-alpha-rear-source">
                 {sourceLabel("rear")}
               </div>
               {/* Wave 13 item 1: flagged while either value is still the generic default. */}
-              {genericCAlpha && (
+              {stiffnessWarning && (
                 <div
                   className="flex items-start gap-1.5 rounded border border-white/20 bg-white/5 px-2 py-1.5 text-xs leading-snug text-gray-200"
                   data-testid="generic-c-alpha-warning"
                 >
                   <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
-                  <span>{GENERIC_C_ALPHA_WARNING}</span>
+                  <span>{stiffnessWarning.text}</span>
                 </div>
               )}
             </ParamGroup>
@@ -376,13 +354,13 @@ function YawDynamicsDashboard() {
                   useResizeHandler style={{ width: "100%", height: 380 }} config={plotCfg}
                 />
                 {/* Wave 13 item 1: the diagram itself says what drives it. */}
-                {genericCAlpha && (
+                {stiffnessWarning && (
                   <div
                     className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-gray-300"
                     data-testid="generic-c-alpha-diagram-note"
                   >
                     <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
-                    <span>{GENERIC_C_ALPHA_WARNING}</span>
+                    <span>{stiffnessWarning.text}</span>
                   </div>
                 )}
               </>
