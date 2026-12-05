@@ -228,7 +228,7 @@ def run_phase3h_audit():
         brake_actuator_map=p_map,
         engine_overrun_map=EngineOverrunMap(is_enabled=True),
     )
-    p.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+    p.apply_tire_calibration(s_tire=1.0, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
     sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
 
     phi_bias = -0.0293
@@ -493,7 +493,7 @@ def run_phase3h_audit():
         if zero_aero:
             p_cf.air_density = 0.0
 
-        p_cf.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+        p_cf.apply_tire_calibration(s_tire=1.0, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
         sim_cf = DiagnosticLapSimulator(params=p_cf, cf_mode=mode, use_meas_gear=use_gear, dt_fixed_s=dt)
 
         st_cf = DynamicVehicleState(
