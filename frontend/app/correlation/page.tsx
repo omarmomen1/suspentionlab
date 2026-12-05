@@ -5,6 +5,7 @@ import SuggestedTuningCard from "../../components/correlation/SuggestedTuningCar
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
 import { DERIVED_RH_FL, DERIVED_VERT_G, derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
 import { correlationExcitation } from "../../lib/correlationExcitation";
+import { correlationReferenceIsSynthetic, correlationLegendLabel } from "../../lib/correlationReference";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
 import React, { useState, useEffect, useMemo } from "react";
 import {
@@ -620,8 +621,7 @@ function CorrelationCockpitContent() {
   // Wave 19 items 1-3: the response declares its reference source and wins over the
   // local sample flag. A verdict requires uploaded telemetry, never the canned trace.
   const referenceSource: string | undefined = (modelComparisonData as any)?.reference_source;
-  const referenceIsSynthetic =
-    referenceSource !== undefined ? referenceSource !== "uploaded" : isSampleDataset;
+  const referenceIsSynthetic = correlationReferenceIsSynthetic(referenceSource, isSampleDataset);
   const verdictView = correlationVerdictView({ data: modelComparisonData, activeR2, referenceIsSynthetic });
   const scoreState = verdictView.scoreState;
   const r2Ok = scoreState === "good";
@@ -1500,7 +1500,7 @@ function CorrelationCockpitContent() {
                   <div className="flex items-center justify-between text-xs font-mono">
                     <div className="flex items-center gap-4">
                       <span className="flex items-center gap-1 text-zinc-300">
-                        <span className="w-3 h-0.5 bg-zinc-300 inline-block" /> {referenceIsSynthetic ? "SAMPLE (Demo CSV)" : "UPLOADED CSV"}
+                        <span className="w-3 h-0.5 bg-zinc-300 inline-block" /> {correlationLegendLabel(referenceIsSynthetic)}
                       </span>
                       <span className="flex items-center gap-1 text-signal">
                         <span className="w-3 h-0.5 bg-signal inline-block border-t border-dashed" /> MODEL (ODE)
