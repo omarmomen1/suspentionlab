@@ -162,6 +162,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setEntitlement("failed");
             return cachedUser;
         }
+      } catch (err) {
+        // Whatever went wrong, the entitlement must not stay "loading": that is the
+        // endless "Verifying workspace access..." with no way back in. Unknown plus a
+        // retry/sign-in prompt is the honest state.
+        console.warn("Auth check threw", err);
+        setEntitlement("failed");
+        return cachedUser;
       } finally {
         mePromise = null;
       }

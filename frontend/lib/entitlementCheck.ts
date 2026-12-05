@@ -20,6 +20,22 @@ export type EntitlementCheck =
   | { kind: "session-expired" }
   | { kind: "unanswered" };
 
+/** How long any single step of the check may wait before it counts as "did not come back". */
+export const ENTITLEMENT_STEP_TIMEOUT_MS = 10000;
+
+class StepTimeout extends Error {}
+
+/** Rejects with StepTimeout if the promise has not settled in ms. A hung request must not hold the gate forever. */
+function within<T>(ms: number, p: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const t = setTimeout(() => reject(new StepTimeout("timeout")), ms);
+    p.then(
+      (v) => { clearTimeout(t); resolve(v); },
+      (e) => { clearTimeout(t); reject(e); },
+    );
+  });
+}
+
 /**
  * Runs the entitlement check against /auth/me.
  *
@@ -34,26 +50,44 @@ export async function checkEntitlement(
   hadSession: boolean,
   fetchImpl: typeof fetch = fetch,
   meUrl: string,
-  refresh: () => Promise<boolean> = tryRefreshSession
+  refresh: () => Promise<boolean> = tryRefreshSession,
+  stepTimeoutMs: number = ENTITLEMENT_STEP_TIMEOUT_MS
 ): Promise<EntitlementCheck> {
+  // Every step is bounded and every failure maps to an outcome. This function never
+  // rejects and never hangs: the gate waiting on it must always get an answer.
+  const readProfile = async (r: Response): Promise<EntitlementCheck> => {
+    try {
+      return { kind: "profile", profile: await within(stepTimeoutMs, r.json()) };
+    } catch {
+      return { kind: "unanswered" };
+    }
+  };
+
   let res: Response;
   try {
-    res = await fetchImpl(meUrl, { credentials: "include" });
+    res = await within(stepTimeoutMs, fetchImpl(meUrl, { credentials: "include" }));
   } catch {
     return { kind: "unanswered" };
   }
 
   if (res.ok) {
-    return { kind: "profile", profile: await res.json() };
+    return readProfile(res);
   }
 
   if (res.status === 401 || res.status === 403) {
     // Refresh once before concluding anything about the session.
-    if (await refresh()) {
+    let refreshed = false;
+    try {
+      refreshed = await within(stepTimeoutMs, refresh());
+    } catch {
+      // A refresh that hangs or throws did not renew the session.
+      refreshed = false;
+    }
+    if (refreshed) {
       try {
-        const again = await fetchImpl(meUrl, { credentials: "include" });
+        const again = await within(stepTimeoutMs, fetchImpl(meUrl, { credentials: "include" }));
         if (again.ok) {
-          return { kind: "profile", profile: await again.json() };
+          return readProfile(again);
         }
         if (again.status !== 401 && again.status !== 403) {
           return { kind: "unanswered" };

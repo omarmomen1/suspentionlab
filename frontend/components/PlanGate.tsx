@@ -2,6 +2,8 @@
 import { useAuth } from "../contexts/AuthContext";
 import { gateState, PLAN_LEVELS } from "../lib/planGate";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { signInHref } from "../lib/signInHref";
 
 interface PlanGateProps {
   required: "PRO" | "ENTERPRISE";
@@ -51,6 +53,7 @@ const PRO_DELIVERABLES = [
 
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
   const { user, loading, entitlement, retryEntitlement } = useAuth();
+  const signIn = signInHref(usePathname());
   const requiredLevel = PLAN_LEVELS[required] ?? 1;
   // A paywall is only allowed after the server has actually answered. An unresolved or
   // failed entitlement check is not an answer: a paying customer must never be shown
@@ -90,6 +93,13 @@ export default function PlanGate({ required, children, overlay = false, compact 
         >
           Check again
         </button>
+        <Link
+          href={signIn}
+          data-testid="plan-gate-signin"
+          className="block text-xs font-semibold text-signal underline hover:text-white"
+        >
+          Sign in again
+        </Link>
         <p className="text-xs text-slate-500">
           Still failing? Your plan is on{" "}
           <Link href="/settings#billing" className="underline hover:text-slate-300">
@@ -246,6 +256,15 @@ export default function PlanGate({ required, children, overlay = false, compact 
             className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
           >
             Unlock Pro Pass on Gumroad ($79/mo) -&gt;
+          </Link>
+        )}
+        {!user && (
+          <Link
+            href={signIn}
+            data-testid="plan-gate-signin"
+            className="inline-flex items-center justify-center px-4 py-2.5 rounded-xl bg-[#14161f] hover:bg-[#1c1f2b] border border-[#282c3d] text-slate-200 text-xs font-semibold transition-all"
+          >
+            Already a customer? Sign in -&gt;
           </Link>
         )}
         <Link
