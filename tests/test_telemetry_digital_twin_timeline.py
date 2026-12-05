@@ -55,7 +55,22 @@ def test_real_data_forward_model_anti_tautology():
     cockpit = TelemetryCorrelationService.get_correlation_cockpit(use_synthetic=True)
     
     assert "channels" in cockpit
-    assert len(cockpit["channels"]) >= 5
+    # Five channels are considered. Those with no measurement, no variation or no model
+    # (pitch) are listed in channels_not_scored rather than scored on substituted values.
+    assert len(cockpit["channels"]) + len(cockpit["channels_not_scored"]) >= 5
+    assert {c["key"] for c in cockpit["channels"]} >= {"ride_accel"}
+
+    # Anti-tautology as a property: scale the measured channels by 10 and every scored
+    # channel's simulated value must be bit-identical. lat_g is untouched: the roll model
+    # is driven by the measured lateral g by design.
+    trace = TelemetryCorrelationService.generate_canonical_telemetry_trace()
+    base = {k: np.asarray(v, dtype=float).tolist() for k, v in trace.items() if isinstance(v, (list, tuple, np.ndarray))}
+    scaled = {k: ([x * 10.0 for x in v] if k in ("vert_g", "pitch_deg", "roll_deg", "rh_fl", "tire_load_fl") else v) for k, v in base.items()}
+    a = {c["key"]: c for c in TelemetryCorrelationService.get_correlation_cockpit(telemetry_data=base)["channels"]}
+    b = {c["key"]: c for c in TelemetryCorrelationService.get_correlation_cockpit(telemetry_data=scaled)["channels"]}
+    assert a and set(a) == set(b)
+    for key in a:
+        assert a[key]["simulated"] == b[key]["simulated"], key
 
     # Check channels
     for ch in cockpit["channels"]:
