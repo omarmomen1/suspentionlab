@@ -1,6 +1,7 @@
 "use client";
 
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
+import { DERIVED_RH_FL, DERIVED_VERT_G, derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
 import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
 import React, { useState, useEffect, useMemo } from "react";
@@ -123,6 +124,7 @@ interface ParsedCsvTelemetry {
     synthetic?: boolean;
   }>;
   synthesizedChannels?: string[];
+  derivedChannels: Record<string, string>;
   maxG: number;
   latG: number;
   longG: number;
@@ -148,6 +150,7 @@ function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     throw new Error("Telemetry CSV schema rejected: expected at least a time column and one telemetry channel.");
   }
   const mappedKeys = rawColumns.map(mapHeaderKey);
+  const derivedChannels: Record<string, string> = {};
   const recognizedNonTime = mappedKeys.filter((k) => k !== "time" && RECOGNIZED_TELEMETRY_CHANNELS.has(k));
   if (!mappedKeys.includes("time") || recognizedNonTime.length === 0) {
     throw new Error(
@@ -215,6 +218,7 @@ function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     channels[key] = buckets[c].map((v, i) => (Number.isFinite(v) ? v : i > 0 && Number.isFinite(buckets[c][i - 1]) ? buckets[c][i - 1] : 0));
     if (key === "damper_fl" && !channels["rh_fl"]) {
       channels["rh_fl"] = channels[key];
+      derivedChannels["rh_fl"] = DERIVED_RH_FL;
     }
     if (key === "time") continue;
 
@@ -274,6 +278,7 @@ function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     channels["vert_g"] = vertG;
     // Double-differentiated from damper travel - must be labelled synthetic everywhere it shows.
     synthesizedChannels.push("vert_g");
+    derivedChannels["vert_g"] = DERIVED_VERT_G;
     healthRows.push({
       key: "vert_g",
       name: "Vertical Acceleration (SYNTHETIC CHANNEL - derived from damper_fl)",
@@ -318,6 +323,7 @@ function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     channels,
     healthRows,
     synthesizedChannels,
+    derivedChannels,
     maxG: Number(maxG.toFixed(2)),
     latG: Number(peakLat.toFixed(2)),
     longG: Number(peakLong.toFixed(2)),
@@ -345,6 +351,7 @@ function CorrelationCockpitContent() {
   const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [parsedTelemetry, setParsedTelemetry] = useState<Record<string, number[]> | null>(null);
+  const [derivedChannels, setDerivedChannels] = useState<Record<string, string>>({});
   const [gCircleStats, setGCircleStats] = useState<{ maxG: number; latG: number; longG: number }>({
     maxG: 0,
     latG: 0,
@@ -379,6 +386,7 @@ function CorrelationCockpitContent() {
     setActiveDatasetName(filename);
     setIsSampleDataset(sampleFlag);
     setParsedTelemetry(parsed.channels);
+    setDerivedChannels(parsed.derivedChannels);
     setGCircleStats({ maxG: parsed.maxG, latG: parsed.latG, longG: parsed.longG });
     setChannelHealthList(parsed.healthRows);
     setAuditTrail((prev: any) => ({
@@ -1420,6 +1428,20 @@ function CorrelationCockpitContent() {
               </div>
             )}
 
+            {derivedChannelList(derivedChannels).length > 0 && (
+              <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-4 space-y-1" data-testid="correlation-derived-channels">
+                <div className="text-xs font-mono text-neutral-400 uppercase">Derived, not measured</div>
+                <p className="text-xs text-neutral-300">
+                  These inputs to the comparison were built from other columns. Any score against them is a score against the derived signal.
+                </p>
+                <ul className="text-xs font-mono text-neutral-300 space-y-0.5">
+                  {derivedChannelList(derivedChannels).map((c) => (
+                    <li key={c.key}><span className="text-neutral-200">{c.key}</span>: {c.note}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
             {/* Synchronized Traces Display */}
             {activeChannelData && (
               <div className="bg-neutral-900/80 border border-neutral-800 rounded-xl p-6 shadow-xl space-y-6">
@@ -1440,6 +1462,11 @@ function CorrelationCockpitContent() {
                       </span>
                     </div>
                     <h3 className="text-xl font-bold text-white mt-0.5">{activeChannelData.name}</h3>
+                    {isDerivedChannel(activeChannelData.channel_key, derivedChannels) && (
+                      <p className="text-xs text-neutral-300 mt-1" data-testid="correlation-derived-active">
+                        The measured trace here is derived, not measured: {derivedChannels[activeChannelData.channel_key]}
+                      </p>
+                    )}
                   </div>
 
                   {/* Channel Selector for this Model */}
