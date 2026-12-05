@@ -6,6 +6,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import Link from "next/link";
 import { Zap } from "lucide-react";
 import PlanGate from "../../components/PlanGate";
+import { cornerSprungMass, optimizeBaseParams } from "../../lib/optimizeInputs";
 import { ExperimentApi, ParetoFrontierResponse, ParetoCandidate } from "../../lib/api_client";
 import StudioShell from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
@@ -48,6 +49,8 @@ function OptimizeContent() {
   const [lastOptimizedAt, setLastOptimizedAt] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
+  const massInfo = vehicle ? cornerSprungMass(vehicle.mass_kg) : null;
+
   const runBatchOptimization = async (userTriggered = false) => {
     // Wave 16 item 2: no selected vehicle, no run. No hardcoded car.
     if (!vehicle) {
@@ -62,12 +65,7 @@ function OptimizeContent() {
     try {
       setCurrentStep(2); // awaiting the solver
       const res = await ExperimentApi.batchOptimize({
-        base_params: {
-          m_s: vehicle.mass_kg ?? 320,
-          m_u: (vehicle as any).unsprung_mass_kg,
-          k_t: (vehicle as any).tire_rate_n_m,
-          MR: (vehicle as any).motion_ratio,
-        },
+        base_params: optimizeBaseParams(vehicle),
         param_ranges: {
           k_s: [ksMin, ksMax, ksSteps],
           c: [cMin, cMax, cSteps],
@@ -345,9 +343,10 @@ function OptimizeContent() {
               <p>{frontierData.candidates_note}</p>
             </Callout>
           ) : null}
-          {fallbackWarnings.length > 0 ? (
+          {frontierData && massInfo ? (
             <Callout title="Vehicle parameter provenance and fallbacks" testId="fallback-warnings">
               <ul className="space-y-1">
+                <li data-testid="corner-mass-note">{massInfo.note}</li>
                 {fallbackWarnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}
