@@ -18,8 +18,9 @@ vi.mock("next/link", () => ({
   default: ({ href, children, ...props }: any) => React.createElement("a", { href, ...props }, children),
 }));
 
-import PlanGate from "../components/PlanGate";
-import { checkEntitlement } from "../lib/entitlementCheck";
+import PlanGate, { CheckingPanel } from "../components/PlanGate";
+import { checkIsSlow, SLOW_CHECK_HINT_MS } from "../lib/planGate";
+import { checkEntitlement, ENTITLEMENT_STEP_TIMEOUT_MS } from "../lib/entitlementCheck";
 import { signInHref } from "../lib/signInHref";
 
 const ME = "/api/v1/auth/me";
@@ -56,6 +57,34 @@ describe("the check never hangs and never rejects", () => {
   it("a 200 with a body that is not JSON is unanswered, not an unhandled rejection", async () => {
     const me = vi.fn(async () => new Response("<html>gateway</html>", { status: 200 }));
     expect((await checkEntitlement(true, me, ME, async () => true, 20)).kind).toBe("unanswered");
+  });
+});
+
+describe("timing: failures are immediate, slowness is calm", () => {
+  it("a clean 401 pair resolves at once with the default timeout, never waiting on it", async () => {
+    const me = vi.fn(async () => json({}, 401));
+    const t0 = Date.now();
+    const out = await checkEntitlement(true, me, ME, async () => false);
+    expect(out.kind).toBe("session-expired");
+    expect(Date.now() - t0).toBeLessThan(500);
+  });
+  it("the calm hint comes after the slowest healthy load (7 s) and well before the hard bound", () => {
+    expect(SLOW_CHECK_HINT_MS).toBeGreaterThan(7000);
+    expect(ENTITLEMENT_STEP_TIMEOUT_MS).toBeGreaterThanOrEqual(SLOW_CHECK_HINT_MS * 2);
+    expect(checkIsSlow(SLOW_CHECK_HINT_MS - 1)).toBe(false);
+    expect(checkIsSlow(SLOW_CHECK_HINT_MS)).toBe(true);
+  });
+  it("a fresh check shows only the spinner; a slow one adds a calm note and a sign-in link, not the retry alarm", () => {
+    const fresh = renderToStaticMarkup(React.createElement(CheckingPanel, { signIn: "/auth/login?redirect=%2Fcorrelation" }));
+    expect(fresh).toContain("Verifying workspace access");
+    expect(fresh).not.toContain("plan-gate-slow");
+    const slow = renderToStaticMarkup(React.createElement(CheckingPanel, { signIn: "/auth/login?redirect=%2Fcorrelation", initialElapsedMs: SLOW_CHECK_HINT_MS }));
+    expect(slow).toContain("Verifying workspace access");
+    expect(slow).toContain('data-testid="plan-gate-slow"');
+    expect(slow).toContain("taking longer than usual");
+    expect(slow).toContain('href="/auth/login?redirect=%2Fcorrelation"');
+    expect(slow).not.toContain("could not confirm");
+    expect(slow).not.toContain("plan-gate-retry");
   });
 });
 

@@ -82,3 +82,14 @@ export function gateState(
   if (entitlement !== "ready") return "checking";
   return getUserPlanLevel(user, now) >= requiredLevel ? "allowed" : "paywall";
 }
+
+/**
+ * After this long still checking, the gate adds a calm note and a quiet sign-in link.
+ * Healthy cold loads settle in 1 to 7 s, so 8 s is past the slowest healthy load. It is
+ * information only: no alarm, no retry card, and the check keeps running.
+ */
+export const SLOW_CHECK_HINT_MS = 8000;
+
+export function checkIsSlow(elapsedMs: number): boolean {
+  return elapsedMs >= SLOW_CHECK_HINT_MS;
+}

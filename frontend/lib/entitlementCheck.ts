@@ -20,8 +20,15 @@ export type EntitlementCheck =
   | { kind: "session-expired" }
   | { kind: "unanswered" };
 
-/** How long any single step of the check may wait before it counts as "did not come back". */
-export const ENTITLEMENT_STEP_TIMEOUT_MS = 10000;
+/**
+ * How long any single step of the check may wait before it counts as "did not come back".
+ * Live cold loads of a valid account settle in 1 to 7 s (PASS 33 audit), so 20 s is
+ * about three times the slowest healthy load: a slow but working check cannot trip it.
+ * It is a last resort. Real auth failures (401, network error, non-JSON) resolve at once
+ * and never wait for it. Until it fires, PlanGate shows a calm "taking longer" note
+ * (see SLOW_CHECK_HINT_MS), not the retry card.
+ */
+export const ENTITLEMENT_STEP_TIMEOUT_MS = 20000;
 
 class StepTimeout extends Error {}
 

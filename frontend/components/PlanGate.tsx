@@ -1,6 +1,7 @@
 "use client";
 import { useAuth } from "../contexts/AuthContext";
-import { gateState, PLAN_LEVELS } from "../lib/planGate";
+import { useEffect, useState } from "react";
+import { checkIsSlow, gateState, PLAN_LEVELS, SLOW_CHECK_HINT_MS } from "../lib/planGate";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signInHref } from "../lib/signInHref";
@@ -50,6 +51,34 @@ const PRO_DELIVERABLES = [
     detail: "Sign-off engineering dossiers, kinematics CSV/JSON & MAT-compatible outputs",
   },
 ];
+
+/** The full-size checking state. After a while it adds a calm note and a sign-in link; it never turns into an alarm. */
+export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string; initialElapsedMs?: number }) {
+  const [slow, setSlow] = useState(checkIsSlow(initialElapsedMs));
+  useEffect(() => {
+    if (slow) return;
+    const t = setTimeout(() => setSlow(true), SLOW_CHECK_HINT_MS);
+    return () => clearTimeout(t);
+  }, [slow]);
+  return (
+    <div
+      aria-busy="true"
+      className="w-full min-h-[160px] rounded-xl bg-slate-900/40 border border-slate-800/60 p-6 flex flex-col items-center justify-center gap-2 animate-pulse"
+    >
+      <span className="text-xs font-mono text-slate-400 tracking-wide">
+        Verifying workspace access...
+      </span>
+      {slow && (
+        <span data-testid="plan-gate-slow" className="text-xs text-slate-500 text-center">
+          This is taking longer than usual. Your plan has not changed.{" "}
+          <Link href={signIn} data-testid="plan-gate-slow-signin" className="underline hover:text-slate-300">
+            Sign in again
+          </Link>
+        </span>
+      )}
+    </div>
+  );
+}
 
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
   const { user, loading, entitlement, retryEntitlement } = useAuth();
@@ -122,16 +151,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
         </span>
       );
     }
-    return (
-      <div
-        aria-busy="true"
-        className="w-full min-h-[160px] rounded-xl bg-slate-900/40 border border-slate-800/60 p-6 flex items-center justify-center animate-pulse"
-      >
-        <span className="text-xs font-mono text-slate-400 tracking-wide">
-          Verifying workspace access...
-        </span>
-      </div>
-    );
+    return <CheckingPanel signIn={signIn} />;
   }
 
   if (state === "allowed") return <>{children}</>;
