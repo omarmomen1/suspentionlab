@@ -35,8 +35,16 @@
 | `suspFLpos_m` | m | Linear Potentiometer (FL) | Front left suspension deflection |
 | `suspFRpos_m` | m | Linear Potentiometer (FR) | Front right suspension deflection |
 | `suspRLpos_m` | m | Linear Potentiometer (RL) | Rear left suspension deflection |
-| `wheelspeed_fl..rr` | km/h | ABS Hall Wheel Encoders | omega * R_w (Individual wheel speeds) |
+| `wheelspeed_fl..rr` | rad/s | ABS Hall Wheel Encoders | omega (wheel angular speed). Not km/h: over the lap `wheelspeed / Vx` has median 3.16, which is 1/R_w with R_w ~ 0.32 m. |
 | `tireTemp_fl..rr_degC` | deg C | Multi-zone IR Tire Sensors | Tire surface thermal tracking |
+
+Unit caveats measured on the file itself (`scripts/validation/measured_vehicle_check.py --part b` prints them):
+
+- `wheelspeed_fl..rr` is rad/s, as stated above. It was previously documented as km/h.
+- `suspFLpos_m`, `suspFRpos_m`, `suspRLpos_m` are named `_m` but range 4.82 to 14.41 over the lap. That is only
+  plausible as cm. The unit is **not** verified against the source dataset and the comparison in the Part B
+  check is scale-free (mean-removed, correlation and normalised RMSE), so it does not depend on this.
+- There is no `suspRRpos` channel: rear-right travel cannot be compared.
 
 ---
 
