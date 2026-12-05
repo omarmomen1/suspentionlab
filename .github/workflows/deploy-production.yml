@@ -44,7 +44,7 @@ jobs:
         run: python scripts/generate_benchmark_status.py --check
 
       - name: Run core backend tests
-        run: pytest tests/test_golden_file_physics_regression.py tests/test_enterprise_cleanup_p1.py tests/test_enterprise_cleanup_pass_b.py tests/test_sprint2_p0_fixes.py -q
+        run: pytest tests/test_golden_file_physics_regression.py tests/test_enterprise_cleanup_p1.py tests/test_enterprise_cleanup_pass_b.py tests/test_sprint2_p0_fixes.py tests/test_correlation_no_channel_substitution.py tests/test_cockpit_model_only.py tests/test_wave19_correlation_truthfulness.py -q
 
       - name: Install frontend dependencies
         working-directory: frontend
