@@ -44,6 +44,12 @@ import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { HANDLING_INVENTORY, HANDLING_PANELS } from "./inventory";
+import {
+  createSolveBaseline,
+  solveDebounceMs,
+  solveInputKey,
+  solveOnMount,
+} from "../../lib/solveSchedule";
 import { verdictStatus, gateValidatedTier, V2_LABEL } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
@@ -159,8 +165,24 @@ function HandlingDashboard() {
   // handling analysis never runs against a split-brain hardcoded car.
   const { vehicle: workspaceVehicle, activeVehicleContext } = useWorkspace();
   const handlingSeededFor = useRef<string | null>(null);
+  const handlingBaseline = useRef(createSolveBaseline());
   useEffect(() => {
     if (workspaceVehicle && workspaceVehicle.id !== handlingSeededFor.current) {
+      // First seed only: the screen is being set up, not edited, so it must
+      // not queue a run. Switching to another car later still solves.
+      if (handlingSeededFor.current === null) {
+        handlingBaseline.current.set(
+          solveInputKey(
+            handlingSolveInputs({
+              ...params,
+              m: workspaceVehicle.mass_kg ?? params.m,
+              h_cg: workspaceVehicle.cg_height_m ?? params.h_cg,
+              tw_f: workspaceVehicle.track_width_m ?? params.tw_f,
+              tw_r: workspaceVehicle.track_width_m ?? params.tw_r,
+            }),
+          ),
+        );
+      }
       handlingSeededFor.current = workspaceVehicle.id;
       setParams((p: any) => ({
         ...p,
@@ -189,8 +211,12 @@ function HandlingDashboard() {
   const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
   const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
 
-  // Run initial solver on mount
+  // Spend a run on mount only where the page policy allows it. Handling does
+  // not: the workspace vehicle is seeded a tick after mount, so a mount run is
+  // paid on the default car and superseded immediately. "Solve Handling" or the
+  // first parameter change starts the analysis instead.
   useEffect(() => {
+    if (!solveOnMount("handling")) return;
     runFullAnalysis();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -198,13 +224,16 @@ function HandlingDashboard() {
   // Recompute handling balance & diagrams automatically (debounced) when chassis/ARB inputs change
   const handlingMountedRef = useRef(false);
   useEffect(() => {
+    const inputKey = solveInputKey(handlingSolveInputs(params));
     if (!handlingMountedRef.current) {
       handlingMountedRef.current = true;
+      if (!handlingBaseline.current.has()) handlingBaseline.current.set(inputKey);
       return;
     }
+    if (!handlingBaseline.current.shouldSolve(inputKey)) return;
     const timer = setTimeout(() => {
       runFullAnalysis();
-    }, 300);
+    }, solveDebounceMs("handling"));
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -1571,6 +1600,13 @@ function HandlingDashboard() {
       )}
     </div>
   );
+}
+
+function handlingSolveInputs(p: any): unknown[] {
+  return [
+    p.K_arb_f, p.K_arb_r, p.K_spring_f, p.K_spring_r, p.tw_f, p.tw_r,
+    p.m, p.h_cg, p.v_init_kph, p.maneuver_type, p.tire_coeffs,
+  ];
 }
 
 export default function Page() {

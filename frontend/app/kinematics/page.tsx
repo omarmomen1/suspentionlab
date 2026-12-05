@@ -18,6 +18,7 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
+import { solveDebounceMs } from "../../lib/solveSchedule";
 import MotionRatioField from "../../components/v2/instruments/MotionRatioField";
 import type { SteerGridResponse } from "../../lib/v2/phase4";
 import SuspensionKinematics3D, { KinematicsGeometryMap } from "../../components/kinematics/SuspensionKinematics3D";
@@ -807,7 +808,7 @@ export default function KinematicsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPreset]);
 
-  // Auto-recompute sweep (debounced 250ms) when hardpoints or sweep bounds are edited
+  // Auto-recompute sweep (debounced, see lib/solveSchedule) when hardpoints or sweep bounds are edited
   const didInitAutoSolveRef = useRef<boolean>(false);
   useEffect(() => {
     if (!didInitAutoSolveRef.current) {
@@ -816,7 +817,7 @@ export default function KinematicsPage() {
     }
     const timer = setTimeout(() => {
       solve();
-    }, 250);
+    }, solveDebounceMs("kinematics"));
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hp, zMin, zMax, nSteps]);

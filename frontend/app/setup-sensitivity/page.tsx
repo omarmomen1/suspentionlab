@@ -15,6 +15,7 @@ import PlanGate from "../../components/PlanGate";
 import { KN_PER_M } from "../../lib/units";
 import SetupDiffViewer from "../../components/sim/SetupDiffViewer";
 import { INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
+import { createDebouncedRunner, solveDebounceMs, type DebouncedRunner } from "../../lib/solveSchedule";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -134,9 +135,6 @@ function SetupSensitivityContent() {
   const [error, setError] = useState<string | null>(null);
   const [ranAt, setRanAt] = useState<string | null>(null);
 
-  // Debounced auto-fetch on setup change
-  const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
   const fetchSensitivity = useCallback(async (s: SuspensionSetup, op: typeof operatingPoint) => {
     setLoading(true);
     setError(null);
@@ -175,14 +173,32 @@ function SetupSensitivityContent() {
     }
   }, [fetchWithAuth]);
 
-  // Debounce slider changes
+  // One run per settled input change, and none on mount. This page used to
+  // fetch as soon as it rendered and again every 300 ms while a slider moved.
+  // "Run sensitivity" starts the first run, or the first input change does.
+  const latestInputs = useRef({ setup, operatingPoint, fetchSensitivity });
+  latestInputs.current = { setup, operatingPoint, fetchSensitivity };
+  const runnerRef = useRef<DebouncedRunner | null>(null);
+  if (runnerRef.current === null) {
+    runnerRef.current = createDebouncedRunner(() => {
+      const latest = latestInputs.current;
+      void latest.fetchSensitivity(latest.setup, latest.operatingPoint);
+    }, solveDebounceMs("setup-sensitivity"));
+  }
+  const firstRenderRef = useRef(true);
   useEffect(() => {
-    if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => {
-      fetchSensitivity(setup, operatingPoint);
-    }, 300);
-    return () => { if (debounceRef.current) clearTimeout(debounceRef.current); };
-  }, [setup, operatingPoint, fetchSensitivity]);
+    if (firstRenderRef.current) {
+      firstRenderRef.current = false;
+      return;
+    }
+    runnerRef.current?.schedule();
+  }, [setup, operatingPoint]);
+  useEffect(() => () => runnerRef.current?.cancel(), []);
+
+  const runSensitivity = () => {
+    runnerRef.current?.cancel();
+    void fetchSensitivity(setup, operatingPoint);
+  };
 
   // Update individual setup field
   const setS = (key: keyof SuspensionSetup) => (v: number) =>
@@ -270,6 +286,12 @@ function SetupSensitivityContent() {
       methodLabel="Lap-model sensitivity"
       status={{ label: loading ? "Working" : error ? "Failed" : hasRun ? "Computed" : "Not run", tone: loading ? "idle" : error ? "bad" : hasRun ? "ok" : "idle" }}
       numbers={numbers}
+      primaryAction={{
+        label: "Run sensitivity",
+        onClick: runSensitivity,
+        loading,
+        disabled: loading,
+      }}
       secondaryActions={
         <div className="flex items-stretch rounded-xl border border-white/10 bg-white/5 p-1">
           <button
