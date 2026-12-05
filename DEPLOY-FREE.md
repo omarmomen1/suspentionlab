@@ -115,6 +115,14 @@ gcloud run deploy suspensionlab-api \
 Then set the frontend's `BACKEND_URL` to the Cloud Run URL and redeploy the
 frontend, because the rewrite reads that value at build time.
 
+## Worker count
+
+`--workers` in the Dockerfile is the parallelism knob, not a speed knob. Each
+worker is a separate Python process with its own scipy and numpy imports, so
+memory and CPU burn scale linearly with it, and a single solve is no faster.
+Two workers is master's existing value; on a 1-2 vCPU free host, one is usually
+the better setting, and raising it is never the fix for a page that feels slow.
+
 ## When something breaks
 
 - Studio shows 502 or "Failed to fetch": `BACKEND_URL` is wrong, or the API is
