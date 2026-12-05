@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  applyYawEdit, estimateYawFields, seedYawFromVehicle, yawProvenance, yawRequestParams,
+  YAW_ESTIMATE_WARNING, YAW_GENERIC_C_ALPHA_WARNING, applyYawEdit, estimateYawFields, seedYawFromVehicle,
+  yawProvenance, yawRequestParams, yawStiffnessWarning,
   type YawPageParams,
 } from "../lib/yawVehicle";
 
@@ -67,5 +68,50 @@ describe("/yaw-dynamics seeds a car, not just a mass", () => {
     const body = yawRequestParams(applyYawEdit(seeded(1320, 2.7), { Iz: 2000 }));
     expect(Object.keys(body).sort()).toEqual(["C_alpha_front", "C_alpha_rear", "Iz", "cog_dist_front", "mass", "wheelbase"]);
     expect(estimateYawFields(1320, 2.7).Iz).toBeCloseTo(1980, 6);
+  });
+});
+
+describe("/yaw-dynamics says what the stiffnesses are until the user types both", () => {
+  // The sentence the backend returns for the same case, verbatim
+  // (GENERIC_C_ALPHA_WARNING, src/suspensionlab/physics/yaw_dynamics.py L52-54).
+  const BACKEND_SENTENCE =
+    "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
+
+  it("the untouched generic car is flagged as generic, with the backend's sentence", () => {
+    const w = yawStiffnessWarning(DEFAULT);
+    expect(w).not.toBeNull();
+    expect(w!.estimated).toBe(false);
+    expect(w!.text).toBe(BACKEND_SENTENCE);
+    expect(w!.text).toBe(YAW_GENERIC_C_ALPHA_WARNING);
+  });
+
+  it("a car scaled to 1320 kg says the values are estimates, not the generic car", () => {
+    const w = yawStiffnessWarning(seeded(1320, 2.7));
+    expect(w).not.toBeNull();
+    expect(w!.estimated).toBe(true);
+    expect(w!.text).toBe(YAW_ESTIMATE_WARNING);
+    expect(w!.text).not.toBe(BACKEND_SENTENCE);
+  });
+
+  it("typing both stiffnesses clears it on the generic car and on a scaled car", () => {
+    const typed = { C_alpha_front: 130_000, C_alpha_rear: 145_000 };
+    expect(yawStiffnessWarning(applyYawEdit(DEFAULT, typed))).toBeNull();
+    expect(yawStiffnessWarning(applyYawEdit(seeded(1320, 2.7), typed))).toBeNull();
+  });
+
+  it("typing one stiffness keeps the flag: the other axle is still not the user's", () => {
+    const generic = yawStiffnessWarning(applyYawEdit(DEFAULT, { C_alpha_front: 130_000 }));
+    expect(generic).not.toBeNull();
+    expect(generic!.estimated).toBe(false);
+    expect(generic!.text).toBe(BACKEND_SENTENCE);
+
+    const scaled = yawStiffnessWarning(applyYawEdit(seeded(1320, 2.7), { C_alpha_front: 130_000 }));
+    expect(scaled).not.toBeNull();
+    expect(scaled!.estimated).toBe(true);
+  });
+
+  it("editing mass after typing both re-derives nothing, so the flag stays clear", () => {
+    const typed = applyYawEdit(DEFAULT, { C_alpha_front: 130_000, C_alpha_rear: 145_000 });
+    expect(yawStiffnessWarning(applyYawEdit(typed, { mass: 1320 }))).toBeNull();
   });
 });

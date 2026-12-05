@@ -16,17 +16,10 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { formatApiError } from "../../lib/api_client";
 import {
-  YAW_ESTIMATE_WARNING, YAW_PROVENANCE_LABEL, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestParams,
+  YAW_PROVENANCE_LABEL, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestParams, yawStiffnessWarning,
   type YawPageParams, type YawSolverParams,
 } from "../../lib/yawVehicle";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
-
-// Wave 13: the generic defaults. They are not tire data, and they drive every
-// number on this page until someone replaces them.
-const GENERIC_C_ALPHA_FRONT = 120_000.0;
-const GENERIC_C_ALPHA_REAR = 140_000.0;
-const GENERIC_C_ALPHA_WARNING =
-  "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
 
 interface StabilityMetrics {
   understeer_gradient_deg_per_g: number;
@@ -112,7 +105,7 @@ function YawDynamicsDashboard() {
   // the generic car is still not tire data.
   const frontProv = yawProvenance(params, "C_alpha_front");
   const rearProv = yawProvenance(params, "C_alpha_rear");
-  const genericCAlpha = frontProv !== "entered" || rearProv !== "entered";
+  const stiffnessWarning = yawStiffnessWarning(params);
   const edit = (patch: Partial<YawSolverParams>) => setParams((p) => applyYawEdit(p, patch));
 
   const sourceLabel = (axle: "front" | "rear") =>
@@ -315,13 +308,13 @@ function YawDynamicsDashboard() {
                 {sourceLabel("rear")}
               </div>
               {/* Wave 13 item 1: flagged while either value is still the generic default. */}
-              {genericCAlpha && (
+              {stiffnessWarning && (
                 <div
                   className="flex items-start gap-1.5 rounded border border-white/20 bg-white/5 px-2 py-1.5 text-xs leading-snug text-gray-200"
                   data-testid="generic-c-alpha-warning"
                 >
                   <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
-                  <span>{frontProv === "estimate" || rearProv === "estimate" ? YAW_ESTIMATE_WARNING : GENERIC_C_ALPHA_WARNING}</span>
+                  <span>{stiffnessWarning.text}</span>
                 </div>
               )}
             </ParamGroup>
@@ -361,13 +354,13 @@ function YawDynamicsDashboard() {
                   useResizeHandler style={{ width: "100%", height: 380 }} config={plotCfg}
                 />
                 {/* Wave 13 item 1: the diagram itself says what drives it. */}
-                {genericCAlpha && (
+                {stiffnessWarning && (
                   <div
                     className="mt-2 flex items-start gap-1.5 text-xs leading-snug text-gray-300"
                     data-testid="generic-c-alpha-diagram-note"
                   >
                     <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden />
-                    <span>{frontProv === "estimate" || rearProv === "estimate" ? YAW_ESTIMATE_WARNING : GENERIC_C_ALPHA_WARNING}</span>
+                    <span>{stiffnessWarning.text}</span>
                   </div>
                 )}
               </>

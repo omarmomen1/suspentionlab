@@ -115,3 +115,26 @@ export const YAW_PROVENANCE_LABEL: Record<YawProvenance, string> = {
 
 export const YAW_ESTIMATE_WARNING =
   "Iz, CoG position and cornering stiffness are scaled from the generic 800 kg car to this vehicle's mass and wheelbase. The workspace has no yaw inertia, weight distribution or tire data. Enter your own values.";
+
+/** The generic-default sentence, shown while nothing has been typed. The
+ *  backend returns the same sentence for the same case (GENERIC_C_ALPHA_WARNING
+ *  in physics/yaw_dynamics.py). */
+export const YAW_GENERIC_C_ALPHA_WARNING =
+  "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
+
+export interface YawStiffnessWarning {
+  /** The sentence the params panel and the diagram note show. */
+  text: string;
+  /** True when at least one axle is an estimate scaled to this vehicle. */
+  estimated: boolean;
+}
+
+/** What the page flags while the axle stiffnesses are not both the user's, or
+ *  null once both have been typed. */
+export function yawStiffnessWarning(p: YawPageParams): YawStiffnessWarning | null {
+  const front = yawProvenance(p, "C_alpha_front");
+  const rear = yawProvenance(p, "C_alpha_rear");
+  if (front === "entered" && rear === "entered") return null;
+  const estimated = front === "estimate" || rear === "estimate";
+  return { text: estimated ? YAW_ESTIMATE_WARNING : YAW_GENERIC_C_ALPHA_WARNING, estimated };
+}
