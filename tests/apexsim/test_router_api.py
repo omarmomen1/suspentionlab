@@ -61,7 +61,7 @@ def test_simulate_route_returns_a_full_contract(client):
     assert run["lap_completed"] is True
     assert run["solver_converged"] is True
     assert run["lap_time_s"] > 0.0
-    assert run["closure_residual_ms"] <= 0.01
+    assert run["seam_speed_change_ms"] <= 0.01
     validation = body["truth_manifest"]["validation"]
     assert validation["confidence_tier"] == "MIXED_ASSUMED"
     assert validation["epistemic_warnings"]
@@ -180,7 +180,7 @@ def test_lap_config_headroom_and_presets_clear_circuits(client):
             assert resp.status_code == 200, resp.text
             run = resp.json()["run"]
             assert run["solver_converged"] is True
-            assert run["closure_residual_ms"] <= 0.01
+            assert run["seam_speed_change_ms"] <= 0.01
             assert run["min_ground_clearance_m"] > 0.010
             assert run["min_bumpstop_margin_m"] > 0.0
 

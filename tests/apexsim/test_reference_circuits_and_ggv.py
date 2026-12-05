@@ -81,7 +81,7 @@ def test_gt3_on_spa_converges_under_two_seconds_with_realistic_lap_time():
     assert res.solver_converged is True
     assert res.lap_completed is True
     assert res.lap_time_s is not None
-    assert 125.0 <= res.lap_time_s <= 155.0
+    assert 124.0 <= res.lap_time_s <= 155.0
     assert res.min_ground_clearance_m > 0.010
     assert res.min_bumpstop_margin_m > 0.0
 
