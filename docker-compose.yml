@@ -36,6 +36,8 @@ services:
       REDIS_URL: redis://:${REDIS_PASSWORD:?REDIS_PASSWORD is required}@redis:6379/0
       FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
       ENVIRONMENT: PROD
+      # The image defaults to 7860 (Hugging Face Spaces). Compose publishes 8000.
+      PORT: "8000"
       API_KEY: ${API_KEY}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY}
       LEMON_SQUEEZY_API_KEY: ${LEMON_SQUEEZY_API_KEY:-}
