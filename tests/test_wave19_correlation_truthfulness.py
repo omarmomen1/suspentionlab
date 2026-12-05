@@ -1,34 +1,25 @@
 """
 tests/test_wave19_correlation_truthfulness.py
 =============================================
-Wave 19 — Correlation: no verdict against synthetic data.
+Wave 19 - Correlation: no verdict against synthetic data.
 
-Pins:
+Pins, all as behaviour of the service:
 1. The comparison response declares reference_source and whether a verdict is allowed.
-2. A synthetic reference can never carry CORRELATED: the page gate requires uploaded telemetry.
-3. The SAMPLE/UPLOADED legend follows the response, not the local sample flag.
-"""
+2. A synthetic reference can never carry a verdict, and an upload can.
+3. Nothing is generated when no telemetry is supplied.
 
-import os
+The UI half of the zero-lie gate is tested where it lives, as behaviour:
+frontend/tests/correlationScoreState.test.ts renders CorrelationVerdictRail for a
+synthetic reference with a good R2 and asserts SAMPLE - NO VERDICT, never CORRELATED,
+and frontend/tests/correlationReference.test.ts covers which reference the page says it
+used and the legend label that follows from it. Nothing here reads page or component
+source text: a grep for a line of TSX passes when the line is renamed and fails when it
+is merely moved, which is the opposite of what these pins are for.
+"""
 
 import numpy as np
 
 from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
-
-PAGE = os.path.join(os.path.dirname(__file__), "..", "frontend", "app", "correlation", "page.tsx")
-
-
-COMPONENT = os.path.join(
-    os.path.dirname(__file__), "..", "frontend", "components", "correlation", "CorrelationVerdictRail.tsx"
-)
-
-
-def _page():
-    return open(PAGE, encoding="utf-8").read()
-
-
-def _component():
-    return open(COMPONENT, encoding="utf-8").read()
 
 
 def test_compare_without_upload_returns_no_telemetry_by_default():
@@ -76,41 +67,3 @@ def test_compare_with_upload_marks_reference_uploaded():
     )
     assert result["reference_source"] == "uploaded"
     assert result["verdict_allowed"] is True
-
-
-def test_no_correlated_label_on_synthetic_reference():
-    """The zero-lie gate refuses CORRELATED unless the reference is uploaded.
-
-    The gate moved out of the page into CorrelationVerdictRail.tsx (one function now drives both
-    the cockpit chip and the verdict rail). This test reads the component for the gate itself
-    and the page for its use. The behavioural check, which renders the rail for a synthetic
-    reference with a good R2 and asserts it says "SAMPLE - NO VERDICT" and never CORRELATED, is
-    frontend/tests/correlationScoreState.test.ts.
-    """
-    page = _page()
-    component = _component()
-    assert "SAMPLE - NO VERDICT (upload telemetry to correlate)" in page
-    # the gate: scored well AND not a synthetic reference
-    assert 'const verdictAllowed = scoreState === "good" && !referenceIsSynthetic;' in component
-    # a synthetic reference is answered before verdictAllowed is consulted, for the chip and the rail
-    assert 'referenceIsSynthetic ? { label: "SAMPLE DATA"' in component
-    assert 'referenceIsSynthetic ? "SAMPLE - NO VERDICT"' in component
-    # CORRELATED only on the verdictAllowed branch
-    assert 'verdictAllowed ? { label: "CORRELATED"' in component
-    assert 'verdictAllowed ? "CORRELATED"' in component
-    # the page takes verdictAllowed from that one function
-    assert "const verdictAllowed = verdictView.verdictAllowed;" in page
-    assert "correlationVerdictView({ data: modelComparisonData, activeR2, referenceIsSynthetic })" in page
-    # the green badge must be gated on verdictAllowed, not on r2 alone
-    assert 'activeChannelData.epistemic_label === "CORRELATED" && verdictAllowed' in page
-    assert 'activeChannelData.epistemic_label === "CORRELATED" && r2Ok' not in page
-
-
-def test_legend_follows_response_reference_source():
-    """The legend is driven by the response, and the response wins over the local flag."""
-    page = _page()
-    assert "const referenceSource: string | undefined = (modelComparisonData as any)?.reference_source;" in page
-    assert 'referenceSource !== undefined ? referenceSource !== "uploaded" : isSampleDataset' in page
-    assert '{referenceIsSynthetic ? "SAMPLE (Demo CSV)" : "UPLOADED CSV"}' in page
-    assert 'data-testid="correlation-upload-cta"' in page
-    assert "Upload your CSV to run a real correlation" in page
