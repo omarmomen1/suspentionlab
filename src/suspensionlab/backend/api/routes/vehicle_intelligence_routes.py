@@ -27,6 +27,24 @@ router = APIRouter(prefix="/intelligence", tags=["Vehicle Intelligence"])
 # POST /intelligence/yaw
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _stiffness_supplied_flags(raw: Dict[str, Any], estimated: bool) -> "tuple[bool, bool]":
+    """Whether the caller supplied each axle stiffness as its own data.
+
+    A client that seeds the numbers from the workspace vehicle sends them, but
+    they are scaled from the generic car, not measured. ``params_estimated``
+    says so, and clears both flags, so the provenance reads "configured value"
+    instead of claiming the engineer typed them. The values themselves are not
+    touched: they still reach the solver, and they still carry the mass and
+    wheelbase they were scaled to.
+    """
+    if estimated:
+        return False, False
+    return (
+        ("C_f" in raw) or ("C_alpha_front" in raw),
+        ("C_r" in raw) or ("C_alpha_rear" in raw),
+    )
+
+
 @router.post("/yaw", summary="Yaw moment diagram (MMM) + stability metrics")
 async def yaw_analysis(
     request_data: Dict[str, Any],
@@ -57,9 +75,11 @@ async def yaw_analysis(
     a = float(raw.get("a", raw.get("cog_dist_front", 1.35)))
     b = float(raw.get("b", 1.35))
     wheelbase = float(raw.get("wheelbase", a + b))
-    # Wave 13: remember whether the caller actually supplied each stiffness.
-    front_supplied = ("C_f" in raw) or ("C_alpha_front" in raw)
-    rear_supplied = ("C_r" in raw) or ("C_alpha_rear" in raw)
+    # Wave 13: remember whether the caller actually supplied each stiffness, and
+    # whether what it sent was an estimate it scaled itself.
+    front_supplied, rear_supplied = _stiffness_supplied_flags(
+        raw, bool(request_data.get("params_estimated", False))
+    )
     p = BicycleModelParams(
         mass=float(raw.get("m", raw.get("mass", 800.0))),
         Iz=float(raw.get("I_z", raw.get("Iz", 1200.0))),
@@ -160,8 +180,9 @@ async def yaw_transient(
     a = float(raw.get("a", raw.get("cog_dist_front", 1.35)))
     b = float(raw.get("b", 1.35))
     wheelbase = float(raw.get("wheelbase", a + b))
-    front_supplied = ("C_f" in raw) or ("C_alpha_front" in raw)
-    rear_supplied = ("C_r" in raw) or ("C_alpha_rear" in raw)
+    front_supplied, rear_supplied = _stiffness_supplied_flags(
+        raw, bool(request_data.get("params_estimated", False))
+    )
     p = BicycleModelParams(
         mass=float(raw.get("m", raw.get("mass", 800.0))),
         Iz=float(raw.get("I_z", raw.get("Iz", 1200.0))),

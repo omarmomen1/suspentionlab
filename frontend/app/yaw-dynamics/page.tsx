@@ -16,7 +16,8 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { formatApiError } from "../../lib/api_client";
 import {
-  YAW_PROVENANCE_LABEL, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestParams, yawStiffnessWarning,
+  YAW_PROVENANCE_LABEL, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestEstimated, yawRequestParams,
+  yawStiffnessWarning,
   type YawPageParams, type YawSolverParams,
 } from "../../lib/yawVehicle";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
@@ -116,7 +117,8 @@ function YawDynamicsDashboard() {
     setError(null);
     try {
       const solverParams = yawRequestParams(params);
-      const body = { params: solverParams, v_ms: simParams.v_ms, n_beta: 31, n_delta: 13 };
+      const estimated = yawRequestEstimated(params);
+      const body = { params: solverParams, params_estimated: estimated, v_ms: simParams.v_ms, n_beta: 31, n_delta: 13 };
 
       const [yawRes, transRes] = await Promise.all([
         fetchWithAuth("/api/v1/intelligence/yaw", {
@@ -127,7 +129,7 @@ function YawDynamicsDashboard() {
         fetchWithAuth("/api/v1/intelligence/yaw/transient", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ params: solverParams, v_ms: simParams.v_ms, radius_m: simParams.radius_m, t_total_s: simParams.t_total_s, dt_s: 0.005 }),
+          body: JSON.stringify({ params: solverParams, params_estimated: estimated, v_ms: simParams.v_ms, radius_m: simParams.radius_m, t_total_s: simParams.t_total_s, dt_s: 0.005 }),
         }),
       ]);
 

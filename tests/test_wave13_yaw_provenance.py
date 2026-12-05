@@ -71,6 +71,50 @@ async def test_generic_defaults_produce_warning_state(authenticated_client):
     assert edited_body["c_alpha"]["is_generic"] is False
 
 
+@pytest.mark.asyncio
+async def test_workspace_estimates_are_not_called_user_input(authenticated_client):
+    """A stiffness the page scaled from the generic car is not the user's data.
+
+    The page sends the scaled numbers so the answer is for this vehicle, and it
+    sets params_estimated to say where they came from. Without that flag the
+    backend calls them "user input", which is a claim nobody can defend for a
+    number derived from an 800 kg car.
+    """
+    scaled = {
+        "mass": 1320.0,
+        "Iz": 1907.3,
+        "wheelbase": 2.65,
+        "cog_dist_front": 1.325,
+        "C_alpha_front": 198_000.0,
+        "C_alpha_rear": 231_000.0,
+    }
+
+    as_typed = await authenticated_client.post(
+        "/api/v1/intelligence/yaw", json={"params": scaled, "v_ms": 27.78}
+    )
+    assert as_typed.status_code == 200, as_typed.text[:300]
+    assert as_typed.json()["c_alpha"]["front"]["source"] == "user"
+
+    estimated = await authenticated_client.post(
+        "/api/v1/intelligence/yaw",
+        json={"params": scaled, "params_estimated": True, "v_ms": 27.78},
+    )
+    assert estimated.status_code == 200, estimated.text[:300]
+    body = estimated.json()
+    assert body["c_alpha"]["front"]["source"] != "user"
+    assert body["c_alpha"]["rear"]["source"] != "user"
+    assert body["c_alpha"]["front"]["label"] == "configured value"
+    # the value itself still reaches the solver, so the answer is for this car
+    assert body["c_alpha"]["front"]["value"] == 198_000.0
+
+    transient = await authenticated_client.post(
+        "/api/v1/intelligence/yaw/transient",
+        json={"params": scaled, "params_estimated": True, "v_ms": 27.78, "radius_m": 100.0},
+    )
+    assert transient.status_code == 200, transient.text[:300]
+    assert transient.json()["c_alpha"]["rear"]["source"] != "user"
+
+
 def test_tire_model_derived_stiffness_is_labeled():
     """A tire-model value is labeled with its model and axle load, never as generic."""
     derived = c_alpha_provenance(

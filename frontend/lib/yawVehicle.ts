@@ -95,6 +95,15 @@ export function yawProvenance(p: YawPageParams, field: YawEstimatedField): YawPr
   return atReference ? "generic" : "estimate";
 }
 
+/** Whether the stiffnesses going to the solver are this page's estimates rather
+ *  than data the user typed. The backend labels a supplied stiffness "user
+ *  input"; with this flag set it says "configured value" instead, which is what
+ *  a number scaled from the generic car is. The values still go to the solver
+ *  either way, so the answer is for this vehicle. */
+export function yawRequestEstimated(p: YawPageParams): boolean {
+  return yawProvenance(p, "C_alpha_front") !== "entered" || yawProvenance(p, "C_alpha_rear") !== "entered";
+}
+
 /** The body `params` for /intelligence/yaw and /yaw/transient: solver fields only. */
 export function yawRequestParams(p: YawPageParams): YawSolverParams {
   return {

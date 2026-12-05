@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   YAW_ESTIMATE_WARNING, YAW_GENERIC_C_ALPHA_WARNING, applyYawEdit, estimateYawFields, seedYawFromVehicle,
-  yawProvenance, yawRequestParams, yawStiffnessWarning,
+  yawProvenance, yawRequestEstimated, yawRequestParams, yawStiffnessWarning,
   type YawPageParams,
 } from "../lib/yawVehicle";
 
@@ -113,5 +113,18 @@ describe("/yaw-dynamics says what the stiffnesses are until the user types both"
   it("editing mass after typing both re-derives nothing, so the flag stays clear", () => {
     const typed = applyYawEdit(DEFAULT, { C_alpha_front: 130_000, C_alpha_rear: 145_000 });
     expect(yawStiffnessWarning(applyYawEdit(typed, { mass: 1320 }))).toBeNull();
+  });
+});
+
+describe("/yaw-dynamics tells the backend when its numbers are estimates", () => {
+  it("is estimated until the user types both stiffnesses", () => {
+    expect(yawRequestEstimated(DEFAULT)).toBe(true);
+    expect(yawRequestEstimated(seeded(1320, 2.7))).toBe(true);
+    expect(yawRequestEstimated(applyYawEdit(seeded(1320, 2.7), { C_alpha_front: 130_000 }))).toBe(true);
+  });
+
+  it("is not estimated once both stiffnesses are the user's", () => {
+    const typed = applyYawEdit(DEFAULT, { C_alpha_front: 130_000, C_alpha_rear: 145_000 });
+    expect(yawRequestEstimated(typed)).toBe(false);
   });
 });
