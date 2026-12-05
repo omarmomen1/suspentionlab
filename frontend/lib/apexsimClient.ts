@@ -519,6 +519,26 @@ export interface WorkspaceSetupLike {
 }
 
 /**
+ * Workspace `k_arb_*` is an anti-roll bar rate AT THE WHEEL in N/m (see
+ * tests/arbUnits.test.ts). ApexSim's `roll_stiffness_*_nm_per_rad` is a torque
+ * per roll angle in N*m/rad (apexsim/truth_registry.py). They differ by a
+ * length squared, so the number cannot be passed through.
+ *
+ * Roll by phi moves each wheel by +/- phi*track/2; a wheel rate k gives a force
+ * k*phi*track/2 at lever track/2 on both sides:
+ *     M/phi = 2 * k * (track/2)^2 = 0.5 * k * track^2
+ * This is the per-wheel reading. The repo's handling model counts the ARB as
+ * k_arb*track^2 (physics/handling_model.py roll_stiffness_front), a factor of 2
+ * higher; that ARB convention is the owner's open ruling, and if it applies here
+ * ARB_ROLL_LEVER_FACTOR becomes 1.0, nothing else changes.
+ */
+export const ARB_ROLL_LEVER_FACTOR = 0.5;
+
+export function arbWheelRateToRollStiffnessNmPerRad(kArbWheelNPerM: number, trackWidthM: number): number {
+  return ARB_ROLL_LEVER_FACTOR * kArbWheelNPerM * trackWidthM * trackWidthM;
+}
+
+/**
  * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
  * Mapped fields carry USER_INPUT provenance; unmapped fields retain ASSUMED_DEFAULT.
  */
@@ -551,11 +571,18 @@ export function mapWorkspaceToApexSimOverrides(
       out.damper_bump_rear_n_s_per_m = setup.c_damper_rear;
       out.damper_rebound_rear_n_s_per_m = Math.round(setup.c_damper_rear * 1.35);
     }
-    if (typeof setup.k_arb_front === "number" && setup.k_arb_front > 0) {
-      out.roll_stiffness_front_nm_per_rad = setup.k_arb_front;
+    // The ARB rate is N/m at the wheel; the solver field is N*m/rad, so it needs the
+    // track. Without a track the field is left at its preset value, not guessed.
+    // This carries the bar only: the spring's share of the axle roll stiffness
+    // depends on whether k_spring is a wheel rate or a spring-seat rate, which is
+    // the owner's open ruling.
+    const trackF = out.track_width_front_m;
+    const trackR = out.track_width_rear_m;
+    if (typeof setup.k_arb_front === "number" && setup.k_arb_front > 0 && trackF !== undefined) {
+      out.roll_stiffness_front_nm_per_rad = arbWheelRateToRollStiffnessNmPerRad(setup.k_arb_front, trackF);
     }
-    if (typeof setup.k_arb_rear === "number" && setup.k_arb_rear > 0) {
-      out.roll_stiffness_rear_nm_per_rad = setup.k_arb_rear;
+    if (typeof setup.k_arb_rear === "number" && setup.k_arb_rear > 0 && trackR !== undefined) {
+      out.roll_stiffness_rear_nm_per_rad = arbWheelRateToRollStiffnessNmPerRad(setup.k_arb_rear, trackR);
     }
     if (typeof setup.ride_height_front_mm === "number" && setup.ride_height_front_mm > 5) {
       out.ride_height_front_m = setup.ride_height_front_mm / 1000.0;
