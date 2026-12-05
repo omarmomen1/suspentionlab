@@ -38,22 +38,13 @@ def test_no_frontend_source_contains_a_doubled_api_prefix():
     assert offenders == [], f"doubled /api/v1/api/ prefix in: {offenders}"
 
 
-def test_normalizer_handles_api_v2_and_api_v1_bases():
-    api_ts = (FRONTEND / "lib" / "api.ts").read_text(encoding="utf-8")
-    # The generic /api/ branch is what makes v2 paths survive any base.
-    assert 'cleanUrl.startsWith("/api/")' in api_ts
-    assert "replace(/\\/api(?:\\/v\\d+)?$/, \"\")" in api_ts
-
-
-def test_every_apexsim_client_call_uses_the_single_prefix_constant():
-    client = (FRONTEND / "lib" / "apexsimClient.ts").read_text(encoding="utf-8")
-    assert 'const APEXSIM_PREFIX = "/api/v2/apexsim";' in client
-    # 6 calls (presets + 5 compute routes), all built from the constant.
-    assert client.count("${APEXSIM_PREFIX}") == 6
-    for literal in ("\"/api/v2/apexsim/", "'/api/v2/apexsim/", "`/api/v2/apexsim/"):
-        assert literal not in client
-
-
+# The URL normaliser and the ApexSim client's six call sites are covered by
+# behaviour, not by reading the source: frontend/tests/oemWave1.test.ts drives
+# normalizeApiUrl across every base and path combination, and
+# frontend/tests/apexsimStudio.test.ts calls all six client functions and checks
+# the URL each one resolves to. The two checks left here are whole-tree rules
+# with no runtime surface: no doubled prefix anywhere, and no raw fetch in the
+# ApexSim client.
 def test_no_raw_fetch_calls_in_the_apexsim_client():
     client = (FRONTEND / "lib" / "apexsimClient.ts").read_text(encoding="utf-8")
     assert "fetch(" not in client.replace("apiFetch(", "").replace("apiJson(", "")

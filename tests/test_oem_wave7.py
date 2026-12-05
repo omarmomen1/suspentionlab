@@ -45,8 +45,6 @@ def test_cae_export_ui_is_gated_and_shows_refusals():
     assert 'console.error("Export failed' not in page
 
 
-def test_pricing_copy_names_the_export_tier():
-    pricing = _read("frontend/app/pricing/page.tsx")
-    assert "MSC Adams & MATLAB/Simulink export" in pricing
-    pro_block = pricing.split('name: "Pro Engineer"', 1)[1].split('name: "Team Pass"', 1)[0]
-    assert "Simulink" not in pro_block, "PRO features must not advertise Adams/Simulink export"
+# The pricing page's export claim is checked by rendering the page in
+# frontend/tests/pageHonesty.test.ts ("MSC Adams & MATLAB/Simulink export"),
+# not by reading the .tsx.
