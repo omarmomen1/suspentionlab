@@ -29,14 +29,9 @@ def test_status_bar_uses_middle_truncation_with_tooltips():
     assert "title=" in component and "aria-label=" in component
 
 
-def test_middle_truncation_keeps_both_ends():
-    import subprocess, sys, json
-    script = (
-        "const { middleTruncate } = require('./frontend/lib/text.ts');"
-    )
-    # node/tsx is not guaranteed here; assert the algorithm contract instead.
-    src = _read("lib/text.ts")
-    assert "value.slice(0, head)" in src and "value.slice(value.length - tail)" in src
+# middleTruncate is covered by behaviour in frontend/tests/text.test.ts: both
+# ends kept, the cut marked in the middle, two similar identifiers told apart,
+# and never longer than the maximum it was given.
 
 
 # ---------- SL-18 ----------
@@ -51,19 +46,16 @@ def test_report_has_skeletons_and_a_bounded_retry():
 
 # ---------- SL-23 / SL-24 ----------
 
-def test_legal_and_status_pages_exist_and_are_honest():
-    dpa = _read("app/legal/dpa/page.tsx")
-    assert "not legal advice" in dpa and "Standard Contractual Clauses" in dpa
-    subs = _read("app/legal/subprocessors/page.tsx")
-    for vendor in ("Vercel", "Neon", "Groq", "Gumroad", "Stripe"):
-        assert vendor in subs, f"{vendor} missing from the subprocessor list"
-    security = _read("app/legal/security/page.tsx")
-    assert "Not certified" in security
-    assert "penetration test" in security.lower()
+def test_status_probe_is_bounded():
+    """The status page must abort its probe; an unbounded fetch hangs the page.
+
+    The copy these pages carry is checked by rendering them in
+    frontend/tests/pageHonesty.test.ts. This is the one thing on the page a
+    render cannot show, because it happens in a browser timer.
+    """
     status = _read("app/status/page.tsx")
     assert "/health" in status
     assert "AbortController" in status, "the probe must be bounded"
-    assert "First response" in status, "support SLO targets must be published"
 
 
 def test_contact_addresses_use_one_domain():
@@ -77,9 +69,7 @@ def test_contact_addresses_use_one_domain():
 
 # ---------- SL-03 ----------
 
-def test_paid_tiers_always_offer_a_real_purchase_path():
-    pricing = _read("app/pricing/page.tsx")
-    assert "Request invoice / PO" in pricing
-    assert "mailto:enterprise@suspensionlab.pro" in pricing
-    assert "the checkout figure is the one that applies" in pricing
-    assert "FSAE50" in pricing
+# The pricing page's purchase path is checked by rendering it:
+# frontend/tests/pageHonesty.test.ts asserts the invoice/PO button, the mailto
+# target, the checkout-figure sentence and the academic code as a visitor sees
+# them, and that the export tier the price includes is named.

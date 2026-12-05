@@ -68,8 +68,8 @@ def test_schema_defaults_do_not_expose_fabricated_identities():
 
 
 def test_studio_p1_experiment_durability_nvh_contracts():
-    exp_src = (ROOT / "frontend" / "app" / "experiment" / "page.tsx").read_text(encoding="utf-8")
-    assert "What happens if I increase front spring rate (k_s) by 10%?" in exp_src
+    # The experiment page's starting hypothesis is checked by rendering the
+    # page: frontend/tests/studioCopyHonesty.test.ts.
 
     dur_src = (ROOT / "frontend" / "app" / "durability" / "page.tsx").read_text(encoding="utf-8")
     assert "SCHEMATIC / PLACEHOLDER CONSTANTS" in dur_src
