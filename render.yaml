@@ -1,0 +1,64 @@
+# Render Blueprint: the free-plan home for the SuspensionLab frontend.
+#
+# The frontend stays a real Next.js server. middleware.ts runs the JWT route
+# guard and next.config.mjs rewrites /api/* to BACKEND_URL, which is what keeps
+# the session cookie first-party. Do not replace this with a static export.
+#
+# The API is not in this file. DEPLOY-FREE.md covers its two free options
+# (Hugging Face Docker Space, or the commented service at the bottom).
+services:
+  - type: web
+    name: suspensionlab-studio
+    runtime: node
+    plan: free
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    startCommand: npx next start -p $PORT
+    healthCheckPath: /
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "20.11.1"
+      # Empty means "same origin": the browser calls /api/* and next.config
+      # proxies it to BACKEND_URL. Baked in at build time.
+      - key: NEXT_PUBLIC_API_URL
+        value: ""
+      - key: NEXT_PUBLIC_STUDIO_MODE
+        value: "true"
+      - key: NEXT_PUBLIC_GUMROAD_PRO_URL
+        value: "https://suspendlab.gumroad.com/l/suspensionlab-pro"
+      - key: NEXT_PUBLIC_GUMROAD_TEAM_URL
+        value: "https://suspendlab.gumroad.com/l/suspensionlab-team"
+      # Read when the build evaluates the next.config rewrites. Set it before the
+      # first deploy, and redeploy after changing it. No trailing slash.
+      - key: BACKEND_URL
+        sync: false
+      # Same value as the API's JWT_SECRET_KEY. Without it the route guard is off
+      # (pages render, the API still rejects unauthenticated data calls).
+      - key: JWT_SECRET
+        sync: false
+
+  # ---------------------------------------------------------------------------
+  # Optional: run the API on Render too. Free is 512 MB, which is tight for
+  # scipy/numpy solves; a Hugging Face Space (2 vCPU / 16 GB) is the better free
+  # fit. Uncomment only if you want everything on one provider.
+  #
+  # - type: web
+  #   name: suspensionlab-api
+  #   runtime: docker
+  #   plan: free
+  #   dockerfilePath: ./Dockerfile.backend
+  #   dockerContext: .
+  #   healthCheckPath: /health
+  #   autoDeploy: false
+  #   envVars:
+  #     - key: DATABASE_URL
+  #       sync: false
+  #     - key: REDIS_URL
+  #       sync: false
+  #     - key: JWT_SECRET_KEY
+  #       sync: false
+  #     - key: FRONTEND_URL
+  #       sync: false
+  #     - key: ALLOW_ORIGINS
+  #       sync: false

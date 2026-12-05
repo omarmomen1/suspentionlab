@@ -11,6 +11,8 @@ metadata:
     "helm.sh/hook-weight": "-10"
 data:
   ENVIRONMENT: {{ .Values.environment | default "production" | quote }}
+  # Probes, Service and NetworkPolicy all use 8000; the image defaults to 7860.
+  PORT: "8000"
   PYTHONDONTWRITEBYTECODE: "1"
   REDIS_HOST: {{ include "suspensionlab.redisHost" . | quote }}
   REDIS_PORT: {{ include "suspensionlab.redisPort" . | quote }}
