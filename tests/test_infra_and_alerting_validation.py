@@ -4,7 +4,10 @@ tests/test_infra_and_alerting_validation.py
 Tests for Infrastructure, Kubernetes PDB and KEDA selectors, and Alerting validation (Findings 51-59).
 """
 
+import json
 import os
+import re
+
 import pytest
 import yaml
 
@@ -194,16 +197,54 @@ def test_worker_pdb_uses_max_unavailable():
     assert "minAvailable" not in content
 
 
+def _dockerfile_cmd_argv(content):
+    """Return the argv of the Dockerfile's final CMD, requiring JSON exec form."""
+    cmd_lines = [line.strip() for line in content.splitlines() if line.strip().startswith("CMD ")]
+    assert cmd_lines, "Dockerfile has no CMD"
+    try:
+        argv = json.loads(cmd_lines[-1][len("CMD "):])
+    except json.JSONDecodeError as exc:
+        raise AssertionError("CMD must be JSON exec form, not a shell string") from exc
+    assert isinstance(argv, list) and argv, "CMD must be JSON exec form, not a shell string"
+    return argv
+
+
+def _server_command(argv):
+    """The command that finally runs, unwrapped from a `sh -c "exec ..."` launcher."""
+    if len(argv) >= 3 and argv[0] in ("sh", "/bin/sh") and argv[1] == "-c":
+        shell = argv[2]
+        assert shell.startswith("exec "), (
+            "a sh -c launcher must exec the server so it becomes PID 1 and receives SIGTERM directly"
+        )
+        return shell[len("exec "):]
+    return " ".join(argv)
+
+
 def test_dockerfiles_non_root_multistage_exec_cmd():
-    """Verify root Dockerfile and Dockerfile.backend use multi-stage, non-root USER, and exec CMD."""
+    """Verify root Dockerfile and Dockerfile.backend use multi-stage, non-root USER, and an exec CMD.
+
+    The CMD is checked for what it has to do, not for one exact spelling: it runs
+    uvicorn on suspensionlab.backend.api.main:app, it execs so the server is PID 1
+    and gets SIGTERM, it binds 0.0.0.0, and it takes the port from $PORT with a
+    fallback so a host that injects a port needs no rebuild. docker-compose and the
+    Helm configmap pin PORT=8000, so the published port does not move either way.
+    """
     for df_path in ["Dockerfile", "Dockerfile.backend"]:
         with open(df_path, "r", encoding="utf-8") as f:
             content = f.read()
 
         assert "AS builder" in content
         assert "USER appuser" in content
-        assert 'CMD ["python", "-m", "uvicorn"' in content
         assert "ENV PYTHONUNBUFFERED=1" in content
+
+        command = _server_command(_dockerfile_cmd_argv(content))
+        assert "python -m uvicorn suspensionlab.backend.api.main:app" in command
+        assert "--host 0.0.0.0" in command
+        assert "--port" in command
+        assert "${PORT:-" in command or "--port 8000" in command, "the listen port must come from $PORT with a fallback"
+        workers = re.search(r"--workers\s+(\d+)", command)
+        assert workers and int(workers.group(1)) >= 1, "uvicorn must run with an explicit, positive worker count"
+        assert "&&" not in command and ";" not in command, "nothing may wrap the server that could swallow its exit code"
 
 
 def test_terraform_secondary_eks_and_ecr_replication():
