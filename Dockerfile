@@ -56,11 +56,14 @@ ENV GIT_COMMIT=${GIT_COMMIT}
 ENV PYTHONUNBUFFERED=1
 ENV NUMBA_CACHE_DIR="/tmp"
 
-EXPOSE 8000
+# Documentation only; the real port comes from $PORT at run time (see CMD).
+EXPOSE 7860 8000
 
 # Drop privileges to non-root appuser
 USER appuser
 
 # Exec form CMD for clean SIGTERM / SIGINT signal propagation
-CMD ["python", "-m", "uvicorn", "suspensionlab.backend.api.main:app", \
-     "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# The host-provided port wins: Render and Cloud Run inject $PORT, a Hugging Face
+# Docker Space expects 7860 and sets nothing. docker-compose and the Helm chart
+# pin PORT=8000 so their published port is unchanged.
+CMD ["sh", "-c", "exec python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 2"]

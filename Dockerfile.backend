@@ -60,8 +60,9 @@ ENV GIT_COMMIT=${GIT_COMMIT}
 ENV PYTHONUNBUFFERED=1
 ENV NUMBA_CACHE_DIR="/tmp"
 
-# P2-INFRA-03: aligned with docker-compose port mapping (8000:8000)
-EXPOSE 8000
+# P2-INFRA-03: docker-compose maps 8000:8000; a Hugging Face Space expects 7860.
+# EXPOSE is documentation only; the real port comes from $PORT at run time.
+EXPOSE 7860 8000
 
 # FIXED: Drop to non-root user before executing the server.
 # The Kubernetes securityContext (runAsNonRoot: true, runAsUser: 1001) in
@@ -73,5 +74,7 @@ USER appuser
 # (db-migration-job.yaml). Running migrations in CMD caused a race condition:
 # multiple pod replicas would simultaneously attempt schema migrations on startup,
 # risking table locks and data corruption.
-CMD ["python", "-m", "uvicorn", "suspensionlab.backend.api.main:app", \
-     "--host", "0.0.0.0", "--port", "8000", "--workers", "2"]
+# The host-provided port wins: Render and Cloud Run inject $PORT, a Hugging Face
+# Docker Space expects 7860 and sets nothing. docker-compose and the Helm chart
+# pin PORT=8000 so their published port is unchanged.
+CMD ["sh", "-c", "exec python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 2"]
