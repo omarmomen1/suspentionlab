@@ -2139,7 +2139,8 @@ export interface CorrelationCockpitResponse {
   track_ref: string;
   channels: ChannelCorrelationEntry[];
   correlation_health: {
-    overall_r2: number;
+    /** null when no channel could be scored */
+    overall_r2: number | null;
     channel_r2: Record<string, number>;
     total_samples: number;
     missingness_pct: number;
