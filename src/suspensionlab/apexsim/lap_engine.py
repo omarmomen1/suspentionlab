@@ -56,6 +56,26 @@ from suspensionlab.apexsim.truth_registry import (
 CORNERS: Tuple[str, str, str, str] = ("FL", "FR", "RL", "RR")
 
 
+
+def _rollover_lateral_limit_g(c: dict) -> float:
+    """Rigid-body rollover threshold in g: a_y/g = t / (2 h), on the narrower track.
+
+    A car cannot sustain a lateral acceleration above this: the inside wheels
+    leave the ground and the remaining roll moment is reacted by nothing. Using
+    the narrower track makes the limit the conservative one of the two axles.
+    """
+    t = min(c["track_f"], c["track_r"])
+    return t / (2.0 * max(c["h"], 1e-9)) * 9.81
+
+
+def _cap_lateral(c: dict, a_y: float) -> Tuple[float, bool]:
+    """Clamp lateral acceleration to the rollover limit. Returns (a_y, capped)."""
+    lim = _rollover_lateral_limit_g(c)
+    if abs(a_y) <= lim:
+        return a_y, False
+    return (lim if a_y >= 0.0 else -lim), True
+
+
 class LapEngineError(ValueError):
     """The solver was given something it cannot simulate."""
 
@@ -220,6 +240,8 @@ class ApexLapEngine:
         self.tire_rear = tire_rear
         self.rack = rack
         self.config = config or LapConfig()
+        # set when any node's lateral acceleration was clamped at the rollover limit
+        self._rollover_capped = False
         if self.config.max_passes < 1:
             raise LapEngineError("max_passes must be at least 1")
         if self.config.sectors < 1:
@@ -323,6 +345,9 @@ class ApexLapEngine:
         a_x: float,
         lltd: float,
     ) -> Tuple[float, float, float, float]:
+        a_y, capped = _cap_lateral(c, a_y)
+        if capped:
+            self._rollover_capped = True
         vertical = c["mass"] * self._az_at(node, speed)
         aero = 0.5 * self.config.rho * speed * speed
         long_transfer = c["mass"] * a_x * c["h"] / c["wheelbase"]
@@ -710,6 +735,13 @@ class ApexLapEngine:
                    float(self.track.s[int(n_deep)]))
             )
 
+        if self._rollover_capped:
+            warnings.append(
+                "LATERAL_G_LIMIT: lateral acceleration was clamped at the rigid-body rollover threshold "
+                "a_y = t/(2h) on at least one node, so the reported lateral g and lap time do not assume the "
+                "car can corner past the point where its inside wheels lift."
+            )
+
         return LapResult(
             lap_time_s=lap_time,
             speed_profile=speed,
@@ -758,6 +790,9 @@ class ApexLapEngine:
         g = self.config.gravity
 
         def _flat_loads(speed_ms: float, a_y: float) -> Tuple[float, float, float, float]:
+            a_y, capped = _cap_lateral(c, a_y)
+            if capped:
+                self._rollover_capped = True
             vertical = mass * g
             aero = 0.5 * self.config.rho * speed_ms * speed_ms
             n_front = vertical * c["wdf"] + aero * c["cla_f"]
