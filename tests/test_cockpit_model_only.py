@@ -113,4 +113,15 @@ def test_constant_everything_scores_no_channel_as_good():
 
 def test_no_invented_holdout_score():
     r = _run()
-    assert r["correlation_health"]["holdout_r2"] == pytest.approx(0.1057, abs=1e-3)
+    # 0.1057 was this anchor while the cockpit carried 320 kg sprung / 45 kg unsprung in
+    # DEFAULT_FORWARD_PARAMS and used them as if the vehicle had supplied them. Those masses
+    # are now the labelled class-typical 300 kg / 35 kg, so the forward model moves and the
+    # holdout score with it.
+    #
+    # The number the app reports is rounded to four places at
+    # telemetry_correlation_service.py:412, so it is 0.11. Unrounded it is
+    # 0.11002645212187821, against 0.10567352676551273 before the mass change.
+    # The tolerance is 1e-6, one hundredth of that rounding step, so a drift smaller than
+    # the fourth decimal still fails: the point of this test is that the score is computed
+    # from the model and pinned, not invented and not merely close.
+    assert r["correlation_health"]["holdout_r2"] == pytest.approx(0.11, abs=1e-6)
