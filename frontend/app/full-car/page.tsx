@@ -32,6 +32,7 @@ import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { fullCarVehicleLabel } from "../../lib/v2/studioVehicleLabel";
+import { type SolveStage, longSolveNote, solveElapsedSeconds, solveProgressText } from "../../lib/solveProgress";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { FCAR_INVENTORY, FCAR_PANELS } from "./inventory";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -225,6 +226,23 @@ function FullCarDashboard() {
   const { pollJob } = useJobPolling();
 
   const [isRunning, setIsRunning] = useState(false);
+  // A solve reports nothing until it returns, so the page shows the stage it is
+  // on and how long it has been waiting; without that a 4 s solve and a 100 s
+  // solve read identically.
+  const [solveStartedAt, setSolveStartedAt] = useState<number | null>(null);
+  const [solveStage, setSolveStage] = useState<SolveStage>("request");
+  const [solveNow, setSolveNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!isRunning) {
+      setSolveStartedAt(null);
+      return;
+    }
+    setSolveNow(Date.now());
+    const timer = setInterval(() => setSolveNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [isRunning]);
+  const solveElapsed = solveElapsedSeconds(solveStartedAt, solveNow);
+  const solveNote = longSolveNote(solveElapsed);
   const [isSaving,  setIsSaving]  = useState(false);
   const [results,   setResults]   = useState<FullCarState | null>(null);
   const [lastValidResults, setLastValidResults] = useState<FullCarResults | null>(null);
@@ -322,6 +340,8 @@ function FullCarDashboard() {
 
   const runSimulation = async () => {
     setIsRunning(true);
+    setSolveStartedAt(Date.now());
+    setSolveStage("request");
     setSimError(null);
     try {
       const res = await fetchWithAuth("/api/v1/simulate/full-car", {
@@ -330,6 +350,7 @@ function FullCarDashboard() {
         body: JSON.stringify(buildPayload()),
       });
       const data = await res.json();
+      if (data.job_id) setSolveStage("job");
       if (!res.ok) {
         const msg = data.message ?? data.detail ?? "Simulation failed";
         setSimError(msg);
@@ -597,7 +618,16 @@ function FullCarDashboard() {
           {isRunning && (
             <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
               <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
-              <div className="text-center"><p className="text-sm font-medium text-gray-400 mb-1">Running LTI Solver…</p></div>
+              <div className="text-center">
+                <p className="text-sm font-medium text-gray-300 mb-1" role="status" aria-live="polite" data-testid="solve-progress">
+                  {solveProgressText(solveStage, solveElapsed)}
+                </p>
+                {solveNote && (
+                  <p className="text-xs text-gray-400 max-w-xs mx-auto leading-relaxed" data-testid="solve-progress-note">
+                    {solveNote}
+                  </p>
+                )}
+              </div>
             </div>
           )}
 
