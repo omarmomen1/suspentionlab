@@ -165,11 +165,27 @@ def _fresh_job_clause(cutoff):
     coalesce, not `last_heartbeat IS NULL OR ...`: a row with no heartbeat stamp
     falls back to started_at, so an insert that never got a beat cannot look
     fresh forever.
+
+    A row with NEITHER stamp counts as fresh. There is no evidence it is stale,
+    and the two mistakes are not the same size: counting a dead row costs one
+    429 the user can retry, while not counting a live row puts two solver jobs
+    on one slot. This is not hypothetical — `started_at` and `last_heartbeat`
+    are nullable with no server default in the schema (alembic/versions/
+    7e44398ceef5_initial_schema.py), so a row inserted by anything other than
+    the ORM has NULL in both, and `NULL >= cutoff` is NULL: the row vanished
+    from the count. On Postgres (CI, Alembic-built schema) four seeded RUNNING
+    jobs counted as zero and the 429 became a 202; on SQLite (`create_all`, with
+    the model's server_default) the same rows got timestamps and counted.
     """
-    from sqlalchemy import func
+    from sqlalchemy import and_, func, or_
     from suspensionlab.backend.database.models.job import JobRecord
 
-    return func.coalesce(JobRecord.last_heartbeat, JobRecord.started_at) >= cutoff
+    stamped = func.coalesce(JobRecord.last_heartbeat, JobRecord.started_at)
+    unstamped = and_(
+        JobRecord.last_heartbeat.is_(None),
+        JobRecord.started_at.is_(None),
+    )
+    return or_(stamped >= cutoff, unstamped)
 
 
 async def reap_stale_jobs(db, user_id: str | None = None) -> int:

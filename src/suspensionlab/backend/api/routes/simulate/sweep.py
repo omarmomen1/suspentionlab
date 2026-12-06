@@ -146,11 +146,15 @@ def _sweep_chunk_columns(n_columns: int, chunk_columns: int | None = None) -> in
     is already holding other work the chunk shrinks instead of the request
     failing, so the sweep stays inside memory either way.
     """
-    from suspensionlab.backend.core.memory_budget import available_compute_mb
+    from suspensionlab.backend.core.memory_budget import NO_LIMIT, available_compute_mb
 
     if chunk_columns:
         return max(1, min(int(chunk_columns), n_columns))
-    fits = int(available_compute_mb() / SWEEP_MB_PER_COLUMN)
+    free_mb = available_compute_mb()
+    if free_mb == NO_LIMIT:
+        # No ceiling on this process, so the measured chunk is the bound.
+        return max(1, min(n_columns, SWEEP_CHUNK_COLUMNS))
+    fits = int(free_mb / SWEEP_MB_PER_COLUMN)
     return max(1, min(n_columns, SWEEP_CHUNK_COLUMNS, max(fits, SWEEP_MIN_CHUNK_COLUMNS)))
 
 

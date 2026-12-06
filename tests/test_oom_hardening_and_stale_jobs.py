@@ -177,6 +177,96 @@ def test_chunk_figure_is_the_measured_one():
     assert 0.4 <= SWEEP_MB_PER_COLUMN <= 0.6
 
 
+# ── 2b. The ceiling is the container's, not a constant ───────────────────────
+#
+# The guard used to compare the process's RSS to a hardcoded 512 MB. In CI that
+# process is the pytest runner: 3000 tests under --cov, well past 416 MB, so
+# "free" clamped to zero and a 0.55 MB sweep was refused with "about 0 MB
+# free". The limit now comes from the container's cgroup, and these tests give
+# the guard a real limit file to read instead of asserting on this box's numbers.
+
+
+def _container_limit(tmp_path, monkeypatch, text: str, name: str = "memory.max"):
+    """Point the guard at one cgroup limit file containing `text`."""
+    path = tmp_path / name
+    path.write_text(text, encoding="ascii")
+    monkeypatch.setattr(memory_budget, "CGROUP_LIMIT_FILES", (str(path),))
+    monkeypatch.delenv("SL_INSTANCE_MEMORY_MB", raising=False)
+    return path
+
+
+def test_guard_admits_a_small_request_when_the_container_is_large(tmp_path, monkeypatch):
+    """CI's refusal, as a test: a 600 MB runner is not a 512 MB API instance."""
+    _container_limit(tmp_path, monkeypatch, str(8 * 1024 * 1024 * 1024))
+    monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: 600.0)
+
+    assert memory_budget.instance_memory_mb() == 8192.0
+    # 0.55 MB is the request that was refused with "about 0 MB free".
+    memory_budget.require_compute_mb(0.55, what="the sweep grid", reduce_hint="grid_res")
+
+
+def test_guard_still_refuses_on_a_512_mb_container(tmp_path, monkeypatch):
+    """Unchanged where it matters: a real 512 MB instance with no room left."""
+    _container_limit(tmp_path, monkeypatch, str(512 * 1024 * 1024))
+    monkeypatch.setattr(
+        memory_budget, "current_rss_mb", lambda: 512.0 - memory_budget.RESERVE_MB
+    )
+
+    with pytest.raises(HTTPException) as exc:
+        memory_budget.require_compute_mb(0.55, what="the sweep grid", reduce_hint="grid_res")
+
+    assert exc.value.status_code == 413
+    assert "512 MB" in exc.value.detail
+    assert "about 0 MB free" in exc.value.detail
+    assert "Nothing was run" in exc.value.detail
+
+
+def test_guard_reads_v1_bytes_and_both_no_limit_spellings(tmp_path, monkeypatch):
+    """v1 states bytes and spells no-limit as a huge number; v2 spells it `max`."""
+    _container_limit(
+        tmp_path, monkeypatch, str(1024 * 1024 * 1024), name="memory.limit_in_bytes"
+    )
+    assert memory_budget.instance_memory_mb() == 1024.0
+
+    _container_limit(tmp_path, monkeypatch, "max")
+    assert memory_budget.instance_memory_mb() == memory_budget.NO_LIMIT
+
+    _container_limit(tmp_path, monkeypatch, "9223372036854771712")
+    assert memory_budget.instance_memory_mb() == memory_budget.NO_LIMIT
+
+
+def test_falls_back_to_512_only_when_no_limit_is_readable(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        memory_budget, "CGROUP_LIMIT_FILES", (str(tmp_path / "absent"),)
+    )
+    monkeypatch.delenv("SL_INSTANCE_MEMORY_MB", raising=False)
+    assert memory_budget.instance_memory_mb() == memory_budget.DEFAULT_INSTANCE_MEMORY_MB
+
+
+def test_explicit_ceiling_wins_over_the_container(tmp_path, monkeypatch):
+    _container_limit(tmp_path, monkeypatch, str(512 * 1024 * 1024))
+    monkeypatch.setenv("SL_INSTANCE_MEMORY_MB", "2048")
+    assert memory_budget.instance_memory_mb() == 2048.0
+
+
+def test_no_limit_means_no_refusal_and_the_measured_chunk(tmp_path, monkeypatch):
+    """An unconstrained process gets the full measured chunk, not int(inf)."""
+    _container_limit(tmp_path, monkeypatch, "max")
+    monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: 600.0)
+
+    assert memory_budget.available_compute_mb() == memory_budget.NO_LIMIT
+    assert sweep_route._sweep_chunk_columns(625) == SWEEP_CHUNK_COLUMNS
+    assert_sweep_fits(20)
+
+    params = []
+    for i in range(5):
+        p = QuarterCarParams()
+        p.k_s = 19000.0 + 2500.0 * i
+        params.append(p)
+    profile = RoadProfile(profile_type="step", amplitude=0.05)
+    assert _sweep_metrics_in_chunks(params, profile) == _sweep_metrics_vectorized(params, profile)
+
+
 # ── 3. A dead process must not hold the concurrency slot ─────────────────────
 
 
@@ -296,6 +386,65 @@ async def test_recent_cancel_requested_row_is_left_alone(concurrency_user):
         await assert_user_concurrency(db, str(concurrency_user), "FREE")
 
     assert await _status_of(job_id) == "CANCEL_REQUESTED"
+
+
+async def _set_stamps(job_id, **values) -> None:
+    """Write the job's stamps directly, including NULL.
+
+    The ORM treats None on a column with a server default as "use the default",
+    so the NULLs the migrated schema produces can only be reproduced with SQL.
+    """
+    from sqlalchemy import update
+    from suspensionlab.backend.database.core import SessionLocal
+    from suspensionlab.backend.database.models.job import JobRecord
+
+    async with SessionLocal() as db:
+        await db.execute(update(JobRecord).where(JobRecord.id == job_id).values(**values))
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_running_job_with_no_timestamps_still_holds_its_slot(concurrency_user):
+    """CI's 202: a RUNNING row with NULL in both stamps counted as zero.
+
+    `started_at` and `last_heartbeat` are nullable with no server default in the
+    Alembic schema, so `coalesce(...) >= cutoff` was NULL and the row vanished
+    from the count: four seeded RUNNING jobs read as zero and the 429 became a
+    202. A row with no evidence of being stale must count.
+    """
+    from suspensionlab.backend.core.compute_governance import assert_user_concurrency
+    from suspensionlab.backend.database.core import SessionLocal
+
+    job_id = await _add_job(concurrency_user, status="RUNNING", age_seconds=5)
+    await _set_stamps(job_id, started_at=None, last_heartbeat=None)
+
+    async with SessionLocal() as db:
+        with pytest.raises(HTTPException) as exc:
+            await assert_user_concurrency(db, str(concurrency_user), "FREE")
+
+    assert exc.value.status_code == 429
+    assert "1 running" in exc.value.detail
+    assert await _status_of(job_id) == "RUNNING"
+
+
+@pytest.mark.asyncio
+async def test_a_job_that_never_heartbeated_still_ages_out(concurrency_user):
+    """Unknown stamps count; a start stamp that is genuinely old still frees the slot."""
+    from suspensionlab.backend.core.compute_governance import (
+        STALE_JOB_SECONDS,
+        assert_user_concurrency,
+    )
+    from suspensionlab.backend.database.core import SessionLocal
+
+    job_id = await _add_job(
+        concurrency_user, status="RUNNING", age_seconds=STALE_JOB_SECONDS + 60
+    )
+    await _set_stamps(job_id, last_heartbeat=None)
+
+    async with SessionLocal() as db:
+        await assert_user_concurrency(db, str(concurrency_user), "FREE")
+
+    assert await _status_of(job_id) == "TIMEOUT"
 
 
 def test_stale_window_is_derived_from_real_job_durations():
