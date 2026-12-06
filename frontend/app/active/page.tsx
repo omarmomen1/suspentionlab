@@ -15,6 +15,7 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
 import { LIME, MUTED } from "../../lib/chartTheme";
 import { ACTIVE_PANELS as PANELS, ACTIVE_INVENTORY as INVENTORY } from "./inventory";
+import { hoverLabel } from "../../components/sim/theme";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -27,7 +28,7 @@ const DARK_BASE = {
   legend:        { font: { color: "#777", size: 10 }, bgcolor: "rgba(0,0,0,0)", orientation: "h" as const, y: -0.15 },
   margin:        { l: 58, r: 18, t: 32, b: 55 },
   autosize:      true,
-  hoverlabel:    { bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } },
+  hoverlabel:    hoverLabel({ bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } }),
 };
 
 function darkLayout(overrides: Record<string, unknown> = {}) {
