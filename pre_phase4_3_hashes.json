@@ -31,7 +31,7 @@
     "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
     "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
     "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
-    "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
+    "src/suspensionlab/physics/handling_analysis.py": "24b0ad2a6e21a1a3f5eb3dfd9c0bf4380008abee4ff3e992cc8a4c81024b492b",
     "src/suspensionlab/physics/handling_model.py": "1b48776ddae1b0b6fa34659ae1c7cfa2e7ca407b52183fd962673fbd821bf16c",
     "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
     "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "handling_confidence_not_scored_previous_hashes": {
+      "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f"
+    },
+    "handling_confidence_not_scored_notes": "Provenance-label re-certification under the owner's standing rule of 2026-12-06: a change confined to what a number claims about itself may enter a hash-pinned physics file without his signature when the PR proves no physical computation changed and updates this manifest in the same diff. handling_analysis.py only, in the comparison return dict around L718: score_pct 94.0 -> None, rating HIGH -> NOT SCORED, and the rationale text no longer claims a validation the run did not perform. No equation, coefficient or solver input changed; no consumer does arithmetic on score_pct (the single reader is the handling page, which renders it). No manifest or golden key moved."
   }
 }
