@@ -170,7 +170,7 @@ class CanonicalVehicleSpec:
 CANONICAL_PRESETS: Dict[str, CanonicalVehicleSpec] = {
     "compact_hatchback": CanonicalVehicleSpec(
         name="Compact Hatchback",
-        description="Everyday C-segment passenger hatchback with balanced comfort/handling compromise.",
+        description="Everyday C-segment passenger hatchback with balanced comfort/handling compromise. Class-typical values, not measured from a specific car.",
         m_s=1150.0,
         m_uf=40.0,
         m_ur=35.0,
@@ -196,7 +196,7 @@ CANONICAL_PRESETS: Dict[str, CanonicalVehicleSpec] = {
     ),
     "gt3_touring": CanonicalVehicleSpec(
         name="GT3 Touring",
-        description="High-downforce GT3 sports race car with stiff springs, low CG, and high grip.",
+        description="High-downforce GT3 sports race car with stiff springs, low CG, and high grip. Class-typical values, not measured from a specific car.",
         m_s=1250.0,
         m_uf=45.0,
         m_ur=48.0,
@@ -222,7 +222,7 @@ CANONICAL_PRESETS: Dict[str, CanonicalVehicleSpec] = {
     ),
     "formula_sae": CanonicalVehicleSpec(
         name="Formula SAE",
-        description="Ultra-lightweight open-wheel competition race car with direct pullrod/pushrod suspension.",
+        description="Ultra-lightweight open-wheel competition race car with direct pullrod/pushrod suspension. Class-typical values, not measured from a specific car.",
         m_s=200.0,
         m_uf=9.0,
         m_ur=10.0,
