@@ -81,7 +81,19 @@ jobs:
       JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
 
     steps:
+      # Full history for this job only. The hygiene and reconciliation suites compare the working
+      # tree against origin/master and walk master's manifest history, to prove the reconciliation
+      # key never blessed a state master did not hold. A depth-1 checkout made those tests skip,
+      # so the assertion that matters most never ran in CI. Cost: one full fetch of a 51 MB
+      # repository, on a job that already runs close to an hour.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch master for the manifest history tests
+        # fetch-depth 0 brings the history of the ref being built; origin/master is what the
+        # suites read, so fetch it by name rather than relying on the default refspec.
+        run: git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
 
       - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
         with:

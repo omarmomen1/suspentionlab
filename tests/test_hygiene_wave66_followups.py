@@ -39,57 +39,68 @@ def test_frozen_physics_hashes_are_clean_and_81():
 RECONCILIATION_KEY = "frozen_hash_reconciliation_previous_hashes"
 
 
-def recorded_previous_hashes(manifest: dict) -> dict:
-    """Every file's recorded previous hash, merged from all provenance *_previous_hashes entries.
+def recorded_previous_hashes(manifest: dict, master: dict | None = None) -> dict:
+    """The previous hash the guard will use for each file.
 
-    The reconciliation key is applied last, by name, so the value it holds wins for the files
-    it names however the provenance block is ordered. Precedence used to come from insertion
-    order: the key only won because it sat after roll_dist_construction and wave5a2, and
-    sorting the block alphabetically silently reverted all twelve files to their stale
-    records with every test still green.
+    Precedence is by what this PR wrote, not by where a key sits or what it is called. A
+    provenance block that this PR added or changed wins, because that is the block the PR wrote
+    for the files it moves. The reconciliation key is the fallback, consulted only for a file
+    no such block names.
+
+    That ordering matters in the failure direction: the reconciliation key is a snapshot of
+    master at one commit, so every later re-certification makes it stale. Under "reconciliation
+    wins by name" a stale entry overrode the block the PR had just written and turned master
+    red until somebody hand-advanced the snapshot (PR #241 did exactly that to master). Under
+    this order a stale entry can only be consulted when the PR stayed silent about the file,
+    which the standing rule already forbids.
+
+    Blocks are read in name order so the result never depends on the order of the JSON object.
     """
     provenance = manifest["provenance"]
     recorded: dict = {}
-    for key, val in provenance.items():
-        if key == RECONCILIATION_KEY:
+    for key in sorted(provenance):
+        val = provenance[key]
+        if key == RECONCILIATION_KEY or not key.endswith("_previous_hashes") or not isinstance(val, dict):
             continue
-        if key.endswith("_previous_hashes") and isinstance(val, dict):
-            recorded.update(val)
+        if master is not None and master["provenance"].get(key) == val:
+            continue  # this block is master's, not this PR's
+        recorded.update(val)
     reconciliation = provenance.get(RECONCILIATION_KEY)
     if isinstance(reconciliation, dict):
-        recorded.update(reconciliation)
+        for path, previous in reconciliation.items():
+            recorded.setdefault(path, previous)
     return recorded
 
 
 def files_without_a_master_recert(current: dict, master: dict) -> set:
     """The wave66 rule, in one place so a test can drive it directly.
 
-    A frozen file whose certified hash differs from master's may only differ if some
-    provenance record holds master's exact hash for it. Returns the files that break that.
+    A frozen file whose certified hash differs from master's may only differ if a provenance
+    record holds master's exact hash for it. Returns the files that break that, each named.
     """
-    recorded = recorded_previous_hashes(current)
-    changed = {p for p in master if master[p] != current["physics"].get(p)}
-    return {p for p in changed if recorded.get(p) != master[p]}
+    recorded = recorded_previous_hashes(current, master)
+    changed = {p for p in master["physics"] if master["physics"][p] != current["physics"].get(p)}
+    return {p for p in changed if recorded.get(p) != master["physics"][p]}
 
 
-def master_physics_block():
-    """origin/master's physics block, or None when git or origin/master is not available."""
+def master_manifest():
+    """origin/master's manifest, or None when git or origin/master is not available."""
     try:
         old = subprocess.run(["git", "show", "origin/master:pre_phase4_3_hashes.json"], cwd=ROOT,
                              capture_output=True, text=True, check=True).stdout
     except Exception:
         return None
-    return json.loads(old)["physics"]
+    return json.loads(old)
 
 
 def test_physics_hash_block_identical_to_master_if_git_available():
-    base = master_physics_block()
+    base = master_manifest()
     if base is None:
         pytest.skip("origin/master not available")
     cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
-    assert set(base) == set(cur["physics"])
-    # A hash may differ from master only through a recorded re-cert: provenance *_previous_hashes
-    # must hold master's exact hash for that file.
+    assert set(base["physics"]) == set(cur["physics"])
+    # A hash may differ from master only through a recorded re-cert: a provenance block this PR
+    # wrote, or the reconciliation fallback, must hold master's exact hash for that file.
     assert files_without_a_master_recert(cur, base) == set()
 
 
