@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import PlanGate from "../../components/PlanGate";
 import PDFExport from "../../components/PDFExport";
 import { lap14Report, trackFromPayload } from "../../lib/report/lap14";
+import { type SolveStage, longSolveNote, solveElapsedSeconds, solveProgressText, stageForLapPhase } from "../../lib/solveProgress";
 import Plot from "../../components/sim/Plot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
@@ -109,6 +110,22 @@ export default function Lap14Page() {
   const [result, setResult] = useState<Lap14Payload | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The solver reports no progress, so the page shows the stage it is on and how
+  // long it has waited. A two-minute lap otherwise looks like a stuck button.
+  const [solveStartedAt, setSolveStartedAt] = useState<number | null>(null);
+  const [solveStage, setSolveStage] = useState<SolveStage>("request");
+  const [solveNow, setSolveNow] = useState<number>(() => Date.now());
+  useEffect(() => {
+    if (!busy) {
+      setSolveStartedAt(null);
+      return;
+    }
+    setSolveNow(Date.now());
+    const timer = setInterval(() => setSolveNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [busy]);
+  const solveElapsed = solveElapsedSeconds(solveStartedAt, solveNow);
+  const solveNote = longSolveNote(solveElapsed);
   const [bucket, setBucket] = useState(0);
   // View mode and pinning for this page. Neither touches the solver, so switching mode
   // never costs a run, and every panel stays mounted either way.
@@ -125,13 +142,19 @@ export default function Lap14Page() {
       setErr((track as { error: string }).error);
       return;
     }
+    setSolveStage("request");
+    setSolveStartedAt(Date.now());
     setBusy(true);
     try {
-      const res = await runLap14(fetchWithAuth as never, {
-        ...track,
-        solver_mode: "DYNAMIC_TRANSIENT_14DOF",
-        tire_model: "DYNAMIC",
-      });
+      const res = await runLap14(
+        fetchWithAuth as never,
+        {
+          ...track,
+          solver_mode: "DYNAMIC_TRANSIENT_14DOF",
+          tire_model: "DYNAMIC",
+        },
+        (phase) => setSolveStage(stageForLapPhase(phase)),
+      );
       const tel = res.telemetry;
       if (!tel || channel(tel, "unsprung_travel_fl_mm").values.length === 0) {
         setResult(null);
@@ -295,6 +318,12 @@ export default function Lap14Page() {
             }
           />
         </div>
+        {busy && (
+          <div role="status" aria-live="polite" data-testid="solve-progress" className="text-sm text-zinc-300 max-w-3xl space-y-1">
+            <p className="font-mono">{solveProgressText(solveStage, solveElapsed)}</p>
+            {solveNote && <p data-testid="solve-progress-note" className="text-xs text-zinc-400">{solveNote}</p>}
+          </div>
+        )}
         {err && <div role="alert" className="text-sm text-rose-400 max-w-3xl">{err}</div>}
 
         {!result && !err && !busy && (

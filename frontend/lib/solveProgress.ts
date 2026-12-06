@@ -48,3 +48,12 @@ export function longSolveNote(elapsedSeconds: number): string | null {
   if (!(elapsedSeconds >= LONG_SOLVE_SECONDS)) return null;
   return "Still solving. The solver reports no progress while it runs; the charts appear when it returns.";
 }
+
+/**
+ * Which stage a lap run is in, from the phase runLap14 reports. "running" is the
+ * submit; "queued" and "polling" mean the API has accepted the run and the page
+ * is waiting on the job.
+ */
+export function stageForLapPhase(phase: "running" | "queued" | "polling"): SolveStage {
+  return phase === "running" ? "request" : "job";
+}
