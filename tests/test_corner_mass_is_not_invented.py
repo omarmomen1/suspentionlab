@@ -63,10 +63,23 @@ def test_the_experiment_says_nothing_when_the_car_supplies_both_masses():
     assert kpis["corner_mass_assumption"] is None
 
 
-def test_the_tire_load_constraint_carries_the_assumption_in_its_detail():
+def test_an_assumed_mass_reports_the_margin_but_withholds_the_verdict():
     _, rows = check_engineering_constraints({"k_s": 35000.0}, {"tire_load_variation_n": 3000.0})
     row = next(r for r in rows if r["constraint"] == "Tire Dynamic Normal Load Margin")
+    assert row["passed"] is None
+    assert "NOT JUDGED" in row["detail"]
     assert "assumed" in row["detail"]
+    assert "VIOLATION" not in row["detail"]
+    assert row["limit"] == "< 2629 N"
+
+
+def test_a_supplied_mass_gets_a_real_verdict():
+    supplied = {"m_s": 285.0, "m_u": 45.0, "k_s": 35000.0, "c": 2200.0, "MR": 0.85}
+    _, rows = check_engineering_constraints(dict(supplied), {"tire_load_variation_n": 3000.0})
+    row = next(r for r in rows if r["constraint"] == "Tire Dynamic Normal Load Margin")
+    assert row["passed"] is False
+    assert "VIOLATION" in row["detail"]
+    assert "NOT JUDGED" not in row["detail"]
 
 
 def test_tire_load_margin_limit_follows_the_supplied_masses():

@@ -355,18 +355,29 @@ def check_engineering_constraints(cand_params: Dict[str, Any], cand_metrics: Dic
     corner = resolve_corner_masses_with_source(cand_params, context="tire load margin")
     static_fz = (corner.m_s + corner.m_u) * 9.81
     max_var_limit = static_fz * 0.80  # 80% of static weight
-    passed_tire = tire_var <= max_var_limit
-    all_passed = all_passed and passed_tire
+    # A verdict is a claim about the car. From an assumed corner mass it is not one, so the
+    # margin is reported and the judgement withheld: `passed` is None, never True or False.
+    judged = not corner.is_assumed
+    passed_tire = (tire_var <= max_var_limit) if judged else None
+    all_passed = all_passed and (passed_tire is not False)
+    if judged:
+        detail = (
+            "Contact patch force remains safely positive"
+            if passed_tire
+            else "VIOLATION: Contact patch unweighting risk"
+        )
+    else:
+        detail = (
+            "NOT JUDGED: the margin is reported, but a pass or violation needs the car's own corner mass. "
+            + (corner.notice() or "")
+        )
     constraints.append({
         "constraint": "Tire Dynamic Normal Load Margin",
         "limit": f"< {max_var_limit:.0f} N",
         "actual": f"{tire_var:.0f} N",
         "unit": "N",
         "passed": passed_tire,
-        "detail": (
-            ("Contact patch force remains safely positive" if passed_tire else "VIOLATION: Contact patch unweighting risk")
-            + (f" ({corner.notice()})" if corner.notice() else "")
-        ),
+        "detail": detail,
     })
 
     return all_passed, constraints
