@@ -1065,7 +1065,13 @@ class TelemetryCorrelationService:
         elif model_type == "half_car":
             from suspensionlab.physics.half_car import HalfCarParams, run_half_car_analysis, RoadProfile
             hc_p = HalfCarParams(
-                m_s=p_dict.get("m_s", 640.0),
+                # HalfCarParams.m_s is the whole car's sprung mass (half_car.py:46) and the
+                # model drives one body state: the body acceleration row is
+                # A[1,0] = -(k_sf + k_sr) / m_s (half_car.py:233) with one pitch inertia about
+                # it. The resolver gives a per-corner mass, so four corners make the car.
+                m_s=4.0 * corner.m_s,
+                m_uf=corner.m_u,
+                m_ur=corner.m_u,
                 k_sf=p_dict.get("k_sf", p_dict.get("k_s", 35000.0)),
                 k_sr=p_dict.get("k_sr", p_dict.get("k_s", 35000.0)),
                 c_f=p_dict.get("c_f", p_dict.get("c", 2200.0)),
