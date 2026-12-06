@@ -15,22 +15,23 @@ const car: HandlingPageParams = {
 };
 
 describe("/handling sends the wheel rate, not the seat rate", () => {
-  it("converts the seat rate with the motion ratio squared", () => {
+  it("sends the seat rate and the motion ratio, and does not convert them itself", () => {
     const a: any = handlingSolverParams(car);
-    expect(a.K_spring_f).toBeCloseTo(30000 * 0.6 * 0.6, 9);
-    expect(a.K_spring_r).toBeCloseTo(30000 * 0.6 * 0.6, 9);
+    expect(a.spring_seat_rate_f).toBe(30000);
+    expect(a.spring_seat_rate_r).toBe(30000);
+    expect(a.MR_f).toBe(0.6);
+    expect(a.MR_r).toBe(0.6);
+    // no pre-converted wheel rate on the wire: the model owns that multiplication
+    expect(a.K_wheel_f).toBeUndefined();
+    expect(a.K_spring_f).toBeUndefined();
   });
 
-  it("solves a car with no motion ratio on the labelled assumption, never on the seat rate", () => {
+  it("sends the labelled class-typical ratio when the car has none, never a silent 1.0", () => {
     const { MR_f, MR_r, ...noMr } = car;
     const a: any = handlingSolverParams(noMr);
-    // class-typical 0.70, not 1.0: the seat rate is never sent as if it were the wheel rate
-    expect(a.K_spring_f).toBeCloseTo(30000 * 0.7 * 0.7, 9);
-    expect(a.K_spring_f).not.toBeCloseTo(30000, 0);
-  });
-
-  it("still refuses a seat rate that is not a positive number", () => {
-    expect(() => handlingSolverParams({ ...car, K_spring_f: 0 })).toThrow(/positive number/);
+    expect(a.MR_f).toBeCloseTo(0.7, 9);
+    expect(a.MR_r).toBeCloseTo(0.7, 9);
+    expect(a.spring_seat_rate_f).toBe(30000);
   });
 });
 

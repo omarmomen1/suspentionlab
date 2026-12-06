@@ -75,8 +75,12 @@ export function handlingSolverParams(p: HandlingPageParams): Record<string, unkn
     m: p.m,
     h_cg: p.h_cg,
     roll_dist: frontRollShare(p, p.roll_dist),
-    K_spring_f: springRateAtTheWheel(p.K_spring_f, p.MR_f, "front"),
-    K_spring_r: springRateAtTheWheel(p.K_spring_r, p.MR_r, "rear"),
+    // Sent as the seat rate plus its motion ratio: the backend converts through
+    // HandlingParams.from_seat_rate, so the conversion exists in one place, not two.
+    spring_seat_rate_f: p.K_spring_f,
+    spring_seat_rate_r: p.K_spring_r,
+    MR_f: resolveMotionRatio(p.MR_f).value,
+    MR_r: resolveMotionRatio(p.MR_r).value,
     K_arb_f: p.K_arb_f,
     K_arb_r: p.K_arb_r,
     tw_f: p.tw_f,
