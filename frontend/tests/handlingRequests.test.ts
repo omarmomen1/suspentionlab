@@ -10,8 +10,30 @@ import {
 
 const car: HandlingPageParams = {
   m: 1320, h_cg: 0.42, K_spring_f: 30000, K_spring_r: 30000, K_arb_f: 20000, K_arb_r: 10000,
+  MR_f: 0.6, MR_r: 0.6,
   tw_f: 1.6, tw_r: 1.6, C_l: 1.65, C_d: 0.3, frontal_area: 2.2, tire_coeffs: { pCx1: 1.6 },
 };
+
+describe("/handling sends the wheel rate, not the seat rate", () => {
+  it("sends the seat rate and the motion ratio, and does not convert them itself", () => {
+    const a: any = handlingSolverParams(car);
+    expect(a.spring_seat_rate_f).toBe(30000);
+    expect(a.spring_seat_rate_r).toBe(30000);
+    expect(a.MR_f).toBe(0.6);
+    expect(a.MR_r).toBe(0.6);
+    // no pre-converted wheel rate on the wire: the model owns that multiplication
+    expect(a.K_wheel_f).toBeUndefined();
+    expect(a.K_spring_f).toBeUndefined();
+  });
+
+  it("sends the labelled class-typical ratio when the car has none, never a silent 1.0", () => {
+    const { MR_f, MR_r, ...noMr } = car;
+    const a: any = handlingSolverParams(noMr);
+    expect(a.MR_f).toBeCloseTo(0.7, 9);
+    expect(a.MR_r).toBeCloseTo(0.7, 9);
+    expect(a.spring_seat_rate_f).toBe(30000);
+  });
+});
 
 describe("/handling Setup A and Setup B are one car", () => {
   const a: any = handlingSolverParams(car);
@@ -31,8 +53,8 @@ describe("/handling Setup A and Setup B are one car", () => {
 
   it("B's roll split follows from its own springs and bars", () => {
     expect(b.roll_dist).toBeCloseTo(frontRollShare({ ...car, K_arb_f: b.K_arb_f, K_arb_r: b.K_arb_r }), 12);
-    // the old hardcoded 0.62 did not match its own bars (0.589)
-    expect(b.roll_dist).toBeCloseTo(0.5887, 3);
+    // the old hardcoded 0.62 did not match its own bars (0.657 at MR 0.6)
+    expect(b.roll_dist).toBeCloseTo(0.6571, 3);
     expect(b.roll_dist).toBeGreaterThan(a.roll_dist);
   });
 

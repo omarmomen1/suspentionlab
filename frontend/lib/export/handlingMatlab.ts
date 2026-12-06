@@ -51,6 +51,8 @@ export interface HandlingMatlabInput {
   rollDist: number;
   request: HandlingMatlabRequest;
   vehicleLabel?: string | null;
+  /** Assumptions the run rests on, printed in the file header so the number cannot travel without them. */
+  assumptionNotes?: string[];
   now?: Date;
 }
 
@@ -119,6 +121,11 @@ export function handlingMatlabScript(input: HandlingMatlabInput): string {
     `${params.m.toFixed(0)} kg, CG ${params.h_cg.toFixed(2)} m, track ${params.tw_f.toFixed(2)} / ${params.tw_r.toFixed(2)} m`;
   const validation = str(validity?.model_validation_status);
 
+  const headerAssumptionLines = (input.assumptionNotes ?? [])
+    .map((n) => n.trim())
+    .filter((n) => n.length > 0)
+    .map((n) => `% Assumption: ${n}`);
+
   const header = [
     "% SuspensionLab handling export",
     `% Generated on: ${now.toISOString()}`,
@@ -130,6 +137,7 @@ export function handlingMatlabScript(input: HandlingMatlabInput): string {
     `% Validation: ${validation ?? "not returned"} - simulation only, no measured data behind it`,
     "% This file carries the run the page is showing: the steady-state handling diagram and, when it",
     "% was solved, the open-loop dynamic scenario. Nothing is filled in.",
+    ...headerAssumptionLines,
   ];
 
   const vehicleLines: string[] = [

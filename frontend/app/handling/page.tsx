@@ -35,6 +35,14 @@ import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis } from "../../lib/handlingRun";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
+import {
+  CLASS_TYPICAL_MOTION_RATIO,
+  motionRatioAssumptionNotice,
+  motionRatioNote,
+  resolveMotionRatio,
+  springRateReading,
+  wheelRateFromSeatRate,
+} from "../../lib/handlingSpringRate";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
@@ -144,8 +152,13 @@ function HandlingDashboard() {
     m: 1200.0,
     h_cg: 0.40,
     roll_dist: 0.55,
+    // Spring-seat rates. The solver wants wheel rates; the page converts with the motion
+    // ratio below. The motion ratio starts at a class-typical value that is labelled as an
+    // assumption on screen and can be overridden, so the page solves instead of going blank.
     K_spring_f: 30000.0,
     K_spring_r: 30000.0,
+    MR_f: CLASS_TYPICAL_MOTION_RATIO,
+    MR_r: CLASS_TYPICAL_MOTION_RATIO,
     K_arb_f: 20000.0,
     K_arb_r: 10000.0,
     tw_f: 1.6,
@@ -207,9 +220,26 @@ function HandlingDashboard() {
     return () => setPageVehicle(null);
   }, [setPageVehicle, pageVehicleLabel]);
 
-  const kRollFront = 0.5 * params.K_spring_f * params.tw_f * params.tw_f + params.K_arb_f;
-  const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
-  const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
+  const mrFront = resolveMotionRatio(params.MR_f);
+  const mrRear = resolveMotionRatio(params.MR_r);
+  // The assumption travels: the banner, the PDF and the exported script all carry this line,
+  // so a wheel rate computed from an assumed motion ratio cannot reach a reader without it.
+  const assumptionNotes = useMemo(() => {
+    const notice = motionRatioAssumptionNotice(mrFront, mrRear);
+    return notice ? [...assumptionsWarnings, notice] : assumptionsWarnings;
+  }, [assumptionsWarnings, mrFront, mrRear]);
+  const springReadingFront = springRateReading(params.K_spring_f, params.MR_f, "front");
+  const springReadingRear = springRateReading(params.K_spring_r, params.MR_r, "rear");
+  const wheelRateFront = wheelRateFromSeatRate(params.K_spring_f, params.MR_f);
+  const wheelRateRear = wheelRateFromSeatRate(params.K_spring_r, params.MR_r);
+  const kRollFront =
+    wheelRateFront != null ? 0.5 * wheelRateFront * params.tw_f * params.tw_f + params.K_arb_f : Number.NaN;
+  const kRollRear =
+    wheelRateRear != null ? 0.5 * wheelRateRear * params.tw_r * params.tw_r + params.K_arb_r : Number.NaN;
+  const computedRollDist =
+    Number.isFinite(kRollFront) && Number.isFinite(kRollRear) && kRollFront + kRollRear > 0
+      ? kRollFront / (kRollFront + kRollRear)
+      : params.roll_dist;
 
   // Spend a run on mount only where the page policy allows it. Handling does
   // not: the workspace vehicle is seeded a tick after mount, so a mount run is
@@ -521,7 +551,7 @@ function HandlingDashboard() {
                   scenario: scenarioData,
                   provenance: provenanceData,
                   validity: validityData,
-                  warnings: assumptionsWarnings,
+                  warnings: assumptionNotes,
                   vehicleLabel: vehicleLabel,
                   telemetry: telemetrySummary,
                 })
@@ -552,8 +582,10 @@ function HandlingDashboard() {
                     setupId: HANDLING_SETUP_ID,
                   },
                   vehicleLabel,
+                  assumptionNotes,
                 });
               }}
+              modelNote={motionRatioAssumptionNotice(mrFront, mrRear) ?? undefined}
             />
           </>
         }
@@ -593,8 +625,22 @@ function HandlingDashboard() {
             { label: "CG height", value: params.h_cg.toFixed(2), unit: "m" },
             { label: "Track width F", value: params.tw_f.toFixed(2), unit: "m" },
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
-            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
-            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring F (seat)", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring R (seat)", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            {
+              label: "Wheel rate F",
+              value: springReadingFront ? springReadingFront.wheelRate.toFixed(0) : "Not available",
+              unit: springReadingFront
+                ? `${SPRING_RATE_UNIT} (motion ratio ${springReadingFront.motionRatio.toFixed(3)}, ${mrFront.source})`
+                : "",
+            },
+            {
+              label: "Wheel rate R",
+              value: springReadingRear ? springReadingRear.wheelRate.toFixed(0) : "Not available",
+              unit: springReadingRear
+                ? `${SPRING_RATE_UNIT} (motion ratio ${springReadingRear.motionRatio.toFixed(3)}, ${mrRear.source})`
+                : "",
+            },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
@@ -655,7 +701,7 @@ function HandlingDashboard() {
                 </div>
               </div>
               <ParameterInput
-                label="Front Spring Rate"
+                label="Front Spring Rate (at the seat)"
                 val={params.K_spring_f}
                 unit="N/m"
                 step={1000.0}
@@ -663,13 +709,35 @@ function HandlingDashboard() {
                 onChange={(v) => setParams({ ...params, K_spring_f: v })}
               />
               <ParameterInput
-                label="Rear Spring Rate"
+                label="Rear Spring Rate (at the seat)"
                 val={params.K_spring_r}
                 unit="N/m"
                 step={1000.0}
                 min={1000.0}
                 onChange={(v) => setParams({ ...params, K_spring_r: v })}
               />
+              <ParameterInput
+                label="Front Motion Ratio (wheel / damper)"
+                val={params.MR_f ?? CLASS_TYPICAL_MOTION_RATIO}
+                unit="-"
+                step={0.01}
+                min={0}
+                onChange={(v) => setParams({ ...params, MR_f: v > 0 ? v : CLASS_TYPICAL_MOTION_RATIO })}
+              />
+              <div data-testid="handling-motion-ratio-note-front" className="text-xs text-zinc-400">
+                {motionRatioNote(mrFront)}
+              </div>
+              <ParameterInput
+                label="Rear Motion Ratio (wheel / damper)"
+                val={params.MR_r ?? CLASS_TYPICAL_MOTION_RATIO}
+                unit="-"
+                step={0.01}
+                min={0}
+                onChange={(v) => setParams({ ...params, MR_r: v > 0 ? v : CLASS_TYPICAL_MOTION_RATIO })}
+              />
+              <div data-testid="handling-motion-ratio-note-rear" className="text-xs text-zinc-400">
+                {motionRatioNote(mrRear)}
+              </div>
               <ParameterInput
                 label="Front ARB Stiffness"
                 val={params.K_arb_f}
@@ -734,12 +802,12 @@ function HandlingDashboard() {
       >
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
-          {assumptionsWarnings.length > 0 && (
+          {assumptionNotes.length > 0 && (
             <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
               <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
-                <span>{assumptionsWarnings.join(" • ")}</span>
+                <span>{assumptionNotes.join(" • ")}</span>
               </div>
             </div>
           )}
