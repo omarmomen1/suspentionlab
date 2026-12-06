@@ -35,16 +35,29 @@ def test_frozen_physics_hashes_are_clean_and_81():
     assert not bad, bad
 
 
+#: The key that records master's certified hash for files whose older wave record is stale.
+RECONCILIATION_KEY = "frozen_hash_reconciliation_previous_hashes"
+
+
 def recorded_previous_hashes(manifest: dict) -> dict:
     """Every file's recorded previous hash, merged from all provenance *_previous_hashes entries.
 
-    Later entries win. That is what lets a single reconciliation key supersede a record an
-    older wave left behind for the same file, without editing that wave's record.
+    The reconciliation key is applied last, by name, so the value it holds wins for the files
+    it names however the provenance block is ordered. Precedence used to come from insertion
+    order: the key only won because it sat after roll_dist_construction and wave5a2, and
+    sorting the block alphabetically silently reverted all twelve files to their stale
+    records with every test still green.
     """
+    provenance = manifest["provenance"]
     recorded: dict = {}
-    for key, val in manifest["provenance"].items():
+    for key, val in provenance.items():
+        if key == RECONCILIATION_KEY:
+            continue
         if key.endswith("_previous_hashes") and isinstance(val, dict):
             recorded.update(val)
+    reconciliation = provenance.get(RECONCILIATION_KEY)
+    if isinstance(reconciliation, dict):
+        recorded.update(reconciliation)
     return recorded
 
 

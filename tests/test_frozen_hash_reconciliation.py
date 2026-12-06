@@ -13,14 +13,19 @@ holds nothing but hashes master already certifies, and drive the guard's own rul
 key is read rather than merely present.
 """
 import json
+import random
 from pathlib import Path
 
 import pytest
 
-from test_hygiene_wave66_followups import files_without_a_master_recert, master_physics_block
+from test_hygiene_wave66_followups import (
+    RECONCILIATION_KEY,
+    files_without_a_master_recert,
+    master_physics_block,
+    recorded_previous_hashes,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
-RECONCILIATION_KEY = "frozen_hash_reconciliation_previous_hashes"
 HANDLING_MODEL = "src/suspensionlab/physics/handling_model.py"
 
 
@@ -104,3 +109,48 @@ def test_a_recert_the_key_does_not_cover_still_fails_the_guard():
     simulated["physics"][HANDLING_MODEL] = "9c12ebc8" + "0" * 56
     del simulated["provenance"][RECONCILIATION_KEY][HANDLING_MODEL]
     assert files_without_a_master_recert(simulated, base) == {HANDLING_MODEL}
+
+
+# The merge used to take the last value per file in JSON object order, so the reconciliation
+# key only won because it happened to sit after roll_dist_construction and wave5a2. Sorting the
+# provenance block alphabetically would have reverted the twelve files to the stale records
+# with every other test still green. These drive the guard's own merge under reordered keys.
+
+def _provenance_orders(manifest: dict, shuffles: int = 8) -> list:
+    keys = list(manifest["provenance"])
+    orders = [sorted(keys), list(reversed(sorted(keys)))]
+    rng = random.Random(20261206)
+    for _ in range(shuffles):
+        order = list(keys)
+        rng.shuffle(order)
+        orders.append(order)
+    return orders
+
+
+def _reordered(manifest: dict, order: list) -> dict:
+    out = json.loads(json.dumps(manifest))
+    out["provenance"] = {key: manifest["provenance"][key] for key in order}
+    return out
+
+
+def test_the_reconciliation_wins_whatever_order_the_provenance_keys_are_in():
+    cur = _manifest()
+    base = _master_physics()
+    key = cur["provenance"][RECONCILIATION_KEY]
+    for order in _provenance_orders(cur):
+        recorded = recorded_previous_hashes(_reordered(cur, order))
+        wrong = {f: recorded.get(f) for f in key if recorded.get(f) != base[f]}
+        assert wrong == {}, (order[:4], wrong)
+
+
+def test_a_recert_of_any_of_the_twelve_passes_under_any_key_order():
+    """The behaviour that matters: a legitimate re-certification of any covered file is
+    accepted by the guard however the provenance block is ordered."""
+    cur = _manifest()
+    base = _master_physics()
+    for filename in cur["provenance"][RECONCILIATION_KEY]:
+        simulated = json.loads(json.dumps(cur))
+        simulated["physics"][filename] = "0" * 64
+        for order in _provenance_orders(simulated):
+            blocked = files_without_a_master_recert(_reordered(simulated, order), base)
+            assert blocked == set(), (filename, order[:4], blocked)
