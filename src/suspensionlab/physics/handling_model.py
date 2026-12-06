@@ -19,7 +19,7 @@ DAE solvers like SUNDIALS IDA.
 import math
 import numpy as np
 from scipy.integrate import solve_ivp
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 from typing import Any, Callable, Optional, Dict, List, Tuple, Union
 from scipy.interpolate import interp1d
 from suspensionlab.physics.exceptions import SolverNonConvergenceError, MathConvergenceError
@@ -113,6 +113,28 @@ class SuspensionLUT:
 
 @dataclass
 class HandlingParams:
+    """Handling model parameters. Spring stiffnesses here are rates at the wheel."""
+
+    @classmethod
+    def from_seat_rate(
+        cls,
+        seat_rate_f: float,
+        motion_ratio_f: float,
+        seat_rate_r: float,
+        motion_ratio_r: float,
+        **kwargs: Any,
+    ) -> "HandlingParams":
+        """Build a car from rates at the spring seat, converting with the motion ratio squared.
+
+        This is the only place the conversion happens. `lap_engine._wheel_rates` does the same
+        multiplication for the lap solver. Both rates and both ratios are required: a missing
+        one is a caller that has not said what it holds.
+        """
+        return cls(
+            K_wheel_f=float(seat_rate_f) * float(motion_ratio_f) ** 2,
+            K_wheel_r=float(seat_rate_r) * float(motion_ratio_r) ** 2,
+            **kwargs,
+        )
     kinematics_lut_f: SuspensionLUT = None
     kinematics_lut_r: SuspensionLUT = None
     m: float = 1200.0       # Mass (kg) (legacy, overrides components if changed alone)
@@ -153,8 +175,13 @@ class HandlingParams:
     relaxation_length_y: float = 0.3 # m
 
     # Dual Path stiffness parameters
-    K_spring_f: float = 30000.0  # N/m
-    K_spring_r: float = 30000.0  # N/m
+    # Rate at the wheel, in N/m. A caller holding a rate at the spring seat converts it with
+    # `from_seat_rate` and does not pass it here; a caller holding a wheel rate passes it.
+    K_wheel_f: float = 30000.0  # N/m
+    K_wheel_r: float = 30000.0  # N/m
+    # Accepted for callers written before the rename. It means exactly what K_wheel_f means.
+    K_spring_f: InitVar[Optional[float]] = None
+    K_spring_r: InitVar[Optional[float]] = None
     K_arb_f: float = 20000.0     # Nm/rad
     K_arb_r: float = 10000.0     # Nm/rad
 
@@ -181,7 +208,13 @@ class HandlingParams:
 
     tire_coeffs: TireCoeffs = field(default_factory=TireCoeffs)
 
-    def __post_init__(self):
+    def __post_init__(self, K_spring_f, K_spring_r):
+        # The old keyword is an alias for the wheel rate, not a second meaning: it is assigned,
+        # never converted, and no branch decides what a rate is from what else was supplied.
+        if K_spring_f is not None:
+            self.K_wheel_f = float(K_spring_f)
+        if K_spring_r is not None:
+            self.K_wheel_r = float(K_spring_r)
         if self.h_cg is not None:
             self.h_cg_s = float(self.h_cg)
         if self.kinematics_lut_f is None or self.kinematics_lut_r is None:
@@ -234,8 +267,8 @@ class HandlingParams:
             raise ValueError("Yaw moment of inertia 'I_z' must be strictly > 0.1 to avoid division by zero in ODE.")
         if self.tw_f <= 0.1 or self.tw_r <= 0.1:
             raise ValueError("Track width must be strictly > 0.1 to avoid division by zero in ODE.")
-        if self.K_spring_f < 1000.0 or self.K_spring_r < 1000.0:
-            raise ValueError("Suspension spring stiffness 'K_spring' must be at least 1000.0 N/m to prevent singular stiffness matrix and bottoming out.")
+        if self.K_wheel_f < 1000.0 or self.K_wheel_r < 1000.0:
+            raise ValueError("Wheel rate 'K_wheel' must be at least 1000.0 N/m to prevent singular stiffness matrix and bottoming out.")
         if self.K_arb_f < 0.0 or self.K_arb_r < 0.0:
             raise ValueError("Anti-roll bar stiffness 'K_arb' must be non-negative (>= 0.0 Nm/rad).")
         if self.tau_load_transfer <= 0.001:
@@ -246,8 +279,8 @@ class HandlingParams:
             raise ValueError("Wheel dynamic radius 'wheel_radius' must be strictly > 0.05 m.")
 
         # Dynamically couple front/rear spring + ARB roll stiffnesses into roll_dist
-        k_roll_f = 0.5 * self.K_spring_f * (self.tw_f ** 2) + self.K_arb_f
-        k_roll_r = 0.5 * self.K_spring_r * (self.tw_r ** 2) + self.K_arb_r
+        k_roll_f = 0.5 * self.K_wheel_f * (self.tw_f ** 2) + self.K_arb_f
+        k_roll_r = 0.5 * self.K_wheel_r * (self.tw_r ** 2) + self.K_arb_r
         k_roll_tot = k_roll_f + k_roll_r
         # A roll_dist supplied at construction is honoured exactly like one assigned afterwards.
         # Leaving it unset keeps the long-standing coupling to spring + ARB roll stiffness. Comparing
@@ -273,8 +306,8 @@ def effective_roll_dist(p: HandlingParams) -> float:
     """
     if hasattr(p, "_post_init_roll_dist") and abs(p.roll_dist - p._post_init_roll_dist) > 1e-9:
         return float(p.roll_dist)
-    k_roll_f = 0.5 * p.K_spring_f * (p.tw_f ** 2) + p.K_arb_f
-    k_roll_r = 0.5 * p.K_spring_r * (p.tw_r ** 2) + p.K_arb_r
+    k_roll_f = 0.5 * p.K_wheel_f * (p.tw_f ** 2) + p.K_arb_f
+    k_roll_r = 0.5 * p.K_wheel_r * (p.tw_r ** 2) + p.K_arb_r
     if hasattr(p, "_post_init_k_roll") and (float(k_roll_f), float(k_roll_r)) != p._post_init_k_roll:
         tot = k_roll_f + k_roll_r
         return float(k_roll_f / tot) if tot > 0.0 else float(p.roll_dist)
@@ -404,19 +437,19 @@ def _handling_ode(
         trans_f = -delta_Fz_long  # > 0
         elastic_f = (1.0 - p.anti_dive_f) * trans_f
         elastic_r = (1.0 - p.anti_lift_r) * trans_f
-        heave_f = -elastic_f / (2 * p.K_spring_f)
-        heave_r = elastic_r / (2 * p.K_spring_r)
+        heave_f = -elastic_f / (2 * p.K_wheel_f)
+        heave_r = elastic_r / (2 * p.K_wheel_r)
     else:
         # Traction / Acceleration (rear load increases, front decreases)
         trans_r = delta_Fz_long   # >= 0
         elastic_r = (1.0 - p.anti_squat_r) * trans_r
         elastic_f = (1.0 - p.anti_lift_f) * trans_r
-        heave_r = -elastic_r / (2 * p.K_spring_r)
-        heave_f = elastic_f / (2 * p.K_spring_f)
+        heave_r = -elastic_r / (2 * p.K_wheel_r)
+        heave_f = elastic_f / (2 * p.K_wheel_f)
     
     M_roll_total = p.m_s * a_y_eval * p.h_cg_s
-    K_roll_f = 0.5 * p.K_spring_f * p.tw_f**2 + p.K_arb_f
-    K_roll_r = 0.5 * p.K_spring_r * p.tw_r**2 + p.K_arb_r
+    K_roll_f = 0.5 * p.K_wheel_f * p.tw_f**2 + p.K_arb_f
+    K_roll_r = 0.5 * p.K_wheel_r * p.tw_r**2 + p.K_arb_r
     r_dist = effective_roll_dist(p)
     
     roll_f = (M_roll_total * r_dist) / K_roll_f
@@ -726,18 +759,18 @@ def compute_instantaneous_wheel_state(
         trans_f = -delta_Fz_long
         elastic_f = (1.0 - p.anti_dive_f) * trans_f
         elastic_r = (1.0 - p.anti_lift_r) * trans_f
-        heave_f = -elastic_f / (2 * p.K_spring_f)
-        heave_r = elastic_r / (2 * p.K_spring_r)
+        heave_f = -elastic_f / (2 * p.K_wheel_f)
+        heave_r = elastic_r / (2 * p.K_wheel_r)
     else:
         trans_r = delta_Fz_long
         elastic_r = (1.0 - p.anti_squat_r) * trans_r
         elastic_f = (1.0 - p.anti_lift_f) * trans_r
-        heave_r = -elastic_r / (2 * p.K_spring_r)
-        heave_f = elastic_f / (2 * p.K_spring_f)
+        heave_r = -elastic_r / (2 * p.K_wheel_r)
+        heave_f = elastic_f / (2 * p.K_wheel_f)
 
     M_roll_total = p.m_s * a_y_eval * p.h_cg_s
-    K_roll_f = 0.5 * p.K_spring_f * p.tw_f**2 + p.K_arb_f
-    K_roll_r = 0.5 * p.K_spring_r * p.tw_r**2 + p.K_arb_r
+    K_roll_f = 0.5 * p.K_wheel_f * p.tw_f**2 + p.K_arb_f
+    K_roll_r = 0.5 * p.K_wheel_r * p.tw_r**2 + p.K_arb_r
     r_dist = effective_roll_dist(p)
 
     roll_f = (M_roll_total * r_dist) / K_roll_f
