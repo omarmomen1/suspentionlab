@@ -27,7 +27,7 @@ export default function PreviewNotice() {
     <div
       role="note"
       aria-label="Preview build notice"
-      className="shrink-0 flex items-center gap-3 border-t border-[rgba(255,255,255,0.10)] bg-[#0C0F12] px-6 py-1.5 text-[11px] leading-[1.4] text-zinc-400"
+      className="shrink-0 flex items-center gap-3 border-t border-[rgba(255,255,255,0.10)] bg-[#0C0F12] px-6 py-1.5 text-xs leading-[1.4] text-zinc-400"
     >
       <p className="min-w-0 flex-1 truncate">
         <span
@@ -35,7 +35,7 @@ export default function PreviewNotice() {
           className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[#C8F04B] align-middle"
         />
         <span className="font-medium text-[#C8F04B]">Preview build.</span>{" "}
-        Under active development, and the solver runs slower here than it will in production.
+        Under active development, running on free hosting, so solves can be slow.
       </p>
       <button
         type="button"
