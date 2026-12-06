@@ -73,19 +73,18 @@ const LAP14_HAS_EXPORT = true;
 /**
  * What a run can do today, measured rather than assumed.
  *
- * Every run is one HTTP request through the studio's own proxy, and that proxy
- * gives up at 30 s: Next's rewrite proxy defaults to experimental.proxyTimeout
- * 30000 ms and answers HTTP 500 with the plain-text body "Internal Server Error"
- * (next/dist/server/lib/router-utils/proxy-request.js; measured 30.0 s through
- * Next 15.5.29 on 2026-12-06, 30.46 s in production the same day). A 14-DOF lap
- * on the default 300 m track took 126.0 s and 117.5 s on this API instance on
- * 2026-12-06, from the API's own log. So today no run finishes, whatever the
- * track: the solver completes and the transport discards its answer.
+ * A run is a job the page polls, not a request held open. That matters because
+ * the studio's own proxy gives up on a held-open request at 30 s: Next's rewrite
+ * proxy defaults to experimental.proxyTimeout 30000 ms and answers HTTP 500 with
+ * the plain-text body "Internal Server Error" (next/dist/server/lib/router-utils/
+ * proxy-request.js; measured 30.0 s through Next 15.5.29 on 2026-12-06, 30.46 s
+ * in production the same day). A 14-DOF lap on the default 300 m track takes
+ * about two minutes on the API instance in use (126.0 s and 117.5 s on
+ * 2026-12-06, from the API's own log), which is why it is submitted and polled.
  *
  * The numbers this page used to quote (1210 m finishing in 96 s, 4000 m cut at
  * 103 s, on 2026-12-03) were measured on the earlier deployment, which allowed a
- * 300 s request. They no longer describe what this page can do, and they are not
- * repeated as if they did.
+ * 300 s request, and no longer describe what this page can do.
  */
 
 interface Form {
@@ -265,7 +264,7 @@ export default function Lap14Page() {
         </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
-          A run is one request, and the limits here are measured rather than assumed. The studio&apos;s own proxy ends any request at 30 s (Next&apos;s rewrite-proxy default, measured at 30.0 s on 2026-12-06), and a 14-DOF lap on the default 300 m track takes about two minutes on the API instance in use (126.0 s and 117.5 s on 2026-12-06, from the API&apos;s own log). So a run cannot finish today, on any track: the solver completes and its answer is thrown away in transport. The page says which of those happened instead of calling it a solver failure. This page will never show you part of a lap as if it were the lap.
+          A run is a job the page polls, not one request held open, because the studio&apos;s own proxy ends a held-open request at 30 s (Next&apos;s rewrite-proxy default, measured at 30.0 s on 2026-12-06). A 14-DOF lap on the default 300 m track takes about two minutes on the API instance in use (126.0 s and 117.5 s on 2026-12-06, from the API&apos;s own log), so the page submits the run and polls it until it finishes. If it fails, the page shows the API&apos;s own error rather than calling every failure a solver failure; if the API instance stops mid-run, the page says that instead of waiting forever. This page will never show you part of a lap as if it were the lap.
         </div>
 
         <section className="grid md:grid-cols-4 gap-3">
