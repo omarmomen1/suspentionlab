@@ -70,6 +70,7 @@ from suspensionlab.interop.security import (
     TenantIsolationError,
     sanitize_artifact_filename,
 )
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 logger = logging.getLogger(__name__)
 
@@ -683,16 +684,13 @@ class SolverExecutionService:
         bump_h = float(cfg.get("bump_height", 0.05))
         bump_t = float(cfg.get("bump_time", 0.1))
 
+        m_s, m_u = resolve_corner_masses(cfg, context="solver reconciliation")
         if job.solver_name == "FMI_COSIMULATION":
-            m_s = 300.0
-            m_u = 35.0
             k_s = 25000.0
             c = 2050.0
             k_t = 200000.0
             MR = 0.85
         else:
-            m_s = float(cfg.get("m_s", 300.0))
-            m_u = float(cfg.get("m_u", 40.0))
             k_s = float(cfg.get("k_s", 25000.0))
             c = float(cfg.get("c", 1500.0))
             k_t = float(cfg.get("k_t", 190000.0))

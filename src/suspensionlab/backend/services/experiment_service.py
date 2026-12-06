@@ -38,6 +38,7 @@ from suspensionlab.physics.pareto_optimizer import (
     OptimizationConstraint,
 )
 from suspensionlab.backend.security.audit import record_audit_event
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 logger = logging.getLogger(__name__)
 
@@ -102,9 +103,10 @@ def compute_reproducibility_hash(params: Dict[str, Any], metrics: Dict[str, Any]
 
 def evaluate_simulation_kpis(params: Dict[str, Any], road_profile: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
     """Executes canonical quarter-car physics simulation and returns standardized KPIs."""
+    m_s, m_u = resolve_corner_masses(params, context="quarter-car experiment")
     p = QuarterCarParams(
-        m_s=float(params.get("m_s", 320.0)),
-        m_u=float(params.get("m_u", 45.0)),
+        m_s=m_s,
+        m_u=m_u,
         k_s=float(params.get("k_s", 35000.0)),
         c=float(params.get("c", 2200.0)),
         k_t=float(params.get("k_t", 220000.0)),
@@ -347,7 +349,8 @@ def check_engineering_constraints(cand_params: Dict[str, Any], cand_metrics: Dic
 
     # 3. Minimum tire load margin (no tire lift-off)
     tire_var = cand_metrics.get("tire_load_variation_n", 0.0)
-    static_fz = (cand_params.get("m_s", 320.0) + cand_params.get("m_u", 45.0)) * 9.81
+    m_s_corner, m_u_corner = resolve_corner_masses(cand_params, context="tire load margin")
+    static_fz = (m_s_corner + m_u_corner) * 9.81
     max_var_limit = static_fz * 0.80  # 80% of static weight
     passed_tire = tire_var <= max_var_limit
     all_passed = all_passed and passed_tire
@@ -819,9 +822,10 @@ class ExperimentService:
         if not mr_in_base:
             fallback_warnings.append("Motion ratio (MR) was omitted in vehicle setup; using default fallback 0.85.")
 
+        m_s_corner, m_u_corner = resolve_corner_masses(p_dict, context="pareto quarter-car")
         qc_params = QuarterCarParams(
-            m_s=float(p_dict.get("m_s", 320.0)),
-            m_u=float(p_dict.get("m_u", 45.0)),
+            m_s=m_s_corner,
+            m_u=m_u_corner,
             k_s=float(p_dict.get("k_s", 35000.0)),
             c=float(p_dict.get("c", 2200.0)),
             k_t=float(p_dict.get("k_t", 220000.0)),

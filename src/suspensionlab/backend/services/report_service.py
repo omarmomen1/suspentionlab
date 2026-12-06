@@ -42,6 +42,7 @@ from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.security.jwt_utils import get_jwt_keys, JWT_ACTIVE_KEY
 from suspensionlab.physics.quarter_car import compute_modal_properties, QuarterCarParams
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 logger = logging.getLogger(__name__)
 
@@ -745,8 +746,7 @@ async def hydrate_engineering_report(
     validity = dict(run.model_validity or {})
 
     # 1. Real Vehicle Parameters & Modal Properties
-    m_s = float(params.get("m_s", 300.0))
-    m_u = float(params.get("m_u", 40.0))
+    m_s, m_u = resolve_corner_masses(params, context="report")
     k_s = float(params.get("k_s", 35000.0))
     c = float(params.get("c", 2200.0))
     k_t = float(params.get("k_t", 200000.0))

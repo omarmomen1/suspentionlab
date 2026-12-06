@@ -25,6 +25,7 @@ import numpy as np
 from scipy import signal
 from scipy.fft import rfft, rfftfreq
 
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 from suspensionlab.physics.quarter_car import (
     QuarterCarParams,
     RoadProfile,
@@ -995,9 +996,10 @@ class TelemetryCorrelationService:
         # ── Model Type Evaluation ──
         if model_type == "quarter_car":
             from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
+            m_s_corner, m_u_corner = resolve_corner_masses(p_dict, context="telemetry correlation")
             qc_p = QuarterCarParams(
-                m_s=p_dict.get("m_s", 320.0),
-                m_u=p_dict.get("m_u", 45.0),
+                m_s=m_s_corner,
+                m_u=m_u_corner,
                 k_s=p_dict.get("k_s", 35000.0) * 1.08,
                 c=p_dict.get("c", 2200.0) * 0.92,
                 k_t=p_dict.get("k_t", 220000.0),

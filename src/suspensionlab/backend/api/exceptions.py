@@ -32,6 +32,26 @@ def register_exception_handlers(app):
         headers.setdefault("Content-Type", "application/problem+json")
         return _JSONResponse(status_code=exc.status_code, content=body, headers=headers)
 
+    from suspensionlab.physics.corner_mass import MissingCornerMass
+
+    @app.exception_handler(MissingCornerMass)
+    async def missing_corner_mass_handler(request, exc: MissingCornerMass):
+        # The caller asked for a quarter-car answer without saying what the corner weighs.
+        # That is a missing input, not a server fault, and the field name travels so the
+        # page can point at the box instead of showing a generic error.
+        return JSONResponse(
+            status_code=422,
+            media_type="application/problem+json",
+            content={
+                "type": "https://suspensionlab.app/errors/missing-corner-mass",
+                "title": "Vehicle mass inputs are missing",
+                "status": 422,
+                "detail": str(exc),
+                "missing_inputs": list(exc.missing),
+                "request_id": request_id_ctx.get(),
+            },
+        )
+
     @app.exception_handler(AppError)
     async def app_error_handler(request, exc: AppError):
         span = trace.get_current_span()
