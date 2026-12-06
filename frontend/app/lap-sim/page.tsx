@@ -1247,8 +1247,8 @@ export default function LapSimPage() {
     } else {
       setVehicle({
         id: "gt3-spec-baseline",
-        name: "GT3 Spec Baseline",
-        version: "1320 kg / 395 kW",
+        name: "GT3 class-typical baseline (not measured)",
+        version: "1320 kg / 395 kW, class-typical",
         mass_kg: 1320,
         wheelbase_m: 2.65,
       });
@@ -1912,7 +1912,7 @@ export default function LapSimPage() {
   const vehicleLabel =
     selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
       ? "Formula Student EV (295 kg / 80 kW)"
-      : "GT3 Spec Baseline (1320 kg / 395 kW)";
+      : "GT3 class-typical baseline (1320 kg / 395 kW, not measured)";
   const trackInputLabel =
     trackInputTab === "preset"
       ? `Preset: ${activeCircuit.name}`
