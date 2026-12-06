@@ -121,11 +121,12 @@ def test_combined_slip_recovers_pure_slip_and_respects_the_ellipse():
             assert math.hypot(fx / fx_cap, fy / fy_cap) <= 1.0 + 1e-12
 
 
-def test_reference_tires_are_labelled_published_reference():
+def test_reference_tires_are_labelled_assumed_reference_baselines():
+    """These are our own class-typical numbers, so they must not claim a published source."""
     tires = reference_tires()
     assert set(tires) == {"ref-fsae-10in-slick", "ref-gt3-18in-slick"}
     for tire in tires.values():
-        assert tire.provenance is Provenance.PUBLISHED_REF
+        assert tire.provenance is Provenance.ASSUMED_DEFAULT
         assert tire.source_ref
         assert "not a fit" in tire.source_ref.lower()
         peak = tire.lateral_capacity(tire.fz0)
