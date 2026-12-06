@@ -40,7 +40,7 @@
         "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
         "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
         "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
-        "src/suspensionlab/physics/handling_analysis.py": "942d26eab17ff9a6a127c430d19c9893940f66d8dccabb9047d63501db6001d7",
+        "src/suspensionlab/physics/handling_analysis.py": "2567cd058f551b8c2a80c17ee8aa00fc8d8f7236c2a0107b2ed38c2d2f1b292d",
         "src/suspensionlab/physics/handling_model.py": "9c12ebc801d1fbf89e50e35d4ec761257a8938af4adc97ee98b72f43dfc2e27c",
         "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
         "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
@@ -207,6 +207,10 @@
         "number_provenance_twin_aero_powertrain_notes": "Number provenance fix (P1-11): the digital twin's hard-coded aero (Cl 1.85, Cd 0.72, balance 42.5%) and powertrain (375 kW, 480 N*m, 0.94 efficiency) blocks now carry provenance ASSUMED plus a note naming what would replace them (coast-down, aero map or CFD, dyno sheet). Values unchanged. Previous hash preserved in number_provenance_twin_aero_powertrain_previous_hashes.",
         "number_provenance_twin_aero_powertrain_previous_hashes": {
             "src/suspensionlab/physics/digital_twin.py": "d5b07a7a064ad9df30753830ece92929ecd51f60610a73536edc38ebfa4bb5b8"
+        },
+        "number_provenance_handling_confidence_notes": "Number provenance fix (P3-2): compare_handling_setups returned a constant confidence of 94.0 / HIGH with a rationale claiming validated Pacejka and kinematics data on every call. It now returns score_pct None and rating NOT SCORED, pointing at the separate validity report that claims VALIDATED only with a telemetry correlation, calibrated tire and aero data and a kinematics PASS. Frontend shows 'not scored' instead of a percentage. Previous hash preserved in number_provenance_handling_confidence_previous_hashes.",
+        "number_provenance_handling_confidence_previous_hashes": {
+            "src/suspensionlab/physics/handling_analysis.py": "942d26eab17ff9a6a127c430d19c9893940f66d8dccabb9047d63501db6001d7"
         }
     }
 }
