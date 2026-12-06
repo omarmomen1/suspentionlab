@@ -855,6 +855,11 @@ function AIEngineerDashboard() {
                         <span className="text-zinc-300 text-xs">
                           AI recommendations are uncertified engineering hypotheses. They must NEVER be automatically applied to vehicle setups or certified as track-ready without explicit human approval from an authorized engineer.
                         </span>
+                        <span className="mt-1 block text-zinc-400 text-xs" data-testid="ai-engineer-inputs-provenance">
+                          Assumed inputs. When the vehicle record does not carry them, the model runs motion ratio 1.0,
+                          ARB rates 220/140 N/mm, cornering stiffness 85000/95000 N/rad, track 1.60/1.58 m and weight
+                          distribution 0.48 front. A record with those fields replaces every one of them.
+                        </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">
