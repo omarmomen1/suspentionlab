@@ -1403,7 +1403,7 @@ function HandlingDashboard() {
                       <p className="text-xs text-gray-300 leading-relaxed font-sans">{comparisonData.why}</p>
                     </div>
                     <div className="pt-3 border-t border-[#222] mt-3 text-xs text-zinc-400">
-                      Confidence: <strong className="text-signal">{comparisonData.confidence.score_pct}%</strong> ({comparisonData.confidence.rating})
+                      Confidence: <strong className="text-signal">{comparisonData.confidence.score_pct == null ? "not scored" : `${comparisonData.confidence.score_pct}%`}</strong> ({comparisonData.confidence.rating})
                     </div>
                   </div>
                 </div>
