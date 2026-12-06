@@ -2007,6 +2007,11 @@ export default function LapSimPage() {
               ]}
             />
             <StudioCard title="Test conditions" testId="lapsim-test-conditions">
+              <p className="mb-2 text-xs text-zinc-400" data-testid="lapsim-vehicle-provenance">
+                Assumed car. The default lap-sim vehicle is a class-typical assumption, not your car: 800 kg, CG 0.30 m,
+                Cl 2.20, Cd 0.90, 1.60 m2, a 320-430 N m torque curve and 28 kN of braking. Replace it with a vehicle
+                record and a logged lap before reading the lap time as yours.
+              </p>
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Vehicle</dt>
