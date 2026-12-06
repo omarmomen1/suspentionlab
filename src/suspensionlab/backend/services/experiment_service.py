@@ -38,6 +38,7 @@ from suspensionlab.physics.pareto_optimizer import (
     OptimizationConstraint,
 )
 from suspensionlab.backend.security.audit import record_audit_event
+from suspensionlab.physics.corner_mass import resolve_corner_masses, resolve_corner_masses_with_source
 
 logger = logging.getLogger(__name__)
 
@@ -102,9 +103,11 @@ def compute_reproducibility_hash(params: Dict[str, Any], metrics: Dict[str, Any]
 
 def evaluate_simulation_kpis(params: Dict[str, Any], road_profile: Optional[Dict[str, Any]] = None) -> Dict[str, float]:
     """Executes canonical quarter-car physics simulation and returns standardized KPIs."""
+    corner = resolve_corner_masses_with_source(params, context="quarter-car experiment")
+    m_s, m_u = corner.m_s, corner.m_u
     p = QuarterCarParams(
-        m_s=float(params.get("m_s", 320.0)),
-        m_u=float(params.get("m_u", 45.0)),
+        m_s=m_s,
+        m_u=m_u,
         k_s=float(params.get("k_s", 35000.0)),
         c=float(params.get("c", 2200.0)),
         k_t=float(params.get("k_t", 220000.0)),
@@ -166,6 +169,8 @@ def evaluate_simulation_kpis(params: Dict[str, Any], road_profile: Optional[Dict
         "peak_body_accel": float(peak_body_accel),
         "settling_time_s": float(settling_time),
         "peak_transmissibility": float(getattr(res, "peak_transmissibility", 1.45)),
+        # The assumption travels with the numbers it produced.
+        "corner_mass_assumption": corner.notice(),
     }
 
 
@@ -347,17 +352,34 @@ def check_engineering_constraints(cand_params: Dict[str, Any], cand_metrics: Dic
 
     # 3. Minimum tire load margin (no tire lift-off)
     tire_var = cand_metrics.get("tire_load_variation_n", 0.0)
-    static_fz = (cand_params.get("m_s", 320.0) + cand_params.get("m_u", 45.0)) * 9.81
+    corner = resolve_corner_masses_with_source(cand_params, context="tire load margin")
+    static_fz = (corner.m_s + corner.m_u) * 9.81
     max_var_limit = static_fz * 0.80  # 80% of static weight
-    passed_tire = tire_var <= max_var_limit
-    all_passed = all_passed and passed_tire
+    # A verdict is a claim about the car. From an assumed corner mass it is not one, so the
+    # margin is reported and the judgement withheld: `passed` is None, never True or False.
+    judged = not corner.is_assumed
+    passed_tire = (tire_var <= max_var_limit) if judged else None
+    # Fail closed: an unjudged row (passed is None) is not a pass. A caller that reads only
+    # this aggregate must not be told the setup is clean when a verdict was withheld.
+    all_passed = all_passed and (passed_tire is True)
+    if judged:
+        detail = (
+            "Contact patch force remains safely positive"
+            if passed_tire
+            else "VIOLATION: Contact patch unweighting risk"
+        )
+    else:
+        detail = (
+            "NOT JUDGED: the margin is reported, but a pass or violation needs the car's own corner mass. "
+            + (corner.notice() or "")
+        )
     constraints.append({
         "constraint": "Tire Dynamic Normal Load Margin",
         "limit": f"< {max_var_limit:.0f} N",
         "actual": f"{tire_var:.0f} N",
         "unit": "N",
         "passed": passed_tire,
-        "detail": "Contact patch force remains safely positive" if passed_tire else "VIOLATION: Contact patch unweighting risk",
+        "detail": detail,
     })
 
     return all_passed, constraints
@@ -819,9 +841,10 @@ class ExperimentService:
         if not mr_in_base:
             fallback_warnings.append("Motion ratio (MR) was omitted in vehicle setup; using default fallback 0.85.")
 
+        m_s_corner, m_u_corner = resolve_corner_masses(p_dict, context="pareto quarter-car")
         qc_params = QuarterCarParams(
-            m_s=float(p_dict.get("m_s", 320.0)),
-            m_u=float(p_dict.get("m_u", 45.0)),
+            m_s=m_s_corner,
+            m_u=m_u_corner,
             k_s=float(p_dict.get("k_s", 35000.0)),
             c=float(p_dict.get("c", 2200.0)),
             k_t=float(p_dict.get("k_t", 220000.0)),
