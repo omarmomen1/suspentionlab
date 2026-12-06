@@ -22,6 +22,14 @@ RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 RUN uv pip install -e ".[prod]"
 
+# The numba cache key carries the target CPU name and feature string (numba's
+# codegen magic tuple), so entries baked on the build host are invisible to a
+# runtime host that reports different ones. Pin both stages to the same
+# baseline: x86-64-v3 keeps AVX2, FMA and BMI2. A node without AVX2 would fault
+# rather than run slow.
+ENV NUMBA_CPU_NAME="x86-64-v3"
+ENV NUMBA_CPU_FEATURES=""
+
 # Compile the full-car numba kernels into the image. NUMBA_CACHE_DIR is a path
 # inside the image, not /tmp: the container's /tmp is recreated with every
 # instance, so a cache there is gone by the time a customer's first solve runs
@@ -76,6 +84,10 @@ ENV PYTHONUNBUFFERED=1
 # Baked at build time (builder stage) so a cold instance loads the kernels
 # instead of compiling them; the path must match the one the builder warmed.
 ENV NUMBA_CACHE_DIR="/app/.numba_cache"
+# Same pin as the builder stage: the cache key carries the CPU name and feature
+# string, so the runtime must report the ones the cache was baked against.
+ENV NUMBA_CPU_NAME="x86-64-v3"
+ENV NUMBA_CPU_FEATURES=""
 
 # P2-INFRA-03: docker-compose maps 8000:8000; a Hugging Face Space expects 7860.
 # EXPOSE is documentation only; the real port comes from $PORT at run time.
