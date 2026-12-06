@@ -285,11 +285,21 @@ def create_digital_twin_from_calibration(
         "cl_baseline": 1.85,
         "cd_baseline": 0.72,
         "aero_balance_f_pct": 42.5,
+        "provenance": "ASSUMED",
+        "provenance_note": (
+            "Class-typical GT3 aero values, not measured on this car. A coast-down gives CdA, "
+            "an aero map or CFD gives ClA and balance, and those replace these."
+        ),
     }
     powertrain = {
         "max_power_kw": 375.0,
         "max_torque_nm": 480.0,
         "drivetrain_efficiency": 0.94,
+        "provenance": "ASSUMED",
+        "provenance_note": (
+            "Class-typical GT3 powertrain values, not measured on this car. A dyno sheet gives power, "
+            "torque and efficiency, and replaces these."
+        ),
     }
 
     op_range = OperatingRange()
