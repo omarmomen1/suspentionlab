@@ -175,6 +175,19 @@ async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
 class IsoHeatmapRequest(BaseModel):
     params: QuarterCarParams
 
+
+def _quarter_car_params_dict(params: QuarterCarParams) -> dict[str, Any]:
+    """Plain kwargs dict from the request's QuarterCarParams.
+
+    QuarterCarParams is a dataclass, not a pydantic model, so it has no
+    model_dump(). The route used to call model_dump() on it and raise
+    AttributeError before a single simulation ran, which is why this endpoint
+    never returned a grid at all.
+    """
+    import dataclasses
+
+    return dataclasses.asdict(params)
+
 @router.post("/iso8608-heatmap")
 async def iso8608_heatmap(payload: IsoHeatmapRequest, user: dict = Depends(verify_api_key)) -> dict[str, Any]:
     """
@@ -182,42 +195,59 @@ async def iso8608_heatmap(payload: IsoHeatmapRequest, user: dict = Depends(verif
     Runs an 8x8 (64) simulation sweep over ISO road classes (A-H) and vehicle velocities (10-130 km/h).
     Returns 2D grid of Ride Comfort limits (Wk RMS Accel).
     Restricted to Enterprise users.
+
+    Every cell is a real ISO 8608 road (profile_type="iso8608"), which is the only
+    profile that reads iso_class and speed: the class sets the displacement PSD
+    G_d(n0) and the speed sets the temporal PSD S_v = G_d(n0) * v * (2*pi*n0)^2, so
+    both axes of this grid do something. A failed cell raises instead of being
+    filled with 0.0, because a fabricated zero is indistinguishable from a real
+    result on the chart.
     """
     if user.plan not in (PlanTier.ENTERPRISE,) and user.user_id != "admin-001":
         raise HTTPException(status_code=403, detail="ISO 8608 Heatmap requires the Enterprise plan.")
 
     velocities = np.linspace(10, 130, 8)  # km/h
     iso_classes = ["A", "B", "C", "D", "E", "F", "G", "H"]
-    
-    grid = []
-    
-    async with asyncio.TaskGroup() as tg:
-        tasks = []
-        for v in velocities:
-            row_tasks = []
-            for iso in iso_classes:
-                # profile kwargs
-                profile_dict = {
-                    "profile_type": "random",
-                    "iso_class": iso,
-                    "velocity": v / 3.6, # m/s
-                    "duration": 5.0 # fast sweep
-                }
-                t = tg.create_task(_run_one(payload.params.model_dump(), profile_dict))
-                row_tasks.append(t)
-            tasks.append(row_tasks)
-            
+
+    params_dict = _quarter_car_params_dict(payload.params)
+
+    # One task per cell, all scheduled together; gather keeps a single failed cell
+    # from cancelling the other 63 so the error can name every cell that failed.
+    tasks: list[list[asyncio.Task]] = []
+    for v in velocities:
+        row_tasks = []
+        for iso in iso_classes:
+            profile_dict = {
+                "profile_type": "iso8608",
+                "iso_class": iso,
+                "speed_mps": float(v) / 3.6,  # km/h -> m/s, the field RoadProfile reads
+                "duration": 5.0,
+            }
+            row_tasks.append(asyncio.ensure_future(_run_one(params_dict, profile_dict)))
+        tasks.append(row_tasks)
+    await asyncio.gather(*[t for row in tasks for t in row], return_exceptions=True)
+
+    grid: list[list[float]] = []
+    failures: list[str] = []
     for v_idx, row_tasks in enumerate(tasks):
-        row_res = []
-        for t in row_tasks:
+        row_res: list[float] = []
+        for iso, t in zip(iso_classes, row_tasks):
             try:
-                res = t.result()
-                row_res.append(res["rms_body_accel_wk"])
+                row_res.append(t.result()["rms_body_accel_wk"])
             except Exception as e:
-                logger.warning(f"Heatmap sim failed: {e}")
-                row_res.append(0.0)
+                failures.append(f"class {iso} at {velocities[v_idx]:.1f} km/h: {type(e).__name__}: {e}")
         grid.append(row_res)
-        
+
+    if failures:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                f"ISO 8608 heatmap: {len(failures)} of {len(velocities) * len(iso_classes)} cells "
+                f"did not converge, so no grid is returned (a partial grid would read as real "
+                f"results). First failure: {failures[0]}"
+            ),
+        )
+
     return {
         "velocities_kmh": velocities.tolist(),
         "iso_classes": iso_classes,
