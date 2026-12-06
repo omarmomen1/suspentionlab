@@ -58,3 +58,31 @@ def test_a_wheel_rate_car_is_unchanged_from_before_the_rename():
     car = HandlingParams()
     assert car.K_wheel_f == 30000.0
     assert car.roll_dist == pytest.approx(0.5468, abs=5e-5)
+
+
+def test_the_route_converts_a_seat_rate_through_the_constructor():
+    """A request that sends a seat rate and its motion ratio lands on the wheel rate the
+    constructor produces, not on a number the caller worked out itself."""
+    from suspensionlab.backend.api.routes.simulate.handling import _build_params_obj
+
+    p = _build_params_obj({"spring_seat_rate_f": 30000.0, "MR_f": 0.7,
+                           "spring_seat_rate_r": 30000.0, "MR_r": 0.7})
+    assert p.K_wheel_f == pytest.approx(30000.0 * 0.49, rel=1e-12)
+    assert p.K_wheel_r == pytest.approx(30000.0 * 0.49, rel=1e-12)
+
+
+def test_the_route_refuses_a_seat_rate_without_its_motion_ratio():
+    from fastapi import HTTPException
+
+    from suspensionlab.backend.api.routes.simulate.handling import _build_params_obj
+
+    with pytest.raises(HTTPException) as raised:
+        _build_params_obj({"spring_seat_rate_f": 30000.0, "spring_seat_rate_r": 30000.0})
+    assert raised.value.status_code == 422
+
+
+def test_a_wheel_rate_request_still_works_and_is_not_converted():
+    from suspensionlab.backend.api.routes.simulate.handling import _build_params_obj
+
+    p = _build_params_obj({"K_wheel_f": 45000.0, "K_wheel_r": 52000.0})
+    assert (p.K_wheel_f, p.K_wheel_r) == (45000.0, 52000.0)
