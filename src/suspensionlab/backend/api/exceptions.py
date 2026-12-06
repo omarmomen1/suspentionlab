@@ -32,6 +32,43 @@ def register_exception_handlers(app):
         headers.setdefault("Content-Type", "application/problem+json")
         return _JSONResponse(status_code=exc.status_code, content=body, headers=headers)
 
+    from suspensionlab.physics.corner_mass import MissingCornerMass, NonPhysicalCornerMass
+
+    @app.exception_handler(NonPhysicalCornerMass)
+    async def non_physical_corner_mass_handler(request, exc: NonPhysicalCornerMass):
+        # A supplied mass that cannot be a mass. Refused, never replaced by an assumption,
+        # and the message names the field and the value so the page can point at the box.
+        return JSONResponse(
+            status_code=400,
+            media_type="application/problem+json",
+            content={
+                "type": "https://suspensionlab.app/errors/non-physical-corner-mass",
+                "title": "A supplied corner mass is not physical",
+                "status": 400,
+                "detail": str(exc),
+                "field": exc.field,
+                "request_id": request_id_ctx.get(),
+            },
+        )
+
+    @app.exception_handler(MissingCornerMass)
+    async def missing_corner_mass_handler(request, exc: MissingCornerMass):
+        # The caller asked for a quarter-car answer without saying what the corner weighs.
+        # That is a missing input, not a server fault, and the field name travels so the
+        # page can point at the box instead of showing a generic error.
+        return JSONResponse(
+            status_code=422,
+            media_type="application/problem+json",
+            content={
+                "type": "https://suspensionlab.app/errors/missing-corner-mass",
+                "title": "Vehicle mass inputs are missing",
+                "status": 422,
+                "detail": str(exc),
+                "missing_inputs": list(exc.missing),
+                "request_id": request_id_ctx.get(),
+            },
+        )
+
     @app.exception_handler(AppError)
     async def app_error_handler(request, exc: AppError):
         span = trace.get_current_span()

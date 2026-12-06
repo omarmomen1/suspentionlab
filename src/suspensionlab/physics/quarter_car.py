@@ -67,6 +67,7 @@ class SolverMode(str, Enum):
 from scipy.linalg import eigvals
 from scipy import signal
 
+from suspensionlab.physics.comfort_bands import comfort_band as comfort_band_for
 from suspensionlab.physics.contracts import (
     ContactState,
     PhysicsDiagnostics,
@@ -1276,17 +1277,13 @@ def compute_metrics(time_data: dict, p: QuarterCarParams) -> dict:
     rms_tire    = float(np.sqrt(np.mean(tire_lv ** 2)))
     peak_travel = float(np.ptp(susp_travel))   # peak-to-peak
 
-    # ISO 2631-1 comfort rating
-    if rms_body_accel_wk < 0.315:
-        comfort = "NOT UNCOMFORTABLE"
-    elif rms_body_accel_wk < 0.630:
-        comfort = "SLIGHTLY UNCOMFORTABLE"
-    elif rms_body_accel_wk < 1.000:
-        comfort = "FAIRLY UNCOMFORTABLE"
-    elif rms_body_accel_wk < 2.000:
-        comfort = "UNCOMFORTABLE"
-    else:
-        comfort = "VERY UNCOMFORTABLE"
+    # ISO 2631-1 Annex C comfort rating, from the one shared table
+    # (physics/comfort_bands.py). This used to be a private five-step ladder with
+    # invented cut points (0.315 / 0.63 / 1.0 / 2.0, "SLIGHTLY" where the standard
+    # says "a little", and no "very"/"extremely" above 2.0), so the same run read
+    # differently here and in the PDF.
+    comfort_band = comfort_band_for(rms_body_accel_wk)
+    comfort = str(comfort_band["label"] or "NO VALUE").upper()
 
     return {
         "rms_body_accel":    rms_accel,
@@ -1296,6 +1293,7 @@ def compute_metrics(time_data: dict, p: QuarterCarParams) -> dict:
         "rms_tire_load":     rms_tire,
         "peak_susp_travel":  peak_travel,
         "comfort_rating":    comfort,
+        "comfort_band":      comfort_band,
     }
 
 

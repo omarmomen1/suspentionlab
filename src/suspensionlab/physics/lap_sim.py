@@ -365,18 +365,26 @@ def arb_roll_stiffness_to_wheel_rate(K_phi_nm_rad: float, track_width_m: float, 
 
 @dataclass
 class LapSimVehicleParams:
-    """Comprehensive vehicle dynamics parameters for Coupled GGV & QSS Solver."""
+    """Comprehensive vehicle dynamics parameters for Coupled GGV & QSS Solver.
+
+    Every default below is a class-typical GT3 figure chosen to be plausible, not
+    a value transcribed from a published source. GT3 cars are balanced per event
+    by BoP, and no series publishes a baseline Cd, Cl, mu or power curve, so a
+    "published GT3 baseline" cannot be cited for any of them. A dyno sheet, a
+    coast-down, a skidpad run and the team's own setup sheet are what would
+    replace these values.
+    """
     # Mass & geometry
-    mass_kg:             float = 1320.0  # FIA GT3 race car mass incl. driver & fuel [kg]
+    mass_kg:             float = 1320.0  # class-typical GT3 race car mass incl. driver & fuel [kg]
     weight_dist_front:   float = 0.48    # fraction of weight on front axle
     cg_height_m:         float = 0.42
     wheelbase_m:         float = 2.65
     track_front_m:       float = 1.62
     track_rear_m:        float = 1.60
 
-    # Aerodynamics (Realistic published FIA GT3 aero)
+    # Aerodynamics (class-typical GT3 magnitudes; no published series baseline exists)
     cl_total:            float = 1.65    # lift coefficient (downforce positive)
-    cd_total:            float = 0.70    # drag coefficient (published FIA GT3 baseline)
+    cd_total:            float = 0.70    # class-typical GT3 drag coefficient (assumed; no published source)
     frontal_area_m2:     float = 2.02    # m²
     aero_balance_front:  float = 0.46    # aero center of pressure fraction on front axle
     rho_air:             float = 1.225   # kg/m³

@@ -12,6 +12,7 @@ from pydantic import BaseModel, Field
 from typing import Literal
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.physics.comfort_bands import comfort_band
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.services.simulation_service import SimulationService
@@ -148,25 +149,20 @@ def _compute_durability(req: DurabilityRequest) -> DurabilityResult:
     duration = 20.0
     vdv = rms_accel_wk * (duration ** 0.25) * 1.4
 
-    # ISO 2631-1 comfort classification based on Wk-weighted RMS
-    if rms_accel_wk < 0.315:
-        iso_class = "Not uncomfortable"
-        comfort = "Excellent"
-    elif rms_accel_wk < 0.5:
-        iso_class = "A little uncomfortable"
-        comfort = "Good"
-    elif rms_accel_wk < 0.8:
-        iso_class = "Fairly uncomfortable"
-        comfort = "Fair"
-    elif rms_accel_wk < 1.25:
-        iso_class = "Uncomfortable"
-        comfort = "Poor"
-    elif rms_accel_wk < 2.0:
-        iso_class = "Very uncomfortable"
-        comfort = "Bad"
-    else:
-        iso_class = "Extremely uncomfortable"
-        comfort = "Critical"
+    # ISO 2631-1 Annex C, from the one shared table. The word ladder below maps
+    # the standard's reaction onto a condition badge; the reaction itself is not
+    # invented here. This used to use non-overlapping cut points
+    # (0.315 / 0.5 / 0.8 / 1.25 / 2.0) that appear in no version of the standard.
+    _comfort_band = comfort_band(rms_accel_wk)
+    iso_class = str(_comfort_band["label"] or "no value").capitalize()
+    comfort = {
+        "not uncomfortable": "Excellent",
+        "a little uncomfortable": "Good",
+        "fairly uncomfortable": "Fair",
+        "uncomfortable": "Poor",
+        "very uncomfortable": "Bad",
+        "extremely uncomfortable": "Critical",
+    }.get(str(_comfort_band["label"]), "Unknown")
 
     # Durability score 0-100 (100 = perfectly tuned for the road)
     # Penalise for: high body accel, excessive susp travel, high tire load variation

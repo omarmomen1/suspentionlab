@@ -345,7 +345,7 @@ async def test_closed_track_loop_execution(async_test_db):
         car_ref="CAR-2026-07",
         setup_ref="SETUP-SILV-R1",
         track_ref="Silverstone",
-        base_params={"m_s": 320.0, "k_s": 35000.0, "c": 2200.0, "MR": 0.85},
+        base_params={"m_s": 320.0, "m_u": 15.0, "k_s": 35000.0, "c": 2200.0, "MR": 0.85},
     )
 
     # 2. Build realistic telemetry CSV

@@ -40,6 +40,7 @@ from suspensionlab.backend.services.cae_exporter import (
     export_quarter_car_to_adams_view_python,
     export_quarter_car_to_matlab,
 )
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 logger = logging.getLogger(__name__)
 
@@ -182,8 +183,7 @@ class CaeIntegrationService:
                     tire_loads.append(tl)
                 else:
                     # Default static load
-                    m_s = float(parameters.get("m_s", 320.0))
-                    m_u = float(parameters.get("m_u", 45.0))
+                    m_s, m_u = resolve_corner_masses(parameters, context="CAE tire load")
                     tire_loads.append((m_s + m_u) * 9.80665)
             except ValueError:
                 continue
@@ -287,9 +287,13 @@ class CaeIntegrationService:
         and computes correlation R², RMS residual, and phase agreement between
         the external solver (e.g. Adams/Simulink) and SuspensionLab PRO's native solver.
         """
+        if native_params is None:
+            m_s_corner, m_u_corner = resolve_corner_masses(
+                external_dataset.identity.parameters, context="CAE native simulation"
+            )
         p = native_params or QuarterCarParams(
-            m_s=float(external_dataset.identity.parameters.get("m_s", 320.0)),
-            m_u=float(external_dataset.identity.parameters.get("m_u", 45.0)),
+            m_s=m_s_corner,
+            m_u=m_u_corner,
             k_s=float(external_dataset.identity.parameters.get("k_s", 35000.0)),
             c=float(external_dataset.identity.parameters.get("c", 2200.0)),
             k_t=float(external_dataset.identity.parameters.get("k_t", 220000.0)),
