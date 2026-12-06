@@ -11,11 +11,34 @@
  * 1.65).
  */
 
+import { springRateRefusal, wheelRateFromSeatRate } from "./handlingSpringRate";
+
+/**
+ * The solver's K_spring is a rate at the wheel. The page holds the rate at the seat, so
+ * every request converts it here, and a case with no motion ratio is refused rather than
+ * sent with a wheel rate nobody computed.
+ */
+export function springRateAtTheWheel(
+  seatRate: number | null | undefined,
+  motionRatio: number | null | undefined,
+  corner: "front" | "rear",
+): number {
+  const wheelRate = wheelRateFromSeatRate(seatRate, motionRatio);
+  if (wheelRate == null) {
+    throw new Error(springRateRefusal(seatRate, motionRatio, corner) ?? `the ${corner} spring rate is not usable`);
+  }
+  return wheelRate;
+}
+
 export interface HandlingPageParams {
   m: number;
   h_cg: number;
+  /** Rate at the spring seat, which is what an engineer types. Converted with the motion ratio below. */
   K_spring_f: number;
   K_spring_r: number;
+  /** Motion ratio, damper or spring travel over wheel travel. Required: without it there is no wheel rate. */
+  MR_f?: number;
+  MR_r?: number;
   K_arb_f: number;
   K_arb_r: number;
   tw_f: number;
@@ -27,10 +50,20 @@ export interface HandlingPageParams {
   roll_dist?: number;
 }
 
-/** Front share of roll stiffness, same formula as handling_model.py: 0.5*K_spring*tw^2 + K_arb per axle. */
-export function frontRollShare(p: Pick<HandlingPageParams, "K_spring_f" | "K_spring_r" | "K_arb_f" | "K_arb_r" | "tw_f" | "tw_r">, fallback = 0.55): number {
-  const f = 0.5 * p.K_spring_f * p.tw_f * p.tw_f + p.K_arb_f;
-  const r = 0.5 * p.K_spring_r * p.tw_r * p.tw_r + p.K_arb_r;
+/**
+ * Front share of roll stiffness, same formula as handling_model.py: 0.5*K_spring*tw^2 + K_arb
+ * per axle, with K_spring converted from the seat rate to the wheel rate first. Without the
+ * conversion this share was computed from a rate 1/MR^2 times too stiff.
+ */
+export function frontRollShare(
+  p: Pick<HandlingPageParams, "K_spring_f" | "K_spring_r" | "K_arb_f" | "K_arb_r" | "tw_f" | "tw_r" | "MR_f" | "MR_r">,
+  fallback = 0.55,
+): number {
+  const kf = wheelRateFromSeatRate(p.K_spring_f, p.MR_f);
+  const kr = wheelRateFromSeatRate(p.K_spring_r, p.MR_r);
+  if (kf == null || kr == null) return fallback;
+  const f = 0.5 * kf * p.tw_f * p.tw_f + p.K_arb_f;
+  const r = 0.5 * kr * p.tw_r * p.tw_r + p.K_arb_r;
   return f + r > 0 ? f / (f + r) : fallback;
 }
 
@@ -40,8 +73,8 @@ export function handlingSolverParams(p: HandlingPageParams): Record<string, unkn
     m: p.m,
     h_cg: p.h_cg,
     roll_dist: frontRollShare(p, p.roll_dist),
-    K_spring_f: p.K_spring_f,
-    K_spring_r: p.K_spring_r,
+    K_spring_f: springRateAtTheWheel(p.K_spring_f, p.MR_f, "front"),
+    K_spring_r: springRateAtTheWheel(p.K_spring_r, p.MR_r, "rear"),
     K_arb_f: p.K_arb_f,
     K_arb_r: p.K_arb_r,
     tw_f: p.tw_f,

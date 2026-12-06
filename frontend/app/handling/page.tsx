@@ -35,6 +35,7 @@ import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis } from "../../lib/handlingRun";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
+import { springRateReading, wheelRateFromSeatRate } from "../../lib/handlingSpringRate";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
@@ -144,8 +145,12 @@ function HandlingDashboard() {
     m: 1200.0,
     h_cg: 0.40,
     roll_dist: 0.55,
+    // Spring-seat rates. The solver wants wheel rates; the page converts with the motion
+    // ratio below, and refuses to solve when it has not been supplied.
     K_spring_f: 30000.0,
     K_spring_r: 30000.0,
+    MR_f: undefined as number | undefined,
+    MR_r: undefined as number | undefined,
     K_arb_f: 20000.0,
     K_arb_r: 10000.0,
     tw_f: 1.6,
@@ -207,9 +212,18 @@ function HandlingDashboard() {
     return () => setPageVehicle(null);
   }, [setPageVehicle, pageVehicleLabel]);
 
-  const kRollFront = 0.5 * params.K_spring_f * params.tw_f * params.tw_f + params.K_arb_f;
-  const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
-  const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
+  const springReadingFront = springRateReading(params.K_spring_f, params.MR_f, "front");
+  const springReadingRear = springRateReading(params.K_spring_r, params.MR_r, "rear");
+  const wheelRateFront = wheelRateFromSeatRate(params.K_spring_f, params.MR_f);
+  const wheelRateRear = wheelRateFromSeatRate(params.K_spring_r, params.MR_r);
+  const kRollFront =
+    wheelRateFront != null ? 0.5 * wheelRateFront * params.tw_f * params.tw_f + params.K_arb_f : Number.NaN;
+  const kRollRear =
+    wheelRateRear != null ? 0.5 * wheelRateRear * params.tw_r * params.tw_r + params.K_arb_r : Number.NaN;
+  const computedRollDist =
+    Number.isFinite(kRollFront) && Number.isFinite(kRollRear) && kRollFront + kRollRear > 0
+      ? kRollFront / (kRollFront + kRollRear)
+      : params.roll_dist;
 
   // Spend a run on mount only where the page policy allows it. Handling does
   // not: the workspace vehicle is seeded a tick after mount, so a mount run is
@@ -593,8 +607,18 @@ function HandlingDashboard() {
             { label: "CG height", value: params.h_cg.toFixed(2), unit: "m" },
             { label: "Track width F", value: params.tw_f.toFixed(2), unit: "m" },
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
-            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
-            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring F (seat)", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring R (seat)", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            {
+              label: "Wheel rate F",
+              value: springReadingFront ? springReadingFront.wheelRate.toFixed(0) : "Not available",
+              unit: springReadingFront ? `${SPRING_RATE_UNIT} (MR ${springReadingFront.motionRatio.toFixed(3)})` : "",
+            },
+            {
+              label: "Wheel rate R",
+              value: springReadingRear ? springReadingRear.wheelRate.toFixed(0) : "Not available",
+              unit: springReadingRear ? `${SPRING_RATE_UNIT} (MR ${springReadingRear.motionRatio.toFixed(3)})` : "",
+            },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
@@ -655,7 +679,7 @@ function HandlingDashboard() {
                 </div>
               </div>
               <ParameterInput
-                label="Front Spring Rate"
+                label="Front Spring Rate (at the seat)"
                 val={params.K_spring_f}
                 unit="N/m"
                 step={1000.0}
@@ -663,12 +687,28 @@ function HandlingDashboard() {
                 onChange={(v) => setParams({ ...params, K_spring_f: v })}
               />
               <ParameterInput
-                label="Rear Spring Rate"
+                label="Rear Spring Rate (at the seat)"
                 val={params.K_spring_r}
                 unit="N/m"
                 step={1000.0}
                 min={1000.0}
                 onChange={(v) => setParams({ ...params, K_spring_r: v })}
+              />
+              <ParameterInput
+                label="Front Motion Ratio (wheel / damper)"
+                val={params.MR_f ?? 0}
+                unit="-"
+                step={0.01}
+                min={0}
+                onChange={(v) => setParams({ ...params, MR_f: v > 0 ? v : undefined })}
+              />
+              <ParameterInput
+                label="Rear Motion Ratio (wheel / damper)"
+                val={params.MR_r ?? 0}
+                unit="-"
+                step={0.01}
+                min={0}
+                onChange={(v) => setParams({ ...params, MR_r: v > 0 ? v : undefined })}
               />
               <ParameterInput
                 label="Front ARB Stiffness"
