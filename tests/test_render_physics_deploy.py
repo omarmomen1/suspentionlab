@@ -118,11 +118,27 @@ async def test_anonymous_probe_returns_only_fixed_cached_proof():
     try:
         app.state.physics_deploy_report = report
         async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
-            response = await client.get('/health/physics?user=private-canary',
-                                        headers={'X-Private-Canary': 'request-secret-canary'})
+            responses = []
+            with patch.object(check, 'execute_check', side_effect=AssertionError('caller triggered a new solve')):
+                for caller in ('caller-one', 'caller-two'):
+                    responses.append(await client.request(
+                        'GET', '/health/physics?user=' + caller + '&z_max_mm=999&backend=python',
+                        headers={'X-Private-Canary': caller, 'X-User-Id': caller},
+                        json={'hardpoints': {'WC': [0, 0, 999]}, 'account_id': caller},
+                    ))
+            response = responses[0]
+            assert responses[1].json() == report
+            assert responses[1].status_code == 200
         assert response.status_code == 200
         assert response.json() == report
-        assert 'private-canary' not in response.text
-        assert 'request-secret-canary' not in response.text
+        # Exact body equality constrains all fields, not only a blacklist.
+        assert set(response.json()) == {'status', 'checked_at', 'scope', 'checks'}
+        assert 'caller-one' not in response.text
+        assert 'caller-two' not in response.text
+        assert 'account_id' not in response.text
+        assert '999' not in response.text
+        schema = app.openapi()['paths']['/health/physics']['get']
+        assert not schema.get('parameters')
+        assert 'requestBody' not in schema
     finally:
         app.state.physics_deploy_report = old
