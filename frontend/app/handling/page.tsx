@@ -69,6 +69,7 @@ import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
+import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
@@ -337,7 +338,7 @@ function HandlingDashboard() {
     if (!comparisonData) return;
     setIsCreatingQuestion(true);
     try {
-      const finding = `Stiffer front roll stiffness shifted Kus by ${comparisonData.metrics_summary.delta_kus > 0 ? "+" : ""}${comparisonData.metrics_summary.delta_kus} deg/g, increasing understeer.`;
+      const finding = `Stiffer front roll stiffness shifted Kus by ${formatSignedDelta(comparisonData.metrics_summary.delta_kus, "deg/g")}, increasing understeer.`;
       const res = await HandlingApi.investigateHandlingFinding({
         title: `Investigate Understeer Shift: ${comparisonData.setup_a_name} vs ${comparisonData.setup_b_name}`,
         finding_summary: finding,
@@ -392,6 +393,10 @@ function HandlingDashboard() {
     const idx = Math.min(Math.floor(diagramData.points.length * 0.6), diagramData.points.length - 1);
     return diagramData.points[idx];
   }, [diagramData]);
+
+  // Per-wheel utilization exactly as the solver reported it. The panel used to multiply the
+  // axle figure by 0.75/1.15/0.78/1.08 to make four wheels look plausible; nothing does now.
+  const cornerUtil = useMemo(() => cornerUtilisation(midPt as Record<string, unknown> | null), [midPt]);
 
   // V2 verdict. The handling model reports UNVALIDATED | PROVISIONAL | VALIDATED.
   // A VALIDATED tier is only meaningful with measured data behind it. Nothing on this page is
@@ -814,7 +819,7 @@ function HandlingDashboard() {
                     layout={handlingLayout({
                       title: { x: 0, xanchor: "left", text: "Steering Angle vs Lateral Accel (Ay)", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
-                      yaxis: { ...DARK_BASE.yaxis, title: { text: "Steering Wheel Angle (deg)", font: { color: "#777", size: 10 } } },
+                      yaxis: steerAngleAxis(DARK_BASE.yaxis),
                     })}
                     useResizeHandler
                     style={{ width: "100%", height: "100%" }}
@@ -1072,28 +1077,30 @@ function HandlingDashboard() {
                 data-panel-state={visibility.shown.includes("handling.panel.tire_utilization") ? "shown" : "hidden"}
                 className={`${panelClassName(visibility, "handling.panel.tire_utilization")} h-full min-h-0`}
               >
-              <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
+              <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[minmax(360px,auto)] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                 {/* 4-Wheel Schematic Display */}
-                <div className="bg-[#121215] p-5 flex flex-col justify-between">
-                  <div className="flex items-center justify-between pb-2 border-b border-[#222]">
-                    <span className="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2">
-                      <Car size={14} className="text-signal" /> 4-Corner Tire States (Operating Point @ 0.7G Ay)
+                <div className="bg-[#121215] p-5 flex flex-col gap-3">
+                  {/* Both halves of this header used to be free to overflow into each other:
+                      the title ran under the tire-model label at 1280. The title wraps, the
+                      label keeps its width, and the row is a two-line block when it needs to be. */}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-2 border-b border-[#222]">
+                    <span className="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2 min-w-0 leading-tight">
+                      <Car size={14} className="text-signal shrink-0" /> 4-Corner Tire States (Operating Point @ 0.7G Ay)
                     </span>
-                    <span className="text-xs text-signal font-mono">Pacejka MF 5.2 Combined Slip</span>
+                    <span className="text-xs text-signal font-mono shrink-0 whitespace-nowrap">Pacejka MF 5.2 Combined Slip</span>
                   </div>
 
                   {midPt && (
-                    <div className="grid grid-cols-2 gap-4 my-auto">
+                    <div className="grid grid-cols-2 gap-4">
                       {/* Front Left */}
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Front Left (Inner)</span>
-                          <span className="text-signal font-mono">Linear</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_fl} N</span></div>
                           <div>Slip α: <span className="text-white">{midPt.alpha_f_deg}°</span></div>
-                          <div>Utilization: <span className="text-signal">{(midPt.mu_util_f * 0.75).toFixed(2)} μ</span></div>
+                          <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.fl)} μ</span></div>
                         </div>
                       </div>
 
@@ -1101,12 +1108,11 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Front Right (Outer)</span>
-                          <span className="text-signal font-mono">Near Saturation</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_fr} N</span></div>
                           <div>Slip α: <span className="text-white">{midPt.alpha_f_deg}°</span></div>
-                          <div>Utilization: <span className="text-signal">{(midPt.mu_util_f * 1.15).toFixed(2)} μ</span></div>
+                          <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.fr)} μ</span></div>
                         </div>
                       </div>
 
@@ -1114,12 +1120,11 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Rear Left (Inner)</span>
-                          <span className="text-signal font-mono">Linear</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_rl} N</span></div>
                           <div>Slip α: <span className="text-white">{midPt.alpha_r_deg}°</span></div>
-                          <div>Utilization: <span className="text-signal">{(midPt.mu_util_r * 0.78).toFixed(2)} μ</span></div>
+                          <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.rl)} μ</span></div>
                         </div>
                       </div>
 
@@ -1127,12 +1132,11 @@ function HandlingDashboard() {
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
                           <span>Rear Right (Outer)</span>
-                          <span className="text-signal font-mono">Grip Margin</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
                           <div>Fz: <span className="text-white">{midPt.Fz_rr} N</span></div>
                           <div>Slip α: <span className="text-white">{midPt.alpha_r_deg}°</span></div>
-                          <div>Utilization: <span className="text-signal">{(midPt.mu_util_r * 1.08).toFixed(2)} μ</span></div>
+                          <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.rr)} μ</span></div>
                         </div>
                       </div>
                     </div>
@@ -1204,12 +1208,12 @@ function HandlingDashboard() {
                         y: scenarioData.time_series.steer_deg,
                         type: "scatter",
                         mode: "lines",
-                        name: "Steer Input (deg)",
+                        name: ROAD_WHEEL_STEER_SERIES_LABEL,
                         line: { color: "#C8F04B", width: 1.5, dash: "dash" },
                       },
                     ]}
                     layout={handlingLayout({
-                      title: { x: 0, xanchor: "left", text: "Yaw Response Transient vs Steering Input", font: { color: "#ddd", size: 12 } },
+                      title: { x: 0, xanchor: "left", text: ROAD_WHEEL_STEER_TITLE, font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Yaw Rate (°/s) / Steer (°)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1365,7 +1369,7 @@ function HandlingDashboard() {
                       layout={handlingLayout({
                         title: { x: 0, xanchor: "left", text: "Steering Angle Comparison (Setup A vs Setup B)", font: { color: "#ddd", size: 12 } },
                         xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
-                        yaxis: { ...DARK_BASE.yaxis, title: { text: "Steering Wheel Angle (deg)", font: { color: "#777", size: 10 } } },
+                        yaxis: steerAngleAxis(DARK_BASE.yaxis),
                       })}
                       useResizeHandler
                       style={{ width: "100%", height: "100%" }}
