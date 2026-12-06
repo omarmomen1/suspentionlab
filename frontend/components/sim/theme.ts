@@ -19,7 +19,7 @@ export const PLOT_TRACE_PALETTE = [
   PLOT_COLORS.validated,
 ] as const;
 
-const MONO_FAMILY =
+export const MONO_FAMILY =
   "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace";
 
 const AXIS_FONT = {
@@ -117,7 +117,15 @@ export const DARK_BASE = {
     font: { ...AXIS_FONT },
     bgcolor: "rgba(0,0,0,0)",
     orientation: "h" as const,
-    y: -0.18,
+    // A wrapped horizontal legend grows away from its anchor, so an anchor inside
+    // the plot's bottom margin drew it upward over the x-axis title and tick
+    // labels. Anchor its bottom edge to the figure container instead: it then
+    // grows up into the margin reserved for it, never into the axis.
+    x: 0,
+    xanchor: "left" as const,
+    yref: "container" as const,
+    yanchor: "bottom" as const,
+    y: 0.02,
   },
   // Extra top margin keeps the modebar clear of chart titles
   margin: { l: 58, r: 18, t: 44, b: 55 },
@@ -181,5 +189,76 @@ export function darkLayout(overrides: Record<string, unknown> = {}): PlotParams[
     xaxis: mergeAxis(DARK_BASE.xaxis, overrides.xaxis),
     yaxis: mergeAxis(DARK_BASE.yaxis, overrides.yaxis),
     ...(overrides.yaxis2 ? { yaxis2: mergeAxis(DARK_BASE.yaxis, overrides.yaxis2) } : {}),
+  } as PlotParams["layout"];
+}
+
+/**
+ * Geometry of the shared horizontal legend, measured from rendered charts at the
+ * 11px mono theme font: two wrapped rows spanned 36px, each entry's swatch and
+ * gaps took 34px, and the x tick labels plus axis title occupied 38px below the
+ * plot. The bottom margin is derived from these instead of being one constant
+ * that only fits a single legend row.
+ */
+export const LEGEND_ROW_HEIGHT = 18;
+export const LEGEND_ENTRY_PAD = 34;
+export const LEGEND_AXIS_BAND = 38;
+export const LEGEND_BOTTOM_PAD = 6;
+
+/** Rows a horizontal legend wraps to, from the entry names and the plot width. */
+export function legendRowCount(names: readonly string[], plotWidth: number, charWidth: number): number {
+  const labelled = names.filter((name) => typeof name === "string" && name.trim().length > 0);
+  if (labelled.length === 0) return 0;
+  if (!(plotWidth > 0) || !(charWidth > 0)) return labelled.length;
+  // Plotly flows entries left to right and wraps when the next one does not fit,
+  // so pack them the same way instead of dividing the total width.
+  let rows = 1;
+  let used = 0;
+  for (const name of labelled) {
+    const entry = name.trim().length * charWidth + LEGEND_ENTRY_PAD;
+    if (used > 0 && used + entry > plotWidth) {
+      rows += 1;
+      used = entry;
+    } else {
+      used += entry;
+    }
+  }
+  return rows;
+}
+
+/** Bottom margin that holds the axis labels and the whole legend. */
+export function legendBottomMargin(rows: number): number {
+  return LEGEND_AXIS_BAND + Math.max(0, rows) * LEGEND_ROW_HEIGHT + LEGEND_BOTTOM_PAD;
+}
+
+/**
+ * Give a layout room for its own legend: the bottom margin grows with the rows
+ * the legend wraps to at this width, and the legend stays anchored to the figure
+ * bottom so it can never draw over the x-axis title or tick labels.
+ */
+export function withLegendRoom(
+  layout: PlotParams["layout"] | undefined,
+  opts: { width: number; height: number; names: readonly string[]; charWidth: number },
+): PlotParams["layout"] | undefined {
+  if (!layout) return layout;
+  const legend = (layout as Record<string, unknown>).legend as Record<string, unknown> | undefined;
+  if ((layout as Record<string, unknown>).showlegend === false || (legend && legend.showlegend === false)) return layout;
+  const margin = { ...(((layout as Record<string, unknown>).margin as Record<string, number>) ?? DARK_BASE.margin) };
+  const plotWidth = opts.width - (margin.l ?? 0) - (margin.r ?? 0);
+  const rows = legendRowCount(opts.names, plotWidth, opts.charWidth);
+  if (rows === 0) return layout;
+  margin.b = Math.max(margin.b ?? 0, legendBottomMargin(rows));
+  const bottomPad = opts.height > 0 ? Math.min(0.5, LEGEND_BOTTOM_PAD / opts.height) : 0.02;
+  return {
+    ...layout,
+    margin,
+    legend: {
+      ...DARK_BASE.legend,
+      ...(legend ?? {}),
+      x: 0,
+      xanchor: "left",
+      yref: "container",
+      yanchor: "bottom",
+      y: bottomPad,
+    },
   } as PlotParams["layout"];
 }
