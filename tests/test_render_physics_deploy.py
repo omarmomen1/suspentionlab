@@ -107,3 +107,22 @@ def test_manual_verifier_does_not_trust_bare_green_tick(monkeypatch):
         def read(self): return json.dumps({'status': 'pass', 'checks': []}).encode()
     monkeypatch.setattr(module.urllib.request, 'urlopen', lambda *a, **kw: Response())
     assert module.main() == 1
+
+
+@pytest.mark.asyncio
+async def test_anonymous_probe_returns_only_fixed_cached_proof():
+    from httpx import ASGITransport, AsyncClient
+    from suspensionlab.backend.api.main import app
+    report = check.verify_result(*good_data())
+    old = getattr(app.state, 'physics_deploy_report', None)
+    try:
+        app.state.physics_deploy_report = report
+        async with AsyncClient(transport=ASGITransport(app=app), base_url='http://test') as client:
+            response = await client.get('/health/physics?user=private-canary',
+                                        headers={'X-Private-Canary': 'request-secret-canary'})
+        assert response.status_code == 200
+        assert response.json() == report
+        assert 'private-canary' not in response.text
+        assert 'request-secret-canary' not in response.text
+    finally:
+        app.state.physics_deploy_report = old
