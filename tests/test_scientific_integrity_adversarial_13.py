@@ -223,7 +223,7 @@ def test_case_11_gg_envelope_no_synthetic_demo_points():
 
 
 def test_case_12_digital_twin_unvalidated_without_correlation():
-    """Test 12: Digital twin created without calibration holdout data must have validation_score_pct = 0.0."""
+    """Test 12: Digital twin created without calibration holdout data has no validation score, never a fake zero."""
     class EmptyCalibrationReport:
         holdout_r2 = None
         train_r2 = None
@@ -233,7 +233,9 @@ def test_case_12_digital_twin_unvalidated_without_correlation():
         total_telemetry_samples = 0
 
     twin = create_digital_twin_from_calibration(EmptyCalibrationReport(), twin_id="TEST-TWIN")
-    assert twin.validation_score_pct == 0.0
+    # By the approved None ruling, an unvalidated twin has no score.
+    assert twin.validation_score_pct is None
+    assert twin.validation_score_pct != 0.0, "an absent score must not become a fake zero"
     assert twin.calibrated_samples_count == 0
 
 
