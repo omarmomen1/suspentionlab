@@ -19,3 +19,14 @@ def test_aero_and_powertrain_carry_assumed_provenance():
     assert "coast-down" in text and "dyno sheet" in text, (
         "the notes must name the data that would make these values measured"
     )
+
+
+def test_the_constructed_twin_actually_carries_the_assumed_tags():
+    """The strings above are in the source; this reads the object the app builds."""
+    from suspensionlab.physics.digital_twin import create_digital_twin_from_calibration
+
+    twin = create_digital_twin_from_calibration(None)
+    assert twin.aero_map["provenance"] == "ASSUMED"
+    assert twin.powertrain["provenance"] == "ASSUMED"
+    assert "coast-down" in twin.aero_map["provenance_note"]
+    assert "dyno" in twin.powertrain["provenance_note"]
