@@ -105,6 +105,16 @@ async def lifespan(app: FastAPI):
         except Exception as e:
             logging.warning("Schema table initialization notice: %s", e)
 
+    # Every instance runs a bounded fixed-input native check after initialization.
+    # Observe by default. Fail-closed startup is a deliberate operator choice.
+    from suspensionlab.backend.services.physics_deploy_check import bounded_check, require_if_enabled
+    import asyncio
+    import json
+    app.state.physics_deploy_report = await asyncio.to_thread(bounded_check)
+    logging.getLogger(__name__).warning(
+        "PHYSICS_DEPLOY_CHECK %s", json.dumps(app.state.physics_deploy_report, allow_nan=False),
+    )
+    require_if_enabled(app.state.physics_deploy_report)
     yield
     await close_async_redis()
 
@@ -425,7 +435,15 @@ async def root():
 @app.get("/health")
 async def health_check():
     """Liveness probe: confirms the process is alive and accepting connections."""
-    return {"status": "alive", "timestamp": time.time()}
+    from suspensionlab.backend.services.build_identity import build_identity
+    return {"status": "alive", "timestamp": time.time(), "build": build_identity()}
+
+@app.get("/health/physics")
+async def physics_health_check():
+    """Cached deploy-time proof. No auth, database access or caller-supplied solve."""
+    report = getattr(app.state, "physics_deploy_report", {"status": "fail", "checks": [], "error": "not_checked"})
+    return JSONResponse(report, status_code=200 if report.get("status") == "pass" else 503)
+
 
 @app.get("/api/v1/me")
 async def get_current_user(user: dict = Depends(verify_api_key)):
@@ -442,6 +460,7 @@ async def readiness():
     Returns HTTP 200 when ready, HTTP 503 if any dependency is impaired.
     """
     from suspensionlab.backend.observability import record_dependency_health
+    from suspensionlab.backend.services.build_identity import build_identity as build_identity_for_error
     from suspensionlab.backend.database.core import sync_db_pool_metrics
     from suspensionlab.backend.core.redis_client import get_async_redis
 
@@ -495,13 +514,16 @@ async def readiness():
                 "database": "healthy" if db_ok else "unreachable",
                 "redis": "healthy" if redis_ok else ("unreachable" if redis_required else "disabled_in_process"),
                 "errors": errors,
+                "build": build_identity_for_error(),
             }
         )
 
+    from suspensionlab.backend.services.build_identity import build_identity
     return {
         "status": "ready",
         "database": "healthy",
         "redis": "healthy" if redis_ok else "disabled_in_process",
+        "build": build_identity(),
     }
 
 from fastapi.security import HTTPBasic, HTTPBasicCredentials

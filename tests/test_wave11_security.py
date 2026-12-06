@@ -8,7 +8,8 @@ from suspensionlab.backend.api.main import app
 
 # Routes that are public by design. Anything else answering without credentials is a finding.
 PUBLIC_BY_DESIGN = {
-    "/", "/health", "/ready", "/solvers", "/trust", "/docs/api-reference.pdf",
+    # Cached fixed-input deploy proof only, no user input or private state.
+    "/", "/health", "/health/physics", "/ready", "/solvers", "/trust", "/docs/api-reference.pdf",
     "/telemetry/csv-template", "/auth/status", "/auth/clear-cookie", "/auth/login",
     "/auth/register", "/auth/refresh", "/auth/forgot-password", "/auth/reset-password",
     "/auth/sso/providers", "/auth/sso/login", "/auth/sso/callback", "/auth/saml/metadata",

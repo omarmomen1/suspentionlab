@@ -64,6 +64,8 @@ COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
 
 # Environment
+# Image build time, published by /health and /ready (no secrets, UTC).
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
 ENV PYTHONPATH="/app/src"
 ENV ENVIRONMENT="PROD"
 # Real build id for reports and signed records (wave 54). Empty means the app reports UNSET.
