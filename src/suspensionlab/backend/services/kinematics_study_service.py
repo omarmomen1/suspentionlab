@@ -39,7 +39,7 @@ PRESET_SETUPS: Dict[str, Dict[str, Any]] = {
         "id": "gt3_touring",
         "name": "GT3 Touring Car (Baseline)",
         "category": "GT / Sports Car",
-        "description": "Production-derived GT3 racecar double wishbone geometry with long control arms for high-speed stability.",
+        "description": "Illustrative GT3-style double wishbone corner with long control arms. Round-number geometry: not taken from any production car, CAD model or measurement, and adjusted until this module's own benchmarks matched, so a benchmark PASS on this preset is not evidence.",
         "wheel_travel_range": [-50.0, 50.0],
         "tire_radius_m": 0.330,
         "hardpoints": BENCHMARK_PRESETS["gt3_touring"]["hardpoints"],
