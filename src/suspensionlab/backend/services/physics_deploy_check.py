@@ -71,8 +71,20 @@ def execute_check():
     return verify_result(info, result)
 
 
-def bounded_check(timeout=CHECK_TIMEOUT_SECONDS):
+def check_timeout_seconds():
+    """Wall-clock bound for the child. Slow instances (0.1 CPU free tier) can need more
+    than the 20 s default; PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS overrides it, clamped 5..300."""
+    raw = os.environ.get("PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS", "")
+    try:
+        return min(300, max(5, int(raw)))
+    except ValueError:
+        return CHECK_TIMEOUT_SECONDS
+
+
+def bounded_check(timeout=None):
     """Child isolation bounds slow/broken native code and contains native crashes."""
+    if timeout is None:
+        timeout = check_timeout_seconds()
     try:
         completed = subprocess.run(
             [sys.executable, "-m", __name__], capture_output=True, text=True,

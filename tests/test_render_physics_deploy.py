@@ -142,3 +142,15 @@ async def test_anonymous_probe_returns_only_fixed_cached_proof():
         assert 'requestBody' not in schema
     finally:
         app.state.physics_deploy_report = old
+
+
+def test_check_timeout_env_override_is_clamped(monkeypatch):
+    from suspensionlab.backend.services import physics_deploy_check as pdc
+    monkeypatch.delenv("PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS", raising=False)
+    assert pdc.check_timeout_seconds() == 20
+    monkeypatch.setenv("PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS", "90")
+    assert pdc.check_timeout_seconds() == 90
+    monkeypatch.setenv("PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS", "99999")
+    assert pdc.check_timeout_seconds() == 300
+    monkeypatch.setenv("PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS", "junk")
+    assert pdc.check_timeout_seconds() == 20

@@ -4,7 +4,7 @@ Every API process runs a fixed-input native kinematics smoke test after startup
 initialization. The result is logged with `PHYSICS_DEPLOY_CHECK` and cached at
 `GET /health/physics`, returning 200 for pass or 503 for failure. It accepts no
 user input, exposes no credentials, and does not solve again on every health poll.
-The child process has a 20-second wall-clock timeout, including import time.
+The child process has a 20-second wall-clock timeout by default, including import time. Set `PHYSICS_DEPLOY_CHECK_TIMEOUT_SECONDS` (5 to 300) on slow instances. A Render Free instance (0.1 CPU) exceeded 20 seconds in a disposable test.
 Native crashes and timeouts fail the check. Each worker records its own result.
 
 The synthetic geometry is a parallelogram with equal 300 mm lateral arm spans,
