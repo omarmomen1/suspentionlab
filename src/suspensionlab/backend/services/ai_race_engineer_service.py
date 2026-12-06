@@ -248,13 +248,15 @@ class AIRaceEngineerService:
         def _pct(new: float, old: float) -> float:
             return round(100.0 * (new - old) / max(1e-9, abs(old)), 2)
 
-        # Lateral G improvement and Lap time delta
-        # Reducing tire load variation and balancing LLTD increases peak usable grip:
-        # Delta G_lat ≈ 0.03g to 0.06g depending on improvement in tire normal load variation
-        tire_var_reduction = max(0.0, (base_rms_tire_load - pred_rms_tire_load) / max(1.0, base_rms_tire_load))
-        delta_g_lat = round(0.02 + 0.05 * tire_var_reduction, 3)
-        # Lap time delta on 90s benchmark lap: Delta t ≈ -0.5 * T_lap * (Delta G / G_base)
-        lap_time_delta_s = round(-0.5 * 90.0 * (delta_g_lat / 1.35), 3)
+        # No lateral-G or lap-time prediction.
+        #
+        # These used to be fitted: delta_g_lat = 0.02 + 0.05 x tire-load reduction, then
+        # lap_time_delta = -0.5 x 90 s x delta_g / 1.35 against an assumed 1.35 G and a 90 s
+        # benchmark lap. Every constant in that was chosen to produce a plausible answer,
+        # and none of it came from a solve. The quarter-car runs here model neither lap
+        # time nor peak lateral grip, so there is nothing to report for either.
+        delta_g_lat = None
+        lap_time_delta_s = None
 
         # ── 7. Build Structured Grounded Response Objects ─────────────────────
         best_feasible: List[Dict[str, Any]] = []
@@ -310,25 +312,14 @@ class AIRaceEngineerService:
                 "predicted": round(pred_rms_tire_load, 1),
                 "change_pct": _pct(pred_rms_tire_load, base_rms_tire_load),
             },
+            # Peak lateral acceleration and lap time are not in the list: this model
+            # does not compute either, and a fitted estimate of them is worse than none.
             {
-                "metric": "Peak Lateral Acceleration",
-                "unit": "g",
-                "baseline": 1.350,
-                "predicted": round(1.350 + delta_g_lat, 3),
-                "change_pct": _pct(1.350 + delta_g_lat, 1.350),
-            },
-            {
-                "metric": "Estimated Lap Time Delta",
-                "unit": "s",
-                "baseline": 90.000,
-                "predicted": round(90.000 + lap_time_delta_s, 3),
-                "change_pct": _pct(90.000 + lap_time_delta_s, 90.000),
-            },
-            {
-                "metric": "Lateral Load Transfer Dist. (LLTD)",
+                "metric": "LLTD target",
                 "unit": "%",
                 "baseline": round(lltd * 100.0, 1),
-                "predicted": round(53.5, 1),
+                "predicted": 53.5,
+                "note": "53.5 % is a fixed design target, not a prediction of the recommended setup.",
                 "change_pct": _pct(53.5, lltd * 100.0),
             },
         ]
@@ -340,7 +331,7 @@ class AIRaceEngineerService:
                 "recommended_value": bf["recommended_value"],
                 "change_pct": bf["change_pct"],
                 "reason": f"Sensitivity optimization towards ideal balance: {diagnosis[:90]}...",
-                "predicted_improvement": f"Expected lap time delta: {lap_time_delta_s:+.3f}s; {delta_g_lat:+.3f}g lateral capability.",
+                "predicted_improvement": "No lap-time or lateral-G prediction: this model computes neither. The measured metrics are in the comparison table.",
             }
             for bf in best_feasible
         ]
@@ -409,7 +400,7 @@ class AIRaceEngineerService:
                 f"• {bf['parameter']}: {bf['current_value']} → {bf['recommended_value']} ({bf['change_pct']:+.1f}%)"
                 for bf in best_feasible
             ])
-            + f"\n\nPredicted Outcome: {lap_time_delta_s:+.3f}s lap time gain ({delta_g_lat:+.3f}g peak lateral capability increase)."
+            + "\n\nNo lap-time prediction is made: this model does not simulate lap time."
         )
 
         approval_gate = {
@@ -418,7 +409,7 @@ class AIRaceEngineerService:
             "target_id": "setup-active-v1",
             "action_type": "APPLY_PHYSICS_OPTIMIZATION",
             "change_summary": f"Adjust {len(best_feasible)} parameters ({', '.join(bf['parameter'] for bf in best_feasible)})",
-            "impact_assessment": f"Predicted {lap_time_delta_s:+.3f}s lap delta with {delta_g_lat:+.3f}g lateral grip enhancement",
+            "impact_assessment": f"Adjusts {len(best_feasible)} parameters. No lap-time or grip delta is predicted by this model.",
             "warning": "Mandatory Human Sign-off: Verify damper travel budget and physical bump stop clearances before on-track deployment.",
             "required_role": "CHIEF_RACE_ENGINEER",
         }
