@@ -17,7 +17,7 @@
     "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
     "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
     "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
-    "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae",
+    "src/suspensionlab/physics/digital_twin.py": "d279a0fce72ee30d4c94d0b1be633e140f062074a2eace2bf5ebc7cc13ad5cb7",
     "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
     "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
     "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "number_provenance_twin_holdout_notes": "Number provenance fix (P1-10): digital_twin.py no longer falls back to train_r2 as the validation score. Before: with no validation_r2 and no holdout_r2, val_score = train_r2 x 100. After: val_score is 0.0 and the twin reports UNVALIDATED until a held-out split exists. Single-purpose change; no other physics file touched. Previous hash preserved in number_provenance_twin_holdout_previous_hashes.",
+    "number_provenance_twin_holdout_previous_hashes": {
+      "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae"
+    }
   }
 }

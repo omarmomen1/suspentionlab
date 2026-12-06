@@ -239,9 +239,10 @@ def create_digital_twin_from_calibration(
         holdout_r2 = float(calibration_report.validation_r2)
     elif hasattr(calibration_report, "holdout_r2") and calibration_report.holdout_r2 is not None:
         holdout_r2 = float(calibration_report.holdout_r2)
-    elif hasattr(calibration_report, "train_r2") and calibration_report.train_r2 is not None:
-        holdout_r2 = float(calibration_report.train_r2)
     else:
+        # A train R² is not a holdout R². This used to fall back to train_r2 and
+        # report it as the validation score, which made every fitted model look
+        # validated on data it had been fitted to.
         holdout_r2 = 0.0
     val_score = float(holdout_r2 * 100.0)
     samples_count = int(getattr(calibration_report, "total_telemetry_samples", 0))
