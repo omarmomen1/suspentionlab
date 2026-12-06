@@ -258,6 +258,12 @@ function ActiveSuspensionDashboard() {
     >
       <div className="flex flex-col gap-3">
         <StudioCard title="Parameters" testId="active-parameters">
+          <p className="mb-3 text-xs text-zinc-400" data-testid="active-params-provenance">
+            Assumed values, not your vehicle. These are generic quarter-car defaults; replace them with measured
+            corner mass, spring rate, tire rate and damper rate before reading any number here as yours. The
+            passive baseline this page compares against runs a fixed 1500 Ns/m damper that is not one of the
+            inputs below, so the comfort improvement is relative to that assumed damper.
+          </p>
           <div className="grid gap-5 md:grid-cols-3">
             <ParamSection title="Skyhook Controller">
               <ParameterInput label="Skyhook Gain" val={params.c_sky} unit="Ns/m" step={100} onChange={(v) => setParams({ ...params, c_sky: v })} />
