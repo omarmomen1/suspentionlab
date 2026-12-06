@@ -6,10 +6,18 @@ available assumption are tagged ``ASSUMED_DEFAULT`` with the reason, which is
 why both presets validate as ``MIXED_ASSUMED`` rather than as anything better.
 That is the honest tier for a car nobody has measured.
 
-Class dimensions that are published (wheelbase, track, minimum mass, rim
-diameter) are tagged ``PUBLISHED_REF``; tire radii are ``DERIVED`` from the rim
+Formula SAE sets no minimum mass. The rules only use 300 kg as the reference
+mass for the impact-attenuator energy calculation (2025 rules F.8.8.2), which
+is not a limit on the car; the 300 kg in the FSAE preset is a class-typical
+car mass, so it is tagged ``ASSUMED_DEFAULT`` and not ``PUBLISHED_REF``. The
+same applies to the class dimensions: the rules set a floor on wheelbase
+(1525 mm, V.1.2) and a track ratio (V.1.3.2), not the dimensions of a typical
+car, so the wheelbase and track values here are class-typical assumptions with
+the rule floor noted as their bound. Tire radii are ``DERIVED`` from the rim
 diameter and the section height; suspension rates, damper coefficients, aero
-coefficients and brake capacities are ``ASSUMED_DEFAULT`` for the class.
+coefficients and brake capacities are ``ASSUMED_DEFAULT`` for the class. Only
+the rim diameter is a published class figure. Corner scales, a wheelbase
+measurement and an alignment sheet are what replace these rows.
 """
 
 from __future__ import annotations
@@ -28,8 +36,10 @@ _DERIVED = Provenance.DERIVED
 _ASSUMED = Provenance.ASSUMED_DEFAULT
 
 _FSAE_SOURCE = (
-    "FSAE class reference baseline: published class rules for the minimum mass and "
-    "typical published car dimensions; not a measured car"
+    "FSAE class reference baseline: class-typical car mass and dimensions, with the "
+    "published rule floors (1525 mm wheelbase, V.1.2; track ratio, V.1.3.2) noted as "
+    "bounds. FSAE sets no minimum mass. Not a measured car; corner scales and a "
+    "wheelbase measurement would replace these values"
 )
 _GT3_SOURCE = (
     "GT3 class reference baseline: published class dimensions and typical published "
@@ -73,12 +83,12 @@ def _build(
 def fsae_preset() -> VehicleTruthManifest:
     """300 kg FSAE-class single seater on 10 inch slicks."""
     rows = {
-        "mass_kg": (300.0, _PUBLISHED, "FSAE rules: 300 kg minimum including driver", 0.03),
+        "mass_kg": (300.0, _ASSUMED, "class-typical FSAE car mass including driver; FSAE sets no minimum mass (the 300 kg in rules F.8.8.2 is the impact-attenuator reference mass, not a limit). Corner scales replace it", 0.15),
         "unsprung_mass_kg": (40.0, _ASSUMED, "class-typical unsprung mass, no corner weights available", 0.20),
-        "wheelbase_m": (1.55, _PUBLISHED, "typical published FSAE wheelbase", 0.05),
+        "wheelbase_m": (1.55, _ASSUMED, "class-typical FSAE wheelbase; the rules set only a floor of 1525 mm (V.1.2), which bounds this value from below. A wheelbase measurement replaces it", 0.05),
         "cg_height_m": (0.30, _ASSUMED, "no CG measurement; class-typical single seater", 0.15),
-        "track_width_front_m": (1.20, _PUBLISHED, "typical published FSAE front track", 0.03),
-        "track_width_rear_m": (1.15, _PUBLISHED, "typical published FSAE rear track", 0.03),
+        "track_width_front_m": (1.20, _ASSUMED, "class-typical FSAE front track; the rules constrain only the track ratio (smaller track at least 75% of the larger, V.1.3.2). A track measurement replaces it", 0.03),
+        "track_width_rear_m": (1.15, _ASSUMED, "class-typical FSAE rear track; the rules constrain only the track ratio (V.1.3.2). A track measurement replaces it", 0.03),
         "weight_dist_front": (0.47, _ASSUMED, "no corner weights; class-typical front weight distribution", 0.05),
         "spring_rate_front_n_per_m": (135000.0, _ASSUMED, "class-typical aero FSAE front spring rate, no measured rate", 0.25),
         "spring_rate_rear_n_per_m": (150000.0, _ASSUMED, "class-typical aero FSAE rear spring rate, no measured rate", 0.25),
