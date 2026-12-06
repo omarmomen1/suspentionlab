@@ -4,7 +4,7 @@ Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 p
 
 ## 0. Locked decisions (Omar, Nov 28 2026)
 
-1. **Tire data:** start with published reference tires (PUBLISHED_REFERENCE). Label the source on every run until paying teams bring their own data.
+1. **Tire data:** start with class-typical assumed baselines (ASSUMED_DEFAULT), not published reference tyres: the repository holds no measured or published tyre dataset. Label the source on every run until paying teams bring their own data.
 2. **Correlation car:** Omar recruits one team for a logged Spa lap right after Sprint 2 ships. The correlation pilot is gated on that lap.
 3. **Product shell:** ApexSim stays **inside the main SuspensionLab app and subscription** as the flagship feature. No separate domain, no separate billing shell, no separate SKU for now. (This overrides the dossier's standalone-shell chapter; the $200/mo tier discussion is parked.)
 
@@ -82,7 +82,7 @@ Rules:
 - If the conservation check fails, the page shows an **error, not a budget**.
 - A run that fails correlation step 6 is labeled PREDICTION and **cannot be exported as a result**.
 - If no tire data exists for a tire, ApexSim says so and **refuses to grade the run**.
-- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "PUBLISHED_REFERENCE"` shown on the run, the report and the API.
+- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "ASSUMED_DEFAULT"` shown on the run, the report and the API. No run may label the tyres as published or measured data.
 
 ## 3. Kernels
 
@@ -94,7 +94,7 @@ Rules:
 
 ### 3.2 Tire — Magic Formula 5.2 (TARGET)
 - Today (corrected, wave 49): `apexsim/tire_model.py` is a Magic Formula tire (.tir parser; MF 5.2, 6.1, 6.2) with load-sensitive mu and cornering stiffness and a friction ellipse. `lap_engine._corner_loads` already feeds per-corner Fz through it. The old line "single mu = 1.38, a circle" described the live app on 27 Nov and is outdated.
-- Single source of truth: the tire library in `tire_model.py` (the two reference tires, or a team's own .tir upload). Docs, API and UI must quote it and carry its provenance label. The two shipped tires are `PUBLISHED_REF` class baselines, NOT a fit to measured data, so nothing in the tire path is validated yet (claims ledger: "Tire model fit against ... data: NOT RUN").
+- Single source of truth: the tire library in `tire_model.py` (the two reference tires, or a team's own .tir upload). Docs, API and UI must quote it and carry its provenance label. The two shipped tires are `ASSUMED_DEFAULT` class-typical baselines, NOT a fit to measured or published data, so nothing in the tire path is validated yet (claims ledger: "Tire model fit against ... data: NOT RUN").
 - Not modelled yet (listed in `TireModel.to_dict` as `not_modelled`): pressure and temperature scaling, wear.
 - Build: MF 5.2 with B, C, D, E per tire; load-sensitive D and E; pressure scaling; thermal window 70-110 °C; wear state; combined-slip weighting.
 - Data source (decision 0.1, amended wave 49): .tir import and manufacturer curves; source labeled on every run. The FSAE TTC dataset is NOT used (licence); only licence-clean sources (see `docs/validation/README.md`) may be used for method validation.
@@ -242,7 +242,7 @@ The honest definition of "100%": the lap matches the car inside a stated toleran
 
 ## 14. Top risks (from the dossier register)
 
-- **Tire data access (High):** mitigated by decision 0.1 (published reference tires, labeled per run).
+- **Tire data access (High):** mitigated by decision 0.1 (class-typical assumed baselines, labelled ASSUMED_DEFAULT on every run).
 - **No correlation car (High):** mitigated by decision 0.2; without one logged Spa lap the 0.35 s target cannot be proven.
 - **Solver speed (Medium):** 14-DOF at 500 Hz may not hit 0.5 s/lap on Vercel CPU → vectorize, cache the track, worker with a warm pool.
 - **Claim discipline (High):** provenance registry plus a review checklist on every visible string.
