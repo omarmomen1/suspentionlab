@@ -347,6 +347,25 @@ class TrialLimitExceededException(HTTPException):
         super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
 
+def _trial_run_versions() -> Dict[str, str]:
+    """The run header records what actually ran, not a version typed into a literal.
+
+    The trial seed used to write software_version "2.0.0", physics_version "2.0.0" and
+    solver_version "scipy-1.11". The installed SciPy on this machine is 1.15.3, and neither
+    "2.0.0" matches the constants the rest of the platform records for the same run. A run
+    record whose version string is a literal is a claim nobody can check and nobody did.
+    """
+    from scipy import __version__ as scipy_version
+
+    from suspensionlab.backend.services.run_artifacts import PHYSICS_VERSIONS, SOFTWARE_VERSION
+
+    return {
+        "software_version": SOFTWARE_VERSION,
+        "physics_version": PHYSICS_VERSIONS.get("quarter_car", "quarter-car-v2"),
+        "solver_version": f"scipy-{scipy_version}",
+    }
+
+
 class TrialService:
     @staticmethod
     async def create_trial_organization(
@@ -623,9 +642,7 @@ class TrialService:
             params=base_params,
             result=baseline_kpis,
             warnings=[],
-            software_version="2.0.0",
-            physics_version="2.0.0",
-            solver_version="scipy-1.11",
+            **_trial_run_versions(),
             params_hash=repro_hash[:16],
             result_hash=repro_hash,
         )
@@ -2005,9 +2022,7 @@ class TrialService:
             params=base_params,
             result=baseline_kpis,
             warnings=[],
-            software_version="2.0.0",
-            physics_version="2.0.0",
-            solver_version="scipy-1.11",
+            **_trial_run_versions(),
             params_hash=repro_hash[:16],
             result_hash=repro_hash,
         )
