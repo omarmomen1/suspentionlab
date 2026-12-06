@@ -1,0 +1,428 @@
+{
+  "preset-fsae-300kg": {
+    "claims": {
+      "aero_cda_m2": {
+        "source_ref": "class-typical FSAE drag area, no coast-down data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "aero_cla_front_m2": {
+        "source_ref": "class-typical FSAE front downforce coefficient, no aero map",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "aero_cla_rear_m2": {
+        "source_ref": "class-typical FSAE rear downforce coefficient, no aero map",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "brake_balance_front": {
+        "source_ref": "class-typical front brake balance, no brake data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.1
+      },
+      "brake_force_max_n": {
+        "source_ref": "class-typical total brake force at the contact patches",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "bumpstop_rate_front_n_per_m": {
+        "source_ref": "class-typical bumpstop rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.4
+      },
+      "bumpstop_rate_rear_n_per_m": {
+        "source_ref": "class-typical bumpstop rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.4
+      },
+      "bumpstop_travel_front_m": {
+        "source_ref": "class-typical bumpstop travel, no bump-stop data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "bumpstop_travel_rear_m": {
+        "source_ref": "class-typical bumpstop travel, no bump-stop data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "camber_front_rad": {
+        "source_ref": "class-typical static front camber (-2.0 deg), no alignment sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "camber_rear_rad": {
+        "source_ref": "class-typical static rear camber (-1.0 deg), no alignment sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "cg_height_m": {
+        "source_ref": "no CG measurement; class-typical single seater",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.15
+      },
+      "damper_bump_front_n_s_per_m": {
+        "source_ref": "class-typical bump damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "damper_bump_rear_n_s_per_m": {
+        "source_ref": "class-typical bump damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "damper_rebound_front_n_s_per_m": {
+        "source_ref": "class-typical rebound damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "damper_rebound_rear_n_s_per_m": {
+        "source_ref": "class-typical rebound damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "drive_force_max_n": {
+        "source_ref": "traction-limited drive force estimate for the class",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "engine_power_w": {
+        "source_ref": "class-typical 80 hp at the crank, no dyno sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.2
+      },
+      "mass_kg": {
+        "source_ref": "FSAE rules: 300 kg minimum including driver",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.03
+      },
+      "ride_height_front_m": {
+        "source_ref": "class-typical static front ride height, no setup sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.15
+      },
+      "ride_height_rear_m": {
+        "source_ref": "class-typical static rear ride height, no setup sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.15
+      },
+      "roll_stiffness_front_nm_per_rad": {
+        "source_ref": "derived from class-typical spring and ARB rates, no measured roll stiffness",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "roll_stiffness_rear_nm_per_rad": {
+        "source_ref": "derived from class-typical spring and ARB rates, no measured roll stiffness",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "spring_rate_front_n_per_m": {
+        "source_ref": "class-typical aero FSAE front spring rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "spring_rate_rear_n_per_m": {
+        "source_ref": "class-typical aero FSAE rear spring rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "tire_mu_scale_front": {
+        "source_ref": "neutral friction scale: no on-car tire calibration applied",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.0
+      },
+      "tire_mu_scale_rear": {
+        "source_ref": "neutral friction scale: no on-car tire calibration applied",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.0
+      },
+      "tire_radius_front_m": {
+        "source_ref": "10 in rim (0.127 m) + 18x7.5-10 section height",
+        "tier": "DERIVED",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.02
+      },
+      "tire_radius_rear_m": {
+        "source_ref": "10 in rim (0.127 m) + 18x7.5-10 section height",
+        "tier": "DERIVED",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.02
+      },
+      "track_width_front_m": {
+        "source_ref": "typical published FSAE front track",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.03
+      },
+      "track_width_rear_m": {
+        "source_ref": "typical published FSAE rear track",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.03
+      },
+      "unsprung_mass_kg": {
+        "source_ref": "class-typical unsprung mass, no corner weights available",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.2
+      },
+      "weight_dist_front": {
+        "source_ref": "no corner weights; class-typical front weight distribution",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.05
+      },
+      "wheelbase_m": {
+        "source_ref": "typical published FSAE wheelbase",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.05
+      }
+    },
+    "manifest_values_sha256": "ccf481ff8253da0769aad02e7cd477fb854c78501df9733a966e0e773f169c2a",
+    "references": {
+      "source": "FSAE class reference baseline: published class rules for the minimum mass and typical published car dimensions; not a measured car",
+      "vehicle_class": "FSAE"
+    }
+  },
+  "preset-gt3-1300kg": {
+    "claims": {
+      "aero_cda_m2": {
+        "source_ref": "class-typical GT3 drag area, no coast-down data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.2
+      },
+      "aero_cla_front_m2": {
+        "source_ref": "class-typical GT3 front downforce coefficient, no aero map",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "aero_cla_rear_m2": {
+        "source_ref": "class-typical GT3 rear downforce coefficient, no aero map",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "brake_balance_front": {
+        "source_ref": "class-typical front brake balance, no brake data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.1
+      },
+      "brake_force_max_n": {
+        "source_ref": "class-typical total brake force at the contact patches",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "bumpstop_rate_front_n_per_m": {
+        "source_ref": "class-typical bumpstop rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.4
+      },
+      "bumpstop_rate_rear_n_per_m": {
+        "source_ref": "class-typical bumpstop rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.4
+      },
+      "bumpstop_travel_front_m": {
+        "source_ref": "class-typical bumpstop travel, no bump-stop data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "bumpstop_travel_rear_m": {
+        "source_ref": "class-typical bumpstop travel, no bump-stop data",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "camber_front_rad": {
+        "source_ref": "class-typical static front camber (-3.4 deg), no alignment sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "camber_rear_rad": {
+        "source_ref": "class-typical static rear camber (-2.0 deg), no alignment sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "cg_height_m": {
+        "source_ref": "no CG measurement; class-typical GT3",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.12
+      },
+      "damper_bump_front_n_s_per_m": {
+        "source_ref": "class-typical bump damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "damper_bump_rear_n_s_per_m": {
+        "source_ref": "class-typical bump damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "damper_rebound_front_n_s_per_m": {
+        "source_ref": "class-typical rebound damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "damper_rebound_rear_n_s_per_m": {
+        "source_ref": "class-typical rebound damping, no damper dyno",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.35
+      },
+      "drive_force_max_n": {
+        "source_ref": "traction-limited drive force estimate for the class",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "engine_power_w": {
+        "source_ref": "class-typical 550 hp, no dyno sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.15
+      },
+      "mass_kg": {
+        "source_ref": "GT3 class typical published race mass including driver",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.03
+      },
+      "ride_height_front_m": {
+        "source_ref": "class-typical static front ride height, no setup sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.15
+      },
+      "ride_height_rear_m": {
+        "source_ref": "class-typical static rear ride height, no setup sheet",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.15
+      },
+      "roll_stiffness_front_nm_per_rad": {
+        "source_ref": "derived from class-typical spring and ARB rates, no measured roll stiffness",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "roll_stiffness_rear_nm_per_rad": {
+        "source_ref": "derived from class-typical spring and ARB rates, no measured roll stiffness",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.3
+      },
+      "spring_rate_front_n_per_m": {
+        "source_ref": "class-typical GT3 front spring rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "spring_rate_rear_n_per_m": {
+        "source_ref": "class-typical GT3 rear spring rate, no measured rate",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.25
+      },
+      "tire_mu_scale_front": {
+        "source_ref": "neutral friction scale: no on-car tire calibration applied",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.0
+      },
+      "tire_mu_scale_rear": {
+        "source_ref": "neutral friction scale: no on-car tire calibration applied",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.0
+      },
+      "tire_radius_front_m": {
+        "source_ref": "18 in rim (0.229 m) + 30/68-18 section height",
+        "tier": "DERIVED",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.02
+      },
+      "tire_radius_rear_m": {
+        "source_ref": "18 in rim (0.229 m) + 31/71-18 section height",
+        "tier": "DERIVED",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.02
+      },
+      "track_width_front_m": {
+        "source_ref": "typical published GT3 front track",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.03
+      },
+      "track_width_rear_m": {
+        "source_ref": "typical published GT3 rear track",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.03
+      },
+      "unsprung_mass_kg": {
+        "source_ref": "class-typical unsprung mass, no corner weights available",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.2
+      },
+      "weight_dist_front": {
+        "source_ref": "no corner weights; class-typical GT3 front weight distribution",
+        "tier": "ASSUMED_DEFAULT",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.05
+      },
+      "wheelbase_m": {
+        "source_ref": "typical published GT3 wheelbase",
+        "tier": "PUBLISHED_REF",
+        "uncertainty_abs": null,
+        "uncertainty_rel": 0.04
+      }
+    },
+    "manifest_values_sha256": "a39c4112bbf0e92d91b3d5ec9ab10b44f4dd5b3d4edcb19e00b96f2dc4e7cb0e",
+    "references": {
+      "source": "GT3 class reference baseline: published class dimensions and typical published GT3 geometry; not a measured car",
+      "vehicle_class": "GT3"
+    }
+  }
+}
