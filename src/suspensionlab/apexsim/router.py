@@ -39,7 +39,12 @@ from suspensionlab.apexsim.sensitivity import (
 from suspensionlab.apexsim.telemetry_diagnosis import TelemetryError, diagnose, parse_csv
 from suspensionlab.apexsim.tire_model import TireModel, reference_tires
 from suspensionlab.apexsim.track_3d import Track3D, reference_tracks
-from suspensionlab.apexsim.truth_registry import AeroMapSpec, Quantity, VehicleTruthManifest
+from suspensionlab.apexsim.truth_registry import (
+    AeroMapSpec,
+    Provenance,
+    Quantity,
+    VehicleTruthManifest,
+)
 from suspensionlab.apexsim.why_chain import WhyChainError, compare_setups
 from suspensionlab.backend.security.auth import UserContext, require_plan, verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
@@ -288,6 +293,14 @@ def _build_engine(
     return ApexLapEngine(track, tire_front, tire_rear, rack, config)
 
 
+def _override_note(base: Quantity) -> str:
+    """Say what an override replaced, so the run records both numbers."""
+    was = f"{base.value:g} {base.unit} ({base.provenance.value}"
+    if base.source_ref:
+        was += f": {base.source_ref}"
+    return f"typed for this run, replacing {was})"
+
+
 def _apply_overrides(manifest: VehicleTruthManifest, overrides: Dict[str, float]) -> VehicleTruthManifest:
     if not overrides:
         return manifest
@@ -299,13 +312,16 @@ def _apply_overrides(manifest: VehicleTruthManifest, overrides: Dict[str, float]
                 status_code=422,
                 detail=f"override '{name}' is not a quantity in this manifest",
             )
+        # A number the engineer typed for this run is a user input, not whatever the
+        # manifest's value happened to be. Keeping the base provenance let an override
+        # inherit a published citation for a number the document does not contain.
         result = result.with_overrides(
             {
                 name: Quantity(
                     value=float(value),
                     unit=base.unit,
-                    provenance=base.provenance,
-                    source_ref=base.source_ref,
+                    provenance=Provenance.USER_INPUT,
+                    source_ref=_override_note(base),
                     uncertainty_abs=base.uncertainty_abs,
                     uncertainty_rel=base.uncertainty_rel,
                 )

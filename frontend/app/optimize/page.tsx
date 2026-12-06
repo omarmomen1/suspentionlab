@@ -17,6 +17,7 @@ import VerdictRail from "../../components/v2/VerdictRail";
 import { BTN, BTN_PRIMARY, Callout, DataTable, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
 import { summarizeCornerWarnings } from "../../lib/cornerWarnings";
 import { batchRunPolicy, browserStorage, loadLastRun, optimizeRunKey, saveLastRun } from "../../lib/batchRunControl";
+import { optimizeBaseParams } from "../../lib/optimizeBaseParams";
 import { useBatchRunControl } from "../../lib/useBatchRunControl";
 import { OPTIMIZE_INVENTORY, OPTIMIZE_NUMBERS, OPTIMIZE_PANELS } from "./inventory";
 
@@ -75,12 +76,7 @@ function OptimizeContent() {
     try {
       setCurrentStep(2); // awaiting the solver
       const res = await ExperimentApi.batchOptimize({
-        base_params: {
-          m_s: vehicle.mass_kg ?? 320,
-          m_u: (vehicle as any).unsprung_mass_kg,
-          k_t: (vehicle as any).tire_rate_n_m,
-          MR: (vehicle as any).motion_ratio,
-        },
+        base_params: optimizeBaseParams(vehicle as any),
         param_ranges: {
           k_s: [ksMin, ksMax, ksSteps],
           c: [cMin, cMax, cSteps],

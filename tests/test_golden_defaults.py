@@ -73,7 +73,7 @@ def test_canonical_vehicle_presets_integrity():
         # Check handling params conversion
         hp = preset.to_handling_params()
         assert hp.m == preset.total_mass
-        assert hp.K_spring_f > 0.0
+        assert hp.K_wheel_f > 0.0
         assert hp.K_arb_f > 0.0
 
 

@@ -143,7 +143,7 @@ describe("ApexSim 2.0 Client & Contracts", () => {
     ).rejects.toThrow(/4\.00 MB/);
   });
 
-  it("applies overrides immutably as USER_INPUT and maps Workspace vehicle/setup cleanly", () => {
+  it("stamps a typed override USER_INPUT and a workspace load ASSUMED, and maps Workspace vehicle/setup cleanly", () => {
     const base: any = {
       vehicle_id: "preset-fsae-300kg",
       label: "FSAE",
@@ -167,10 +167,27 @@ describe("ApexSim 2.0 Client & Contracts", () => {
     expect(mapped.mass_kg).toBe(285);
     expect(mapped.ride_height_front_m).toBeCloseTo(0.039);
 
-    const next = applySetupOverridesToManifest(base, mapped, "Workspace Vehicle");
+    const next = applySetupOverridesToManifest(base, mapped, "Workspace Vehicle", {});
     expect(next.quantities.ride_height_front_m.value).toBeCloseTo(0.039);
-    expect(next.quantities.ride_height_front_m.provenance).toBe("USER_INPUT");
+    // Loading the workspace is not the user typing a value: a workspace value is
+    // an example default until they supply their own car.
+    expect(next.quantities.ride_height_front_m.provenance).toBe("ASSUMED_DEFAULT");
     expect(base.quantities.ride_height_front_m.value).toBe(0.043);
+
+    const typed = applySetupOverridesToManifest(base, mapped, "studio setup adjustment", {
+      ride_height_front_m: "user",
+      mass_kg: "user",
+    });
+    expect(typed.quantities.ride_height_front_m.provenance).toBe("USER_INPUT");
+
+    const loaded = applySetupOverridesToManifest(base, mapped, "Workspace Vehicle", {
+      ride_height_front_m: "workspace",
+      mass_kg: "workspace",
+    });
+    const stamped = Object.entries(loaded.quantities)
+      .filter(([k]) => k in mapped)
+      .map(([, q]) => q.provenance);
+    expect(stamped).not.toContain("USER_INPUT");
   });
 });
 

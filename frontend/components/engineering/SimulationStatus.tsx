@@ -19,7 +19,7 @@ export default function SimulationStatus({
   convergence = "Residual < 1e-6 (Tolerances 1e-4 / 1e-7)",
   executionTimeMs = 38,
   progress = 100,
-  lastRunLabel = "RUN-VAL-7ceb75",
+  lastRunLabel = "no run yet",
   className = "",
 }: SimulationStatusProps) {
   const isRunning = status === "RUNNING";

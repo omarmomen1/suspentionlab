@@ -203,7 +203,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                     prep_span.set_attribute("physics.model_family", model_family)
                     params_dict = payload.get("params", {})
                     # Domain validation checks
-                    for key in ("m_s", "m_u", "k_s", "k_t", "K_spring_f", "K_spring_r"):
+                    for key in ("m_s", "m_u", "k_s", "k_t", "K_wheel_f", "K_wheel_r"):
                         if key in params_dict:
                             try:
                                 val = float(params_dict[key])
@@ -211,7 +211,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                                     out_of_domain = True
                                     record_physics_failure(model_family, "out_of_domain")
                                     raise ValueError(f"Input parameter '{key}' is invalid ({val}). Must be finite and positive.")
-                                if key in ("k_s", "K_spring_f", "K_spring_r") and val < 1000.0:
+                                if key in ("k_s", "K_wheel_f", "K_wheel_r") and val < 1000.0:
                                     out_of_domain = True
                                     record_physics_failure(model_family, "out_of_domain")
                                     raise ValueError(f"Input parameter '{key}' ({val} N/m) violates minimum stiffness bound of 1000.0 N/m.")

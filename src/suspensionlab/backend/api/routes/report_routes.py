@@ -397,8 +397,8 @@ async def generate_engineering_decision_report(
     org_id_str = str(getattr(user, "organization_id", None) or "NO_ORG")
     team_id_str = str(getattr(user, "team_id", None) or "NO_TEAM")
     rep_ver = software_build or "v1.0"
-    setup_ver = setup or "REV-01"
-    veh_ver = vehicle or "VEHICLE-01"
+    setup_ver = setup or "NOT SET"
+    veh_ver = vehicle or "NOT SET"
 
     gov_dict = report_service.build_canonical_governance_dict(
         authenticated_user=str(user.user_id),

@@ -522,13 +522,14 @@ class TireModel:
 # ─────────────────────────────────────────────────────────────────────────────
 # Published reference library
 # ─────────────────────────────────────────────────────────────────────────────
-# These two coefficient sets are PUBLISHED_REF: they are built from the
-# coefficient structure and the magnitude classes published in Pacejka, *Tire
-# and Vehicle Dynamics* (3rd ed., ch. 4) and in published tire-data
-# literature (class magnitudes only). They are reference baselines for a class of tire, NOT a fit to a
-# specific tire's measured data, and the label says so everywhere it surfaces.
-# A team's own .tir upload replaces them; every run that uses a reference tire
-# carries that provenance tag and the uncertainty band.
+# These two coefficient sets are ASSUMED_DEFAULT, not PUBLISHED_REF. What comes from
+# Pacejka, *Tire and Vehicle Dynamics* (3rd ed., ch. 4) is the coefficient STRUCTURE -
+# which coefficients exist and what each one shapes. The magnitudes are ours: class-typical
+# numbers chosen to be plausible for a tire of this size, not taken from any tire data sheet
+# and not a fit to any tire. Tagging them PUBLISHED_REF claimed a published source for
+# numbers that have none.
+# A team's own .tir upload replaces them; every run that uses a reference tire carries
+# that provenance tag and the uncertainty band.
 
 _FSAE_10IN = {
     "FNOMIN": 1000.0,
@@ -539,7 +540,7 @@ _FSAE_10IN = {
     "PDY2": -0.12,
     "PDY3": -2.2,
     "PKY1": -18.0,
-    "PKY2": 0.6,
+    "PKY2": 0.90,
     "PKY3": 0.0,
     "PEY1": -0.35,
     "PEY2": 0.0,
@@ -573,7 +574,7 @@ _GT3_18IN = {
     "PDY2": -0.10,
     "PDY3": -2.6,
     "PKY1": -20.0,
-    "PKY2": 0.4,
+    "PKY2": 0.80,
     "PKY3": 0.0,
     "PEY1": -0.40,
     "PEY2": 0.0,
@@ -599,22 +600,23 @@ _GT3_18IN = {
 }
 
 _REFERENCE_NOTE = (
-    "Reference baseline for the tire class, built from the published Pacejka MF 6.1 "
-    "coefficient structure and published magnitude ranges for this class. Not a fit to "
-    "any specific tire's measured data; upload the team's own .tir for a measured curve."
+    "Class-typical coefficient magnitudes chosen for this tire size, in the Pacejka MF 6.1 "
+    "coefficient structure (Tire and Vehicle Dynamics, 3rd ed., ch. 4: structure only, no "
+    "coefficient values). Not a fit to any specific tire's measured data and not taken from "
+    "a tire data sheet; upload the team's own .tir for a measured curve."
 )
 
 
 def reference_tires() -> Dict[str, TireModel]:
-    """The two published reference tires ApexSim 2.0 ships with."""
+    """The two reference tires ApexSim 2.0 ships with (assumed, not published data)."""
     fsae = TireModel(
         _FSAE_10IN,
         tire_id="ref-fsae-10in-slick",
-        label="FSAE 10 in slick - published reference baseline",
-        provenance=Provenance.PUBLISHED_REF,
+        label="FSAE 10 in slick - class reference baseline (assumed, not a fit)",
+        provenance=Provenance.ASSUMED_DEFAULT,
         source_ref=(
-            "Pacejka, Tire and Vehicle Dynamics 3rd ed. ch. 4 coefficient structure; "
-            "10 in slick published magnitude class. " + _REFERENCE_NOTE
+            "Pacejka, Tire and Vehicle Dynamics 3rd ed. ch. 4 for the coefficient structure "
+            "only; magnitudes are class-typical for a 10 in slick, supplied by us. " + _REFERENCE_NOTE
         ),
         version=MFVersion.MF_61,
         assumptions=(
@@ -625,11 +627,11 @@ def reference_tires() -> Dict[str, TireModel]:
     gt3 = TireModel(
         _GT3_18IN,
         tire_id="ref-gt3-18in-slick",
-        label="GT3 18 in slick - published reference baseline",
-        provenance=Provenance.PUBLISHED_REF,
+        label="GT3 18 in slick - class reference baseline (assumed, not a fit)",
+        provenance=Provenance.ASSUMED_DEFAULT,
         source_ref=(
-            "Pacejka, Tire and Vehicle Dynamics 3rd ed. ch. 4 coefficient structure; "
-            "GT3 / 18 in slick magnitude class. " + _REFERENCE_NOTE
+            "Pacejka, Tire and Vehicle Dynamics 3rd ed. ch. 4 for the coefficient structure "
+            "only; magnitudes are class-typical for an 18 in GT3 slick, supplied by us. " + _REFERENCE_NOTE
         ),
         version=MFVersion.MF_61,
         assumptions=(
