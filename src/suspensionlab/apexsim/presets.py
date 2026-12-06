@@ -6,10 +6,11 @@ available assumption are tagged ``ASSUMED_DEFAULT`` with the reason, which is
 why both presets validate as ``MIXED_ASSUMED`` rather than as anything better.
 That is the honest tier for a car nobody has measured.
 
-Class dimensions that are published (wheelbase, track, minimum mass, rim
-diameter) are tagged ``PUBLISHED_REF``; tire radii are ``DERIVED`` from the rim
-diameter and the section height; suspension rates, damper coefficients, aero
-coefficients and brake capacities are ``ASSUMED_DEFAULT`` for the class.
+Typical class dimensions (wheelbase, track) are tagged ``PUBLISHED_REF``; tire radii
+are ``DERIVED`` from the rim diameter and the section height; suspension rates, damper
+coefficients, aero coefficients and brake capacities are ``ASSUMED_DEFAULT`` for the
+class. The 300 kg mass is ``ASSUMED_DEFAULT`` too: Formula SAE states 300 kg as the
+impact-attenuator test mass, not as a minimum car mass.
 """
 
 from __future__ import annotations
@@ -28,8 +29,9 @@ _DERIVED = Provenance.DERIVED
 _ASSUMED = Provenance.ASSUMED_DEFAULT
 
 _FSAE_SOURCE = (
-    "FSAE class reference baseline: published class rules for the minimum mass and "
-    "typical published car dimensions; not a measured car"
+    "FSAE class reference baseline: typical published car dimensions, and a 300 kg mass "
+    "taken from the class impact-attenuator test mass (Rules 2026 F.8.8.2), not a minimum "
+    "car mass; not a measured car"
 )
 _GT3_SOURCE = (
     "GT3 class reference baseline: published class dimensions and typical published "
@@ -73,7 +75,7 @@ def _build(
 def fsae_preset() -> VehicleTruthManifest:
     """300 kg FSAE-class single seater on 10 inch slicks."""
     rows = {
-        "mass_kg": (300.0, _PUBLISHED, "FSAE rules: 300 kg minimum including driver", 0.03),
+        "mass_kg": (300.0, _ASSUMED, "300 kg is the Formula SAE impact-attenuator test mass (Rules 2026 F.8.8.2), not a car-mass limit; class-typical single-seater mass with driver assumed", 0.03),
         "unsprung_mass_kg": (40.0, _ASSUMED, "class-typical unsprung mass, no corner weights available", 0.20),
         "wheelbase_m": (1.55, _PUBLISHED, "typical published FSAE wheelbase", 0.05),
         "cg_height_m": (0.30, _ASSUMED, "no CG measurement; class-typical single seater", 0.15),
