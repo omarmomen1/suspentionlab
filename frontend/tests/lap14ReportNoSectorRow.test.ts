@@ -49,6 +49,11 @@ describe("14-DOF report and sector times", () => {
     const doc = lap14Report({
       result: payload(),
       knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
+      // Pinned: the document stamps generatedAt from the wall clock, and the
+      // assertion below looks for "3.21" in the whole serialised document. A run
+      // whose timestamp happens to contain that substring (04:50:03.212Z) failed
+      // CI with the row correctly absent, so the clock is fixed here.
+      now: new Date("2026-01-01T00:00:00.000Z"),
     } as never);
     const flat = JSON.stringify(doc);
     expect(flat.toLowerCase()).not.toContain("sector");
@@ -60,6 +65,11 @@ describe("14-DOF report and sector times", () => {
     const doc = lap14Report({
       result: payload(),
       knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
+      // Pinned: the document stamps generatedAt from the wall clock, and the
+      // assertion below looks for "3.21" in the whole serialised document. A run
+      // whose timestamp happens to contain that substring (04:50:03.212Z) failed
+      // CI with the row correctly absent, so the clock is fixed here.
+      now: new Date("2026-01-01T00:00:00.000Z"),
     } as never);
     const flat = JSON.stringify(doc);
     expect(flat).toContain("9.63");
