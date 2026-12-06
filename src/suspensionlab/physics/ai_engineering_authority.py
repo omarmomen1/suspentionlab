@@ -318,9 +318,15 @@ class AIEngineeringToolRegistry:
         if kwargs:
             p_dict.update(kwargs)
 
+        # The corner masses come from the caller or from a labelled class-typical value; this
+        # file no longer keeps its own private pair of literals.
+        from suspensionlab.physics.corner_mass import resolve_corner_masses_with_source
+
+        corner = resolve_corner_masses_with_source(p_dict, context="quarter-car simulation tool")
+
         p = QuarterCarParams(
-            m_s=float(p_dict.get("m_s", 300.0)),
-            m_u=float(p_dict.get("m_u", 35.0)),
+            m_s=corner.m_s,
+            m_u=corner.m_u,
             k_s=float(p_dict.get("k_s", 25000.0)),
             c=float(p_dict.get("c", 2050.0)),
             k_t=float(p_dict.get("k_t", 200000.0)),
@@ -348,6 +354,8 @@ class AIEngineeringToolRegistry:
             "rms_tire_load_n": round(rms_tire_load, 2),
             "solver": "scipy.integrate.solve_ivp (RK45)",
             "backend": "NumPy / SciPy Vectorized C-Extension",
+            # An assumed corner mass travels with the numbers it produced.
+            "corner_mass_assumption": corner.notice(),
         }
         return make_tool_envelope(
             source="SIMULATION",
