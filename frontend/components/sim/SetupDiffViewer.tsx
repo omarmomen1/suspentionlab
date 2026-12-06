@@ -165,7 +165,9 @@ function computeLocalSetupDiff(
         changedSpecs.length === 0
           ? "All suspension spring rates, ARB rates, and ride heights are aligned with the baseline setup."
           : `Computed live from active setup state: front roll balance ${candFrontPct.toFixed(1)}% vs baseline ${baseFrontPct.toFixed(1)}%, rake ${rakeCand.toFixed(0)} mm.`,
-      confidence_score_pct: 100,
+      // Not a measurement: this diff is computed from live setup state and nothing about it
+      // has been validated, so it scores nothing. It used to report a flat 100.
+      confidence_score_pct: 0,
       primary_mechanism:
         Math.abs(deltaFrontPct) > Math.abs(deltaRake)
           ? "Elastic roll stiffness redistribution across front and rear axles"
@@ -355,7 +357,7 @@ export default function SetupDiffViewer({
                 </span>
                 {whatChanged && (
                   <span className="px-2 py-0.2 rounded-full text-xs font-mono bg-black/30 border border-signal/30 text-signal">
-                    {whatChanged.confidence_score_pct}% Confidence
+                    NOT VALIDATED
                   </span>
                 )}
               </div>
