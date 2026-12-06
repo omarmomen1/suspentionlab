@@ -106,6 +106,25 @@ function mergeAxis(baseAxis: typeof AXIS_BASE, overrideAxis: unknown) {
   };
 }
 
+/** Hover-label config for a chart.
+ *
+ *  Plotly cuts a trace name to 15 characters inside the hover box by default, so a
+ *  series called "Total Steer Angle δ" reads "Total Steer Ang..." in the tooltip the
+ *  app itself draws. `namelength: -1` keeps the whole name. A page whose series names
+ *  are long enough that a full-width box would cover the plot it describes passes a
+ *  cap instead, which is the only reason to pass a number here. */
+export function hoverLabel(
+  spec: { bgcolor?: string; bordercolor?: string; font?: Record<string, unknown> } = {},
+  nameLength = -1,
+) {
+  return {
+    bgcolor: spec.bgcolor ?? "#11151F",
+    bordercolor: spec.bordercolor ?? "rgba(255, 255, 255, 0.12)",
+    font: { color: "#E2E8F0", size: 11, family: MONO_FAMILY, ...(spec.font ?? {}) },
+    namelength: nameLength,
+  };
+}
+
 export const DARK_BASE = {
   paper_bgcolor: "transparent",
   plot_bgcolor: "#0D1017",
@@ -130,11 +149,7 @@ export const DARK_BASE = {
   // Extra top margin keeps the modebar clear of chart titles
   margin: { l: 58, r: 18, t: 44, b: 55 },
   autosize: true,
-  hoverlabel: {
-    bgcolor: "#11151F",
-    bordercolor: "rgba(255, 255, 255, 0.12)",
-    font: { color: "#E2E8F0", size: 11, family: MONO_FAMILY },
-  },
+  hoverlabel: hoverLabel(),
 };
 
 /** Plotly does not wrap titles, so a long one is cut off on a phone. Break it at word boundaries. */

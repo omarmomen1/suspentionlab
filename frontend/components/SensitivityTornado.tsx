@@ -4,6 +4,7 @@ import React, { useState, useCallback } from "react";
 import { Zap, AlertTriangle, TrendingUp, Activity } from "lucide-react";
 import Plot from "./sim/Plot";
 import { apiFetch } from "../lib/api";
+import { hoverLabel } from "./sim/theme";
 
 interface SensitivityResult {
   base_kpis: Record<string, number>;
@@ -29,7 +30,7 @@ const DARK_BASE = {
   font: { color: "#666", size: 11, family: "Inter, monospace" },
   margin: { l: 200, r: 60, t: 40, b: 60 },
   autosize: true,
-  hoverlabel: { bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } },
+  hoverlabel: hoverLabel({ bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } }),
 };
 
 // Color scale: negative sensitivity (red) → zero (grey) → positive (gold)

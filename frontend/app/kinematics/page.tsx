@@ -68,6 +68,7 @@ import {
   Award,
 } from "lucide-react";
 import NextStepLink from "../../components/NextStepLink";
+import { hoverLabel } from "../../components/sim/theme";
 
 // ─── Coordinate Types ─────────────────────────────────────────────────────────
 type HP3 = [number, number, number];
@@ -268,7 +269,9 @@ const THEME = {
   },
   margin: { l: 55, r: 25, t: 36, b: 50 },
   autosize: true,
-  hoverlabel: { bgcolor: "#0a0c14", bordercolor: "#2f3347", font: { color: "#e2e8f0", size: 11 } },
+  // Comparison series here run to 54 characters ("GT3 Touring (+5mm Camber Shim / Lower Pivot
+  // Outboard)"), so the name is capped rather than allowed to cover the plot it describes.
+  hoverlabel: hoverLabel({ bgcolor: "#0a0c14", bordercolor: "#2f3347", font: { color: "#e2e8f0", size: 11 } }, 40),
 };
 
 function plotLayout(
