@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "corner_mass_previous_hashes": {
+      "src/suspensionlab/physics/ai_engineering_authority.py": "15542d11cc35f3fb0e58a0ee6fbaf316613e7674b12b58931b6cba13b5357e4b"
+    },
+    "corner_mass_notes": "Corner-mass provenance fix: AIEngineeringToolRegistry.run_simulation no longer keeps its own m_s 300.0 / m_u 35.0 literals; it resolves corner masses through suspensionlab.physics.corner_mass, so a mass the caller did not supply carries the labelled class-typical assumption into the result instead of arriving as an unlabelled input. The previous hash recorded here is master's current 15542d11 for this file, which is what the wave66 guard compares against; the wave5a2 entry for the same file records an older hash that is already on master and is left untouched. Independent test: tests/test_corner_mass_is_not_invented.py (fails before, passes after). Other 80 frozen files unchanged."
   }
 }
