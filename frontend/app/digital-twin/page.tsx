@@ -95,6 +95,12 @@ const DARK_PLOT_BASE = {
   autosize: true,
 };
 
+/** A state value, or a dash when the observer had nothing to report. Never a zero. */
+function stateValue(v: number | null | undefined, signed = false): string {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "\u2014";
+  return signed && v >= 0 ? `+${v.toFixed(1)}` : v.toFixed(1);
+}
+
 export default function DigitalTwinPage() {
   const { user, token, login, fetchWithAuth } = useAuth();
   const { vehicle: sharedVehicle } = useWorkspace();
@@ -291,7 +297,8 @@ export default function DigitalTwinPage() {
         id: "digital-twin.number.operating_envelope",
         label: "Operating envelope",
         value: health.operating_envelope.status.replace(/_/g, " "),
-        tone: health.operating_envelope.safe ? "ok" : "bad",
+        // UNKNOWN is not a failure: with nothing measured there is no envelope verdict.
+        tone: health.operating_envelope.status === "UNKNOWN" ? "plain" : health.operating_envelope.safe ? "ok" : "bad",
       },
     );
   }
@@ -300,7 +307,7 @@ export default function DigitalTwinPage() {
       id: "digital-twin.number.divergence",
       label: "Model divergence",
       value: divergence.severity,
-      tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "WARNING" ? "plain" : "bad",
+      tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "UNKNOWN" ? "plain" : divergence.severity === "WARNING" ? "plain" : "bad",
     });
   }
 
@@ -315,7 +322,7 @@ export default function DigitalTwinPage() {
       { label: "Last telemetry", value: (() => { const d = new Date(operationalState.model_health.last_telemetry_update); return Number.isNaN(d.getTime()) ? String(operationalState.model_health.last_telemetry_update) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); })() },
     );
     for (const st of operationalState.virtual_vehicle_belief.operational_states) {
-      numberRows.push({ label: st.name, value: st.estimated.toFixed(1), unit: st.unit });
+      if (typeof st.estimated === "number") numberRows.push({ label: st.name, value: st.estimated.toFixed(1), unit: st.unit });
     }
   }
 
@@ -330,7 +337,7 @@ export default function DigitalTwinPage() {
           divergence
             ? {
                 label: divergence.severity,
-                tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "WARNING" ? "idle" : "bad",
+                tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "UNKNOWN" ? "idle" : divergence.severity === "WARNING" ? "idle" : "bad",
               }
             : undefined
         }
@@ -477,17 +484,17 @@ export default function DigitalTwinPage() {
                           {st.name}
                         </td>
                         <td className="py-3.5 px-4 text-signal font-semibold">
-                          {st.measured.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
+                          {stateValue(st.measured)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4 text-signal">
-                          {st.estimated.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
+                          {stateValue(st.estimated)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4 text-signal font-semibold">
-                          {st.simulated.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
+                          {stateValue(st.simulated)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className={Math.abs(st.residual) < 10 ? "text-slate-300" : "text-signal"}>
-                            {st.residual >= 0 ? `+${st.residual.toFixed(1)}` : st.residual.toFixed(1)} {st.unit}
+                          <span className={typeof st.residual === "number" && Math.abs(st.residual) >= 10 ? "text-signal" : "text-slate-300"}>
+                            {stateValue(st.residual, true)} {st.unit}
                           </span>
                         </td>
                         <td className="py-3.5 px-4">
@@ -497,6 +504,8 @@ export default function DigitalTwinPage() {
                                 ? "bg-signal/10 text-signal border border-signal/30"
                                 : st.status === "warning"
                                 ? "bg-signal/10 text-signal border border-signal/30"
+                                : st.status === "no_measurement"
+                                ? "bg-slate-700/30 text-slate-300 border border-slate-600/40"
                                 : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                             }`}
                           >
