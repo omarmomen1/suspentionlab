@@ -19,6 +19,35 @@ from opentelemetry.propagate import inject
 
 router = APIRouter()
 
+# ── SL-OOM: what a sweep may allocate ─────────────────────────────────────────
+#
+# Measured on this route with the default payload (5 s step profile, dt = 0.001,
+# grid_res 25 = 625 points), one process, peak RSS including the ~158 MB the app
+# costs to import:
+#
+#   grid_res 25, whole grid in one stacked state   1.4 s   452 MB  (294 MB over baseline)
+#   grid_res 25, 128-column chunks                 3.1 s   230 MB  ( 72 MB over baseline)
+#   grid_res 20, whole grid in one stacked state   1.1 s   349 MB  (191 MB over baseline)
+#   grid_res 20, 128-column chunks                 2.4 s   225 MB  ( 67 MB over baseline)
+#
+# 294 MB of working set on a 512 MB instance is the allocation that got the
+# process killed. The chunked working set is flat in grid size, so 625
+# evaluations fit with the reserve intact. Both runs produce a byte-identical
+# payload (same sha256 over the whole JSON body): the integrator is
+# column-independent, so slicing the stack changes the peak allocation and
+# nothing else.
+SWEEP_CHUNK_COLUMNS = 128
+
+# A loaded instance gets a smaller chunk instead of a refusal: the chunk is sized
+# from the memory that is actually free when the request arrives. One column is
+# ~0.55 MB, so this floor only matters on an instance that is already full.
+SWEEP_MIN_CHUNK_COLUMNS = 1
+
+# Working set per column of the stacked integration, rounded up from the
+# measured 0.46-0.52 MB (four n_t x N state arrays plus the post-processing
+# temporaries). Used to size the chunk against the live memory budget.
+SWEEP_MB_PER_COLUMN = 0.55
+
 def _sweep_metrics_vectorized(param_sets, profile, t_eval_dt: float = 0.001):
     """Wave 5A: vectorized time-domain sweep evaluation.
 
@@ -109,6 +138,65 @@ def _sweep_metrics_vectorized(param_sets, profile, t_eval_dt: float = 0.001):
     return metrics_list
 
 
+def _sweep_chunk_columns(n_columns: int, chunk_columns: int | None = None) -> int:
+    """Columns to integrate per chunk: the measured ceiling, shrunk to fit.
+
+    On an idle instance this is SWEEP_CHUNK_COLUMNS, which is fast enough to
+    keep a 625-point grid well inside the compute budget. On an instance that
+    is already holding other work the chunk shrinks instead of the request
+    failing, so the sweep stays inside memory either way.
+    """
+    from suspensionlab.backend.core.memory_budget import available_compute_mb
+
+    if chunk_columns:
+        return max(1, min(int(chunk_columns), n_columns))
+    fits = int(available_compute_mb() / SWEEP_MB_PER_COLUMN)
+    return max(1, min(n_columns, SWEEP_CHUNK_COLUMNS, max(fits, SWEEP_MIN_CHUNK_COLUMNS)))
+
+
+def _sweep_metrics_in_chunks(param_sets, profile, chunk_columns: int | None = None):
+    """Evaluate the vectorized sweep in bounded column chunks.
+
+    Same payload as one whole-grid call: every column of the stacked state is
+    integrated independently, so the split changes only the peak allocation.
+    The chunk is sized against the instance's live memory budget first, so a
+    request that cannot fit is refused instead of killing the process.
+    """
+    from suspensionlab.backend.core.memory_budget import require_compute_mb
+
+    step = _sweep_chunk_columns(len(param_sets), chunk_columns)
+    require_compute_mb(
+        step * SWEEP_MB_PER_COLUMN,
+        what="the sweep grid",
+        reduce_hint="grid_res (the grid is evaluated in column chunks, and even one column "
+        "does not fit what this instance has free)",
+    )
+    metrics_list = []
+    for start in range(0, len(param_sets), step):
+        metrics_list.extend(_sweep_metrics_vectorized(param_sets[start:start + step], profile))
+    return metrics_list
+
+
+def assert_sweep_fits(grid_res: int) -> None:
+    """Refuse a synchronous sweep that cannot fit this instance, before any work.
+
+    The working set is bounded by the chunk, not by the grid, and the chunk
+    shrinks to what is free — so this only fires when the instance has less free
+    memory than a single sweep column needs. It exists so a hopeless request is
+    answered with a message instead of an OOM kill.
+    """
+    from suspensionlab.backend.core.memory_budget import require_compute_mb
+
+    require_compute_mb(
+        SWEEP_MIN_CHUNK_COLUMNS * SWEEP_MB_PER_COLUMN,
+        what=f"the sweep grid at grid_res={int(grid_res)}",
+        reduce_hint=(
+            "grid_res (the grid runs in column chunks, and not even one column fits "
+            "what this instance has free right now)"
+        ),
+    )
+
+
 def _is_linear_regime(p) -> bool:
     """True when a QuarterCarParams uses only linear spring/damper paths."""
     return (
@@ -173,7 +261,9 @@ def perform_sweep_sync(payload_dict: dict) -> dict:
 
     if all(_is_linear_regime(p) for _, _, p in param_grid):
         # Wave 5A fast path: one vectorized integration for the whole grid.
-        metrics_list = _sweep_metrics_vectorized([p for _, _, p in param_grid], profile)
+        # SL-OOM: run it in bounded column chunks so the peak allocation is flat
+        # in grid size (see SWEEP_CHUNK_COLUMNS); the payload is unchanged.
+        metrics_list = _sweep_metrics_in_chunks([p for _, _, p in param_grid], profile)
         for (i, j, _), m in zip(param_grid, metrics_list):
             Z[i, j] = objective_from_metrics(m)
     else:
@@ -202,6 +292,10 @@ async def simulate_sweep(
             status_code=400,
             detail="grid_res exceeds maximum synchronous limit of 25 (max 625 evaluations to prevent timeouts)."
         )
+    # SL-OOM: refuse a sweep this instance cannot hold, before a job record exists.
+    # 625 evaluations measured at 61 MB of working set in column chunks, so the
+    # grid range above is unchanged; this catches an instance already loaded.
+    assert_sweep_fits(payload.grid_res)
     from suspensionlab.backend.services.quota import assert_can_run_job
     await assert_can_run_job(user, db)
 

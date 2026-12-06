@@ -192,7 +192,11 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
             await db.commit()
 
             # Start the background heartbeat task only when Redis is available
-            heartbeat_task = asyncio.create_task(_worker_heartbeat_async(job_id, r_conn)) if r_conn is not None else None
+            # SL-OOM: stamp last_heartbeat with or without Redis. The SQL heartbeat is what
+            # separates a dead process from a long job when the concurrency count runs, and
+            # the serverless path has no Redis at all — which is exactly where a killed
+            # process used to leave a RUNNING row that never aged.
+            heartbeat_task = asyncio.create_task(_worker_heartbeat_async(job_id, r_conn))
 
             res = None
             model_family = correlation.get("model_family", "durability" if job_type == "SIMULATE_DURABILITY" else "quarter_car")
