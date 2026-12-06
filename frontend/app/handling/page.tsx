@@ -616,6 +616,12 @@ function HandlingDashboard() {
             </h2>
           </div>
           <div className="p-4 space-y-5">
+            <p className="text-xs text-zinc-400" data-testid="handling-inputs-provenance">
+              Assumed vehicle. These parameters start from a generic car and are replaced when a workspace vehicle is
+              loaded; anything not taken from your own car is an assumption, not a measurement. &quot;Roll
+              distribution&quot; is computed from the spring and ARB rates below and only falls back to the 0.55 input
+              when both roll stiffnesses are zero.
+            </p>
             <ParamSection title="Test Conditions">
               <ParameterInput
                 label="Vehicle Speed"
