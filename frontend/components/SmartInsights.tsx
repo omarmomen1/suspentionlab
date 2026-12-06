@@ -25,6 +25,8 @@ interface QuarterCarResult {
   zeta_s: number;
   zeta_u: number;
   rms_body_accel_wk: number;
+  /** ISO 2631-1 Annex C reaction, from the backend's single comfort table. */
+  comfort_rating?: string;
   rms_body_accel: number;
   rms_susp_travel: number;
   peak_susp_travel: number;
@@ -98,37 +100,47 @@ function analyzeResults(r: QuarterCarResult): Insight[] {
     ? r.rms_body_accel
     : null;
 
-  if (rawWk !== null) {
+  // The ISO 2631-1 Annex C reaction comes from the backend's single table
+  // (src/suspensionlab/physics/comfort_bands.py) as comfort_rating. This panel
+  // used to carry its own two thresholds (1.0 and 2.0) and its own wording, so
+  // the same run could be labelled differently here and in the PDF, and it
+  // called anything above 2.0 "Very Uncomfortable" when the standard's top band
+  // is "extremely uncomfortable".
+  const comfortRating =
+    typeof r.comfort_rating === "string" && r.comfort_rating.trim()
+      ? r.comfort_rating.trim()
+      : null;
+
+  if (rawWk !== null && comfortRating !== null) {
     const wkRms = rawWk;
-    if (wkRms > 2.0) {
-      insights.push({
-        severity: "critical",
-        category: "Ride Comfort",
-        finding: `Wk-weighted RMS = ${fmt(wkRms, 3)} m/s² — ISO 2631-1 classifies this as "Very Uncomfortable". Human subjects report nausea above 2.0 m/s².`,
-        action: "Increase spring rate by 15–25% OR increase damping ratio to 0.35–0.45. Consider softer tire (reduce k_t by 10%).",
-        value: `${fmt(wkRms, 3)} m/s²`,
-        patch: { c: Math.round(cCrit * 0.35) },
-        patchLabel: `Set Damping to ζ = 0.35 (${Math.round(cCrit * 0.35)} N·s/m)`,
-      });
-    } else if (wkRms > 1.0) {
-      insights.push({
-        severity: "warning",
-        category: "Ride Comfort",
-        finding: `Wk RMS = ${fmt(wkRms, 3)} m/s² — "Uncomfortable" per ISO 2631-1. Threshold for road cars is typically < 0.8 m/s².`,
-        action: "Reduce spring rate by 10–15% and increase damping (target ζ = 0.30–0.40).",
-        value: `${fmt(wkRms, 3)} m/s²`,
-        patch: { k_s: Math.round(currentKs * 0.88), c: Math.round(cCrit * 0.33) },
-        patchLabel: `Tune Spring & Damper for Comfort (${Math.round(currentKs * 0.88)} N/m, ${Math.round(cCrit * 0.33)} N·s/m)`,
-      });
-    } else if (wkRms < 0.315) {
-      insights.push({
-        severity: "good",
-        category: "Ride Comfort",
-        finding: `Wk RMS = ${fmt(wkRms, 3)} m/s² — Excellent. ISO 2631-1 "Not Uncomfortable". Comfortably within passenger car targets.`,
-        action: "Maintain setup. Could explore spring rate increase for sharper handling if travel budget allows.",
-        value: `${fmt(wkRms, 3)} m/s²`,
-      });
-    }
+    const band = comfortRating.toLowerCase();
+    const isWorst = band === "very uncomfortable" || band === "extremely uncomfortable";
+    const isBad = band === "uncomfortable";
+    const isGood = band === "not uncomfortable";
+    insights.push({
+      severity: isWorst ? "critical" : isBad ? "warning" : isGood ? "good" : "info",
+      category: "Ride Comfort",
+      finding: `Wk RMS = ${fmt(wkRms, 3)} m/s² — ISO 2631-1 Annex C reaction: ${band}.`,
+      action: isWorst
+        ? "Increase spring rate by 15–25% OR increase damping ratio to 0.35–0.45. Consider a softer tire (reduce k_t by 10%)."
+        : isBad
+        ? "Reduce spring rate by 10–15% and increase damping (target ζ = 0.30–0.40)."
+        : isGood
+        ? "Maintain setup. Could explore a spring rate increase for sharper handling if travel budget allows."
+        : "Adjacent ISO bands overlap at this magnitude; check the band list in the run result before changing the setup.",
+      value: `${fmt(wkRms, 3)} m/s²`,
+      ...(isBad
+        ? {
+            patch: { k_s: Math.round(currentKs * 0.88), c: Math.round(cCrit * 0.33) },
+            patchLabel: `Tune Spring & Damper for Comfort (${Math.round(currentKs * 0.88)} N/m, ${Math.round(cCrit * 0.33)} N·s/m)`,
+          }
+        : isWorst
+        ? {
+            patch: { c: Math.round(cCrit * 0.35) },
+            patchLabel: `Set Damping to ζ = 0.35 (${Math.round(cCrit * 0.35)} N·s/m)`,
+          }
+        : {}),
+    });
   }
 
   // ── 2. Damping Ratio ζ ────────────────────────────────────────────────────

@@ -168,7 +168,7 @@ export default function Navbar() {
             href={tool.href}
             title={tool.label}
             aria-current={active ? "page" : undefined}
-            className="flex items-center gap-1.5 pl-2 pr-0.5 py-1.5 font-medium whitespace-nowrap text-xs"
+            className="flex items-center gap-1.5 pl-2 pr-0.5 xl:pr-px py-1.5 font-medium whitespace-nowrap text-xs"
           >
             <Icon size={13} className={`shrink-0 ${active ? "text-signal" : "text-zinc-400"}`} />
             <span className="whitespace-nowrap">
@@ -188,7 +188,7 @@ export default function Navbar() {
             aria-haspopup="true"
             aria-controls={dropdownId}
             aria-label={`${tool.label} routes`}
-            className="pr-1.5 pl-0.5 py-1.5 text-zinc-400 hover:text-white"
+            className="pr-1.5 xl:pr-px pl-0.5 py-1.5 text-zinc-400 hover:text-white"
             title={`${tool.label} tools`}
           >
             <ChevronDown
@@ -220,7 +220,7 @@ export default function Navbar() {
       ref={navRef}
       aria-label="Main Navigation"
     >
-      <div className="max-w-[1560px] h-full mx-auto flex items-center justify-between gap-4 xl:gap-6">
+      <div className="max-w-[1560px] h-full mx-auto flex items-center justify-between gap-4 xl:gap-4 2xl:gap-6">
         {/* Left: Brand Logo & Mobile Drawer */}
         <div className="flex items-center gap-3 shrink-0">
           <div className="lg:hidden">
@@ -251,13 +251,13 @@ export default function Navbar() {
         <div
           data-nav-version="v2"
           data-studio-mode={studioMode ? "true" : undefined}
-          className="hidden lg:flex flex-1 min-w-0 items-center justify-center gap-1 xl:gap-2 px-2 text-xs font-medium overflow-visible"
+          className="hidden lg:flex flex-1 min-w-0 items-center justify-center gap-1 xl:gap-1.5 2xl:gap-2 px-2 text-xs font-medium overflow-visible"
         >
           {getNavGroups().map(renderStudioTool)}
         </div>
 
         {/* Right Side: Docs & Pricing (standard) or highlighted Upgrade CTA (Studio Mode), Search & User Menu */}
-        <div className="flex items-center gap-2.5 pl-2 shrink-0">
+        <div className="flex items-center gap-2.5 xl:gap-1.5 2xl:gap-2.5 pl-2 xl:pl-0 2xl:pl-2 shrink-0">
           <Link
             href="/docs"
             className={`hidden xl:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
