@@ -17,7 +17,7 @@
     "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
     "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
     "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
-    "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae",
+    "src/suspensionlab/physics/digital_twin.py": "0ca6f6f0ce929d131f1c6f0f5d4786c8cc350e776020cd0c8e80ec04c4cf1ee0",
     "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
     "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
     "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "twin_aero_powertrain_provenance_previous_hashes": {
+      "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae"
+    },
+    "twin_aero_powertrain_provenance_notes": "Provenance-label re-certification under the owner's standing rule of 2026-12-06: a change confined to what a number claims about itself may enter a hash-pinned physics file without his signature when the PR proves no physical computation changed and updates this manifest in the same diff. digital_twin.py create_digital_twin_from_calibration only: two literal dicts (aero at ~L282, powertrain at ~L289) gain the keys provenance=\"ASSUMED\" and provenance_note. No coefficient, equation, default or solver input changed; the aero and powertrain values are identical and nothing reads the two new keys arithmetically. No manifest or golden key moved."
   }
 }
