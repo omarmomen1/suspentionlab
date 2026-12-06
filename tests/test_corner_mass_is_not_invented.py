@@ -1,48 +1,72 @@
-"""A quarter-car answer needs corner masses; the app does not supply its own.
+"""A quarter-car answer needs corner masses; the app labels what it had to assume.
 
 Seven services filled a missing unsprung mass with 45.0 kg, two with 40.0 and one with
 35.0, and sprung mass with 320.0, 350.0 or 300.0 kg. None of those is a measurement and
 none was labelled, and one of them sets a pass/fail verdict the app shows: the tire-lift
 constraint limit in `experiment_service` is 80 percent of static corner weight, so a wrong
 corner mass moves the threshold a customer would ship a setup on.
-"""
-import pytest
 
+The fix is not a blank page. A supplied mass is used as given; a missing one becomes a
+class-typical value that says, wherever the number appears, that it is an assumption.
+"""
 from suspensionlab.backend.services.experiment_service import (
     check_engineering_constraints,
     evaluate_simulation_kpis,
 )
-from suspensionlab.physics.corner_mass import MissingCornerMass, resolve_corner_masses
+from suspensionlab.physics.corner_mass import (
+    CLASS_TYPICAL_CORNER_MASS,
+    resolve_corner_masses,
+    resolve_corner_masses_with_source,
+)
 
 SUPPLIED = {"m_s": 285.0, "m_u": 15.0}
 
 
-def test_unsprung_mass_missing_is_named():
-    with pytest.raises(MissingCornerMass) as raised:
-        resolve_corner_masses({"m_s": 285.0})
-    assert raised.value.missing == ("m_u",)
-    assert "unsprung mass per corner (m_u)" in str(raised.value)
-
-
-def test_both_masses_missing_are_named_together():
-    with pytest.raises(MissingCornerMass) as raised:
-        resolve_corner_masses({})
-    assert raised.value.missing == ("m_s", "m_u")
-
-
-def test_supplied_masses_are_returned_unchanged():
+def test_supplied_masses_are_returned_unchanged_and_assume_nothing():
     assert resolve_corner_masses(SUPPLIED) == (285.0, 15.0)
+    resolution = resolve_corner_masses_with_source(SUPPLIED)
+    assert (resolution.m_s, resolution.m_u) == (285.0, 15.0)
+    assert resolution.assumed == ()
+    assert resolution.notice() is None
 
 
-def test_quarter_car_experiment_refuses_without_a_corner_mass():
-    with pytest.raises(MissingCornerMass):
-        evaluate_simulation_kpis({"k_s": 35000.0, "c": 2200.0, "k_t": 220000.0, "MR": 0.85})
+def test_a_missing_unsprung_mass_falls_back_and_says_so():
+    resolution = resolve_corner_masses_with_source({"m_s": 285.0})
+    assert resolution.m_u == CLASS_TYPICAL_CORNER_MASS["m_u"]
+    assert resolution.assumed == ("m_u",)
+    notice = resolution.notice()
+    assert "assumed" in notice
+    assert "not a measurement" in notice
+    assert f"{CLASS_TYPICAL_CORNER_MASS['m_u']:.0f} kg" in notice
 
 
-def test_tire_load_margin_is_not_decided_from_an_invented_mass():
-    # No masses: the constraint cannot be judged, so it must not be judged.
-    with pytest.raises(MissingCornerMass):
-        check_engineering_constraints({"k_s": 35000.0}, {"tire_load_variation_n": 3000.0})
+def test_both_masses_missing_are_both_named():
+    resolution = resolve_corner_masses_with_source({})
+    assert resolution.assumed == ("m_s", "m_u")
+    assert "m_s" in resolution.notice() and "m_u" in resolution.notice()
+
+
+def test_a_zero_or_negative_mass_counts_as_missing():
+    resolution = resolve_corner_masses_with_source({"m_s": 285.0, "m_u": 0.0})
+    assert resolution.assumed == ("m_u",)
+
+
+def test_the_experiment_still_answers_without_a_mass_and_labels_the_answer():
+    kpis = evaluate_simulation_kpis({"k_s": 35000.0, "c": 2200.0, "k_t": 220000.0, "MR": 0.85})
+    assert kpis["wheel_hop_freq_hz"] > 0
+    assert "assumed" in kpis["corner_mass_assumption"]
+    assert "not a measurement" in kpis["corner_mass_assumption"]
+
+
+def test_the_experiment_says_nothing_when_the_car_supplies_both_masses():
+    kpis = evaluate_simulation_kpis(dict(SUPPLIED, k_s=35000.0, c=2200.0, k_t=220000.0, MR=0.85))
+    assert kpis["corner_mass_assumption"] is None
+
+
+def test_the_tire_load_constraint_carries_the_assumption_in_its_detail():
+    _, rows = check_engineering_constraints({"k_s": 35000.0}, {"tire_load_variation_n": 3000.0})
+    row = next(r for r in rows if r["constraint"] == "Tire Dynamic Normal Load Margin")
+    assert "assumed" in row["detail"]
 
 
 def test_tire_load_margin_limit_follows_the_supplied_masses():
@@ -53,3 +77,5 @@ def test_tire_load_margin_limit_follows_the_supplied_masses():
     light_limit = next(r for r in light_rows if r["constraint"] == "Tire Dynamic Normal Load Margin")["limit"]
     heavy_limit = next(r for r in heavy_rows if r["constraint"] == "Tire Dynamic Normal Load Margin")["limit"]
     assert light_limit != heavy_limit
+    # 0.8 * (285 + 45) * 9.81 = 2589.8 N, shown as "< 2590 N"
+    assert "2590" in heavy_limit
