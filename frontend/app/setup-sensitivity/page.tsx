@@ -4,7 +4,7 @@ import { useState, useCallback, useEffect, useRef, Suspense } from "react";
 import { GitCompare, Sliders, CheckCircle, AlertCircle } from "lucide-react";
 import Plot from "../../components/sim/Plot";
 import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
-import { problemFromResponse, problemFromThrown, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -175,7 +175,7 @@ function SetupSensitivityContent() {
       setResult(await res.json());
       setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: any) {
-      setError(problemFromThrown(e, "Request failed"));
+      setError(isNetworkFailure(e) ? networkProblem() : problemFromThrown(e, "Request failed"));
     } finally {
       setLoading(false);
     }

@@ -9,7 +9,7 @@ import { useAuth } from "../../contexts/AuthContext";
 
 import Plot from "../../components/sim/Plot";
 import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
-import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -178,7 +178,7 @@ function ActiveSuspensionDashboard() {
         setIsRunning(false);
       }
     } catch (err) {
-      setResults({ error: true, ...problemFromThrown(err, "Simulation failed") });
+      setResults({ error: true, ...(isNetworkFailure(err) ? networkProblem() : problemFromThrown(err, "Simulation failed")) });
       setIsRunning(false);
     }
   };

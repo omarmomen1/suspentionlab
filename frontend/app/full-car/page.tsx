@@ -37,7 +37,7 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { FCAR_INVENTORY, FCAR_PANELS } from "./inventory";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
-import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, asProblem, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
 import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
 import { verdictStatus } from "../../lib/v2/status";
 import { toPinnedPdfRows } from "../../lib/v2/ledgers";
@@ -388,7 +388,9 @@ function FullCarDashboard() {
         onCompleted(data);
       }
     } catch (err) {
-      const problem = problemFromThrown(err, formatApiError(err, "Full-car simulation failed"));
+      const problem = isNetworkFailure(err)
+        ? networkProblem()
+        : problemFromThrown(err, formatApiError(err, "Full-car simulation failed"));
       setSimError(problem);
       showToast(problem.message, "error");
       setIsRunning(false);

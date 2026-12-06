@@ -15,7 +15,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
+import { NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
 import { signInHref } from "../../lib/signInHref";
 
 export interface ParsedEngineeringError {
@@ -35,11 +35,13 @@ export interface ParsedEngineeringError {
   code?: string;
   requestId?: string;
   rawDetails?: string;
-  severity: "FATAL" | "DIVERGENCE" | "VALIDATION" | "SYSTEM" | "SESSION" | "ACCESS";
+  severity: "FATAL" | "DIVERGENCE" | "VALIDATION" | "SYSTEM" | "SESSION" | "ACCESS" | "NETWORK";
   /** The API refused the request because the sign-in session is gone. Never a solver fault. */
   sessionEnded?: boolean;
   /** The account is signed in but is not entitled to this run (403). */
   accessDenied?: boolean;
+  /** The request never reached the server: no status exists, because nothing answered. */
+  networkFailure?: boolean;
 }
 
 export function parseEngineeringError(err: unknown): ParsedEngineeringError {
@@ -92,6 +94,30 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   // and offering Retry describes a product fault that did not happen, and Retry cannot
   // succeed with the same dead session.
   const detailText = typeof detail === "string" ? detail : JSON.stringify(detail);
+
+  // The request never reached the server. That is not a solver failure and has no
+  // status, type or reference to show, so it gets its own answer instead of the
+  // solver's: nothing was simulated, and Retry is the right thing to offer.
+  if ((err as any)?.network === true) {
+    return {
+      cause: "The request did not reach the server, so no solver ran.",
+      impact: "Nothing was simulated. No engineering result was produced or lost.",
+      nextAction: NETWORK_FAILURE_MESSAGE,
+      what: "Network request",
+      where: "Browser to API",
+      why: "No response was received from the API.",
+      whatToDo: NETWORK_FAILURE_MESSAGE,
+      whatFailed: "The request did not reach the server",
+      whyFailed: "No response was received from the API.",
+      whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
+      whatCannotBeClaimed: "Any result from this run. The solver did not start.",
+      whatUserCanDoNext: "Check the connection, then retry.",
+      requestId,
+      rawDetails: detailText,
+      severity: "NETWORK",
+      networkFailure: true,
+    };
+  }
   const SESSION_CODES = new Set([
     "auth_required",
     "invalid_api_key",
@@ -327,6 +353,47 @@ export default function EngineeringErrorDisplay({
   if (!error) return null;
 
   const diag = parseEngineeringError(error);
+
+  if (diag.networkFailure) {
+    return (
+      <div
+        role="alert"
+        aria-live="assertive"
+        data-testid="engineering-error-network"
+        className="p-5 rounded-2xl bg-[#111116] border border-white/15 text-white shadow-2xl space-y-3 my-4 animate-in fade-in zoom-in-95 duration-150"
+      >
+        <div className="flex items-start gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
+            <AlertTriangle size={18} className="text-gray-300" />
+          </div>
+          <div>
+            <h3 className="font-extrabold text-sm text-white tracking-tight">The server could not be reached</h3>
+            <p className="mt-1 text-xs leading-relaxed text-gray-300">{NETWORK_FAILURE_MESSAGE}</p>
+          </div>
+        </div>
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
+          {onDismiss && (
+            <button
+              onClick={onDismiss}
+              className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs rounded-xl border border-white/10 transition-all"
+            >
+              Cancel
+            </button>
+          )}
+          {onRetry && (
+            <button
+              onClick={onRetry}
+              data-testid="engineering-error-network-retry"
+              className="px-4 py-1.5 bg-signal text-carbon border border-signal font-bold text-xs rounded-xl hover:bg-[#d6f56e] flex items-center gap-1.5 transition-colors"
+            >
+              <RotateCcw size={13} />
+              Retry
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   // A session or access refusal is not an engineering failure. It gets one sentence, a
   // way back in, and no Retry button: the same call with the same session fails again.

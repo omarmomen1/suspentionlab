@@ -10,7 +10,7 @@ import { apiFetch } from "../../lib/api";
 
 import Plot from "../../components/sim/Plot";
 import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
-import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -99,7 +99,7 @@ function SensitivitySweepDashboard() {
       }
     } catch (err) {
       console.error(err);
-      setResults({ error: true, message: "The sweep request failed. Check your connection and try again." });
+      setResults({ error: true, ...(isNetworkFailure(err) ? networkProblem("The sweep request did not reach the server, so nothing was simulated. Check your connection and retry.") : { message: "The sweep request failed. Check your connection and try again." }) });
       setIsRunning(false);
     }
   };
