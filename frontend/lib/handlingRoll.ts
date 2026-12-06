@@ -1,0 +1,55 @@
+/**
+ * Roll stiffness and the track width it was computed on.
+ *
+ * The page derived front and rear roll stiffness from spring rate, ARB rate and track, then
+ * showed the two numbers and the front share without ever showing the track they came from.
+ * Track was seeded from the workspace vehicle (the class-typical 1.62 m) and there was no
+ * control for it, so the figures looked like properties of the car when they were partly a
+ * property of an assumption the page never let anyone see or change.
+ *
+ * Both halves of that are fixed here: the arithmetic lives in one place, and the track that
+ * produced a figure is returned with it so the page can print it beside the number.
+ */
+
+export interface RollInputs {
+  K_spring_f: number;
+  K_spring_r: number;
+  K_arb_f: number;
+  K_arb_r: number;
+  tw_f: number;
+  tw_r: number;
+  /** Fallback share used only when both roll stiffnesses are zero. */
+  roll_dist?: number;
+}
+
+/** Front roll stiffness, Nm/rad: half the spring rate times track squared, plus the bar. */
+export function rollStiffnessFront(p: RollInputs): number {
+  return 0.5 * p.K_spring_f * p.tw_f * p.tw_f + p.K_arb_f;
+}
+
+/** Rear roll stiffness, Nm/rad. */
+export function rollStiffnessRear(p: RollInputs): number {
+  return 0.5 * p.K_spring_r * p.tw_r * p.tw_r + p.K_arb_r;
+}
+
+/**
+ * Front share of roll stiffness. With both stiffnesses at zero there is no ratio to compute,
+ * so the page's own roll_dist input stands, which is the one case where the share is a typed
+ * assumption rather than a derived number.
+ */
+export function rollDistribution(p: RollInputs): number {
+  const front = rollStiffnessFront(p);
+  const rear = rollStiffnessRear(p);
+  if (front + rear <= 0) return p.roll_dist ?? 0.5;
+  return front / (front + rear);
+}
+
+/** The track the figures were computed on, as the page prints it. */
+export function trackUsedLabel(p: RollInputs): string {
+  return `track ${p.tw_f.toFixed(2)} / ${p.tw_r.toFixed(2)} m`;
+}
+
+/** A derived figure with the track it came from, e.g. "59366 Nm/rad on 1.62 m". */
+export function withTrack(value: number, track: number): string {
+  return `${value.toFixed(0)} Nm/rad on ${track.toFixed(2)} m`;
+}
