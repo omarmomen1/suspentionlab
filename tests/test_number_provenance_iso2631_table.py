@@ -40,6 +40,25 @@ def test_overlap_is_reported_not_resolved_away():
     assert comfort_band(None)["label"] is None
 
 
+def test_open_ended_bands_are_open_and_impossible_values_get_no_band():
+    """The table says "less than 0.315" and "greater than 2", so those edges are open.
+
+    Reading them as closed put exactly 0.315 in two bands, including the mildest,
+    and exactly 2.0 in both "very uncomfortable" and "extremely uncomfortable".
+    A negative or non-finite acceleration is not a magnitude at all, so it gets
+    no band rather than being read as the calmest one.
+    """
+    from suspensionlab.physics.comfort_bands import comfort_bands
+
+    assert comfort_bands(0.3149) == ["not uncomfortable"]
+    assert comfort_bands(0.315) == ["a little uncomfortable"]
+    assert comfort_bands(0.63) == ["a little uncomfortable", "fairly uncomfortable"]
+    assert comfort_bands(2.0) == ["very uncomfortable"]
+    assert comfort_bands(2.0001) == ["very uncomfortable", "extremely uncomfortable"]
+    for bad in (-0.001, -5.0, float("nan"), float("inf"), float("-inf")):
+        assert comfort_bands(bad) == [], f"{bad!r} must get no band"
+
+
 def test_every_surface_uses_the_shared_table():
     for rel in (
         "physics/quarter_car.py",

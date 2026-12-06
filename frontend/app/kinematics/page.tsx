@@ -105,6 +105,12 @@ const DEFAULT_HP: Hardpoints = {
 };
 
 // ─── Built-in Benchmark Catalog ───────────────────────────────────────────────
+// Illustrative geometries only. None is a measured or CAD-sourced car: the
+// numbers are round values built to behave like their class, and the GT3 entry
+// was adjusted until the backend's own benchmarks matched (ride frequency 1.85 Hz,
+// static camber -1.25 deg, camber gain -0.042 deg/mm), so a benchmark PASS on a
+// preset states that the geometry matches the targets it was fitted to and cannot
+// validate it. Load your own hardpoints to study a real corner.
 const BENCHMARK_CATALOG: Record<
   string,
   {
@@ -125,7 +131,7 @@ const BENCHMARK_CATALOG: Record<
     id: "gt3_touring",
     name: "GT3 Touring Car (Baseline)",
     category: "GT / Sports Car",
-    description: "Production-derived GT3 racecar double wishbone geometry with long control arms for high-speed stability.",
+    description: "Illustrative GT3-style double wishbone corner with long control arms. Round-number geometry, not from a production car, CAD model or measurement, and adjusted until the app's own benchmarks matched, so a benchmark PASS here is not evidence.",
     zRange: [-50, 50],
     tireRadiusM: 0.330,
     static_camber_deg: -1.2,

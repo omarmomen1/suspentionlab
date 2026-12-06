@@ -1,7 +1,7 @@
 """Wave 23: aero ride-height map and tire load sensitivity as service-layer wrappers.
 
 STANDALONE CALCULATORS. Neither function feeds the lap solver. The ApexSim engine has
-its own Magic Formula tire model (`apexsim/tire_model.py`, PUBLISHED_REF, with load
+its own Magic Formula tire model (`apexsim/tire_model.py`, ASSUMED_DEFAULT, with load
 sensitivity) and, from wave 27, an optional manifest `aero_map`. Results here are an
 interpolation of the caller's table and must not be read as what the engine will do.
 

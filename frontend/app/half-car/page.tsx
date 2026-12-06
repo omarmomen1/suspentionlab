@@ -289,6 +289,11 @@ function HalfCarDashboard() {
         rows,
         allInputs: (
           <div className="space-y-4" data-testid="half-car-all-inputs">
+            <p className="text-xs text-zinc-400" data-testid="half-car-inputs-provenance">
+              Assumed vehicle. These are generic half-car defaults (1200 kg, 1800 kg m2 pitch inertia, 30/35 kN/m
+              springs), not measured from your car. Replace them with corner weights, a measured pitch inertia and
+              damper rates before reading the frequencies or the RMS figures as yours.
+            </p>
             <VehiclePresets onSelect={(p) => setParams(prev => ({ ...prev, ...p.params, road_profile: p.road_profile.profile_type, amplitude: p.road_profile.amplitude, frequency: p.road_profile.frequency, duration: p.road_profile.duration }))} />
             <ParamGroup title="Sprung mass">
               <ParamInput id="hc-m-s" label="Total mass" unit="kg" step={10} value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />

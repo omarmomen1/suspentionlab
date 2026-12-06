@@ -998,8 +998,11 @@ class TelemetryCorrelationService:
             qc_p = QuarterCarParams(
                 m_s=p_dict.get("m_s", 320.0),
                 m_u=p_dict.get("m_u", 45.0),
-                k_s=p_dict.get("k_s", 35000.0) * 1.08,
-                c=p_dict.get("c", 2200.0) * 0.92,
+                # No fitted scale factors. These used to be k_s x 1.08 and c x 0.92
+                # whatever was sent, which moved the model toward the measured trace
+                # before any comparison was made.
+                k_s=p_dict.get("k_s", 35000.0),
+                c=p_dict.get("c", 2200.0),
                 k_t=p_dict.get("k_t", 220000.0),
                 MR=p_dict.get("MR", 0.85),
             )
@@ -1040,11 +1043,11 @@ class TelemetryCorrelationService:
         elif model_type == "half_car":
             from suspensionlab.physics.half_car import HalfCarParams, run_half_car_analysis, RoadProfile
             hc_p = HalfCarParams(
-                m_s=640.0,
-                k_sf=35000.0 * 1.08,
-                k_sr=35000.0 * 1.08,
-                c_f=2200.0 * 0.92,
-                c_r=2200.0 * 0.92,
+                m_s=p_dict.get("m_s", 640.0),
+                k_sf=p_dict.get("k_sf", p_dict.get("k_s", 35000.0)),
+                k_sr=p_dict.get("k_sr", p_dict.get("k_s", 35000.0)),
+                c_f=p_dict.get("c_f", p_dict.get("c", 2200.0)),
+                c_r=p_dict.get("c_r", p_dict.get("c", 2200.0)),
                 L=2.6,
                 a=1.3,
                 b=1.3,

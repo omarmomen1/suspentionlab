@@ -50,8 +50,8 @@ def _worker_params(payload: dict) -> HandlingParams:
 
 
 def _derived_roll_dist(p: HandlingParams) -> float:
-    k_roll_f = 0.5 * p.K_spring_f * (p.tw_f ** 2) + p.K_arb_f
-    k_roll_r = 0.5 * p.K_spring_r * (p.tw_r ** 2) + p.K_arb_r
+    k_roll_f = 0.5 * p.K_wheel_f * (p.tw_f ** 2) + p.K_arb_f
+    k_roll_r = 0.5 * p.K_wheel_r * (p.tw_r ** 2) + p.K_arb_r
     return k_roll_f / (k_roll_f + k_roll_r)
 
 

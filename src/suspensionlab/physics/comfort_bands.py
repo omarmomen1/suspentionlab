@@ -29,6 +29,8 @@ reporting an indication, not a rating.
 
 from __future__ import annotations
 
+import math
+
 from typing import Dict, List, Optional, Tuple
 
 # (low, high, label). None means unbounded on that side.
@@ -46,16 +48,35 @@ APPLIES_TO = "Wk-weighted RMS acceleration at the seat or floor, not sprung-mass
 
 
 def comfort_bands(a_w: Optional[float]) -> List[str]:
-    """Every ISO band that contains this value, mildest first. Empty for no value."""
-    if a_w is None or a_w != a_w:  # None or NaN
+    """Every ISO band that contains this value, mildest first. Empty for no value.
+
+    The two open-ended bands are open on the side the table states: "less than
+    0.315" and "greater than 2". So exactly 0.315 is a little uncomfortable and
+    not also "not uncomfortable", and exactly 2.0 is very uncomfortable and not
+    also "extremely uncomfortable". The closed ranges in between keep both
+    endpoints, because the table states them as "0.315 to 0.63" and so on.
+
+    A negative or non-finite acceleration is not a vibration magnitude, so it
+    gets no band at all rather than being read as the mildest one.
+    """
+    if a_w is None:
+        return []
+    try:
+        a_w = float(a_w)
+    except (TypeError, ValueError):
+        return []
+    if not math.isfinite(a_w) or a_w < 0.0:
         return []
     out: List[str] = []
     for low, high, label in BANDS:
-        if low is not None and a_w < low:
-            continue
-        if high is not None and a_w > high:
-            continue
-        out.append(label)
+        if low is None:
+            inside = a_w < high          # "less than 0.315": strict
+        elif high is None:
+            inside = a_w > low           # "greater than 2": strict
+        else:
+            inside = low <= a_w <= high  # "0.315 to 0.63": both ends included
+        if inside:
+            out.append(label)
     return out
 
 
