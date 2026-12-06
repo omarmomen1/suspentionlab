@@ -10,8 +10,22 @@ import {
 
 const car: HandlingPageParams = {
   m: 1320, h_cg: 0.42, K_spring_f: 30000, K_spring_r: 30000, K_arb_f: 20000, K_arb_r: 10000,
+  MR_f: 0.6, MR_r: 0.6,
   tw_f: 1.6, tw_r: 1.6, C_l: 1.65, C_d: 0.3, frontal_area: 2.2, tire_coeffs: { pCx1: 1.6 },
 };
+
+describe("/handling sends the wheel rate, not the seat rate", () => {
+  it("converts the seat rate with the motion ratio squared", () => {
+    const a: any = handlingSolverParams(car);
+    expect(a.K_spring_f).toBeCloseTo(30000 * 0.6 * 0.6, 9);
+    expect(a.K_spring_r).toBeCloseTo(30000 * 0.6 * 0.6, 9);
+  });
+
+  it("refuses a car with no motion ratio instead of sending the seat rate as a wheel rate", () => {
+    const { MR_f, MR_r, ...noMr } = car;
+    expect(() => handlingSolverParams(noMr)).toThrow(/motion ratio is not supplied/);
+  });
+});
 
 describe("/handling Setup A and Setup B are one car", () => {
   const a: any = handlingSolverParams(car);
@@ -31,8 +45,8 @@ describe("/handling Setup A and Setup B are one car", () => {
 
   it("B's roll split follows from its own springs and bars", () => {
     expect(b.roll_dist).toBeCloseTo(frontRollShare({ ...car, K_arb_f: b.K_arb_f, K_arb_r: b.K_arb_r }), 12);
-    // the old hardcoded 0.62 did not match its own bars (0.589)
-    expect(b.roll_dist).toBeCloseTo(0.5887, 3);
+    // the old hardcoded 0.62 did not match its own bars (0.657 at MR 0.6)
+    expect(b.roll_dist).toBeCloseTo(0.6571, 3);
     expect(b.roll_dist).toBeGreaterThan(a.roll_dist);
   });
 
