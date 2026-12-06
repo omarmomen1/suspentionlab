@@ -52,7 +52,7 @@
     "src/suspensionlab/physics/post_track_loop.py": "6604832e6dc89b86eda4168a94093daf8d42aea7396c57449726cd397e99bb8d",
     "src/suspensionlab/physics/powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
     "src/suspensionlab/physics/provenance.py": "a38edbe8bca4740b79818fc7f3539bc00ec002f3286ac54714f885aa762e6d3a",
-    "src/suspensionlab/physics/quarter_car.py": "ca776c56d160316cefaeca26dfc63552f3f4fbce576729d31012cbfd1886f021",
+    "src/suspensionlab/physics/quarter_car.py": "bcfe64c62e1768d12da2e9c87e57345b3c4c9cc7056cd320102a53f3c580150d",
     "src/suspensionlab/physics/race_engineer_decision.py": "beae6cb808070c0a5f3ece5d4bcd2fd9f95db297ab07550b543c83ce2f94d3d7",
     "src/suspensionlab/physics/residual_analysis.py": "8df8977bf02666dea7040a804da04fb0f543339a93f6125d3bc31c716408e55d",
     "src/suspensionlab/physics/semantic_overlays.py": "f1f566d9054eaf26854ac84c0e423e98213b95bebba44996eda9e7ce581e68b7",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "number_provenance_iso2631_notes": "Number provenance fix (P2-13): quarter_car.py comfort rating now comes from the shared ISO 2631-1 Annex C table in the new physics/comfort_bands.py instead of a private five-step ladder (0.315/0.63/1.0/2.0, 'SLIGHTLY', no very/extremely band). Solver outputs are unchanged; only the comfort_rating word and the new comfort_band detail change. report_service.py and durability_routes.py, which carried two more tables, now use the same function. Previous hash preserved in number_provenance_iso2631_previous_hashes.",
+    "number_provenance_iso2631_previous_hashes": {
+      "src/suspensionlab/physics/quarter_car.py": "ca776c56d160316cefaeca26dfc63552f3f4fbce576729d31012cbfd1886f021"
+    }
   }
 }
