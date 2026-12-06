@@ -472,14 +472,24 @@ export interface DiagnoseResponse {
 export const APEXSIM_MAX_CSV_BYTES = 4 * 1024 * 1024;
 const APEXSIM_PREFIX = "/api/v2/apexsim";
 
+/** Where an override came from: something the user typed, or a value loaded from the workspace. */
+export type OverrideOrigin = "user" | "workspace";
+
 /**
  * Returns a new VehicleTruthManifest with edited quantities applied, preserving
- * units and provenance (marking user-adjusted fields transparently).
+ * units and provenance.
+ *
+ * An override is only USER_INPUT when the user typed it. A value loaded from the
+ * workspace - which is itself a set of example defaults until the user supplies
+ * their own car - is stamped ASSUMED_DEFAULT with a source_ref that says so. The
+ * previous version stamped every override USER_INPUT, so loading the built-in
+ * workspace made placeholder numbers read as the user's own measurements.
  */
 export function applySetupOverridesToManifest(
   base: VehicleTruthManifest,
   overrides: Record<string, number>,
-  sourceRef: string = "studio setup adjustment"
+  sourceRef: string,
+  origins: Record<string, OverrideOrigin>
 ): VehicleTruthManifest {
   const entries = Object.entries(overrides);
   if (entries.length === 0) return base;
@@ -487,11 +497,16 @@ export function applySetupOverridesToManifest(
   for (const [key, val] of entries) {
     const existing = quantities[key];
     if (!existing || !Number.isFinite(val)) continue;
+    // Required argument, and an unlisted key counts as "workspace": the one thing
+    // this must never do is claim the user typed a number nobody saw them type.
+    const typed = origins[key] === "user";
     quantities[key] = {
       ...existing,
       value: val,
-      provenance: "USER_INPUT",
-      source_ref: sourceRef,
+      provenance: typed ? "USER_INPUT" : "ASSUMED_DEFAULT",
+      source_ref: typed
+        ? sourceRef
+        : `workspace value, not typed by the user (${sourceRef}); replace with a measured value from your own car`,
     };
   }
   return { ...base, quantities };
@@ -564,9 +579,9 @@ export const WORKSPACE_SPRING_RATE_REFERENCE = "spring_seat" as const;
  *
  * Only values are mapped here. The backend does not relabel them: an override
  * keeps the preset quantity's own provenance (apexsim/router.py L307), so a
- * value taken from the active setup still reads as the preset's ASSUMED_DEFAULT,
- * and the rebound rate derived below reads as a class-typical number it is not.
- * Labelling those honestly is the next change, not this one.
+ * value taken from the active setup still reads as the preset's ASSUMED_DEFAULT.
+ * The rebound rate is no longer derived from a ratio: it is set equal to bump, a
+ * convention, and the setup sheet's own rebound rate replaces it.
  */
 export function mapWorkspaceToApexSimOverrides(
   vehicle: WorkspaceVehicleLike | null | undefined,
@@ -591,13 +606,16 @@ export function mapWorkspaceToApexSimOverrides(
     if (typeof setup.k_spring_rear === "number" && setup.k_spring_rear > 0) {
       out.spring_rate_rear_n_per_m = setup.k_spring_rear;
     }
+    // The setup carries one damper rate, at bump. Rebound is set equal to it: a stated
+    // convention, not a fitted ratio. It used to be bump x 1.35, which invented a second
+    // number the user never typed and then presented it as theirs.
     if (typeof setup.c_damper_front === "number" && setup.c_damper_front > 0) {
       out.damper_bump_front_n_s_per_m = setup.c_damper_front;
-      out.damper_rebound_front_n_s_per_m = Math.round(setup.c_damper_front * 1.35);
+      out.damper_rebound_front_n_s_per_m = setup.c_damper_front;
     }
     if (typeof setup.c_damper_rear === "number" && setup.c_damper_rear > 0) {
       out.damper_bump_rear_n_s_per_m = setup.c_damper_rear;
-      out.damper_rebound_rear_n_s_per_m = Math.round(setup.c_damper_rear * 1.35);
+      out.damper_rebound_rear_n_s_per_m = setup.c_damper_rear;
     }
     // The ARB rate is N/m at the wheel; the solver field is N*m/rad, so it needs the
     // track. Without a track the field is left at its preset value, not guessed.

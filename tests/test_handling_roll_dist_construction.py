@@ -25,7 +25,7 @@ ROLL_DIST_INPUTS = (0.55, 0.64, 0.70)
 def _preset_params() -> HandlingParams:
     """A real preset: non-default spring and ARB stiffnesses, the case that used to lose the value."""
     p = CANONICAL_PRESETS["compact_hatchback"].to_handling_params()
-    assert (p.K_spring_f, p.K_spring_r, p.K_arb_f, p.K_arb_r, p.tw_f, p.tw_r) != (
+    assert (p.K_wheel_f, p.K_wheel_r, p.K_arb_f, p.K_arb_r, p.tw_f, p.tw_r) != (
         30000.0, 30000.0, 20000.0, 10000.0, 1.6, 1.6,
     ), "preset no longer carries non-default stiffness, the regression cannot be exercised"
     return p
@@ -72,14 +72,14 @@ def test_construction_and_post_construction_paths_agree():
 
 def test_unset_roll_dist_still_derives_from_stiffness():
     p = _preset_params()
-    k_roll_f = 0.5 * p.K_spring_f * (p.tw_f ** 2) + p.K_arb_f
-    k_roll_r = 0.5 * p.K_spring_r * (p.tw_r ** 2) + p.K_arb_r
+    k_roll_f = 0.5 * p.K_wheel_f * (p.tw_f ** 2) + p.K_arb_f
+    k_roll_r = 0.5 * p.K_wheel_r * (p.tw_r ** 2) + p.K_arb_r
     assert effective_roll_dist(p) == pytest.approx(k_roll_f / (k_roll_f + k_roll_r), abs=1e-12)
 
 
 def test_stiffness_change_after_construction_still_recomputes():
     p = dataclasses.replace(_preset_params(), roll_dist=0.64)
     p.K_arb_f = 60000.0
-    k_roll_f = 0.5 * p.K_spring_f * (p.tw_f ** 2) + p.K_arb_f
-    k_roll_r = 0.5 * p.K_spring_r * (p.tw_r ** 2) + p.K_arb_r
+    k_roll_f = 0.5 * p.K_wheel_f * (p.tw_f ** 2) + p.K_arb_f
+    k_roll_r = 0.5 * p.K_wheel_r * (p.tw_r ** 2) + p.K_arb_r
     assert effective_roll_dist(p) == pytest.approx(k_roll_f / (k_roll_f + k_roll_r), abs=1e-12)

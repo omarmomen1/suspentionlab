@@ -78,12 +78,24 @@ def _hp3(x: float, y: float, z: float) -> HardpointInput:
 class HardpointSetInput(BaseModel):
     """All hardpoints defining one suspension corner.
 
-    Defaults are a physically realistic GT3 front double-wishbone corner
-    (tuned against the module's own benchmarks, Wave 5A-2):
+    Defaults are an illustrative GT3-style front double-wishbone corner, not a
+    measured or CAD-sourced one. These hardpoints were adjusted until this
+    module's own kinematics benchmarks matched (Wave 5A-2), so the benchmarks
+    cannot validate them: the agreement is built in, not evidence. The numbers
+    they produce are:
     caster 5.7 deg, KPI 9.6 deg, motion ratio 0.78, static RC height
     +70 mm, scrub radius 26 mm, camber gain -0.045 deg/mm, bump steer
     0.028 deg/10mm, static camber -1.2 deg, static toe 0.0 deg.
     WC.z=330 with CP.z=0 derives a 0.330 m tire radius.
+    Concretely, the benchmarks these defaults were tuned to are the module's own
+    five (get_kinematics_benchmarks): ride frequency target 1.85 Hz (BENCH-01,
+    tolerance 25%), static camber target -1.25 deg (BENCH-03, 35%) and camber
+    gain target -0.042 deg/mm (BENCH-04, 35%). A preset that passes them is
+    therefore reporting that the geometry matches the targets it was fitted to;
+    the check cannot fail for the reason a user would assume it checks.
+    Measured hardpoints from the team's CAD or a physical rig are what would
+    make these numbers true of a car, and a benchmark run on those hardpoints
+    would be evidence.
     """
     # Upper wishbone
     UWI_fwd: list[float] = Field(default=[-50.0, 300.0, 340.0],
@@ -386,7 +398,7 @@ BENCHMARK_PRESETS = {
     "gt3_touring": {
         "id": "gt3_touring",
         "name": "GT3 Touring / Sports Car",
-        "description": "Production-derived GT3 racecar double wishbone geometry with long control arms for high-speed stability and linear tire wear.",
+        "description": "Illustrative GT3-style double wishbone corner with long control arms. Round-number geometry: not taken from any production car, CAD model or measurement, and adjusted until this module's own benchmarks matched, so a benchmark PASS on this preset is not evidence.",
         "category": "GT / Sports Car",
         "wheel_travel_range": [-50.0, 50.0],
         "tire_radius_m": 0.330,
@@ -741,7 +753,13 @@ async def validate_geometry(
 
 @router.get("/benchmarks", summary="Standard motorsport/automotive benchmark geometries")
 async def get_benchmarks() -> dict:
-    """Return catalog of validated benchmark vehicle geometries."""
+    """Return the catalog of illustrative benchmark vehicle geometries.
+
+    None of these is a measured or CAD-sourced car. Each is round-number
+    geometry built to behave like its class, and the GT3 preset in particular
+    was adjusted until this module's own benchmarks matched. The catalog is a
+    starting point for a study, not a reference geometry to validate against.
+    """
     return BENCHMARK_PRESETS
 
 

@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from typing import Dict, List, Optional, Sequence, Tuple
 
 from suspensionlab.apexsim.lap_engine import ApexLapEngine, LapResult
-from suspensionlab.apexsim.truth_registry import Quantity, VehicleTruthManifest
+from suspensionlab.apexsim.truth_registry import Provenance, Quantity, VehicleTruthManifest
 
 
 class SensitivityError(ValueError):
@@ -247,8 +247,13 @@ class SensitivityAnalyser:
                 name: Quantity(
                     value=float(value),
                     unit=base.unit,
-                    provenance=base.provenance,
-                    source_ref=base.source_ref,
+                    provenance=Provenance.USER_INPUT,
+                    source_ref=(
+                        f"typed for this run, replacing {base.value:g} {base.unit} "
+                        f"({base.provenance.value}"
+                        + (f": {base.source_ref}" if base.source_ref else "")
+                        + ")"
+                    ),
                     uncertainty_abs=base.uncertainty_abs,
                     uncertainty_rel=base.uncertainty_rel,
                 )

@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, model_validator, field_validator, ConfigDict
+from pydantic import AliasChoices, BaseModel, Field, model_validator, field_validator, ConfigDict
 from typing import Literal, List, Optional, Any, Dict
 from enum import Enum
 
@@ -435,8 +435,15 @@ class HandlingParamsSchema(BaseModel):
     # Chassis stiffness, damper and aero terms the handling model uses. They are listed here so a
     # caller-supplied setup reaches the worker instead of being dropped by the schema: this model
     # ignores unknown fields, so anything missing here silently ran the job on the defaults.
-    K_spring_f: float = Field(default=30000.0, gt=0.0, description="Front spring rate at the wheel [N/m]")
-    K_spring_r: float = Field(default=30000.0, gt=0.0, description="Rear spring rate at the wheel [N/m]")
+    K_wheel_f: float = Field(default=30000.0, gt=0.0, validation_alias=AliasChoices("K_wheel_f", "K_spring_f"), description="Front spring rate at the wheel [N/m]")
+    K_wheel_r: float = Field(default=30000.0, gt=0.0, validation_alias=AliasChoices("K_wheel_r", "K_spring_r"), description="Rear spring rate at the wheel [N/m]")
+    # A caller that holds the rate at the spring seat says so here, with the motion ratio it
+    # belongs to, and the model converts through HandlingParams.from_seat_rate. No fallback: a
+    # seat rate without its motion ratio is rejected rather than guessed.
+    spring_seat_rate_f: Optional[float] = Field(default=None, gt=0.0, description="Front spring rate at the seat [N/m]")
+    spring_seat_rate_r: Optional[float] = Field(default=None, gt=0.0, description="Rear spring rate at the seat [N/m]")
+    MR_f: Optional[float] = Field(default=None, gt=0.0, description="Front motion ratio, damper travel / wheel travel")
+    MR_r: Optional[float] = Field(default=None, gt=0.0, description="Rear motion ratio, damper travel / wheel travel")
     K_arb_f: float = Field(default=20000.0, ge=0.0, description="Front anti-roll bar roll stiffness [Nm/rad]")
     K_arb_r: float = Field(default=10000.0, ge=0.0, description="Rear anti-roll bar roll stiffness [Nm/rad]")
     C_damper_f: float = Field(default=3000.0, gt=0.0, description="Front damper rate at the wheel [N*s/m]")

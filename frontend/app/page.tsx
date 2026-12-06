@@ -21,7 +21,7 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Damper cycle energy: linear c_eff = c, bilinear (c_c + c_r)/2", status: "VERIFIED", evidence: "Benchmark B-02" },
   { claim: "Standard .tir files (PKY1 = -15) give positive cornering stiffness", status: "VERIFIED", evidence: "Benchmark B-03" },
   { claim: "Full-car heave mode matches the hand calculation on a symmetric car", status: "VERIFIED", evidence: "Benchmark B-04" },
-  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository. Tire models are published-reference class baselines (PUBLISHED_REFERENCE)." },
+  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository. Tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)." },
   { claim: "Validated against measured vehicle data", status: "NOT_RUN", evidence: "No such comparison exists yet" },
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
