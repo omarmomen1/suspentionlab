@@ -6,10 +6,10 @@ available assumption are tagged ``ASSUMED_DEFAULT`` with the reason, which is
 why both presets validate as ``MIXED_ASSUMED`` rather than as anything better.
 That is the honest tier for a car nobody has measured.
 
-Class dimensions that are published (wheelbase, track, minimum mass, rim
-diameter) are tagged ``PUBLISHED_REF``; tire radii are ``DERIVED`` from the rim
-diameter and the section height; suspension rates, damper coefficients, aero
-coefficients and brake capacities are ``ASSUMED_DEFAULT`` for the class.
+Typical class dimensions (wheelbase, track, rim diameter) are class-typical values, not
+taken from a document that names this car, so they are ``ASSUMED_DEFAULT`` like the
+suspension rates, damper coefficients, aero coefficients and brake capacities. Tire radii
+are ``DERIVED`` from the rim diameter and the section height.
 """
 
 from __future__ import annotations
@@ -75,10 +75,10 @@ def fsae_preset() -> VehicleTruthManifest:
     rows = {
         "mass_kg": (300.0, _PUBLISHED, "FSAE rules: 300 kg minimum including driver", 0.03),
         "unsprung_mass_kg": (40.0, _ASSUMED, "class-typical unsprung mass, no corner weights available", 0.20),
-        "wheelbase_m": (1.55, _PUBLISHED, "typical published FSAE wheelbase", 0.05),
+        "wheelbase_m": (1.55, _ASSUMED, "class-typical FSAE wheelbase; no document names this car", 0.05),
         "cg_height_m": (0.30, _ASSUMED, "no CG measurement; class-typical single seater", 0.15),
-        "track_width_front_m": (1.20, _PUBLISHED, "typical published FSAE front track", 0.03),
-        "track_width_rear_m": (1.15, _PUBLISHED, "typical published FSAE rear track", 0.03),
+        "track_width_front_m": (1.20, _ASSUMED, "class-typical FSAE front track; no document names this car", 0.03),
+        "track_width_rear_m": (1.15, _ASSUMED, "class-typical FSAE rear track; no document names this car", 0.03),
         "weight_dist_front": (0.47, _ASSUMED, "no corner weights; class-typical front weight distribution", 0.05),
         "spring_rate_front_n_per_m": (135000.0, _ASSUMED, "class-typical aero FSAE front spring rate, no measured rate", 0.25),
         "spring_rate_rear_n_per_m": (150000.0, _ASSUMED, "class-typical aero FSAE rear spring rate, no measured rate", 0.25),
@@ -121,12 +121,12 @@ def fsae_preset() -> VehicleTruthManifest:
 def gt3_preset() -> VehicleTruthManifest:
     """1300 kg GT3-class car on 18 inch slicks."""
     rows = {
-        "mass_kg": (1300.0, _PUBLISHED, "GT3 class typical published race mass including driver", 0.03),
+        "mass_kg": (1300.0, _ASSUMED, "class-typical GT3 race mass including driver; no document names this car", 0.03),
         "unsprung_mass_kg": (160.0, _ASSUMED, "class-typical unsprung mass, no corner weights available", 0.20),
-        "wheelbase_m": (2.45, _PUBLISHED, "typical published GT3 wheelbase", 0.04),
+        "wheelbase_m": (2.45, _ASSUMED, "class-typical GT3 wheelbase; no document names this car", 0.04),
         "cg_height_m": (0.42, _ASSUMED, "no CG measurement; class-typical GT3", 0.12),
-        "track_width_front_m": (1.66, _PUBLISHED, "typical published GT3 front track", 0.03),
-        "track_width_rear_m": (1.62, _PUBLISHED, "typical published GT3 rear track", 0.03),
+        "track_width_front_m": (1.66, _ASSUMED, "class-typical GT3 front track; no document names this car", 0.03),
+        "track_width_rear_m": (1.62, _ASSUMED, "class-typical GT3 rear track; no document names this car", 0.03),
         "weight_dist_front": (0.52, _ASSUMED, "no corner weights; class-typical GT3 front weight distribution", 0.05),
         "spring_rate_front_n_per_m": (300000.0, _ASSUMED, "class-typical GT3 front spring rate, no measured rate", 0.25),
         "spring_rate_rear_n_per_m": (330000.0, _ASSUMED, "class-typical GT3 rear spring rate, no measured rate", 0.25),
