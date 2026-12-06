@@ -216,6 +216,16 @@ describe("last run: the page keeps showing numbers without solving again", () =>
     expect(loadLastRun(optimizeRunKey("vehicle-b"), storage)).toBeNull();
   });
 
+  it("does not restore a sweep cached under the pre-corner-mass key", () => {
+    // v1 sweeps were computed with the whole vehicle mass as m_s. Restoring one after the
+    // corner sprung mass landed would show a figure produced by a different model.
+    const storage = fakeStorage();
+    saveLastRun("sl.optimize.lastRun.v1:vehicle-a", { total_evaluated: 36 }, storage);
+
+    expect(loadLastRun(optimizeRunKey("vehicle-a"), storage)).toBeNull();
+    expect(optimizeRunKey("vehicle-a")).toBe("sl.optimize.lastRun.v2:vehicle-a");
+  });
+
   it("gives every vehicle a stable key of its own", () => {
     expect(optimizeRunKey("abc")).toBe(optimizeRunKey("abc"));
     expect(optimizeRunKey("abc")).not.toBe(optimizeRunKey("abd"));
