@@ -22,6 +22,14 @@ RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 RUN uv pip install -e ".[prod]"
 
+# The numba cache key carries the target CPU name and feature string (numba's
+# codegen magic tuple), so entries baked on the build host are invisible to a
+# runtime host that reports different ones. Pin both stages to the same
+# baseline: x86-64-v3 keeps AVX2, FMA and BMI2, which every cloud host Render
+# can land on supports. A host without AVX2 would fault rather than run slow.
+ENV NUMBA_CPU_NAME="x86-64-v3"
+ENV NUMBA_CPU_FEATURES=""
+
 # Compile the full-car numba kernels into the image. NUMBA_CACHE_DIR is a path
 # inside the image, not /tmp: the container's /tmp is recreated with every
 # instance, so a cache there is gone by the time a customer's first solve runs
@@ -59,6 +67,7 @@ COPY --chown=appuser:appgroup --from=builder /app/.numba_cache /app/.numba_cache
 COPY --chown=appuser:appgroup --from=builder /app/src/suspensionlab/physics/kinematics_core*.so /app/src/suspensionlab/physics/
 COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
+COPY --chown=appuser:appgroup scripts/verify_numba_cache_hit.py /app/verify_numba_cache_hit.py
 
 # Environment configuration
 ENV PYTHONPATH="/app/src"
@@ -70,12 +79,22 @@ ENV PYTHONUNBUFFERED=1
 # Baked at build time (builder stage) so a cold instance loads the kernels
 # instead of compiling them; the path must match the one the builder warmed.
 ENV NUMBA_CACHE_DIR="/app/.numba_cache"
+# Same pin as the builder stage: the cache key carries the CPU name and feature
+# string, so the runtime must report the ones the cache was baked against.
+ENV NUMBA_CPU_NAME="x86-64-v3"
+ENV NUMBA_CPU_FEATURES=""
 
 # Documentation only; the real port comes from $PORT at run time (see CMD).
 EXPOSE 7860 8000
 
 # Drop privileges to non-root appuser
 USER appuser
+
+# Fail the build if this stage cannot use the cache the builder baked. The
+# assertion solves once in a fresh process with numba's cache diagnostics on and
+# fails if any entry was written instead of loaded, so a cache this host would
+# not read never reaches a customer's first solve.
+RUN python /app/verify_numba_cache_hit.py
 
 # Exec form CMD for clean SIGTERM / SIGINT signal propagation
 # The host-provided port wins: Render and Cloud Run inject $PORT, a Hugging Face
