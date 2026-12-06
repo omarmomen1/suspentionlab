@@ -37,6 +37,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.models.vehicle_twin import VehicleTwin, CalibrationObservation
 from suspensionlab.backend.security.audit import canonical_hash
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 logger = logging.getLogger(__name__)
 
@@ -428,10 +429,14 @@ async def get_twin_operational_state(
     from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
     from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
 
-    calibrated = twin.calibrated_params or twin.base_params or {}
+    # A calibration usually covers k_s and c only; the vehicle's masses live in the base
+    # parameters. Merge so the twin is asked for the masses it actually holds, rather than
+    # falling back to a literal when the calibration is partial.
+    calibrated = {**(twin.base_params or {}), **(twin.calibrated_params or {})}
+    m_s_corner, m_u_corner = resolve_corner_masses(calibrated, context="digital twin")
     p = QuarterCarParams(
-        m_s=float(calibrated.get("m_s", 320.0)),
-        m_u=float(calibrated.get("m_u", 45.0)),
+        m_s=m_s_corner,
+        m_u=m_u_corner,
         k_s=float(calibrated.get("k_s", 35000.0)),
         c=float(calibrated.get("c", 2200.0)),
         k_t=float(calibrated.get("k_t", 220000.0)),
