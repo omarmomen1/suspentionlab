@@ -435,7 +435,8 @@ async def root():
 @app.get("/health")
 async def health_check():
     """Liveness probe: confirms the process is alive and accepting connections."""
-    return {"status": "alive", "timestamp": time.time()}
+    from suspensionlab.backend.services.build_identity import build_identity
+    return {"status": "alive", "timestamp": time.time(), "build": build_identity()}
 
 @app.get("/health/physics")
 async def physics_health_check():
@@ -459,6 +460,7 @@ async def readiness():
     Returns HTTP 200 when ready, HTTP 503 if any dependency is impaired.
     """
     from suspensionlab.backend.observability import record_dependency_health
+    from suspensionlab.backend.services.build_identity import build_identity as build_identity_for_error
     from suspensionlab.backend.database.core import sync_db_pool_metrics
     from suspensionlab.backend.core.redis_client import get_async_redis
 
@@ -512,13 +514,16 @@ async def readiness():
                 "database": "healthy" if db_ok else "unreachable",
                 "redis": "healthy" if redis_ok else ("unreachable" if redis_required else "disabled_in_process"),
                 "errors": errors,
+                "build": build_identity_for_error(),
             }
         )
 
+    from suspensionlab.backend.services.build_identity import build_identity
     return {
         "status": "ready",
         "database": "healthy",
         "redis": "healthy" if redis_ok else "disabled_in_process",
+        "build": build_identity(),
     }
 
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
