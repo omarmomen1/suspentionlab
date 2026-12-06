@@ -17,7 +17,7 @@ import VerdictRail from "../../components/v2/VerdictRail";
 import { BTN, BTN_PRIMARY, Callout, DataTable, Group, INPUT, KV, LinkButton, PanelFrame, Tag } from "../../components/workflow/parts";
 import { summarizeCornerWarnings } from "../../lib/cornerWarnings";
 import { batchRunPolicy, browserStorage, loadLastRun, optimizeRunKey, saveLastRun } from "../../lib/batchRunControl";
-import { optimizeBaseParams } from "../../lib/optimizeBaseParams";
+import { describeBaseParamsProvenance, optimizeBaseParams } from "../../lib/optimizeBaseParams";
 import { useBatchRunControl } from "../../lib/useBatchRunControl";
 import { OPTIMIZE_INVENTORY, OPTIMIZE_NUMBERS, OPTIMIZE_PANELS } from "./inventory";
 
@@ -227,6 +227,9 @@ function OptimizeContent() {
       ? `Run again in ${cooldownSeconds}s`
       : `Run grid-search sweep (${gridSize} points)`;
   const fallbackWarnings: string[] = ((frontierData as any)?.fallback_warnings as string[] | undefined) ?? [];
+  // Which sprung mass went to the solver, and the subtraction that produced it. Reads the
+  // same breakdown the request is built from, so the page cannot state a figure it did not send.
+  const massNote = describeBaseParamsProvenance(vehicle as any);
   // The optimizer flags every Pareto-optimal point that pins a parameter bound. Those
   // points are corner solutions: the search box ended before the real optimum did.
   const cornerWarnings: string[] = ((frontierData as any)?.corner_warnings as string[] | undefined) ?? [];
@@ -379,9 +382,10 @@ function OptimizeContent() {
               <p>{frontierData.candidates_note}</p>
             </Callout>
           ) : null}
-          {fallbackWarnings.length > 0 ? (
+          {fallbackWarnings.length > 0 || massNote ? (
             <Callout title="Vehicle parameter provenance and fallbacks" testId="fallback-warnings">
               <ul className="space-y-1">
+                {massNote ? <li data-testid="corner-mass-note">{massNote}</li> : null}
                 {fallbackWarnings.map((w, i) => (
                   <li key={i}>{w}</li>
                 ))}

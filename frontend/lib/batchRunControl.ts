@@ -108,9 +108,14 @@ export function createBatchGuard({
   };
 }
 
-/** Cache key for a sweep. One per vehicle, so one car's sweep never shows against another. */
+/** Cache key for a sweep. One per vehicle, so one car's sweep never shows against another.
+ *
+ *  v2 because the base parameters changed convention: v1 entries were computed with the
+ *  whole vehicle mass as m_s, and a sweep restored under the corner sprung mass would be
+ *  a number on screen produced by a different car model. Bump this again in the same
+ *  change as any future move of which mass goes into base_params. */
 export function optimizeRunKey(vehicleId: string): string {
-  return `sl.optimize.lastRun.v1:${vehicleId}`;
+  return `sl.optimize.lastRun.v2:${vehicleId}`;
 }
 
 /** Cache key for the last A/B comparison. Not vehicle-bound: it compares two setups. */
