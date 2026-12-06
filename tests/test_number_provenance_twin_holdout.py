@@ -18,7 +18,18 @@ def test_train_r2_is_not_used_as_the_holdout_score():
     assert "is not a holdout" in text, "the comment explaining the rule is missing"
 
 
-def test_no_held_out_score_reports_zero():
-    text = SRC.read_text()
-    marker = "holdout_r2 = 0.0"
-    assert marker in text, "the no-data path must set the holdout score to zero"
+def test_no_held_out_score_leaves_the_twin_unvalidated():
+    """Behavioural: a report with only a train R2 must leave the twin's validation score
+    unset. Zero would read as "validated at zero"; the field is None instead."""
+    from types import SimpleNamespace
+
+    from suspensionlab.physics.digital_twin import create_digital_twin_from_calibration
+
+    twin = create_digital_twin_from_calibration(
+        SimpleNamespace(train_r2=0.87, total_telemetry_samples=12000)
+    )
+    assert twin.validation_score_pct is None, (
+        "a report with no held-out score must leave the twin unvalidated, not scored zero"
+    )
+    assert twin.calibration_result.holdout_r2 is None
+    assert twin.to_dict()["validation_score_pct"] is None
