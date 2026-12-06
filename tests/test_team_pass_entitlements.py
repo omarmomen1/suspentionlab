@@ -1,12 +1,13 @@
 """
 tests/test_team_pass_entitlements.py
 ====================================
-Team Pass (Dec 2026 pricing decision): $499 per seat per year, 3 seats minimum,
+Team Pass (Dec 2026 pricing decision): $499 per seat per year, one seat minimum,
 buyer-chosen seat count via the Gumroad multiseat license quantity.
 
 Covers:
-  1. Activation stores purchase["quantity"] as the seat cap; under-3 purchases are
-     refused before the key is redeemed, with an actionable error.
+  1. Activation stores purchase["quantity"] as the seat cap; a one-seat purchase is
+     accepted (the three-seat minimum was cancelled on Dec 7, 2026), and a purchase
+     stating zero or fewer seats is refused before the key is redeemed.
   2. The seat cap is copied onto the team and invitations enforce it; removing a
      member frees a seat.
   3. Entitlement precedence is the HIGHEST of organisation / team / user plan, so
@@ -130,7 +131,8 @@ async def test_team_pass_activation_stores_purchase_seat_count(client, db_sessio
 
 
 @pytest.mark.asyncio
-async def test_team_pass_activation_refuses_under_3_seats_without_redeeming(client, db_session, app_instance, monkeypatch):
+async def test_team_pass_activation_accepts_a_single_seat(client, db_session, app_instance, monkeypatch):
+    """One seat is a valid Team Pass since the three-seat minimum was cancelled."""
     monkeypatch.setattr(settings, "gumroad_product_id", "prod_pro_test")
     monkeypatch.setattr(settings, "gumroad_team_product_id", "prod_team_test")
     user = await _mk_user(db_session, plan="FREE")
@@ -152,11 +154,44 @@ async def test_team_pass_activation_refuses_under_3_seats_without_redeeming(clie
             "/api/v1/billing/verify-license",
             json={"license_key": "TEAMKEY-1-SEAT"},
         )
-    assert resp.status_code == 400
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["plan"] == "ENTERPRISE"
+    await db_session.refresh(user)
+    assert user.plan == PlanTier.ENTERPRISE.value
+    assert user.team_pass_seats == 1
+    assert user.gumroad_license_key == "TEAMKEY-1-SEAT"
+    app_instance.dependency_overrides.pop(verify_api_key, None)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("quantity", [0, -1])
+async def test_team_pass_activation_refuses_a_non_positive_seat_count(client, db_session, app_instance, monkeypatch, quantity):
+    """Zero or negative seats is not a seat: refused, and the key is not redeemed."""
+    monkeypatch.setattr(settings, "gumroad_product_id", "prod_pro_test")
+    monkeypatch.setattr(settings, "gumroad_team_product_id", "prod_team_test")
+    user = await _mk_user(db_session, plan="FREE")
+    _override_user(app_instance, user)
+
+    payload = {
+        "success": True,
+        "uses": 1,
+        "purchase": {
+            "product_id": "prod_team_test",
+            "quantity": quantity,
+            "is_multiseat_license": True,
+            "refunded": False,
+            "chargebacked": False,
+        },
+    }
+    with patch.object(gumroad_routes, "httpx", _gumroad_httpx_mock(payload)):
+        resp = await client.post(
+            "/api/v1/billing/verify-license",
+            json={"license_key": f"TEAMKEY-{quantity}-SEATS"},
+        )
+    assert resp.status_code == 400, resp.text
     detail = resp.json()["detail"]
-    assert "3 seats" in detail
-    assert "enterprise@suspensionlab.pro" in detail
     assert "not redeemed" in detail.lower()
+    assert "enterprise@suspensionlab.pro" in detail
     await db_session.refresh(user)
     assert user.plan == "FREE"
     assert user.gumroad_license_key is None
