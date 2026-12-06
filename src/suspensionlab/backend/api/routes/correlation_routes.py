@@ -20,6 +20,7 @@ from pydantic import BaseModel, Field
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
+from suspensionlab.physics.corner_mass import NonPhysicalCornerMass
 from suspensionlab.shared.models import PlanTier
 
 logger = logging.getLogger(__name__)
@@ -63,6 +64,9 @@ async def get_correlation_cockpit_endpoint(
             use_synthetic=synthetic,
         )
         return report
+    except NonPhysicalCornerMass as exc:
+        # A supplied mass that cannot be a mass is the caller's mistake, not a server fault.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.exception("Correlation cockpit calculation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Correlation cockpit calculation failed.")

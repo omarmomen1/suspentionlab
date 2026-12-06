@@ -32,6 +32,7 @@ from suspensionlab.physics.quarter_car import (
     run_quarter_car_analysis,
 )
 from suspensionlab.physics.provenance import MODEL_VERSIONS
+from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 logger = logging.getLogger(__name__)
 
@@ -54,8 +55,7 @@ class AIRaceEngineerService:
         p = params or {}
 
         # ── 1. Extract & Sanitize Current Vehicle State ───────────────────────
-        m_s = float(p.get("m_s") or 350.0)       # Sprung mass (kg per corner)
-        m_u = float(p.get("m_u") or 45.0)        # Unsprung mass (kg per corner)
+        m_s, m_u = resolve_corner_masses(p, context="race engineer")
         k_s = float(p.get("k_s") or 35000.0)     # Spring rate (N/m)
         c   = float(p.get("c") or 2200.0)        # Damping coefficient (Ns/m)
         k_t = float(p.get("k_t") or 220000.0)    # Tire stiffness (N/m)
