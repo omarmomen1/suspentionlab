@@ -35,23 +35,49 @@ def test_frozen_physics_hashes_are_clean_and_81():
     assert not bad, bad
 
 
-def test_physics_hash_block_identical_to_master_if_git_available():
+def recorded_previous_hashes(manifest: dict) -> dict:
+    """Every file's recorded previous hash, merged from all provenance *_previous_hashes entries.
+
+    Later entries win. That is what lets a single reconciliation key supersede a record an
+    older wave left behind for the same file, without editing that wave's record.
+    """
+    recorded: dict = {}
+    for key, val in manifest["provenance"].items():
+        if key.endswith("_previous_hashes") and isinstance(val, dict):
+            recorded.update(val)
+    return recorded
+
+
+def files_without_a_master_recert(current: dict, master: dict) -> set:
+    """The wave66 rule, in one place so a test can drive it directly.
+
+    A frozen file whose certified hash differs from master's may only differ if some
+    provenance record holds master's exact hash for it. Returns the files that break that.
+    """
+    recorded = recorded_previous_hashes(current)
+    changed = {p for p in master if master[p] != current["physics"].get(p)}
+    return {p for p in changed if recorded.get(p) != master[p]}
+
+
+def master_physics_block():
+    """origin/master's physics block, or None when git or origin/master is not available."""
     try:
         old = subprocess.run(["git", "show", "origin/master:pre_phase4_3_hashes.json"], cwd=ROOT,
                              capture_output=True, text=True, check=True).stdout
     except Exception:
+        return None
+    return json.loads(old)["physics"]
+
+
+def test_physics_hash_block_identical_to_master_if_git_available():
+    base = master_physics_block()
+    if base is None:
         pytest.skip("origin/master not available")
     cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
-    base = json.loads(old)["physics"]
+    assert set(base) == set(cur["physics"])
     # A hash may differ from master only through a recorded re-cert: provenance *_previous_hashes
     # must hold master's exact hash for that file.
-    recerted = {}
-    for key, val in cur["provenance"].items():
-        if key.endswith("_previous_hashes") and isinstance(val, dict):
-            recerted.update(val)
-    changed = {p for p in base if base[p] != cur["physics"].get(p)}
-    assert set(base) == set(cur["physics"])
-    assert all(recerted.get(p) == base[p] for p in changed), changed
+    assert files_without_a_master_recert(cur, base) == set()
 
 
 # (b) ----------------------------------------------------------------------------------------
