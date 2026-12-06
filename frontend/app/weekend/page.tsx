@@ -72,7 +72,7 @@ export default function WeekendPage() {
   };
   const numbers: CockpitNumber[] = res ? [
     pickNumber("quali"), pickNumber("race"), pickNumber("wet"),
-    best[0] ? { id: "weekend.number.best_change", label: "Best per garage minute", value: best[0].change, unit: `${best[0].gain_s_per_garage_minute.toFixed(4)} s/min`, tone: "ok" as const } : null,
+    best[0] ? { id: "weekend.number.best_change", label: `Best per garage minute: ${best[0].change}`, value: best[0].gain_s_per_garage_minute.toFixed(4), unit: "s/min", hint: `${(-best[0].delta_lap_s).toFixed(3)} s for ${best[0].minutes} min, ${best[0].confidence} confidence`, tone: "ok" as const } : null,
   ].filter((n): n is CockpitNumber => Boolean(n)) : [];
   const outcomeLines = form.outcomes.split("\n").filter((l) => l.trim()).length;
   const changeLines = form.changes.split("\n").filter((l) => l.trim()).length;
