@@ -125,7 +125,7 @@ function DurabilityDashboard() {
   };
 
   const numbers: CockpitNumber[] = result ? [
-    ...(finite(result.durability_score) ? [{ id: "durability.number.score", label: "Durability score", value: fmt(result.durability_score, 0), unit: "/100", tone: result.durability_score < 40 ? "bad" as const : "ok" as const }] : []),
+    ...(finite(result.durability_score) ? [{ id: "durability.number.score", label: "Durability index (relative)", value: fmt(result.durability_score, 0), unit: "/100", hint: "Ranking only, not a predicted service life", tone: result.durability_score < 40 ? "bad" as const : "ok" as const }] : []),
     ...(result.comfort_rating ? [{ id: "durability.number.comfort", label: "Comfort rating", value: result.comfort_rating, hint: result.iso_2631_class }] : []),
     ...(finite(result.vdv) ? [{ id: "durability.number.vdv", label: "Vibration dose value", value: fmt(result.vdv, 3), unit: "m/s1.75" }] : []),
     ...(finite(result.best_range_index) ? [{ id: "durability.number.limiting", label: "Limiting component index", value: result.best_range_index >= 1000 ? `${fmt(result.best_range_index / 1000, 0)}k` : fmt(result.best_range_index, 0), hint: result.worst_component }] : []),
