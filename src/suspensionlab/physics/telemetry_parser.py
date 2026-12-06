@@ -58,6 +58,7 @@ logger = logging.getLogger(__name__)
 # ─────────────────────────────────────────────────────────────────────────────
 from suspensionlab.physics.telemetry_dataset import (
     _UNIVERSAL_ONTOLOGY_MAP,
+    declared_unit,
     resolve_channel_mapping,
 )
 
@@ -157,17 +158,26 @@ def identify_channels(headers: list[str]) -> dict[str, ChannelInfo]:
     identified: dict[str, ChannelInfo] = {}
 
     for col_idx, raw_name in enumerate(headers):
-        h_lower = raw_name.strip().lower()
+        # A column that states its own unit ("Speed (km/h)") is read in that unit. A
+        # column that states none gets an assumed unit, and an assumed unit is never
+        # reported at confidence 1.0 - "GPS Speed" may be m/s or km/h and we do not know.
+        stated_unit, name_without_unit = declared_unit(raw_name)
+        h_lower = name_without_unit.strip().lower()
         for alias, std_key, unit in _CHANNEL_ALIAS_MAP:
             if alias in h_lower:
                 if std_key not in identified:  # first match wins
-                    # Confidence: 1.0 for exact match, 0.75 for substring
-                    confidence = 1.0 if h_lower == alias else 0.75
+                    exact = h_lower == alias
+                    if stated_unit:
+                        confidence = 1.0 if exact else 0.85
+                        inferred_unit = stated_unit
+                    else:
+                        confidence = 0.85 if exact else 0.75
+                        inferred_unit = unit
                     identified[std_key] = ChannelInfo(
                         standard_key=std_key,
                         raw_name=raw_name.strip(),
                         column_index=col_idx,
-                        inferred_unit=unit,
+                        inferred_unit=inferred_unit,
                         confidence=confidence,
                     )
                 break

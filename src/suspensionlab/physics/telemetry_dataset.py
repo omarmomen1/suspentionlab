@@ -20,6 +20,7 @@ import io
 import json
 import logging
 import math
+import re
 import time
 from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
@@ -121,9 +122,107 @@ CANONICAL_CHANNEL_RULES: Dict[str, ChannelMappingRule] = {
 }
 
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Units a column can state in its own name
+# ─────────────────────────────────────────────────────────────────────────────
+# A header like "Speed (km/h)" or "Lat Accel (m/s2)" already says what it is. Reading
+# such a column as if it were in the canonical unit is not a guess, it is a misreading:
+# 100 km/h became 100 m/s and 9.8 m/s2 became 9.8 G. Only units we can actually convert
+# are recognised; anything else in brackets ("Tire Temp (FL)") is left alone.
+_UNIT_IN_NAME_RE = re.compile(r"[\(\[]\s*([^\)\]]{1,12}?)\s*[\)\]]\s*$")
+
+#: unit token -> (physical family, factor to that family's base unit)
+_DECLARED_UNIT_FACTORS: Dict[str, Tuple[str, float]] = {
+    "m/s": ("speed", 1.0),
+    "mps": ("speed", 1.0),
+    "km/h": ("speed", 1.0 / 3.6),
+    "kmh": ("speed", 1.0 / 3.6),
+    "kph": ("speed", 1.0 / 3.6),
+    "km/hr": ("speed", 1.0 / 3.6),
+    "mph": ("speed", 0.44704),
+    "m/s2": ("accel", 1.0),
+    "m/s/s": ("accel", 1.0),
+    "m/s^2": ("accel", 1.0),
+    "g": ("accel", 9.80665),
+    "g's": ("accel", 9.80665),
+    "gee": ("accel", 9.80665),
+}
+
+#: canonical units the ontology uses, in the same family terms
+_CANONICAL_UNIT_FACTORS: Dict[str, Tuple[str, float]] = {
+    "m/s": ("speed", 1.0),
+    "km/h": ("speed", 1.0 / 3.6),
+    "g": ("accel", 9.80665),
+}
+
+#: units that need no conversion, so a declared one is taken as-is
+_PASSTHROUGH_UNITS = {
+    "mm", "m", "km", "deg", "°", "bar", "kpa", "pa", "%", "rpm", "s", "sec", "ms",
+    "hz", "n", "nm", "nm/deg", "n/m", "kg", "°c", "c", "-",
+}
+
+
+def _normalise_unit_token(token: str) -> str:
+    return (
+        token.strip().lower()
+        .replace("²", "2")
+        .replace(" ", "")
+    )
+
+
+def declared_unit(raw_name: str) -> Tuple[Optional[str], str]:
+    """The unit a column states in its own name, and the name with it removed.
+
+    Returns (None, raw_name) when the column states no unit we recognise.
+    """
+    match = _UNIT_IN_NAME_RE.search(raw_name or "")
+    if not match:
+        return None, raw_name
+    token = match.group(1).strip()
+    normalised = _normalise_unit_token(token)
+    known = normalised in _DECLARED_UNIT_FACTORS or normalised in _PASSTHROUGH_UNITS
+    if not known:
+        return None, raw_name
+    return token, raw_name[: match.start()].strip()
+
+
+def _scale_between_units(declared: str, canonical: str) -> Optional[float]:
+    """Factor that converts a value in ``declared`` into ``canonical``, or None if the two
+    are not the same physical quantity."""
+    d = _normalise_unit_token(declared)
+    c = _normalise_unit_token(canonical)
+    if d == c:
+        return 1.0
+    declared_factor = _DECLARED_UNIT_FACTORS.get(d)
+    canonical_factor = _CANONICAL_UNIT_FACTORS.get(c)
+    if declared_factor and canonical_factor and declared_factor[0] == canonical_factor[0]:
+        return declared_factor[1] / canonical_factor[1]
+    if d in _PASSTHROUGH_UNITS and c in _PASSTHROUGH_UNITS:
+        return 1.0
+    return None
+
+
+def _apply_declared_unit(
+    canon_key: str,
+    canonical_unit: str,
+    scale: float,
+    offset: float,
+    declared: Optional[str],
+    confidence: float,
+) -> Tuple[str, str, float, float, float]:
+    """Take a column's own stated unit at its word, and convert from it."""
+    if not declared:
+        return canon_key, canonical_unit, scale, offset, confidence
+    conversion = _scale_between_units(declared, canonical_unit)
+    if conversion is None:
+        # We cannot convert what we do not understand: report the column's own unit and
+        # say we are not sure, rather than pretending it is the canonical one.
+        return canon_key, declared, 1.0, offset, min(confidence, 0.5)
+    return canon_key, canonical_unit, conversion, offset, confidence
+
+
 # Source-specific channel alias and unit mapping lookup
-_UNIVERSAL_ONTOLOGY_MAP: List[Tuple[str, str, str, float, float]] = [
-    # (pattern_substring, canonical_key, expected_source_unit, scale_to_canonical, offset)
+_UNIVERSAL_ONTOLOGY_MAP: List[Tuple[str, str, str, float, float]] = [    # (pattern_substring, canonical_key, expected_source_unit, scale_to_canonical, offset)
     # Time / Distance
     ("time", "time", "s", 1.0, 0.0),
     ("timestamp", "time", "s", 1.0, 0.0),
@@ -359,8 +458,14 @@ def resolve_channel_mapping(
     """
     Resolve a raw DAQ column name to canonical key, unit, scale, offset, and confidence.
     Returns (canonical_name, unit, scale, offset, confidence).
+
+    A column that states its own unit ("Speed (km/h)", "Lat Accel (m/s2)") is taken at its
+    word: that unit is the source unit and the scale converts it to the canonical one. A
+    column that does not state a unit gets an assumed one, and an assumed unit is never
+    reported at confidence 1.0.
     """
-    name_clean = raw_name.strip().lower()
+    declared, name_without_unit = declared_unit(raw_name)
+    name_clean = name_without_unit.strip().lower()
     name_normalized = name_clean.replace("-", "_").replace(" ", "_")
 
     # 1. Exact matches first
@@ -369,13 +474,13 @@ def resolve_channel_mapping(
         if name_clean == pattern or name_normalized == pat_norm:
             rule = CANONICAL_CHANNEL_RULES.get(canon_key)
             unit = rule.canonical_unit if rule else src_unit
-            return canon_key, unit, scale, offset, 1.0
+            return _apply_declared_unit(canon_key, unit, scale, offset, declared, 1.0 if declared else 0.85)
 
     # 2. Check if raw_name itself is a canonical key
     if name_clean in CANONICAL_CHANNEL_RULES or name_normalized in CANONICAL_CHANNEL_RULES:
         key = name_clean if name_clean in CANONICAL_CHANNEL_RULES else name_normalized
         rule = CANONICAL_CHANNEL_RULES[key]
-        return key, rule.canonical_unit, 1.0, 0.0, 0.95
+        return _apply_declared_unit(key, rule.canonical_unit, 1.0, 0.0, declared, 0.95 if declared else 0.85)
 
     # 3. Substring matching sorted by pattern length descending (longest/most specific pattern wins)
     sorted_map = sorted(_UNIVERSAL_ONTOLOGY_MAP, key=lambda x: len(x[0]), reverse=True)
@@ -384,9 +489,11 @@ def resolve_channel_mapping(
         if pattern in name_clean or pat_norm in name_normalized:
             rule = CANONICAL_CHANNEL_RULES.get(canon_key)
             unit = rule.canonical_unit if rule else src_unit
-            return canon_key, unit, scale, offset, 0.85
+            return _apply_declared_unit(canon_key, unit, scale, offset, declared, 0.85 if declared else 0.75)
 
     # Unknown custom channel
+    if declared:
+        return name_clean, declared, 1.0, 0.0, 0.40
     return name_clean, "custom", 1.0, 0.0, 0.40
 
 
