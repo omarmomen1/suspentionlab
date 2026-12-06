@@ -762,9 +762,19 @@ def compare_handling_setups(
         "what_got_worse": what_got_worse if what_got_worse else ["No significant performance degradation detected."],
         "why": why_explanation,
         "confidence": {
-            "score_pct": 94.0,
-            "rating": "HIGH",
-            "rationale": "Physics derived via coupled 3-DOF body dynamics with validated Pacejka MF 5.2 tire equations and kinematics LUT."
+            # This comparison does not score its own confidence. It used to return a
+            # constant 94.0 / "HIGH" with a rationale claiming validated tire equations
+            # and kinematics, on every comparison, whatever the data. Validity is
+            # reported separately by assess_handling_validity, which claims VALIDATED
+            # only with a telemetry correlation, calibrated tire and aero data and a
+            # kinematics PASS.
+            "score_pct": None,
+            "rating": "NOT SCORED",
+            "rationale": (
+                "Not scored here. Read the handling validity report for this run: it claims "
+                "VALIDATED only with a telemetry correlation, calibrated tire and aero data "
+                "and a kinematics PASS, and reports UNVALIDATED otherwise."
+            ),
         },
         "limitations": [
             "Quasi-static roll equilibrium assumes dry asphalt road surface with nominal friction mu = 1.05.",
