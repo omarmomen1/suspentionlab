@@ -2236,11 +2236,12 @@ export interface DigitalTwinOperationalState {
       state_key: string;
       name: string;
       unit: string;
-      measured: number;
-      estimated: number;
-      simulated: number;
-      residual: number;
-      status: "nominal" | "warning" | "divergent";
+      /** null when no telemetry stream is connected: the observer does not measure. */
+      measured: number | null;
+      estimated: number | null;
+      simulated: number | null;
+      residual: number | null;
+      status: "nominal" | "warning" | "divergent" | "no_measurement";
     }>;
   };
   model_health: {
