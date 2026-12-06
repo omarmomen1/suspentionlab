@@ -1050,18 +1050,21 @@ function HandlingDashboard() {
                 data-panel-state={visibility.shown.includes("handling.panel.tire_utilization") ? "shown" : "hidden"}
                 className={`${panelClassName(visibility, "handling.panel.tire_utilization")} h-full min-h-0`}
               >
-              <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[360px] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
+              <div className="grid grid-cols-1 lg:grid-cols-2 auto-rows-[minmax(360px,auto)] gap-px bg-[#181818] overflow-y-auto custom-scrollbar h-full">
                 {/* 4-Wheel Schematic Display */}
-                <div className="bg-[#121215] p-5 flex flex-col justify-between">
-                  <div className="flex items-center justify-between pb-2 border-b border-[#222]">
-                    <span className="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2">
-                      <Car size={14} className="text-signal" /> 4-Corner Tire States (Operating Point @ 0.7G Ay)
+                <div className="bg-[#121215] p-5 flex flex-col gap-3">
+                  {/* Both halves of this header used to be free to overflow into each other:
+                      the title ran under the tire-model label at 1280. The title wraps, the
+                      label keeps its width, and the row is a two-line block when it needs to be. */}
+                  <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-2 border-b border-[#222]">
+                    <span className="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2 min-w-0 leading-tight">
+                      <Car size={14} className="text-signal shrink-0" /> 4-Corner Tire States (Operating Point @ 0.7G Ay)
                     </span>
-                    <span className="text-xs text-signal font-mono">Pacejka MF 5.2 Combined Slip</span>
+                    <span className="text-xs text-signal font-mono shrink-0 whitespace-nowrap">Pacejka MF 5.2 Combined Slip</span>
                   </div>
 
                   {midPt && (
-                    <div className="grid grid-cols-2 gap-4 my-auto">
+                    <div className="grid grid-cols-2 gap-4">
                       {/* Front Left */}
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
                         <div className="flex justify-between text-xs font-bold text-gray-300 mb-1">
