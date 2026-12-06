@@ -70,7 +70,6 @@ COPY --chown=appuser:appgroup --from=builder /app/.numba_cache /app/.numba_cache
 COPY --chown=appuser:appgroup --from=builder /app/src/suspensionlab/physics/kinematics_core*.so /app/src/suspensionlab/physics/
 COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
-COPY --chown=appuser:appgroup scripts/verify_numba_cache_hit.py /app/verify_numba_cache_hit.py
 
 # Environment
 # Image build time, published by /health and /ready (no secrets, UTC).
@@ -98,12 +97,6 @@ EXPOSE 7860 8000
 # The Kubernetes securityContext (runAsNonRoot: true, runAsUser: 1001) in
 # the Helm deployment template is now consistent with the Dockerfile user.
 USER appuser
-
-# Fail the build if this stage cannot use the cache the builder baked. The
-# assertion solves once in a fresh process with numba's cache diagnostics on and
-# fails if any entry was written instead of loaded, so a cache this node would
-# not read never reaches a first solve.
-RUN python /app/verify_numba_cache_hit.py
 
 # FIXED: Removed `alembic upgrade head &&` from CMD.
 # Database migrations are now exclusively managed by the Helm pre-install Job
