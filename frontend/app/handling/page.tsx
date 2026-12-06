@@ -35,7 +35,13 @@ import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis } from "../../lib/handlingRun";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
-import { springRateReading, wheelRateFromSeatRate } from "../../lib/handlingSpringRate";
+import {
+  CLASS_TYPICAL_MOTION_RATIO,
+  motionRatioNote,
+  resolveMotionRatio,
+  springRateReading,
+  wheelRateFromSeatRate,
+} from "../../lib/handlingSpringRate";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
@@ -146,11 +152,12 @@ function HandlingDashboard() {
     h_cg: 0.40,
     roll_dist: 0.55,
     // Spring-seat rates. The solver wants wheel rates; the page converts with the motion
-    // ratio below, and refuses to solve when it has not been supplied.
+    // ratio below. The motion ratio starts at a class-typical value that is labelled as an
+    // assumption on screen and can be overridden, so the page solves instead of going blank.
     K_spring_f: 30000.0,
     K_spring_r: 30000.0,
-    MR_f: undefined as number | undefined,
-    MR_r: undefined as number | undefined,
+    MR_f: CLASS_TYPICAL_MOTION_RATIO,
+    MR_r: CLASS_TYPICAL_MOTION_RATIO,
     K_arb_f: 20000.0,
     K_arb_r: 10000.0,
     tw_f: 1.6,
@@ -212,6 +219,8 @@ function HandlingDashboard() {
     return () => setPageVehicle(null);
   }, [setPageVehicle, pageVehicleLabel]);
 
+  const mrFront = resolveMotionRatio(params.MR_f);
+  const mrRear = resolveMotionRatio(params.MR_r);
   const springReadingFront = springRateReading(params.K_spring_f, params.MR_f, "front");
   const springReadingRear = springRateReading(params.K_spring_r, params.MR_r, "rear");
   const wheelRateFront = wheelRateFromSeatRate(params.K_spring_f, params.MR_f);
@@ -612,12 +621,16 @@ function HandlingDashboard() {
             {
               label: "Wheel rate F",
               value: springReadingFront ? springReadingFront.wheelRate.toFixed(0) : "Not available",
-              unit: springReadingFront ? `${SPRING_RATE_UNIT} (MR ${springReadingFront.motionRatio.toFixed(3)})` : "",
+              unit: springReadingFront
+                ? `${SPRING_RATE_UNIT} (motion ratio ${springReadingFront.motionRatio.toFixed(3)}, ${mrFront.source})`
+                : "",
             },
             {
               label: "Wheel rate R",
               value: springReadingRear ? springReadingRear.wheelRate.toFixed(0) : "Not available",
-              unit: springReadingRear ? `${SPRING_RATE_UNIT} (MR ${springReadingRear.motionRatio.toFixed(3)})` : "",
+              unit: springReadingRear
+                ? `${SPRING_RATE_UNIT} (motion ratio ${springReadingRear.motionRatio.toFixed(3)}, ${mrRear.source})`
+                : "",
             },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
@@ -696,20 +709,26 @@ function HandlingDashboard() {
               />
               <ParameterInput
                 label="Front Motion Ratio (wheel / damper)"
-                val={params.MR_f ?? 0}
+                val={params.MR_f ?? CLASS_TYPICAL_MOTION_RATIO}
                 unit="-"
                 step={0.01}
                 min={0}
-                onChange={(v) => setParams({ ...params, MR_f: v > 0 ? v : undefined })}
+                onChange={(v) => setParams({ ...params, MR_f: v > 0 ? v : CLASS_TYPICAL_MOTION_RATIO })}
               />
+              <div data-testid="handling-motion-ratio-note-front" className="text-xs text-zinc-400">
+                {motionRatioNote(mrFront)}
+              </div>
               <ParameterInput
                 label="Rear Motion Ratio (wheel / damper)"
-                val={params.MR_r ?? 0}
+                val={params.MR_r ?? CLASS_TYPICAL_MOTION_RATIO}
                 unit="-"
                 step={0.01}
                 min={0}
-                onChange={(v) => setParams({ ...params, MR_r: v > 0 ? v : undefined })}
+                onChange={(v) => setParams({ ...params, MR_r: v > 0 ? v : CLASS_TYPICAL_MOTION_RATIO })}
               />
+              <div data-testid="handling-motion-ratio-note-rear" className="text-xs text-zinc-400">
+                {motionRatioNote(mrRear)}
+              </div>
               <ParameterInput
                 label="Front ARB Stiffness"
                 val={params.K_arb_f}

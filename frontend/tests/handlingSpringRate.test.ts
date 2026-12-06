@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  CLASS_TYPICAL_MOTION_RATIO,
+  motionRatioNote,
+  resolveMotionRatio,
   springRateReading,
   springRateRefusal,
   wheelRateFromSeatRate,
@@ -27,6 +30,27 @@ describe("handling spring rate", () => {
     const reason = springRateRefusal(30000, undefined, "front");
     expect(reason).toContain("motion ratio is not supplied");
     expect(springRateRefusal(30000, 0.6, "front")).toBeNull();
+  });
+
+  it("falls back to a labelled class-typical motion ratio instead of a blank page", () => {
+    const assumed = resolveMotionRatio(undefined);
+    expect(assumed).toEqual({ value: CLASS_TYPICAL_MOTION_RATIO, source: "assumed" });
+    expect(motionRatioNote(assumed)).toContain("assumed");
+    expect(motionRatioNote(assumed)).toContain("no spring or damper geometry");
+  });
+
+  it("prefers what the engineer typed, then what the geometry computed", () => {
+    expect(resolveMotionRatio(0.62)).toEqual({ value: 0.62, source: "entered" });
+    expect(resolveMotionRatio(undefined, 0.58)).toEqual({ value: 0.58, source: "computed" });
+    expect(resolveMotionRatio(0.62, 0.58).source).toBe("entered");
+    expect(motionRatioNote(resolveMotionRatio(0.62))).toContain("entered");
+    expect(motionRatioNote(resolveMotionRatio(undefined, 0.58))).toContain("computed from hardpoints");
+  });
+
+  it("treats a zero or negative motion ratio as missing rather than using it", () => {
+    expect(resolveMotionRatio(0).source).toBe("assumed");
+    expect(resolveMotionRatio(-0.6).source).toBe("assumed");
+    expect(resolveMotionRatio(Number.NaN).source).toBe("assumed");
   });
 
   it("never shows the wheel rate without the motion ratio it came from", () => {

@@ -11,21 +11,23 @@
  * 1.65).
  */
 
-import { springRateRefusal, wheelRateFromSeatRate } from "./handlingSpringRate";
+import { resolveMotionRatio, wheelRateFromSeatRate } from "./handlingSpringRate";
 
 /**
  * The solver's K_spring is a rate at the wheel. The page holds the rate at the seat, so
- * every request converts it here, and a case with no motion ratio is refused rather than
- * sent with a wheel rate nobody computed.
+ * every request converts it here. A case with no motion ratio uses the labelled
+ * class-typical assumption (resolveMotionRatio), so the page solves instead of going blank;
+ * the assumption is visible on the page and the engineer can override it.
  */
 export function springRateAtTheWheel(
   seatRate: number | null | undefined,
   motionRatio: number | null | undefined,
   corner: "front" | "rear",
 ): number {
-  const wheelRate = wheelRateFromSeatRate(seatRate, motionRatio);
+  const { value } = resolveMotionRatio(motionRatio);
+  const wheelRate = wheelRateFromSeatRate(seatRate, value);
   if (wheelRate == null) {
-    throw new Error(springRateRefusal(seatRate, motionRatio, corner) ?? `the ${corner} spring rate is not usable`);
+    throw new Error(`the ${corner} spring-seat rate must be a positive number`);
   }
   return wheelRate;
 }
@@ -59,8 +61,8 @@ export function frontRollShare(
   p: Pick<HandlingPageParams, "K_spring_f" | "K_spring_r" | "K_arb_f" | "K_arb_r" | "tw_f" | "tw_r" | "MR_f" | "MR_r">,
   fallback = 0.55,
 ): number {
-  const kf = wheelRateFromSeatRate(p.K_spring_f, p.MR_f);
-  const kr = wheelRateFromSeatRate(p.K_spring_r, p.MR_r);
+  const kf = wheelRateFromSeatRate(p.K_spring_f, resolveMotionRatio(p.MR_f).value);
+  const kr = wheelRateFromSeatRate(p.K_spring_r, resolveMotionRatio(p.MR_r).value);
   if (kf == null || kr == null) return fallback;
   const f = 0.5 * kf * p.tw_f * p.tw_f + p.K_arb_f;
   const r = 0.5 * kr * p.tw_r * p.tw_r + p.K_arb_r;
