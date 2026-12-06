@@ -112,5 +112,44 @@ This document serves as technical and legal representation for enterprise procur
 
 ---
 
+---
+
+## 7. Third-Party Measured Datasets and Share-Alike Obligations
+
+**Added:** December 7, 2026.
+
+One third-party dataset is used to check the physics against a real car. Its licence is compatible with a paid product, and the data itself is never redistributed with the product. This section records the dataset, the licence, and the obligations this repository keeps.
+
+### 7.1 The dataset
+
+| Field | Value |
+|---|---|
+| Dataset | "Vehicle Dynamics Dataset for Highly Dynamic Automated Driving" |
+| Authors | Mori, Aggarwal, Broadbent, Kobayashi, Gerdes (Stanford University, Dynamic Design Lab) |
+| Vehicle and venue | Autonomous VW Golf VII GTI, Thunderhill Raceway Park West (Willows, CA, USA) |
+| DOI / PURL | 10.25740/hh613qz0317, https://purl.stanford.edu/hh613qz0317 |
+| Licence | Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0), https://creativecommons.org/licenses/by-sa/4.0/ |
+| Local path (git-ignored) | `data/external/stanford_vw_golf_thunderhill_2023_11.csv`; the fetch script's default directory is `data/validation/stanford_thunderhill/` |
+| Fetch procedure | `scripts/validation/fetch_stanford_thunderhill.py` (prints the licence, refuses to run without `--accept-cc-by-sa`, records SHA-256 on first download) |
+| Attribution strings | `scripts/validation/labels.py`: `SCOPE_LABEL`, `SOURCE_LABEL`, `SHARE_ALIKE_NOTE` |
+| Dataset notes | `docs/phase3_dataset_manifest.md` |
+
+### 7.2 What it is used for
+
+- The validation harness under `scripts/validation/` and the measured-data checks in `tests/`.
+- The setup-engineering workflow (`src/suspensionlab/backend/services/phase3l_setup_engineering_service.py`), which runs its benchmark case on this dataset; the API refuses to run while the file is not installed on the server.
+- Its scope is method validation on a road car. It does not validate the GT3 preset, and it is not evidence for tyres, aero, kinematics or dampers.
+
+### 7.3 Licence obligations, and how they are met
+
+1. **Attribution.** Every surface that shows numbers computed from the data credits the dataset and its authors. The setup-engineering results page (`/setup-engineering`, Pro-gated) renders the scope and source labels verbatim, from `frontend/components/studio/DatasetAttribution.tsx`, whose constants `tests/test_dataset_attribution_parity.py` checks against `scripts/validation/labels.py`. The CLI harness prints the same strings.
+2. **Share-alike.** Verbatim: "CC BY-SA 4.0 share-alike: anything derived from this data and shared must carry the same licence and credit the authors. Do not copy the data, or files derived from it, into this repository."
+3. **No redistribution.** `data/` is git-ignored, so the CSV and anything derived from it stay out of the repository, out of release artifacts, and out of what is served to customers. The fetch script refuses a destination inside tracked code and refuses non-HTTPS URLs.
+4. **No relicensing.** Nothing derived from the data is presented as proprietary; the application's own code stays under its own licence.
+
+### 7.4 Limits of the claim
+
+The licence covers the data, not a validation result. Numbers computed from it are described with the scope label the harness prints: method validation on a road car, not GT3 validation, and not validation of every model in the application. Where no measured data exists, the surface says simulation rather than validated.
+
 *Verified by SuspensionLab Technical Architecture & Governance Team.*  
 *SHA-256 Verified Artifact Repository.*

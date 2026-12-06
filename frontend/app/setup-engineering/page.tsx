@@ -7,6 +7,7 @@ import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
 import PanelChips from "../../components/studio/PanelChips";
+import DatasetAttribution from "../../components/studio/DatasetAttribution";
 import { SecondaryButton } from "../../components/studio/analysis/FormField";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { SETUP_ENG_INVENTORY, SETUP_ENG_PANELS } from "../../components/studio/inventories-setup-analysis";
@@ -253,6 +254,7 @@ function SetupEngineeringInner() {
             {error && (
               <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error}</p>
             )}
+            <DatasetAttribution />
           </VerdictRail>
           {populated && (
             <StudioCard title="Manifest" testId="setup-engineering-manifest-card">
