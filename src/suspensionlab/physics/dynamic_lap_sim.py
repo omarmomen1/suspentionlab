@@ -2118,6 +2118,47 @@ class DynamicLapResult:
         return d
 
 
+def _tyre_peak_forces(
+    fz: float,
+    camber_rad: float,
+    coeffs: "TireCoeffs",
+    pressure_bar: float = 2.0,
+    T_c: float = 85.0,
+) -> Tuple[float, float]:
+    """Peak pure-slip forces [N] the Magic Formula can make at this load: (Dx, Dy).
+
+    The same coefficient laws ``magic_formula._calc_tire_forces_fast`` applies, so a
+    utilisation denominator is the model's own capacity at that wheel's own load, camber,
+    pressure and temperature. ``tests/test_14dof_tire_utilisation.py`` pins this against the
+    model's actual peak force at several loads and temperatures, so it cannot drift away
+    from the model it is meant to mirror.
+    """
+    if not math.isfinite(fz) or fz <= 0.0:
+        return 0.0, 0.0
+    fz0 = coeffs.Fz0 if coeffs.Fz0 > 0.0 else 4000.0
+    dfz = (fz - fz0) / fz0
+    p0 = coeffs.p0_bar if coeffs.p0_bar > 0.0 else 2.0
+    dp = (pressure_bar - p0) / p0
+    delta_t = T_c - 85.0
+    mu_thermal = 1.0 - 0.00015 * delta_t * delta_t
+    mu_thermal = max(0.55, mu_thermal) if delta_t <= 0.0 else max(0.02, mu_thermal)
+    mu_press_x = max(0.60, 1.0 + coeffs.pPx1 * dp)
+    mu_press_y = max(0.60, 1.0 + coeffs.pPy1 * dp)
+    mu_x = max(
+        (coeffs.pDx1 + coeffs.pDx2 * dfz)
+        * (1.0 - coeffs.pDx3 * camber_rad * camber_rad)
+        * mu_thermal * mu_press_x * coeffs.lambda_mux,
+        0.0,
+    )
+    mu_y = max(
+        (coeffs.pDy1 + coeffs.pDy2 * dfz)
+        * (1.0 - coeffs.pDy3 * camber_rad * camber_rad)
+        * mu_thermal * mu_press_y * coeffs.lambda_muy,
+        0.0,
+    )
+    return mu_x * fz, mu_y * fz
+
+
 def solve_dynamic_lap(
     simulator: DynamicLapSimulator,
     track_model: DynamicTrackModel,
@@ -2191,6 +2232,7 @@ def solve_dynamic_lap(
     log_ers_deploy_kw = []
     log_ers_regen_kw = []
     log_t_fl, log_t_fr, log_t_rl, log_t_rr = [], [], [], []
+    log_fx_w, log_fy_w = [], []
 
     step_idx = 0
     dt = simulator.dt_fixed_s
@@ -2256,6 +2298,9 @@ def solve_dynamic_lap(
             log_fz_fr.append(derivs["wheel_loads"][1])
             log_fz_rl.append(derivs["wheel_loads"][2])
             log_fz_rr.append(derivs["wheel_loads"][3])
+            _tf = derivs.get("tire_forces_wheel", [(0.0, 0.0)] * 4)
+            log_fx_w.append([float(_tf[0][0]), float(_tf[1][0]), float(_tf[2][0]), float(_tf[3][0])])
+            log_fy_w.append([float(_tf[0][1]), float(_tf[1][1]), float(_tf[2][1]), float(_tf[3][1])])
             log_pitch.append(math.degrees(state.pitch_theta))
             log_roll.append(math.degrees(state.roll_phi))
             log_rh_f.append(derivs["ride_heights"][0])
@@ -2292,17 +2337,41 @@ def solve_dynamic_lap(
     K_r = (p.k_spring_rear_nm + p.k_arb_rear_nm) * p.tw_r_m ** 2 / 2.0
     arb_bal = K_f / max(K_f + K_r, 1.0)
 
-    # Compute available acceleration envelopes and tire utilization
+    # Tyre utilisation, measured against what the tyre model itself can make at each
+    # wheel's own load, camber, pressure and temperature - not against fixed constants.
+    # Before this, u_x divided the car's longitudinal g by a hardcoded 16.0 m/s^2 and u_y
+    # divided its lateral g by ay_limit (a driver target, 10.0 m/s^2 by default), and the
+    # ax_available / ay_available arrays handed out alongside them were those two constants
+    # repeated for the whole lap. A lap pulling 1.164 g longitudinal therefore reported 71%
+    # tyre use while the model's own mu_x is 1.10, i.e. 106% of the friction it has.
     ay_arr = np.array(log_ay)
     ax_arr = np.array(log_ax)
-    ay_used_ms2 = np.abs(ay_arr) * 9.81
-    ax_used_ms2 = np.abs(ax_arr) * 9.81
-    ay_avail_ms2 = np.full_like(ay_used_ms2, ay_limit)
-    ax_avail_ms2 = np.full_like(ax_used_ms2, 16.0)
-
-    u_x = np.clip(ax_used_ms2 / np.maximum(ax_avail_ms2, 1.0), 0.0, 1.5)
-    u_y = np.clip(ay_used_ms2 / np.maximum(ay_avail_ms2, 1.0), 0.0, 1.5)
-    u_comb = np.clip(np.sqrt(u_x ** 2 + u_y ** 2), 0.0, 1.5)
+    n_log = len(log_t)
+    ax_avail_ms2 = np.zeros(n_log)
+    ay_avail_ms2 = np.zeros(n_log)
+    u_x = np.zeros(n_log)
+    u_y = np.zeros(n_log)
+    u_comb = np.zeros(n_log)
+    _temps = (log_t_fl, log_t_fr, log_t_rl, log_t_rr)
+    for i in range(n_log):
+        loads = (log_fz_fl[i], log_fz_fr[i], log_fz_rl[i], log_fz_rr[i])
+        caps = [
+            _tyre_peak_forces(
+                loads[k], 0.0, p.tire_coeffs, p.nominal_tire_pressure_bar, _temps[k][i]
+            )
+            for k in range(4)
+        ]
+        ax_avail_ms2[i] = sum(c[0] for c in caps) / max(p.mass_kg, 1.0)
+        ay_avail_ms2[i] = sum(c[1] for c in caps) / max(p.mass_kg, 1.0)
+        u_x[i] = abs(sum(log_fx_w[i])) / max(sum(c[0] for c in caps), 1.0)
+        u_y[i] = abs(sum(log_fy_w[i])) / max(sum(c[1] for c in caps), 1.0)
+        u_comb[i] = max(
+            math.hypot(
+                log_fx_w[i][k] / max(caps[k][0], 1.0),
+                log_fy_w[i][k] / max(caps[k][1], 1.0),
+            )
+            for k in range(4)
+        )
 
     # GGV Envelope surface points across velocity range
     n_ggv = 15

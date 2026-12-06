@@ -62,12 +62,12 @@ class Phase3OCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: 26e30aa08800f4756b7f219f736daddfd481ece9f5a2831469602e959631b88c
-    PROTOCOL_SHA256 = "72c21712155b12f703e998e6edd989edd638c12f79f853488129f67c10ee6ecf"  # wave_tyre_mf52_shape re-certification (magic_formula.py); previous dd4344c16e71...
+    PROTOCOL_SHA256 = "bce92c6900bf61349d0d1bb7afe7f700bdec3860601afab14057e3437ee63ddc"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 72c21712155b...
     HISTORICAL_PROTOCOL_VERSION = "1.0.0-frozen"
     HISTORICAL_PROTOCOL_SHA256 = "1704bbf7213bc85064b6e60b2a6745589b3b01a6d3a59b2b2cd9630f99e81100"
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",  # tyre 14-DOF utilisation denominators; previous 7223439f6bae...  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
         "magic_formula.py": "28841ef1fdb05a2e94dd4cf88e3431768de5e38aa0f3d199b9d12fbda5dc4af3",  # tyre MF52 shape defects (combined-slip limit, load extrapolation, thermal floor); previous 2be0492f1e4c...  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
