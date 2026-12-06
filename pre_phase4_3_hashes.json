@@ -171,6 +171,21 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "frozen_hash_reconciliation_previous_hashes": {
+      "src/suspensionlab/physics/ai_engineering_authority.py": "15542d11cc35f3fb0e58a0ee6fbaf316613e7674b12b58931b6cba13b5357e4b",
+      "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
+      "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
+      "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
+      "src/suspensionlab/physics/handling_model.py": "1b48776ddae1b0b6fa34659ae1c7cfa2e7ca407b52183fd962673fbd821bf16c",
+      "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
+      "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a",
+      "src/suspensionlab/physics/parameter_identification.py": "92f1888483c34bebb4df4327cd620aa240bbb3a47db85bceb7b572ecd542e12d",
+      "src/suspensionlab/physics/pareto_optimizer.py": "620428f09601509cee7c710e8c09cc2ef1be980c074240660d6a7fdae39e090a",
+      "src/suspensionlab/physics/provenance.py": "a38edbe8bca4740b79818fc7f3539bc00ec002f3286ac54714f885aa762e6d3a",
+      "src/suspensionlab/physics/quarter_car.py": "ca776c56d160316cefaeca26dfc63552f3f4fbce576729d31012cbfd1886f021",
+      "src/suspensionlab/physics/track_geometry.py": "e2eb4d372272f3bcd58c794aa1b7e6e48da00f0d8484bb7816c6742af7c70ffe"
+    },
+    "frozen_hash_reconciliation_notes": "Reconciliation of stale provenance records, one key for the whole manifest. Twelve of the 81 frozen files carry a provenance *_previous_hashes entry that names a hash master no longer holds: each record was written when its wave landed and was never advanced as later waves re-certified the same file. Twenty-two records are affected across dynamic_lap_sim.py, lap_sim.py, kinematics.py, ai_engineering_authority.py, handling_model.py, full_car.py, quarter_car.py, half_car.py, pareto_optimizer.py, provenance.py, track_geometry.py and parameter_identification.py. This key records master's current certified hash for those files and nothing else, which is what the wave66 guard compares a re-certification against (tests/test_hygiene_wave66_followups.py). Every existing wave record is left exactly as it was; the guard's merge takes the last recorded value per file, so this key supersedes them without editing another wave's history. No physics hash changes: the twelve values here are byte-identical to master's certified block, and each was checked against the file's actual content on master before it was written, so this blesses nothing that master does not already certify."
   }
 }
