@@ -1,8 +1,9 @@
 "use client";
-import { useState } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useAuth } from "../../../contexts/AuthContext";
+import { useAuth, resolveApiUrl } from "../../../contexts/AuthContext";
+import { loginPageAction } from "../../../lib/loginPageGate";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
@@ -13,6 +14,34 @@ export default function LoginPage() {
   const [showPwd,  setShowPwd]  = useState(false);
   const [loading,  setLoading]  = useState(false);
   const [error,    setError]    = useState<string | null>(null);
+  const checkedRef = useRef(false);
+
+  // The middleware used to bounce this page on any signature-valid cookie, including a
+  // revoked one it could not check. It now renders, and this asks the server instead:
+  // a live session goes where the visitor was headed; a refused cookie is cleared here
+  // through the existing clear-cookie route so the form is actually usable.
+  useEffect(() => {
+    if (checkedRef.current) return;
+    checkedRef.current = true;
+    const redirect = typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("redirect")
+      : null;
+    (async () => {
+      try {
+        const res = await fetch(resolveApiUrl("/auth/me"), { credentials: "include" });
+        const body = await res.json().catch(() => null);
+        const action = loginPageAction(res, body);
+        if (action === "enter") {
+          const target = redirect && redirect.startsWith("/") && !redirect.startsWith("//") ? redirect : "/quarter-car";
+          router.replace(target);
+        } else if (action === "clear") {
+          await fetch(resolveApiUrl("/auth/clear-cookie"), { method: "POST", credentials: "include" });
+        }
+      } catch {
+        // The check did not answer. Show the form; it is always usable.
+      }
+    })();
+  }, [router]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

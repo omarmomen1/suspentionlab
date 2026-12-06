@@ -12,19 +12,14 @@ const PUBLIC_ROUTES = [
   "/legal",
 ];
 
-// Routes that logged-in users shouldn't visit (redirect to app)
-const AUTH_ROUTES = ["/auth/login", "/auth/register"];
-
-import { jwtVerify } from "jose";
-
 // Route guard (Next 14.2 only loads `middleware.ts`; the old `proxy.ts` name is Next 16+).
 //
-// FAIL-SAFE: the guard is active only when JWT_SECRET is set on the FRONTEND host and
-// equals the backend's active JWT signing key. If it is missing the guard does nothing
-// (current behaviour: the pages render and the client AuthContext / backend 401s protect
-// data) and a warning is logged once per server instance. A signature failure on a token
-// that IS present never redirects either (key rotation must not bounce signed-in users);
-// only a request with no session cookie at all is sent to the login page.
+// FAIL-SAFE: the guard is active only when JWT_SECRET is set on the FRONTEND host. If it
+// is missing the guard does nothing (the pages render and the client AuthContext /
+// backend 401s protect data) and a warning is logged once per server instance. Only a
+// request with no session cookie at all is sent to the login page; a present cookie is
+// left to the client and the backend, because a signature check cannot tell a live
+// session from a revoked one.
 const JWT_SECRET_RAW = process.env.JWT_SECRET ?? "";
 let warned = false;
 
@@ -48,31 +43,21 @@ export default async function middleware(request: NextRequest) {
     }
     return NextResponse.next();
   }
-  const JWT_SECRET = new TextEncoder().encode(JWT_SECRET_RAW);
-
   const isPublic = PUBLIC_ROUTES.some(
     (route) => pathname === route || pathname.startsWith(route + "/")
   );
 
   const token = request.cookies.get("sl_token")?.value;
   const refresh = request.cookies.get("sl_refresh_token")?.value;
-  let verified = false;
-  if (token) {
-    try {
-      await jwtVerify(token, JWT_SECRET);
-      verified = true;
-    } catch {
-      verified = false;
-    }
-  }
   // Only a request with NO session cookie at all counts as logged out. A present but
   // unverifiable cookie (rotated key, expiry, wrong secret) is left to the client/backend.
   const hasSession = Boolean(token || refresh);
 
-  // Only a verified token bounces a signed-in user away from the login page.
-  if (verified && AUTH_ROUTES.some((r) => pathname.startsWith(r))) {
-    return NextResponse.redirect(new URL("/quarter-car", request.url));
-  }
+  // No route is redirected away from on the strength of a cookie. A signature check is
+  // not a session check: a REVOKED token still verifies, and bouncing /auth/login on it
+  // sent a user whose session had ended away from the one page that could fix it, so the
+  // app route behind it failed with a solver error. The login page asks /auth/me itself
+  // (lib/loginPageGate.ts) and clears a refused cookie through /auth/clear-cookie.
 
   if (!isPublic && !hasSession) {
     const loginUrl = new URL("/auth/login", request.url);

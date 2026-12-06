@@ -2,6 +2,7 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { EntitlementState, getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
 import { checkEntitlement, mayApplyProfile, shouldOpenExpiryModal } from "../lib/entitlementCheck";
+import { hasSessionHint } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 
@@ -185,6 +186,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, [fetchMe]);
+
+  // A page loaded with a dead cookie never held a session *in this tab*, but the browser
+  // did: the readable sl_authed / csrf_token cookies are written on login and deleted on
+  // logout. Without that evidence a revoked session on load looked exactly like a
+  // first-time visitor, so the re-auth gate never opened and the solver 401 fell through
+  // to a generic failure card. Declared before the first fetch so the flag is set in time.
+  useEffect(() => {
+    if (hasSessionHint()) hadSessionRef.current = true;
+  }, []);
 
   // Restore session from cookies on mount (once) and purge legacy localStorage tokens
   useEffect(() => {

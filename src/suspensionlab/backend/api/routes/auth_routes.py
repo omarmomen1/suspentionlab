@@ -568,7 +568,8 @@ async def login(request: Request, req: LoginRequest, response: Response, db: Asy
 @router.get("/me", response_model=UserMeResponse, dependencies=[Depends(RateLimiter("rate_limit_session"))])
 async def get_me(request: Request, db: AsyncSession = Depends(get_db_dependency)):
     """Get current user info from Bearer token or HttpOnly cookie."""
-    from suspensionlab.backend.security.jwt_utils import decode_access_token
+    from suspensionlab.backend.security.jwt_utils import decode_access_token_with_reason
+    from suspensionlab.backend.core.errors import AuthenticationError
     auth_header = request.headers.get("Authorization", "")
     token = None
     
@@ -578,12 +579,19 @@ async def get_me(request: Request, db: AsyncSession = Depends(get_db_dependency)
         token = request.cookies.get("sl_token")
         
     if not token:
-        raise HTTPException(status_code=401, detail="Missing or invalid Authorization header or cookie.")
-    payload = decode_access_token(token)
+        # A visitor with no cookie at all: signed out, not "session expired".
+        raise AuthenticationError(
+            "Missing or invalid Authorization header or cookie.", code="auth_required"
+        )
+    payload, refusal = decode_access_token_with_reason(token)
     if not payload:
-        raise HTTPException(status_code=401, detail="Token is invalid or expired.")
+        # Distinct stable codes: the page needs to know a session simply ran out
+        # (offer sign-in) from a cookie that was never valid (clear it and stay).
+        if refusal == "expired":
+            raise AuthenticationError("Token has expired. Sign in again.", code="token_expired")
+        raise AuthenticationError("Token is invalid or expired.", code="token_invalid")
     if await _is_revoked(payload.get("jti")):
-        raise HTTPException(status_code=401, detail="Token has been revoked.")
+        raise AuthenticationError("Token has been revoked.", code="token_revoked")
 
     import uuid as _uuid
     try:
