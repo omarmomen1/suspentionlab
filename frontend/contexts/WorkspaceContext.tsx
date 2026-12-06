@@ -86,7 +86,8 @@ export interface OptimizationWorkspaceState {
 
 export interface ValidationCheckItem {
   label: string;
-  status: "pass" | "warn" | "fail";
+  /** "not_run" means nothing in this workspace evaluates the check; it is not a pass. */
+  status: "pass" | "warn" | "fail" | "not_run";
   detail: string;
 }
 
@@ -238,11 +239,15 @@ const DEFAULT_SIMULATION: SimulationWorkspaceState = {
   progress: 0,
   startedAt: null,
   completedAt: null,
+  // The solver name is what the backend calls, but the version and build strings
+  // below used to be invented ("1.13.0", "PROD-2026.09.03"): nothing reads them
+  // from the running process. They are explicit unknowns until a run reports
+  // its own scipy version and build id.
   solverInfo: {
     solver: "scipy.integrate.solve_ivp (RK45)",
-    version: "1.13.0",
+    version: "not reported by this build",
     backend: "NumPy / SciPy Vectorized C-Extension",
-    build: "PROD-2026.09.03",
+    build: "unversioned local build",
   },
   lastResult: null,
   error: null,
@@ -260,11 +265,14 @@ const DEFAULT_VALIDATION: ValidationWorkspaceState = {
   status: "SIMULATION ONLY (UNCORRELATED)",
   score: 0.0,
   correlation_pct: 0.0,
+  // These four rows are fixed text, not checks that run. Three of them used to
+  // read "pass" on every workspace whatever the data; a pass is a claim that
+  // something was evaluated and held.
   checks: [
-    { label: "Pacejka MF5.2 Tire Slip Envelope", status: "pass", detail: "Operating slip angles within mathematical formulation domain" },
-    { label: "Damper Velocity Non-Linearity", status: "pass", detail: "Bilinear dyno curves active across heave & pitch" },
+    { label: "Pacejka MF5.2 Tire Slip Envelope", status: "not_run", detail: "Not computed: no run has evaluated the slip envelope in this workspace." },
+    { label: "Damper Velocity Non-Linearity", status: "not_run", detail: "Not computed: no damper data has been loaded, so no curve is active." },
     { label: "Telemetry MoTeC Correlation", status: "warn", detail: "No empirical telemetry uploaded. Forward physics simulation only." },
-    { label: "Kinematics Instant Roll Center", status: "pass", detail: "Roll center migration curve within physical boundaries" }
+    { label: "Kinematics Instant Roll Center", status: "not_run", detail: "Not computed: no kinematics solve has run in this workspace." }
   ],
   explanation: "Uncorrelated forward physics simulation. Epistemic status: SIMULATION ONLY. Upload physical telemetry to evaluate Nash-Sutcliffe R².",
 };
@@ -273,7 +281,10 @@ const WorkspaceContext = createContext<WorkspaceContextType | null>(null);
 
 const STORAGE_KEY = "suspensionlab_workspace_state_v1";
 const DEFAULT_SESSION_NAME = "Spa FP2 Engineering Investigation";
-const DEFAULT_MODEL_VERSION = "VehicleModel-7DOF-v12.4";
+// "VehicleModel-7DOF-v12.4" read as a released model revision; no model in this
+// repository carries that version string. A run that reports its own version
+// replaces this.
+const DEFAULT_MODEL_VERSION = "unversioned 7-DOF quarter car";
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [mode, setModeState] = useState<WorkspaceMode>("PRODUCTION");
@@ -482,7 +493,7 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     setOptimizationState(DEFAULT_OPTIMIZATION);
     setValidationState(DEFAULT_VALIDATION);
     setSessionNameState("Spa FP2 Engineering Investigation");
-    setModelVersionState("VehicleModel-7DOF-v12.4");
+    setModelVersionState(DEFAULT_MODEL_VERSION);
     setDigitalTwinIdState("active");
     setActiveQuestionIdState(null);
     setActiveInvestigationIdState(null);
