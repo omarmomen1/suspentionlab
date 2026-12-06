@@ -775,7 +775,12 @@ async def hydrate_engineering_report(
     accel_series = list(result.get("ddz_s") or result.get("body_accel") or result.get("ddz_s_fl") or [])
 
     rms_body_accel = float(result.get("rms_body_accel") or 0.0)
-    rms_body_accel_wk = float(result.get("rms_body_accel_wk") or rms_body_accel * 0.88)
+    # The Wk weighting is applied by the solver. When the run does not carry it, the
+    # unweighted value is reported as unweighted: this used to multiply it by 0.88 to
+    # stand in for the filter, which is a fitted number, not a weighting.
+    _wk = result.get("rms_body_accel_wk")
+    comfort_weighted = _wk is not None
+    rms_body_accel_wk = float(_wk) if comfort_weighted else rms_body_accel
     rms_susp_travel = float(result.get("rms_susp_travel") or 0.0)
     peak_susp_travel = float(result.get("peak_susp_travel") or 0.0)
 
@@ -973,6 +978,10 @@ async def hydrate_engineering_report(
         "validation_status": validation_state,
         "correlation_pct": correlation_pct,
         "comfort_category": comfort_category,
+        # Wk means the solver applied the standard filter; UNWEIGHTED means the run did not
+        # carry a weighted value and the raw RMS was used. The category above is only a
+        # Wk-band verdict when this says Wk.
+        "comfort_weighting": "Wk" if comfort_weighted else "UNWEIGHTED",
         "input_hash": input_hash,
         "result_hash": result_hash,
         "artifact_hash": artifact_hash,
