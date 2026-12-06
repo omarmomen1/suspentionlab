@@ -66,6 +66,14 @@ class HandlingDiagramPoint:
     aero_downforce_f: float
     aero_downforce_r: float
     state: str  # UNDERSTEER | NEUTRAL_STEER | OVERSTEER | FRONT_SATURATED | REAR_SATURATED
+    # Per-wheel friction utilisation, |Fy| / Fz, from the same tire model and the same solved
+    # slip angle that produced this point. The page used to scale the axle figure by 0.75,
+    # 1.15, 0.78 and 1.08 to make four wheels look plausible; these are the solver's own
+    # numbers and None means the point did not compute them.
+    mu_util_fl: Optional[float] = None
+    mu_util_fr: Optional[float] = None
+    mu_util_rl: Optional[float] = None
+    mu_util_rr: Optional[float] = None
 
 
 @dataclass
@@ -84,6 +92,26 @@ class HandlingValidityReport:
 # ─────────────────────────────────────────────────────────────────────────────
 # Helper Tire Evaluation Functions
 # ─────────────────────────────────────────────────────────────────────────────
+
+def format_measured_delta(value: float, unit: str = "") -> str:
+    """A signed delta with enough significant figures that a real change never reads as zero.
+
+    A front anti-roll bar change that moves Kus by 0.003 deg/g printed with two decimals is
+    "+0.00 deg/g", which tells the reader the bar did nothing. Two decimals is right for
+    anything at or above 0.01; below that the value keeps a third decimal, and a non-zero
+    value too small for three decimals says "<0.001" rather than showing a zero it does not
+    have. Nothing is added beyond the precision the solver actually computed.
+    """
+    if value == 0.0:
+        text = "0.00"
+    elif abs(value) >= 0.01:
+        text = f"{value:+.2f}"
+    elif abs(value) >= 0.0005:
+        text = f"{value:+.3f}"
+    else:
+        text = ("+" if value > 0 else "-") + "<0.001"
+    return f"{text} {unit}".strip()
+
 
 def _axle_lateral_force(
     alpha_rad: float,
@@ -220,6 +248,10 @@ def compute_handling_diagram(
                 alpha_r_deg=0.0,
                 mu_util_f=0.0,
                 mu_util_r=0.0,
+                mu_util_fl=0.0,
+                mu_util_fr=0.0,
+                mu_util_rl=0.0,
+                mu_util_rr=0.0,
                 Fz_fl=Fz_f_total / 2.0,
                 Fz_fr=Fz_f_total / 2.0,
                 Fz_rl=Fz_r_total / 2.0,
@@ -284,6 +316,17 @@ def compute_handling_diagram(
         mu_util_f = float(Fy_f_req / max(Fz_f_total, 1.0))
         mu_util_r = float(Fy_r_req / max(Fz_r_total, 1.0))
 
+        # Per-wheel utilisation from the tire model at this point's solved slip angle and
+        # each wheel's own load. The inner and outer wheel differ because their Fz differs.
+        _, fy_fl_w = calc_tire_forces(Fz_fl, alpha_f_rad, 0.0, 0.0, p.tire_coeffs)
+        _, fy_fr_w = calc_tire_forces(Fz_fr, alpha_f_rad, 0.0, 0.0, p.tire_coeffs)
+        _, fy_rl_w = calc_tire_forces(Fz_rl, alpha_r_rad, 0.0, 0.0, p.tire_coeffs)
+        _, fy_rr_w = calc_tire_forces(Fz_rr, alpha_r_rad, 0.0, 0.0, p.tire_coeffs)
+        mu_util_fl = float(abs(fy_fl_w) / max(Fz_fl, 1.0))
+        mu_util_fr = float(abs(fy_fr_w) / max(Fz_fr, 1.0))
+        mu_util_rl = float(abs(fy_rl_w) / max(Fz_rl, 1.0))
+        mu_util_rr = float(abs(fy_rr_w) / max(Fz_rr, 1.0))
+
         if sat_f:
             st = "FRONT_SATURATED"
         elif sat_r:
@@ -309,6 +352,10 @@ def compute_handling_diagram(
             alpha_r_deg=round(float(alpha_r_rad * 180.0 / np.pi), 3),
             mu_util_f=round(mu_util_f, 4),
             mu_util_r=round(mu_util_r, 4),
+            mu_util_fl=round(mu_util_fl, 4),
+            mu_util_fr=round(mu_util_fr, 4),
+            mu_util_rl=round(mu_util_rl, 4),
+            mu_util_rr=round(mu_util_rr, 4),
             Fz_fl=round(float(Fz_fl), 1),
             Fz_fr=round(float(Fz_fr), 1),
             Fz_rl=round(float(Fz_rl), 1),
@@ -654,16 +701,16 @@ def compare_handling_setups(
     what_got_worse: List[str] = []
 
     if delta_kus > 0.15:
-        what_improved.append(f"High-speed corner-entry directional stability enhanced (K_us increased by {delta_kus:+.2f} deg/g, resisting snap oversteer).")
-        what_got_worse.append(f"Low-speed turn-in agility compromised: requires {delta_kus:+.2f} deg more steering wheel angle per G of lateral acceleration.")
+        what_improved.append(f"High-speed corner-entry directional stability enhanced (K_us increased by {format_measured_delta(delta_kus, 'deg/g')}, resisting snap oversteer).")
+        what_got_worse.append(f"Low-speed turn-in agility compromised: requires {format_measured_delta(delta_kus, 'deg/g')} more understeer gradient per G of lateral acceleration.")
     elif delta_kus < -0.15:
-        what_improved.append(f"Turn-in responsiveness sharpened: understeer gradient reduced by {abs(delta_kus):.2f} deg/g, improving apex yaw rate development.")
-        what_got_worse.append(f"Rear axle lateral safety margin reduced: rear tire saturation threshold lowered by {abs(delta_kus):.2f} deg/g under high-speed trail-braking.")
+        what_improved.append(f"Turn-in responsiveness sharpened: understeer gradient reduced by {format_measured_delta(abs(delta_kus), 'deg/g')}, improving apex yaw rate development.")
+        what_got_worse.append(f"Rear axle lateral safety margin reduced: rear tire saturation threshold lowered by {format_measured_delta(abs(delta_kus), 'deg/g')} under high-speed trail-braking.")
 
     if delta_ay_peak > 0.02:
-        what_improved.append(f"Peak lateral grip capability expanded by {delta_ay_peak:+.2f} G (from {ay_peak_a:.2f} G to {ay_peak_b:.2f} G).")
+        what_improved.append(f"Peak lateral grip capability expanded by {format_measured_delta(delta_ay_peak, 'G')} (from {ay_peak_a:.2f} G to {ay_peak_b:.2f} G).")
     elif delta_ay_peak < -0.02:
-        what_got_worse.append(f"Total lateral grip envelope reduced by {abs(delta_ay_peak):.2f} G due to greater lateral load transfer degressivity.")
+        what_got_worse.append(f"Total lateral grip envelope reduced by {format_measured_delta(abs(delta_ay_peak), 'G')} due to greater lateral load transfer degressivity.")
 
     if delta_tau < -15.0:
         what_improved.append(f"Transient yaw response time accelerated by {abs(delta_tau):.0f} ms (tau shortened from {tau_a:.0f} ms to {tau_b:.0f} ms).")
@@ -679,20 +726,20 @@ def compare_handling_setups(
             f"loaded outer front tire experiences a reduction in peak friction coefficient (mu_peak), while the unloaded "
             f"inner front tire does not gain proportional grip. Consequently, front axle cornering stiffness C_alpha_f "
             f"diminishes relative to the rear, shifting the understeer gradient Kus = (W_f / C_alpha_f) - (W_r / C_alpha_r) "
-            f"upward by {delta_kus:+.2f} deg/g. The front axle now saturates before the rear, inducing understeer."
+            f"upward by {format_measured_delta(delta_kus, 'deg/g')}. The front axle now saturates before the rear, inducing understeer."
         )
     elif delta_roll_dist < -0.01 or delta_k_arb_r > 100.0:
         why_explanation = (
             f"Softening the front roll stiffness ({r_dist_a*100:.1f}% -> {r_dist_b*100:.1f}%) "
             f"shifts lateral load transfer toward the rear axle. This relieves the outer front tire, boosting front "
-            f"effective cornering stiffness C_alpha_f and lowering the understeer gradient by {abs(delta_kus):.2f} deg/g. "
+            f"effective cornering stiffness C_alpha_f and lowering the understeer gradient by {format_measured_delta(abs(delta_kus), 'deg/g')}. "
             f"However, the rear axle now carries a higher share of the roll overturning moment, causing rear tire "
             f"utilization to rise and reducing the margin against power-on oversteer."
         )
     else:
         why_explanation = (
             f"Vehicle handling shifts are governed by mass redistribution and CG height changes: "
-            f"delta Kus is {delta_kus:+.2f} deg/g and peak lateral acceleration changed by {delta_ay_peak:+.2f} G."
+            f"delta Kus is {format_measured_delta(delta_kus, 'deg/g')} and peak lateral acceleration changed by {format_measured_delta(delta_ay_peak, 'G')}."
         )
 
     return {

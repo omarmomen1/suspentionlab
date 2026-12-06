@@ -31,7 +31,7 @@
     "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
     "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
     "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
-    "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
+    "src/suspensionlab/physics/handling_analysis.py": "942d26eab17ff9a6a127c430d19c9893940f66d8dccabb9047d63501db6001d7",
     "src/suspensionlab/physics/handling_model.py": "9c12ebc801d1fbf89e50e35d4ec761257a8938af4adc97ee98b72f43dfc2e27c",
     "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
     "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
+    "handling_display_truthfulness_previous_hashes": {
+      "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f"
+    },
+    "handling_display_truthfulness_notes": "Re-certification, handling_analysis.py only, for the handling page display fixes. HandlingDiagramPoint gained four optional per-wheel friction utilisation fields (mu_util_fl/fr/rl/rr), filled from the tire model at the axle's solved slip angle and each wheel's own load, and a module-level format_measured_delta helper replaced nine inline two-decimal formats in the comparison narrative. No existing field, constant, equation or rounding changed, and the four new fields default to None so every existing construction of the dataclass is unchanged.",
     "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
     "frozen_hash_reconciliation_previous_hashes": {
       "src/suspensionlab/physics/ai_engineering_authority.py": "15542d11cc35f3fb0e58a0ee6fbaf316613e7674b12b58931b6cba13b5357e4b",
