@@ -60,8 +60,16 @@ async def bounded_run(fn: Callable[..., Any], *args: Any, timeout: float | None 
     )
     from suspensionlab.physics.exceptions import MathConvergenceError, PhysicsValidationError
 
+    # SL-LSODA: a non-reentrant solver (LSODA) cannot run twice at once — the
+    # second solve returns NaN instead of raising. Solve families that use one
+    # take the process-wide solver lock; everything else is unchanged.
+    from suspensionlab.backend.core.solver_lock import is_serialized, run_locked
+
     loop = asyncio.get_running_loop()
-    future = loop.run_in_executor(_compute_pool, fn, *args)
+    if is_serialized(model):
+        future = loop.run_in_executor(_compute_pool, run_locked, fn, *args)
+    else:
+        future = loop.run_in_executor(_compute_pool, fn, *args)
     try:
         if timeout is not None:
             result = await asyncio.wait_for(future, timeout=timeout)

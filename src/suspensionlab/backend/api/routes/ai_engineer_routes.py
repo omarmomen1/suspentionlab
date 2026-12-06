@@ -483,7 +483,10 @@ SIM_PROFILE_KWARGS = dict(
 def _run_sim(params_dict: dict) -> dict:
     params = QuarterCarParams(**params_dict)
     profile = RoadProfile(**SIM_PROFILE_KWARGS)
-    result = run_quarter_car_analysis(params, profile)
+    # SL-LSODA: LSODA is not reentrant; take the process-wide solver lock.
+    from suspensionlab.backend.core.solver_lock import run_locked
+
+    result = run_locked(run_quarter_car_analysis, params, profile)
     return {
         "rms_body_accel_wk": round(result.rms_body_accel_wk, 4),
         "rms_body_accel": round(result.rms_body_accel, 4),

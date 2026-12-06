@@ -148,6 +148,18 @@ async def _worker_heartbeat_async(job_id: str, r_conn):
         pass
 
 
+async def _solve_in_thread(fn, *args):
+    """Run a solver call in a thread, serialized process-wide.
+
+    SL-LSODA: the quarter-car, half-car and full-car solvers use LSODA, which is
+    not reentrant — two solves at once corrupt each other and return NaN. The
+    lock lives in backend/core/solver_lock.py (the physics modules are frozen).
+    """
+    from suspensionlab.backend.core.solver_lock import run_locked
+
+    return await asyncio.to_thread(run_locked, fn, *args)
+
+
 async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: float, correlation: dict):
     """Core async job lifecycle execution with distributed tracing stages and physics observability."""
     from suspensionlab.backend.database.core import get_worker_session_maker
@@ -237,21 +249,21 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         objective = payload.get("objective_type", "comfort")
                         max_travel = float(payload.get("max_travel", 0.08))
                         solve_span.set_attribute("objective.type", objective)
-                        res = await asyncio.to_thread(optimize_setup, p, r, objective, max_travel, None)
+                        res = await _solve_in_thread(optimize_setup, p, r, objective, max_travel, None)
                         iterations = 25
 
                     elif job_type == "SWEEP_QUARTER":
                         solver_name = "RK45"
                         backend_name = "python"
                         from suspensionlab.backend.api.routes.simulate.sweep import perform_sweep_sync
-                        res = await asyncio.to_thread(perform_sweep_sync, payload)
+                        res = await _solve_in_thread(perform_sweep_sync, payload)
                         iterations = len(payload.get("values", [1]))
 
                     elif job_type == "MONTE_CARLO_QUARTER":
                         solver_name = "RK45"
                         backend_name = "numpy"
                         iterations = payload.get("iterations", 100)
-                        res = await asyncio.to_thread(perform_monte_carlo_sync, payload)
+                        res = await _solve_in_thread(perform_monte_carlo_sync, payload)
 
                     elif job_type == "SIMULATE_QUARTER":
                         solver_name = "RK45"
@@ -262,7 +274,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         from suspensionlab.physics.trace_pipelines import run_quarter_car_analysis_hd
                         p = QuarterCarParams(**payload["params"])
                         r = RoadProfile(**payload["profile"])
-                        raw_res = await asyncio.to_thread(run_quarter_car_analysis_hd, p, r)
+                        raw_res = await _solve_in_thread(run_quarter_car_analysis_hd, p, r)
                         iterations = getattr(raw_res, "step_count", 500)
                         if getattr(raw_res, "liftoff_time", None) is not None or getattr(raw_res, "minimum_Fz", 1.0) <= 0.0:
                             contact_loss = True
@@ -275,7 +287,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         from suspensionlab.physics.trace_pipelines import run_half_car_analysis_hd
                         p = HalfCarParams(**payload["params"])
                         r = RoadProfile(**payload["profile"])
-                        raw_res = await asyncio.to_thread(run_half_car_analysis_hd, p, r)
+                        raw_res = await _solve_in_thread(run_half_car_analysis_hd, p, r)
                         iterations = getattr(raw_res, "step_count", 600)
                         res = _serialize_for_json(raw_res)
 
@@ -311,7 +323,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             z_rrl=z_road_r, 
                             z_rrr=z_road_r * asymmetry,
                         )
-                        raw_res = await asyncio.to_thread(run_full_car_analysis_hd, p, profile)
+                        raw_res = await _solve_in_thread(run_full_car_analysis_hd, p, profile)
                         iterations = 750
                         res = _serialize_for_json(raw_res)
 
@@ -332,14 +344,14 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         # lengths and did not sample the step bump at the same
                         # timestamps (onset at t = 0.5 s).
                         shared_t_eval_dt = float(payload.get("t_eval_dt", 0.002))
-                        active_res = await asyncio.to_thread(
+                        active_res = await _solve_in_thread(
                             simulate_active_time_response, p_active, profile, shared_t_eval_dt
                         )
                         passive_c = float(payload.get("passive_c", payload.get("c", payload.get("params", {}).get("c", 1500.0))))
                         p_passive = QuarterCarParams(
                             m_s=p_active.m_s, m_u=p_active.m_u, k_s=p_active.k_s, c=passive_c, k_t=p_active.k_t, MR=p_active.MR
                         )
-                        passive_res = await asyncio.to_thread(
+                        passive_res = await _solve_in_thread(
                             simulate_time_response, p_passive, profile, shared_t_eval_dt
                         )
                         # Hard guarantee: identical grids (same duration & dt).
@@ -414,7 +426,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             def throttle(t): return 0.0
                             def brake(t): return 0.8 if t > 3.0 else 0.0
                             
-                        raw_res = await asyncio.to_thread(simulate_maneuver, params, v_init, steer, throttle, brake, duration)
+                        raw_res = await _solve_in_thread(simulate_maneuver, params, v_init, steer, throttle, brake, duration)
                         for k, v in raw_res.items():
                             if isinstance(v, np.ndarray):
                                 raw_res[k] = v.tolist()
@@ -430,7 +442,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             params_sub = req_data.pop("params")
                             req_data.update(params_sub)
                         dur_req = DurabilityRequest(**req_data)
-                        raw_res = await asyncio.to_thread(_compute_durability, dur_req)
+                        raw_res = await _solve_in_thread(_compute_durability, dur_req)
                         iterations = 1000
                         res = raw_res.model_dump() if hasattr(raw_res, "model_dump") else raw_res.dict()
 

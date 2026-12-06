@@ -136,7 +136,10 @@ def _compute_durability(req: DurabilityRequest) -> DurabilityResult:
         speed_mps=speed_mps,
     )
 
-    result = run_quarter_car_analysis(params, profile)
+    # SL-LSODA: LSODA is not reentrant, so the solve takes the process-wide lock.
+    from suspensionlab.backend.core.solver_lock import run_locked
+
+    result = run_locked(run_quarter_car_analysis, params, profile)
 
     rms_accel = result.rms_body_accel
     rms_accel_wk = result.rms_body_accel_wk
@@ -290,7 +293,9 @@ async def road_durability_analysis(req: DurabilityRequest):
     - Overall suspension durability score (0-100)
     """
     try:
-        result = await asyncio.to_thread(_compute_durability, req)
+        from suspensionlab.backend.core.solver_lock import run_locked
+
+        result = await asyncio.to_thread(run_locked, _compute_durability, req)
         return result
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
