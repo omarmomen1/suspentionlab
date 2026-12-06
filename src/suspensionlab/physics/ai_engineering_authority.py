@@ -41,7 +41,6 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Callable, Dict, List, Literal, Optional, Tuple, Set
 
 import numpy as np
-from suspensionlab.physics.corner_mass import resolve_corner_masses
 
 
 class CrossTenantViolation(Exception):
@@ -319,10 +318,9 @@ class AIEngineeringToolRegistry:
         if kwargs:
             p_dict.update(kwargs)
 
-        m_s_corner, m_u_corner = resolve_corner_masses(p_dict, context="modal simulation")
         p = QuarterCarParams(
-            m_s=m_s_corner,
-            m_u=m_u_corner,
+            m_s=float(p_dict.get("m_s", 300.0)),
+            m_u=float(p_dict.get("m_u", 35.0)),
             k_s=float(p_dict.get("k_s", 25000.0)),
             c=float(p_dict.get("c", 2050.0)),
             k_t=float(p_dict.get("k_t", 200000.0)),
