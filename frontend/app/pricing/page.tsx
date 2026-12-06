@@ -54,12 +54,12 @@ const PLANS = [
     planKey: "ENTERPRISE",
     price: "$499",
     billing: "per seat / year",
-    description: "3 seats minimum. Engineering Memory, Shared Reports & FMI Co-Sim.",
+    description: "Engineering Memory, Shared Reports & FMI Co-Sim.",
     color: "border-[#252525]",
     badge: null,
     features: [
       "Everything in Pro Engineer",
-      "Team seats at $499 per seat / year, 3 seats minimum",
+      "Team seats at $499 per seat / year",
       "Engineering Memory",
       "Shared Reports",
       "FMI Co-Sim, MSC Adams & MATLAB/Simulink export",
@@ -80,7 +80,7 @@ const FAQS = [
   },
   {
     q: "What physics models are included in each tier?",
-    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Team Pass ($499 per seat/year, 3 seats minimum) adds team seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
+    a: "Starter includes 3D Kinematics & Quarter-Car Preview. Pro Engineer ($79/month) unlocks Full-Car (7-DOF), Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports, and MATLAB data exports. Team Pass ($499 per seat/year) adds team seats, Engineering Memory, Shared Reports, and FMI Co-Sim.",
   },
   {
     q: "How do I activate my license after purchasing?",

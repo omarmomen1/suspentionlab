@@ -25,7 +25,7 @@ const PLAN_COPY = {
   ENTERPRISE: {
     badge: "ENTERPRISE",
     color: "text-signal border-signal/30 bg-black/30",
-    desc: "This capability is included with Team Pass ($499 per seat/yr, 3 seats minimum) for institutional setup lineage and signed approvals.",
+    desc: "This capability is included with Team Pass ($499 per seat/yr) for institutional setup lineage and signed approvals.",
   },
 };
 
@@ -218,7 +218,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
             {required === "ENTERPRISE" ? "$499 / yr" : "$79 / mo"}
           </div>
           <div className="text-xs text-slate-400">
-            {required === "ENTERPRISE" ? "$499 per seat / yr, 3 min" : "License key required"}
+            {required === "ENTERPRISE" ? "$499 per seat / yr" : "License key required"}
           </div>
         </div>
       </div>
