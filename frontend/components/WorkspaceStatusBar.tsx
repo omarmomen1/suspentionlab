@@ -310,7 +310,7 @@ export default function WorkspaceStatusBar() {
                   href={`/report?run_id=${encodeURIComponent(simulation.activeRunId || "latest")}`}
                   className="mt-3 text-xs text-signal hover:underline font-semibold flex items-center gap-1 truncate"
                 >
-                  Active Run: {simulation.activeRunId || "RUN-VAL-7ceb75"} <ExternalLink size={10} />
+                  Active Run: {simulation.activeRunId || "no run yet"} <ExternalLink size={10} />
                 </Link>
               </div>
 

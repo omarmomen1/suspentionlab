@@ -1198,11 +1198,13 @@ export class ModelValidityApi {
       measured_backed: statusTier === "VALIDATED",
       summary: raw.summary || "",
       checks: raw.checks || [],
+      // Version strings the server does not send used to be filled in here
+      // ("1.13.0", "2026.1-PROD"). They are reported as unknown instead.
       provenance: {
         solver: "scipy.integrate.solve_ivp (RK45)",
-        solver_version: "1.13.0",
+        solver_version: raw.provenance?.solver_version ?? "not reported by the server",
         physics_backend: "NumPy / SciPy Vectorized C-Extension",
-        parameter_version: "2026.1-PROD",
+        parameter_version: raw.provenance?.parameter_version ?? "not reported by the server",
       },
     };
   }
