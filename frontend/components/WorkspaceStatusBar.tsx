@@ -280,7 +280,7 @@ export default function WorkspaceStatusBar() {
                   <div className="text-xs text-gray-400 space-y-0.5 pt-1">
                     <div><span className="text-zinc-400">Track Temp:</span> {track.track_temp_c}°C ({track.weather})</div>
                     <div><span className="text-zinc-400">Tire Model:</span> {tire.name}</div>
-                    <div><span className="text-zinc-400">Nominal Pressure:</span> {tire.nominal_pressure_kpa} kPa</div>
+                    <div><span className="text-zinc-400">Pressure (assumed, not used by the tire model):</span> {tire.nominal_pressure_kpa} kPa</div>
                   </div>
                 </div>
                 <div className="mt-3 text-xs text-gray-400 truncate">

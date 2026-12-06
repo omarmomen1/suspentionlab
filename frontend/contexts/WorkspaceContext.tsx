@@ -205,9 +205,15 @@ const DEFAULT_TRACK: TrackState = {
   track_temp_c: 28.5,
 };
 
+// No measured tire data exists in this workspace. The previous default named a
+// real product ("Pirelli P Zero C3 Soft"), which reads as though its data were
+// loaded and fitted; it was not. The ApexSim tire model also takes no pressure
+// input (see its own docstring), so these pressures are recorded context only,
+// not something any solver consumes. A .tir file or a tire test run from the
+// team is what would replace this.
 const DEFAULT_TIRE: TireState = {
-  id: "pirelli-pzero-c3",
-  name: "Pirelli P Zero C3 Soft (Pacejka MF5.2)",
+  id: "tire-unmeasured-mf52",
+  name: "Unnamed MF5.2 reference tire (no measured data)",
   model_type: "MF5.2",
   nominal_pressure_kpa: 145,
   front_pressure_kpa: 145,
