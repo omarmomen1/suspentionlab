@@ -26,7 +26,7 @@
         "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
         "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
-        "src/suspensionlab/physics/digital_twin.py": "d5b07a7a064ad9df30753830ece92929ecd51f60610a73536edc38ebfa4bb5b8",
+        "src/suspensionlab/physics/digital_twin.py": "85223dce52ade723d68cc4fcc9aff01f76ecf43ca8761ec672f59ac8335be709",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
         "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
@@ -203,6 +203,10 @@
         "wave_lateral_transfer_notes": "Re-certification, single-purpose (stacked after the downforce re-cert): dynamic_lap_sim.py lateral load transfer is no longer counted twice. The quasi-static term dFz_lat now covers only the unsprung mass; the sprung mass is carried by the springs and roll dynamics. Independent proof: tests/test_lateral_load_transfer_balance.py (closed form, 10 percent band, target and band set after a first look, disclosed in the test). Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables and the pinned manifest SHA-256 values in tests. Previous hash preserved in wave_lateral_transfer_previous_hashes.",
         "wave_lateral_transfer_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "18493cf205d92d8810258a0a8fbf7b40c40b83a7698b2a281b619dbaf71d550d"
+        },
+        "number_provenance_twin_aero_powertrain_notes": "Number provenance fix (P1-11): the digital twin's hard-coded aero (Cl 1.85, Cd 0.72, balance 42.5%) and powertrain (375 kW, 480 N*m, 0.94 efficiency) blocks now carry provenance ASSUMED plus a note naming what would replace them (coast-down, aero map or CFD, dyno sheet). Values unchanged. Previous hash preserved in number_provenance_twin_aero_powertrain_previous_hashes.",
+        "number_provenance_twin_aero_powertrain_previous_hashes": {
+            "src/suspensionlab/physics/digital_twin.py": "d5b07a7a064ad9df30753830ece92929ecd51f60610a73536edc38ebfa4bb5b8"
         }
     }
 }
