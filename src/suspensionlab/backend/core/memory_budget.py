@@ -27,9 +27,15 @@ come from what the process is actually allowed, not from a constant.
 """
 from __future__ import annotations
 
+import logging
 import os
 
 from fastapi import HTTPException
+
+logger = logging.getLogger(__name__)
+
+# Set once, so the budget line is logged per process and not per request.
+_logged_budget = False
 
 # The free instance's hard limit. Used only when the container states no limit
 # of its own. Overridable so a larger plan, or a local run, names its ceiling.
@@ -45,6 +51,11 @@ CGROUP_LIMIT_FILES = (
 # Both cgroup spellings of "no limit". A process with no ceiling needs no
 # budget, and inventing one for it is what refused a 0.55 MB request on CI.
 NO_LIMIT = float("inf")
+
+# Where the ceiling came from, so a refusal can say it out loud.
+LIMIT_FROM_ENV = "from SL_INSTANCE_MEMORY_MB"
+LIMIT_FROM_CGROUP = "read from the container's cgroup limit"
+LIMIT_ASSUMED = "assumed, because no container limit was readable"
 
 # Headroom kept back for the response body, the JSON encoder, GC lag and
 # whatever else is in flight on the same process. A request that fills the
@@ -85,27 +96,34 @@ def cgroup_limit_mb(files: tuple[str, ...] | None = None) -> float | None:
     return None
 
 
-def instance_memory_mb() -> float:
-    """The memory ceiling this process is expected to fit inside.
+def memory_limit() -> tuple[float, str]:
+    """The memory ceiling in MB, and where that number came from.
 
     An explicit `SL_INSTANCE_MEMORY_MB` wins. Otherwise the container's cgroup
     limit is the ceiling: that is the number the OOM killer enforces, so it is
     right on a 512 MB Render instance and right on a machine that is not a
-    512 MB instance at all. DEFAULT_INSTANCE_MEMORY_MB is the fallback for a
-    container that states no limit.
+    512 MB instance at all. When nothing states a limit the 512 MB figure is an
+    assumption, and the source says so — the refusal message prints it, and
+    `available_compute_mb()` does not trust an assumption the process itself
+    contradicts.
     """
     raw = (os.getenv("SL_INSTANCE_MEMORY_MB") or "").strip()
     if raw:
         try:
             value = float(raw)
             if value > 0:
-                return value
+                return value, LIMIT_FROM_ENV
         except ValueError:
             pass
     limit = cgroup_limit_mb()
     if limit is not None:
-        return limit
-    return DEFAULT_INSTANCE_MEMORY_MB
+        return limit, LIMIT_FROM_CGROUP
+    return DEFAULT_INSTANCE_MEMORY_MB, LIMIT_ASSUMED
+
+
+def instance_memory_mb() -> float:
+    """The memory ceiling this process is expected to fit inside."""
+    return memory_limit()[0]
 
 
 def current_rss_mb() -> float:
@@ -130,28 +148,56 @@ def available_compute_mb(reserve_mb: float = RESERVE_MB) -> float:
 
     NO_LIMIT when the process has no ceiling: nothing to measure against, and a
     refusal there would be about a limit that does not exist.
+
+    When the ceiling was READ (env or cgroup) the budget is what is actually
+    free: ceiling minus resident minus reserve.
+
+    When the ceiling is only ASSUMED, current usage cannot be used against it.
+    An assumed 512 MB cannot tell "this instance is full" apart from "this is
+    not that instance" - a pytest runner holding 600 MB was refused a 0.55 MB
+    sweep with "about 0 MB free" - so the assumption is used only for what it
+    can prove: a request larger than the whole ceiling cannot fit it. The 452 MB
+    allocation that took the API down is still refused; a bounded chunk is not.
     """
-    total = instance_memory_mb()
+    total, source = memory_limit()
     if total == NO_LIMIT:
         return NO_LIMIT
+    if source == LIMIT_ASSUMED:
+        return max(0.0, total - reserve_mb)
     return max(0.0, total - current_rss_mb() - reserve_mb)
 
 
 def require_compute_mb(needed_mb: float, *, what: str, reduce_hint: str) -> None:
     """Refuse a request that would not fit, instead of letting it kill the process.
 
-    Raises 413 with a message that states the ceiling, what is free and what to
-    reduce. Nothing is allocated and nothing is written when this raises.
+    Raises 413 with a message that states the ceiling, where that ceiling came
+    from, what is free and what to reduce. Nothing is allocated and nothing is
+    written when this raises.
     """
+    global _logged_budget
     available = available_compute_mb()
+    total, source = memory_limit()
+    if not _logged_budget:
+        # One line per process, so a log says which ceiling the guard used even
+        # when nothing was refused. This is how CI answered "which limit did
+        # you read" without a request having to fail first.
+        _logged_budget = True
+        logger.info(
+            "compute budget: ceiling %s MB (%s), resident %.0f MB, available %s MB, "
+            "largest request so far %.2f MB",
+            "unlimited" if total == NO_LIMIT else f"{total:.0f}",
+            source,
+            current_rss_mb(),
+            "unlimited" if available == NO_LIMIT else f"{available:.0f}",
+            needed_mb,
+        )
     if needed_mb <= available:
         return
-    instance = instance_memory_mb()
     raise HTTPException(
         status_code=413,
         detail=(
             f"This request would need about {needed_mb:.0f} MB of working memory, but the API "
-            f"instance has {instance:.0f} MB in total and about {available:.0f} MB free "
+            f"instance has {total:.0f} MB in total ({source}) and about {available:.0f} MB free "
             f"({RESERVE_MB:.0f} MB is always kept back). Nothing was run. "
             f"Reduce {what}: {reduce_hint}."
         ),
