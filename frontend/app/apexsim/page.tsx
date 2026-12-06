@@ -7,6 +7,7 @@ import { getUserPlanLevel } from "../../lib/planGate";
 import { mapResultToV2 } from "../../lib/v2/status";
 import {
   applySetupOverridesToManifest,
+  type OverrideOrigin,
   getApexSimPresets,
   postApexSimCompare,
   postApexSimSensitivity,
@@ -70,6 +71,9 @@ export default function ApexSimStudioPage() {
   const [selectedTrackId, setSelectedTrackId] = useState<string>("ref-spa-francorchamps");
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [overrideSource, setOverrideSource] = useState<string>("studio setup adjustment");
+  // Which overrides the user typed, and which were loaded from the workspace.
+  // Loaded workspace values are example defaults, not the user's measurements.
+  const [overrideOrigins, setOverrideOrigins] = useState<Record<string, OverrideOrigin>>({});
   const [activeTab, setActiveTab] = useState<CenterTab>("blueprint");
   const [activeNodeIndex, setActiveNodeIndex] = useState<number>(0);
 
@@ -132,9 +136,10 @@ export default function ApexSimStudioPage() {
     return applySetupOverridesToManifest(
       selectedVehicleEntry.manifest,
       overrides,
-      overrideSource
+      overrideSource,
+      overrideOrigins
     );
-  }, [selectedVehicleEntry, overrides, overrideSource]);
+  }, [selectedVehicleEntry, overrides, overrideSource, overrideOrigins]);
 
   const selectedTrack = useMemo(() => {
     if (!presets) return null;
@@ -612,10 +617,16 @@ export default function ApexSimStudioPage() {
               onSelectTrack={handleSelectTrack}
               onChangeOverride={(k, v) => {
                 setOverrideSource("studio setup adjustment");
+                setOverrideOrigins((prev) => ({ ...prev, [k]: "user" }));
                 setOverrides((prev) => ({ ...prev, [k]: v }));
               }}
               onApplyBatchOverrides={(batch, sourceLabel) => {
                 if (sourceLabel) setOverrideSource(sourceLabel);
+                setOverrideOrigins((prev) => {
+                  const next = { ...prev };
+                  for (const key of Object.keys(batch)) next[key] = "workspace";
+                  return next;
+                });
                 setOverrides((prev) => ({ ...prev, ...batch }));
               }}
               onResetOverrides={() => {

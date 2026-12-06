@@ -472,14 +472,24 @@ export interface DiagnoseResponse {
 export const APEXSIM_MAX_CSV_BYTES = 4 * 1024 * 1024;
 const APEXSIM_PREFIX = "/api/v2/apexsim";
 
+/** Where an override came from: something the user typed, or a value loaded from the workspace. */
+export type OverrideOrigin = "user" | "workspace";
+
 /**
  * Returns a new VehicleTruthManifest with edited quantities applied, preserving
- * units and provenance (marking user-adjusted fields transparently).
+ * units and provenance.
+ *
+ * An override is only USER_INPUT when the user typed it. A value loaded from the
+ * workspace - which is itself a set of example defaults until the user supplies
+ * their own car - is stamped ASSUMED_DEFAULT with a source_ref that says so. The
+ * previous version stamped every override USER_INPUT, so loading the built-in
+ * workspace made placeholder numbers read as the user's own measurements.
  */
 export function applySetupOverridesToManifest(
   base: VehicleTruthManifest,
   overrides: Record<string, number>,
-  sourceRef: string = "studio setup adjustment"
+  sourceRef: string,
+  origins: Record<string, OverrideOrigin>
 ): VehicleTruthManifest {
   const entries = Object.entries(overrides);
   if (entries.length === 0) return base;
@@ -487,11 +497,16 @@ export function applySetupOverridesToManifest(
   for (const [key, val] of entries) {
     const existing = quantities[key];
     if (!existing || !Number.isFinite(val)) continue;
+    // Required argument, and an unlisted key counts as "workspace": the one thing
+    // this must never do is claim the user typed a number nobody saw them type.
+    const typed = origins[key] === "user";
     quantities[key] = {
       ...existing,
       value: val,
-      provenance: "USER_INPUT",
-      source_ref: sourceRef,
+      provenance: typed ? "USER_INPUT" : "ASSUMED_DEFAULT",
+      source_ref: typed
+        ? sourceRef
+        : `workspace value, not typed by the user (${sourceRef}); replace with a measured value from your own car`,
     };
   }
   return { ...base, quantities };
