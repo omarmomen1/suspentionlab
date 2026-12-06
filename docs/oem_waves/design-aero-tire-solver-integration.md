@@ -4,7 +4,7 @@ Docs only. No code in this branch. Written after reading `src/suspensionlab/apex
 
 ## What the repo already has (spec conflict, flagged)
 `docs/apexsim_2_0_spec.md` section 2 and 3.2 say "no tire curve, single mu 1.38". The code disagrees:
-- `apexsim/tire_model.py` is a Magic Formula tire (.tir parser, MF 5.2 / 6.1 / 6.2 layouts) with load-sensitive mu, cornering stiffness and a friction ellipse. The two reference tires are labelled `PUBLISHED_REF` with "class-typical, not a measured fit".
+- `apexsim/tire_model.py` is a Magic Formula tire (.tir parser, MF 5.2 / 6.1 / 6.2 layouts) with load-sensitive mu, cornering stiffness and a friction ellipse. The two reference tires are labelled `ASSUMED_DEFAULT` with "class-typical, not a measured fit".
 - `lap_engine._corner_loads` already feeds per-corner Fz through those tires, so load sensitivity is already in the lap time.
 - Still missing, as the spec says: aero is constant. `cla_f`, `cla_r`, `cda` come straight from the manifest (`aero_cla_front_m2` etc.) and are used in `_corner_loads` (`aero * c["cla_f"]`) and in the braking/drive passes. The engine's own docstring lists "aero map dependence on ride height and yaw" as not modelled.
 - So the wave 23 tire-load endpoint is a standalone calculator for a user-supplied curve and overlaps with `TireModel`. It is not a solver feature. The aero map from wave 23 is the real gap.
