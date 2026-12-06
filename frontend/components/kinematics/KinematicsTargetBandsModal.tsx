@@ -128,6 +128,8 @@ export default function KinematicsTargetBandsModal({
         <p className="text-xs text-slate-400">
           Define acceptable design corridors. When kinematics curves or derivative rates migrate
           outside these target bounds, the workspace highlights them as out-of-band warnings.
+          The defaults are per-class targets - a GT3 motion-ratio band and typical race-car ranges -
+          not measurements of this car. Replace them with your team's own targets.
         </p>
 
         <div className="space-y-4 max-h-[60vh] overflow-y-auto pr-1">
