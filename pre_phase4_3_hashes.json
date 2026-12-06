@@ -40,7 +40,7 @@
         "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
         "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
         "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
-        "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
+        "src/suspensionlab/physics/handling_analysis.py": "942d26eab17ff9a6a127c430d19c9893940f66d8dccabb9047d63501db6001d7",
         "src/suspensionlab/physics/handling_model.py": "9c12ebc801d1fbf89e50e35d4ec761257a8938af4adc97ee98b72f43dfc2e27c",
         "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
         "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
@@ -48,7 +48,7 @@
         "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
         "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
         "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
-        "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a",
+        "src/suspensionlab/physics/lap_sim.py": "097dbcff8d6e8a432f61b90c019558b33e50055608973be1128351cde8baa674",
         "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
         "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
         "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",
@@ -61,7 +61,7 @@
         "src/suspensionlab/physics/post_track_loop.py": "6604832e6dc89b86eda4168a94093daf8d42aea7396c57449726cd397e99bb8d",
         "src/suspensionlab/physics/powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
         "src/suspensionlab/physics/provenance.py": "a38edbe8bca4740b79818fc7f3539bc00ec002f3286ac54714f885aa762e6d3a",
-        "src/suspensionlab/physics/quarter_car.py": "ca776c56d160316cefaeca26dfc63552f3f4fbce576729d31012cbfd1886f021",
+        "src/suspensionlab/physics/quarter_car.py": "bcfe64c62e1768d12da2e9c87e57345b3c4c9cc7056cd320102a53f3c580150d",
         "src/suspensionlab/physics/race_engineer_decision.py": "beae6cb808070c0a5f3ece5d4bcd2fd9f95db297ab07550b543c83ce2f94d3d7",
         "src/suspensionlab/physics/residual_analysis.py": "8df8977bf02666dea7040a804da04fb0f543339a93f6125d3bc31c716408e55d",
         "src/suspensionlab/physics/semantic_overlays.py": "f1f566d9054eaf26854ac84c0e423e98213b95bebba44996eda9e7ce581e68b7",
@@ -112,7 +112,19 @@
         "halfcar_hop_label_previous_hashes": {
             "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
         },
+        "handling_display_truthfulness_notes": "Re-certification, handling_analysis.py only, for the handling page display fixes. HandlingDiagramPoint gained four optional per-wheel friction utilisation fields (mu_util_fl/fr/rl/rr), filled from the tire model at the axle's solved slip angle and each wheel's own load, and a module-level format_measured_delta helper replaced nine inline two-decimal formats in the comparison narrative. No existing field, constant, equation or rounding changed, and the four new fields default to None so every existing construction of the dataclass is unchanged.",
+        "handling_display_truthfulness_previous_hashes": {
+            "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f"
+        },
         "notes": "Wave 5A-2 re-certification: six physics files modified (kinematics tire-radius derivation + static alignment inputs + coincident-joint rejection; lap_sim telemetry unit detection + no silent Spa substitution + explicit-input validation; dynamic_lap_sim incomplete-lap honesty; full_car DIVERGED flag + symmetric_input + zeta honesty; quarter_car overdamped zeta honesty; ai_engineering_authority server-side RBAC). Commit provenance: WAVE_5A2_REMEDIATION (owner-approved; committed on branch wave-5a-2). Previous hashes preserved in wave5a2_previous_hashes.",
+        "number_provenance_iso2631_notes": "Number provenance fix (P2-13): quarter_car.py comfort rating now comes from the shared ISO 2631-1 Annex C table in the new physics/comfort_bands.py instead of a private five-step ladder (0.315/0.63/1.0/2.0, 'SLIGHTLY', no very/extremely band). Solver outputs are unchanged; only the comfort_rating word and the new comfort_band detail change. report_service.py and durability_routes.py, which carried two more tables, now use the same function. Previous hash preserved in number_provenance_iso2631_previous_hashes.",
+        "number_provenance_iso2631_previous_hashes": {
+            "src/suspensionlab/physics/quarter_car.py": "ca776c56d160316cefaeca26dfc63552f3f4fbce576729d31012cbfd1886f021"
+        },
+        "number_provenance_lapsim_gt3_baseline_notes": "Number provenance fix (P1-21): LapSimVehicleParams described its aero block as 'Realistic published FIA GT3 aero' and Cd 0.70 as the 'published FIA GT3 baseline'. There is no such published baseline (GT3 is BoP-balanced per event) and the repo cited none. The class docstring and the two inline claims now say these are class-typical values and name what would replace them. Comments only; no value changes. Previous hash preserved in number_provenance_lapsim_gt3_baseline_previous_hashes.",
+        "number_provenance_lapsim_gt3_baseline_previous_hashes": {
+            "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a"
+        },
         "previous_cycle": "WAVE_6_ENTERPRISE_HARDENING",
         "recertification_cycle": "V2_PHASE_3_PHYSICS_ENGINES",
         "roll_dist_construction_notes": "Re-certification, single-purpose: handling_model.py only, and no constant or equation changed. HandlingParams.roll_dist now defaults to None, meaning not supplied, and __post_init__ keeps a value passed to the constructor instead of overwriting it with the spring/ARB-derived front fraction whenever the stiffness differed from the dataclass defaults. Before, a construction-time roll_dist was silently discarded on every preset and payload that carries real stiffnesses: 0.55, 0.64 and 0.70 all produced the same front roll stiffness (0.5594 on the compact_hatchback preset). Unset behaviour is unchanged, the front fraction still follows spring + ARB roll stiffness and still recomputes when those change after construction. Independent test: tests/test_handling_roll_dist_construction.py (fails before, passes after). Other 80 frozen files unchanged.",

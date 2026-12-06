@@ -41,6 +41,7 @@ from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.security.jwt_utils import get_jwt_keys, JWT_ACTIVE_KEY
+from suspensionlab.physics.comfort_bands import comfort_band
 from suspensionlab.physics.quarter_car import compute_modal_properties, QuarterCarParams
 from suspensionlab.physics.corner_mass import resolve_corner_masses
 
@@ -790,12 +791,11 @@ async def hydrate_engineering_report(
         duration_s = float(time_series[-1] - time_series[0]) if len(time_series) > 1 else 2.0
         vdv = round(rms_body_accel_wk * 1.4 * (max(duration_s, 0.1) ** 0.25), 3)
 
-    comfort_category = (
-        "NOT UNCOMFORTABLE" if rms_body_accel_wk < 0.315
-        else "A LITTLE UNCOMFORTABLE" if rms_body_accel_wk < 0.63
-        else "FAIRLY UNCOMFORTABLE" if rms_body_accel_wk < 1.0
-        else "UNCOMFORTABLE"
-    )
+    # ISO 2631-1 Annex C, from the one shared table. This used to stop at
+    # "UNCOMFORTABLE" for every value above 1.0 m/s2, so a genuinely rough run
+    # and a merely uncomfortable one printed the same word.
+    _comfort_band = comfort_band(rms_body_accel_wk)
+    comfort_category = str(_comfort_band["label"] or "NO VALUE").upper()
 
     # 3. Real Validation Score & Correlation (NO DATA = NO CLAIM)
     correlation_pct = telemetry_correlation_pct(validity)
