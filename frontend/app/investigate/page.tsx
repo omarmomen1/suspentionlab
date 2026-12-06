@@ -249,7 +249,7 @@ function InvestigateContent() {
     async function runBaselineSim() {
       try {
         const res = await runQuarterCarResolved({
-          m_s: vehicle.mass_kg ? vehicle.mass_kg / 4 : 200,
+          m_s: vehicle.mass_kg ? vehicle.mass_kg / 4 : undefined,
           k_s: rearSpring,
           c: rearLsc,
           k_t: 280000,
@@ -268,7 +268,7 @@ function InvestigateContent() {
     setSimError(null);
     try {
       const res = await runQuarterCarResolved({
-        m_s: vehicle.mass_kg ? vehicle.mass_kg / 4 : 200,
+        m_s: vehicle.mass_kg ? vehicle.mass_kg / 4 : undefined,
         k_s: rearSpring,
         c: rearLsc,
         k_t: 280000,
@@ -530,7 +530,7 @@ function InvestigateContent() {
           { label: "Rear low-speed damping", value: rearLsc.toLocaleString("en-US"), unit: "Ns/m" },
           { label: "Rear spring stiffness", value: rearSpring.toLocaleString("en-US"), unit: "N/m" },
           { label: "Front static ride height", value: String(frontRh), unit: "mm" },
-          { label: "Sprung mass", value: String(vehicle.mass_kg ? vehicle.mass_kg / 4 : 200), unit: "kg" },
+          { label: "Sprung mass", value: vehicle.mass_kg ? String(vehicle.mass_kg / 4) : "Not available", unit: "kg" },
           { label: "Tire rate", value: (280000).toLocaleString("en-US"), unit: "N/m" },
           { label: "Run length", value: "3.0", unit: "s" },
           ...(simResult?.rms_body_accel != null ? [{ label: "Body RMS accel", value: simResult.rms_body_accel.toFixed(3), unit: "m/s²" }] : []),

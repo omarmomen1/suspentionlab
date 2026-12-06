@@ -3,7 +3,7 @@
     "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
     "src/suspensionlab/physics/accessibility_tables.py": "bcad0115e75f18393dc86eae870229974e4fd92ac07fad66f37c211b197516c7",
     "src/suspensionlab/physics/active_quarter_car.py": "2ee0465662737601bee3fc7f79030f77cd819e17590f7b6e7c6e002d698d7dba",
-    "src/suspensionlab/physics/ai_engineering_authority.py": "15542d11cc35f3fb0e58a0ee6fbaf316613e7674b12b58931b6cba13b5357e4b",
+    "src/suspensionlab/physics/ai_engineering_authority.py": "38ae807a0899b594b14cc1cbcc98a1f6c1964fcb0efde32e2b91d17ecada209a",
     "src/suspensionlab/physics/anti_geometry.py": "8ef6828fca759bcb539c403d3ad27aac5af62ec482a7005f2a3a53643257b9a0",
     "src/suspensionlab/physics/api_models.py": "c80c2ea3fbdaff4e5ae4ee345b04a1bd9f4f81fe5521755facbf1c82fc8481b5",
     "src/suspensionlab/physics/authoritative_vehicle_dynamics.py": "556f20f4979dc9cfe1be2a77c61f1391708f73044f2d81698d7e637596e066cc",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "corner_mass_previous_hashes": {
+      "src/suspensionlab/physics/ai_engineering_authority.py": "15542d11cc35f3fb0e58a0ee6fbaf316613e7674b12b58931b6cba13b5357e4b"
+    },
+    "corner_mass_notes": "Corner-mass provenance fix: AIEngineeringToolRegistry.run_simulation no longer keeps its own m_s 300.0 / m_u 35.0 literals; it resolves corner masses through suspensionlab.physics.corner_mass, so a mass the caller did not supply carries the labelled class-typical assumption into the result instead of arriving as an unlabelled input. The previous hash recorded here is master's current 15542d11 for this file, which is what the wave66 guard compares against; the wave5a2 entry for the same file records an older hash that is already on master and is left untouched. Independent test: tests/test_corner_mass_is_not_invented.py (fails before, passes after). Other 80 frozen files unchanged."
   }
 }
