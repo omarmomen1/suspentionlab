@@ -47,6 +47,11 @@ logger = logging.getLogger(__name__)
 
 SOFTWARE_BUILD = resolve_build_id()
 
+#: What an absent reference is called, in the report and inside its artifact hash.
+#: A reference the run does not carry is never replaced by an invented identifier: the
+#: artifact states the absence instead, so a reader can tell what the run did not supply.
+ABSENT_REFERENCE = "NOT_SUPPLIED"
+
 # DEF-P2-01: Standard generic ENGINEER role is deliberately excluded from release approval
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}
 
@@ -854,11 +859,21 @@ async def hydrate_engineering_report(
     run_label = run.label or f"RUN-{run.seq:06d}"
     doc_id = f"DOC-2026-SL-{run.seq:04d}"
 
-    vehicle_ref = run.vehicle_ref or f"VEHICLE-{run.seq:03d}"
-    setup_ref = run.setup_ref or "REV-01"
-    tire_ref = run.tire_ref or "TIRE-MF52-COMPOUND-SOFT"
-    track_ref = run.track_ref or profile.get("profile_type", "STANDARD-STEP-75MM").upper()
-    telemetry_ref = run.telemetry_ref or f"TELEMETRY-SYNC-{run_label}"
+    # A reference the run does not carry stays absent. Nothing here is invented: an
+    # identifier the run never had cannot be signed into the artifact and then read as real.
+    vehicle_ref = run.vehicle_ref
+    setup_ref = run.setup_ref
+    tire_ref = run.tire_ref
+    track_ref = run.track_ref
+    telemetry_ref = run.telemetry_ref
+    reference_fields = {
+        "vehicle_ref": vehicle_ref,
+        "setup_ref": setup_ref,
+        "tire_ref": tire_ref,
+        "track_ref": track_ref,
+        "telemetry_ref": telemetry_ref,
+    }
+    missing_references = sorted(name for name, value in reference_fields.items() if not value)
 
     metrics = {
         "Simulated Lap Delta": lap_delta_str,
@@ -873,10 +888,10 @@ async def hydrate_engineering_report(
 
     artifact_hash = build_canonical_artifact_hash(
         run_id=run_label,
-        vehicle_ref=vehicle_ref,
-        setup_ref=setup_ref,
-        tire_ref=tire_ref,
-        track_ref=track_ref,
+        vehicle_ref=vehicle_ref or ABSENT_REFERENCE,
+        setup_ref=setup_ref or ABSENT_REFERENCE,
+        tire_ref=tire_ref or ABSENT_REFERENCE,
+        track_ref=track_ref or ABSENT_REFERENCE,
         physics_version=run.physics_version,
         solver_version=run.solver_version,
         software_build=run.git_build_id or SOFTWARE_BUILD,
@@ -951,6 +966,7 @@ async def hydrate_engineering_report(
         "tire_ref": tire_ref,
         "track_ref": track_ref,
         "telemetry_ref": telemetry_ref,
+        "missing_references": missing_references,
         "physics_version": run.physics_version,
         "solver_version": run.solver_version,
         "software_build": run.git_build_id or SOFTWARE_BUILD,
@@ -1082,7 +1098,7 @@ async def create_or_get_persisted_report(
             artifact_hash=hydrated["artifact_hash"],
             software_version=SOFTWARE_BUILD,
             physics_version=hydrated["physics_version"],
-            provenance="verified",
+            provenance="client-asserted" if hydrated["missing_references"] else "verified",
             status="PROPOSED",
             title=title or hydrated["title"],
             notes=notes,
@@ -1141,10 +1157,10 @@ async def set_report_approval_status(
     if not report.artifact_hash:
         report.artifact_hash = build_canonical_artifact_hash(
             run_id=report.doc_id or str(report.id),
-            vehicle_ref=report.vehicle_ref or "VEHICLE",
-            setup_ref=report.setup_ref or "REV-01",
-            tire_ref=report.tire_ref or "TIRE",
-            track_ref=report.track_ref or "TRACK",
+            vehicle_ref=report.vehicle_ref or ABSENT_REFERENCE,
+            setup_ref=report.setup_ref or ABSENT_REFERENCE,
+            tire_ref=report.tire_ref or ABSENT_REFERENCE,
+            track_ref=report.track_ref or ABSENT_REFERENCE,
             physics_version=report.physics_version or "physics-v2",
             solver_version=report.solver_version or "solver-v1",
             software_build=report.software_build or SOFTWARE_BUILD,
