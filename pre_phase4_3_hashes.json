@@ -34,7 +34,7 @@
     "src/suspensionlab/physics/handling_analysis.py": "bb2ed47844cb50e28caa60a7cde8d8e934c85e19e063cb2786618dd633712f8f",
     "src/suspensionlab/physics/handling_model.py": "1b48776ddae1b0b6fa34659ae1c7cfa2e7ca407b52183fd962673fbd821bf16c",
     "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
-    "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3",
+    "src/suspensionlab/physics/kinematics.py": "c8c7c81f007a30cf32166620555ee9bbee766e76574182c044d53e8dd642f8b8",
     "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656",
     "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
     "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
@@ -171,6 +171,10 @@
     "halfcar_hop_label_previous_hashes": {
       "src/suspensionlab/physics/half_car.py": "1497f41aa9559f2821c6559211a85bf6aee41350ce3750865e566472f303c96f"
     },
-    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character."
+    "halfcar_hop_label_notes": "Half-car wheel-hop labelling fix: compute_modal_properties no longer leaves f_n_ur at 0.0 when the pitch plane is symmetric. The eigenvalues are unchanged; only the assignment of the two hop modes is. On a symmetric plane the two hops are the in-phase and out-of-phase combinations, so hop_label_split reports 'phase' and hop_modes carries each mode's character.",
+    "number_provenance_kinematics_benchmarks_notes": "Number provenance fix (P2-4): the five kinematics benchmarks named a book and chapter as the source of reference values that are the app's own class targets. Each reference_source now says what the value is, what the named book actually provides, and what would replace it. BENCH-03 and BENCH-04 no longer fall back to -1.20 deg and -0.040 deg/mm without a sweep: they return null values and NOT_RUN, and the modal shows 'not run' instead of '0.0% err'. BENCH-01's description now says it is computed at a fixed 340 kg corner mass and 72 N/mm spring, so a PASS does not validate the car's spring or mass. Values from a real sweep are unchanged. Previous hash preserved in number_provenance_kinematics_benchmarks_previous_hashes.",
+    "number_provenance_kinematics_benchmarks_previous_hashes": {
+      "src/suspensionlab/physics/kinematics.py": "73a83e2bdbd315e68862ece77ec92b11936a1f2aff8b672dfc9f34be546606f3"
+    }
   }
 }

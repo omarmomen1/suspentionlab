@@ -1021,17 +1021,31 @@ def get_kinematics_benchmarks(
     tire_radius_m: float = 0.33,
 ) -> list[dict]:
     """
-    Evaluate suspension kinematics against 5 canonical vehicle dynamics benchmarks:
-    1. Front Ride Natural Frequency (Milliken & Milliken RCVD, Sec 16.2)
-    2. Static Deflection (Gillespie Fundamentals of Vehicle Dynamics, Ch. 5)
-    3. Static Neutral Camber (Carroll Smith Tune to Win, Ch. 4)
-    4. Bump Camber Recovery Rate (Dixon Suspension Analysis, Ch. 7)
-    5. Elastokinematic Toe Compliance (Reimpell & Stoll The Automotive Chassis, Sec 3.4)
+    Evaluate suspension kinematics against 5 vehicle dynamics benchmarks.
+
+    Read the reference_source strings as what they are: the books named below
+    define the *relations* used here (ride frequency from wheel rate and mass,
+    static deflection from frequency, camber gain per mm of travel). They are
+    not the source of the reference *values*, which are this module's own class
+    targets for a high-performance car. None of those targets is quoted from a
+    page, and a PASS below therefore says "close to the app's target", not
+    "matches the literature".
+
+    Two consequences worth knowing before trusting a badge:
+    - BENCH-01 is evaluated at a fixed 340 kg corner mass and 72 N/mm spring,
+      so only the user's motion ratio moves it. It does not test their spring
+      or their mass.
+    - Without a sweep, BENCH-03 and BENCH-04 used to fall back to -1.20 deg and
+      -0.040 deg/mm and report PASS against their own nearby targets, i.e. they
+      passed on invented inputs. They now report NOT_RUN with no value.
     """
     benchmarks = []
 
-    static_camber = -1.20
-    camber_rate = -0.040
+    # With no sweep there is no measured camber or camber gain to compare, so
+    # these stay None and the checks report NOT_RUN rather than passing on a
+    # stand-in value.
+    static_camber = None
+    camber_rate = None
     mr_static = 0.78
 
     if sweep_data and "wheel_travel_mm" in sweep_data and len(sweep_data["wheel_travel_mm"]) > 0:
@@ -1061,14 +1075,23 @@ def get_kinematics_benchmarks(
     benchmarks.append({
         "id": "BENCH-01-NAT-FREQ",
         "name": "Front Ride Natural Frequency",
-        "reference_source": "Milliken & Milliken RCVD (1995), Sec 16.2",
+        "reference_source": (
+            "App class target 1.85 Hz for a high-performance car, not a value quoted from a page. "
+            "Milliken & Milliken RCVD (1995) Sec 16.2 is where ride frequency is defined, not where "
+            "this target comes from. Measured: the team's own corner masses and spring rates, or a "
+            "logged ride-frequency measurement from an on-track heave trace"
+        ),
         "reference_value": f_n_ref,
         "production_value": round(f_n, 2),
         "unit": "Hz",
         "error_pct": round(f_n_err, 1),
         "tolerance_pct": 25.0,
         "status": "PASS" if f_n_err <= 25.0 else ("WARN" if f_n_err <= 40.0 else "FAIL"),
-        "description": "Sprung mass natural ride frequency target for high-performance sports / formula suspension.",
+        "description": (
+            "Sprung mass ride frequency computed at a fixed 340 kg corner mass and 72 N/mm spring, so "
+            "only the motion ratio from the supplied geometry moves this value. It does not test the "
+            "car's spring or its mass"
+        ),
     })
 
     # 2. Static Deflection
@@ -1097,33 +1120,53 @@ def get_kinematics_benchmarks(
 
     # 3. Static Neutral Camber
     camber_ref = -1.25
-    camber_err = abs(static_camber - camber_ref) / abs(camber_ref) * 100.0
+    camber_err = (
+        abs(static_camber - camber_ref) / abs(camber_ref) * 100.0
+        if static_camber is not None else None
+    )
     benchmarks.append({
         "id": "BENCH-03-STATIC-CAMBER",
         "name": "Static Neutral Camber",
-        "reference_source": "Carroll Smith Tune to Win (1978), Ch. 4",
+        "reference_source": (
+            "App class target -1.25 deg static camber, not a value quoted from a page. Carroll Smith "
+            "Tune to Win (1978) Ch. 4 discusses static camber but does not set this number. Measured: "
+            "the car's own alignment sheet at its design ride height"
+        ),
         "reference_value": camber_ref,
-        "production_value": round(static_camber, 2),
+        "production_value": round(static_camber, 2) if static_camber is not None else None,
         "unit": "deg",
-        "error_pct": round(camber_err, 1),
+        "error_pct": round(camber_err, 1) if camber_err is not None else None,
         "tolerance_pct": 35.0,
-        "status": "PASS" if camber_err <= 35.0 else ("WARN" if camber_err <= 60.0 else "FAIL"),
+        "status": (
+            "NOT_RUN" if camber_err is None
+            else "PASS" if camber_err <= 35.0 else ("WARN" if camber_err <= 60.0 else "FAIL")
+        ),
         "description": "Nominal static wheel alignment camber angle at design ride height.",
     })
 
     # 4. Bump Camber Recovery Rate
     rate_ref = -0.042
-    rate_err = abs(camber_rate - rate_ref) / abs(rate_ref) * 100.0
+    rate_err = (
+        abs(camber_rate - rate_ref) / abs(rate_ref) * 100.0
+        if camber_rate is not None else None
+    )
     benchmarks.append({
         "id": "BENCH-04-BUMP-CAMBER-GAIN",
         "name": "Bump Camber Recovery Rate",
-        "reference_source": "Dixon Suspension Analysis (2009), Ch. 7",
+        "reference_source": (
+            "App class target -0.042 deg/mm camber gain, not a value quoted from a page. Dixon "
+            "Suspension Analysis (2009) Ch. 7 is where camber gain is derived, not where this number "
+            "comes from. Measured: a camber sweep on the team's own linkage or a CAD kinematics run"
+        ),
         "reference_value": rate_ref,
-        "production_value": round(camber_rate, 4),
+        "production_value": round(camber_rate, 4) if camber_rate is not None else None,
         "unit": "deg/mm",
-        "error_pct": round(rate_err, 1),
+        "error_pct": round(rate_err, 1) if rate_err is not None else None,
         "tolerance_pct": 35.0,
-        "status": "PASS" if rate_err <= 35.0 else ("WARN" if rate_err <= 60.0 else "FAIL"),
+        "status": (
+            "NOT_RUN" if rate_err is None
+            else "PASS" if rate_err <= 35.0 else ("WARN" if rate_err <= 60.0 else "FAIL")
+        ),
         "description": "Geometric rate of camber angle change per mm of upward vertical wheel travel.",
     })
 
@@ -1132,7 +1175,11 @@ def get_kinematics_benchmarks(
     benchmarks.append({
         "id": "BENCH-05-TOE-COMPLIANCE",
         "name": "Elastokinematic Toe Compliance",
-        "reference_source": "Reimpell & Stoll The Automotive Chassis (2001), Sec 3.4 [REFERENCE / LITERATURE SOURCE: empirical benchmark compliance gradient 0.045 deg/kN]",
+        "reference_source": (
+            "App class target 0.045 deg/kN toe compliance, not a value quoted from a page. Reimpell & "
+            "Stoll The Automotive Chassis (2001) Sec 3.4 treats compliance steer, not this gradient. "
+            "Measured: a compliance rig or an on-car bump-steer and compliance sweep"
+        ),
         "reference_value": toe_ref,
         "production_value": None,
         "unit": "deg/kN",

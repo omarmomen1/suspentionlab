@@ -293,13 +293,16 @@ export interface KinematicsPhysicalValidity {
 export interface KinematicsBenchmarkItem {
   id: string;
   name: string;
+  /** Where the reference value comes from. Currently the app's own class target, not a page of the named book. */
   reference_source: string;
   reference_value: number;
-  production_value: number;
+  /** Null when the check could not be evaluated (for example no sweep supplied). */
+  production_value: number | null;
   unit: string;
-  error_pct: number;
+  /** Null when the check did not run. */
+  error_pct: number | null;
   tolerance_pct: number;
-  status: "PASS" | "WARN" | "FAIL";
+  status: "PASS" | "WARN" | "FAIL" | "NOT_RUN" | "NOT_MODELED";
   description: string;
 }
 
