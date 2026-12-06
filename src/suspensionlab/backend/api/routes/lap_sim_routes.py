@@ -11,6 +11,8 @@ GET  /lapsim/ggv         Pre-compute and return the GGV envelope for a vehicle
 """
 
 from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi.responses import JSONResponse
+import uuid
 from typing import List, Dict, Any, Optional
 from pydantic import BaseModel, ConfigDict, Field
 import defusedxml.ElementTree as ET
@@ -781,6 +783,57 @@ async def why_chain_endpoint(
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
+    """One 14-DOF solve, synchronously, as a plain dict.
+
+    Shared by the synchronous route and the submit-then-poll route, so both run
+    exactly the same code path and produce exactly the same numbers. Nothing in
+    here changes the solver: it is the same build_recording_simulator +
+    solve_dynamic_lap pair the route used inline before, with the same thinning
+    and the same exact-peak buckets.
+    """
+    segments = _extract_track_segments(request_data)
+
+    v_input = None
+    if "vehicle" in request_data:
+        try:
+            v_input = VehicleInput(**request_data["vehicle"])
+        except Exception as e:
+            raise ValueError(f"Invalid vehicle parameters: {e}")
+    vehicle = _build_vehicle(v_input)
+
+    dyn_track = DynamicTrackModel(
+        distances=np.array([s.distance for s in segments]),
+        curvatures=np.array([s.curvature for s in segments]),
+        elevations=np.array([s.elevation for s in segments]),
+        bank_angles=np.array([s.bank_angle for s in segments]),
+    )
+    dyn_params = _build_dynamic_vehicle_params(
+        vehicle, v_input, tire_model=request_data.get("tire_model") or request_data.get("tire_model_type")
+    )
+    from suspensionlab.physics.dynamic_lap_telemetry import build_recording_simulator
+    from suspensionlab.backend.api.lap_sim_wire import THIN_FACTOR, bucket_extrema, thin_payload
+
+    dyn_sim = build_recording_simulator(params=dyn_params)
+    result = solve_dynamic_lap(dyn_sim, dyn_track)
+
+    payload = _result_to_dict(result)
+    telemetry = payload.setdefault("telemetry", {})
+    telemetry.update(thin_payload(dyn_sim.channels_payload()))
+
+    times = result.times if hasattr(result, "times") else None
+    if times is not None and len(times):
+        telemetry["channel_times_s"] = [float(t) for t in list(times)[::THIN_FACTOR]]
+    for corner, key in enumerate(("fl", "fr", "rl", "rr")):
+        loads = list(result.wheel_loads_n[corner])
+        if not loads:
+            continue
+        mins, maxs = bucket_extrema(loads)
+        telemetry[f"wheel_load_{key}_n_min"] = mins
+        telemetry[f"wheel_load_{key}_n_max"] = maxs
+    return payload
+
+
 @router.post("/lapsim/run")
 @router.post("/lap-sim/run")
 @router.post("/run")
@@ -789,57 +842,64 @@ async def run_lap_sim(
     user=Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
 ):
-    """Run a QSS or 14-DOF Dynamic lap simulation from GPS arrays or pre-computed curvature data."""
+    """Run a QSS lap synchronously, or submit a 14-DOF lap as a polled job.
+
+    A 14-DOF lap takes about two minutes on the free API instance and the studio's
+    own proxy cuts a held-open request at 30 s, so that path is a job: the request
+    answers 202 with a run id and the page polls GET /lapsim/runs/{run_id}.
+    Send "async_run": false to keep the old synchronous answer.
+    """
     if user and getattr(user, "is_trial", False):
         from suspensionlab.backend.services.trial_service import TrialService
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
         await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
 
-    segments = _extract_track_segments(request_data)
-
-    # Build vehicle
-    v_input = None
-    if "vehicle" in request_data:
-        try:
-            v_input = VehicleInput(**request_data["vehicle"])
-        except Exception as e:
-            raise HTTPException(422, f"Invalid vehicle parameters: {e}")
-
-    vehicle = _build_vehicle(v_input)
-
     # Solver Mode Selection
-    solver_mode = request_data.get("solver_mode", FAST_QUASI_STEADY).upper()
+    solver_mode = str(request_data.get("solver_mode", FAST_QUASI_STEADY)).upper()
+    dynamic = solver_mode in ("DYNAMIC", "DYNAMIC_TRANSIENT_14DOF", "TRANSIENT", "HIGH_FIDELITY_LAP")
 
     import asyncio
     loop = asyncio.get_running_loop()
 
+    if dynamic and request_data.get("async_run", True):
+        from suspensionlab.backend.services import lapsim_runs
+        from suspensionlab.backend.services.compute_governance import PLAN_QUOTAS
+
+        plan = str(getattr(user, "plan", None) or getattr(user, "plan_tier", None) or "free").lower()
+        quota = PLAN_QUOTAS.get(plan, PLAN_QUOTAS["free"]).max_concurrent_jobs
+        try:
+            job = await lapsim_runs.submit(
+                db,
+                user_id=uuid.UUID(str(user.user_id)),
+                team_id=uuid.UUID(str(user.team_id)) if getattr(user, "team_id", None) else None,
+                request_data=request_data,
+                solver=_solve_dynamic_lap_payload,
+                max_concurrent=quota,
+            )
+        except lapsim_runs.LapRunBusy as busy:
+            raise HTTPException(429, str(busy))
+        return JSONResponse(
+            status_code=202,
+            content={
+                "run_id": str(job.id),
+                "status": "queued",
+                "poll": f"/api/v1/lapsim/runs/{job.id}",
+            },
+        )
+
     try:
-        if solver_mode in ("DYNAMIC", "DYNAMIC_TRANSIENT_14DOF", "TRANSIENT", "HIGH_FIDELITY_LAP"):
-            track_dist = np.array([s.distance for s in segments])
-            track_curv = np.array([s.curvature for s in segments])
-            track_elev = np.array([s.elevation for s in segments])
-            track_bank = np.array([s.bank_angle for s in segments])
-            dyn_track = DynamicTrackModel(
-                distances=track_dist,
-                curvatures=track_curv,
-                elevations=track_elev,
-                bank_angles=track_bank,
-            )
-            dyn_params = _build_dynamic_vehicle_params(
-                vehicle, v_input, tire_model=request_data.get("tire_model") or request_data.get("tire_model_type")
-            )
-            # The frozen solver integrates 22 states but only logs some of them.
-            # RecordingLapSimulator lives outside the frozen file, reads the states the
-            # solver already has, and changes no trajectory.
-            from suspensionlab.physics.dynamic_lap_telemetry import build_recording_simulator
+        if dynamic:
+            return await loop.run_in_executor(None, _solve_dynamic_lap_payload, request_data)
 
-            dyn_sim = build_recording_simulator(params=dyn_params)
-            result = await loop.run_in_executor(None, solve_dynamic_lap, dyn_sim, dyn_track)
-            from suspensionlab.backend.api.lap_sim_wire import thin_payload
-
-            dyn_channels = thin_payload(dyn_sim.channels_payload())
-        else:
-            result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
+        segments = _extract_track_segments(request_data)
+        v_input = None
+        if "vehicle" in request_data:
+            try:
+                v_input = VehicleInput(**request_data["vehicle"])
+            except Exception as e:
+                raise HTTPException(422, f"Invalid vehicle parameters: {e}")
+        vehicle = _build_vehicle(v_input)
+        result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
     except HTTPException:
         raise
     except ValueError as e:
@@ -848,26 +908,32 @@ async def run_lap_sim(
         logger.error(f"Lap simulation failed: {e}")
         raise HTTPException(500, "Simulation failed due to numerical convergence or invalid input parameters.")
 
-    payload = _result_to_dict(result)
-    if "dyn_channels" in locals():
-        telemetry = payload.setdefault("telemetry", {})
-        telemetry.update(dyn_channels)
-        # The new 14-DOF channels are thinned (see lap_sim_wire.THIN_META).
-        # Give the page the matching time base and the same exact-peak treatment
-        # for wheel loads, which stay at full rate for existing consumers.
-        from suspensionlab.backend.api.lap_sim_wire import THIN_FACTOR, bucket_extrema
+    return _result_to_dict(result)
 
-        times = result.times if hasattr(result, "times") else None
-        if times is not None and len(times):
-            telemetry["channel_times_s"] = [float(t) for t in list(times)[::THIN_FACTOR]]
-        for corner, key in enumerate(("fl", "fr", "rl", "rr")):
-            loads = list(result.wheel_loads_n[corner])
-            if not loads:
-                continue
-            mins, maxs = bucket_extrema(loads)
-            telemetry[f"wheel_load_{key}_n_min"] = mins
-            telemetry[f"wheel_load_{key}_n_max"] = maxs
-    return payload
+
+@router.get("/lapsim/runs/{run_id}")
+@router.get("/lap-sim/runs/{run_id}")
+async def get_lap_run(
+    run_id: str,
+    user=Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
+):
+    """Poll one submitted 14-DOF run.
+
+    Answers only what the jobs table holds: queued, running, the finished payload,
+    or the failure with the solver's own words. A run whose heartbeat stopped is
+    reported as failed with that reason rather than as running forever.
+    """
+    from suspensionlab.backend.services import lapsim_runs
+
+    try:
+        rid = uuid.UUID(run_id)
+    except (ValueError, AttributeError):
+        raise HTTPException(404, "No such run.")
+    view = await lapsim_runs.read_status(db, uuid.UUID(str(user.user_id)), rid)
+    if view is None:
+        raise HTTPException(404, "No such run.")
+    return view
 
 
 @router.post("/lapsim/cross_validate")

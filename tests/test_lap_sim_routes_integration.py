@@ -133,8 +133,34 @@ def test_compare_endpoint():
     assert "model_assumptions_caveat" in data["delta_report"]
 
 
+def _poll_lap_run(poll_client, run_id, timeout_s=900.0):
+    """Follow a submitted lap run to its end, the way the page does."""
+    import time
+
+    deadline = time.time() + timeout_s
+    last = None
+    while time.time() < deadline:
+        r = poll_client.get(f"/lapsim/runs/{run_id}")
+        assert r.status_code == 200, r.text
+        last = r.json()
+        if last["status"] in ("completed", "failed"):
+            return last
+        time.sleep(0.5)
+    raise AssertionError(f"run {run_id} never finished, last status: {last}")
+
+
 def test_run_lap_sim_high_fidelity_endpoint():
-    """Verify POST /lapsim/run with HIGH_FIDELITY_LAP mode and differential configuration."""
+    """HIGH_FIDELITY_LAP is submitted as a job and polled, not held open.
+
+    A 14-DOF-class lap takes longer than the studio's 30 s proxy allows a held
+    request to live, so the endpoint answers 202 with a run id and the payload
+    arrives from the poll. Every assertion about the payload is the one this test
+    made when the answer came back synchronously; what changed is only how the
+    page gets it.
+
+    The client is used as a context manager so the app's event loop stays up
+    across the POST and the polls, which is what a real browser does.
+    """
     N = 80
     distances = np.linspace(0, 400, N).tolist()
     curvatures = np.zeros(N).tolist()
@@ -156,9 +182,20 @@ def test_run_lap_sim_high_fidelity_endpoint():
         },
     }
 
-    response = client.post("/lapsim/run", json=payload)
-    assert response.status_code == 200, response.text
-    data = response.json()
+    with TestClient(app) as poll_client:
+        response = poll_client.post("/lapsim/run", json=payload)
+        assert response.status_code == 202, response.text
+        accepted = response.json()
+        run_id = accepted["run_id"]
+        assert accepted["status"] == "queued"
+        assert accepted["poll"] == f"/api/v1/lapsim/runs/{run_id}"
+
+        final = _poll_lap_run(poll_client, run_id)
+        assert final["status"] == "completed", final.get("error")
+        data = final["payload"]
+
+        # An unknown run id is a 404, never an empty success.
+        assert poll_client.get("/lapsim/runs/00000000-0000-0000-0000-000000000000").status_code == 404
 
     assert "total_time_s" in data
     assert data["total_time_s"] > 0
