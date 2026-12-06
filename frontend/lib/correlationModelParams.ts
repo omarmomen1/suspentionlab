@@ -129,12 +129,12 @@ export function correlationModelInputs(model: string, vehicle: VehicleLike | nul
   rows.push({ key: "c", label: "Damping", value: `${d.c} N s/m`, source: "backend_default", note: "Not on the vehicle. Same axis question as the spring." });
   rows.push({ key: "k_t", label: "Tyre stiffness", value: `${d.k_t} N/m`, source: "backend_default", note: "Not on the vehicle." });
   rows.push({ key: "MR", label: "Motion ratio", value: `${d.MR}`, source: "backend_default", note: "Not on the vehicle." });
-  rows.push({ key: "fudge", label: "Backend adjustment", value: "k_s x1.08, c x0.92", source: "backend_fixed", note: "The backend scales the spring and damper by these factors before simulating, whatever is sent." });
+  rows.push({ key: "fudge", label: "Backend adjustment", value: "none", source: "backend_fixed", note: "The backend no longer scales the spring or damper before simulating; what is sent is what is run." });
   return {
     modelParams: Object.keys(params).length ? params : undefined,
     rows,
     summary: Object.keys(params).length
-      ? `Sprung mass, track and CG height come from ${vName}. Spring, damping, tyre and motion ratio are the backend's defaults, and the backend then scales spring by 1.08 and damping by 0.92.`
+      ? `Sprung mass, track and CG height come from ${vName}. Spring, damping, tyre and motion ratio are the backend's defaults, run as given with no scaling.`
       : "No vehicle values were available. The backend's default 320 kg corner car is used.",
   };
 }
