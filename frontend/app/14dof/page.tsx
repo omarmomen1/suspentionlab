@@ -71,14 +71,22 @@ const COLORS = [LIME, INK, MUTED, "#57C8DC"];
 const LAP14_HAS_EXPORT = true;
 
 /**
- * Longest track measured to finish in one request on production, 2026-12-03:
- * a 1210 m lap came back in 96 s of wall time. Nothing longer has been measured
- * to finish. A 4000 m lap has been cut off at different times on different
- * attempts (about 103 s on one, roughly 3.8 minutes on another) and completed on
- * an earlier build, so the cut-off time is not a fixed number and a longer track
- * is unproven rather than known-bad.
+ * What a run can do today, measured rather than assumed.
+ *
+ * Every run is one HTTP request through the studio's own proxy, and that proxy
+ * gives up at 30 s: Next's rewrite proxy defaults to experimental.proxyTimeout
+ * 30000 ms and answers HTTP 500 with the plain-text body "Internal Server Error"
+ * (next/dist/server/lib/router-utils/proxy-request.js; measured 30.0 s through
+ * Next 15.5.29 on 2026-12-06, 30.46 s in production the same day). A 14-DOF lap
+ * on the default 300 m track took 126.0 s and 117.5 s on this API instance on
+ * 2026-12-06, from the API's own log. So today no run finishes, whatever the
+ * track: the solver completes and the transport discards its answer.
+ *
+ * The numbers this page used to quote (1210 m finishing in 96 s, 4000 m cut at
+ * 103 s, on 2026-12-03) were measured on the earlier deployment, which allowed a
+ * 300 s request. They no longer describe what this page can do, and they are not
+ * repeated as if they did.
  */
-const TRACK_CEILING_M = 1210;
 
 interface Form {
   length: string;
@@ -110,8 +118,6 @@ export default function Lap14Page() {
   const visibility = panelVisibility(layers.mode, LAP14_PANELS, layers.pinned, activePanel);
 
   const edit = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
-  const lengthNum = Number(form.length);
-  const overCeiling = Number.isFinite(lengthNum) && lengthNum > TRACK_CEILING_M;
 
   async function run() {
     setErr(null);
@@ -231,7 +237,7 @@ export default function Lap14Page() {
             value: !result ? "\u2014" : result.lap_completed === false ? "not completed" : result.lap_completed ? "completed" : "\u2014",
           },
         ]}
-        primaryAction={{ label: busy ? "Running, up to 5 minutes" : "Run 14-DOF lap", onClick: run, loading: busy, disabled: busy }}
+        primaryAction={{ label: busy ? "Running" : "Run 14-DOF lap", onClick: run, loading: busy, disabled: busy }}
         mode={layers.mode}
         onModeChange={layers.setMode}
         pinned={layers.pinned}
@@ -259,7 +265,7 @@ export default function Lap14Page() {
         </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
-          Bounded runs only, and the limits are measured rather than assumed. A run is one request. The longest track measured to finish on production is {TRACK_CEILING_M} m, which came back in 96 s of wall time on 2026-12-03. Anything longer is unproven: a 4000 m lap has been cut off after about 103 s on one attempt and after roughly 3.8 minutes on another, and it completed on an earlier build, so a cut-off time is not a fixed number and a long track is not known to fail either. This page will never show you part of a lap as if it were the lap.
+          A run is one request, and the limits here are measured rather than assumed. The studio&apos;s own proxy ends any request at 30 s (Next&apos;s rewrite-proxy default, measured at 30.0 s on 2026-12-06), and a 14-DOF lap on the default 300 m track takes about two minutes on the API instance in use (126.0 s and 117.5 s on 2026-12-06, from the API&apos;s own log). So a run cannot finish today, on any track: the solver completes and its answer is thrown away in transport. The page says which of those happened instead of calling it a solver failure. This page will never show you part of a lap as if it were the lap.
         </div>
 
         <section className="grid md:grid-cols-4 gap-3">
@@ -273,15 +279,9 @@ export default function Lap14Page() {
         <p className="text-xs text-zinc-500 max-w-3xl">
           The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. The vehicle is the backend&apos;s lap-sim default car (800 kg). Its springs, anti-roll bars, aero, gearing and tyres are set by the backend and are not shown here, and the workspace vehicle is not used. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
         </p>
-        {overCeiling && (
-          <div role="alert" className="text-sm text-amber-300">
-            {lengthNum} m is past the {TRACK_CEILING_M} m measured to finish in one request. It may still finish, and it may be cut off; either way nothing partial is kept.
-          </div>
-        )}
-
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={run} disabled={busy} className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50">
-            {busy ? "Running, up to 5 minutes" : "Run 14-DOF lap"}
+            {busy ? "Running" : "Run 14-DOF lap"}
           </button>
           <PDFExport
             fileName={runTrack ? `Lap14_${runTrack.length.toFixed(0)}m_run` : "Lap14"}
