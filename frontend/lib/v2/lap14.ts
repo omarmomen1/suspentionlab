@@ -29,8 +29,16 @@ export const CORNER_LABEL: Record<Lap14Corner, "FL" | "FR" | "RL" | "RR"> = {
   rr: "RR",
 };
 
-/** Platform cap measured in production on 2026-12-02: 504 after 300.65 s. */
+/** Platform cap on one invocation, measured on the earlier deployment (504 after 300.65 s, 2026-12-02). */
 export const SYNC_RUN_LIMIT_S = 300;
+
+/**
+ * The limit that actually binds today: the studio's own rewrite proxy gives up at
+ * `experimental.proxyTimeout`, 30 s by default, and answers 500 "Internal Server
+ * Error" (next/dist/server/lib/router-utils/proxy-request.js). Measured 30.0 s on
+ * 2026-12-06 through Next 15.5.29, and 30.46 s in production the same day.
+ */
+export const STUDIO_PROXY_LIMIT_S = 30;
 
 export interface ThinMeta {
   source_hz: number;
@@ -163,20 +171,160 @@ export function attitudeAt(
 
 export type AuthFetcher = (url: string, options?: RequestInit) => Promise<Response>;
 
+/**
+ * How a run failed, from the evidence the page actually received.
+ *
+ * Three different failures used to be reported as one ("the solver failed"),
+ * and they belong to different owners:
+ *
+ * - transport_cutoff: the studio's own proxy to the API dropped the request.
+ *   Next's rewrite proxy gives up at `experimental.proxyTimeout`, 30 s by
+ *   default, and answers HTTP 500 with the plain-text body "Internal Server
+ *   Error" (next/dist/server/lib/router-utils/proxy-request.js; measured at
+ *   30.0 s locally on 2026-12-06 and 30.46 s in production the same day). The
+ *   API was still solving and its answer was discarded. The solver did not fail.
+ * - gateway_cutoff: something in front of the API answered 502, 503 or 504.
+ * - api_error / rejected: the API itself answered with a JSON `detail`. That is
+ *   the only case where the page may say the run failed, and it quotes the API.
+ */
+export type LapFailureKind =
+  | "transport_cutoff"
+  | "gateway_cutoff"
+  | "api_error"
+  | "rejected"
+  | "network_error"
+  | "no_run_id"
+  | "client_timeout";
+
+export interface LapFailure {
+  kind: LapFailureKind;
+  status: number;
+  message: string;
+  /** The API's own words, when the API is what answered. Null when it never answered. */
+  apiDetail: string | null;
+  elapsedMs: number;
+}
+
 export class LapRunError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
+  readonly kind: LapFailureKind;
+  readonly status: number;
+  readonly apiDetail: string | null;
+  readonly elapsedMs: number;
+
+  constructor(failure: LapFailure) {
+    super(failure.message);
     this.name = "LapRunError";
+    this.kind = failure.kind;
+    this.status = failure.status;
+    this.apiDetail = failure.apiDetail;
+    this.elapsedMs = failure.elapsedMs;
   }
+}
+
+/** Seconds, to the precision a stopwatch in a browser can honestly claim. */
+export function elapsedSeconds(ms: number): string {
+  return (ms / 1000).toFixed(1);
+}
+
+/** A diagnostic body, kept short and flattened so it cannot swamp the message. */
+function shortBody(text: string): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  if (!flat) return "";
+  return flat.length > 80 ? `${flat.slice(0, 77)}...` : flat;
+}
+
+/**
+ * Turn a non-2xx response into the failure it actually is.
+ *
+ * The discriminator is what the API said, not the status code. FastAPI answers
+ * an error of its own with JSON and a `detail` string; the studio's proxy
+ * answers a dropped connection with plain text and no `detail`. A 500 on its own
+ * proves nothing about the solver, so it is never reported as one.
+ */
+export async function classifyLapFailure(res: Response, elapsedMs: number): Promise<LapFailure> {
+  const raw = await res.text().catch(() => "");
+  const contentType = (res.headers.get("content-type") ?? "").toLowerCase();
+  let apiDetail: string | null = null;
+  if (contentType.includes("json") && raw.trim().length > 0) {
+    try {
+      const parsed = JSON.parse(raw) as { detail?: unknown; error?: unknown };
+      const candidate =
+        typeof parsed.detail === "string" ? parsed.detail : typeof parsed.error === "string" ? parsed.error : null;
+      if (candidate && candidate.trim().length > 0) apiDetail = candidate.trim();
+    } catch {
+      apiDetail = null;
+    }
+  }
+  const took = elapsedSeconds(elapsedMs);
+
+  if (apiDetail) {
+    const apiFailed = res.status >= 500;
+    return {
+      kind: apiFailed ? "api_error" : "rejected",
+      status: res.status,
+      apiDetail,
+      elapsedMs,
+      message: apiFailed
+        ? `The API reported an error of its own after ${took} s (HTTP ${res.status}): ${apiDetail}`
+        : `The API rejected this run before it started (HTTP ${res.status}): ${apiDetail} Nothing was simulated and nothing was kept.`,
+    };
+  }
+
+  if (res.status === 504) {
+    return {
+      kind: "gateway_cutoff",
+      status: 504,
+      apiDetail: null,
+      elapsedMs,
+      message: `A gateway in front of the API gave up on this run after ${took} s (HTTP 504). The solver did not report a failure; the connection was closed before it answered, so there is nothing to plot.`,
+    };
+  }
+  if (res.status === 502 || res.status === 503) {
+    return {
+      kind: "gateway_cutoff",
+      status: res.status,
+      apiDetail: null,
+      elapsedMs,
+      message: `A gateway in front of the API answered HTTP ${res.status} after ${took} s, so the solver's answer never reached the page. The solver did not report a failure; that is a platform failure, not a limit of the model.`,
+    };
+  }
+  if (res.status >= 500) {
+    const body = shortBody(raw);
+    return {
+      kind: "transport_cutoff",
+      status: res.status,
+      apiDetail: null,
+      elapsedMs,
+      message: `The studio's proxy to the API dropped this run after ${took} s (HTTP ${res.status}${body ? `, "${body}"` : ""}). The solver was still working; the request was cut in transport and its result was discarded. The solver did not report a failure.`,
+    };
+  }
+  return {
+    kind: "rejected",
+    status: res.status,
+    apiDetail: null,
+    elapsedMs,
+    message: `The run was rejected before it started (HTTP ${res.status}). Nothing was simulated and nothing was kept.`,
+  };
+}
+
+function clientTimeout(startedAt: number): LapRunError {
+  const elapsedMs = Date.now() - startedAt;
+  return new LapRunError({
+    kind: "client_timeout",
+    status: 0,
+    apiDetail: null,
+    elapsedMs,
+    message: "The run did not finish within ten minutes. Nothing from it was kept on the page; it may still be running on the API.",
+  });
 }
 
 /**
  * Run a lap against the async contract. A synchronous backend answers 200 with
  * the finished payload and this resolves at once. A 202 with a run id switches
  * to a 2 s poll until the run is done, failed, or ten minutes have passed.
+ *
+ * Every failure path reports what was actually observed: a request the transport
+ * dropped is never described as a solver failure.
  */
 export async function runLap14(
   fetcher: AuthFetcher,
@@ -184,59 +332,96 @@ export async function runLap14(
   onPhase?: (phase: "running" | "queued" | "polling") => void,
 ): Promise<Lap14Payload> {
   onPhase?.("running");
-  const res = await fetcher("/api/v1/lapsim/run", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+  const startedAt = Date.now();
+  let res: Response;
+  try {
+    res = await fetcher("/api/v1/lapsim/run", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  } catch (e) {
+    const elapsedMs = Date.now() - startedAt;
+    const why = e instanceof Error && e.message ? e.message : "no detail";
+    throw new LapRunError({
+      kind: "network_error",
+      status: 0,
+      apiDetail: null,
+      elapsedMs,
+      message: `The request to the API failed ${elapsedSeconds(elapsedMs)} s in, before any answer came back (${why}). Nothing from this run reached the page.`,
+    });
+  }
 
   if (res.status === 202) {
     const accepted = (await res.json().catch(() => ({}))) as { run_id?: string; id?: string };
     const runId = accepted.run_id ?? accepted.id;
-    if (!runId) throw new LapRunError(202, "Run accepted but the response carried no run id.");
+    if (!runId) {
+      throw new LapRunError({
+        kind: "no_run_id",
+        status: 202,
+        apiDetail: null,
+        elapsedMs: Date.now() - startedAt,
+        message: "The API accepted this run but the response carried no run id, so the page cannot follow it.",
+      });
+    }
     onPhase?.("queued");
     const deadline = Date.now() + 10 * 60 * 1000;
     for (;;) {
       await new Promise((r) => setTimeout(r, 2000));
       onPhase?.("polling");
-      const s = await fetcher(`/api/v1/lapsim/runs/${encodeURIComponent(runId)}`);
-      if (s.ok) {
-        const j = (await s.json()) as { status?: string; payload?: Lap14Payload; error?: string } & Lap14Payload;
-        if (j.status === "failed") throw new LapRunError(200, j.error || "The run failed.");
-        if (j.status === "done" || j.payload) return j.payload ?? j;
-        if (j.total_time_s !== undefined || j.telemetry) return j;
+      let s: Response;
+      try {
+        s = await fetcher(`/api/v1/lapsim/runs/${encodeURIComponent(runId)}`);
+      } catch {
+        // One dropped poll says nothing about the run; the next one will tell.
+        if (Date.now() > deadline) throw clientTimeout(startedAt);
+        continue;
       }
-      if (Date.now() > deadline) throw new LapRunError(0, "The run did not finish within ten minutes.");
+      if (s.ok) {
+        const j = (await s.json().catch(() => ({}))) as {
+          status?: string;
+          payload?: Lap14Payload;
+          error?: string;
+        } & Lap14Payload;
+        if (j.status === "failed") {
+          const why = j.error || "the API did not say why";
+          throw new LapRunError({
+            kind: "api_error",
+            status: 200,
+            apiDetail: j.error ?? null,
+            elapsedMs: Date.now() - startedAt,
+            message: `The API reported that this run failed: ${why}`,
+          });
+        }
+        if (j.status === "done" || j.status === "completed" || j.payload) return j.payload ?? j;
+        if (j.total_time_s !== undefined || j.telemetry) return j;
+      } else if (s.status === 404) {
+        throw new LapRunError({
+          kind: "api_error",
+          status: 404,
+          apiDetail: null,
+          elapsedMs: Date.now() - startedAt,
+          message: `The API has no record of run ${runId}, so the page cannot follow it. Nothing from this run was kept.`,
+        });
+      }
+      if (Date.now() > deadline) throw clientTimeout(startedAt);
     }
   }
 
-  if (!res.ok) {
-    const text = await res.text().catch(() => "");
-    const detail = text.length > 0 && text.length < 400 ? `: ${text}` : "";
-    if (res.status === 504) {
-      throw new LapRunError(
-        504,
-        `The platform stopped this run at the ${SYNC_RUN_LIMIT_S} s request limit. The lap needs more integration time than one request allows today.`,
-      );
-    }
-    if (res.status === 502 || res.status === 503) {
-      throw new LapRunError(
-        res.status,
-        "The run did not finish. The API gateway cut the request off before the solver returned a result, which is a platform failure rather than a limit of the model. Nothing from this run was kept.",
-      );
-    }
-    if (res.status >= 500) {
-      throw new LapRunError(
-        res.status,
-        "The solver failed before it returned a result, so there is nothing to plot. Nothing from this run was kept.",
-      );
-    }
-    throw new LapRunError(
-      res.status,
-      `The run was rejected before it started${detail}. Nothing was simulated and nothing was kept.`,
-    );
+  if (!res.ok) throw new LapRunError(await classifyLapFailure(res, Date.now() - startedAt));
+
+  try {
+    return (await res.json()) as Lap14Payload;
+  } catch {
+    const elapsedMs = Date.now() - startedAt;
+    throw new LapRunError({
+      kind: "transport_cutoff",
+      status: res.status,
+      apiDetail: null,
+      elapsedMs,
+      message: `The API answered HTTP ${res.status} but the body was not readable JSON after ${elapsedSeconds(elapsedMs)} s, so the run's answer was lost in transport.`,
+    });
   }
-  return (await res.json()) as Lap14Payload;
 }
 
 /**
