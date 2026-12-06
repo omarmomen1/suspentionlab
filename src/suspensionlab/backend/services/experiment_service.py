@@ -359,7 +359,9 @@ def check_engineering_constraints(cand_params: Dict[str, Any], cand_metrics: Dic
     # margin is reported and the judgement withheld: `passed` is None, never True or False.
     judged = not corner.is_assumed
     passed_tire = (tire_var <= max_var_limit) if judged else None
-    all_passed = all_passed and (passed_tire is not False)
+    # Fail closed: an unjudged row (passed is None) is not a pass. A caller that reads only
+    # this aggregate must not be told the setup is clean when a verdict was withheld.
+    all_passed = all_passed and (passed_tire is True)
     if judged:
         detail = (
             "Contact patch force remains safely positive"

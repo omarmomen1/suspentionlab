@@ -219,3 +219,20 @@ async def test_the_cockpit_endpoint_answers_400_not_500_for_a_non_physical_mass(
     )
     assert resp.status_code == 400
     assert "strictly positive" in resp.json()["detail"]
+
+
+def test_an_unjudged_constraint_makes_the_aggregate_false():
+    """A withheld verdict is not a pass. Before this, `all_passed` stayed true when the
+    tire-lift row was NOT JUDGED, so a caller reading only the boolean saw a clean setup."""
+    passed, rows = check_engineering_constraints({"k_s": 35000.0}, {"tire_load_variation_n": 3000.0})
+    row = next(r for r in rows if r["constraint"] == "Tire Dynamic Normal Load Margin")
+    assert row["passed"] is None
+    assert passed is False
+
+
+def test_a_judged_constraint_that_passes_leaves_the_aggregate_true():
+    supplied = {"m_s": 285.0, "m_u": 15.0, "k_s": 35000.0, "c": 2200.0, "MR": 0.85}
+    passed, rows = check_engineering_constraints(dict(supplied), {"tire_load_variation_n": 100.0})
+    row = next(r for r in rows if r["constraint"] == "Tire Dynamic Normal Load Margin")
+    assert row["passed"] is True
+    assert passed is True
