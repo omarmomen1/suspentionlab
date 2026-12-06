@@ -117,8 +117,28 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
     if "h_cg" in p_copy and "h_cg_s" not in p_copy:
         p_copy["h_cg_s"] = p_copy["h_cg"]
 
-    # Filter recognized parameters
+    # A rate at the spring seat is converted in exactly one place, the model's own constructor.
+    # All four values are required together: a seat rate without its motion ratio is a caller
+    # that has not said what it holds, and is rejected rather than guessed.
+    seat_f = p_copy.pop("spring_seat_rate_f", None)
+    seat_r = p_copy.pop("spring_seat_rate_r", None)
+    mr_f = p_copy.pop("MR_f", None)
+    mr_r = p_copy.pop("MR_r", None)
     valid_keys = HandlingParams.__dataclass_fields__.keys()
+    if seat_f is not None or seat_r is not None:
+        if None in (seat_f, seat_r, mr_f, mr_r):
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    "a spring rate at the seat needs both seat rates and both motion ratios: send "
+                    "spring_seat_rate_f, spring_seat_rate_r, MR_f and MR_r together, or send "
+                    "K_wheel_f and K_wheel_r as rates at the wheel"
+                ),
+            )
+        filtered = {k: v for k, v in p_copy.items() if k in valid_keys and v is not None}
+        return HandlingParams.from_seat_rate(seat_f, mr_f, seat_r, mr_r, **filtered)
+
+    # Filter recognized parameters
     filtered = {k: v for k, v in p_copy.items() if k in valid_keys and v is not None}
     return HandlingParams(**filtered)
 

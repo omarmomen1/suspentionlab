@@ -68,13 +68,17 @@ def test_setup_fields_reach_the_worker(enqueued):
     _post({"params": dict(STIFF_SETUP)})
 
     sent = enqueued["payload"]["params"]
+    # The schema field is K_wheel_f now; a client that still sends K_spring_f is accepted
+    # through the alias and lands on the same field.
+    renamed = {"K_spring_f": "K_wheel_f", "K_spring_r": "K_wheel_r"}
     for key, value in STIFF_SETUP.items():
-        assert key in sent, f"{key} was dropped by the request schema"
-        assert sent[key] == pytest.approx(value), key
+        sent_key = renamed.get(key, key)
+        assert sent_key in sent, f"{key} was dropped by the request schema"
+        assert sent[sent_key] == pytest.approx(value), key
 
     p = _worker_params(enqueued["payload"])
-    assert p.K_spring_f == pytest.approx(45000.0)
-    assert p.K_spring_r == pytest.approx(52000.0)
+    assert p.K_wheel_f == pytest.approx(45000.0)
+    assert p.K_wheel_r == pytest.approx(52000.0)
     assert p.K_arb_f == pytest.approx(35000.0)
     assert p.K_arb_r == pytest.approx(25000.0)
     assert p.C_damper_f == pytest.approx(4200.0)
