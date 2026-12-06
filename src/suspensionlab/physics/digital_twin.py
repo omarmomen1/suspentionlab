@@ -83,7 +83,9 @@ class CalibrationResult:
     train_rmse: float
     train_r2: float
     holdout_rmse: float
-    holdout_r2: float
+    # None when the report carried no held-out score at all. A missing validation score is not
+    # a zero score, and the field must be able to say so.
+    holdout_r2: Optional[float]
     residual_reduction_pct: float
     covariance_matrix: List[List[float]]
     dataset_ids: List[str]
@@ -104,7 +106,7 @@ class CalibrationResult:
             "nominal_parameters": self.nominal_parameters,
             "train_rmse": round(self.train_rmse, 6),
             "holdout_rmse": round(self.holdout_rmse, 6),
-            "holdout_r2": round(self.holdout_r2, 4),
+            "holdout_r2": None if self.holdout_r2 is None else round(self.holdout_r2, 4),
             "dataset_ids": self.dataset_ids,
             "model_version": self.model_version,
             "calibration_timestamp": self.calibration_timestamp,
@@ -120,7 +122,7 @@ class CalibrationResult:
             "train_rmse": round(self.train_rmse, 5),
             "train_r2": round(self.train_r2, 4),
             "holdout_rmse": round(self.holdout_rmse, 5),
-            "holdout_r2": round(self.holdout_r2, 4),
+            "holdout_r2": None if self.holdout_r2 is None else round(self.holdout_r2, 4),
             "residual_reduction_pct": round(self.residual_reduction_pct, 1),
             "covariance_matrix": self.covariance_matrix,
             "dataset_ids": self.dataset_ids,
@@ -239,11 +241,13 @@ def create_digital_twin_from_calibration(
         holdout_r2 = float(calibration_report.validation_r2)
     elif hasattr(calibration_report, "holdout_r2") and calibration_report.holdout_r2 is not None:
         holdout_r2 = float(calibration_report.holdout_r2)
-    elif hasattr(calibration_report, "train_r2") and calibration_report.train_r2 is not None:
-        holdout_r2 = float(calibration_report.train_r2)
     else:
-        holdout_r2 = 0.0
-    val_score = float(holdout_r2 * 100.0)
+        # A train R² is not a holdout R². This used to fall back to train_r2 and
+        # report it as the validation score, which made every fitted model look
+        # validated on data it had been fitted to. With no held-out score there is no
+        # score: None, not 0.0, so nothing can read it as "validated at zero".
+        holdout_r2 = None
+    val_score = None if holdout_r2 is None else float(holdout_r2 * 100.0)
     samples_count = int(getattr(calibration_report, "total_telemetry_samples", 0))
 
     geometry = {

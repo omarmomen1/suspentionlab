@@ -26,7 +26,7 @@
         "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
         "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
-        "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae",
+        "src/suspensionlab/physics/digital_twin.py": "d5b07a7a064ad9df30753830ece92929ecd51f60610a73536edc38ebfa4bb5b8",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
         "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
@@ -124,6 +124,10 @@
         "number_provenance_lapsim_gt3_baseline_notes": "Number provenance fix (P1-21): LapSimVehicleParams described its aero block as 'Realistic published FIA GT3 aero' and Cd 0.70 as the 'published FIA GT3 baseline'. There is no such published baseline (GT3 is BoP-balanced per event) and the repo cited none. The class docstring and the two inline claims now say these are class-typical values and name what would replace them. Comments only; no value changes. Previous hash preserved in number_provenance_lapsim_gt3_baseline_previous_hashes.",
         "number_provenance_lapsim_gt3_baseline_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "edff5650a657cf5ea5b01332beff1283a4a6e0bc3388c109bcd6752daaa1101a"
+        },
+        "number_provenance_twin_holdout_notes": "Number provenance fix (P1-10): digital_twin.py no longer falls back to train_r2 as the validation score. Before: with no validation_r2 and no holdout_r2, val_score = train_r2 x 100. After: val_score and CalibrationResult.holdout_r2 are None (the field is Optional), so the twin carries no validation score at all until a held-out split exists; nothing can read it as a score of zero. Single-purpose change; no other physics file touched. Previous hash preserved in number_provenance_twin_holdout_previous_hashes.",
+        "number_provenance_twin_holdout_previous_hashes": {
+            "src/suspensionlab/physics/digital_twin.py": "052e076f94d4cf5c13a6cff254a47eb128534d809d867a6351594eaf151611ae"
         },
         "previous_cycle": "WAVE_6_ENTERPRISE_HARDENING",
         "recertification_cycle": "V2_PHASE_3_PHYSICS_ENGINES",
