@@ -11,6 +11,7 @@ import { useState, useEffect, useRef } from "react";
 import { saveSimulationToHistory } from "../components/SimHistory";
 import type { ValidityReport } from "../components/ModelValidity";
 import { apiFetch } from "../lib/api";
+import { problemFromResponse, problemFromThrown, type ApiProblem } from "../lib/apiProblem";
 import { formatQuarterCarCompletionToast } from "../lib/quarterCarToast";
 
 import {
@@ -48,7 +49,7 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
   const [loadingStage, setLoadingStage] = useState<SimulationLoadingStage>(null);
   const [results, setResults] = useState<SimResult | null>(null);
   const [lastValidResult, setLastValidResult] = useState<SimResult | null>(null);
-  const [simError, setSimError] = useState<string | null>(null);
+  const [simError, setSimError] = useState<ApiProblem | null>(null);
   const [validity, setValidity] = useState<ValidityReport | null>(null);
   const [retryCount, setRetryCount] = useState<number>(0);
   // Snapshot of params used for the LAST successful simulation (MED-07)
@@ -78,7 +79,7 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
       setLastValidResult(null);
       setValidity(null);
       setSimParams(null);
-      setSimError(errorMsg);
+      setSimError({ message: errorMsg });
       setLoadingStage(null);
       showToast(errorMsg, "error");
       return;
@@ -107,14 +108,17 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
         body: JSON.stringify(buildPayload()),
         signal: controller.signal,
       });
-      const data = await res.json();
       if (!res.ok) {
-        const msg = data.message ?? data.detail ?? "Simulation failed";
-        setSimError(msg);
-        showToast(msg, "error");
+        // Keep the status, problem type and request_id: a 401 here is an ended session,
+        // not a solver divergence, and the panel can only say so if they survive.
+        const body = await res.json().catch(() => null);
+        const problem = problemFromResponse(res, body, "Simulation failed");
+        setSimError(problem);
+        showToast(problem.message, "error");
         setLoadingStage(null);
         return;
       }
+      const data = await res.json();
 
       const onSimulationSuccess = (simResult: any) => {
         setLoadingStage("EVALUATING_KPIS");
@@ -197,7 +201,7 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
                 pollData.status === "CANCELED"
               ) {
                 const msg = pollData.error || "Simulation failed.";
-                setSimError(msg);
+                setSimError({ message: msg });
                 showToast(msg, "error");
                 setLoadingStage(null);
                 return;
@@ -208,7 +212,7 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
             // retry on network jitter
           }
         }
-        setSimError("Simulation timed out.");
+        setSimError({ message: "Simulation timed out." });
         showToast("Simulation timed out.", "error");
         setLoadingStage(null);
       } else {
@@ -218,9 +222,9 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
       if (err.name === "AbortError") {
         return;
       }
-      const msg = String(err);
-      setSimError(msg);
-      showToast(msg, "error");
+      const problem = problemFromThrown(err, "Simulation failed");
+      setSimError(problem);
+      showToast(problem.message, "error");
       setLoadingStage(null);
     } finally {
       setIsRunning(false);

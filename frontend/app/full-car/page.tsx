@@ -37,6 +37,8 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { FCAR_INVENTORY, FCAR_PANELS } from "./inventory";
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
+import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
+import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
 import { verdictStatus } from "../../lib/v2/status";
 import { toPinnedPdfRows } from "../../lib/v2/ledgers";
 
@@ -246,7 +248,7 @@ function FullCarDashboard() {
   const [isSaving,  setIsSaving]  = useState(false);
   const [results,   setResults]   = useState<FullCarState | null>(null);
   const [lastValidResults, setLastValidResults] = useState<FullCarResults | null>(null);
-  const [simError, setSimError] = useState<string | null>(null);
+  const [simError, setSimError] = useState<ApiProblem | null>(null);
   const [validity, setValidity] = useState<ValidityReport | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const layers = useStudioLayers("full-car");
@@ -349,15 +351,18 @@ function FullCarDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload()),
       });
-      const data = await res.json();
-      if (data.job_id) setSolveStage("job");
       if (!res.ok) {
-        const msg = data.message ?? data.detail ?? "Simulation failed";
-        setSimError(msg);
-        showToast(msg, "error");
+        // Keep the status, problem type and request_id so a 401 reads as an ended
+        // session instead of a solver failure.
+        const body = await res.json().catch(() => null);
+        const problem = problemFromResponse(res, body, "Simulation failed");
+        setSimError(problem);
+        showToast(problem.message, "error");
         setIsRunning(false);
         return;
       }
+      const data = await res.json();
+      if (data.job_id) setSolveStage("job");
       
       const onCompleted = (result: FullCarResults) => {
         setResults(result);
@@ -374,7 +379,7 @@ function FullCarDashboard() {
           authHeader,
           onCompleted,
           onFailed: (msg) => {
-            setSimError(msg);
+            setSimError({ message: msg });
             showToast(msg, "error");
             setIsRunning(false);
           },
@@ -383,9 +388,9 @@ function FullCarDashboard() {
         onCompleted(data);
       }
     } catch (err) {
-      const msg = formatApiError(err, "Full-car simulation failed");
-      setSimError(msg);
-      showToast(msg, "error");
+      const problem = problemFromThrown(err, formatApiError(err, "Full-car simulation failed"));
+      setSimError(problem);
+      showToast(problem.message, "error");
       setIsRunning(false);
     }
   };
@@ -430,6 +435,7 @@ function FullCarDashboard() {
   const hasResults = Boolean(
     activeResult && !activeResult.error && typeof activeResult.f_n_heave === "number"
   );
+  const isSessionFailure = isSessionProblem(asProblem(simError)) || isAccessProblem(asProblem(simError));
   const r = activeResult;
   // The page has no lateral-g input. Without one, the load-transfer arrays are numerical noise (about 1e-8 N), not a result.
   const hasLateral = Number((params as any)?.lateral_accel_g ?? 0) > 0;
@@ -633,21 +639,30 @@ function FullCarDashboard() {
 
           {/* Error: only show centered if no prior results */}
           {!hasResults && (results?.error || simError) && (
-            <div role="alert" aria-live="assertive" className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3">
-              <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Simulation Error</p>
-              <pre className="text-xs text-red-400 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{(results as any)?.message || simError}</pre>
+            <div role="alert" aria-live="assertive" className="flex-1 bg-[#111113] border border-red-900/30 rounded-xl flex flex-col items-center justify-center gap-3 p-4">
+              {isSessionFailure ? (
+                <SessionEndedNotice problem={simError ?? results} className="w-full max-w-md" />
+              ) : (
+                <>
+                  <AlertTriangle size={44} className="text-red-500 opacity-60" /><p className="text-sm font-semibold text-red-400">Simulation Error</p>
+                  <pre className="text-xs text-red-400 max-w-sm text-center font-mono bg-red-950/30 px-4 py-2 rounded-lg border border-red-900/20 whitespace-pre-wrap">{asProblem(simError ?? results)?.message}</pre>
+                </>
+              )}
             </div>
           )}
 
           {hasResults && r && (
             <div id="sim-report" className="flex flex-col gap-3 flex-1 overflow-hidden">
               {/* Floating Non-Destructive Error HUD */}
-              {simError && (
+              {simError && isSessionFailure && (
+                <SessionEndedNotice problem={simError} className="shrink-0" />
+              )}
+              {simError && !isSessionFailure && (
                 <div role="alert" className="bg-red-950/50 border border-red-800/70 rounded-xl p-3 flex items-center justify-between gap-3 text-xs text-red-300 shadow-xl shrink-0 animate-in slide-in-from-top-1">
                   <div className="flex items-center gap-2">
                     <AlertTriangle size={15} className="text-red-400 shrink-0" />
                     <div>
-                      <span className="font-bold text-red-300">Last solve failed:</span> {simError}.
+                      <span className="font-bold text-red-300">Last solve failed:</span> {asProblem(simError)?.message}.
                       <span className="text-gray-400 ml-1.5 text-xs">(Preserving previous valid curves)</span>
                     </div>
                   </div>

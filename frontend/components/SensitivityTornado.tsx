@@ -2,6 +2,8 @@
 
 import React, { useState, useCallback } from "react";
 import { Zap, AlertTriangle, TrendingUp, Activity } from "lucide-react";
+import SessionEndedNotice from "./sim/SessionEndedNotice";
+import { problemFromResponse, problemFromThrown, isSessionProblem, isAccessProblem, type ApiProblem } from "../lib/apiProblem";
 import Plot from "./sim/Plot";
 import { apiFetch } from "../lib/api";
 import { hoverLabel } from "./sim/theme";
@@ -52,7 +54,7 @@ const KPI_COLORS: Record<string, string> = {
 export default function SensitivityTornado({ payload, authHeader }: Props) {
   const [data, setData]       = useState<SensitivityResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError]     = useState<string | null>(null);
+  const [error, setError]     = useState<ApiProblem | null>(null);
   const [activeKpi, setActiveKpi] = useState("rms_body_accel_wk");
   const [showTable, setShowTable] = useState(false);
 
@@ -67,12 +69,13 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        throw new Error(err.detail ?? "Sensitivity analysis failed");
+        const body = await res.json().catch(() => null);
+        setError(problemFromResponse(res, body, "Sensitivity analysis failed"));
+        return;
       }
       setData(await res.json());
     } catch (e) {
-      setError(String(e));
+      setError(problemFromThrown(e, "Sensitivity analysis failed"));
     } finally {
       setLoading(false);
     }
@@ -146,9 +149,12 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
       </div>
 
       {/* Error */}
-      {error && (
+      {error && (isSessionProblem(error) || isAccessProblem(error)) && (
+        <SessionEndedNotice problem={error} />
+      )}
+      {error && !(isSessionProblem(error) || isAccessProblem(error)) && (
         <div role="alert" aria-live="assertive" className="flex items-center gap-2 px-4 py-3 bg-red-950/30 border border-red-800/40 rounded-xl text-red-400 text-xs">
-          <AlertTriangle size={14} /> {error}
+          <AlertTriangle size={14} /> {error.message}
         </div>
       )}
 

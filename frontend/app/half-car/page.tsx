@@ -4,6 +4,8 @@ import { halfCarAxleLabel, HALF_CAR_BASIS_NOTE } from "../../lib/axleCornerLabel
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Plot from "../../components/sim/Plot";
+import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
+import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -105,12 +107,15 @@ function HalfCarDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildPayload()),
       });
-      const data = await res.json();
       if (!res.ok) {
-        setResults({ error: true, message: data.message ?? data.detail ?? "Simulation failed" });
+        // Keep the status, problem type and request_id: a 401 is an ended session, and
+        // the page can only say so if the caller passes them through.
+        const body = await res.json().catch(() => null);
+        setResults({ error: true, ...problemFromResponse(res, body, "Simulation failed") });
         setIsRunning(false);
         return;
       }
+      const data = await res.json();
       const stamp = () => setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
       if (data.job_id) {
         pollJob({
@@ -134,7 +139,7 @@ function HalfCarDashboard() {
         setIsRunning(false);
       }
     } catch (err) {
-      setResults({ error: true, message: String(err) });
+      setResults({ error: true, ...problemFromThrown(err, "Simulation failed") });
       setIsRunning(false);
     }
   };
@@ -268,7 +273,10 @@ function HalfCarDashboard() {
               road profile, not a lap-time statement. Simulation output only: no measured vehicle or rig
               data backs these numbers.
             </p>
-            {results?.error && (
+            {results?.error && (isSessionProblem(asProblem(results)) || isAccessProblem(asProblem(results))) && (
+              <SessionEndedNotice problem={results} className="mt-3" />
+            )}
+            {results?.error && !(isSessionProblem(asProblem(results)) || isAccessProblem(asProblem(results))) && (
               <p role="alert" className="mt-3 whitespace-pre-wrap text-xs leading-snug text-red-300">{results.message as string}</p>
             )}
           </VerdictRail>

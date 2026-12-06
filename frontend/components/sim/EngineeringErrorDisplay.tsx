@@ -12,7 +12,11 @@ import {
   Info,
   Bug,
   Compass,
+  LogIn,
 } from "lucide-react";
+import { usePathname } from "next/navigation";
+import { SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
+import { signInHref } from "../../lib/signInHref";
 
 export interface ParsedEngineeringError {
   cause: string;
@@ -31,7 +35,11 @@ export interface ParsedEngineeringError {
   code?: string;
   requestId?: string;
   rawDetails?: string;
-  severity: "FATAL" | "DIVERGENCE" | "VALIDATION" | "SYSTEM";
+  severity: "FATAL" | "DIVERGENCE" | "VALIDATION" | "SYSTEM" | "SESSION" | "ACCESS";
+  /** The API refused the request because the sign-in session is gone. Never a solver fault. */
+  sessionEnded?: boolean;
+  /** The account is signed in but is not entitled to this run (403). */
+  accessDenied?: boolean;
 }
 
 export function parseEngineeringError(err: unknown): ParsedEngineeringError {
@@ -64,8 +72,82 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   } catch {}
 
   const detail = parsedJson?.detail || errString;
-  const requestId = parsedJson?.request_id || (err as any)?.requestId || "req-" + Math.random().toString(36).slice(2, 9);
-  const code = parsedJson?.type ? parsedJson.type.split("/").pop() : (err as any)?.code || "SIMULATION_ERROR";
+  // Only a reference the server actually sent. A made-up "req-" string matches nothing in
+  // the API log, so a support engineer chasing it finds nothing and the user quotes a
+  // number that never existed. No server reference means no reference is shown.
+  const requestId = parsedJson?.request_id || (err as any)?.requestId || undefined;
+  // The status the caller passed through, or the one in the problem document.
+  const status =
+    typeof (err as any)?.status === "number"
+      ? ((err as any).status as number)
+      : typeof parsedJson?.status === "number"
+        ? (parsedJson.status as number)
+        : undefined;
+  const code = parsedJson?.type
+    ? parsedJson.type.split("/").pop()
+    : (err as any)?.code || undefined;
+
+  // 0. The session, not the solver. A 401 or a credential-rejection code means the API
+  // refused the request before any solver ran. Calling that a numerical pipeline failure
+  // and offering Retry describes a product fault that did not happen, and Retry cannot
+  // succeed with the same dead session.
+  const detailText = typeof detail === "string" ? detail : JSON.stringify(detail);
+  const SESSION_CODES = new Set([
+    "auth_required",
+    "invalid_api_key",
+    "token_invalid",
+    "token_expired",
+    "token_revoked",
+    "http_401",
+  ]);
+  const sessionProblem =
+    status === 401 || (status === undefined && Boolean(code) && SESSION_CODES.has(String(code)));
+
+  if (sessionProblem) {
+    return {
+      cause: "The API refused this request because the sign-in session is no longer valid.",
+      impact: "Nothing was simulated. The solver never ran, so no engineering result was lost.",
+      nextAction: SESSION_ENDED_MESSAGE,
+      what: "Sign-in session",
+      where: "Request authentication",
+      why: "The session was rejected before the request reached the solver.",
+      whatToDo: "Sign in again, then run the simulation.",
+      whatFailed: "Sign-in session",
+      whyFailed: detailText || "The API rejected the session.",
+      whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
+      whatCannotBeClaimed: "Any result from this run. The solver did not start.",
+      whatUserCanDoNext: "Sign in again, then run the simulation.",
+      code,
+      requestId,
+      rawDetails: detailText,
+      severity: "SESSION",
+      sessionEnded: true,
+    };
+  }
+
+  // A 403 is an answer about the account, not about the session: the person is signed in
+  // and this plan or role does not include the run. Retrying changes nothing either.
+  if (status === 403) {
+    return {
+      cause: "The account is signed in but is not entitled to this run.",
+      impact: "Nothing was simulated. The solver never ran.",
+      nextAction: "Sign in with an account that includes this run, or check the plan.",
+      what: "Account access",
+      where: "Plan and permission check",
+      why: detailText || "The API refused the request for this account.",
+      whatToDo: "Sign in with an account that includes this run, or check the plan.",
+      whatFailed: "Account access to this run",
+      whyFailed: detailText || "The account does not include this run.",
+      whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
+      whatCannotBeClaimed: "Any result from this run. The solver did not start.",
+      whatUserCanDoNext: "Sign in with an account that includes this run, or check the plan.",
+      code,
+      requestId,
+      rawDetails: detailText,
+      severity: "ACCESS",
+      accessDenied: true,
+    };
+  }
 
   // 1. Negative Mass / Zero Damping Physics Rules
   if (detail.toLowerCase().includes("mass cannot be negative") || detail.toLowerCase().includes("negative mass") || detail.toLowerCase().includes("mass is too low")) {
@@ -240,10 +322,62 @@ export default function EngineeringErrorDisplay({
 }: EngineeringErrorDisplayProps) {
   const [showRaw, setShowRaw] = useState(false);
   const [copied, setCopied] = useState(false);
+  const pathname = usePathname();
 
   if (!error) return null;
 
   const diag = parseEngineeringError(error);
+
+  // A session or access refusal is not an engineering failure. It gets one sentence, a
+  // way back in, and no Retry button: the same call with the same session fails again.
+  if (diag.sessionEnded || diag.accessDenied) {
+    const access = Boolean(diag.accessDenied);
+    return (
+      <div
+        role="alert"
+        aria-live="assertive"
+        data-testid="engineering-error-session"
+        className="p-5 rounded-2xl bg-[#111116] border border-amber-500/40 text-white shadow-2xl space-y-3 my-4 animate-in fade-in zoom-in-95 duration-150"
+      >
+        <div className="flex items-start gap-2.5">
+          <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
+            <XCircle size={18} className="text-amber-400" />
+          </div>
+          <div>
+            <h3 className="font-extrabold text-sm text-white tracking-tight">
+              {access ? "This account does not have access to this run" : "Your session has ended"}
+            </h3>
+            <p className="mt-1 text-xs leading-relaxed text-gray-300">
+              {access ? diag.whyFailed : SESSION_ENDED_MESSAGE}
+            </p>
+            {diag.requestId && (
+              <div className="mt-1 text-xs font-mono text-gray-400">
+                Ref: <span className="text-gray-300">{diag.requestId}</span>
+              </div>
+            )}
+          </div>
+        </div>
+        <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
+          {onDismiss && (
+            <button
+              onClick={onDismiss}
+              className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs rounded-xl border border-white/10 transition-all"
+            >
+              Cancel
+            </button>
+          )}
+          <a
+            href={signInHref(pathname)}
+            data-testid="engineering-error-signin"
+            className="px-4 py-1.5 bg-amber-400 text-carbon font-bold text-xs rounded-xl hover:bg-amber-300 flex items-center gap-1.5 transition-colors"
+          >
+            <LogIn size={13} />
+            Sign in again
+          </a>
+        </div>
+      </div>
+    );
+  }
 
   const getSeverityBadge = () => {
     switch (diag.severity) {
@@ -300,7 +434,17 @@ RAW DETAILS: ${diag.rawDetails || "N/A"}`;
               </span>
             </div>
             <div className="text-xs font-mono text-gray-400 mt-0.5">
-              Ref: <span className="text-gray-300">{diag.requestId}</span> | Code: <span className="text-signal">{diag.code}</span>
+              {diag.requestId && (
+                <>
+                  Ref: <span className="text-gray-300">{diag.requestId}</span>
+                </>
+              )}
+              {diag.requestId && diag.code && <span> | </span>}
+              {diag.code && (
+                <>
+                  Code: <span className="text-signal">{diag.code}</span>
+                </>
+              )}
               {retryCount > 0 && <span className="ml-2 text-signal font-bold">(Attempt #{retryCount})</span>}
             </div>
           </div>

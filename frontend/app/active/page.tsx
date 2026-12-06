@@ -8,6 +8,8 @@ import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
 
 import Plot from "../../components/sim/Plot";
+import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
+import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -134,12 +136,13 @@ function ActiveSuspensionDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
       });
-      const data = await res.json();
       if (!res.ok) {
-        setResults({ error: true, message: data.message ?? data.detail ?? "Simulation failed" });
+        const body = await res.json().catch(() => null);
+        setResults({ error: true, ...problemFromResponse(res, body, "Simulation failed") });
         setIsRunning(false);
         return;
       }
+      const data = await res.json();
       
       if (data.job_id) {
         const jobId = data.job_id;
@@ -175,7 +178,7 @@ function ActiveSuspensionDashboard() {
         setIsRunning(false);
       }
     } catch (err) {
-      setResults({ error: true, message: String(err) });
+      setResults({ error: true, ...problemFromThrown(err, "Simulation failed") });
       setIsRunning(false);
     }
   };
@@ -277,7 +280,10 @@ function ActiveSuspensionDashboard() {
           </div>
         </StudioCard>
         {isRunning && <div role="status" className="rounded border border-hairline bg-panel px-3 py-2 text-sm text-gray-300">Simulating controller...</div>}
-        {results?.error && (
+        {results?.error && (isSessionProblem(asProblem(results)) || isAccessProblem(asProblem(results))) && (
+          <SessionEndedNotice problem={results} />
+        )}
+        {results?.error && !(isSessionProblem(asProblem(results)) || isAccessProblem(asProblem(results))) && (
           <div role="alert" className="rounded border border-fault/50 bg-panel px-3 py-2">
             <p className="text-sm font-semibold text-fault">Simulation Error</p>
             <pre className="mt-1 whitespace-pre-wrap font-mono text-xs text-gray-300">{results.message as string}</pre>

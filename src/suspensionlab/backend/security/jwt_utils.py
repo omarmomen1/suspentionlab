@@ -124,6 +124,39 @@ def decode_access_token(token: str) -> dict[str, Any] | None:
         return None
     return payload
 
+
+def decode_access_token_with_reason(token: str) -> Tuple[dict[str, Any] | None, str | None]:
+    """
+    Like decode_access_token, but says why a token was refused:
+
+      (payload, None)     the token is a valid access token
+      (None, "expired")   the signature and key were good, but `exp` has passed
+      (None, "invalid")   anything else: bad signature, unknown kid, wrong type, malformed
+
+    A caller needs the difference to tell an engineer whose session simply ran out
+    (sign in again) from one presenting a token that was never valid. Both are 401s,
+    but only the first is a normal end of session, and neither is a solver failure.
+    """
+    try:
+        unverified_headers = jwt.get_unverified_header(token)
+    except PyJWTError:
+        return None, "invalid"
+    kid = unverified_headers.get("kid", "v1")
+    keys = get_jwt_keys()
+    # Same fail-closed rule as _decode_token_with_rotation: an unknown kid is never
+    # checked against the active key.
+    if not isinstance(kid, str) or kid not in keys:
+        return None, "invalid"
+    try:
+        payload = jwt.decode(token, keys[kid], algorithms=[ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        return None, "expired"
+    except PyJWTError:
+        return None, "invalid"
+    if payload.get("type") != "access":
+        return None, "invalid"
+    return payload, None
+
 def decode_refresh_token(token: str) -> dict[str, Any] | None:
     """Decodes and validates a refresh token."""
     payload = _decode_token_with_rotation(token)

@@ -9,6 +9,8 @@ import { useAuth } from "../../contexts/AuthContext";
 import { apiFetch } from "../../lib/api";
 
 import Plot from "../../components/sim/Plot";
+import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
+import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -62,12 +64,13 @@ function SensitivitySweepDashboard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(params)
       });
-      const data = await res.json();
       if (!res.ok) {
-        setResults({ error: true, message: data.message ?? data.detail ?? "Sweep failed" });
+        const body = await res.json().catch(() => null);
+        setResults({ error: true, ...problemFromResponse(res, body, "Sweep failed") });
         setIsRunning(false);
         return;
       }
+      const data = await res.json();
       
       if (data.status === "COMPLETED" && data.result) {
         setResults(data.result);
@@ -143,7 +146,9 @@ function SensitivitySweepDashboard() {
   );
 
   const plotCfg = { displayModeBar: false, responsive: true };
-  const verdictBody = results?.error ? (
+  const verdictBody = results?.error && (isSessionProblem(asProblem(results)) || isAccessProblem(asProblem(results))) ? (
+    <SessionEndedNotice problem={results} />
+  ) : results?.error ? (
     <p role="alert" className="break-words text-xs text-fault">{results.message as string}</p>
   ) : solved ? (
     <p className="text-xs leading-relaxed text-gray-300">Minimum valley coordinate found on the objective surface. It is the lowest point on the grid you solved, not a proven global optimum.</p>
