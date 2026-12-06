@@ -23,3 +23,18 @@ def test_ui_shows_not_scored_when_absent():
     assert 'score_pct == null ? "not scored"' in text, (
         "the handling page must not print a percentage when none was scored"
     )
+
+
+def test_the_comparison_object_reports_no_score():
+    """The strings above are in the source; this reads the object the page renders."""
+    from suspensionlab.physics.handling_analysis import compare_handling_setups
+    from suspensionlab.physics.handling_model import HandlingParams
+
+    setup_a = HandlingParams()
+    setup_b = HandlingParams()
+    setup_b.m = setup_a.m + 20.0
+
+    result = compare_handling_setups(setup_a, setup_b)
+    confidence = result["confidence"]
+    assert confidence["score_pct"] is None, "the comparison must not report a made-up score"
+    assert confidence["rating"] == "NOT SCORED"
