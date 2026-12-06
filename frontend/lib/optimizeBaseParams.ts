@@ -35,22 +35,93 @@ const finite = (value: unknown): value is number =>
 
 const round3 = (value: number) => Math.round(value * 1000) / 1000;
 
+/** The corner-mass breakdown behind `m_s`. One source for both the number that is
+ *  sent and the note the page shows, so the two cannot drift apart. */
+export interface BaseParamsProvenance {
+  /** The whole corner the car's mass gives: `mass_kg / 4`. */
+  cornerTotal: number;
+  /** The per-corner unsprung mass taken out of it. */
+  unsprungUsed: number;
+  /** True when `unsprungUsed` is the backend default rather than the vehicle's own figure. */
+  unsprungIsDefault: boolean;
+  /** The sprung mass actually sent as `m_s`. */
+  sprung: number;
+}
+
+/** The breakdown, or null when no `m_s` is sent (no vehicle, no usable mass, or a
+ *  corner that is not heavier than its unsprung mass). */
+export function baseParamsProvenance(
+  vehicle: OptimizeVehicleInput | null | undefined,
+): BaseParamsProvenance | null {
+  if (!vehicle) {
+    return null;
+  }
+
+  const mass = finite(vehicle.mass_kg) ? vehicle.mass_kg : null;
+  if (mass === null) {
+    return null;
+  }
+
+  const unsprung = finite(vehicle.unsprung_mass_kg) ? vehicle.unsprung_mass_kg : null;
+  const unsprungUsed = unsprung ?? BACKEND_DEFAULT_UNSPRUNG_KG;
+  const cornerTotal = mass / 4;
+  const cornerSprung = cornerTotal - unsprungUsed;
+  if (cornerSprung <= 0) {
+    return null;
+  }
+
+  return {
+    cornerTotal,
+    unsprungUsed,
+    unsprungIsDefault: unsprung === null,
+    sprung: round3(cornerSprung),
+  };
+}
+
+const kg = (value: number) => String(Math.round(value * 10) / 10);
+
+/** One line of number provenance for /optimize: which figure went to the solver, and
+ *  the subtraction that produced it. Reads the same breakdown that is sent, so it
+ *  cannot state a number the solver did not receive. */
+export function describeBaseParamsProvenance(
+  vehicle: OptimizeVehicleInput | null | undefined,
+): string | null {
+  if (!vehicle) {
+    return null;
+  }
+
+  const provenance = baseParamsProvenance(vehicle);
+  if (!provenance) {
+    return (
+      "Sprung mass: no usable vehicle mass for this car, so none was sent and the solver's own fallback applies. " +
+      "Nothing was invented here to fill the gap."
+    );
+  }
+
+  const { cornerTotal, unsprungUsed, unsprungIsDefault, sprung } = provenance;
+  const unsprungSource = unsprungIsDefault
+    ? `the solver's own ${kg(BACKEND_DEFAULT_UNSPRUNG_KG)} kg default, since this car carries no unsprung mass`
+    : "this car's own unsprung mass";
+
+  return (
+    `Sprung mass sent as m_s: ${kg(sprung)} kg per corner. ` +
+    `The corner is ${kg(cornerTotal * 4)} kg / 4 = ${kg(cornerTotal)} kg, less ${kg(unsprungUsed)} kg unsprung (${unsprungSource}). ` +
+    `${kg(cornerTotal)} kg would be the whole corner with the unsprung mass still in it.`
+  );
+}
+
 export function optimizeBaseParams(vehicle: OptimizeVehicleInput | null | undefined): OptimizeBaseParams {
   const params: OptimizeBaseParams = {};
   if (!vehicle) {
     return params;
   }
 
-  const unsprung = finite(vehicle.unsprung_mass_kg) ? vehicle.unsprung_mass_kg : null;
-  const mass = finite(vehicle.mass_kg) ? vehicle.mass_kg : null;
-
-  if (mass !== null) {
-    const cornerTotal = mass / 4;
-    const cornerSprung = cornerTotal - (unsprung ?? BACKEND_DEFAULT_UNSPRUNG_KG);
-    if (cornerSprung > 0) {
-      params.m_s = round3(cornerSprung);
-    }
+  const provenance = baseParamsProvenance(vehicle);
+  if (provenance) {
+    params.m_s = provenance.sprung;
   }
+
+  const unsprung = finite(vehicle.unsprung_mass_kg) ? vehicle.unsprung_mass_kg : null;
 
   if (unsprung !== null) {
     params.m_u = unsprung;

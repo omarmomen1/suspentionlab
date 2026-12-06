@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKEND_DEFAULT_UNSPRUNG_KG, optimizeBaseParams } from "../lib/optimizeBaseParams";
+import { BACKEND_DEFAULT_UNSPRUNG_KG, describeBaseParamsProvenance, optimizeBaseParams } from "../lib/optimizeBaseParams";
 
 // The /optimize sweep sends its base parameters to a quarter-car batch solver whose
 // `m_s` is a corner sprung mass. These tests pin what the page actually sends.
@@ -43,5 +43,46 @@ describe("optimizeBaseParams", () => {
 
   it("sends nothing for a missing vehicle", () => {
     expect(optimizeBaseParams(null)).toEqual({});
+  });
+});
+
+describe("describeBaseParamsProvenance", () => {
+  // The page states which sprung mass it sent. These tests pin that the note reads the
+  // number the request actually carries, so a reader cannot be told 330 when 285 was sent.
+
+  it("states the sprung figure that is sent, and the subtraction behind it", () => {
+    const note = describeBaseParamsProvenance({ mass_kg: 1320 }) as string;
+    expect(note).toContain("285 kg per corner");
+    expect(note).toContain("330 kg");
+    expect(note).toContain(`${BACKEND_DEFAULT_UNSPRUNG_KG} kg default`);
+    // 330 is named only as the whole corner, never as the figure sent.
+    expect(note).not.toContain("330 kg per corner");
+    expect(note).toContain("whole corner with the unsprung mass still in it");
+  });
+
+  it("names the car's own unsprung mass when the car carries one", () => {
+    const note = describeBaseParamsProvenance({ mass_kg: 1320, unsprung_mass_kg: 40 }) as string;
+    expect(note).toContain("290 kg per corner");
+    expect(note).toContain("40 kg unsprung");
+    expect(note).toContain("this car's own unsprung mass");
+    expect(note).not.toContain("default");
+  });
+
+  it("reports the same figure the request sends, for a different car", () => {
+    const sent = optimizeBaseParams({ mass_kg: 900 }).m_s as number;
+    const note = describeBaseParamsProvenance({ mass_kg: 900 }) as string;
+    expect(sent).toBe(180);
+    expect(note).toContain(`${sent} kg per corner`);
+  });
+
+  it("says plainly that no mass was sent when the car has none", () => {
+    const note = describeBaseParamsProvenance({ mass_kg: null }) as string;
+    expect(note).toContain("none was sent");
+    expect(note).toContain("fallback");
+  });
+
+  it("says nothing at all when there is no vehicle to describe", () => {
+    expect(describeBaseParamsProvenance(null)).toBeNull();
+    expect(describeBaseParamsProvenance(undefined)).toBeNull();
   });
 });
