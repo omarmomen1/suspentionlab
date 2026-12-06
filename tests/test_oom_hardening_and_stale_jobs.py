@@ -252,27 +252,52 @@ def test_explicit_ceiling_wins_over_the_container(tmp_path, monkeypatch):
     assert memory_budget.instance_memory_mb() == 2048.0
 
 
-def test_an_assumed_ceiling_can_only_reject_what_could_not_fit_at_all(tmp_path, monkeypatch):
-    """CI's case: an assumed 512 MB is not evidence that a 600 MB runner is full.
-
-    With no readable limit the guard cannot tell "this instance is full" from
-    "this is not that instance", so it judges the request against the ceiling
-    itself: a 0.55 MB sweep is admitted, and the 452 MB allocation that took the
-    API down is still refused.
-    """
+def _assumed_ceiling(monkeypatch, tmp_path, *, baseline_mb: float, now_mb: float):
+    """No readable limit, and a process whose resident size is known."""
     monkeypatch.setattr(memory_budget, "CGROUP_LIMIT_FILES", (str(tmp_path / "absent"),))
     monkeypatch.delenv("SL_INSTANCE_MEMORY_MB", raising=False)
-    monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: 600.0)
+    monkeypatch.setattr(memory_budget, "_baseline_rss_mb", baseline_mb)
+    monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: now_mb)
+
+
+def test_a_runner_already_holding_600_mb_is_admitted_for_a_small_request(tmp_path, monkeypatch):
+    """CI's case: the pytest footprint is the baseline, not a request's growth.
+
+    With no readable limit the guard measures growth since the process first
+    asked, not the whole resident size: a runner already holding 600 MB was
+    refused a 0.55 MB sweep with "about 0 MB free" when its footprint was
+    charged against the assumed 512 MB.
+    """
+    _assumed_ceiling(monkeypatch, tmp_path, baseline_mb=600.0, now_mb=610.0)
 
     assert memory_budget.memory_limit() == (512.0, memory_budget.LIMIT_ASSUMED)
-    assert memory_budget.available_compute_mb() == 512.0 - memory_budget.RESERVE_MB
+    assert memory_budget.available_compute_mb() == 512.0 - memory_budget.RESERVE_MB - 10.0
     memory_budget.require_compute_mb(0.55, what="the sweep grid", reduce_hint="grid_res")
     assert sweep_route._sweep_chunk_columns(625) == SWEEP_CHUNK_COLUMNS
 
+
+def test_a_process_that_grew_past_its_headroom_is_still_refused(tmp_path, monkeypatch):
+    """Growth after the baseline is charged, so a full instance still refuses."""
+    _assumed_ceiling(monkeypatch, tmp_path, baseline_mb=100.0, now_mb=520.0)
+
+    assert memory_budget.available_compute_mb() == 0.0
     with pytest.raises(HTTPException) as exc:
-        memory_budget.require_compute_mb(452.0, what="the sweep grid", reduce_hint="grid_res")
+        memory_budget.require_compute_mb(0.55, what="the sweep grid", reduce_hint="grid_res")
+
     assert exc.value.status_code == 413
     assert "assumed" in exc.value.detail
+    assert "about 0 MB free" in exc.value.detail
+
+
+def test_the_incident_request_is_refused_on_an_assumed_ceiling(tmp_path, monkeypatch):
+    """The 452 MB sweep that took the API down cannot fit 512 MB, growth or not."""
+    _assumed_ceiling(monkeypatch, tmp_path, baseline_mb=100.0, now_mb=150.0)
+
+    assert memory_budget.available_compute_mb() == 512.0 - memory_budget.RESERVE_MB - 50.0
+    with pytest.raises(HTTPException) as exc:
+        memory_budget.require_compute_mb(452.0, what="the sweep grid", reduce_hint="grid_res")
+
+    assert exc.value.status_code == 413
 
 
 def test_a_read_limit_is_authoritative_even_when_the_process_is_over_it(tmp_path, monkeypatch):

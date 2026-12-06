@@ -37,6 +37,9 @@ logger = logging.getLogger(__name__)
 # Set once, so the budget line is logged per process and not per request.
 _logged_budget = False
 
+# Resident size when this process first asked about its budget, captured lazily.
+_baseline_rss_mb: float | None = None
+
 # The free instance's hard limit. Used only when the container states no limit
 # of its own. Overridable so a larger plan, or a local run, names its ceiling.
 DEFAULT_INSTANCE_MEMORY_MB = 512.0
@@ -143,6 +146,22 @@ def current_rss_mb() -> float:
         return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0
 
 
+def baseline_rss_mb() -> float:
+    """Resident size of this process the first time it needed a budget.
+
+    Captured once, lazily, before the request that asks. A process's own
+    starting footprint says nothing about the instance it is on: a pytest
+    runner is already holding hundreds of megabytes when it runs its first
+    sweep, and charging that footprint against an assumed ceiling refused a
+    0.55 MB request with "about 0 MB free". Growth after this point is what a
+    request is charged for when the ceiling is only assumed.
+    """
+    global _baseline_rss_mb
+    if _baseline_rss_mb is None:
+        _baseline_rss_mb = current_rss_mb()
+    return _baseline_rss_mb
+
+
 def available_compute_mb(reserve_mb: float = RESERVE_MB) -> float:
     """MB this request may allocate right now, after the reserve.
 
@@ -150,21 +169,26 @@ def available_compute_mb(reserve_mb: float = RESERVE_MB) -> float:
     refusal there would be about a limit that does not exist.
 
     When the ceiling was READ (env or cgroup) the budget is what is actually
-    free: ceiling minus resident minus reserve.
+    free: ceiling minus resident minus reserve. That is the whole process's
+    usage and it is right to charge all of it.
 
-    When the ceiling is only ASSUMED, current usage cannot be used against it.
-    An assumed 512 MB cannot tell "this instance is full" apart from "this is
-    not that instance" - a pytest runner holding 600 MB was refused a 0.55 MB
-    sweep with "about 0 MB free" - so the assumption is used only for what it
-    can prove: a request larger than the whole ceiling cannot fit it. The 452 MB
-    allocation that took the API down is still refused; a bounded chunk is not.
+    When the ceiling is only ASSUMED, the resident size is measured against the
+    process's own baseline instead: ceiling minus reserve minus growth since
+    that baseline. The assumption cannot tell "this instance is full" apart
+    from "this is not that instance", and the starting footprint is exactly the
+    part that cannot be attributed to any request. Real growth still is: a
+    process that started at 100 MB and now holds 520 MB has 0 MB left, and is
+    refused, while a runner that was already at 600 MB when it first asked is
+    admitted for a 0.55 MB sweep.
     """
     total, source = memory_limit()
     if total == NO_LIMIT:
         return NO_LIMIT
+    used = current_rss_mb()
     if source == LIMIT_ASSUMED:
-        return max(0.0, total - reserve_mb)
-    return max(0.0, total - current_rss_mb() - reserve_mb)
+        grown = max(0.0, used - baseline_rss_mb())
+        return max(0.0, total - reserve_mb - grown)
+    return max(0.0, total - used - reserve_mb)
 
 
 def require_compute_mb(needed_mb: float, *, what: str, reduce_hint: str) -> None:
@@ -183,11 +207,12 @@ def require_compute_mb(needed_mb: float, *, what: str, reduce_hint: str) -> None
         # you read" without a request having to fail first.
         _logged_budget = True
         logger.info(
-            "compute budget: ceiling %s MB (%s), resident %.0f MB, available %s MB, "
-            "largest request so far %.2f MB",
+            "compute budget: ceiling %s MB (%s), resident %.0f MB, baseline %.0f MB, "
+            "available %s MB, largest request so far %.2f MB",
             "unlimited" if total == NO_LIMIT else f"{total:.0f}",
             source,
             current_rss_mb(),
+            baseline_rss_mb(),
             "unlimited" if available == NO_LIMIT else f"{available:.0f}",
             needed_mb,
         )
