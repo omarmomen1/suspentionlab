@@ -519,8 +519,54 @@ export interface WorkspaceSetupLike {
 }
 
 /**
+ * Workspace `k_arb_*` is an anti-roll bar rate AT THE WHEEL in N/m (see
+ * tests/arbUnits.test.ts). ApexSim's `roll_stiffness_*_nm_per_rad` is a torque
+ * per roll angle in N*m/rad (apexsim/truth_registry.py). They differ by a
+ * length squared, so the number cannot be passed through.
+ *
+ * Roll by phi moves each wheel by +/- phi*track/2; a wheel rate k gives a force
+ * k*phi*track/2 at lever track/2 on both sides:
+ *     M/phi = 2 * k * (track/2)^2 = 0.5 * k * track^2
+ * This is the per-wheel reading, and it is the reading this repo has settled on:
+ * arb_units.py `wheel_rate_to_roll_stiffness` (L55-57) is 0.5*k*track^2, and
+ * every site that takes a wheel rate uses it (vehicle_presets.py L145-146,
+ * suspension_aero_coupling.py L528-529, lap_sim.py L344-353, with a worked
+ * conversion at phase3m_case_service.py L140: 25,000 N/m at 1.54 m is 29,645
+ * N*m/rad). The 1.0 sites (trace_pipelines.py L442-443,
+ * suspension_aero_coupling.py L557 and L562) consume FullCarParams'
+ * wheel-to-wheel differential rate, which arb_units.py L23 documents as half the
+ * wheel rate, so they are a different quantity rather than a disagreement.
+ * handling_model.py does not use k*track^2 at all: its K_arb_f is already
+ * N*m/rad and is added straight (L158-159, L249-250).
+ */
+export const ARB_ROLL_LEVER_FACTOR = 0.5;
+
+export function arbWheelRateToRollStiffnessNmPerRad(kArbWheelNPerM: number, trackWidthM: number): number {
+  return ARB_ROLL_LEVER_FACTOR * kArbWheelNPerM * trackWidthM * trackWidthM;
+}
+
+/**
+ * The workspace setup's `k_spring_*` is a SPRING-SEAT rate, not a wheel rate.
+ *
+ * It is passed through unchanged on purpose. The lap engine applies the motion
+ * ratio itself (apexsim/lap_engine.py L290-292, `k_spring * mr^2`), exactly as
+ * the canonical-spec boundary does (physics/vehicle_presets.py L87-88 and
+ * L161-162, `k_sf * MR_f^2`). Applying a motion ratio here would apply it twice,
+ * and the workspace carries no motion ratio to apply in any case.
+ *
+ * If this is ever revisited, change this constant and the test that pins it
+ * (tests/apexsimArbMapping.test.ts), not the pass-through.
+ */
+export const WORKSPACE_SPRING_RATE_REFERENCE = "spring_seat" as const;
+
+/**
  * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
- * Mapped fields carry USER_INPUT provenance; unmapped fields retain ASSUMED_DEFAULT.
+ *
+ * Only values are mapped here. The backend does not relabel them: an override
+ * keeps the preset quantity's own provenance (apexsim/router.py L307), so a
+ * value taken from the active setup still reads as the preset's ASSUMED_DEFAULT,
+ * and the rebound rate derived below reads as a class-typical number it is not.
+ * Labelling those honestly is the next change, not this one.
  */
 export function mapWorkspaceToApexSimOverrides(
   vehicle: WorkspaceVehicleLike | null | undefined,
@@ -537,6 +583,8 @@ export function mapWorkspaceToApexSimOverrides(
     if (typeof vehicle.cg_height_m === "number" && vehicle.cg_height_m > 0.05) out.cg_height_m = vehicle.cg_height_m;
   }
   if (setup) {
+    // Spring-seat rate, passed through untouched: the solver applies MR^2.
+    // See WORKSPACE_SPRING_RATE_REFERENCE above.
     if (typeof setup.k_spring_front === "number" && setup.k_spring_front > 0) {
       out.spring_rate_front_n_per_m = setup.k_spring_front;
     }
@@ -551,11 +599,18 @@ export function mapWorkspaceToApexSimOverrides(
       out.damper_bump_rear_n_s_per_m = setup.c_damper_rear;
       out.damper_rebound_rear_n_s_per_m = Math.round(setup.c_damper_rear * 1.35);
     }
-    if (typeof setup.k_arb_front === "number" && setup.k_arb_front > 0) {
-      out.roll_stiffness_front_nm_per_rad = setup.k_arb_front;
+    // The ARB rate is N/m at the wheel; the solver field is N*m/rad, so it needs the
+    // track. Without a track the field is left at its preset value, not guessed.
+    // This carries the bar only: the spring's share of the axle roll stiffness
+    // depends on whether k_spring is a wheel rate or a spring-seat rate, which is
+    // the owner's open ruling.
+    const trackF = out.track_width_front_m;
+    const trackR = out.track_width_rear_m;
+    if (typeof setup.k_arb_front === "number" && setup.k_arb_front > 0 && trackF !== undefined) {
+      out.roll_stiffness_front_nm_per_rad = arbWheelRateToRollStiffnessNmPerRad(setup.k_arb_front, trackF);
     }
-    if (typeof setup.k_arb_rear === "number" && setup.k_arb_rear > 0) {
-      out.roll_stiffness_rear_nm_per_rad = setup.k_arb_rear;
+    if (typeof setup.k_arb_rear === "number" && setup.k_arb_rear > 0 && trackR !== undefined) {
+      out.roll_stiffness_rear_nm_per_rad = arbWheelRateToRollStiffnessNmPerRad(setup.k_arb_rear, trackR);
     }
     if (typeof setup.ride_height_front_mm === "number" && setup.ride_height_front_mm > 5) {
       out.ride_height_front_m = setup.ride_height_front_mm / 1000.0;
