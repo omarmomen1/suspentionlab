@@ -6,6 +6,7 @@ import {
   longSolveNote,
   solveElapsedSeconds,
   solveProgressText,
+  stageForLapPhase,
 } from "../lib/solveProgress";
 
 describe("formatElapsed", () => {
@@ -60,5 +61,13 @@ describe("longSolveNote", () => {
     expect(note).toBeTruthy();
     expect(note).toContain("reports no progress");
     expect(longSolveNote(100)).toBe(note);
+  });
+});
+
+describe("stageForLapPhase", () => {
+  it("calls the submit the request stage and the wait for the accepted run the job stage", () => {
+    expect(stageForLapPhase("running")).toBe("request");
+    expect(stageForLapPhase("queued")).toBe("job");
+    expect(stageForLapPhase("polling")).toBe("job");
   });
 });
