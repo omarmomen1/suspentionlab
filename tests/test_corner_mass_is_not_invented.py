@@ -46,9 +46,37 @@ def test_both_masses_missing_are_both_named():
     assert "m_s" in resolution.notice() and "m_u" in resolution.notice()
 
 
-def test_a_zero_or_negative_mass_counts_as_missing():
-    resolution = resolve_corner_masses_with_source({"m_s": 285.0, "m_u": 0.0})
-    assert resolution.assumed == ("m_u",)
+def test_a_supplied_mass_that_cannot_be_a_mass_is_refused_not_replaced():
+    """0 kg and -300 kg are wrong inputs, not missing ones. Replacing either with the
+    class-typical 35 kg would put a number on the page the caller never gave."""
+    import pytest as _pytest
+
+    from suspensionlab.physics.corner_mass import NonPhysicalCornerMass
+
+    for bad in (0.0, -300.0, float("nan"), float("inf"), "not-a-number"):
+        with _pytest.raises(NonPhysicalCornerMass):
+            resolve_corner_masses_with_source({"m_s": 285.0, "m_u": bad})
+    with _pytest.raises(NonPhysicalCornerMass):
+        resolve_corner_masses_with_source({"m_s": -300.0})
+
+
+def test_the_refusal_names_the_field_and_says_it_will_not_substitute():
+    from suspensionlab.physics.corner_mass import NonPhysicalCornerMass
+
+    try:
+        resolve_corner_masses_with_source({"m_s": -300.0})
+    except NonPhysicalCornerMass as exc:
+        message = str(exc)
+    else:  # pragma: no cover - the call above must raise
+        raise AssertionError("a negative sprung mass was accepted")
+    assert "m_s" in message
+    assert "strictly positive" in message
+    assert "-300" in message
+
+
+def test_an_absent_mass_is_still_an_assumption_not_a_refusal():
+    assert resolve_corner_masses_with_source({"m_s": 285.0}).assumed == ("m_u",)
+    assert resolve_corner_masses_with_source({"m_s": 285.0, "m_u": None}).assumed == ("m_u",)
 
 
 def test_the_experiment_still_answers_without_a_mass_and_labels_the_answer():

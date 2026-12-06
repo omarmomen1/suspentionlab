@@ -10,9 +10,15 @@ A caller either supplies the mass or gets a class-typical value that says on the
 the run output and in the constraint detail that it is an assumption. Refusing outright is
 the last resort, not the first: a page that will not answer is a dead page, and the honest
 fix is a number labelled as an assumption, not a blank.
+
+The one case that is refused is a supplied mass that cannot be a mass: -300 kg, 0 kg, NaN,
+or a string that is not a number. That is a wrong input rather than a missing one, and
+replacing it with a class-typical 300 kg would show the caller a number they never gave and
+could not see was not theirs.
 """
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Tuple
 
@@ -66,15 +72,47 @@ class MissingCornerMass(ValueError):
         )
 
 
-def _read(params: Mapping[str, Any], name: str) -> float | None:
-    value = params.get(name)
-    if value is None:
+class NonPhysicalCornerMass(ValueError):
+    """A corner mass was supplied and is not a positive, finite number.
+
+    This is the one case where the app refuses instead of assuming. An absent mass is an
+    input the vehicle record does not have, and a labelled class-typical value is a fair
+    answer to it. A supplied -300 kg or 0 kg is not missing, it is wrong, and quietly
+    replacing it with 300 kg would put a number on the page that the caller never gave and
+    cannot see.
+    """
+
+    def __init__(self, field_name: str, value: Any, context: str = "") -> None:
+        self.field = field_name
+        self.value = value
+        self.context = context
+        named = _FIELD_NAMES.get(field_name, field_name)
+        where = f" for {context}" if context else ""
+        super().__init__(
+            f"{named}{where} must be a strictly positive value; "
+            f"the supplied value is {value!r}. SuspensionLab will not replace a mass you "
+            "supplied with a class-typical one"
+        )
+
+
+_ABSENT = object()
+
+
+def _read(params: Mapping[str, Any], name: str, context: str = "") -> float | None:
+    """The supplied mass, or None when the caller supplied none.
+
+    Raises `NonPhysicalCornerMass` when a value is present and cannot be a mass.
+    """
+    value = params.get(name, _ABSENT)
+    if value is None or value is _ABSENT:
         return None
     try:
         number = float(value)
     except (TypeError, ValueError):
-        return None
-    return number if number > 0.0 else None
+        raise NonPhysicalCornerMass(name, value, context) from None
+    if not math.isfinite(number) or number <= 0.0:
+        raise NonPhysicalCornerMass(name, value, context)
+    return number
 
 
 def resolve_corner_masses_with_source(
@@ -84,12 +122,14 @@ def resolve_corner_masses_with_source(
 
     A supplied positive value is used as given. A missing one falls back to the class-typical
     value and is listed in `assumed`, so every caller can say so wherever the number appears.
+    A supplied value that cannot be a mass raises `NonPhysicalCornerMass`: that is a wrong
+    input, not a missing one, and it is never replaced by an assumption.
     """
     source: Mapping[str, Any] = params or {}
     assumed = []
     values = {}
     for name in ("m_s", "m_u"):
-        supplied = _read(source, name)
+        supplied = _read(source, name, context)
         if supplied is None:
             assumed.append(name)
             values[name] = CLASS_TYPICAL_CORNER_MASS[name]
