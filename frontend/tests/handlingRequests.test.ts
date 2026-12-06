@@ -21,9 +21,16 @@ describe("/handling sends the wheel rate, not the seat rate", () => {
     expect(a.K_spring_r).toBeCloseTo(30000 * 0.6 * 0.6, 9);
   });
 
-  it("refuses a car with no motion ratio instead of sending the seat rate as a wheel rate", () => {
+  it("solves a car with no motion ratio on the labelled assumption, never on the seat rate", () => {
     const { MR_f, MR_r, ...noMr } = car;
-    expect(() => handlingSolverParams(noMr)).toThrow(/motion ratio is not supplied/);
+    const a: any = handlingSolverParams(noMr);
+    // class-typical 0.70, not 1.0: the seat rate is never sent as if it were the wheel rate
+    expect(a.K_spring_f).toBeCloseTo(30000 * 0.7 * 0.7, 9);
+    expect(a.K_spring_f).not.toBeCloseTo(30000, 0);
+  });
+
+  it("still refuses a seat rate that is not a positive number", () => {
+    expect(() => handlingSolverParams({ ...car, K_spring_f: 0 })).toThrow(/positive number/);
   });
 });
 
