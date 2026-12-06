@@ -25,6 +25,7 @@ import numpy as np
 from scipy import signal
 from scipy.fft import rfft, rfftfreq
 
+from suspensionlab.physics.corner_mass import resolve_corner_masses_with_source
 from suspensionlab.physics.quarter_car import (
     QuarterCarParams,
     RoadProfile,
@@ -99,6 +100,9 @@ class TelemetryCorrelationService:
 
         # Real vehicle response aligned to physical quarter-car model
         from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
+        # Fixture data, not a reported number: this builds the synthetic reference trace the
+        # cockpit can be asked for explicitly. The masses here belong to the fixture and are
+        # never presented to a reader as a vehicle's measured or assumed corner mass.
         qc_p = QuarterCarParams(m_s=320.0, m_u=45.0, k_s=35000.0, c=2200.0, k_t=220000.0, MR=0.85)
         dur_sim = min(duration_s, 2.5)
         road_p = RoadProfile(profile_type="sine", amplitude=0.012, frequency=1.8, duration=dur_sim)
@@ -191,6 +195,13 @@ class TelemetryCorrelationService:
         if model_params:
             p_dict.update({k: float(v) for k, v in model_params.items() if isinstance(v, (int, float))})
 
+        # Corner masses come from the caller or from the labelled class-typical assumption.
+        # This module used to carry 320 kg sprung and 45 kg unsprung in DEFAULT_FORWARD_PARAMS
+        # and use them as if the vehicle had supplied them, so the assumption never showed.
+        corner = resolve_corner_masses_with_source(
+            model_params or {}, context="telemetry correlation cockpit"
+        )
+
         # Load or generate telemetry trace
         is_synthetic = TelemetryCorrelationService.is_synthetic_telemetry(telemetry_data)
         if telemetry_data and "time" in telemetry_data and "vert_g" in telemetry_data:
@@ -210,8 +221,8 @@ class TelemetryCorrelationService:
 
         # ── 1. INDEPENDENT FORWARD-MODEL EXECUTION (ANTI-TAUTOLOGY) ────────
         qc_params = QuarterCarParams(
-            m_s=p_dict["m_s"],
-            m_u=p_dict["m_u"],
+            m_s=corner.m_s,
+            m_u=corner.m_u,
             k_s=p_dict["k_s"],
             c=p_dict["c"],
             k_t=p_dict["k_t"],
@@ -277,7 +288,8 @@ class TelemetryCorrelationService:
                 return None
             return arr
 
-        def _add(key, name, unit, measured, simulated, estimated, good, warn, subsystem, evidence, nd=2):
+        def _add(key, name, unit, measured, simulated, estimated, good, warn, subsystem, evidence, nd=2,
+                 assumption=None):
             if not (np.isfinite(simulated) and np.isfinite(measured)):
                 _skip(key, name, unit, "the model or the measurement gave no finite value")
                 return
@@ -286,14 +298,18 @@ class TelemetryCorrelationService:
                 return
             err_abs = abs(simulated - measured)
             err_pct = err_abs / measured * 100.0
-            channels_data.append({
+            row = {
                 "key": key, "name": name, "unit": unit,
                 "measured": round(measured, nd), "simulated": round(simulated, nd),
                 "estimated": round(estimated, nd),
                 "error_abs": round(err_abs, 3), "error_pct": round(err_pct, 1),
                 "status": "good" if err_pct <= good else ("warning" if err_pct <= warn else "diverged"),
                 "subsystem": subsystem, "evidence_source": evidence,
-            })
+            }
+            if assumption:
+                # A simulated value built on an assumed mass says so next to the number.
+                row["assumption"] = assumption
+            channels_data.append(row)
 
         # 1. Ride Acceleration (RMS m/s²)
         vg_arr = _usable("vert_g", "ride_accel", "Ride Acceleration", "m/s²")
@@ -324,7 +340,7 @@ class TelemetryCorrelationService:
             k_s_val = float(p_dict.get("k_s", 35000.0))
             mr_val = float(p_dict.get("MR", 0.85))
             track_val = float(p_dict.get("track", 1.62))
-            m_s_corner = float(p_dict.get("m_s", 320.0))
+            m_s_corner = corner.m_s
             h_arm = float(p_dict.get("h_cg", 0.42)) - float(p_dict.get("rc_height", 0.04))
             k_phi_axle = 0.5 * k_s_val * (mr_val ** 2) * (track_val ** 2)
             k_phi_total = max(2.0 * k_phi_axle + float(p_dict.get("k_arb", 20000.0)), 1000.0)
@@ -334,7 +350,8 @@ class TelemetryCorrelationService:
             s_roll = float((roll_moment / k_phi_total) * (180.0 / np.pi))
             _add("roll_angle", "Chassis Roll", "deg", m_roll, round(s_roll, 2),
                  _estimate_channel(finite_roll, s_roll, gain=0.85), 6.0, 15.0,
-                 "Axle Roll Stiffness", "IMU Gyro & Laser Level")
+                 "Axle Roll Stiffness", "IMU Gyro & Laser Level",
+                 assumption=corner.notice())
 
         # 4. Tire Normal Load (N)
         tl_arr = _usable("tire_load_fl", "tire_load_fl", "Front-Left Tire Load", "N")
@@ -342,10 +359,11 @@ class TelemetryCorrelationService:
             finite_tl = tl_arr[np.isfinite(tl_arr)]
             m_tire_load = float(np.mean(finite_tl))
             # Forward model predicts static + mean aero downforce
-            s_tire_load = (p_dict["m_s"] + p_dict["m_u"]) * 9.81 + 560.0
+            s_tire_load = (corner.m_s + corner.m_u) * 9.81 + 560.0
             _add("tire_load_fl", "Front-Left Tire Load", "N", m_tire_load, round(s_tire_load, 1),
                  _estimate_channel(finite_tl, s_tire_load, gain=0.90), 6.0, 15.0,
-                 "Wheel Load & Contact Patch", "Strain Gauge Pushrod Load Cell", nd=0)
+                 "Wheel Load & Contact Patch", "Strain Gauge Pushrod Load Cell", nd=0,
+                 assumption=corner.notice())
 
         # 5. Suspension Travel (mm)
         rh_arr = _usable("rh_fl", "susp_travel", "Suspension Travel", "mm")
@@ -869,6 +887,10 @@ class TelemetryCorrelationService:
         if model_params:
             p_dict.update({k: float(v) for k, v in model_params.items() if isinstance(v, (int, float))})
 
+        # Corner masses: the caller's, or the labelled class-typical assumption. The module
+        # defaults above are not a vehicle's masses and are no longer used as if they were.
+        corner = resolve_corner_masses_with_source(model_params or {}, context="telemetry correlation")
+
         # Manifest
         manifest = {
             "resampling_frequency_hz": round(sample_rate_hz, 1),
@@ -996,8 +1018,8 @@ class TelemetryCorrelationService:
         if model_type == "quarter_car":
             from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
             qc_p = QuarterCarParams(
-                m_s=p_dict.get("m_s", 320.0),
-                m_u=p_dict.get("m_u", 45.0),
+                m_s=corner.m_s,
+                m_u=corner.m_u,
                 # No fitted scale factors. These used to be k_s x 1.08 and c x 0.92
                 # whatever was sent, which moved the model toward the measured trace
                 # before any comparison was made.
@@ -1190,7 +1212,7 @@ class TelemetryCorrelationService:
 
         elif model_type == "digital_twin":
             from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
-            qc_p = QuarterCarParams(**DEFAULT_FORWARD_PARAMS)
+            qc_p = QuarterCarParams(**{**DEFAULT_FORWARD_PARAMS, "m_s": corner.m_s, "m_u": corner.m_u})
             dur_sim = min(dur_s, 2.5)
             road_p = RoadProfile(profile_type="sine", amplitude=0.0125, frequency=1.82, duration=dur_sim)
             res = run_quarter_car_analysis(qc_p, road_p)
