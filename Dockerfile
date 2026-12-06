@@ -22,6 +22,17 @@ RUN uv venv /opt/venv
 ENV PATH="/opt/venv/bin:$PATH"
 RUN uv pip install -e ".[prod]"
 
+# Compile the full-car numba kernels into the image. NUMBA_CACHE_DIR is a path
+# inside the image, not /tmp: the container's /tmp is recreated with every
+# instance, so a cache there is gone by the time a customer's first solve runs
+# and the six @njit(cache=True) kernels in physics/full_car.py are compiled
+# inside that request. Measured on the Render production build on 2026-12-06:
+# about 24 s for the first solve, about 2 s for the second on the same process.
+ENV NUMBA_CACHE_DIR="/app/.numba_cache"
+RUN mkdir -p /app/.numba_cache \
+    && python -m suspensionlab.physics.warm_numba_cache \
+    && find /app/.numba_cache -name '*.nbi' | wc -l
+
 # Compile native C++ kinematics core for Linux target (fails hard if compiler, Eigen, or pybind11 is missing)
 RUN rm -f src/suspensionlab/physics/kinematics_core*.so \
     && cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
@@ -43,6 +54,8 @@ ENV PATH="/opt/venv/bin:$PATH"
 
 # Copy application code and migration config with correct ownership from builder
 COPY --chown=appuser:appgroup --from=builder /app/src/ /app/src/
+# The compiled numba kernels baked in the builder stage, readable by appuser.
+COPY --chown=appuser:appgroup --from=builder /app/.numba_cache /app/.numba_cache
 COPY --chown=appuser:appgroup --from=builder /app/src/suspensionlab/physics/kinematics_core*.so /app/src/suspensionlab/physics/
 COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
@@ -54,7 +67,9 @@ ENV ENVIRONMENT="PROD"
 ARG GIT_COMMIT=""
 ENV GIT_COMMIT=${GIT_COMMIT}
 ENV PYTHONUNBUFFERED=1
-ENV NUMBA_CACHE_DIR="/tmp"
+# Baked at build time (builder stage) so a cold instance loads the kernels
+# instead of compiling them; the path must match the one the builder warmed.
+ENV NUMBA_CACHE_DIR="/app/.numba_cache"
 
 # Documentation only; the real port comes from $PORT at run time (see CMD).
 EXPOSE 7860 8000
