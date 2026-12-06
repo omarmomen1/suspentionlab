@@ -93,3 +93,21 @@ export function motionRatioNote(r: ResolvedMotionRatio): string {
   if (r.source === "computed") return `motion ratio ${r.value.toFixed(3)}, computed from hardpoints`;
   return `motion ratio ${r.value.toFixed(3)}, assumed class-typical: this workspace carries no spring or damper geometry`;
 }
+
+/**
+ * One line naming every motion ratio the run assumed, for the report, the export and the page
+ * banner. Empty when both corners carry a number the engineer supplied.
+ */
+export function motionRatioAssumptionNotice(
+  front: ResolvedMotionRatio,
+  rear: ResolvedMotionRatio,
+): string | null {
+  const assumed: string[] = [];
+  if (front.source === "assumed") assumed.push(`front ${front.value.toFixed(3)}`);
+  if (rear.source === "assumed") assumed.push(`rear ${rear.value.toFixed(3)}`);
+  if (assumed.length === 0) return null;
+  return (
+    `motion ratio assumed class-typical (${assumed.join(", ")}): this workspace carries no spring or damper geometry, ` +
+    `so the wheel rates and the roll split come from an assumption, not from a measurement or a linkage solve`
+  );
+}

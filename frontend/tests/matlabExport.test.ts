@@ -95,6 +95,14 @@ describe("handling MATLAB export", () => {
     expect(script).toContain("model_assumptions = {");
   });
 
+  it("carries the motion-ratio assumption in the file header when the run assumed one", () => {
+    const notice = "motion ratio assumed class-typical (front 0.700, rear 0.700): no spring or damper geometry in this workspace";
+    const withNote = handlingMatlabScript({ ...INPUT, assumptionNotes: [notice] });
+    expect(withNote).toContain("% Assumption: motion ratio assumed class-typical");
+    expect(withNote).toContain("no spring or damper geometry in this workspace");
+    expect(handlingMatlabScript(INPUT)).not.toContain("% Assumption:");
+  });
+
   it("is not the 366-byte stub", () => {
     expect(script.length).toBeGreaterThan(2000);
   });

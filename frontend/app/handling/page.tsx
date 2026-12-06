@@ -37,6 +37,7 @@ import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from 
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import {
   CLASS_TYPICAL_MOTION_RATIO,
+  motionRatioAssumptionNotice,
   motionRatioNote,
   resolveMotionRatio,
   springRateReading,
@@ -221,6 +222,12 @@ function HandlingDashboard() {
 
   const mrFront = resolveMotionRatio(params.MR_f);
   const mrRear = resolveMotionRatio(params.MR_r);
+  // The assumption travels: the banner, the PDF and the exported script all carry this line,
+  // so a wheel rate computed from an assumed motion ratio cannot reach a reader without it.
+  const assumptionNotes = useMemo(() => {
+    const notice = motionRatioAssumptionNotice(mrFront, mrRear);
+    return notice ? [...assumptionsWarnings, notice] : assumptionsWarnings;
+  }, [assumptionsWarnings, mrFront, mrRear]);
   const springReadingFront = springRateReading(params.K_spring_f, params.MR_f, "front");
   const springReadingRear = springRateReading(params.K_spring_r, params.MR_r, "rear");
   const wheelRateFront = wheelRateFromSeatRate(params.K_spring_f, params.MR_f);
@@ -544,7 +551,7 @@ function HandlingDashboard() {
                   scenario: scenarioData,
                   provenance: provenanceData,
                   validity: validityData,
-                  warnings: assumptionsWarnings,
+                  warnings: assumptionNotes,
                   vehicleLabel: vehicleLabel,
                   telemetry: telemetrySummary,
                 })
@@ -575,8 +582,10 @@ function HandlingDashboard() {
                     setupId: HANDLING_SETUP_ID,
                   },
                   vehicleLabel,
+                  assumptionNotes,
                 });
               }}
+              modelNote={motionRatioAssumptionNotice(mrFront, mrRear) ?? undefined}
             />
           </>
         }
@@ -793,12 +802,12 @@ function HandlingDashboard() {
       >
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
-          {assumptionsWarnings.length > 0 && (
+          {assumptionNotes.length > 0 && (
             <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
               <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
-                <span>{assumptionsWarnings.join(" • ")}</span>
+                <span>{assumptionNotes.join(" • ")}</span>
               </div>
             </div>
           )}
