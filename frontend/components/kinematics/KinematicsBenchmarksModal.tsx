@@ -37,6 +37,9 @@ export default function KinematicsBenchmarksModal({
   const passedCount = benchmarks.filter((b) => b.status === "PASS").length;
   const warnedCount = benchmarks.filter((b) => b.status === "WARN").length;
   const failedCount = benchmarks.filter((b) => b.status === "FAIL").length;
+  const notRunCount = benchmarks.filter(
+    (b) => b.status !== "PASS" && b.status !== "WARN" && b.status !== "FAIL",
+  ).length;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -52,7 +55,9 @@ export default function KinematicsBenchmarksModal({
                 Vehicle Dynamics Benchmarks Verification
               </h3>
               <p className="text-xs text-gray-400">
-                Audited against authoritative vehicle dynamics literature references (Milliken, Gillespie, Dixon, Carroll Smith)
+                Compared against this app&apos;s own class targets for a high-performance car. The named
+                books (Milliken, Gillespie, Dixon, Carroll Smith) define the relations, not the target
+                values, which are not quoted from any page.
               </p>
             </div>
           </div>
@@ -72,9 +77,14 @@ export default function KinematicsBenchmarksModal({
             <span className="text-emerald-400">Passed: <strong>{passedCount}</strong></span>
             {warnedCount > 0 && <span className="text-amber-400">Warnings: <strong>{warnedCount}</strong></span>}
             {failedCount > 0 && <span className="text-rose-400">Failed: <strong>{failedCount}</strong></span>}
+            {notRunCount > 0 && <span className="text-gray-400">Not run: <strong>{notRunCount}</strong></span>}
           </div>
           <span className="text-xs text-cyan-400 uppercase font-semibold">
-            {failedCount === 0 ? "Admissible CAE Envelope" : "Compliance Audit Alert"}
+            {notRunCount > 0
+              ? "Incomplete: checks without data"
+              : failedCount === 0
+              ? "Admissible CAE Envelope"
+              : "Compliance Audit Alert"}
           </span>
         </div>
 
@@ -89,6 +99,8 @@ export default function KinematicsBenchmarksModal({
             const isPass = item.status === "PASS";
             const isWarn = item.status === "WARN";
             const isFail = item.status === "FAIL";
+            const isNotRun = !isPass && !isWarn && !isFail;
+            const hasError = item.error_pct !== null && item.error_pct !== undefined;
 
             return (
               <div
@@ -98,6 +110,8 @@ export default function KinematicsBenchmarksModal({
                     ? "bg-[#11141e]/90 border-emerald-500/30"
                     : isWarn
                     ? "bg-[#161413]/90 border-amber-500/40"
+                    : isNotRun
+                    ? "bg-[#11131a]/90 border-white/10"
                     : "bg-[#181114]/90 border-rose-500/40"
                 }`}
               >
@@ -118,10 +132,12 @@ export default function KinematicsBenchmarksModal({
                           ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/50"
                           : isWarn
                           ? "bg-amber-950/80 text-amber-300 border-amber-500/50"
+                          : isNotRun
+                          ? "bg-white/5 text-gray-300 border-white/15"
                           : "bg-rose-950/80 text-rose-300 border-rose-500/50"
                       }`}
                     >
-                      {item.status} ({(item.error_pct ?? 0).toFixed(1)}% err)
+                      {hasError ? `${item.status} (${item.error_pct!.toFixed(1)}% err)` : `${item.status} (no data)`}
                     </span>
                   </div>
                 </div>
@@ -129,12 +145,16 @@ export default function KinematicsBenchmarksModal({
                 {/* Values comparison grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 text-xs font-mono">
                   <div className="bg-black/30 p-2 rounded border border-white/5">
-                    <span className="text-xs text-gray-400 block uppercase">Literature Reference</span>
+                    <span className="text-xs text-gray-400 block uppercase">App class target</span>
                     <span className="text-gray-200 font-bold">{item.reference_value} {item.unit}</span>
                   </div>
                   <div className="bg-black/30 p-2 rounded border border-white/5">
-                    <span className="text-xs text-gray-400 block uppercase">Current Production</span>
-                    <span className="text-cyan-300 font-bold">{item.production_value} {item.unit}</span>
+                    <span className="text-xs text-gray-400 block uppercase">Computed from your geometry</span>
+                    <span className="text-cyan-300 font-bold">
+                      {item.production_value === null || item.production_value === undefined
+                        ? "not computed"
+                        : `${item.production_value} ${item.unit}`}
+                    </span>
                   </div>
                   <div className="bg-black/30 p-2 rounded border border-white/5">
                     <span className="text-xs text-gray-400 block uppercase">Tolerance Allowed</span>
@@ -142,8 +162,8 @@ export default function KinematicsBenchmarksModal({
                   </div>
                   <div className="bg-black/30 p-2 rounded border border-white/5">
                     <span className="text-xs text-gray-400 block uppercase">Relative Error</span>
-                    <span className={`font-bold ${isPass ? "text-emerald-400" : isWarn ? "text-amber-400" : "text-rose-400"}`}>
-                      {(item.error_pct ?? 0).toFixed(1)}%
+                    <span className={`font-bold ${isPass ? "text-emerald-400" : isWarn ? "text-amber-400" : isNotRun ? "text-gray-400" : "text-rose-400"}`}>
+                      {hasError ? `${item.error_pct!.toFixed(1)}%` : "not run"}
                     </span>
                   </div>
                 </div>
