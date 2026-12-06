@@ -67,6 +67,17 @@ function allText(doc: ReportDocument): string {
   return JSON.stringify(doc);
 }
 
+describe("an assumed motion ratio reaches the PDF", () => {
+  it("prints the assumption as a notice in the assumptions section", () => {
+    const notice =
+      "motion ratio assumed class-typical (front 0.700, rear 0.700): this workspace carries no spring or damper geometry";
+    const doc = handlingReport(input({ warnings: [notice] }));
+    const text = allText(doc);
+    expect(text).toContain("Assumption notice:");
+    expect(text).toContain("no spring or damper geometry");
+  });
+});
+
 describe("the handling export is the run", () => {
   it("prints the car and setup the run used, not a quarter-car template", () => {
     const doc = handlingReport(input());
