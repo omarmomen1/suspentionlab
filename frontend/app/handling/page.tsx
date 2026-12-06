@@ -68,6 +68,7 @@ import PlotBox from "../../components/sim/PlotBox";
 import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
+import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
@@ -207,9 +208,10 @@ function HandlingDashboard() {
     return () => setPageVehicle(null);
   }, [setPageVehicle, pageVehicleLabel]);
 
-  const kRollFront = 0.5 * params.K_spring_f * params.tw_f * params.tw_f + params.K_arb_f;
-  const kRollRear = 0.5 * params.K_spring_r * params.tw_r * params.tw_r + params.K_arb_r;
-  const computedRollDist = kRollFront + kRollRear > 0 ? kRollFront / (kRollFront + kRollRear) : params.roll_dist;
+  const kRollFront = rollStiffnessFront(params);
+  const kRollRear = rollStiffnessRear(params);
+  const computedRollDist = rollDistribution(params);
+  const trackUsed = trackUsedLabel(params);
 
   // Spend a run on mount only where the page policy allows it. Handling does
   // not: the workspace vehicle is seeded a tick after mount, so a mount run is
@@ -601,8 +603,8 @@ function HandlingDashboard() {
             { label: HANDLING_AERO_LABEL, value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
             { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
-            { label: "Roll stiffness F", value: kRollFront.toFixed(0), unit: "Nm/rad" },
-            { label: "Roll stiffness R", value: kRollRear.toFixed(0), unit: "Nm/rad" },
+            { label: "Roll stiffness F", value: withTrack(kRollFront, params.tw_f), unit: "" },
+            { label: "Roll stiffness R", value: withTrack(kRollRear, params.tw_r), unit: "" },
             { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
             { label: "Vehicle speed", value: params.v_init_kph.toFixed(0), unit: "km/h" },
             { label: "Maneuver", value: params.maneuver_type },
@@ -650,6 +652,7 @@ function HandlingDashboard() {
                 <div>
                   <div className="text-xs text-gray-300 font-medium">Front Roll Stiffness %</div>
                   <div className="text-xs text-zinc-400">Live from springs + ARBs</div>
+                  <div className="text-xs text-zinc-400 font-mono">{trackUsed}</div>
                 </div>
                 <div className="text-right font-mono">
                   <div className="text-xs font-bold text-signal">
@@ -691,6 +694,30 @@ function HandlingDashboard() {
                 step={1000.0}
                 min={0}
                 onChange={(v) => setParams({ ...params, K_arb_r: v })}
+              />
+            </ParamSection>
+
+            <ParamSection title="Track Width">
+              <p className="text-xs text-zinc-400">
+                Roll stiffness above is half the spring rate times this track squared, so these two numbers move every
+                figure derived from roll stiffness and every load transfer the solver returns. They start from the
+                workspace vehicle when one is loaded and are yours to change here.
+              </p>
+              <ParameterInput
+                label="Track Width Front"
+                val={params.tw_f}
+                unit="m"
+                step={0.01}
+                min={1.0}
+                onChange={(v) => setParams({ ...params, tw_f: v })}
+              />
+              <ParameterInput
+                label="Track Width Rear"
+                val={params.tw_r}
+                unit="m"
+                step={0.01}
+                min={1.0}
+                onChange={(v) => setParams({ ...params, tw_r: v })}
               />
             </ParamSection>
 
