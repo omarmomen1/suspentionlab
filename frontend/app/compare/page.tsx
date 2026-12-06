@@ -151,6 +151,19 @@ function CompareContent() {
       : result.verdict.replace(/_/g, " ").toLowerCase()
     : null;
 
+  // The backend returns confidence as an object (score_pct / rating / rationale) and sets
+  // score_pct to null when the run does not score itself. Show it only when a score was
+  // actually reported, never a default.
+  const confidencePct = ((): number | null => {
+    const c = result?.confidence as unknown;
+    if (typeof c === "number") return Number.isFinite(c) ? c : null;
+    if (c && typeof c === "object" && "score_pct" in (c as Record<string, unknown>)) {
+      const v = (c as { score_pct?: unknown }).score_pct;
+      return typeof v === "number" && Number.isFinite(v) ? v : null;
+    }
+    return null;
+  })();
+
   const cockpitValue = (id: string): CockpitNumber | null => {
     if (!result) return null;
     switch (id) {
@@ -163,7 +176,7 @@ function CompareContent() {
       case "compare.number.changed":
         return { id, label: "Parameters changed", value: String(result.what_changed?.length ?? 0), tone: "plain" };
       case "compare.number.confidence":
-        return finite(result.confidence) ? { id, label: "Confidence", value: result.confidence.toFixed(2), tone: "plain" } : null;
+        return confidencePct != null ? { id, label: "Confidence", value: confidencePct.toFixed(1), unit: "%", tone: "plain" } : null;
       case "compare.number.r2":
         return finite(result.evidence?.correlation_r2) ? { id, label: "Correlation R²", value: result.evidence.correlation_r2.toFixed(2), tone: "plain" } : null;
       default:
@@ -265,7 +278,7 @@ function CompareContent() {
           ...(result ? [{ label: "Improved", value: String(result.what_improved?.length ?? 0), unit: "metrics" }] : []),
           ...(result ? [{ label: "Worse", value: String(result.what_got_worse?.length ?? 0), unit: "metrics" }] : []),
           ...(result ? [{ label: "Changed", value: String(result.what_changed?.length ?? 0), unit: "parameters" }] : []),
-          ...(result && finite(result.confidence) ? [{ label: "Confidence", value: result.confidence.toFixed(2) }] : []),
+          ...(confidencePct != null ? [{ label: "Confidence", value: confidencePct.toFixed(1), unit: "%" }] : []),
           ...(result && finite(result.evidence?.correlation_r2) ? [{ label: "Correlation R²", value: result.evidence.correlation_r2.toFixed(2) }] : []),
         ].filter((r) => r.value !== ""),
         allInputs: (
