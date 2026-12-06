@@ -66,3 +66,16 @@ def test_running_run_with_a_dead_heartbeat_is_reported_as_failed():
 
 def test_queued_run_is_queued():
     assert public_status(job("QUEUED"))["status"] == "queued"
+
+
+def test_naive_heartbeat_from_sqlite_is_read_as_utc():
+    """SQLite returns a naive datetime for a timestamptz column; that must not raise."""
+    row = job("RUNNING", age_s=5)
+    row.last_heartbeat = row.last_heartbeat.replace(tzinfo=None)
+    assert public_status(row)["status"] == "running"
+
+    stale = job("RUNNING", age_s=STALE_HEARTBEAT_S + 30)
+    stale.last_heartbeat = stale.last_heartbeat.replace(tzinfo=None)
+    view = public_status(stale)
+    assert view["status"] == "failed"
+    assert view["error_kind"] == "instance_stopped"

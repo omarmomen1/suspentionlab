@@ -138,7 +138,7 @@ def start(
     key = str(job_id)
     if key in _ACTIVE and not _ACTIVE[key].done():
         return
-    task = asyncio.get_event_loop().create_task(_execute(job_id, request_data, solver))
+    task = asyncio.get_running_loop().create_task(_execute(job_id, request_data, solver))
     _ACTIVE[key] = task
     task.add_done_callback(lambda _t: _ACTIVE.pop(key, None))
 
@@ -222,6 +222,10 @@ def public_status(job: JobRecord) -> Dict[str, Any]:
     if status in RUNNING_STATUSES:
         beat = job.last_heartbeat
         if beat is not None:
+            # Postgres hands back an aware datetime for a timestamptz column;
+            # SQLite (the test database) hands back a naive one. Both are UTC.
+            if beat.tzinfo is None:
+                beat = beat.replace(tzinfo=timezone.utc)
             age = (_utcnow() - beat).total_seconds()
             if age > STALE_HEARTBEAT_S:
                 return {
