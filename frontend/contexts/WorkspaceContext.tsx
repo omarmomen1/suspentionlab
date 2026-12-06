@@ -172,8 +172,8 @@ export const DEFAULT_TRACK_ID = "spa-francorchamps";
 
 const DEFAULT_VEHICLE: VehicleState = {
   id: "gt3-spec-baseline",
-  name: "GT3 Spec Baseline",
-  version: "1320 kg / 395 kW",
+  name: "Example car (GT3 class, not yours)",
+  version: "default",
   mass_kg: 1320,
   wheelbase_m: 2.65,
   track_width_m: 1.62,
@@ -182,8 +182,8 @@ const DEFAULT_VEHICLE: VehicleState = {
 
 const DEFAULT_SETUP: SetupState = {
   id: "setup-spa-v28",
-  name: "Spa-Francorchamps Aero Rev 28",
-  version: "Rev 28",
+  name: "Example setup (Spa-Francorchamps Rev 28, not yours)",
+  version: "default",
   k_spring_front: 32000,
   k_spring_rear: 38000,
   c_damper_front: 2400,
