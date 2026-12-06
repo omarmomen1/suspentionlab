@@ -60,6 +60,9 @@ COPY --chown=appuser:appgroup --from=builder /app/src/suspensionlab/physics/kine
 COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
 
+# Image build time, published by /health and /ready (no secrets, UTC).
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
+
 # Environment configuration
 ENV PYTHONPATH="/app/src"
 ENV ENVIRONMENT="PROD"
