@@ -1,12 +1,12 @@
 {
     "manifests": {
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
-        "docs/phase3e_frozen_phase3d_manifest.json": "d09b85e233dd6c0b1b3db1bb264487c79176b9173107dd41d7b9628374ce80b8",
-        "docs/phase3g_frozen_phase3f1_manifest.json": "aa04546c5c0356cedfedb061842c2a6cb249677dff6130bccf3a3a0189ef0085",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "ec4bbfa7e17bf6e7947057952b25c5d4531f93b25121a7db6416190edd0f3813",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "03749f604fb3df6d6723f79e8b66f5aa295ac40b7ca2507c0e557c7b0bb6a529",
-        "docs/phase3o_preregistration_manifest.json": "dd4344c16e71b5020b494bcbf0818eda7f89970e866f26403d0e3a9a08972e72",
-        "docs/phase3p_preregistration_manifest.json": "8caf9f2ef317922e5cb7a9198f32558f5da850c84f22ba9dbfee0070e6897c8f"
+        "docs/phase3e_frozen_phase3d_manifest.json": "360e546c23a89b8272a5459172eb12723a9da74f671abe60d976c2f8b3f97b09",
+        "docs/phase3g_frozen_phase3f1_manifest.json": "f161ca92e0ef5907bb89c03bb8ab130b7a52b496be87cf02ea30304e69e8d31b",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "2240a3a2b1bd17945e7f398d537cf6d9ce00015cc3ae11e22bb67595e9ba76a3",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "32ebf78618e5960f01072cdc0031f888815b29b4897b9bd4cc4324e423962130",
+        "docs/phase3o_preregistration_manifest.json": "407477e55eb024c5138c371ac6ee154ba971667147691f42a025d97c3dea920b",
+        "docs/phase3p_preregistration_manifest.json": "1e6c217d5427929783f46018e845e881c108f5f72d4249ca2276490287bc1a2e"
     },
     "physics": {
         "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
@@ -51,7 +51,7 @@
         "src/suspensionlab/physics/lap_sim.py": "097dbcff8d6e8a432f61b90c019558b33e50055608973be1128351cde8baa674",
         "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
         "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
-        "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",
+        "src/suspensionlab/physics/magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
         "src/suspensionlab/physics/model_validity.py": "36eef90f9553a4cb88c9c0aaf0014f315fd9f35d881e9aa0507f13b8c9912fb2",
         "src/suspensionlab/physics/monte_carlo.py": "95266172e60e6db90706892e0d1d04471701a6ebcc64a3c1404544732fa21bc3",
         "src/suspensionlab/physics/optimization_engine.py": "c76abe1953f3758d86cca0a2581fa257a0f1d1d180dc1de85d42a67d0574dd87",
@@ -211,6 +211,10 @@
         "number_provenance_handling_confidence_notes": "Number provenance fix (P3-2): compare_handling_setups returned a constant confidence of 94.0 / HIGH with a rationale claiming validated Pacejka and kinematics data on every call. It now returns score_pct None and rating NOT SCORED, pointing at the separate validity report that claims VALIDATED only with a telemetry correlation, calibrated tire and aero data and a kinematics PASS. Frontend shows 'not scored' instead of a percentage. Previous hash preserved in number_provenance_handling_confidence_previous_hashes.",
         "number_provenance_handling_confidence_previous_hashes": {
             "src/suspensionlab/physics/handling_analysis.py": "942d26eab17ff9a6a127c430d19c9893940f66d8dccabb9047d63501db6001d7"
-        }
+        },
+        "wave_tyre_mf52_cliffs_previous_hashes": {
+            "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048"
+        },
+        "wave_tyre_mf52_cliffs_notes": "Re-certification, single-purpose: magic_formula.py, two extrapolation cliffs that are wrong for any tyre and need no measured data to show. (1) The load-sensitive coefficients were evaluated at dfz=(Fz-Fz0)/Fz0 with no envelope, so mu_y reached zero at 46 kN and the model returned no force at all from there up (6000 N peak at 40 kN, 2200 at 44 kN, 568 at 45.5 kN, 0 at 46 kN); they are now evaluated at the edge of the declared 500-18000 N validity envelope, so the force stays defined and the operating point is reported OUT_OF_DOMAIN. (2) The thermal factor max(0.55, 1 - 0.00015*dT^2) was floored on both sides, so 0 C and 300 C produced identical force and overheating cost nothing past 140 C; the quadratic is unchanged wherever it still says something and is now allowed to keep falling on the hot side, with a 0.02 numerical guard rather than a grip claim. Proof: tests/test_tyre_physics_constraints.py. No measured-data correlation is claimed. Previous hash preserved in wave_tyre_mf52_cliffs_previous_hashes. The combined-slip friction-limit shape is not part of this re-certification."
     }
 }
