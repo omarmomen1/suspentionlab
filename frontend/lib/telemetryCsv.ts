@@ -1,3 +1,4 @@
+import contract from "./channelContract.json";
 import { DERIVED_RH_FL, DERIVED_VERT_G } from "./correlationDerivedChannels";
 
 export const CHANNEL_META: Record<string, { name: string; unit: string }> = {
@@ -18,48 +19,36 @@ export const CHANNEL_META: Record<string, { name: string; unit: string }> = {
   engine_rpm: { name: "Engine RPM", unit: "rpm" },
 };
 
-/** Unit tokens a header may carry, longest first so 'km_h' wins over 'h'. */
-const UNIT_TOKENS = ["km_h", "kmh", "kph", "mph", "m_s", "mps", "ms2", "m_s2", "kpa", "psi", "bar", "mm", "deg", "rad", "rpm", "pct", "percent", "g", "m"];
-
-/** How a stated unit converts into the unit the API expects for that channel. */
-const UNIT_SCALES: Record<string, Record<string, number>> = {
-  speed: { "km/h": 1 / 3.6, kmh: 1 / 3.6, kph: 1 / 3.6, mph: 0.44704, "m/s": 1, mps: 1 },
-  distance: { m: 1, km: 1000 },
-  damper_fl: { mm: 1, m: 1000 },
-  damper_fr: { mm: 1, m: 1000 },
-  damper_rl: { mm: 1, m: 1000 },
-  damper_rr: { mm: 1, m: 1000 },
-  rh_fl: { mm: 1, m: 1000 },
-  lat_g: { g: 1, "m/s2": 1 / 9.80665, "m/s^2": 1 / 9.80665 },
-  long_g: { g: 1, "m/s2": 1 / 9.80665, "m/s^2": 1 / 9.80665 },
-  vert_g: { g: 1, "m/s2": 1 / 9.80665, "m/s^2": 1 / 9.80665 },
-  steer: { deg: 1, rad: 57.29577951308232 },
-  brake: { bar: 1, kpa: 0.01, psi: 0.0689476 },
-  throttle: { "%": 1, pct: 1, percent: 1 },
-  engine_rpm: { rpm: 1 },
+type ContractChannel = {
+  unit: string;
+  api_key: string;
+  aliases: Record<string, number>;
+  exact_aliases?: string[];
+  units: Record<string, number>;
 };
 
-const CANONICAL_ALIASES: Record<string, string> = {};
-function alias(key: string, names: string[]) {
-  for (const n of names) CANONICAL_ALIASES[n] = key;
+/**
+ * The channel vocabulary comes from the Python ontology, generated into
+ * channelContract.json. Nothing here is hand-maintained: add an alias in the map
+ * and regenerate (python3 scripts/export_channel_contract.py).
+ */
+const CONTRACT_CHANNELS = (contract as { channels: Record<string, ContractChannel> }).channels;
+
+const EXACT_ALIASES: Record<string, string> = {};
+const SUBSTRING_ALIASES: Array<{ alias: string; key: string }> = [];
+for (const [key, entry] of Object.entries(CONTRACT_CHANNELS)) {
+  for (const alias of Object.keys(entry.aliases)) {
+    EXACT_ALIASES[alias] = key;
+    // Single tokens such as "t" and "v" are exact-only: as substrings they would
+    // match throttle and every header with a v in it.
+    if (alias.length >= 4) SUBSTRING_ALIASES.push({ alias, key });
+  }
+  for (const alias of entry.exact_aliases ?? []) EXACT_ALIASES[alias] = key;
 }
-alias("time", ["t", "timestamp", "time_s", "sec", "seconds", "elapsed_time", "time"]);
-alias("distance", ["dist", "distance_m", "lap_dist", "distance"]);
-alias("speed", ["gps_speed", "v", "vehicle_speed", "speed_kmh", "v_kph", "ground_speed", "car_speed", "speed"]);
-alias("lat_g", ["g_lat", "latacc", "lat_acc", "lataccel", "lat_accel", "ay", "lateral_acc", "lat_g", "g_force_lat"]);
-alias("long_g", ["g_lon", "inlineacc", "lonacc", "lon_g", "lonaccel", "longaccel", "ax", "long_acc", "long_g", "g_force_long"]);
-alias("vert_g", ["g_vert", "vertacc", "az", "vert_g", "vertaccel", "vert_acc", "heave_accel", "g_force_vert"]);
-alias("damper_fl", ["susptravel_fl", "susp_fl", "damper_fl", "damper_disp_fl"]);
-alias("damper_fr", ["susptravel_fr", "susp_fr", "damper_fr", "damper_disp_fr"]);
-alias("damper_rl", ["susptravel_rl", "susp_rl", "damper_rl", "damper_disp_rl"]);
-alias("damper_rr", ["susptravel_rr", "susp_rr", "damper_rr", "damper_disp_rr"]);
-alias("steer", ["steerangle", "steer_deg", "steering", "steer", "steering_angle"]);
-alias("brake", ["brakepress_f", "brake_front", "brake_press", "brake"]);
-alias("throttle", ["throttlepos", "throttle_pos", "tps", "throttle"]);
-alias("engine_rpm", ["enginerpm", "rpm", "engine_rpm"]);
+SUBSTRING_ALIASES.sort((a, b) => b.alias.length - a.alias.length);
 
 export interface ParsedHeader {
-  /** Canonical channel the API understands, or null when the header names nothing we know. */
+  /** The channel name the API and the pages use, or null when the header names nothing we know. */
   key: string | null;
   /** The unit the header stated, if any. */
   unit: string | null;
@@ -89,29 +78,29 @@ export function parseHeaderName(rawHeader: string): ParsedHeader {
     unit = bracket[1].trim();
   }
 
-  let norm = normalizeToken(base);
-  if (!CANONICAL_ALIASES[norm] && !unit) {
-    for (const token of UNIT_TOKENS) {
-      const suffix = "_" + token;
-      if (norm.endsWith(suffix) && norm.length > suffix.length) {
-        const candidate = norm.slice(0, -suffix.length);
-        if (CANONICAL_ALIASES[candidate]) {
-          norm = candidate;
-          unit = token.replace(/_/g, "/");
-          break;
-        }
-      }
+  const norm = normalizeToken(base);
+  let ontologyKey: string | null = EXACT_ALIASES[norm] ?? null;
+  if (!ontologyKey) {
+    const hit = SUBSTRING_ALIASES.find((candidate) => norm.includes(candidate.alias));
+    if (hit) ontologyKey = hit.key;
+  }
+
+  let scale = 1;
+  if (ontologyKey) {
+    const entry = CONTRACT_CHANNELS[ontologyKey];
+    scale = entry.aliases[norm] ?? 1;
+    if (unit) {
+      const token = unit.trim().toLowerCase().replace(/\s+/g, "");
+      if (entry.units[token] !== undefined) scale = entry.units[token];
     }
   }
 
-  const key = CANONICAL_ALIASES[norm] ?? null;
-  let scale = 1;
-  if (key && unit) {
-    const table = UNIT_SCALES[key];
-    const token = unit.trim().toLowerCase().replace(/\s+/g, "");
-    if (table && table[token] !== undefined) scale = table[token];
-  }
-  return { key, unit, scale, raw };
+  return {
+    key: ontologyKey ? CONTRACT_CHANNELS[ontologyKey].api_key : null,
+    unit,
+    scale,
+    raw,
+  };
 }
 
 /** Canonical channel name for a raw header, or null when it names nothing we know. */
