@@ -655,45 +655,50 @@ def compare_handling_setups(
     delta_tau = tau_b - tau_a
 
     # 5. Formulate structured engineering diagnosis
+    # A row appears when the parameter moved at all, not when it moved past a threshold, and
+    # the delta is printed at a precision that can show the move. The gates used to be 50 Nm/rad
+    # on the bars, 5 mm on the CG height and 1 kg on mass with deltas rounded to whole units, so a
+    # real 40 Nm/rad bar step produced no row at all and the panel said nothing changed. That is
+    # worse than a wrong number: it reads as a checked result.
     what_changed: List[Dict[str, Any]] = []
-    if abs(delta_roll_dist) > 0.005:
+    if delta_roll_dist != 0.0:
         what_changed.append({
             "parameter": "Roll Stiffness Distribution (Front %)",
             "setup_a": f"{r_dist_a * 100:.1f}%",
             "setup_b": f"{r_dist_b * 100:.1f}%",
-            "delta": f"{delta_roll_dist * 100:+.1f}%",
+            "delta": format_measured_delta(delta_roll_dist * 100, "%"),
             "direction": "STIFFER_FRONT" if delta_roll_dist > 0 else "STIFFER_REAR"
         })
-    if abs(delta_k_arb_f) > 50.0:
+    if delta_k_arb_f != 0.0:
         what_changed.append({
             "parameter": "Front Anti-Roll Bar Stiffness",
             "setup_a": f"{setup_a.K_arb_f:.0f} Nm/rad",
             "setup_b": f"{setup_b.K_arb_f:.0f} Nm/rad",
-            "delta": f"{delta_k_arb_f:+.0f} Nm/rad",
+            "delta": format_measured_delta(delta_k_arb_f, "Nm/rad"),
             "direction": "STIFFER" if delta_k_arb_f > 0 else "SOFTER"
         })
-    if abs(delta_k_arb_r) > 50.0:
+    if delta_k_arb_r != 0.0:
         what_changed.append({
             "parameter": "Rear Anti-Roll Bar Stiffness",
             "setup_a": f"{setup_a.K_arb_r:.0f} Nm/rad",
             "setup_b": f"{setup_b.K_arb_r:.0f} Nm/rad",
-            "delta": f"{delta_k_arb_r:+.0f} Nm/rad",
+            "delta": format_measured_delta(delta_k_arb_r, "Nm/rad"),
             "direction": "STIFFER" if delta_k_arb_r > 0 else "SOFTER"
         })
-    if abs(delta_hcg) > 0.005:
+    if delta_hcg != 0.0:
         what_changed.append({
             "parameter": "Center of Gravity Height",
             "setup_a": f"{setup_a.h_cg_s * 1000:.0f} mm",
             "setup_b": f"{setup_b.h_cg_s * 1000:.0f} mm",
-            "delta": f"{delta_hcg * 1000:+.0f} mm",
+            "delta": format_measured_delta(delta_hcg * 1000, "mm"),
             "direction": "HIGHER" if delta_hcg > 0 else "LOWER"
         })
-    if abs(delta_mass) > 1.0:
+    if delta_mass != 0.0:
         what_changed.append({
             "parameter": "Vehicle Mass",
             "setup_a": f"{setup_a.m:.0f} kg",
             "setup_b": f"{setup_b.m:.0f} kg",
-            "delta": f"{delta_mass:+.0f} kg",
+            "delta": format_measured_delta(delta_mass, "kg"),
             "direction": "HEAVIER" if delta_mass > 0 else "LIGHTER"
         })
 
