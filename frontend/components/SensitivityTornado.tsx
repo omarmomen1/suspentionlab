@@ -3,7 +3,7 @@
 import React, { useState, useCallback } from "react";
 import { Zap, AlertTriangle, TrendingUp, Activity } from "lucide-react";
 import SessionEndedNotice from "./sim/SessionEndedNotice";
-import { problemFromResponse, problemFromThrown, isSessionProblem, isAccessProblem, type ApiProblem } from "../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, isSessionProblem, isAccessProblem, type ApiProblem } from "../lib/apiProblem";
 import Plot from "./sim/Plot";
 import { apiFetch } from "../lib/api";
 import { hoverLabel } from "./sim/theme";
@@ -75,7 +75,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
       }
       setData(await res.json());
     } catch (e) {
-      setError(problemFromThrown(e, "Sensitivity analysis failed"));
+      setError(isNetworkFailure(e) ? networkProblem() : problemFromThrown(e, "Sensitivity analysis failed"));
     } finally {
       setLoading(false);
     }

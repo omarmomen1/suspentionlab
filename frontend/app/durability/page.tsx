@@ -3,7 +3,7 @@
 import { useState, Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
 import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
-import { problemFromResponse, problemFromThrown, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -121,7 +121,7 @@ function DurabilityDashboard() {
       setResult(await resp.json());
       setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: unknown) {
-      setError(problemFromThrown(e, "Analysis failed"));
+      setError(isNetworkFailure(e) ? networkProblem() : problemFromThrown(e, "Analysis failed"));
     } finally {
       setLoading(false);
     }

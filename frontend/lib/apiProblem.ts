@@ -15,6 +15,8 @@ export interface ApiProblem {
   type?: string;
   code?: string;
   requestId?: string;
+  /** The request never reached the server. No status exists, because nothing answered. */
+  network?: boolean;
 }
 
 /** Shared wording: a 401 is a session problem, never a solver problem. */
@@ -90,10 +92,46 @@ export function asProblem(value: unknown): ApiProblem | null {
         type: typeof v.type === "string" ? v.type : undefined,
         code: typeof v.code === "string" ? v.code : undefined,
         requestId: typeof v.requestId === "string" ? v.requestId : undefined,
+        network: v.network === true ? true : undefined,
       };
     }
   }
   return { message: String(value) };
+}
+
+/** Wording for a request that never got an answer. Nothing was simulated. */
+export const NETWORK_FAILURE_MESSAGE =
+  "The server could not be reached, so no result came back. Check your connection and retry.";
+
+/**
+ * What a retry costs, in the only place the customer will ever read it.
+ *
+ * A dropped connection hides two different facts behind one symptom: the request
+ * may never have left the browser, or it may have reached the API and run. The
+ * page cannot tell which, so this says both cases and claims neither.
+ */
+export const NETWORK_CHARGE_NOTE =
+  "If this request reached the server it is charged as the run it was and a retry is a second run; if it never arrived, the retry is the first run charged.";
+
+/**
+ * Whether a thrown value means "the request never reached the server" rather than
+ * "the server answered with a failure". fetch rejects with a TypeError whose message
+ * differs per browser ("Failed to fetch", "Load failed", "NetworkError when attempting
+ * to fetch resource"); node says "fetch failed". An AbortError is a deliberate cancel,
+ * not a network failure.
+ */
+export function isNetworkFailure(err: unknown): boolean {
+  if (!err || typeof err !== "object") return false;
+  const name = String((err as { name?: unknown }).name ?? "");
+  const message = String((err as { message?: unknown }).message ?? "");
+  if (name === "AbortError") return false;
+  if (name === "NetworkError") return true;
+  return /failed to fetch|load failed|fetch failed|network ?error|network request failed|connection (refused|reset)/i.test(message);
+}
+
+/** The problem for a request that never got an answer: no status, no reference, no solver. */
+export function networkProblem(message: string = NETWORK_FAILURE_MESSAGE): ApiProblem {
+  return { message, network: true };
 }
 
 /** A 401, or a credential-rejection code with no status, is a session problem. */

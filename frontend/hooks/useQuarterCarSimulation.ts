@@ -11,7 +11,7 @@ import { useState, useEffect, useRef } from "react";
 import { saveSimulationToHistory } from "../components/SimHistory";
 import type { ValidityReport } from "../components/ModelValidity";
 import { apiFetch } from "../lib/api";
-import { problemFromResponse, problemFromThrown, type ApiProblem } from "../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, type ApiProblem } from "../lib/apiProblem";
 import { formatQuarterCarCompletionToast } from "../lib/quarterCarToast";
 
 import {
@@ -222,7 +222,9 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
       if (err.name === "AbortError") {
         return;
       }
-      const problem = problemFromThrown(err, "Simulation failed");
+      const problem = isNetworkFailure(err)
+        ? networkProblem()
+        : problemFromThrown(err, "Simulation failed");
       setSimError(problem);
       showToast(problem.message, "error");
       setLoadingStage(null);
