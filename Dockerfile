@@ -103,4 +103,4 @@ RUN python /app/verify_numba_cache_hit.py
 # The host-provided port wins: Render and Cloud Run inject $PORT, a Hugging Face
 # Docker Space expects 7860 and sets nothing. docker-compose and the Helm chart
 # pin PORT=8000 so their published port is unchanged.
-CMD ["sh", "-c", "exec python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 2"]
+CMD ["sh", "-c", "exec python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1"]
