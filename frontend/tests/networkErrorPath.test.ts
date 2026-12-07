@@ -43,7 +43,7 @@ describe("a request that never reached the server is not a solver failure", () =
 
     const html = render(problem, { onRetry: () => {} });
     expect(html).toContain("The server could not be reached");
-    expect(html).toContain("nothing was simulated");
+    expect(html).toContain("no result came back");
     expect(html).toContain("Retry");
     expect(html).not.toContain("Numerical Solver Execution");
     expect(html).not.toContain("Backend Solver Service");
@@ -64,7 +64,21 @@ describe("a request that never reached the server is not a solver failure", () =
     expect(html).not.toContain("The server could not be reached");
   });
 
-  it("the wording says nothing was simulated, and never claims a result", () => {
-    expect(NETWORK_FAILURE_MESSAGE.toLowerCase()).toContain("nothing was simulated");
+  it("the wording never claims the solver did not run, because the page cannot know", () => {
+    const wording = NETWORK_FAILURE_MESSAGE.toLowerCase();
+    // A dropped connection is also what a request that reached the API and was
+    // still solving looks like. Claiming "nothing was simulated" would be a
+    // statement the page has no evidence for.
+    expect(wording).not.toContain("nothing was simulated");
+    expect(wording).not.toContain("no solver ran");
+    expect(wording).not.toContain("did not start");
+    expect(wording).toContain("no result came back");
+  });
+
+  it("says plainly that a run which did reach the server counts, and a retry is a new one", () => {
+    const diag = parseEngineeringError(networkProblem());
+    expect(diag.impact).toContain("counts as the one run it was");
+    expect(diag.impact).toContain("a retry is a new run");
+    expect(diag.whatCannotBeClaimed).toContain("Any result from this request");
   });
 });

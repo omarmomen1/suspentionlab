@@ -101,7 +101,7 @@ export function asProblem(value: unknown): ApiProblem | null {
 
 /** Wording for a request that never got an answer. Nothing was simulated. */
 export const NETWORK_FAILURE_MESSAGE =
-  "The server could not be reached, so nothing was simulated. Check your connection and retry.";
+  "The server could not be reached, so no result came back. Check your connection and retry.";
 
 /**
  * Whether a thrown value means "the request never reached the server" rather than

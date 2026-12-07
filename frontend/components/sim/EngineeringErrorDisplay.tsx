@@ -95,23 +95,26 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   // succeed with the same dead session.
   const detailText = typeof detail === "string" ? detail : JSON.stringify(detail);
 
-  // The request never reached the server. That is not a solver failure and has no
+  // No answer arrived from the server. That is not a solver failure and it has no
   // status, type or reference to show, so it gets its own answer instead of the
-  // solver's: nothing was simulated, and Retry is the right thing to offer.
+  // solver's diagnostics. What it must NOT say is that nothing ran: a dropped
+  // connection is also what a request that reached the API and was still solving
+  // looks like, and the page cannot tell those apart.
   if ((err as any)?.network === true) {
     return {
-      cause: "The request did not reach the server, so no solver ran.",
-      impact: "Nothing was simulated. No engineering result was produced or lost.",
+      cause: "The page received no answer from the server, so this request has no result.",
+      impact:
+        "Whether the solver ran cannot be known from here: the request may never have arrived, or it may have arrived and finished after the connection dropped. If it ran, it counts as the one run it was, and a retry is a new run.",
       nextAction: NETWORK_FAILURE_MESSAGE,
       what: "Network request",
       where: "Browser to API",
       why: "No response was received from the API.",
       whatToDo: NETWORK_FAILURE_MESSAGE,
-      whatFailed: "The request did not reach the server",
-      whyFailed: "No response was received from the API.",
+      whatFailed: "No answer arrived from the server",
+      whyFailed: "The connection dropped, or the request never left the browser.",
       whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
-      whatCannotBeClaimed: "Any result from this run. The solver did not start.",
-      whatUserCanDoNext: "Check the connection, then retry.",
+      whatCannotBeClaimed: "Any result from this request. The page never received one.",
+      whatUserCanDoNext: "Check the connection, then retry. A retry is a new run.",
       requestId,
       rawDetails: detailText,
       severity: "NETWORK",
