@@ -143,7 +143,7 @@ export function WakePanel({ awake, elapsedSeconds, answeredMs, onCheckAgain }: W
 export default function WakeGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const gated = isWakeGated(pathname);
-  const { phase, elapsedSeconds, answeredMs, probeNow } = useApiWake(gated);
+  const { phase, elapsedSeconds, answeredMs, probeNow, holdExpired } = useApiWake(gated);
 
   const [visible, setVisible] = useState(false);
   const [awake, setAwake] = useState(false);
@@ -178,6 +178,16 @@ export default function WakeGate({ children }: { children: React.ReactNode }) {
       clearTimeout(lift);
     };
   }, [awake]);
+
+  // Out of patience: the panel leaves without ever saying the service is ready. A
+  // visitor shown a page that then fails is better served than one held behind a panel
+  // that will not lift.
+  useEffect(() => {
+    if (!holdExpired || !visible || awake) return;
+    setLeaving(true);
+    const lift = setTimeout(() => setVisible(false), 260);
+    return () => clearTimeout(lift);
+  }, [holdExpired, visible, awake]);
 
   return (
     <>

@@ -120,6 +120,20 @@ export async function probeWake(origin: string, options: ProbeOptions = {}): Pro
 export const MAX_WAKE_PROBE_FAILURES = 2;
 
 /**
+ * The longest the panel may hold the page. A probe that keeps answering "not yet" is
+ * not proof that the service is coming back: a backend that is up but never reports
+ * awake, or a probe aimed at the wrong service, would otherwise hold a visitor
+ * forever. At this point the panel leaves without claiming the service is ready, and
+ * the page underneath shows whatever is actually true.
+ */
+export const WAKE_HOLD_LIMIT_SECONDS = 240;
+
+/** True once the panel has held the page as long as it is allowed to. */
+export function wakeHoldExpired(elapsedSeconds: number): boolean {
+  return elapsedSeconds >= WAKE_HOLD_LIMIT_SECONDS;
+}
+
+/**
  * What one answer from /api/wake means for the page.
  *
  * The endpoint exists to say whether the service answered, so its own failure must
@@ -256,7 +270,13 @@ export function wakeShowsStatusLink(elapsedSeconds: number): boolean {
  * behind it. /status is the page that measures the service: it must always render,
  * or the one surface that reports a fault would itself be hidden by the fault.
  */
-const UNGATED_PREFIXES = ["/pricing", "/legal", "/docs", "/status", "/health", "/ready"];
+/**
+ * Paths the panel never covers. /status is the page that measures the service: it
+ * must always render, or the one surface that reports a fault would itself be hidden
+ * by the fault. /auth is the same argument and a stronger one: a panel that stops a
+ * visitor reaching the sign-in form stops them using the app at all.
+ */
+const UNGATED_PREFIXES = ["/pricing", "/legal", "/docs", "/status", "/health", "/ready", "/auth"];
 
 export function isWakeGated(pathname: string | null | undefined): boolean {
   const path = typeof pathname === "string" ? pathname : "";

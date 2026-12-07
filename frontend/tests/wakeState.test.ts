@@ -6,6 +6,8 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/quarter-car" }));
 
 import {
   MAX_WAKE_PROBE_FAILURES,
+  WAKE_HOLD_LIMIT_SECONDS,
+  wakeHoldExpired,
   WAKE_SLOW_AFTER_SECONDS,
   WAKE_STALLED_AFTER_SECONDS,
   formatWakeClock,
@@ -190,7 +192,10 @@ describe("the routes the waking state covers", () => {
   it("covers the studios and the pages that cannot work without the API", () => {
     expect(isWakeGated("/quarter-car")).toBe(true);
     expect(isWakeGated("/full-car")).toBe(true);
-    expect(isWakeGated("/auth/login")).toBe(true);
+    // The sign-in form is never covered: a panel that stops a visitor reaching it
+    // stops them using the app at all.
+    expect(isWakeGated("/auth/login")).toBe(false);
+    expect(isWakeGated("/auth/register")).toBe(false);
     expect(isWakeGated("/settings")).toBe(true);
   });
 });
@@ -232,5 +237,25 @@ describe("the panel a visitor actually sees", () => {
   it("offers the status page only after a wait that is no longer a cold start", () => {
     expect(visibleText(renderPanel({ elapsedSeconds: 30 }))).not.toContain("Service status");
     expect(visibleText(renderPanel({ elapsedSeconds: WAKE_STALLED_AFTER_SECONDS }))).toContain("Service status");
+  });
+});
+
+
+describe("how long the panel may hold the page", () => {
+  it("holds while the service has not answered and the limit has not passed", () => {
+    expect(wakeHoldExpired(0)).toBe(false);
+    expect(wakeHoldExpired(WAKE_HOLD_LIMIT_SECONDS - 1)).toBe(false);
+  });
+
+  it("gives up at the limit rather than holding a visitor forever", () => {
+    // A probe that keeps answering "not yet" is not proof the service is coming back:
+    // a backend that is up but never reports awake, or a probe aimed at the wrong
+    // service, would otherwise hold the page indefinitely.
+    expect(wakeHoldExpired(WAKE_HOLD_LIMIT_SECONDS)).toBe(true);
+    expect(wakeHoldExpired(WAKE_HOLD_LIMIT_SECONDS + 60)).toBe(true);
+  });
+
+  it("sets the limit well after the panel has said the wait is running long", () => {
+    expect(WAKE_HOLD_LIMIT_SECONDS).toBeGreaterThan(WAKE_STALLED_AFTER_SECONDS);
   });
 });

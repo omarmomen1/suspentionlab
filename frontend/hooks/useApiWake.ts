@@ -17,7 +17,13 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { API_AWAKE_EVENT, WAKE_CLIENT_TIMEOUT_MS, WAKE_POLL_INTERVAL_MS, wakeReading } from "../lib/wake";
+import {
+  API_AWAKE_EVENT,
+  WAKE_CLIENT_TIMEOUT_MS,
+  WAKE_POLL_INTERVAL_MS,
+  wakeHoldExpired,
+  wakeReading,
+} from "../lib/wake";
 
 export type WakePhase = "checking" | "starting" | "awake";
 
@@ -31,6 +37,11 @@ export interface ApiWake {
   attempts: number;
   /** Ask again now, for the panel's "Check again" control. */
   probeNow: () => void;
+  /**
+   * True once the panel has held the page as long as it is allowed to. The page is
+   * revealed at that point without the panel ever claiming the service is ready.
+   */
+  holdExpired: boolean;
 }
 
 export function useApiWake(enabled: boolean): ApiWake {
@@ -38,6 +49,7 @@ export function useApiWake(enabled: boolean): ApiWake {
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [answeredMs, setAnsweredMs] = useState<number | null>(null);
   const [attempts, setAttempts] = useState(0);
+  const [holdExpired, setHoldExpired] = useState(false);
 
   const startedAtRef = useRef<number>(Date.now());
   const awakeRef = useRef(false);
@@ -130,10 +142,16 @@ export function useApiWake(enabled: boolean): ApiWake {
   useEffect(() => {
     if (!enabled || phase === "awake") return;
     const id = setInterval(() => {
-      setElapsedSeconds(Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000)));
+      const seconds = Math.max(0, Math.floor((Date.now() - startedAtRef.current) / 1000));
+      setElapsedSeconds(seconds);
+      if (wakeHoldExpired(seconds)) {
+        // Out of patience: stop asking and let the page speak for itself.
+        clearPoll();
+        setHoldExpired(true);
+      }
     }, 1000);
     return () => clearInterval(id);
-  }, [enabled, phase]);
+  }, [enabled, phase, clearPoll]);
 
-  return { phase, elapsedSeconds, answeredMs, attempts, probeNow };
+  return { phase, elapsedSeconds, answeredMs, attempts, probeNow, holdExpired };
 }
