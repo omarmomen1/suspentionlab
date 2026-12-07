@@ -285,21 +285,26 @@ function HandlingDashboard() {
             max_ay_g: HANDLING_MAX_AY_G,
             setup_id: HANDLING_SETUP_ID,
           }),
-        scenario: (p) =>
+        // The run id comes from the diagram call above. Without it here the server opens
+        // a second run for the same press and charges for it, which is the defect this
+        // page exists to prove fixed.
+        scenario: (p, runId) =>
           HandlingApi.runHandlingScenario({
             params: handlingSolverParams(p),
             scenario_type: p.maneuver_type,
             v_kph: p.v_init_kph,
             steer_amplitude_deg: HANDLING_STEER_DEG,
             duration_s: HANDLING_DURATION_S,
+            runId,
           }),
-        compare: (p) =>
+        compare: (p, runId) =>
           HandlingApi.compareHandlingSetups({
             setup_a: handlingSolverParams(p),
             setup_b: handlingSetupB(p),
             name_a: "Setup A (Active)",
             name_b: "Setup B (Stiffer Front ARB)",
             speed_kph: p.v_init_kph,
+            runId,
           }),
       },
       set: {

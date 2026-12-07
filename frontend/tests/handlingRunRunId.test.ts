@@ -78,6 +78,21 @@ describe("one action, one run", () => {
   });
 });
 
+describe("the page wires the run id through its own adapters", () => {
+  // handlingRun hands the id to the page's api object, and the page's adapters are what
+  // actually call the client. An adapter that takes only (params) drops the id silently:
+  // TypeScript accepts a one-argument function where two are expected, and the server
+  // then opens a second run for the same press. This is how that was caught.
+  const page = readFileSync(new URL("../app/handling/page.tsx", import.meta.url), "utf8");
+
+  it("scenario and compare take the run id and pass it on", () => {
+    expect(page).toMatch(/scenario:\s*\(p,\s*runId\)/);
+    expect(page).toMatch(/compare:\s*\(p,\s*runId\)/);
+    expect(page).toMatch(/runHandlingScenario\(\{[\s\S]*?runId,/);
+    expect(page).toMatch(/compareHandlingSetups\(\{[\s\S]*?runId,/);
+  });
+});
+
 describe("an edit does not spend a run", () => {
   // The page used to re-solve on a debounce after every input change, which charged the
   // trial for the app's own decision to recompute while someone was still typing.
