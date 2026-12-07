@@ -34,7 +34,7 @@ function mapApexSimStatus(simResult: SimulateResponse | null, isRunning: boolean
     return {
       status: "FAILED",
       label: "Unconverged",
-      detail: `Closure ${run.closure_residual_ms.toFixed(4)} m/s in ${run.passes_used} passes`,
+      detail: `Seam speed still moving ${run.seam_speed_change_ms.toFixed(4)} m/s per pass after ${run.passes_used} passes`,
     };
   }
   if (run.epistemic_warnings.length > 0 || run.confidence_tier === "MIXED_ASSUMED") {
@@ -148,14 +148,15 @@ export default function ApexSimHeader({
           {run && (
             <div
               data-testid="convergence-pill"
+              title={`Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}%); the start/finish segment is ${run.seam_excess_ms2 <= 1e-9 ? "inside" : "outside"} the car's longitudinal limit.`}
               className={`rounded border px-2.5 py-1.5 text-xs font-mono ${
                 run.solver_converged
                   ? "border-verified/40 bg-verified/10 text-verified"
                   : "border-fault/40 bg-fault/10 text-fault"
               }`}
             >
-              {run.solver_converged ? "CONVERGED" : "UNCONVERGED"} · {run.passes_used}p ·{" "}
-              {run.closure_residual_ms.toFixed(4)} m/s
+              {run.solver_converged ? "CONVERGED" : "UNCONVERGED"} · {run.passes_used}p · seam Δ{" "}
+              {run.seam_speed_change_ms.toFixed(4)} m/s/pass
             </div>
           )}
 

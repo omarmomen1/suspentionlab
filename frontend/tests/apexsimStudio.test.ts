@@ -223,7 +223,10 @@ describe("ApexSim 2.0 Studio UI Tokens, Provenance & Plan Gating", () => {
       run: {
         lap_time_s: 30.578,
         solver_converged: true,
-        closure_residual_ms: 0.0001,
+        seam_speed_change_ms: 0.0001,
+        seam_gap_ms: 0.0,
+        seam_gap_pct: 0.0,
+        seam_excess_ms2: 0.0,
         lap_completed: true,
         solver_warnings: [],
         passes_used: 2,

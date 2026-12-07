@@ -31,6 +31,7 @@ def test_defaults_unchanged(case):
     assert new["passes_used"] == old["passes_used"]
     if NOW["_env"] != GOLDEN["_env"]:
         pytest.skip(f"bit-exact array hashes need the capture environment {GOLDEN['_env']}, running on {NOW['_env']}")
-    for key in ("lap_time_s", "closure_residual_ms", "speed_profile_sha256", "corner_loads_sha256",
+    for key in ("lap_time_s", "seam_speed_change_ms", "seam_gap_ms", "seam_excess_ms2",
+                "speed_profile_sha256", "corner_loads_sha256",
                 "ride_heights_sha256", "sector_times_sha256", "aero_balance_front"):
         assert new[key] == old[key], key
