@@ -93,23 +93,43 @@ def master_manifest():
     return json.loads(old)
 
 
-#: Files added to the physics block after the original 81 were certified. An addition is a
-#: decision, so it is named here as well as in the manifest: the set comparison below stays
-#: exact, and a file blessed without being named here still fails.
-ADDED_AFTER_CERTIFICATION = {
-    "src/suspensionlab/physics/ride_frequency_targets.py",
-}
+def merge_base_manifest():
+    """The manifest as it stood where this branch left master, plus that commit's sha.
+
+    The comparison is against the merge base rather than master's tip because the invariant is
+    about what THIS branch changed, not about where master has since moved to. On a branch
+    rebased onto master the two are the same commit; on a branch that is behind master it stops
+    the check from failing over changes master made after the fork.
+    """
+    try:
+        base_sha = subprocess.run(["git", "merge-base", "HEAD", "origin/master"], cwd=ROOT,
+                                  capture_output=True, text=True, check=True).stdout.strip()
+        old = subprocess.run(["git", "show", f"{base_sha}:pre_phase4_3_hashes.json"], cwd=ROOT,
+                             capture_output=True, text=True, check=True).stdout
+    except Exception:
+        return None, None
+    return base_sha, json.loads(old)
 
 
-def test_physics_hash_block_identical_to_master_if_git_available():
-    base = master_manifest()
+def test_physics_hash_block_identical_to_merge_base_if_git_available():
+    base_sha, base = merge_base_manifest()
     if base is None:
         pytest.skip("origin/master not available")
     cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
-    # Additions are named above; a removal or an unnamed addition still fails.
-    assert set(base["physics"]) | ADDED_AFTER_CERTIFICATION == set(cur["physics"])
-    # A hash may differ from master only through a recorded re-cert: a provenance block this PR
-    # wrote, or the reconciliation fallback, must hold master's exact hash for that file.
+    # Nothing may leave the certified block.
+    removed = set(base["physics"]) - set(cur["physics"])
+    assert removed == set(), removed
+    # A certification is a decision, so it has to be written down: a file may be added to the
+    # certified block only if this PR also writes a NEW provenance key naming it. There is no
+    # list of blessed files; an entry nobody explained fails here, and so does one explained
+    # only by a note that already existed at the merge base.
+    added = set(cur["physics"]) - set(base["physics"])
+    new_keys = set(cur.get("provenance", {})) - set(base.get("provenance", {}))
+    new_notes = " ".join(str(cur["provenance"][k]) for k in sorted(new_keys))
+    unexplained = {p for p in added if p not in new_notes and Path(p).name not in new_notes}
+    assert unexplained == set(), unexplained
+    # A hash may differ from the merge base only through a recorded re-cert: a provenance block
+    # this PR wrote, or the reconciliation fallback, must hold the merge base's exact hash.
     assert files_without_a_master_recert(cur, base) == set()
 
 
