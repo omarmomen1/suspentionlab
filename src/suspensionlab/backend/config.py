@@ -151,6 +151,12 @@ class Settings(BaseSettings):
     gumroad_product_id: Optional[str] = None          # one id or "id_old,id_new"
     gumroad_team_product_id: Optional[str] = None     # one id or "id_old,id_new"
     gumroad_seller_id: Optional[str] = None            # Gumroad Ping webhook authenticity check
+    # Secret from Gumroad Settings > Advanced > "Sign my pings". When it is set,
+    # every Ping-URL delivery must carry a valid X-Gumroad-Signature header.
+    # Resource-subscription notifications (cancellation, subscription_ended) are
+    # not signed by Gumroad; those are authenticated by re-verifying the licence
+    # against Gumroad's own API inside the handler.
+    gumroad_ping_secret: Optional[str] = None
     jwt_secret_key: Optional[str] = None
     jwt_keys: Optional[str] = None
 
