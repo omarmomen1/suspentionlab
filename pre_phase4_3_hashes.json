@@ -2,11 +2,11 @@
     "manifests": {
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
         "docs/phase3e_frozen_phase3d_manifest.json": "360e546c23a89b8272a5459172eb12723a9da74f671abe60d976c2f8b3f97b09",
-        "docs/phase3g_frozen_phase3f1_manifest.json": "f161ca92e0ef5907bb89c03bb8ab130b7a52b496be87cf02ea30304e69e8d31b",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "2240a3a2b1bd17945e7f398d537cf6d9ce00015cc3ae11e22bb67595e9ba76a3",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "32ebf78618e5960f01072cdc0031f888815b29b4897b9bd4cc4324e423962130",
-        "docs/phase3o_preregistration_manifest.json": "407477e55eb024c5138c371ac6ee154ba971667147691f42a025d97c3dea920b",
-        "docs/phase3p_preregistration_manifest.json": "1e6c217d5427929783f46018e845e881c108f5f72d4249ca2276490287bc1a2e"
+        "docs/phase3g_frozen_phase3f1_manifest.json": "cf12041144244a73c99549a17f020353852baad293d3263484a96326a28e2462",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "b426e6987c6be6aeee334bf410333be84cc55802448f45b0d28aea891de98bdd",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e",
+        "docs/phase3o_preregistration_manifest.json": "63da6a0d55981a236623daa34c86a515783c903dde49668eb9431080aa7063e8",
+        "docs/phase3p_preregistration_manifest.json": "faf9697a6e8dfac12e667a76963fe94a0a77d486fbb52a44125589d80ec81b6f"
     },
     "physics": {
         "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
@@ -28,7 +28,7 @@
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
         "src/suspensionlab/physics/digital_twin.py": "85223dce52ade723d68cc4fcc9aff01f76ecf43ca8761ec672f59ac8335be709",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -215,6 +215,10 @@
         "wave_tyre_mf52_cliffs_previous_hashes": {
             "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048"
         },
-        "wave_tyre_mf52_cliffs_notes": "Re-certification, single-purpose: magic_formula.py, two extrapolation cliffs that are wrong for any tyre and need no measured data to show. (1) The load-sensitive coefficients were evaluated at dfz=(Fz-Fz0)/Fz0 with no envelope, so mu_y reached zero at 46 kN and the model returned no force at all from there up (6000 N peak at 40 kN, 2200 at 44 kN, 568 at 45.5 kN, 0 at 46 kN); they are now evaluated at the edge of the declared 500-18000 N validity envelope, so the force stays defined and the operating point is reported OUT_OF_DOMAIN. (2) The thermal factor max(0.55, 1 - 0.00015*dT^2) was floored on both sides, so 0 C and 300 C produced identical force and overheating cost nothing past 140 C; the quadratic is unchanged wherever it still says something and is now allowed to keep falling on the hot side, with a 0.02 numerical guard rather than a grip claim. Proof: tests/test_tyre_physics_constraints.py. No measured-data correlation is claimed. Previous hash preserved in wave_tyre_mf52_cliffs_previous_hashes. The combined-slip friction-limit shape is not part of this re-certification."
+        "wave_tyre_mf52_cliffs_notes": "Re-certification, single-purpose: magic_formula.py, two extrapolation cliffs that are wrong for any tyre and need no measured data to show. (1) The load-sensitive coefficients were evaluated at dfz=(Fz-Fz0)/Fz0 with no envelope, so mu_y reached zero at 46 kN and the model returned no force at all from there up (6000 N peak at 40 kN, 2200 at 44 kN, 568 at 45.5 kN, 0 at 46 kN); they are now evaluated at the edge of the declared 500-18000 N validity envelope, so the force stays defined and the operating point is reported OUT_OF_DOMAIN. (2) The thermal factor max(0.55, 1 - 0.00015*dT^2) was floored on both sides, so 0 C and 300 C produced identical force and overheating cost nothing past 140 C; the quadratic is unchanged wherever it still says something and is now allowed to keep falling on the hot side, with a 0.02 numerical guard rather than a grip claim. Proof: tests/test_tyre_physics_constraints.py. No measured-data correlation is claimed. Previous hash preserved in wave_tyre_mf52_cliffs_previous_hashes. The combined-slip friction-limit shape is not part of this re-certification.",
+        "wave_tyre_14dof_utilisation_previous_hashes": {
+            "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff"
+        },
+        "wave_tyre_14dof_utilisation_notes": "Re-certification, single-purpose (stacked after the MF52 tyre-shape wave): dynamic_lap_sim.py, the 14-DOF lap's tyre-utilisation channels. The lap divided the car's own longitudinal g by a hardcoded 16.0 m/s^2 and its lateral g by ay_limit (a driver target, 10.0 m/s^2 by default), and handed out ax_available / ay_available as those two constants repeated for the whole lap. A lap pulling 1.164 g longitudinal therefore read 71% tyre use while the same model's mu_x is 1.10, i.e. 106% of the friction the tyre has, and the lateral figure was measured against a target rather than against the tyre. The denominators are now the Magic Formula's own peak forces at each wheel's own load, camber, pressure and tyre temperature, summed over four wheels and divided by mass: on the 600 m reference circuit ax_available moves from a constant 16.0 to 9.907-9.944 m/s^2 and ay_available from a constant 10.0 to 9.474-9.509 m/s^2, max u_x 0.714 -> 0.784, max u_y 0.967 -> 0.873, max u_comb 0.967 -> 1.000, lap time unchanged at 26.097 s because the change is reporting only. Proof: tests/test_14dof_tire_utilisation.py, two of whose tests fail on the previous hash and pass on this one. Previous hash preserved in this file's provenance block."
     }
 }
