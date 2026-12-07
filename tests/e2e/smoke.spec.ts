@@ -185,3 +185,40 @@ test.describe('E2E Smoke Gate: 3D scenes render', () => {
     expect(problems, problems.join('\n')).toEqual([]);
   });
 });
+
+/**
+ * /half-car runs its own axle defaults. The quarter-car preset library used to sit on this page,
+ * and picking "Compact Hatchback" put a 280 kg per-corner sprung mass into a solver whose m_s is
+ * the whole car's, on a 2.6 m wheelbase, with the preset's spring rate silently dropped because
+ * this solver has k_sf/k_sr and no motion ratio. So the assertions are on the request body the
+ * page actually posts, not on the component's state.
+ */
+test.describe('E2E Smoke Gate: half-car inputs', () => {
+  test('/half-car sends the whole-car mass it shows and offers no quarter-car preset library', async ({ page }) => {
+    test.setTimeout(120000);
+    await loginAsEnterpriseAdmin(page);
+    await page.goto('/half-car');
+
+    const bodies: Array<{ params?: Record<string, number> }> = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/simulate/half-car')) {
+        bodies.push(JSON.parse(req.postData() || '{}'));
+      }
+    });
+
+    await page.getByRole('button', { name: /run solver/i }).first().click();
+    await expect.poll(() => bodies.length, { timeout: 60000 }).toBeGreaterThan(0);
+
+    // Open the input panel and compare the posted mass with the mass the page shows.
+    await page.getByRole('button', { name: /^all inputs$/i }).first().click();
+    const shownMass = Number(await page.locator('#hc-m-s').inputValue());
+    expect(shownMass).toBeGreaterThan(0);
+    expect(
+      bodies[0].params?.m_s,
+      'half-car must send the whole-car sprung mass, never a per-corner one',
+    ).toBe(shownMass);
+
+    // No preset library on this page: its presets are per corner with a motion ratio.
+    await expect(page.getByRole('button', { name: /vehicle library/i })).toHaveCount(0);
+  });
+});
