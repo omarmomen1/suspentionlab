@@ -3,11 +3,15 @@
 Date: 2026-12-07. PR #137, branch `fix/lateral-load-transfer-half-counted`, rebased on master
 `76656f69`.
 
-Approval: owner Omar Momen, 2026-12-07 01:35 EET, relayed by the assistant: the fix may move the
-ApexSim goldens with a regeneration and a re-certification, and nothing else. The exact scope of
-the regeneration (22 fields in `tests/apexsim/golden/engine_defaults.json`, three lap times at
-+1.221%, +1.297% and +2.365%) was put to him at 01:39 EET and he raised no objection. This record
-is what he signs; the PR is not merged without it.
+Approval: owner Omar Momen, on his own channel, 2026-12-07 01:35 EET, answering "Go" to the assistant's
+message of 01:34 that put the decision as: "the corner-load fix moves three ApexSim golden numbers by
+1 to 2 percent. That is a published number moving, so I am not doing it silently. Say go and it goes."
+That is his approval for the physics change and for the golden regeneration and re-certification it
+forces, and nothing else. He gave it again at 14:13 EET, answering "Fix" to the readiness scorecard.
+The exact scope of the regeneration (22 fields in `tests/apexsim/golden/engine_defaults.json`, three lap
+times at +1.221%, +1.297% and +2.365%) was put to him at 01:39 EET and he raised no objection. This
+record is what he signs; the PR is not merged without it, and the before-and-after is owed to him
+before it merges.
 
 ## What changed in pre_phase4_3_hashes.json
 
