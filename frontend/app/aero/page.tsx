@@ -163,7 +163,7 @@ export default function AeroPage() {
             <FormField label="Operating points (front, rear, speed m/s)">
               <textarea aria-label="Operating points" rows={3} className={box} value={form.points} onChange={(e) => edit({ points: e.target.value })} />
             </FormField>
-            <FormField label="Reference area (m2, class-typical)">
+            <FormField label="Reference area (m², class-typical)">
               <input aria-label="Reference area" className={box} value={form.area} onChange={(e) => edit({ area: e.target.value })} />
             </FormField>
             <FormField label="CL grid (one row per front ride height)">
@@ -173,7 +173,7 @@ export default function AeroPage() {
               <textarea aria-label="CD grid" rows={6} className={box} value={form.cd} onChange={(e) => edit({ cd: e.target.value })} />
             </FormField>
           </div>
-          <p className="mt-2 text-xs text-gray-500">The sample is a made-up smooth surface to show the screen, labelled as such on every chart. The reference area is a class-typical 1.70 m2, not a measured area for your car: with an area and a speed, each operating point also reports downforce and drag.</p>
+          <p className="mt-2 text-xs text-gray-500">The sample is a made-up smooth surface to show the screen, labelled as such on every chart. The reference area is a class-typical 1.70 m², not a measured area for your car: with an area and a speed, each operating point also reports downforce and drag.</p>
         </StudioCard>
 
         {solved && res && grid && plot ? (
