@@ -436,7 +436,8 @@ export default function EngineeringErrorDisplay({
                 : "This run did not start: your session ended"}
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-300">
-              {access ? diag.whyFailed : SESSION_ENDED_MESSAGE}
+              {/* The heading already says the session ended; repeating it here said it twice. */}
+              {access ? diag.whyFailed : diag.whatToDo}
             </p>
             {diag.requestId && (
               <div className="mt-1 text-xs font-mono text-gray-400">

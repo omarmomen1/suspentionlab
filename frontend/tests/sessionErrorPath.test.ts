@@ -62,7 +62,7 @@ describe("a refused session is never reported as a solver failure", () => {
 
     const html = render(problem, { onRetry: () => {}, retryCount: 2 });
 
-    expect(html).toContain("Your session has ended");
+    expect(html).toContain("This run did not start: your session ended");
     expect(html).toContain("Sign in again");
     expect(html).toContain('href="/auth/login?redirect=%2Fquarter-car"');
     expect(html).toContain("req-401abc");
