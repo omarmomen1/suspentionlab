@@ -120,6 +120,8 @@ export default function DigitalTwinPage() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [error, setError] = useState<ParsedError | null>(null);
+  // A failed load is not the same thing as an empty twin: say so on the page.
+  const [operationalError, setOperationalError] = useState<string | null>(null);
   const isSampleFile = isSampleDemo || isSampleTelemetryFilename(file?.name);
 
   // Live Telemetry Production WebSocket Hook (Replaces Math.random())
@@ -226,11 +228,15 @@ export default function DigitalTwinPage() {
 
   const fetchOperationalState = async () => {
     setLoadingOperational(true);
+    setOperationalError(null);
     try {
       const data = await DigitalTwinApi.getOperationalState("active");
       setOperationalState(data);
     } catch (err: any) {
       console.error("Failed to fetch operational state:", err);
+      setOperationalError(
+        err?.message || "The twin state could not be loaded from the API.",
+      );
     } finally {
       setLoadingOperational(false);
     }
@@ -464,6 +470,40 @@ export default function DigitalTwinPage() {
                 </div>
               </div>
 
+              {operationalError && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-sans">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-white">The twin state failed to load.</strong> This is a request failure,
+                      not an absence of telemetry: the table below is empty because the API call did not return.
+                      <span className="block text-rose-200/80 mt-1 font-mono">{operationalError}</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchOperationalState}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {operationalState?.virtual_vehicle_belief.operational_states.some(
+                (st) => st.status === "no_measurement",
+              ) && (
+                <p className="mb-4 text-sm font-sans text-slate-300 leading-relaxed">
+                  <span className="font-semibold text-white">No telemetry stream is connected</span>, so the observer
+                  has nothing to measure: the dashes below mean no data, not a zero and not a failure. Upload a
+                  telemetry file on the{" "}
+                  <a href="/telemetry" className="text-signal underline underline-offset-2">
+                    Telemetry
+                  </a>{" "}
+                  page and the measured, estimated, simulated and residual columns fill in.
+                </p>
+              )}
+
               {/* State Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -509,7 +549,7 @@ export default function DigitalTwinPage() {
                                 : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                             }`}
                           >
-                            {st.status}
+                            {st.status === "no_measurement" ? "No measurement" : st.status}
                           </span>
                         </td>
                       </tr>
