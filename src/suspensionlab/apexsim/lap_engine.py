@@ -55,6 +55,7 @@ import numpy as np
 from suspensionlab.apexsim.aero_map import AeroMapEvaluator, AeroMapRangeError
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
 from suspensionlab.apexsim.tire_model import TireModel
+from suspensionlab.shared.lateral_transfer import limit_lateral_transfer
 from suspensionlab.apexsim.track_3d import AIR_DENSITY, GRAVITY, Track3D
 from suspensionlab.apexsim.truth_registry import (
     LAP_ENGINE_REQUIRED,
@@ -348,13 +349,46 @@ class ApexLapEngine:
             cla_f, cla_r = float(nodal[0][node]), float(nodal[1][node])
         n_front = vertical * c["wdf"] + aero * cla_f - long_transfer
         n_rear = vertical * (1.0 - c["wdf"]) + aero * cla_r + long_transfer
-        lat_f = c["mass"] * a_y * c["h"] * lltd / c["track_f"]
-        lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / c["track_r"]
+        track_f = c["track_f"]
+        track_r = c["track_r"]
+        lat_f = c["mass"] * a_y * c["h"] * lltd / track_f
+        lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / track_r
+        # Wheel-lift limit, inlined from shared/lateral_transfer.py: same operations in the
+        # same order, so the loads are unchanged to the bit. It is inlined because this runs
+        # once per corner-load evaluation - about 56,000 times on a Spa lap - and in the
+        # common case neither axle lifts, which the first test settles with four comparisons.
+        cap_f = (n_front if n_front > 0.0 else 0.0) / 2.0
+        cap_r = (n_rear if n_rear > 0.0 else 0.0) / 2.0
+        if lat_f < -cap_f or lat_f > cap_f or lat_r < -cap_r or lat_r > cap_r:
+            d_lat_f = lat_f
+            d_lat_r = lat_r
+            if lat_f < -cap_f:
+                lat_f = -cap_f
+            elif lat_f > cap_f:
+                lat_f = cap_f
+            if lat_r < -cap_r:
+                lat_r = -cap_r
+            elif lat_r > cap_r:
+                lat_r = cap_r
+            unmet_f = (d_lat_f - lat_f) * track_f
+            unmet_r = (d_lat_r - lat_r) * track_r
+            if unmet_f != 0.0:
+                lat_r = lat_r + unmet_f / track_r
+                if lat_r < -cap_r:
+                    lat_r = -cap_r
+                elif lat_r > cap_r:
+                    lat_r = cap_r
+            if unmet_r != 0.0:
+                lat_f = lat_f + unmet_r / track_f
+                if lat_f < -cap_f:
+                    lat_f = -cap_f
+                elif lat_f > cap_f:
+                    lat_f = cap_f
         return (
-            n_front / 2.0 - lat_f / 2.0,
-            n_front / 2.0 + lat_f / 2.0,
-            n_rear / 2.0 - lat_r / 2.0,
-            n_rear / 2.0 + lat_r / 2.0,
+            n_front / 2.0 - lat_f,
+            n_front / 2.0 + lat_f,
+            n_rear / 2.0 - lat_r,
+            n_rear / 2.0 + lat_r,
         )
 
     def _camber(self, corner_index: int, travel_m: float) -> float:
@@ -749,6 +783,17 @@ class ApexLapEngine:
             else:
                 regimes.append("POWER")
 
+        contact_nodes = int(np.count_nonzero(np.any(bump_margin < 0.0, axis=0)))
+        if contact_nodes:
+            k_deep, n_deep = np.unravel_index(int(np.argmin(bump_margin)), bump_margin.shape)
+            warnings.append(
+                "BUMPSTOP_CONTACT: a wheel is on its bump stop at %d of %d nodes; deepest %.1f mm past the stop "
+                "start at %s, s = %.0f m. The run models the stop (added stiffness); it is a design limit, "
+                "not a convergence failure."
+                % (contact_nodes, n, -1000.0 * float(bump_margin[k_deep, n_deep]), CORNERS[int(k_deep)],
+                   float(self.track.s[int(n_deep)]))
+            )
+
         return LapResult(
             lap_time_s=lap_time,
             speed_profile=speed,
@@ -808,11 +853,12 @@ class ApexLapEngine:
             n_rear = vertical * (1.0 - c["wdf"]) + aero * c["cla_r"]
             lat_f = mass * a_y * c["h"] * base_lltd / c["track_f"]
             lat_r = mass * a_y * c["h"] * (1.0 - base_lltd) / c["track_r"]
+            lat_f, lat_r = limit_lateral_transfer(n_front, n_rear, c["track_f"], c["track_r"], lat_f, lat_r)
             return (
-                0.5 * n_front - 0.5 * lat_f,
-                0.5 * n_front + 0.5 * lat_f,
-                0.5 * n_rear - 0.5 * lat_r,
-                0.5 * n_rear + 0.5 * lat_r,
+                0.5 * n_front - lat_f,
+                0.5 * n_front + lat_f,
+                0.5 * n_rear - lat_r,
+                0.5 * n_rear + lat_r,
             )
 
         max_lat_g: List[float] = []

@@ -33,18 +33,15 @@ STATUSES = {"PASS", "FAIL", "INFO"}
 
 # Failing checks as of the first run of this harness, each with the physical reason it fails.
 # (solver, check_id) -> why it fails, verified by hand against the solver source.
+# ("lap_sim.qss", "LS.llt_1g") was here until the per-wheel convention fix: it read 1959 N against a
+# 3917 N reference because lap_sim gave each wheel half of dFz. It now passes at 3917 N, so it is
+# no longer a documented failure; the check itself stays and still fails if the convention regresses.
 KNOWN_FAILURES = {
-    ("lap_sim.qss", "LS.llt_1g"): (
-        "lateral load transfer at 1 g is half the measured static transfer (1959 N vs 3917 N): each wheel must carry "
-        "the full dFz so the difference across an axle is 2 dFz, and lap_sim.wheel_loads gives each wheel half of that, "
-        "leaving the axle difference at dFz and the one-side transfer halved"
-    ),
     ("apexsim", "AX.llt"): (
-        "side-to-side transfer at the peak-lateral-g node: on this tree it reads half the measured static transfer "
-        "(3046 N vs 6095 N) because ApexSim._corner_loads gives each wheel half of dFz, leaving the axle difference at dFz. "
-        "With the convention corrected it still fails, physically: ApexSim's 1.50 g peak exceeds the Civic rollover "
-        "threshold t/(2h) = 1.43 g and a_y has no rollover cap, so at wheel lift the tyres hold at most 5608 N against a "
-        "5890 N reference (-4.8%)"
+        "side-to-side transfer at the peak-lateral-g node fails for a physical reason: ApexSim's 1.50 g peak exceeds "
+        "the Civic rollover threshold t/(2h) = 1.43 g and a_y has no rollover cap, so at wheel lift the tyres hold at "
+        "most 5608 N against a 5890 N reference (-4.8%). It read -50% (3046 N vs 6095 N) before the per-wheel "
+        "convention fix, when each wheel carried half of dFz and the rollover limit was never reached"
     ),
     ("handling_diagram", "HD.front_share"): (
         "static front weight fraction 0.5895 vs measured 0.604 (-2.4%): HandlingParams takes a single "

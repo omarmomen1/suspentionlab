@@ -32,6 +32,8 @@ from typing import List, Optional, Any, Dict, Tuple, Union
 
 import numpy as np
 
+from suspensionlab.shared.lateral_transfer import limit_lateral_transfer
+
 from suspensionlab.physics.magic_formula import (
     TireCoeffs,
     _calc_tire_forces_fast,
@@ -3110,11 +3112,18 @@ class LapSimVehicle:
 
         dFz_lat_f = lat_frac_f * m * ay * mp.h_cog / mp.track_front
         dFz_lat_r = (1.0 - lat_frac_f) * m * ay * mp.h_cog / mp.track_rear
+        # Wheel-lift limit: an axle cannot move more than half its own load; the
+        # roll moment it cannot carry goes to the other axle (shared/lateral_transfer.py).
+        n_front = Fz0_front - dFz_long
+        n_rear = Fz0_rear + dFz_long
+        dFz_lat_f, dFz_lat_r = limit_lateral_transfer(
+            n_front, n_rear, mp.track_front, mp.track_rear, dFz_lat_f, dFz_lat_r
+        )
 
-        Fz_FL = max(Fz0_front / 2.0 - dFz_long / 2.0 - dFz_lat_f / 2.0, 10.0)
-        Fz_FR = max(Fz0_front / 2.0 - dFz_long / 2.0 + dFz_lat_f / 2.0, 10.0)
-        Fz_RL = max(Fz0_rear  / 2.0 + dFz_long / 2.0 - dFz_lat_r / 2.0, 10.0)
-        Fz_RR = max(Fz0_rear  / 2.0 + dFz_long / 2.0 + dFz_lat_r / 2.0, 10.0)
+        Fz_FL = max(n_front / 2.0 - dFz_lat_f, 0.0)
+        Fz_FR = max(n_front / 2.0 + dFz_lat_f, 0.0)
+        Fz_RL = max(n_rear / 2.0 - dFz_lat_r, 0.0)
+        Fz_RR = max(n_rear / 2.0 + dFz_lat_r, 0.0)
         return Fz_FL, Fz_FR, Fz_RL, Fz_RR
 
 
