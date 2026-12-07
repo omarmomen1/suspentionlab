@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { lap14Report } from "../lib/report/lap14";
 
@@ -49,6 +49,11 @@ describe("14-DOF report and sector times", () => {
     const doc = lap14Report({
       result: payload(),
       knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
+      // A fixed clock. The document carries generatedAt and a docId built from
+      // it, and a live clock can put "3.21" in the timestamp itself: a run at
+      // 07:52:43.214Z contains "43.214", which tripped the check below for a
+      // reason that has nothing to do with sector times.
+      now: new Date("2026-12-07T00:00:00.000Z"),
     } as never);
     const flat = JSON.stringify(doc);
     expect(flat.toLowerCase()).not.toContain("sector");
@@ -60,9 +65,35 @@ describe("14-DOF report and sector times", () => {
     const doc = lap14Report({
       result: payload(),
       knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
+      // A fixed clock. The document carries generatedAt and a docId built from
+      // it, and a live clock can put "3.21" in the timestamp itself: a run at
+      // 07:52:43.214Z contains "43.214", which tripped the check below for a
+      // reason that has nothing to do with sector times.
+      now: new Date("2026-12-07T00:00:00.000Z"),
     } as never);
     const flat = JSON.stringify(doc);
     expect(flat).toContain("9.63");
     expect(flat).toContain("142.2");
+  });
+});
+
+describe("why this test needs a fixed clock", () => {
+  it("a live clock can put 3.21 in the report without any sector row", () => {
+    // CI failed here on 2026-12-07: the document was correct, but it carries
+    // generatedAt, and that run's timestamp was 07:52:43.214Z. "43.214" contains
+    // "3.21", so the check above failed on the clock, not on sector times.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T07:52:43.214Z"));
+    try {
+      const doc = lap14Report({
+        result: payload(),
+        knownLimits: [{ id: "pitch", text: "Braking pitch is not validated." }],
+      } as never);
+      const flat = JSON.stringify(doc);
+      expect(flat).toContain("3.21"); // from generatedAt, not from a sector row
+      expect(flat.toLowerCase()).not.toContain("sector");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
