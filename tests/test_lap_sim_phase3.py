@@ -127,15 +127,18 @@ def test_viewport_normalization():
 
 def test_gps_to_cartesian():
     """Verify equirectangular projection converts GPS lat/lon to meters."""
-    # 0.001 deg latitude is approx 111.3 meters
+    # Reference from geodesy, not from the function's output: on a sphere of the mean
+    # Earth radius R = 6 371 000 m (the constant track_geometry.gps_to_cartesian uses),
+    # one thousandth of a degree of latitude is R*radians(0.001) = 111.195 m.
+    expected_m = 6_371_000.0 * np.radians(0.001)
     lats = [52.0, 52.001]
     lons = [0.0, 0.0]
 
     x, y, dists = gps_to_cartesian(lats, lons)
     assert len(x) == 2
     assert x[0] == 0.0 and y[0] == 0.0
-    assert y[1] == pytest.approx(111.3, abs=2.0)
-    assert dists[1] == pytest.approx(111.3, abs=2.0)
+    assert y[1] == pytest.approx(expected_m, abs=1e-6)
+    assert dists[1] == pytest.approx(expected_m, abs=1e-6)
 
 
 # ─── 2. Race Engineer Decision Engine ─────────────────────────────────────────

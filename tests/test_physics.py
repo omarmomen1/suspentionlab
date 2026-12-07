@@ -44,11 +44,22 @@ class TestQuarterCarModal:
     def test_heave_frequency_range(self):
         p = QuarterCarParams(m_s=350, m_u=40, k_s=25000, c=2050, k_t=200000, MR=0.8)
         modes = compute_modal_properties(p)
+        # Undamped sprung ride frequency in closed form: f = sqrt(k_w/m_s)/2pi with
+        # k_w = k_s*MR^2 (energy equivalence, DPR-001/DPR-006). The coupled 2-DOF
+        # eigenvalue sits below it because the tire and the unsprung mass load the
+        # sprung corner; benchmark B-01 measures that shift, so 5% covers it here and
+        # the band below stays as a coarse sanity floor.
+        f_closed_form = np.sqrt(p.k_s * p.MR ** 2 / p.m_s) / (2.0 * np.pi)
+        assert modes["f_n_s"] == pytest.approx(f_closed_form, rel=0.05)
         assert 1.0 < modes["f_n_s"] < 2.0
 
     def test_wheel_hop_frequency_range(self):
         p = QuarterCarParams(m_s=350, m_u=40, k_s=25000, c=2050, k_t=200000, MR=0.8)
         modes = compute_modal_properties(p)
+        # Unsprung hop frequency in closed form: f = sqrt((k_w + k_t)/m_u)/2pi
+        # (the tire spring and the wheel rate act in parallel on the unsprung mass).
+        f_closed_form = np.sqrt((p.k_s * p.MR ** 2 + p.k_t) / p.m_u) / (2.0 * np.pi)
+        assert modes["f_n_u"] == pytest.approx(f_closed_form, rel=0.05)
         assert 10.0 < modes["f_n_u"] < 15.0
 
     def test_heavier_sprung_mass_lowers_frequency(self):

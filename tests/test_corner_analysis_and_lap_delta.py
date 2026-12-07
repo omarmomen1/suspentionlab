@@ -109,8 +109,8 @@ def test_corner_comparison():
     comps = compare_corners([c1], [c2])
     assert len(comps) == 1
     cmp = comps[0]
-    assert cmp.delta_min_speed_mps == pytest.approx(2.0)
-    assert cmp.delta_time_s == pytest.approx(-0.3)
+    assert cmp.delta_min_speed_mps == pytest.approx(c2.min_speed_mps - c1.min_speed_mps)
+    assert cmp.delta_time_s == pytest.approx(c2.time_in_corner_s - c1.time_in_corner_s)
     assert cmp.confidence in ["HIGH", "MEDIUM"]
     assert "apex speed" in cmp.likely_cause.lower() or "traction" in cmp.likely_cause.lower()
 
@@ -149,9 +149,11 @@ def test_lap_delta_causal_attribution():
     )
     
     report = compute_lap_delta(res_a, res_b)
-    assert report.total_delta_s == pytest.approx(-0.6, abs=0.01)
+    assert report.total_delta_s == pytest.approx(res_b.total_time - res_a.total_time, abs=0.01)
     assert len(report.sector_deltas) == 3
-    assert report.sector_deltas[0].delta_s == pytest.approx(-0.6, abs=0.01)
+    assert report.sector_deltas[0].delta_s == pytest.approx(
+        res_b.sector_times[0] - res_a.sector_times[0], abs=0.01
+    )
     assert report.model_assumptions_caveat != ""
     
     # Format engineering text report
