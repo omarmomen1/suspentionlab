@@ -380,6 +380,8 @@ export interface CausalAttributionItem {
 }
 
 export interface KinematicsComparisonResponse {
+  /** The trial run this comparison was charged to, named in the X-Run-Id header. */
+  run_id?: string | null;
   setup_a_name: string;
   setup_b_name: string;
   comparison_id: string;
@@ -885,18 +887,20 @@ export class KinematicsApi {
     return apiJson("/api/v1/kinematics/info");
   }
 
-  static async compareSetups(payload: {
-    setup_a: { name?: string; hardpoints: Record<string, number[] | number> };
-    setup_b: { name?: string; hardpoints: Record<string, number[] | number> };
-    z_min_mm?: number;
-    z_max_mm?: number;
-    n_steps?: number;
-    backend?: string;
-  }): Promise<KinematicsComparisonResponse> {
-    return apiJson<KinematicsComparisonResponse>("/api/v1/kinematics/compare", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+  static async compareSetups(
+    payload: {
+      setup_a: { name?: string; hardpoints: Record<string, number[] | number> };
+      setup_b: { name?: string; hardpoints: Record<string, number[] | number> };
+      z_min_mm?: number;
+      z_max_mm?: number;
+      n_steps?: number;
+      backend?: string;
+    },
+    runId?: string | null,
+  ): Promise<KinematicsComparisonResponse> {
+    // The Setup B sweep the page runs next joins this run, so the press that turned
+    // comparison mode on is charged once.
+    return kinematicsPost<KinematicsComparisonResponse>("/api/v1/kinematics/compare", payload, runId);
   }
 
   static async getSetups(): Promise<KinematicsSetupItem[]> {
@@ -2970,6 +2974,30 @@ async function handlingPost<T>(
       ...(runId ? { "X-Run-Id": runId } : {}),
     },
     body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`API ${res.status} ${res.statusText}: ${text.slice(0, 300)}`);
+  }
+  const payload = (await res.json()) as T & { run_id?: string | null };
+  const chargedRun = res.headers.get("x-run-id");
+  return chargedRun ? { ...payload, run_id: chargedRun } : payload;
+}
+
+async function kinematicsPost<T>(
+  url: string,
+  data: Record<string, any>,
+  runId?: string | null,
+): Promise<T & { run_id?: string | null }> {
+  // Same contract as handlingPost: the run id rides the header so the body stays the
+  // physics answer, and the run the server names comes back on the response header.
+  const res = await apiFetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(runId ? { "X-Run-Id": runId } : {}),
+    },
+    body: JSON.stringify(data),
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
