@@ -1,7 +1,7 @@
 # Baseline re-certification: lap_sim.py lateral load transfer convention
 
 Date: 2026-12-07. PR #137, branch `fix/lateral-load-transfer-half-counted`, rebased on master
-`c798b04b` (which contains #112).
+`9cdc8cae` (which contains #112, #277 and #278).
 
 Approval: owner Omar Momen, 2026-12-07 01:35 EET, relayed by the assistant: the fix may move the
 ApexSim goldens with a regeneration and a re-certification, and nothing else. The exact scope of
@@ -27,12 +27,13 @@ with `wave_lateral_transfer_wheel_lift_previous_hashes`. Both previous-hash bloc
 
 ## Source commits (post-rebase)
 
-- `eacafe15` drop the extra /2 in `LapSimVehicle.wheel_loads` and in ApexSim `_corner_loads`;
+- `ecf151df` drop the extra /2 in `LapSimVehicle.wheel_loads` and in ApexSim `_corner_loads`;
   failing-first reference tests.
-- `4416ab63` wheel-lift limit in `shared/lateral_transfer.py`; an axle cannot move more than half
+- `3435e541` wheel-lift limit in `shared/lateral_transfer.py`; an axle cannot move more than half
   its own load, and the moment it cannot carry goes to the other axle.
-- `601371a5`, `8d3371f1` golden regeneration (the second one on top of #112).
-- `0d38e08c` measured-validation findings restated.
+- `bb98e0a9`, `119961a2` golden regeneration (the second one on top of #112).
+- `9746e23f` measured-validation findings restated.
+- `c7bffa26`, `2418f35d` this record.
 
 ## Justification: this is a proven correction, not a number fitted to output
 
@@ -65,7 +66,7 @@ No tyre, aero or geometry parameter was retuned to make any of this land.
 ## Golden changes: tests/apexsim/golden/engine_defaults.json
 
 Re-captured with `tests/apexsim/golden_capture.py` on the environment the file records (x86_64,
-numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `c798b04b`:
+numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `9cdc8cae`:
 
 | case | field | old | new | move |
 |---|---|---|---|---|
@@ -114,10 +115,10 @@ because corner loads feed the lateral capacity.
 
 ## Not part of the physics fix (named so it is not buried)
 
-- `38e141e5` adds a `BUMPSTOP_CONTACT:` entry to ApexSim `solver_warnings` and restates the router
+- `54d4a687` adds a `BUMPSTOP_CONTACT:` entry to ApexSim `solver_warnings` and restates the router
   headroom test as a guard that flags and bounds bump-stop contact instead of requiring none. It
   changes no physics and no `run_hash`.
-- `ab29a403` adds two guard test files: `tests/physics/test_vehicle_equilibrium_invariants.py`
+- `e98ba3e3` adds two guard test files: `tests/physics/test_vehicle_equilibrium_invariants.py`
   (the moment balance above, asserted as statics) and `tests/physics/test_units_and_dimensions.py`
   (preset quantities against the SI registry and wide magnitude ranges). Neither asserts on source
   strings; both fail on master and pass here.
