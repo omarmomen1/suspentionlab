@@ -47,6 +47,14 @@ export const DEFAULT_QCAR_PARAMS: QCarParams = {
 export const QCAR_DEFAULT_ORIGIN_REASON =
   "built-in example car (lib/qcarParams.ts DEFAULT_QCAR_PARAMS). The 300 kg sprung / 35 kg unsprung masses are the class-typical corner masses physics/corner_mass.py falls back to; the rates and motion ratio are round example values. Not measurements of your car.";
 
+/**
+ * Why every number in the quarter-car cockpit is labelled DERIVED: they come
+ * out of the 2-DOF solver that runs on the parameters on this page. None of
+ * them is a measurement.
+ */
+export const QCAR_OUTPUT_ORIGIN_REASON =
+  "computed by the 2-DOF quarter-car solver (RK45) from the parameters on this page; nothing in this card is a measurement";
+
 /** Returns an error message when parameters are physically invalid, else null. */
 export function validateQCarParams(params: QCarParams): string | null {
   if (!Number.isFinite(params.m_s) || params.m_s <= 0) return "Sprung Mass must be strictly positive.";

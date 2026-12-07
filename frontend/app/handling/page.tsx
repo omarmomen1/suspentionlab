@@ -79,6 +79,7 @@ import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
+import ProvenanceBadge from "../../components/sim/ProvenanceBadge";
 /** The handling inputs that carry a provenance badge. */
 type HandlingNumberKey =
   | "v_init_kph" | "K_spring_f" | "K_spring_r" | "K_arb_f" | "K_arb_r"
@@ -812,7 +813,15 @@ the badge for where its current value came from. &quot;Roll
             <ParamSection title="Roll Stiffness & ARB">
               <div className="bg-[#0d0d0f] border border-[#252525] rounded-lg px-2.5 py-2 flex items-center justify-between">
                 <div>
-                  <div className="text-xs text-gray-300 font-medium">Front Roll Stiffness %</div>
+                  <div className="text-xs text-gray-300 font-medium">
+                    Front Roll Stiffness %
+                    <ProvenanceBadge
+                      provenance="DERIVED"
+                      reason="computed here from the spring and ARB rates below, not measured on a car"
+                      testId="provenance-roll-distribution"
+                      className="ml-1.5"
+                    />
+                  </div>
                   <div className="text-xs text-zinc-400">Live from springs + ARBs</div>
                   <div className="text-xs text-zinc-400 font-mono">{trackUsed}</div>
                 </div>

@@ -51,7 +51,7 @@ import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
-import { QCAR_DEFAULT_ORIGIN_REASON, type QCarParams } from "../../lib/qcarParams";
+import { QCAR_DEFAULT_ORIGIN_REASON, QCAR_OUTPUT_ORIGIN_REASON, type QCarParams } from "../../lib/qcarParams";
 import { useQuarterCarSimulation } from "../../hooks/useQuarterCarSimulation";
 import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import SmartInsights from "../../components/SmartInsights";
@@ -530,10 +530,10 @@ function QuarterCarDashboard() {
           tone: verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : verdict.status === "NOT_RUN" ? "idle" : "warn",
         }}
         numbers={[
-          { id: "qcar.number.sprung_fn", label: "Sprung ƒₙ (coupled)", value: hasResults ? Number((r as any)?.f_n_s ?? NaN).toFixed(2) : "\u2014", unit: "Hz" },
-          { id: "qcar.number.sprung_zeta", label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s.toFixed(3) : "\u2014" },
-          { id: "qcar.number.rms_body_accel_wk", label: "RMS body accel (Wk)", value: hasResults ? Number((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel ?? NaN).toFixed(3) : "\u2014", unit: "m/s2" },
-          { id: "qcar.number.peak_susp_travel", label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? ((r as any).peak_susp_travel * 1000).toFixed(1) : "\u2014", unit: "mm" },
+          { id: "qcar.number.sprung_fn", provenance: "DERIVED", provenanceReason: QCAR_OUTPUT_ORIGIN_REASON, label: "Sprung ƒₙ (coupled)", value: hasResults ? Number((r as any)?.f_n_s ?? NaN).toFixed(2) : "\u2014", unit: "Hz" },
+          { id: "qcar.number.sprung_zeta", provenance: "DERIVED", provenanceReason: QCAR_OUTPUT_ORIGIN_REASON, label: "Sprung ζ (coupled)", value: hasResults && typeof (r as any)?.zeta_s === "number" ? (r as any).zeta_s.toFixed(3) : "\u2014" },
+          { id: "qcar.number.rms_body_accel_wk", provenance: "DERIVED", provenanceReason: QCAR_OUTPUT_ORIGIN_REASON, label: "RMS body accel (Wk)", value: hasResults ? Number((r as any)?.rms_body_accel_wk ?? (r as any)?.rms_body_accel ?? NaN).toFixed(3) : "\u2014", unit: "m/s2" },
+          { id: "qcar.number.peak_susp_travel", provenance: "DERIVED", provenanceReason: QCAR_OUTPUT_ORIGIN_REASON, label: "Peak suspension travel", value: hasResults && typeof (r as any)?.peak_susp_travel === "number" ? ((r as any).peak_susp_travel * 1000).toFixed(1) : "\u2014", unit: "mm" },
         ]}
         primaryAction={{ label: "Run Solver", onClick: () => runSimulation(), loading: isRunning, disabled: Boolean(paramValidationError) }}
         secondaryActions={

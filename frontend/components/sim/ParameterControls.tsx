@@ -8,7 +8,8 @@
  */
 
 import React, { useState, useEffect } from "react";
-import { NumberProvenance, PROVENANCE_LABEL, PROVENANCE_TONE } from "../../lib/numberProvenance";
+import { NumberProvenance } from "../../lib/numberProvenance";
+import ProvenanceBadge from "./ProvenanceBadge";
 
 export function ParamSection({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -94,13 +95,12 @@ export function ParameterInput({
       <label htmlFor={id} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight cursor-pointer hover:text-gray-200 transition-colors">
         {label}
         {provenance && (
-          <span
-            data-testid={`provenance-${id}`}
-            title={provenanceReason ? `${PROVENANCE_LABEL[provenance]}: ${provenanceReason}` : PROVENANCE_LABEL[provenance]}
-            className={`ml-1.5 inline-block align-middle rounded border px-1 py-px text-xs font-mono tracking-wide ${PROVENANCE_TONE[provenance]}`}
-          >
-            {PROVENANCE_LABEL[provenance]}
-          </span>
+          <ProvenanceBadge
+            provenance={provenance}
+            reason={provenanceReason}
+            testId={`provenance-${id}`}
+            className="ml-1.5"
+          />
         )}
         {hint && !hintBelow && (
           <span
