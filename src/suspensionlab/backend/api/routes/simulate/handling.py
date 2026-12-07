@@ -37,6 +37,7 @@ from suspensionlab.physics.handling_analysis import (
 )
 from suspensionlab.physics.handling_diagram_bounded import (
     compute_handling_diagram_bounded as compute_handling_diagram,
+    roll_center_notice,
 )
 from suspensionlab.physics.handling_model import HandlingParams
 from suspensionlab.physics.magic_formula import TireCoeffs
@@ -216,7 +217,7 @@ async def get_handling_diagram(
         if "C_l" not in req.params:
             fallback_warnings.append(f"Aero C_l defaulted to {p.C_l:.2f} (not specified in request).")
         if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
-            fallback_warnings.append("Roll center heights defaulted (0.10 m front / 0.12 m rear) without a K&C LUT.")
+            fallback_warnings.append(roll_center_notice(diagram))
 
         result = {
             "diagram": diagram,

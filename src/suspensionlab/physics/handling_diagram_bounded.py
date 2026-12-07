@@ -22,6 +22,39 @@ from suspensionlab.physics.handling_model import HandlingParams
 
 _SATURATED_STATES = ("FRONT_SATURATED", "REAR_SATURATED")
 
+# The heights the frozen sweep falls back to when the car carries no K&C table.
+_FALLBACK_ROLL_CENTER_M = {"front": 0.10, "rear": 0.12}
+
+
+def resolve_roll_center_heights(p: HandlingParams) -> Dict[str, float]:
+    """The static roll centre heights the frozen sweep will use for this car.
+
+    The frozen module prefers the car's own kinematics table over its 0.10/0.12
+    fallback, and its default table sits at 0.05 m front / 0.06 m rear. Reading the
+    table here, the same way, is what keeps the printed assumption equal to the
+    height the numbers were computed with.
+    """
+    heights = dict(_FALLBACK_ROLL_CENTER_M)
+    for side, lut in (("front", p.kinematics_lut_f), ("rear", p.kinematics_lut_r)):
+        if lut is None:
+            continue
+        try:
+            heights[side] = float(lut.evaluate(0.0).get("h_rc", heights[side]))
+        except Exception:
+            continue
+    return {"front": round(float(heights["front"]), 6), "rear": round(float(heights["rear"]), 6)}
+
+
+def roll_center_notice(diagram: Dict[str, Any]) -> str:
+    """The assumption notice, built from the heights the solve used."""
+    heights = diagram.get("roll_center_heights_m") or _FALLBACK_ROLL_CENTER_M
+    front = float(heights.get("front", _FALLBACK_ROLL_CENTER_M["front"]))
+    rear = float(heights.get("rear", _FALLBACK_ROLL_CENTER_M["rear"]))
+    return (
+        f"Roll center heights defaulted ({front:.2f} m front / {rear:.2f} m rear) "
+        "without a K&C LUT."
+    )
+
 
 def compute_handling_diagram_bounded(
     p: HandlingParams,
@@ -45,4 +78,5 @@ def compute_handling_diagram_bounded(
     if first_sat is not None and first_sat < len(points) - 1:
         diag["points"] = points[: first_sat + 1]
         diag["ay_peak_g"] = round(float(diag["points"][-1]["ay_g"]), 3)
+    diag["roll_center_heights_m"] = resolve_roll_center_heights(p)
     return diag
