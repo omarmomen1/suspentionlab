@@ -35,13 +35,24 @@ const DARK_BASE = {
   hoverlabel: hoverLabel({ bgcolor: "#0d0d0f", bordercolor: "#333", font: { color: "#ccc", size: 11 } }),
 };
 
-// Color scale: negative sensitivity (red) → zero (grey) → positive (gold)
-function sensitivityColor(v: number): string {
-  if (v > 0.5)  return "#ff2d55";
-  if (v > 0.1)  return "#ff9f0a";
-  if (v < -0.5) return "#34d399";
-  if (v < -0.1) return "#00aeff";
-  return "#555";
+// Colour encodes the sign of the bar and nothing else: one colour for a parameter
+// that raises the KPI, one for a parameter that lowers it.
+export const SENSITIVITY_POSITIVE = "#ff2d55";
+export const SENSITIVITY_NEGATIVE = "#00aeff";
+export function sensitivityColor(v: number): string {
+  return v < 0 ? SENSITIVITY_NEGATIVE : SENSITIVITY_POSITIVE;
+}
+
+// Rank by |sensitivity| of the KPI on screen, largest first. The sign is the
+// direction the bar points; the magnitude is what ranks it. The server's own
+// order is a composite across all KPIs, so it cannot rank a single KPI.
+export function rankByMagnitude<T extends { sensitivity: Record<string, number> }>(
+  rows: T[],
+  kpi: string,
+): T[] {
+  return [...rows].sort(
+    (a, b) => Math.abs(b.sensitivity[kpi] ?? 0) - Math.abs(a.sensitivity[kpi] ?? 0),
+  );
 }
 
 const KPI_COLORS: Record<string, string> = {
@@ -83,8 +94,9 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
 
   const buildTornadoTraces = () => {
     if (!data) return [];
-    const labels = data.sensitivities.map((s) => s.param_label);
-    const values = data.sensitivities.map((s) => s.sensitivity[activeKpi] ?? 0);
+    const ranked = rankByMagnitude(data.sensitivities, activeKpi);
+    const labels = ranked.map((s) => s.param_label);
+    const values = ranked.map((s) => s.sensitivity[activeKpi] ?? 0);
     const colors = values.map((v) => sensitivityColor(v));
 
     return [{
@@ -262,7 +274,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.sensitivities.map((s) => {
+                  {rankByMagnitude(data.sensitivities, activeKpi).map((s) => {
                     const val = s.sensitivity[activeKpi] ?? 0;
                     return (
                       <tr key={s.param_key} className="border-b border-[#18181a] text-gray-300">
