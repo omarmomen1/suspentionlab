@@ -57,3 +57,25 @@ def test_brake_and_throttle_are_read_under_either_name():
     brake_bar_only = {"time": T, "brake_bar": _signals()["brake"]}
     assert _events(brake_bar_only) == _events(brake_only)
     assert any(event[0] == "BRAKING_ONSET" for event in _events(brake_only))
+
+
+def test_the_names_it_compares_are_the_ones_the_contract_declares():
+    """Pin the rename to the vocabulary the detector actually carries.
+
+    The two tests above compare name sets against each other, which they would also do on a file
+    that had no bridge at all: both bodies would simply be read under whatever names the old
+    detector knew. This one reads the mapping itself, so it fails on a detector that does not carry
+    the ontology names, which is the drift it is here to catch.
+    """
+    from suspensionlab.physics import telemetry_dataset as td
+
+    for page_name, ontology_name in RENAMES.items():
+        assert td.resolve_channel_mapping(page_name)[0] == ontology_name, page_name
+        assert td.resolve_channel_mapping(ontology_name)[0] == ontology_name, ontology_name
+
+    # A single-letter token must be exact-only, or "t" substring-matches throttle and "v" matches
+    # any header containing a v.
+    assert td.resolve_channel_mapping("t")[0] == "time"
+    assert td.resolve_channel_mapping("v")[0] == "speed"
+    assert "t" in td._EXACT_ONLY_ALIASES["time"]
+    assert "v" in td._EXACT_ONLY_ALIASES["speed"]
