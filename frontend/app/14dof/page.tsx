@@ -80,8 +80,9 @@ const LAP14_HAS_EXPORT = true;
  * the plain-text body "Internal Server Error" (next/dist/server/lib/router-utils/
  * proxy-request.js; measured 30.0 s through Next 15.5.29 on 2026-12-06, 30.46 s
  * in production the same day). A 14-DOF lap on the default 300 m track takes
- * about two minutes on the API instance in use (126.0 s and 117.5 s on
- * 2026-12-06, from the API's own log), which is why it is submitted and polled.
+ * about 85 s on the API instance in use (measured 2026-12-06 on build
+ * d492a00c, submit to result, warm instance), which is why it is submitted and
+ * polled.
  *
  * The numbers this page used to quote (1210 m finishing in 96 s, 4000 m cut at
  * 103 s, on 2026-12-03) were measured on the earlier deployment, which allowed a
@@ -287,7 +288,7 @@ export default function Lap14Page() {
         </section>
 
         <div role="note" className="rounded-xl border border-amber-400/30 bg-amber-400/5 p-3 text-sm text-amber-100 max-w-3xl">
-          A run is a job the page polls, not one request held open, because the studio&apos;s own proxy ends a held-open request at 30 s (Next&apos;s rewrite-proxy default, measured at 30.0 s on 2026-12-06). A 14-DOF lap on the default 300 m track takes about two minutes on the API instance in use (126.0 s and 117.5 s on 2026-12-06, from the API&apos;s own log), so the page submits the run and polls it until it finishes. If it fails, the page shows the API&apos;s own error rather than calling every failure a solver failure; if the API instance stops mid-run, the page says that instead of waiting forever. This page will never show you part of a lap as if it were the lap.
+          A run is a job the page polls, not one request held open, because the studio&apos;s own proxy ends a held-open request at 30 s (Next&apos;s rewrite-proxy default, measured at 30.0 s on 2026-12-06). A 14-DOF lap on the default 300 m track takes about 85 s on the API instance in use (measured 2026-12-06 on build d492a00c, submit to result, warm instance), so the page submits the run and polls it until it finishes. If it fails, the page shows the API&apos;s own error rather than calling every failure a solver failure; if the API instance stops mid-run, the page says that instead of waiting forever. This page will never show you part of a lap as if it were the lap.
         </div>
 
         <section className="grid md:grid-cols-4 gap-3">
