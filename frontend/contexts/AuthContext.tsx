@@ -5,6 +5,7 @@ import { checkEntitlement, mayApplyProfile, shouldOpenExpiryModal } from "../lib
 import { hasSessionHint } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
+import { registerErrorFromResponse } from "../lib/registerFieldErrors";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -247,8 +248,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       body: JSON.stringify({ email, password, name }),
     });
     if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail ?? "Registration failed");
+      const body = await res.json().catch(() => ({}));
+      // The API names each failing field and says why; the register page renders each
+      // sentence under its own box instead of one banner. A refusal that is not about
+      // a field (taken email, rate limit) keeps its own sentence for the banner.
+      throw registerErrorFromResponse(res.status, body);
     }
     // Cookies set by server; hydrate the profile via /auth/me.
     cachedUser = null;

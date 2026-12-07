@@ -1,8 +1,14 @@
 "use client";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../../contexts/AuthContext";
+import {
+  registerFieldErrorsFrom,
+  validateRegisterForm,
+  type RegisterField,
+  type RegisterFieldErrors,
+} from "../../../lib/registerFieldErrors";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 const STRENGTH_LABELS = ["", "Weak", "Fair", "Good", "Strong"];
@@ -28,6 +34,32 @@ function passwordStrength(p: string): number {
   return s;
 }
 
+const INPUT_BASE =
+  "w-full bg-[#0d0d0f] border rounded-xl px-3.5 py-2.5 text-sm text-white " +
+  "placeholder:text-gray-400 focus:outline-none focus:ring-1 transition-all";
+
+/** The box turns red when its own sentence is showing, and nothing else changes. */
+function inputClass(hasError: boolean, extra = ""): string {
+  const border = hasError
+    ? "border-red-800/70 focus:border-red-700 focus:ring-red-900/30"
+    : "border-[#252525] focus:border-signal/60 focus:ring-signal/15";
+  return `${INPUT_BASE} ${border} ${extra}`.trim();
+}
+
+/**
+ * One sentence, under the box it belongs to. A refused signup used to arrive as a
+ * single banner reading "Invalid request payload", which named no field and left the
+ * person with nothing to correct.
+ */
+function FieldError({ id, message }: { id: string; message?: string }) {
+  if (!message) return null;
+  return (
+    <p id={id} role="alert" className="mt-1.5 text-xs text-red-400">
+      {message}
+    </p>
+  );
+}
+
 export default function RegisterPage() {
   const { register } = useAuth();
   const router       = useRouter();
@@ -36,24 +68,65 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [showPwd,  setShowPwd]  = useState(false);
   const [loading,  setLoading]  = useState(false);
-  const [error,    setError]    = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<RegisterFieldErrors>({});
+  // Only for refusals that belong to no single box: a taken email, a rate limit, a
+  // dropped connection. Pointing a banner at a field would blame the wrong box.
+  const [formError, setFormError] = useState<string | null>(null);
+
+  const nameRef     = useRef<HTMLInputElement>(null);
+  const emailRef    = useRef<HTMLInputElement>(null);
+  const passwordRef = useRef<HTMLInputElement>(null);
+  const fieldRefs: Record<RegisterField, React.RefObject<HTMLInputElement | null>> = {
+    name: nameRef,
+    email: emailRef,
+    password: passwordRef,
+  };
 
   const checks = passwordChecks(password);
-  const isPasswordValid = Object.values(checks).every(Boolean);
   const strength = passwordStrength(password);
+
+  const focusFirstInvalid = (errors: RegisterFieldErrors) => {
+    const first = (["name", "email", "password"] as const).find((field) => errors[field]);
+    if (first) fieldRefs[first].current?.focus();
+  };
+
+  const clearFieldError = (field: RegisterField) => {
+    setFieldErrors((current) => {
+      if (!current[field]) return current;
+      const next = { ...current };
+      delete next[field];
+      return next;
+    });
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!name.trim()) { setError("Please enter your name."); return; }
-    if (!checks.length) { setError("Password must be at least 12 characters long."); return; }
-    if (!isPasswordValid) { setError("Password must include uppercase, lowercase, numbers, and special characters."); return; }
-    setError(null);
+    setFormError(null);
+
+    const local = validateRegisterForm({ name, email, password });
+    if (Object.keys(local).length > 0) {
+      setFieldErrors(local);
+      focusFirstInvalid(local);
+      return;
+    }
+
+    setFieldErrors({});
     setLoading(true);
     try {
-      await register(email, password, name);
+      await register(email.trim(), password, name.trim());
       router.push("/onboarding");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Registration failed");
+      const fields = registerFieldErrorsFrom(err);
+      if (Object.keys(fields).length > 0) {
+        setFieldErrors(fields);
+        focusFirstInvalid(fields);
+      } else {
+        setFormError(
+          err instanceof Error && err.message
+            ? err.message
+            : "We couldn't create your account. Please try again.",
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -63,35 +136,39 @@ export default function RegisterPage() {
     <div className="bg-[#111113] border border-[#252525] rounded-2xl p-8 shadow-2xl">
       <h1 className="text-xl font-bold text-white mb-6 text-center">Create your account</h1>
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} className="space-y-4" noValidate>
         <div>
           <label htmlFor="register-name" className="block text-xs font-medium text-gray-300 mb-1.5">Full Name</label>
           <input
             id="register-name"
+            ref={nameRef}
             type="text"
             required
             value={name}
-            onChange={(e) => setName(e.target.value)}
+            onChange={(e) => { setName(e.target.value); clearFieldError("name"); }}
             placeholder="James Hunt"
-            className="w-full bg-[#0d0d0f] border border-[#252525] rounded-xl px-3.5 py-2.5 text-sm text-white
-              placeholder:text-zinc-400 focus:outline-none focus:border-signal/60 focus:ring-1
-              focus:ring-signal/15 transition-all"
+            aria-invalid={fieldErrors.name ? true : undefined}
+            aria-describedby={fieldErrors.name ? "register-name-error" : undefined}
+            className={inputClass(Boolean(fieldErrors.name))}
           />
+          <FieldError id="register-name-error" message={fieldErrors.name} />
         </div>
 
         <div>
           <label htmlFor="register-email" className="block text-xs font-medium text-gray-300 mb-1.5">Work Email</label>
           <input
             id="register-email"
+            ref={emailRef}
             type="email"
             required
             value={email}
-            onChange={(e) => setEmail(e.target.value)}
+            onChange={(e) => { setEmail(e.target.value); clearFieldError("email"); }}
             placeholder="you@company.com"
-            className="w-full bg-[#0d0d0f] border border-[#252525] rounded-xl px-3.5 py-2.5 text-sm text-white
-              placeholder:text-zinc-400 focus:outline-none focus:border-signal/60 focus:ring-1
-              focus:ring-signal/15 transition-all"
+            aria-invalid={fieldErrors.email ? true : undefined}
+            aria-describedby={fieldErrors.email ? "register-email-error" : undefined}
+            className={inputClass(Boolean(fieldErrors.email))}
           />
+          <FieldError id="register-email-error" message={fieldErrors.email} />
         </div>
 
         <div>
@@ -101,15 +178,19 @@ export default function RegisterPage() {
           <div className="relative">
             <input
               id="register-password"
+              ref={passwordRef}
               type={showPwd ? "text" : "password"}
               required
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
+              onChange={(e) => { setPassword(e.target.value); clearFieldError("password"); }}
               placeholder="Min 12 characters"
-              aria-describedby="pwd-criteria"
-              className="w-full bg-[#0d0d0f] border border-[#252525] rounded-xl px-3.5 py-2.5 text-sm text-white
-                placeholder:text-gray-400 focus:outline-none focus:border-signal/60 focus:ring-1
-                focus:ring-signal/15 transition-all pr-12"
+              aria-describedby={
+                [password.length > 0 ? "pwd-criteria" : null, fieldErrors.password ? "register-password-error" : null]
+                  .filter(Boolean)
+                  .join(" ") || undefined
+              }
+              aria-invalid={fieldErrors.password ? true : undefined}
+              className={inputClass(Boolean(fieldErrors.password), "pr-12")}
             />
             <button
               type="button"
@@ -121,6 +202,7 @@ export default function RegisterPage() {
               {showPwd ? <EyeOff size={16} /> : <Eye size={16} />}
             </button>
           </div>
+          <FieldError id="register-password-error" message={fieldErrors.password} />
           {password.length > 0 && (
             <div id="pwd-criteria" className="mt-2 space-y-1.5">
               <div className="flex gap-1" role="progressbar" aria-valuenow={strength} aria-valuemin={0} aria-valuemax={4} aria-label={`Password strength: ${STRENGTH_LABELS[strength] || 'None'}`}>
@@ -148,13 +230,13 @@ export default function RegisterPage() {
           )}
         </div>
 
-        {error && (
+        {formError && (
           <div
             role="alert"
             aria-live="assertive"
             className="text-xs text-red-400 bg-red-950/30 border border-red-900/30 rounded-lg px-3 py-2"
           >
-            {error}
+            {formError}
           </div>
         )}
 

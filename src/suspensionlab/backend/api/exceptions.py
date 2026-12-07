@@ -1,6 +1,7 @@
 from fastapi.responses import JSONResponse
 from fastapi.exceptions import RequestValidationError
 from suspensionlab.backend.core.errors import AppError
+from suspensionlab.backend.api.validation_messages import explain_all, summarize
 from opentelemetry import trace
 from suspensionlab.backend.security.logging_config import request_id_ctx
 
@@ -97,23 +98,29 @@ def register_exception_handlers(app):
     async def validation_exception_handler(request, exc: RequestValidationError):
         span = trace.get_current_span()
         request_id = request_id_ctx.get()
-        
-        # Clean validation errors to make sure they are JSON serializable
+
+        # SL-REG-01: a 422 used to say only "Invalid request payload", so a
+        # person who mistyped an email or used a domain the API refuses had no
+        # field and no reason to act on. Every failure now names its field and
+        # carries a sentence written for the person filling the form. The rules
+        # themselves are untouched: only the explanation changed.
+        explained = explain_all(exc.errors())
         cleaned_errors = []
-        for err in exc.errors():
-            err_copy = dict(err)
-            # Pass B: never echo the raw submitted payload values back to the
-            # caller — validation errors are reachable pre-auth on some routes.
-            err_copy.pop("input", None)
-            err_copy.pop("url", None)
-            if "ctx" in err_copy and isinstance(err_copy["ctx"], dict):
-                ctx_copy = dict(err_copy["ctx"])
-                for k, v in ctx_copy.items():
-                    if isinstance(v, Exception):
-                        ctx_copy[k] = str(v)
-                err_copy["ctx"] = ctx_copy
-            cleaned_errors.append(err_copy)
-            
+        for item in explained:
+            # Machine-readable shape kept from the old response (loc/type), plus
+            # the field and the customer-facing sentence. `msg` is the plain
+            # sentence, not the validator's own wording: the email validator
+            # explains a refusal in internal terms, and that text must not reach
+            # a caller. `input` is never echoed (Pass B): validation runs
+            # pre-auth on some routes.
+            cleaned_errors.append({
+                "field": item["field"],
+                "code": item["code"],
+                "type": item["type"],
+                "loc": item["loc"],
+                "msg": item["msg"],
+            })
+        
         if span and span.is_recording():
             span.record_exception(exc)
             span.set_status(trace.status.Status(trace.status.StatusCode.ERROR))
@@ -127,7 +134,7 @@ def register_exception_handlers(app):
                 "type": "https://api.suspensionlab.com/errors/validation_error",
                 "title": "Validation Error",
                 "status": 422,
-                "detail": "Invalid request payload",
+                "detail": summarize(explained),
                 "errors": cleaned_errors,
                 "instance": request.url.path,
                 "request_id": request_id
