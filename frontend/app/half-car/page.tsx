@@ -25,7 +25,6 @@ import { hopRows } from "../../lib/halfCarHop";
 import { formatModesToast } from "../../lib/reportHonesty";
 import DataExport from "../../components/DataExport";
 import ComparePanel from "../../components/ComparePanel";
-import VehiclePresets from "../../components/VehiclePresets";
 import SimHistory, { saveSimulationToHistory } from "../../components/SimHistory";
 import DamperLUTInput from "../../components/DamperLUTInput";
 import { useAuth } from "../../contexts/AuthContext";
@@ -300,9 +299,10 @@ function HalfCarDashboard() {
             <p className="text-xs text-zinc-400" data-testid="half-car-inputs-provenance">
               Assumed vehicle. These are generic half-car defaults (1200 kg, 1800 kg m2 pitch inertia, 30/35 kN/m
               springs), not measured from your car. Replace them with corner weights, a measured pitch inertia and
-              damper rates before reading the frequencies or the RMS figures as yours.
+              damper rates before reading the frequencies or the RMS figures as yours. This page runs on its own axle
+              defaults and has no vehicle library: the presets in the quarter-car library are per corner with a motion
+              ratio, and this solver takes whole-car mass with axle-total rates, so they cannot describe this car.
             </p>
-            <VehiclePresets onSelect={(p) => setParams(prev => ({ ...prev, ...p.params, road_profile: p.road_profile.profile_type, amplitude: p.road_profile.amplitude, frequency: p.road_profile.frequency, duration: p.road_profile.duration }))} />
             <ParamGroup title="Sprung mass">
               <ParamInput id="hc-m-s" label="Total mass" unit="kg" step={10} value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />
               <ParamInput id="hc-i-y" label="Pitch inertia Iy" unit="kg m2" step={50} value={params.I_y} onChange={(v) => setParams({ ...params, I_y: v })} />
