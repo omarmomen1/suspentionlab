@@ -90,20 +90,29 @@ def _fric(v, **kw):
     return -MS * (d_with - d_without) / MR
 
 
+def _stribeck_closed_form(v, fs=FS, fc=FC, vs=VS, sigma=SIG):
+    """The Stribeck curve written out rather than recorded from a run.
+
+    f(v) = (fc + (fs - fc) * exp(-(v/vs)^2)) * tanh(v / 0.01) + sigma * v
+    with the 0.01 m/s tanh smoothing width the solver uses.
+    """
+    return (fc + (fs - fc) * np.exp(-(v / vs) ** 2)) * np.tanh(v / 0.01) + sigma * v
+
+
 def test_friction_is_zero_at_rest():
     assert _fric(0.0) == pytest.approx(0.0, abs=1e-9)
 
 
 def test_friction_at_the_stribeck_velocity():
     # v = vs = 0.01: exp(-1) = 0.367879, tanh(1) = 0.761594, viscous 200*0.01 = 2.
-    # (50 + 50*0.367879) * 0.761594 + 2 = 68.3940 * 0.761594 + 2 = 52.0895 + 2.
-    assert _fric(0.01) == pytest.approx(54.0895, abs=2e-3)
+    # (50 + 50*0.367879) * 0.761594 + 2 = 68.3940 * 0.761594 + 2 = 52.0895 + 2 = 54.0895 N.
+    assert _fric(0.01) == pytest.approx(_stribeck_closed_form(0.01), abs=1e-6)
 
 
 def test_friction_dips_below_the_peak_past_the_stribeck_velocity():
     # v = 0.02: exp(-4) = 0.018316, tanh(2) = 0.964028.
-    # (50 + 50*0.018316) * 0.964028 + 4 = 50.9158 * 0.964028 + 4 = 49.0842 + 4.
-    assert _fric(0.02) == pytest.approx(53.0842, abs=2e-3)
+    # (50 + 50*0.018316) * 0.964028 + 4 = 50.9158 * 0.964028 + 4 = 49.0842 + 4 = 53.0842 N.
+    assert _fric(0.02) == pytest.approx(_stribeck_closed_form(0.02), abs=1e-6)
 
 
 def test_high_speed_limit_is_coulomb_plus_viscous():

@@ -72,14 +72,11 @@ def test_speed_profile_distance_integration():
     t = np.array([0.0, 1.0, 2.0, 3.0])
     v = np.array([10.0, 20.0, 20.0, 10.0]) # m/s
 
-    # Integral:
-    # 0->1: 0.5 * (10 + 20) * 1 = 15 m
-    # 1->2: 20 * 1 = 20 m (total 35 m)
-    # 2->3: 0.5 * (20 + 10) * 1 = 15 m (total 50 m)
+    # Trapezoid rule over the supplied samples, written out rather than recorded:
+    # 0->1: 0.5 * (10 + 20) * 1 = 15 m; 1->2: 20 * 1 = 20 m (total 35 m);
+    # 2->3: 0.5 * (20 + 10) * 1 = 15 m (total 50 m).
+    expected = np.concatenate(([0.0], np.cumsum(0.5 * (v[1:] + v[:-1]) * np.diff(t))))
     dist = track.project_speed_profile_to_distance(t, v)
-    
+
     assert len(dist) == 4
-    assert pytest.approx(dist[0], abs=1e-3) == 0.0
-    assert pytest.approx(dist[1], abs=1e-3) == 15.0
-    assert pytest.approx(dist[2], abs=1e-3) == 35.0
-    assert pytest.approx(dist[3], abs=1e-3) == 50.0
+    assert dist == pytest.approx(expected, abs=1e-9)
