@@ -283,7 +283,7 @@ def test_15_phase3o_historical_artifacts_untouched():
     p3o_manifest = PROJECT_ROOT / "docs/phase3o_preregistration_manifest.json"
     assert p3o_manifest.exists()
     p3o_sha = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-    expected_p3o_sha = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification of docs/phase3o_preregistration_manifest.json; previous 407477e5...
+    expected_p3o_sha = "c5afac545b9432201196709cb40e17a81a9fac37791d8c3fdd3dea64dded527f"  # wave_arb_wheel_rate_convention re-certification of docs/phase3o_preregistration_manifest.json; previous d114c27b6600... (was the wave_tyre_14dof_utilisation hash d114c27b6600...)
     assert p3o_sha == expected_p3o_sha, f"CRITICAL: Phase 3O manifest modified: {p3o_sha} != {expected_p3o_sha}"
 
 

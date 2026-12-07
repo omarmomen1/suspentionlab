@@ -253,7 +253,7 @@
   ],
   "protected_physics_manifest": {
     "brake_distribution.py": "15338e921252e35afc9ee543fdb996464e4784b36e1ce18e05c8832e392a57ea",
-    "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
+    "dynamic_lap_sim.py": "692da03510c625511fffffad48ac45e35388a2901456a8998295f535a35aa628",
     "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
     "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
     "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209"
@@ -329,5 +329,14 @@
       "dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff"
     },
     "commit": "WAVE_TYRE_14DOF_UTILISATION"
+  },
+  "wave_arb_wheel_rate_convention_recertification": {
+    "cycle": "WAVE_ARB_WHEEL_RATE_CONVENTION",
+    "timestamp_iso": "2026-12-07T22:45:00.000000+00:00",
+    "reason": "dynamic_lap_sim.py and suspension_aero_coupling.py remediated: the anti-roll bar rate is a wheel rate [N/m], but the force law and the axle roll stiffness consumed it as a differential wheel-to-wheel rate, so the bar ran at twice its stated stiffness (k*track^2 instead of 0.5*k*track^2). arb_units.py owns that conversion and the FullCarParams boundaries already apply it. Previous hashes preserved below.",
+    "previous_hashes": {
+      "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"
+    },
+    "commit": "WAVE_ARB_WHEEL_RATE_CONVENTION"
   }
 }
