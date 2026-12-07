@@ -28,6 +28,7 @@ import datetime
 import hashlib
 import json
 import logging
+import re
 from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Tuple
 
@@ -72,10 +73,18 @@ class NormalizedCaeDataset:
     susp_travel_mm: List[float]          # Suspension stroke (mm)
     tire_load_N: List[float]             # Tire normal force (N)
     kpis: Dict[str, float]               # Summary engineering KPIs
+    # MEASURED when the file carried a tire load column, DERIVED_STATIC_LOAD when the
+    # column was missing and the static load from the masses stands in for it.
+    tire_load_provenance: str = "MEASURED"
+    channel_units: Dict[str, str] = field(default_factory=dict)
+    notes: List[str] = field(default_factory=list)
 
     @property
     def channels_present(self) -> List[str]:
-        return ["time", "ddz_s", "susp_travel", "tire_load"]
+        channels = ["time", "ddz_s", "susp_travel"]
+        if self.tire_load_provenance == "MEASURED":
+            channels.append("tire_load")
+        return channels
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -86,11 +95,57 @@ class NormalizedCaeDataset:
             "susp_travel_mm": self.susp_travel_mm,
             "tire_load_N": self.tire_load_N,
             "kpis": self.kpis,
+            "tire_load_provenance": self.tire_load_provenance,
+            "channel_units": self.channel_units,
+            "notes": self.notes,
         }
 
 
 class CaeIntegrationService:
     """Service governing external CAE solver ingestion, normalization, and comparison."""
+
+    _UNIT_RE = re.compile(r"[\(\[]\s*([^\)\]]*?)\s*[\)\]]\s*$")
+
+    @classmethod
+    def _split_header(cls, raw: str) -> Tuple[str, Optional[str]]:
+        """Split 'Tire Load (kN)' into ('Tire Load', 'kN'); a bare name has no unit."""
+        match = cls._UNIT_RE.search(raw)
+        if match:
+            return raw[: match.start()].strip(), match.group(1).strip() or None
+        return raw.strip(), None
+
+    @staticmethod
+    def _classify_channel(name: str) -> Optional[str]:
+        normalized = re.sub(r"_+", "_", re.sub(r"[^a-z0-9]+", "_", name.lower())).strip("_")
+        if normalized in ("time", "t", "time_s", "timestamp", "sec", "seconds", "elapsed_time"):
+            return "time"
+        if normalized.startswith("time"):
+            return "time"
+        if any(k in normalized for k in ("accel", "ddz", "vert_g", "body_acc")):
+            return "accel"
+        if any(k in normalized for k in ("travel", "deflection", "stroke")):
+            return "travel"
+        if any(k in normalized for k in ("tire_load", "tireload", "tire_force", "contact_force", "wheel_load", "normal_load")) or normalized == "fz":
+            return "tire_load"
+        return None
+
+    @staticmethod
+    def _unit_scale(kind: str, unit: Optional[str], notes: List[str], raw_header: str) -> float:
+        """Factor turning the column's numbers into the canonical unit for its channel."""
+        tables = {
+            "accel": {"g": 9.80665, "m/s2": 1.0, "m/s^2": 1.0, "m/s²": 1.0, "mm/s2": 0.001},
+            "travel": {"mm": 1.0, "m": 1000.0, "cm": 10.0, "in": 25.4},
+            "tire_load": {"n": 1.0, "kn": 1000.0, "lbf": 4.4482216, "kgf": 9.80665},
+        }
+        defaults = {"accel": 1.0, "travel": 1.0, "tire_load": 1.0}
+        if not unit:
+            return defaults[kind]
+        token = unit.strip().lower().replace(" ", "")
+        table = tables[kind]
+        if token in table:
+            return table[token]
+        notes.append(f"Column '{raw_header}' states the unit '{unit}', which is not known for this channel; the numbers were read as the canonical unit.")
+        return defaults[kind]
 
     @staticmethod
     def compute_payload_hash(raw_content: str | bytes | dict) -> str:
@@ -126,23 +181,47 @@ class CaeIntegrationService:
         if len(lines) < 2:
             raise ValueError("External CAE trace must contain header and at least one data row.")
 
-        header = [h.strip().lower() for h in lines[0].split(",")]
+        raw_header = [h.strip() for h in lines[0].split(",")]
+        parsed_header = [cls._split_header(h) for h in raw_header]
 
-        # Determine column indexes
-        t_idx = 0
+        # Determine column indexes. A header carries its name and, often, its unit:
+        # "Tire Load (kN)" is the tire load in kilonewtons, and the unit decides the
+        # conversion. A column we cannot place is never guessed at - the time axis in
+        # particular, where falling back to column 0 silently turns a 0.19 s impact
+        # into a 0.95 s one.
+        t_idx = -1
         accel_idx = -1
         travel_idx = -1
         tire_idx = -1
+        accel_scale = 1.0
+        travel_scale = 1.0
+        tire_scale = 1.0
+        notes: List[str] = []
 
-        for i, col in enumerate(header):
-            if col in ("time", "t", "time_s"):
+        for i, (name, unit) in enumerate(parsed_header):
+            kind = cls._classify_channel(name)
+            if kind == "time" and t_idx == -1:
                 t_idx = i
-            elif any(k in col for k in ("accel", "ddz", "vert_g", "body_acc")):
+            elif kind == "accel" and accel_idx == -1:
                 accel_idx = i
-            elif any(k in col for k in ("travel", "deflection", "stroke", "susp_travel")):
+                accel_scale = cls._unit_scale("accel", unit, notes, raw_header[i])
+            elif kind == "travel" and travel_idx == -1:
                 travel_idx = i
-            elif any(k in col for k in ("tire_load", "fz", "tire_force", "contact_force")):
+                travel_scale = cls._unit_scale("travel", unit, notes, raw_header[i])
+            elif kind == "tire_load" and tire_idx == -1:
                 tire_idx = i
+                tire_scale = cls._unit_scale("tire_load", unit, notes, raw_header[i])
+
+        if t_idx == -1:
+            raise ValueError(
+                "External CAE trace has no time column: found columns "
+                f"[{', '.join(raw_header)}]. Name one of them time, Time (s) or timestamp."
+            )
+
+        tire_static_n: Optional[float] = None
+        if tire_idx == -1:
+            m_s, m_u = resolve_corner_masses(parameters, context="CAE tire load")
+            tire_static_n = float((m_s + m_u) * 9.80665)
 
         times: List[float] = []
         accels: List[float] = []
@@ -159,32 +238,21 @@ class CaeIntegrationService:
 
                 # Accel (m/s²)
                 if accel_idx != -1 and len(parts) > accel_idx:
-                    a = float(parts[accel_idx])
-                    # If G units detected, convert to m/s²
-                    if "g" in header[accel_idx] and "m/s" not in header[accel_idx]:
-                        a *= 9.80665
-                    accels.append(a)
+                    accels.append(float(parts[accel_idx]) * accel_scale)
                 else:
                     accels.append(0.0)
 
                 # Travel (mm)
                 if travel_idx != -1 and len(parts) > travel_idx:
-                    tr = float(parts[travel_idx])
-                    # If in meters, convert to mm
-                    if "m" in header[travel_idx] and "mm" not in header[travel_idx]:
-                        tr *= 1000.0
-                    travels.append(tr)
+                    travels.append(float(parts[travel_idx]) * travel_scale)
                 else:
                     travels.append(0.0)
 
                 # Tire Load (N)
                 if tire_idx != -1 and len(parts) > tire_idx:
-                    tl = float(parts[tire_idx])
-                    tire_loads.append(tl)
+                    tire_loads.append(float(parts[tire_idx]) * tire_scale)
                 else:
-                    # Default static load
-                    m_s, m_u = resolve_corner_masses(parameters, context="CAE tire load")
-                    tire_loads.append((m_s + m_u) * 9.80665)
+                    tire_loads.append(tire_static_n if tire_static_n is not None else 0.0)
             except ValueError:
                 continue
 
@@ -219,6 +287,13 @@ class CaeIntegrationService:
             is_external=True,
         )
 
+        tire_load_provenance = "MEASURED" if tire_idx != -1 else "DERIVED_STATIC_LOAD"
+        if tire_load_provenance == "DERIVED_STATIC_LOAD":
+            notes.append(
+                "Tire load was not in this file. Every sample carries the static load computed "
+                f"from the sprung and unsprung masses ({tire_static_n:.1f} N), not a measurement."
+            )
+
         return NormalizedCaeDataset(
             identity=identity,
             time_s=times,
@@ -226,6 +301,14 @@ class CaeIntegrationService:
             susp_travel_mm=travels,
             tire_load_N=tire_loads,
             kpis=kpis,
+            tire_load_provenance=tire_load_provenance,
+            channel_units={
+                "time": "s",
+                "ddz_s": "m/s^2",
+                "susp_travel": "mm",
+                "tire_load": "N",
+            },
+            notes=notes,
         )
 
     @classmethod

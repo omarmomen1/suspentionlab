@@ -76,6 +76,11 @@ async def import_cae_run_endpoint(
             inputs_meta=req.inputs_meta,
         )
         return dataset.to_dict()
+    except ValueError as exc:
+        # A trace we refuse to guess at (no time column, unreadable rows) says why, so the
+        # person holding the export knows what to fix.
+        logger.warning("Refused external CAE trace: %s", exc)
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
         logger.exception("Failed to normalize external CAE dataset: %s", exc)
         raise HTTPException(status_code=400, detail="Failed to normalize external CAE dataset.")
