@@ -456,8 +456,9 @@ class AIRaceEngineerService:
             "engineering_interpretation": (
                 f"The physical causality stems from modal energy dissipation: at zeta = {zeta:.3f}, transient "
                 f"excitations persist for multiple cycles before reaching 5% amplitude threshold. By shifting damping "
-                f"to c = {rec_c:.0f} Ns/m and adjusting roll balance (LLTD: {lltd*100:.1f}% → 53.5%), tire vertical "
-                f"load variation decreases by {tire_var_reduction*100:.1f}%, directly expanding the tire force potential envelope."
+                f"to c = {rec_c:.0f} Ns/m and adjusting roll balance (LLTD: {lltd*100:.1f}% → 53.5%). Tire vertical "
+                "load variation is reported in the comparison table as a simulated baseline-versus-tuned pair; this "
+                "model does not turn that into a grip or lap-time claim."
             ),
             "uncertainty": (
                 f"Model boundary: Quarter-car 2-DOF assumes a rigid chassis without torsional deflection. "
