@@ -24,6 +24,9 @@ from dataclasses import dataclass, field, asdict
 from typing import Any, Dict, List, Optional, Tuple, Union
 import numpy as np
 
+from suspensionlab.physics.magic_formula import TireCoeffs
+from suspensionlab.physics.tyre_reference import cornering_stiffness, peak_friction
+
 
 @dataclass
 class VersionLineage:
@@ -276,12 +279,18 @@ def create_digital_twin_from_calibration(
         "arb_rate_f_Nm_rad": float(nom.get("k_arb_f", 15000.0)),
         "arb_rate_r_Nm_rad": float(nom.get("k_arb_r", 10000.0)),
     }
+    # These used to be 1.45 and 85,000 / 95,000 N/rad: constants that match no coefficient
+    # set the app runs. The tyre model's own numbers are the truth, so the fallbacks are its
+    # peak friction and its cornering stiffness at nominal load.
+    _coeffs = TireCoeffs()
+    _mu_default = peak_friction(_coeffs)[1]
+    _ky_default = cornering_stiffness(_coeffs)
     tire = {
         "model_type": "Pacejka MF 5.2",
         "radial_stiffness_N_m": float(cal_map.get("k_t", nom.get("k_t", 220000.0))),
-        "cornering_stiffness_f_N_rad": float(nom.get("c_alpha_f", 85000.0)),
-        "cornering_stiffness_r_N_rad": float(nom.get("c_alpha_r", 95000.0)),
-        "peak_friction_coeff_mu": float(nom.get("mu_peak", 1.45)),
+        "cornering_stiffness_f_N_rad": float(nom.get("c_alpha_f", _ky_default)),
+        "cornering_stiffness_r_N_rad": float(nom.get("c_alpha_r", _ky_default)),
+        "peak_friction_coeff_mu": float(nom.get("mu_peak", _mu_default)),
     }
     aero = {
         "map_type": "Dynamic Ride Height Polar",
