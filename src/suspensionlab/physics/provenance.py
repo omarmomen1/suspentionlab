@@ -14,6 +14,7 @@ Design Principles:
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, asdict
 from typing import Any, Optional
 from datetime import datetime, timezone
@@ -175,6 +176,7 @@ class PhysicsObservability:
 
 import logging
 import os
+from pathlib import Path
 import subprocess
 import uuid
 from functools import lru_cache
@@ -186,10 +188,13 @@ _logger = logging.getLogger(__name__)
 def get_build_stamp() -> dict[str, Any]:
     """Resolve the real build identity of the running solver code."""
     commit = (
-        os.getenv("GIT_COMMIT")
+        _image_commit()
+        or os.getenv("GIT_COMMIT")
+        or os.getenv("RENDER_GIT_COMMIT")
         or os.getenv("VERCEL_GIT_COMMIT_SHA")
         or os.getenv("SOURCE_COMMIT")
         or os.getenv("COMMIT_SHA")
+        or os.getenv("GITHUB_SHA")
     )
     git_ref = (
         os.getenv("GIT_REF")
@@ -209,6 +214,14 @@ def get_build_stamp() -> dict[str, Any]:
         _logger.info("Provenance: no git commit available from env or repo; stamped as 'nogit'.")
 
     build_time = os.getenv("BUILD_TIMESTAMP") or os.getenv("VERCEL_DEPLOYMENT_CREATED_AT")
+    # The image writes /app/BUILD_TIME during the build (Dockerfile), in the same step as
+    # the commit above, so the file is the build's own time and wins over a deploy
+    # variable that can be newer than the image.
+    try:
+        file_time = _build_time_file().read_text(encoding="utf-8").strip() or None
+    except OSError:
+        file_time = None
+    build_time = file_time or build_time
 
     try:
         from importlib.metadata import version as _pkg_version
@@ -224,14 +237,62 @@ def get_build_stamp() -> dict[str, Any]:
     }
 
 
+def _build_time_file() -> Path:
+    """Path of the build-time stamp the image writes (overridable for tests)."""
+    return Path(os.getenv("BUILD_TIME_FILE", "/app/BUILD_TIME"))
+
+
+def _build_commit_file() -> Path:
+    """Path of the commit stamp the image writes (overridable for tests)."""
+    return Path(os.getenv("BUILD_COMMIT_FILE", "/app/BUILD_COMMIT"))
+
+
+def _image_commit() -> Optional[str]:
+    """The commit this image was built from, when the build recorded one.
+
+    Written in the same Dockerfile step as BUILD_TIME, so the two describe one build.
+    It wins over the environment: a platform commit variable names the deploy, which is
+    newer than the image whenever a commit changes nothing the image copies.
+    """
+    try:
+        value = _build_commit_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value if re.fullmatch(r"[0-9a-fA-F]{7,64}", value) else None
+
+
+def _build_identity_suffix(stamp: dict[str, Any]) -> Optional[str]:
+    """What this build can prove about itself: the commit, else the version, else the build time."""
+    commit = stamp.get("git_commit") or ""
+    if commit and commit != "nogit":
+        return commit[:12]
+    version = stamp.get("package_version")
+    built = stamp.get("build_time")
+    if built:
+        # 2026-12-07T06:12:00Z -> 2026-12-07T06:12Z: minute resolution identifies the build
+        # and keeps the badge on one line.
+        built = str(built).replace(":00Z", "Z")
+    if version and built:
+        return f"{version}+{built}"
+    if version:
+        return str(version)
+    if built:
+        return str(built)
+    return None
+
+
 def build_solver_version(base_version: Optional[str] = None) -> str:
-    """Compose the real solver version: base solver string + git commit short SHA."""
+    """Compose the real solver version: base solver string + what this build can prove.
+
+    A build with a commit stamps its short SHA. A build without one - the deployed image
+    carries no .git and no commit env - stamps its package version and image build time
+    instead of the literal "nogit", which told a reader nothing about where a number came from.
+    """
     stamp = get_build_stamp()
-    commit = stamp["git_commit"] or "nogit"
-    short = commit[:12]
+    identity = _build_identity_suffix(stamp)
     if base_version:
-        return f"{base_version}+{short}"
-    return f"build-{short}"
+        return f"{base_version}+{identity}" if identity else base_version
+    return f"build-{identity}" if identity else "build-unknown"
 
 
 def compute_input_sha256(inputs: Any) -> str:

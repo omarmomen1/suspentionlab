@@ -66,3 +66,29 @@ async def test_health_and_ready_expose_exactly_the_three_fields(monkeypatch):
                 assert set(build) == {"commit", "build_time", "native_core_loaded"}
                 assert build["commit"] == SHA
                 assert "canary-host" not in r.text
+
+
+def test_image_commit_wins_over_the_platform_deploy_commit(monkeypatch, tmp_path):
+    """/ready names the build that is running, not the deploy that shipped it.
+
+    A deploy whose commit changes nothing the image copies reuses the image, so the platform
+    commit variable moves while the build time does not. The image's own record of the commit
+    it was built from is the fact that belongs beside that build time.
+    """
+    _clear(monkeypatch)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "1f944e87594cf243c688f95595c567f84a8694e5")
+    recorded = tmp_path / "BUILD_COMMIT"
+    recorded.write_text("a98155e71b8fd0c14fda270d1b759c995da92f37\n", encoding="utf-8")
+    monkeypatch.setattr(bi, "_BUILD_COMMIT_FILE", recorded)
+
+    assert bi.build_identity()["commit"] == "a98155e71b8fd0c14fda270d1b759c995da92f37"
+
+
+def test_a_commit_file_that_is_not_a_sha_is_ignored(monkeypatch, tmp_path):
+    _clear(monkeypatch)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", SHA)
+    recorded = tmp_path / "BUILD_COMMIT"
+    recorded.write_text("/app/some/path\n", encoding="utf-8")
+    monkeypatch.setattr(bi, "_BUILD_COMMIT_FILE", recorded)
+
+    assert bi.build_identity()["commit"] == SHA

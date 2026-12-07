@@ -69,14 +69,27 @@ COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
 COPY --chown=appuser:appgroup scripts/verify_numba_cache_hit.py /app/verify_numba_cache_hit.py
 
-# Image build time, published by /health and /ready (no secrets, UTC).
-RUN date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
+# Image build identity, published by /health and /ready (no secrets, UTC).
+#
+# The commit and the build time are written by one step whose cache key includes the
+# commit, so a new commit re-runs the step and the two can never disagree. Without that
+# the step's only inputs are the layers above it: a commit that changes nothing the image
+# copies (a frontend-only change) leaves every one of them identical, Docker reuses this
+# layer, and the image keeps the previous build's time beside a platform commit variable
+# that did move - a pair that describes a build which never happened. Render caches
+# intermediate layers and passes a service's environment variables to the build as
+# arguments, and RENDER_GIT_COMMIT is available at build time, so either name carries it.
+ARG GIT_COMMIT=""
+ARG RENDER_GIT_COMMIT=""
+RUN stamp="${GIT_COMMIT:-${RENDER_GIT_COMMIT:-}}"; \
+    printf '%s\n' "$stamp" > /app/BUILD_COMMIT \
+    && date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
 
 # Environment configuration
 ENV PYTHONPATH="/app/src"
 ENV ENVIRONMENT="PROD"
-# Real build id for reports and signed records (wave 54). Empty means the app reports UNSET.
-ARG GIT_COMMIT=""
+# Real build id for reports and signed records (wave 54). Empty means the app reports
+# UNSET. Declared above, next to the stamp it keys, so the value is not reset here.
 ENV GIT_COMMIT=${GIT_COMMIT}
 ENV PYTHONUNBUFFERED=1
 # Baked at build time (builder stage) so a cold instance loads the kernels

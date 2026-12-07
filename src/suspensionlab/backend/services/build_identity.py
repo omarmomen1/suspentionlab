@@ -13,11 +13,31 @@ from pathlib import Path
 UNKNOWN = "unknown"
 _COMMIT_ENV_CHAIN = ("GIT_COMMIT", "RENDER_GIT_COMMIT", "SOURCE_COMMIT", "COMMIT_SHA", "GITHUB_SHA")
 _BUILD_TIME_FILE = Path(os.getenv("BUILD_TIME_FILE", "/app/BUILD_TIME"))
+_BUILD_COMMIT_FILE = Path(os.getenv("BUILD_COMMIT_FILE", "/app/BUILD_COMMIT"))
 _COMMIT_RE = re.compile(r"^[0-9a-fA-F]{7,64}$")
 _TIME_RE = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$")
 
 
+def _image_commit() -> str | None:
+    """The commit this image was built from, when the build recorded one.
+
+    The Dockerfile writes it in the same step as BUILD_TIME, so the two describe one
+    build. It wins over the environment: a platform commit variable names the deploy,
+    which is newer than the image whenever a commit changes nothing the image copies,
+    and that deploy commit printed beside an older build time reads as a build that
+    never happened.
+    """
+    try:
+        value = _BUILD_COMMIT_FILE.read_text().strip()
+    except OSError:
+        return None
+    return value.lower() if _COMMIT_RE.match(value) else None
+
+
 def _commit() -> str:
+    recorded = _image_commit()
+    if recorded:
+        return recorded
     for name in _COMMIT_ENV_CHAIN:
         value = (os.getenv(name) or "").strip()
         # A value that is not a hex SHA is dropped, never echoed.
