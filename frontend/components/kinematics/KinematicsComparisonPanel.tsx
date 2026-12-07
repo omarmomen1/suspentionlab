@@ -4,7 +4,6 @@ import React, { useState } from "react";
 import {
   KinematicsComparisonResponse,
   KinematicsSetupItem,
-  CausalAttributionItem,
 } from "../../lib/api_client";
 import {
   ArrowRightLeft,
@@ -19,6 +18,7 @@ import {
   Activity,
   FileCode,
 } from "lucide-react";
+import { hardpointDeltaCount, hardpointDeltaRows, provenanceRows } from "../../lib/kinematicsComparisonView";
 
 interface KinematicsComparisonPanelProps {
   comparison: KinematicsComparisonResponse | null;
@@ -158,7 +158,7 @@ export default function KinematicsComparisonPanel({
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
-          Why is B Different? ({(comparison?.causal_attribution || (comparison as any)?.causal_findings || []).length})
+          Why is B Different? ({(comparison?.causal_findings ?? (comparison as any)?.causal_attribution ?? []).length})
         </button>
         <button
           type="button"
@@ -180,7 +180,7 @@ export default function KinematicsComparisonPanel({
               : "text-slate-400 hover:text-slate-200"
           }`}
         >
-          Hardpoint Deltas ({Object.keys(comparison?.hardpoint_deltas || {}).length})
+          Hardpoint Deltas ({hardpointDeltaCount(comparison)})
         </button>
         <button
           type="button"
@@ -257,7 +257,7 @@ export default function KinematicsComparisonPanel({
           {activeTab === "causal" && (
             <div className="space-y-3">
               {(() => {
-                const attributions = comparison.causal_attribution || (comparison as any).causal_findings || [];
+                const attributions = comparison.causal_findings ?? (comparison as any).causal_attribution ?? [];
                 if (attributions.length === 0) {
                   return (
                     <div className="text-center py-6 text-slate-400 text-xs">
@@ -394,7 +394,6 @@ export default function KinematicsComparisonPanel({
                 <thead className="bg-slate-800/90 text-slate-400 font-semibold uppercase tracking-wider text-xs">
                   <tr>
                     <th className="p-2.5">Hardpoint</th>
-                    <th className="p-2.5">Description</th>
                     <th className="p-2.5 text-right">ΔX (mm)</th>
                     <th className="p-2.5 text-right">ΔY (mm)</th>
                     <th className="p-2.5 text-right">ΔZ (mm)</th>
@@ -402,26 +401,25 @@ export default function KinematicsComparisonPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800 font-mono text-xs">
-                  {Object.entries(comparison.hardpoint_deltas).map(([hpKey, delta], idx) => {
-                    const isChanged = delta.distance_mm > 0.01;
+                  {hardpointDeltaRows(comparison).map((row) => {
+                    const isChanged = row.magnitude > 0.01;
                     return (
                       <tr
-                        key={idx}
+                        key={row.hardpoint}
                         className={isChanged ? "bg-indigo-950/20 text-indigo-200" : "text-slate-400"}
                       >
-                        <td className="p-2.5 font-bold">{hpKey}</td>
-                        <td className="p-2.5 font-sans text-slate-400">{delta.description}</td>
+                        <td className="p-2.5 font-bold">{row.hardpoint}</td>
                         <td className="p-2.5 text-right">
-                          {delta.delta_xyz[0] >= 0 ? `+${delta.delta_xyz[0].toFixed(1)}` : delta.delta_xyz[0].toFixed(1)}
+                          {row.deltaX >= 0 ? `+${row.deltaX.toFixed(1)}` : row.deltaX.toFixed(1)}
                         </td>
                         <td className="p-2.5 text-right">
-                          {delta.delta_xyz[1] >= 0 ? `+${delta.delta_xyz[1].toFixed(1)}` : delta.delta_xyz[1].toFixed(1)}
+                          {row.deltaY >= 0 ? `+${row.deltaY.toFixed(1)}` : row.deltaY.toFixed(1)}
                         </td>
                         <td className="p-2.5 text-right font-bold">
-                          {delta.delta_xyz[2] >= 0 ? `+${delta.delta_xyz[2].toFixed(1)}` : delta.delta_xyz[2].toFixed(1)}
+                          {row.deltaZ >= 0 ? `+${row.deltaZ.toFixed(1)}` : row.deltaZ.toFixed(1)}
                         </td>
                         <td className="p-2.5 text-right font-bold text-amber-400">
-                          {delta.distance_mm.toFixed(2)}
+                          {row.magnitude.toFixed(2)}
                         </td>
                       </tr>
                     );
@@ -438,32 +436,12 @@ export default function KinematicsComparisonPanel({
                 <Cpu className="w-4 h-4" /> Solver Audit & Verification Provenance
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
-                <div>
-                  <span className="text-zinc-400">Comparison ID:</span> {comparison.comparison_id}
-                </div>
-                <div>
-                  <span className="text-zinc-400">Timestamp:</span> {comparison.timestamp}
-                </div>
-                <div>
-                  <span className="text-zinc-400">Setup A Hash:</span>{" "}
-                  <span className="text-sky-300">{comparison.geometry_hash_a}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-400">Setup B Hash:</span>{" "}
-                  <span className="text-amber-300">{comparison.geometry_hash_b}</span>
-                </div>
-                <div>
-                  <span className="text-zinc-400">Sweep Range:</span> [{comparison.provenance.z_min_mm} mm, {comparison.provenance.z_max_mm} mm]
-                </div>
-                <div>
-                  <span className="text-zinc-400">Evaluation Steps:</span> {comparison.provenance.n_steps} monotonic points
-                </div>
-                <div>
-                  <span className="text-zinc-400">Backend A:</span> {comparison.provenance.backend_a}
-                </div>
-                <div>
-                  <span className="text-zinc-400">Backend B:</span> {comparison.provenance.backend_b}
-                </div>
+                {provenanceRows(comparison).map((row) => (
+                  <div key={row.label}>
+                    <span className="text-zinc-400">{row.label}:</span>{" "}
+                    <span className={row.label.endsWith("Hash") ? "text-sky-300" : "text-slate-200"}>{row.value}</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}

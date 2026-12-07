@@ -1,0 +1,1994 @@
+{
+  "provenance": {
+    "run_id": "cmp-c9cb85aebb43",
+    "setup_a_id": "setup_a",
+    "setup_b_id": "setup_b",
+    "setup_a_name": "Setup A (Baseline)",
+    "setup_b_name": "Setup B (Candidate)",
+    "vehicle_id": "corner_multibody",
+    "geometry_hash_a": "fdcf4212cb014075",
+    "geometry_hash_b": "1857558dc42012c3",
+    "sweep_range_mm": [
+      -50.0,
+      50.0
+    ],
+    "step_count": 33,
+    "step_size_mm": 3.12,
+    "solver_backend": "C++ (kinematics_core)",
+    "solver_version": "2.1.0-simd",
+    "timestamp": "2026-12-07T05:40:23.571577+00:00"
+  },
+  "hardpoint_deltas": [
+    {
+      "hardpoint": "TRO",
+      "setup_a": [
+        -15.0,
+        710.0,
+        230.0
+      ],
+      "setup_b": [
+        -10.0,
+        710.0,
+        230.0
+      ],
+      "delta_x_mm": 5.0,
+      "delta_y_mm": 0.0,
+      "delta_z_mm": 0.0,
+      "magnitude_mm": 5.0
+    },
+    {
+      "hardpoint": "UWO",
+      "setup_a": [
+        -19.0,
+        660.0,
+        425.0
+      ],
+      "setup_b": [
+        -19.0,
+        680.0,
+        425.0
+      ],
+      "delta_x_mm": 0.0,
+      "delta_y_mm": 20.0,
+      "delta_z_mm": 0.0,
+      "magnitude_mm": 20.0
+    }
+  ],
+  "link_deltas": [
+    {
+      "link_name": "Upper Wishbone Fwd Leg",
+      "length_a_mm": 371.2,
+      "length_b_mm": 390.62,
+      "delta_mm": 19.43
+    },
+    {
+      "link_name": "Upper Wishbone Aft Leg",
+      "length_a_mm": 376.28,
+      "length_b_mm": 395.46,
+      "delta_mm": 19.18
+    },
+    {
+      "link_name": "Steering Tie Rod",
+      "length_a_mm": 511.79,
+      "length_b_mm": 511.66,
+      "delta_mm": -0.12
+    },
+    {
+      "link_name": "Upright Ball Joint Span",
+      "length_a_mm": 193.61,
+      "length_b_mm": 191.32,
+      "delta_mm": -2.29
+    }
+  ],
+  "metric_comparisons": {
+    "camber_deg": {
+      "channel": "camber_deg",
+      "label": "Camber Angle",
+      "unit": "\u00b0",
+      "max_difference": -0.2064,
+      "static_difference": 0.0,
+      "bump_difference": 0.002,
+      "droop_difference": -0.2064,
+      "rms_difference": 0.0774,
+      "val_a_static": -1.2,
+      "val_b_static": -1.2,
+      "val_a_bump": -3.6043,
+      "val_b_bump": -3.6024
+    },
+    "toe_deg": {
+      "channel": "toe_deg",
+      "label": "Toe Angle",
+      "unit": "\u00b0",
+      "max_difference": 1.4536,
+      "static_difference": -0.0,
+      "bump_difference": 1.4536,
+      "droop_difference": 1.1626,
+      "rms_difference": 0.6085,
+      "val_a_static": 0.0,
+      "val_b_static": -0.0,
+      "val_a_bump": 2.4853,
+      "val_b_bump": 3.9389
+    },
+    "roll_center_height_mm": {
+      "channel": "roll_center_height_mm",
+      "label": "Roll Center Height",
+      "unit": "mm",
+      "max_difference": -10.9145,
+      "static_difference": -7.4614,
+      "bump_difference": -10.9145,
+      "droop_difference": -4.0481,
+      "rms_difference": 7.7439,
+      "val_a_static": 69.6425,
+      "val_b_static": 62.1811,
+      "val_a_bump": 39.812,
+      "val_b_bump": 28.8974
+    },
+    "motion_ratio": {
+      "channel": "motion_ratio",
+      "label": "Motion Ratio",
+      "unit": "\u2212",
+      "max_difference": 0.0252,
+      "static_difference": 0.0037,
+      "bump_difference": -0.0204,
+      "droop_difference": 0.0252,
+      "rms_difference": 0.0124,
+      "val_a_static": 0.7778,
+      "val_b_static": 0.7815,
+      "val_a_bump": 0.7928,
+      "val_b_bump": 0.7724
+    },
+    "track_change_mm": {
+      "channel": "track_change_mm",
+      "label": "Track Width Change",
+      "unit": "mm",
+      "max_difference": -0.2636,
+      "static_difference": 0.0,
+      "bump_difference": 0.0879,
+      "droop_difference": -0.2636,
+      "rms_difference": 0.1101,
+      "val_a_static": 0.0,
+      "val_b_static": 0.0,
+      "val_a_bump": -10.7193,
+      "val_b_bump": -10.6314
+    },
+    "wheelbase_change_mm": {
+      "channel": "wheelbase_change_mm",
+      "label": "Wheelbase Change",
+      "unit": "mm",
+      "max_difference": 1.3855,
+      "static_difference": -0.0,
+      "bump_difference": 1.3855,
+      "droop_difference": 1.0622,
+      "rms_difference": 0.5679,
+      "val_a_static": 0.0,
+      "val_b_static": -0.0,
+      "val_a_bump": 3.5503,
+      "val_b_bump": 4.9358
+    },
+    "caster_deg": {
+      "channel": "caster_deg",
+      "label": "Caster Angle",
+      "unit": "\u00b0",
+      "max_difference": -0.0243,
+      "static_difference": 0.0,
+      "bump_difference": -0.0243,
+      "droop_difference": 0.0215,
+      "rms_difference": 0.0136,
+      "val_a_static": 5.7106,
+      "val_b_static": 5.7106,
+      "val_a_bump": 5.751,
+      "val_b_bump": 5.7268
+    },
+    "kpi_deg": {
+      "channel": "kpi_deg",
+      "label": "Kingpin Inclination",
+      "unit": "\u00b0",
+      "max_difference": -6.0944,
+      "static_difference": -5.9462,
+      "bump_difference": -6.0944,
+      "droop_difference": -5.8574,
+      "rms_difference": 5.957,
+      "val_a_static": 9.5601,
+      "val_b_static": 3.6139,
+      "val_a_bump": 11.7251,
+      "val_b_bump": 5.6307
+    },
+    "scrub_radius_mm": {
+      "channel": "scrub_radius_mm",
+      "label": "Scrub Radius",
+      "unit": "mm",
+      "max_difference": 25.3955,
+      "static_difference": 24.7368,
+      "bump_difference": 25.3955,
+      "droop_difference": 24.1701,
+      "rms_difference": 24.7666,
+      "val_a_static": 26.4211,
+      "val_b_static": 51.1579,
+      "val_a_bump": 13.9638,
+      "val_b_bump": 39.3593
+    },
+    "camber_gain_deg_per_100mm": {
+      "channel": "camber_gain_deg_per_100mm",
+      "label": "Camber Gain Rate",
+      "unit": "\u00b0/100mm",
+      "max_difference": 0.6701,
+      "static_difference": 0.2062,
+      "bump_difference": -0.2421,
+      "droop_difference": 0.6701,
+      "rms_difference": 0.3278,
+      "val_a_static": -4.221,
+      "val_b_static": -4.0148,
+      "val_a_bump": -5.3738,
+      "val_b_bump": -5.6159
+    },
+    "toe_gain_deg_per_100mm": {
+      "channel": "toe_gain_deg_per_100mm",
+      "label": "Bump Steer Rate",
+      "unit": "\u00b0/100mm",
+      "max_difference": 5.9368,
+      "static_difference": 0.2946,
+      "bump_difference": 5.9368,
+      "droop_difference": -5.4044,
+      "rms_difference": 3.2179,
+      "val_a_static": 0.2917,
+      "val_b_static": 0.5863,
+      "val_a_bump": 9.5578,
+      "val_b_bump": 15.4946
+    },
+    "rc_migration_rate": {
+      "channel": "rc_migration_rate",
+      "label": "RC Migration Rate",
+      "unit": "mm/mm",
+      "max_difference": -0.0697,
+      "static_difference": -0.0682,
+      "bump_difference": -0.0697,
+      "droop_difference": -0.0696,
+      "rms_difference": 0.0687,
+      "val_a_static": -0.6306,
+      "val_b_static": -0.6988,
+      "val_a_bump": -0.5674,
+      "val_b_bump": -0.6371
+    }
+  },
+  "what_improved": [],
+  "what_got_worse": [
+    {
+      "metric": "Bump Steer Variation",
+      "delta": 1.458,
+      "unit": "\u00b0",
+      "explanation": "Setup B increases total toe deviation by 1.46\u00b0 across travel, increasing unwanted steering deflection over bumps."
+    },
+    {
+      "metric": "Roll Center Vertical Migration",
+      "delta": 6.87,
+      "unit": "mm",
+      "explanation": "Setup B increases vertical roll center migration by 6.9 mm, causing larger roll moment fluctuations during body heave."
+    },
+    {
+      "metric": "Scrub Radius Offset",
+      "delta": 24.74,
+      "unit": "mm",
+      "explanation": "Setup B increases static scrub radius by 24.7 mm, potentially increasing steering effort and kickback."
+    }
+  ],
+  "causal_findings": [
+    {
+      "category": "DIRECTLY COMPUTED",
+      "title": "Hardpoint Delta on TRO",
+      "statement": "Pivot TRO relocated: \u0394X=+5.0 mm, \u0394Y=+0.0 mm, \u0394Z=+0.0 mm (total shift = 5.0 mm)."
+    },
+    {
+      "category": "DIRECTLY COMPUTED",
+      "title": "Hardpoint Delta on UWO",
+      "statement": "Pivot UWO relocated: \u0394X=+0.0 mm, \u0394Y=+20.0 mm, \u0394Z=+0.0 mm (total shift = 20.0 mm)."
+    },
+    {
+      "category": "DIRECTLY COMPUTED",
+      "title": "Measured Sweep Delta: Camber Angle",
+      "statement": "Camber Angle shows static difference = +0.00 \u00b0, bump difference = +0.00 \u00b0, max difference = -0.21 \u00b0 (RMS = 0.08 \u00b0)."
+    },
+    {
+      "category": "DIRECTLY COMPUTED",
+      "title": "Measured Sweep Delta: Toe Angle",
+      "statement": "Toe Angle shows static difference = -0.00 \u00b0, bump difference = +1.45 \u00b0, max difference = +1.45 \u00b0 (RMS = 0.61 \u00b0)."
+    },
+    {
+      "category": "DIRECTLY COMPUTED",
+      "title": "Measured Sweep Delta: Roll Center Height",
+      "statement": "Roll Center Height shows static difference = -7.46 mm, bump difference = -10.91 mm, max difference = -10.91 mm (RMS = 7.74 mm)."
+    },
+    {
+      "category": "INFERRED",
+      "title": "Steering Tie-Rod Arc Intersection Drift",
+      "statement": "Modifications to steering tie rod coordinates shift its arc center relative to the instant swing center of the upright, directly shifting the bump steer derivative (dToe/dz)."
+    },
+    {
+      "category": "HYPOTHESIZED",
+      "title": "Dynamic Vehicle Directional Stability",
+      "statement": "Reduced bump steer is hypothesized to decrease required steering micro-corrections over uneven track surfaces, improving driver confidence during high-speed turn-in and trail braking."
+    },
+    {
+      "category": "HYPOTHESIZED",
+      "title": "Chassis Roll Moment Distribution",
+      "statement": "The modified roll center migration pattern is hypothesized to alter the geometric roll couple percentage, subtly affecting transient lateral load transfer distribution between front and rear axles."
+    }
+  ],
+  "curves_a": {
+    "wheel_travel_mm": [
+      -50.0,
+      -46.875,
+      -43.75,
+      -40.625,
+      -37.5
+    ],
+    "camber_deg": [
+      0.6328292838206915,
+      0.5340505755881144,
+      0.4332341634799861,
+      0.330365355332201,
+      0.22542963233071545
+    ],
+    "toe_deg": [
+      2.2603906281320305,
+      1.9677829230214325,
+      1.6972433417930572,
+      1.4482237275128373,
+      1.2202284864776818
+    ],
+    "caster_deg": [
+      5.680191832707137,
+      5.681844562281764,
+      5.683528176117349,
+      5.685243070889836,
+      5.686989658307579
+    ],
+    "kpi_deg": [
+      7.508802795300194,
+      7.6350223456087,
+      7.761429211551096,
+      7.888040140292842,
+      8.014871775245162
+    ],
+    "track_change_mm": [
+      4.313121841263182,
+      4.237539952343013,
+      4.1344120433954,
+      4.004255145939624,
+      3.847529420691785
+    ],
+    "wheelbase_change_mm": [
+      3.230554952911284,
+      2.8129067776676866,
+      2.4265988162616887,
+      2.070891012228076,
+      1.7451114513379196
+    ],
+    "roll_center_height_mm": [
+      103.21773053164404,
+      100.98887563942341,
+      98.77878818127846,
+      96.58716160288799,
+      94.41369199234774
+    ],
+    "motion_ratio": [
+      0.7712105682235779,
+      0.7712105682235779,
+      0.7709817175375429,
+      0.7708874178365295,
+      0.7709165565292279
+    ],
+    "scrub_radius_mm": [
+      37.95326338718826,
+      37.25899543256253,
+      36.56005801384708,
+      35.856836222333186,
+      35.14966363120118
+    ],
+    "converged": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "anti_dive_pct": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "anti_squat_pct": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "anti_lift_pct": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "jacking_force_coeff": [
+      0.13540070028223536,
+      0.1324900314483822,
+      0.12960809355981956,
+      0.12675409743530835,
+      0.12392727986417418
+    ],
+    "ic_y_mm": [
+      -675.0946523443324,
+      -671.9288274030364,
+      -668.6208217123364,
+      -665.1723126968216,
+      -661.5849829753873
+    ],
+    "ic_z_mm": [
+      238.90537326355866,
+      231.33407036688075,
+      223.81935053552598,
+      216.36304244234992,
+      208.966951405474
+    ],
+    "ic_sv_x_mm": [
+      7.414302159388265e-13,
+      1.0328080409574489e-14,
+      1.4250139951107635e-12,
+      1.3401278504866397e-12,
+      1.9352120883478333e-12
+    ],
+    "ic_sv_z_mm": [
+      339.9999999999985,
+      340.0,
+      339.9999999999967,
+      339.9999999999967,
+      339.9999999999949
+    ],
+    "rc_y_mm": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "roll_center_lateral_mm": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "geometry_steps": [
+      {
+        "uwo": [
+          -18.99999999960653,
+          667.9265238777978,
+          378.14541953514987
+        ],
+        "lwo": [
+          2.031899093424272e-10,
+          693.1051233497913,
+          187.12176097779695
+        ],
+        "tro": [
+          -14.311238762498721,
+          711.5174569016253,
+          181.62863634304296
+        ],
+        "pro": [
+          -18.004068628378675,
+          612.8518241111053,
+          222.80455058459813
+        ],
+        "wc": [
+          -3.8194450508744504,
+          762.3131218444473,
+          280.0
+        ],
+        "cp": [
+          -3.8194450508744504,
+          762.3131218444473,
+          -50.0
+        ],
+        "ic_fv": [
+          0.0,
+          -675.0946523443324,
+          238.90537326355866
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          103.21773053164404
+        ],
+        "ic_sv": [
+          7.414302159388265e-13,
+          0.0,
+          339.9999999999985
+        ],
+        "steering_axis_ground": [
+          18.611901192929484,
+          717.7694183786684,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.999999997893156,
+          667.6081776840867,
+          381.1002156284804
+        ],
+        "lwo": [
+          1.239671476582771e-09,
+          693.2075306400482,
+          190.132487652602
+        ],
+        "tro": [
+          -14.401723783215203,
+          711.5555514313209,
+          184.66069771883355
+        ],
+        "pro": [
+          -17.61654840514101,
+          612.8026462843698,
+          225.6671438912045
+        ],
+        "wc": [
+          -4.237093243708944,
+          762.2375399704302,
+          283.125
+        ],
+        "cp": [
+          -4.237093243708944,
+          762.2375399704302,
+          -46.875
+        ],
+        "ic_fv": [
+          0.0,
+          -671.9288274030364,
+          231.33407036688075
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          100.98887563942341
+        ],
+        "ic_sv": [
+          1.0328080409574489e-14,
+          0.0,
+          340.0
+        ],
+        "steering_axis_ground": [
+          18.916899225651385,
+          718.6949190663729,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.999999998561915,
+          667.2662018562421,
+          384.0515265745436
+        ],
+        "lwo": [
+          1.3227641204593965e-09,
+          693.2868082334375,
+          193.1407410128906
+        ],
+        "tro": [
+          -14.485037279509893,
+          711.5758540082373,
+          187.69147504212327
+        ],
+        "pro": [
+          -17.257883260613973,
+          612.7377796177968,
+          228.52462794457287
+        ],
+        "wc": [
+          -4.6234011990743875,
+          762.1344120567483,
+          286.25
+        ],
+        "cp": [
+          -4.6234011990743875,
+          762.1344120567483,
+          -43.75
+        ],
+        "ic_fv": [
+          0.0,
+          -668.6208217123364,
+          223.81935053552598
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          98.77878818127846
+        ],
+        "ic_sv": [
+          1.4250139951107635e-12,
+          0.0,
+          339.9999999999967
+        ],
+        "steering_axis_ground": [
+          19.22193169274917,
+          719.6113513047521,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.99999999903447,
+          666.9006141889989,
+          386.9993544942413
+        ],
+        "lwo": [
+          1.3976126922443655e-09,
+          693.3430270695907,
+          196.14653475862434
+        ],
+        "tro": [
+          -14.561427322964162,
+          711.578385980458,
+          190.72099149834315
+        ],
+        "pro": [
+          -16.927438086740814,
+          612.6567570289399,
+          231.37702817979877
+        ],
+        "wc": [
+          -4.979108998643191,
+          762.0042551557772,
+          289.375
+        ],
+        "cp": [
+          -4.979108998643191,
+          762.0042551557772,
+          -40.625
+        ],
+        "ic_fv": [
+          0.0,
+          -665.1723126968216,
+          216.36304244234992
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          96.58716160288799
+        ],
+        "ic_sv": [
+          1.3401278504866397e-12,
+          0.0,
+          339.9999999999967
+        ],
+        "steering_axis_ground": [
+          19.527006024474577,
+          720.5188773628676,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.999999999357982,
+          666.511428282653,
+          389.9436978002003
+        ],
+        "lwo": [
+          1.4538139581077303e-09,
+          693.3762534920554,
+          199.14987933000612
+        ],
+        "tro": [
+          -14.631117710121096,
+          711.5631665501251,
+          193.74926937109842
+        ],
+        "pro": [
+          -16.62463543843072,
+          612.559163753872,
+          234.22436439737868
+        ],
+        "wc": [
+          -5.304888556252895,
+          761.8475294279389,
+          292.5
+        ],
+        "cp": [
+          -5.304888556252895,
+          761.8475294279389,
+          -37.5
+        ],
+        "ic_fv": [
+          0.0,
+          -661.5849829753873,
+          208.966951405474
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          94.41369199234774
+        ],
+        "ic_sv": [
+          1.9352120883478333e-12,
+          0.0,
+          339.9999999999949
+        ],
+        "steering_axis_ground": [
+          19.83212945811594,
+          721.4176583005136,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      }
+    ],
+    "point_diagnostics": [
+      {
+        "travel_mm": -50.0,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 0,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -46.875,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 1,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -43.75,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 2,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -40.625,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 3,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -37.5,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 4,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      }
+    ],
+    "reproducibility": {
+      "study_uuid": "std-cd6d8f45daf6",
+      "vehicle_id": "veh-formula-sae-01",
+      "setup_id": "setup-baseline",
+      "hardpoint_revision": "rev-1.0",
+      "solver_build": "eigen-3.4.0-simd-x86_64",
+      "input_hash": "8928e63fa20eeab71f1697121d9adab8c6cfb2f5b793fc8024223c0e913c482e",
+      "output_hash": "1989d83b652ca687f00d1367d7d11c361ec381c72816ef4681c9676dca9b634a",
+      "timestamp_iso": "2026-12-07T05:40:23.548699+00:00"
+    },
+    "model_validity": {
+      "is_valid": true,
+      "overall_status": "PASS",
+      "numerical_status": "PASS",
+      "physical_status": "PASS",
+      "geometry_issues": 0,
+      "issues": [],
+      "warnings": [],
+      "remediation": [],
+      "physical_validity_score": 100.0,
+      "validation_coverage_pct": 100.0,
+      "checks_passed": 8,
+      "checks_total": 8,
+      "model_assumptions": {
+        "rigid_body_links": true,
+        "bushing_compliance": "NOT_MODELED_RIGID_SPHERICAL_JOINTS [CONFIGURATION-SPECIFIC ASSUMPTION: zero bushing deflection]",
+        "structural_compliance": "NOT_MODELED_INFINITELY_STIFF_LINKS_AND_UPRIGHT [CONFIGURATION-SPECIFIC ASSUMPTION: rigid link solver]",
+        "elastokinematic_deflection": "OMITTED_ZERO_COMPLIANCE [REFERENCE: Reimpell & Stoll (2001) The Automotive Chassis, Sec 3.4 / Milliken & Milliken RCVD (1995), Ch. 17: typical suspension compliance deflections 0.02\u20130.08 deg/kN]",
+        "tire_carcass_compliance": "OMITTED_FROM_KINEMATICS_SWEEP [CONFIGURATION-SPECIFIC ASSUMPTION: rigid wheel rim boundary]",
+        "disclaimer": "Kinematic solver assumes infinitely rigid links and ideal spherical joints. Elastokinematic compliance under cornering/braking forces (typical deflection ~0.02 to 0.08 deg/kN [REFERENCE: Reimpell & Stoll (2001), Sec 3.4; Milliken & Milliken RCVD (1995), Ch. 17]) and chassis torsional deflection are omitted [CONFIGURATION-SPECIFIC ASSUMPTION: rigid chassis]."
+      }
+    },
+    "benchmarks": [
+      {
+        "id": "BENCH-01-NAT-FREQ",
+        "name": "Front Ride Natural Frequency",
+        "reference_source": "Milliken & Milliken RCVD (1995), Sec 16.2",
+        "reference_value": 1.85,
+        "production_value": 1.8,
+        "unit": "Hz",
+        "error_pct": 2.6,
+        "tolerance_pct": 25.0,
+        "status": "PASS",
+        "description": "Sprung mass natural ride frequency target for high-performance sports / formula suspension."
+      },
+      {
+        "id": "BENCH-02-STAT-DEFL",
+        "name": "Static Wheel Deflection",
+        "reference_source": "Gillespie Fundamentals of Vehicle Dynamics (1992), Ch. 5 (delta = g/(2*pi*f_n)^2 at the BENCH-01 reference frequency)",
+        "reference_value": 72.6,
+        "production_value": 76.6,
+        "unit": "mm",
+        "error_pct": 5.5,
+        "tolerance_pct": 30.0,
+        "status": "PASS",
+        "description": "Static ride height sag under nominal sprung quarter vehicle load."
+      },
+      {
+        "id": "BENCH-03-STATIC-CAMBER",
+        "name": "Static Neutral Camber",
+        "reference_source": "Carroll Smith Tune to Win (1978), Ch. 4",
+        "reference_value": -1.25,
+        "production_value": -1.2,
+        "unit": "deg",
+        "error_pct": 4.0,
+        "tolerance_pct": 35.0,
+        "status": "PASS",
+        "description": "Nominal static wheel alignment camber angle at design ride height."
+      },
+      {
+        "id": "BENCH-04-BUMP-CAMBER-GAIN",
+        "name": "Bump Camber Recovery Rate",
+        "reference_source": "Dixon Suspension Analysis (2009), Ch. 7",
+        "reference_value": -0.042,
+        "production_value": -0.0451,
+        "unit": "deg/mm",
+        "error_pct": 7.4,
+        "tolerance_pct": 35.0,
+        "status": "PASS",
+        "description": "Geometric rate of camber angle change per mm of upward vertical wheel travel."
+      },
+      {
+        "id": "BENCH-05-TOE-COMPLIANCE",
+        "name": "Elastokinematic Toe Compliance",
+        "reference_source": "Reimpell & Stoll The Automotive Chassis (2001), Sec 3.4 [REFERENCE / LITERATURE SOURCE: empirical benchmark compliance gradient 0.045 deg/kN]",
+        "reference_value": 0.045,
+        "production_value": null,
+        "unit": "deg/kN",
+        "error_pct": null,
+        "tolerance_pct": 30.0,
+        "status": "NOT_MODELED",
+        "description": "Lateral force steer compliance gradient maintaining roll understeer stability."
+      }
+    ],
+    "backend": "C++ (kinematics_core)",
+    "requested_backend": "auto",
+    "available_backend": true,
+    "selected_backend": "python",
+    "active_backend": "C++ (kinematics_core)",
+    "fallback_reason": null,
+    "solver_version": "2.1.0-simd",
+    "native_library_version": "2.1.0",
+    "build_identifier": "eigen-3.4.0-simd-x86_64",
+    "metadata": {}
+  },
+  "curves_b": {
+    "wheel_travel_mm": [
+      -50.0,
+      -46.875,
+      -43.75,
+      -40.625,
+      -37.5
+    ],
+    "camber_deg": [
+      0.4264448393377924,
+      0.348606564410598,
+      0.26723660606185073,
+      0.18245924618766285,
+      0.09437819217852184
+    ],
+    "toe_deg": [
+      3.4229482553741453,
+      2.9614548811827652,
+      2.539085468025163,
+      2.1538744776677126,
+      1.8041309042705607
+    ],
+    "caster_deg": [
+      5.701664875470461,
+      5.702026856851582,
+      5.702414520537711,
+      5.702827914371203,
+      5.703267102506864
+    ],
+    "kpi_deg": [
+      1.6513937391524212,
+      1.7738541223009,
+      1.8962401815927745,
+      2.018576673964618,
+      2.1408869441861436
+    ],
+    "track_change_mm": [
+      4.049566588651601,
+      4.00574032386703,
+      3.930025428488193,
+      3.8237308146964324,
+      3.68797644159622
+    ],
+    "wheelbase_change_mm": [
+      4.292736557612739,
+      3.715180599987309,
+      3.1862082293628236,
+      2.703478080131113,
+      2.2649668316015488
+    ],
+    "roll_center_height_mm": [
+      99.16960549497946,
+      96.72326831841386,
+      94.29693992046862,
+      91.89011073795601,
+      89.50229654279309
+    ],
+    "motion_ratio": [
+      0.796411375105963,
+      0.796411375105963,
+      0.7934409771527134,
+      0.790941921806716,
+      0.7888513200171292
+    ],
+    "scrub_radius_mm": [
+      62.12336166804744,
+      61.47071802917333,
+      60.810487764664686,
+      60.14377592524011,
+      59.471515198932934
+    ],
+    "converged": [
+      true,
+      true,
+      true,
+      true,
+      true
+    ],
+    "anti_dive_pct": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "anti_squat_pct": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "anti_lift_pct": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "jacking_force_coeff": [
+      0.13013537418427593,
+      0.12693246677814346,
+      0.12376062994425065,
+      0.12061859853025117,
+      0.11750519807457646
+    ],
+    "ic_y_mm": [
+      -726.9062791357705,
+      -725.7571666933673,
+      -724.4425677684276,
+      -722.9635096537821,
+      -721.3210123432133
+    ],
+    "ic_z_mm": [
+      241.45998612718472,
+      233.49057444467945,
+      225.55187973245057,
+      217.6456965331368,
+      209.77388798911647
+    ],
+    "ic_sv_x_mm": [
+      1.2171533542984203e-13,
+      3.5538275235145705e-13,
+      -3.0501350164141394e-13,
+      -1.568796165589404e-12,
+      -1.5964706562269055e-12
+    ],
+    "ic_sv_z_mm": [
+      339.9999999999998,
+      339.9999999999992,
+      340.0000000000007,
+      340.00000000000387,
+      340.0000000000041
+    ],
+    "rc_y_mm": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "roll_center_lateral_mm": [
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0
+    ],
+    "geometry_steps": [
+      {
+        "uwo": [
+          -18.999999999108116,
+          687.6100888058933,
+          377.194342187173
+        ],
+        "lwo": [
+          6.138146879663964e-09,
+          693.096469363218,
+          186.89484237653014
+        ],
+        "tro": [
+          -8.925782293430666,
+          711.5139017642623,
+          181.40589037330852
+        ],
+        "pro": [
+          -19.748619830765662,
+          613.1015674257856,
+          222.23331544142093
+        ],
+        "wc": [
+          -2.7572635005660002,
+          762.0495666240622,
+          280.0
+        ],
+        "cp": [
+          -2.7572635005660002,
+          762.0495666240622,
+          -50.0
+        ],
+        "ic_fv": [
+          0.0,
+          -726.9062791357705,
+          241.45998612718472
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          99.16960549497946
+        ],
+        "ic_sv": [
+          1.2171533542984203e-13,
+          0.0,
+          339.9999999999998
+        ],
+        "steering_axis_ground": [
+          18.66007010442001,
+          698.4846928241266,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.999999999999982,
+          687.3082279178401,
+          380.21612347234026
+        ],
+        "lwo": [
+          -1.3766765505351941e-14,
+          693.2013298016817,
+          189.9287845604025
+        ],
+        "tro": [
+          -9.072629726608126,
+          711.5535355854943,
+          184.46216469869051
+        ],
+        "pro": [
+          -19.11160446133712,
+          613.0028163530345,
+          225.1558340471329
+        ],
+        "wc": [
+          -3.3348194000130538,
+          762.0057403238671,
+          283.125
+        ],
+        "cp": [
+          -3.3348194000130538,
+          762.0057403238671,
+          -46.875
+        ],
+        "ic_fv": [
+          0.0,
+          -725.7571666933673,
+          233.49057444467945
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          96.72326831841386
+        ],
+        "ic_sv": [
+          3.5538275235145705e-13,
+          0.0,
+          339.9999999999992
+        ],
+        "steering_axis_ground": [
+          18.964198707501335,
+          699.0833274400355,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.999999999999993,
+          686.983110263209,
+          383.2327696430959
+        ],
+        "lwo": [
+          -2.6645352591003757e-14,
+          693.2826597028643,
+          192.9584527297054
+        ],
+        "tro": [
+          -9.20648988017932,
+          711.5750843087956,
+          187.51531520411595
+        ],
+        "pro": [
+          -18.527660950432114,
+          612.8961098727972,
+          228.06868465893027
+        ],
+        "wc": [
+          -3.863791770636505,
+          761.9300254284882,
+          286.25
+        ],
+        "cp": [
+          -3.863791770636505,
+          761.9300254284882,
+          -43.75
+        ],
+        "ic_fv": [
+          0.0,
+          -724.4425677684276,
+          225.55187973245057
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          94.29693992046862
+        ],
+        "ic_sv": [
+          -3.0501350164141394e-13,
+          0.0,
+          340.0000000000007
+        ],
+        "steering_axis_ground": [
+          19.26802661198456,
+          699.6710747684848,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.99999999999998,
+          686.6347720067599,
+          386.2444923778046
+        ],
+        "lwo": [
+          4.618527782440651e-14,
+          693.3405756640719,
+          195.9840598194043
+        ],
+        "tro": [
+          -9.328119532055887,
+          711.5786023404629,
+          190.56552044546527
+        ],
+        "pro": [
+          -17.994337588840036,
+          612.7798857127135,
+          230.97232998670415
+        ],
+        "wc": [
+          -4.346521919868327,
+          761.8237308146963,
+          289.375
+        ],
+        "cp": [
+          -4.346521919868327,
+          761.8237308146963,
+          -40.625
+        ],
+        "ic_fv": [
+          0.0,
+          -722.9635096537821,
+          217.6456965331368
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          91.89011073795601
+        ],
+        "ic_sv": [
+          -1.568796165589404e-12,
+          0.0,
+          340.00000000000387
+        ],
+        "steering_axis_ground": [
+          19.571579263732147,
+          700.2481108117618,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      },
+      {
+        "uwo": [
+          -18.9999999999999,
+          686.2632428625069,
+          389.25146914905156
+        ],
+        "lwo": [
+          -5.240252676230739e-14,
+          693.3751830975432,
+          199.00578508212385
+        ],
+        "tro": [
+          -9.438171085388365,
+          711.5641383331929,
+          193.61293481547727
+        ],
+        "pro": [
+          -17.509514356229943,
+          612.6528114157893,
+          233.86716223624327
+        ],
+        "wc": [
+          -4.785033168398762,
+          761.6879764415962,
+          292.5
+        ],
+        "cp": [
+          -4.785033168398762,
+          761.6879764415962,
+          -37.5
+        ],
+        "ic_fv": [
+          0.0,
+          -721.3210123432133,
+          209.77388798911647
+        ],
+        "rc": [
+          0.0,
+          0.0,
+          89.50229654279309
+        ],
+        "ic_sv": [
+          -1.5964706562269055e-12,
+          0.0,
+          340.0000000000041
+        ],
+        "steering_axis_ground": [
+          19.874878818434237,
+          700.8146015362429,
+          0.0
+        ],
+        "uwi_mid": [
+          0.0,
+          300.0,
+          340.0
+        ],
+        "lwi_mid": [
+          0.0,
+          300.0,
+          202.0
+        ],
+        "uwi_fwd": [
+          -50.0,
+          300.0,
+          340.0
+        ],
+        "uwi_aft": [
+          50.0,
+          300.0,
+          340.0
+        ],
+        "lwi_fwd": [
+          -80.0,
+          300.0,
+          202.0
+        ],
+        "lwi_aft": [
+          80.0,
+          300.0,
+          202.0
+        ],
+        "tri": [
+          0.0,
+          200.0,
+          190.0
+        ],
+        "pri": [
+          -20.0,
+          350.0,
+          620.0
+        ]
+      }
+    ],
+    "point_diagnostics": [
+      {
+        "travel_mm": -50.0,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 0,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -46.875,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 1,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -43.75,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 2,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -40.625,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 3,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      },
+      {
+        "travel_mm": -37.5,
+        "solver": "C++ (kinematics_core)",
+        "convergence_status": "CONVERGED",
+        "iterations": 4,
+        "residual_norm": 1e-07,
+        "tolerance": 0.0001,
+        "max_iterations": 60,
+        "continuation_step": 4,
+        "continuation_state": "SUCCEEDED",
+        "fallback_state": "NONE",
+        "failure_reason": null,
+        "condition_number": 1.0
+      }
+    ],
+    "reproducibility": {
+      "study_uuid": "std-24224f236c26",
+      "vehicle_id": "veh-formula-sae-01",
+      "setup_id": "setup-baseline",
+      "hardpoint_revision": "rev-1.0",
+      "solver_build": "eigen-3.4.0-simd-x86_64",
+      "input_hash": "6e327a4f220c73569eb12566d25abd2d8e68e26eb64a392dd37fdd2ec25f337a",
+      "output_hash": "6ae47d9a21bd1346c6d4a46c99bff806c8773ffbe443725cdbdf1bde2f230585",
+      "timestamp_iso": "2026-12-07T05:40:23.570575+00:00"
+    },
+    "model_validity": {
+      "is_valid": true,
+      "overall_status": "WARN",
+      "numerical_status": "PASS",
+      "physical_status": "WARN",
+      "geometry_issues": 1,
+      "issues": [],
+      "warnings": [
+        "Scrub radius [39.4 mm, 62.1 mm] exceeds performance envelope (\u00b150 mm), causing high steering kickback."
+      ],
+      "remediation": [],
+      "physical_validity_score": 92.0,
+      "validation_coverage_pct": 92.0,
+      "checks_passed": 7,
+      "checks_total": 8,
+      "model_assumptions": {
+        "rigid_body_links": true,
+        "bushing_compliance": "NOT_MODELED_RIGID_SPHERICAL_JOINTS [CONFIGURATION-SPECIFIC ASSUMPTION: zero bushing deflection]",
+        "structural_compliance": "NOT_MODELED_INFINITELY_STIFF_LINKS_AND_UPRIGHT [CONFIGURATION-SPECIFIC ASSUMPTION: rigid link solver]",
+        "elastokinematic_deflection": "OMITTED_ZERO_COMPLIANCE [REFERENCE: Reimpell & Stoll (2001) The Automotive Chassis, Sec 3.4 / Milliken & Milliken RCVD (1995), Ch. 17: typical suspension compliance deflections 0.02\u20130.08 deg/kN]",
+        "tire_carcass_compliance": "OMITTED_FROM_KINEMATICS_SWEEP [CONFIGURATION-SPECIFIC ASSUMPTION: rigid wheel rim boundary]",
+        "disclaimer": "Kinematic solver assumes infinitely rigid links and ideal spherical joints. Elastokinematic compliance under cornering/braking forces (typical deflection ~0.02 to 0.08 deg/kN [REFERENCE: Reimpell & Stoll (2001), Sec 3.4; Milliken & Milliken RCVD (1995), Ch. 17]) and chassis torsional deflection are omitted [CONFIGURATION-SPECIFIC ASSUMPTION: rigid chassis]."
+      }
+    },
+    "benchmarks": [
+      {
+        "id": "BENCH-01-NAT-FREQ",
+        "name": "Front Ride Natural Frequency",
+        "reference_source": "Milliken & Milliken RCVD (1995), Sec 16.2",
+        "reference_value": 1.85,
+        "production_value": 1.81,
+        "unit": "Hz",
+        "error_pct": 2.2,
+        "tolerance_pct": 25.0,
+        "status": "PASS",
+        "description": "Sprung mass natural ride frequency target for high-performance sports / formula suspension."
+      },
+      {
+        "id": "BENCH-02-STAT-DEFL",
+        "name": "Static Wheel Deflection",
+        "reference_source": "Gillespie Fundamentals of Vehicle Dynamics (1992), Ch. 5 (delta = g/(2*pi*f_n)^2 at the BENCH-01 reference frequency)",
+        "reference_value": 72.6,
+        "production_value": 75.8,
+        "unit": "mm",
+        "error_pct": 4.5,
+        "tolerance_pct": 30.0,
+        "status": "PASS",
+        "description": "Static ride height sag under nominal sprung quarter vehicle load."
+      },
+      {
+        "id": "BENCH-03-STATIC-CAMBER",
+        "name": "Static Neutral Camber",
+        "reference_source": "Carroll Smith Tune to Win (1978), Ch. 4",
+        "reference_value": -1.25,
+        "production_value": -1.2,
+        "unit": "deg",
+        "error_pct": 4.0,
+        "tolerance_pct": 35.0,
+        "status": "PASS",
+        "description": "Nominal static wheel alignment camber angle at design ride height."
+      },
+      {
+        "id": "BENCH-04-BUMP-CAMBER-GAIN",
+        "name": "Bump Camber Recovery Rate",
+        "reference_source": "Dixon Suspension Analysis (2009), Ch. 7",
+        "reference_value": -0.042,
+        "production_value": -0.0439,
+        "unit": "deg/mm",
+        "error_pct": 4.6,
+        "tolerance_pct": 35.0,
+        "status": "PASS",
+        "description": "Geometric rate of camber angle change per mm of upward vertical wheel travel."
+      },
+      {
+        "id": "BENCH-05-TOE-COMPLIANCE",
+        "name": "Elastokinematic Toe Compliance",
+        "reference_source": "Reimpell & Stoll The Automotive Chassis (2001), Sec 3.4 [REFERENCE / LITERATURE SOURCE: empirical benchmark compliance gradient 0.045 deg/kN]",
+        "reference_value": 0.045,
+        "production_value": null,
+        "unit": "deg/kN",
+        "error_pct": null,
+        "tolerance_pct": 30.0,
+        "status": "NOT_MODELED",
+        "description": "Lateral force steer compliance gradient maintaining roll understeer stability."
+      }
+    ],
+    "backend": "C++ (kinematics_core)",
+    "requested_backend": "auto",
+    "available_backend": true,
+    "selected_backend": "python",
+    "active_backend": "C++ (kinematics_core)",
+    "fallback_reason": null,
+    "solver_version": "2.1.0-simd",
+    "native_library_version": "2.1.0",
+    "build_identifier": "eigen-3.4.0-simd-x86_64",
+    "metadata": {}
+  },
+  "derivatives_a": {
+    "camber_gain_deg_per_100mm": [
+      -3.1609,
+      -3.1935,
+      -3.259,
+      -3.3249,
+      -3.3912
+    ],
+    "camber_gain_deg_per_m": [
+      -31.609,
+      -31.935,
+      -32.59,
+      -33.249,
+      -33.912
+    ],
+    "toe_gain_deg_per_100mm": [
+      -9.3634,
+      -9.0104,
+      -8.3129,
+      -7.6322,
+      -6.9666
+    ],
+    "toe_gain_deg_per_m": [
+      -93.634,
+      -90.104,
+      -83.129,
+      -76.322,
+      -69.666
+    ],
+    "rc_migration_rate": [
+      -0.7132,
+      -0.7102,
+      -0.7043,
+      -0.6984,
+      -0.6927
+    ],
+    "track_change_rate": [
+      -0.0242,
+      -0.0286,
+      -0.0373,
+      -0.0459,
+      -0.0543
+    ],
+    "mr_gradient_per_m": [
+      0.0,
+      -0.0366,
+      -0.0517,
+      -0.0104,
+      0.0274
+    ]
+  },
+  "derivatives_b": {
+    "camber_gain_deg_per_100mm": [
+      -2.4908,
+      -2.5473,
+      -2.6584,
+      -2.7657,
+      -2.8701
+    ],
+    "camber_gain_deg_per_m": [
+      -24.908,
+      -25.473,
+      -26.584,
+      -27.657,
+      -28.701
+    ],
+    "toe_gain_deg_per_100mm": [
+      -14.7678,
+      -14.1418,
+      -12.9213,
+      -11.7593,
+      -10.6477
+    ],
+    "toe_gain_deg_per_m": [
+      -147.678,
+      -141.418,
+      -129.213,
+      -117.593,
+      -106.477
+    ],
+    "rc_migration_rate": [
+      -0.7828,
+      -0.7796,
+      -0.7733,
+      -0.7671,
+      -0.7611
+    ],
+    "track_change_rate": [
+      -0.014,
+      -0.0191,
+      -0.0291,
+      -0.0387,
+      -0.048
+    ],
+    "mr_gradient_per_m": [
+      0.0,
+      -0.4753,
+      -0.8751,
+      -0.7343,
+      -0.6122
+    ]
+  }
+}

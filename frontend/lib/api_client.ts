@@ -358,61 +358,75 @@ export interface SetupSummaryMetrics {
 
 export interface MetricComparisonItem {
   channel: string;
-  name: string;
+  label: string;
   unit: string;
-  setup_a: SetupSummaryMetrics;
-  setup_b: SetupSummaryMetrics;
-  delta_static: number;
-  delta_bump: number;
-  delta_droop: number;
-  max_abs_delta: number;
+  max_difference: number;
+  static_difference: number;
+  bump_difference: number;
+  droop_difference: number;
   rms_difference: number;
-  summary: string;
+  val_a_static: number;
+  val_b_static: number;
+  val_a_bump: number;
+  val_b_bump: number;
 }
 
-export interface CausalAttributionItem {
-  type: "DIRECTLY_COMPUTED" | "INFERRED" | "HYPOTHESIZED";
+export interface CausalFindingItem {
+  category: "DIRECTLY COMPUTED" | "INFERRED" | "HYPOTHESIZED" | string;
   title: string;
-  finding: string;
-  evidence: string;
-  mechanism: string;
-  recommendation: string;
+  statement: string;
 }
 
+export interface HardpointDeltaItem {
+  hardpoint: string;
+  setup_a: [number, number, number];
+  setup_b: [number, number, number];
+  delta_x_mm: number;
+  delta_y_mm: number;
+  delta_z_mm: number;
+  magnitude_mm: number;
+}
+
+export interface LinkDeltaItem {
+  link_name: string;
+  length_a_mm: number;
+  length_b_mm: number;
+  delta_mm: number;
+}
+
+/**
+ * The payload `/api/v1/kinematics/compare` actually returns
+ * (see `physics/kinematics.py:compare_kinematic_setups`). Setup names, ids and
+ * the sweep description live under `provenance`; `hardpoint_deltas` lists only the
+ * hardpoints that moved 0.05 mm or more.
+ */
 export interface KinematicsComparisonResponse {
-  setup_a_name: string;
-  setup_b_name: string;
-  comparison_id: string;
-  timestamp: string;
-  geometry_hash_a: string;
-  geometry_hash_b: string;
-  hardpoint_deltas: Record<string, {
-    delta_xyz: [number, number, number];
-    distance_mm: number;
-    description: string;
-  }>;
-  link_length_deltas: Record<string, {
-    length_a_mm: number;
-    length_b_mm: number;
-    delta_mm: number;
-  }>;
+  provenance: {
+    run_id: string;
+    setup_a_id: string;
+    setup_b_id: string;
+    setup_a_name: string;
+    setup_b_name: string;
+    vehicle_id: string;
+    geometry_hash_a: string;
+    geometry_hash_b: string;
+    sweep_range_mm: [number, number];
+    step_count: number;
+    step_size_mm: number;
+    solver_backend: string;
+    solver_version: string;
+    timestamp: string;
+  };
+  hardpoint_deltas: HardpointDeltaItem[];
+  link_deltas: LinkDeltaItem[];
   metric_comparisons: Record<string, MetricComparisonItem>;
   what_improved: string[];
   what_got_worse: string[];
-  causal_attribution: CausalAttributionItem[];
-  provenance: {
-    solver: string;
-    backend_a: string;
-    backend_b: string;
-    run_id_a: string;
-    run_id_b: string;
-    geometry_hash_a: string;
-    geometry_hash_b: string;
-    timestamp: string;
-    z_min_mm: number;
-    z_max_mm: number;
-    n_steps: number;
-  };
+  causal_findings: CausalFindingItem[];
+  curves_a: Record<string, number[]>;
+  curves_b: Record<string, number[]>;
+  derivatives_a: KinematicsDerivatives;
+  derivatives_b: KinematicsDerivatives;
 }
 
 export interface KinematicsSetupItem {
