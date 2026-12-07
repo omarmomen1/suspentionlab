@@ -1,8 +1,14 @@
 """Public build identity for /health and /ready.
 
-Only three facts, all safe to publish: the commit, when the image was built, and
-whether the compiled kinematics core is loaded. Never add environment values,
-hosts, keys or paths here: the endpoints are unauthenticated.
+Four facts, all safe to publish: the commit, when the image was built, whether the
+compiled kinematics core is loaded, and the versions the running interpreter
+actually resolved. Never add environment values, hosts, keys or paths here: the
+endpoints are unauthenticated.
+
+The version block exists because a lock file states what should be installed and
+nothing outside the process could state what was. CI once resolved numpy 2.2 while
+the freeze recorded 2.4, and every number the solver produced came from a build no
+file described. This is the fact that makes that visible from outside.
 """
 from __future__ import annotations
 
@@ -54,6 +60,37 @@ def _build_time() -> str:
     return value if _TIME_RE.match(value) else UNKNOWN
 
 
+# (published name, distribution name). Published as plain versions: a library
+# version is not a secret, and it is the one runtime fact a caller can act on.
+_RUNTIME_PACKAGES = (
+    ("numpy", "numpy"),
+    ("scipy", "scipy"),
+    ("numba", "numba"),
+    ("llvmlite", "llvmlite"),
+    ("pandas", "pandas"),
+    ("sqlalchemy", "SQLAlchemy"),
+    ("pydantic", "pydantic"),
+)
+
+
+def _runtime() -> dict:
+    """Versions the running interpreter resolved, read without importing them.
+
+    A package that is not installed reports "absent" rather than raising: /health
+    must answer on a broken image, which is the moment its answer matters most.
+    """
+    import sys
+    from importlib import metadata
+
+    versions = {"python": sys.version.split()[0]}
+    for published, distribution in _RUNTIME_PACKAGES:
+        try:
+            versions[published] = metadata.version(distribution)
+        except Exception:
+            versions[published] = "absent"
+    return versions
+
+
 def build_identity() -> dict:
     from suspensionlab.physics import kinematics
 
@@ -61,4 +98,5 @@ def build_identity() -> dict:
         "commit": _commit(),
         "build_time": _build_time(),
         "native_core_loaded": bool(kinematics._HAVE_CPP),
+        "runtime": _runtime(),
     }
