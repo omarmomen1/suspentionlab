@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useContext, useState } from "react";
 import {
   AlertTriangle,
   XCircle,
@@ -17,6 +17,9 @@ import {
 import { usePathname } from "next/navigation";
 import { NETWORK_CHARGE_NOTE, NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
 import { signInHref } from "../../lib/signInHref";
+import { sessionSignInSurfaces } from "../../lib/sessionSurface";
+import { isUnansweredProblem } from "../../lib/apiProblem";
+import { AuthContext } from "../../contexts/AuthContext";
 
 export interface ParsedEngineeringError {
   cause: string;
@@ -100,7 +103,7 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   // solver's diagnostics. What it must NOT say is that nothing ran: a dropped
   // connection is also what a request that reached the API and was still solving
   // looks like, and the page cannot tell those apart.
-  if ((err as any)?.network === true) {
+  if ((err as any)?.network === true || isUnansweredProblem({ status, requestId, code })) {
     return {
       cause: "The page received no answer from the server, so this request has no result.",
       impact:
@@ -352,6 +355,9 @@ export default function EngineeringErrorDisplay({
   const [showRaw, setShowRaw] = useState(false);
   const [copied, setCopied] = useState(false);
   const pathname = usePathname();
+  // Read above every early return: a hook called after one changes the hook order
+  // between the empty, network and session renders.
+  const auth = useContext(AuthContext);
 
   if (!error) return null;
 
@@ -405,6 +411,13 @@ export default function EngineeringErrorDisplay({
   // way back in, and no Retry button: the same call with the same session fails again.
   if (diag.sessionEnded || diag.accessDenied) {
     const access = Boolean(diag.accessDenied);
+    // One event, one sign-in surface: the modal that re-authenticates in place is the
+    // surface when it is up, and this card then states what happened without offering a
+    // second, weaker route (its link navigates away and leaves the work behind).
+    const surfaces = sessionSignInSurfaces({
+      sessionProblem: !access,
+      modalOpen: Boolean(auth?.sessionExpired),
+    });
     return (
       <div
         role="alert"
@@ -418,10 +431,13 @@ export default function EngineeringErrorDisplay({
           </div>
           <div>
             <h3 className="font-extrabold text-sm text-white tracking-tight">
-              {access ? "This account does not have access to this run" : "Your session has ended"}
+              {access
+                ? "This account does not have access to this run"
+                : "This run did not start: your session ended"}
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-300">
-              {access ? diag.whyFailed : SESSION_ENDED_MESSAGE}
+              {/* The heading already says the session ended; repeating it here said it twice. */}
+              {access ? diag.whyFailed : diag.whatToDo}
             </p>
             {diag.requestId && (
               <div className="mt-1 text-xs font-mono text-gray-400">
@@ -431,7 +447,7 @@ export default function EngineeringErrorDisplay({
           </div>
         </div>
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">
-          {onDismiss && (
+          {surfaces.cardDismiss && onDismiss && (
             <button
               onClick={onDismiss}
               className="px-3 py-1.5 bg-white/5 hover:bg-white/10 text-gray-300 font-bold text-xs rounded-xl border border-white/10 transition-all"
@@ -439,14 +455,16 @@ export default function EngineeringErrorDisplay({
               Cancel
             </button>
           )}
-          <a
-            href={signInHref(pathname)}
-            data-testid="engineering-error-signin"
-            className="px-4 py-1.5 bg-amber-400 text-carbon font-bold text-xs rounded-xl hover:bg-amber-300 flex items-center gap-1.5 transition-colors"
-          >
-            <LogIn size={13} />
-            Sign in again
-          </a>
+          {surfaces.cardSignIn && (
+            <a
+              href={signInHref(pathname)}
+              data-testid="engineering-error-signin"
+              className="px-4 py-1.5 bg-amber-400 text-carbon font-bold text-xs rounded-xl hover:bg-amber-300 flex items-center gap-1.5 transition-colors"
+            >
+              <LogIn size={13} />
+              Sign in again
+            </a>
+          )}
         </div>
       </div>
     );

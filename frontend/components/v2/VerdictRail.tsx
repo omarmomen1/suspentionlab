@@ -45,9 +45,14 @@ function formatHero(h: VerdictHero): string | null {
 export default function VerdictRail({
   status, statusDetail, statusLabel, heroes, solverVersion, runId, inputSha256, outputSha256, badge = "run", action, children,
 }: VerdictRailProps) {
+  // A run that never started has no values at all, so its rows say "Not run" rather than
+  // "Not available": the second reads as though a solve ran and produced nothing.
+  // With results on screen, a missing single value (an overdamped zeta, say) keeps
+  // "Not available", because that one really is unavailable.
+  const nothingRan = String(status ?? "").trim().toUpperCase() === "NOT_RUN";
   return (
     <aside data-testid="verdict-rail" aria-label="Verdict" className="flex flex-col gap-3 rounded border border-hairline bg-panel p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Verdict</span>
         <StatusPill status={status} detail={statusDetail} label={statusLabel} />
       </div>
@@ -59,7 +64,7 @@ export default function VerdictRail({
               <dt className="text-xs uppercase tracking-wider text-zinc-400">{h.label}</dt>
               <dd className="mt-0.5">
                 {text === null ? (
-                  <EmptyState kind="unavailable" />
+                  <EmptyState kind={nothingRan ? "not_run" : "unavailable"} />
                 ) : (
                   <span className="v2-num text-xl font-semibold text-white">
                     {text}

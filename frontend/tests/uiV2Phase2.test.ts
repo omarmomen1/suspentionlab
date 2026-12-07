@@ -26,9 +26,18 @@ describe("StudioShell and VerdictRail", () => {
     for (const t of ["LEFTX", "CENTERX", "RIGHTX", "Parameters", "Results", "Verdict"]) expect(html).toContain(t);
     expect(html).toContain('role="tablist"');
   });
-  it("VerdictRail shows Not available for null heroes, never 0", () => {
+  it("VerdictRail shows Not run for null heroes when nothing ran, never 0", () => {
     const html = renderToStaticMarkup(
       h(VerdictRail, { status: "NOT_RUN", heroes: [{ label: "Camber", value: null, unit: "deg" }, { label: "MR", value: 0.7, decimals: 2 }] }),
+    );
+    // Nothing ran, so a row must not read as though a solve was attempted and came back empty.
+    expect(html).toContain("Not run");
+    expect(html).not.toContain("Not available");
+    expect(html).toContain("0.70");
+  });
+  it("VerdictRail still shows Not available for a null hero inside a real result", () => {
+    const html = renderToStaticMarkup(
+      h(VerdictRail, { status: "WARNING", heroes: [{ label: "Camber", value: null, unit: "deg" }, { label: "MR", value: 0.7, decimals: 2 }] }),
     );
     expect(html).toContain("Not available");
     expect(html).toContain("0.70");

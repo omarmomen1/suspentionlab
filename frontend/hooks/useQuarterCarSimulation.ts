@@ -11,7 +11,7 @@ import { useState, useEffect, useRef } from "react";
 import { saveSimulationToHistory } from "../components/SimHistory";
 import type { ValidityReport } from "../components/ModelValidity";
 import { apiFetch } from "../lib/api";
-import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, type ApiProblem } from "../lib/apiProblem";
+import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, isUnansweredProblem, plainRunFailure, type ApiProblem } from "../lib/apiProblem";
 import { formatQuarterCarCompletionToast } from "../lib/quarterCarToast";
 
 import {
@@ -114,7 +114,9 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
         const body = await res.json().catch(() => null);
         const problem = problemFromResponse(res, body, "Simulation failed");
         setSimError(problem);
-        showToast(problem.message, "error");
+        // The card states the no-answer sentence and its charge note in full; a toast
+        // repeating it word for word is the same sentence twice on one screen.
+        if (!isUnansweredProblem(problem)) showToast(plainRunFailure(problem) ?? problem.message, "error");
         setLoadingStage(null);
         return;
       }
@@ -226,7 +228,7 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
         ? networkProblem()
         : problemFromThrown(err, "Simulation failed");
       setSimError(problem);
-      showToast(problem.message, "error");
+      if (!isUnansweredProblem(problem)) showToast(plainRunFailure(problem) ?? problem.message, "error");
       setLoadingStage(null);
     } finally {
       setIsRunning(false);

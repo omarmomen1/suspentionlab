@@ -1,10 +1,11 @@
 "use client";
 import { useAuth } from "../contexts/AuthContext";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { checkIsSlow, gateState, PLAN_LEVELS, SLOW_CHECK_HINT_MS } from "../lib/planGate";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signInHref } from "../lib/signInHref";
+import { claimAccessChip, releaseAccessChip } from "../lib/compactAccessChip";
 
 interface PlanGateProps {
   required: "PRO" | "ENTERPRISE";
@@ -82,7 +83,12 @@ export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string
 
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
   const { user, loading, entitlement, retryEntitlement } = useAuth();
-  const signIn = signInHref(usePathname());
+  const pathname = usePathname();
+  const signIn = signInHref(pathname);
+  // One chip per page: the first compact gate to render owns it, the rest stay quiet.
+  const chipId = useRef<symbol>(Symbol("access-chip"));
+  const ownsChip = claimAccessChip(pathname ?? "", chipId.current);
+  useEffect(() => () => releaseAccessChip(pathname ?? "", chipId.current), [pathname]);
   const requiredLevel = PLAN_LEVELS[required] ?? 1;
   // A paywall is only allowed after the server has actually answered. An unresolved or
   // failed entitlement check is not an answer: a paying customer must never be shown
@@ -91,15 +97,15 @@ export default function PlanGate({ required, children, overlay = false, compact 
 
   if (state === "retry") {
     if (compact) {
+      if (!ownsChip) return null;
       return (
         <button
           type="button"
           onClick={() => void retryEntitlement()}
-          aria-label="Access check failed. Check again"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+          aria-label="The access check did not come back. Check access again"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-200 hover:bg-amber-500/20"
         >
-          <span className="text-xs font-bold tracking-[0.14em] uppercase">Access</span>
-          <span>· check again</span>
+          Check access again
         </button>
       );
     }
