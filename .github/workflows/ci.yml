@@ -343,6 +343,26 @@ jobs:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     needs: test-python
+    # macOS wheels are built on release tags only; ubuntu and windows still build on every push.
+    #
+    # Why: the macos-latest leg has been cancelled by something outside this file twice today -
+    # run 47823813880 (started 13:30:27Z, cancelled 13:45:29Z) and run 47828972476 (started
+    # 14:00:44Z, cancelled 14:15:46Z). Both were cancelled exactly 15m02s after start, both
+    # came back with an empty runner_name and no step records, and both job logs returned 404.
+    # A fixed 15-minute wall at different clock times is not runner capacity. No workflow in
+    # this repo sets a 15-minute timeout (ci.yml has 90 at test-python and 40 at two others,
+    # physics-deploy-gate.yml has 20), so the wall is most likely an account-level macOS
+    # minutes cap - macOS runner minutes are charged at a 10x multiplier.
+    #
+    # A cancelled job burns 15 minutes of macOS quota and produces no wheel, and it makes the
+    # run look like a pipeline that half worked. A skipped job says plainly that no macOS wheel
+    # was built for this commit, which is the truth on a PR. Wheels matter at release time.
+    #
+    # Note for whoever picks this up: this workflow does not currently trigger on tags (see the
+    # `on:` block), so until a tag trigger or a release workflow exists, macOS wheels are not
+    # built at all. That is a deliberate gap, not an oversight - adding a tag trigger here would
+    # also fire the build and deploy jobs on a tag.
+    if: startsWith(github.ref, 'refs/tags/') || matrix.os != 'macos-latest'
     strategy:
       fail-fast: false
       matrix:
