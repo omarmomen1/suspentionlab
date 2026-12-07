@@ -9,7 +9,11 @@ from __future__ import annotations
 
 import logging
 import uuid as _uuid
+import hashlib
+import hmac
+import time
 from datetime import datetime, timezone
+from urllib.parse import parse_qs
 
 from fastapi import APIRouter, HTTPException, Depends, Request
 from pydantic import BaseModel
@@ -42,6 +46,11 @@ router = APIRouter(prefix="/billing", tags=["billing-gumroad"])
 # seat, so a single-seat purchase must activate; the minimum only refuses a seat count
 # that is zero or negative.
 TEAM_PASS_MIN_SEATS = 1
+
+# How far the X-Gumroad-Signature timestamp may drift from our clock before the
+# ping is refused. Gumroad re-signs every retry with a fresh timestamp, so this
+# only ever rejects a replayed or stale delivery.
+_PING_SIGNATURE_TOLERANCE_SECONDS = 600
 
 
 def _purchase_seat_count(purchase: dict) -> int | None:
@@ -331,6 +340,37 @@ async def verify_gumroad_license(
     return await _apply_license_upgrade(db, user_data, target_plan, license_key, seats=seats)
 
 
+def _ping_signature_valid(raw_body: bytes, header: str, secret: str) -> bool:
+    """Verify Gumroad's ``X-Gumroad-Signature: t=<unix>,v1=<hex>`` header.
+
+    ``v1`` is the hex HMAC-SHA256 of ``b"<t>." + raw_body`` keyed with the ping
+    secret. The raw bytes are signed, never a re-encoded copy, because form
+    field order and whitespace both change the digest. A timestamp outside the
+    window is refused so a captured ping cannot be replayed indefinitely.
+    """
+    parts: dict[str, str] = {}
+    for chunk in (header or "").split(","):
+        if "=" in chunk:
+            key, value = chunk.split("=", 1)
+            parts[key.strip()] = value.strip()
+    timestamp = parts.get("t")
+    signature = parts.get("v1")
+    if not timestamp or not signature:
+        return False
+    try:
+        signed_at = int(timestamp)
+    except ValueError:
+        return False
+    if abs(int(time.time()) - signed_at) > _PING_SIGNATURE_TOLERANCE_SECONDS:
+        return False
+    expected = hmac.new(
+        secret.encode(),
+        f"{timestamp}.".encode() + raw_body,
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature.lower())
+
+
 def _truthy(val) -> bool:
     return str(val).strip().lower() in ("1", "true", "yes")
 
@@ -465,15 +505,35 @@ async def gumroad_ping(
     Gumroad Ping webhook (Pass B): revokes the plan when a purchase is
     refunded or charged back. Authenticated by matching the ping's seller_id
     against the configured GUMROAD_SELLER_ID.
+
+    When GUMROAD_PING_SECRET is set, every Ping-URL delivery must also carry a
+    valid X-Gumroad-Signature header (Gumroad Settings > Advanced > "Sign my
+    pings"). The signature is computed over the raw request bytes, so the body
+    is read once here and parsed from those bytes.
     """
-    form = await request.form()
+    raw_body = await request.body()
+    form = {
+        key: values[0] if values else ""
+        for key, values in parse_qs(
+            raw_body.decode("utf-8", "replace"), keep_blank_values=True
+        ).items()
+    }
 
     # Subscription resource notifications ("cancellation", "subscription_ended")
     # use a different payload without seller_id; they are authenticated inside
-    # the handler by re-verifying the license against Gumroad's API.
+    # the handler by re-verifying the license against Gumroad's API. Gumroad does
+    # not sign resource-subscription notifications with the Ping secret, so the
+    # signature check below does not apply to them.
     resource_name = str(form.get("resource_name", "") or "").strip()
     if resource_name in ("cancellation", "subscription_ended"):
         return await _handle_gumroad_subscription_end(db, form, resource_name)
+
+    ping_secret = (settings.gumroad_ping_secret or "").strip()
+    if ping_secret:
+        signature = request.headers.get("X-Gumroad-Signature", "")
+        if not _ping_signature_valid(raw_body, signature, ping_secret):
+            logger.warning("Gumroad ping rejected: missing or invalid X-Gumroad-Signature.")
+            raise HTTPException(status_code=400, detail="Invalid ping signature.")
 
     seller_id = (settings.gumroad_seller_id or "").strip()
     if not seller_id:
