@@ -14,6 +14,7 @@ Design Principles:
 
 import hashlib
 import json
+import re
 from dataclasses import dataclass, asdict
 from typing import Any, Optional
 from datetime import datetime, timezone
@@ -187,7 +188,8 @@ _logger = logging.getLogger(__name__)
 def get_build_stamp() -> dict[str, Any]:
     """Resolve the real build identity of the running solver code."""
     commit = (
-        os.getenv("GIT_COMMIT")
+        _image_commit()
+        or os.getenv("GIT_COMMIT")
         or os.getenv("RENDER_GIT_COMMIT")
         or os.getenv("VERCEL_GIT_COMMIT_SHA")
         or os.getenv("SOURCE_COMMIT")
@@ -212,14 +214,14 @@ def get_build_stamp() -> dict[str, Any]:
         _logger.info("Provenance: no git commit available from env or repo; stamped as 'nogit'.")
 
     build_time = os.getenv("BUILD_TIMESTAMP") or os.getenv("VERCEL_DEPLOYMENT_CREATED_AT")
-    if not build_time:
-        # The image writes /app/BUILD_TIME during the build (Dockerfile). Same file
-        # build_identity publishes on /health, so a container with no commit env and no
-        # .git still names when it was built.
-        try:
-            build_time = _build_time_file().read_text(encoding="utf-8").strip() or None
-        except OSError:
-            build_time = None
+    # The image writes /app/BUILD_TIME during the build (Dockerfile), in the same step as
+    # the commit above, so the file is the build's own time and wins over a deploy
+    # variable that can be newer than the image.
+    try:
+        file_time = _build_time_file().read_text(encoding="utf-8").strip() or None
+    except OSError:
+        file_time = None
+    build_time = file_time or build_time
 
     try:
         from importlib.metadata import version as _pkg_version
@@ -238,6 +240,25 @@ def get_build_stamp() -> dict[str, Any]:
 def _build_time_file() -> Path:
     """Path of the build-time stamp the image writes (overridable for tests)."""
     return Path(os.getenv("BUILD_TIME_FILE", "/app/BUILD_TIME"))
+
+
+def _build_commit_file() -> Path:
+    """Path of the commit stamp the image writes (overridable for tests)."""
+    return Path(os.getenv("BUILD_COMMIT_FILE", "/app/BUILD_COMMIT"))
+
+
+def _image_commit() -> Optional[str]:
+    """The commit this image was built from, when the build recorded one.
+
+    Written in the same Dockerfile step as BUILD_TIME, so the two describe one build.
+    It wins over the environment: a platform commit variable names the deploy, which is
+    newer than the image whenever a commit changes nothing the image copies.
+    """
+    try:
+        value = _build_commit_file().read_text(encoding="utf-8").strip()
+    except OSError:
+        return None
+    return value if re.fullmatch(r"[0-9a-fA-F]{7,64}", value) else None
 
 
 def _build_identity_suffix(stamp: dict[str, Any]) -> Optional[str]:
