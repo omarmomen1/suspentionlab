@@ -29,6 +29,12 @@ Where each value comes from:
   (`src/suspensionlab/physics/dynamic_lap_sim.py:847`).
 - `TireCoeffs` declares the nominal as 15.0 (`src/suspensionlab/physics/magic_formula.py:135`),
   and so does `TireCoeffsSchema` (`src/suspensionlab/shared/models.py:384`).
+- 15.0 carries no recorded source. It is a class-typical nominal, not a measured fit for this
+  car: no citation, fit log or dataset for it exists in the repository, and the tire file the
+  next bullet cites lives under the gitignored `data/` directory, so it cannot be checked from
+  a clone. Its magnitude is the ordinary order for a passenger-car tire (15 x Fz0 = 60 kN/rad
+  at the 4 kN nominal load). A published audit number on this base should say that, rather than
+  implying the number was measured.
 - The repo's own canonical tire file carries `PKY1 = -15.0`
   (`data/interop_artifacts/.../tire.tir`). The sign is the Pacejka convention;
   the force code normalises with `abs(pKy1)` (`magic_formula.py:373-376`).

@@ -42,19 +42,25 @@ def test_fine_tire_sweep_objective_curve_and_classification():
     assert "Turn3_Hairpin" in optimal
     assert "Turn1_Calibration" in optimal
 
-    # Turn 4 Sweeper optimal is ~1.18 - 1.20, NOT 1.3161
-    t4_opt = optimal["Turn4_Sweeper"]["optimal_s_tire"]
-    assert 1.15 <= t4_opt <= 1.25, f"Turn 4 Sweeper optimal s_tire {t4_opt} out of expected range"
+    # The artifact records s_tire against the declared pKy1 base, and the sweep's optimum is a
+    # stiffness, not a scale: assert on pKy1 so the range survives a change of base. On the
+    # 20.0 base these three optima were s 1.18 / 1.00 / 0.84, i.e. pKy1 23.6 / 20.0 / 16.8.
+    PKY1_DECLARED_BASE = 15.0
+    pky1 = lambda s_val: PKY1_DECLARED_BASE * s_val  # noqa: E731
+
+    # Turn 4 Sweeper optimal is pKy1 ~23.6, and the shipped 17.4 is not it
+    t4_opt = pky1(optimal["Turn4_Sweeper"]["optimal_s_tire"])
+    assert 22.5 <= t4_opt <= 25.0, f"Turn 4 Sweeper optimal pKy1 {t4_opt} out of expected range"
     assert optimal["Turn4_Sweeper"]["min_rmse_degps"] < optimal["Turn4_Sweeper"]["baseline_shipped_rmse"]
 
-    # Turn 3 Hairpin optimal is ~1.00, NOT 1.3161
-    t3_opt = optimal["Turn3_Hairpin"]["optimal_s_tire"]
-    assert 0.95 <= t3_opt <= 1.05, f"Turn 3 Hairpin optimal s_tire {t3_opt} out of expected range"
+    # Turn 3 Hairpin optimal is pKy1 ~20.0
+    t3_opt = pky1(optimal["Turn3_Hairpin"]["optimal_s_tire"])
+    assert 18.5 <= t3_opt <= 21.5, f"Turn 3 Hairpin optimal pKy1 {t3_opt} out of expected range"
     assert optimal["Turn3_Hairpin"]["min_rmse_degps"] < optimal["Turn3_Hairpin"]["baseline_shipped_rmse"]
 
-    # Turn 1 Calibration prefers lower stiffness
-    t1_opt = optimal["Turn1_Calibration"]["optimal_s_tire"]
-    assert t1_opt <= 1.05, f"Turn 1 Calibration optimal s_tire {t1_opt} unexpectedly high"
+    # Turn 1 Calibration prefers lower stiffness than the shipped calibration
+    t1_opt = pky1(optimal["Turn1_Calibration"]["optimal_s_tire"])
+    assert t1_opt <= 18.0, f"Turn 1 Calibration optimal pKy1 {t1_opt} unexpectedly high"
 
 
 def test_brake_chain_over_deceleration_resolution():

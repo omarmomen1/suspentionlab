@@ -245,9 +245,9 @@ Raw physical accelerometer telemetry preserves high-frequency structural acousti
 
 ## 3. Independent Multi-Maneuver Holdout Results (Fully Blind Mode)
 
-All models evaluated with the declared calibration base ($pKy1 = 15.0$, $s_{tire} = 1.0$ nominal, $s_{susp} = 0.9807$, $k_\delta = 0.000451$, $\phi_{bias} = -1.68^\circ$).
+All models evaluated with the declared calibration base ($pKy1 = 15.0$) carrying the shipped 1.16 setup calibration ($pKy1 = 17.4$), with $s_{susp} = 0.9807$, $k_\delta = 0.000451$, $\phi_{bias} = -1.68^\circ$).
 
-> **Superseded calibration.** $s_{tire} = 1.3161$ was the base these producers applied until 3 December 2026, when PR #157 moved every audit producer to the declared 15.0 base at $s_{tire} = 1.0$. 1.3161 remains the Phase 3C.1 identified calibration recorded in `docs/phase3c1_calibration_provenance.md`, which is still accurate. The table below is the record from that earlier base, kept as history rather than as the current model's output.
+> **Superseded calibration.** $s_{tire} = 1.3161$ was the scale these producers applied until 3 December 2026. It was fitted while the pKy1 base was 20.0, a literal in two Phase 3C scripts with no recorded source, so it cannot be carried onto the declared 15.0 base: on that base it would mean 19.74, not the 26.32 the published 3C tables were produced at. PR #157 moves the Phase 3C producers onto the declared 15.0 base and keeps the setup calibration at 1.16 ($pKy1 = 17.4$), which is what `validation/pipeline.py` and the Phase 3G/3H family already apply. 1.3161 remains the Phase 3C.1 identified calibration recorded in `docs/phase3c1_calibration_provenance.md`, which is still accurate as a record of that fit. The table below is the record from the earlier base, kept as history rather than as the current model's output.
 
 Results from the superseded 1.3161 base:
 

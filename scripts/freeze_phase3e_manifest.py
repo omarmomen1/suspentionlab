@@ -79,7 +79,7 @@ def generate_manifest():
         },
         "file_integrity_ledger": file_hashes,
         "phase3d_calibrated_parameters": {
-            "s_tire_sweeper_scale": 1.0,
+            "s_tire_sweeper_scale": 1.16,
             "steering_compliance_k_delta": 0.000451,
             "brake_actuator_map": {
                 "pressure_breakpoints_bar": [0.0, 15.0, 40.0, 80.0, 120.0],

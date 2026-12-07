@@ -482,7 +482,7 @@ def main():
             'category': 'parameter_error',
             'subsystem': 'tire_cornering_stiffness',
             'description': 'Nominal literature passenger tire cornering stiffness was ~24% too compliant for the track-day compound on Norbert.',
-            'physics_recommendation': 'Ship the tire calibration at the nominal base (s_tire = 1.0 on pKy1 = 15.0); the measured re-fit does not support a multiplier.',
+            'physics_recommendation': 'Ship the declared 15.0 base with the 1.16 setup calibration (pKy1 = 17.4); 1.3161 was fitted on a 20.0 base that has no provenance.',
         },
         {
             'category': 'missing_physics',
