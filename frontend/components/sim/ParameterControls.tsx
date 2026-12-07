@@ -8,6 +8,7 @@
  */
 
 import React, { useState, useEffect } from "react";
+import { NumberProvenance, PROVENANCE_LABEL, PROVENANCE_TONE } from "../../lib/numberProvenance";
 
 export function ParamSection({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
   const [isOpen, setIsOpen] = useState(defaultOpen);
@@ -33,11 +34,17 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
 }
 
 export function ParameterInput({
-  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false
+  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false, provenance, provenanceReason
 }: {
   label: string; val: number; unit: string;
   step?: number; min?: number; onChange: (v: number) => void;
   hasError?: boolean;
+  /** Where this number came from. Omit when the page cannot say: an unlabelled
+   *  number is honest, a guessed badge is not. Vocabulary is
+   *  lib/numberProvenance.ts, mirrored from apexsim/truth_registry.py. */
+  provenance?: NumberProvenance;
+  /** The full sentence behind the badge, shown on hover. */
+  provenanceReason?: string;
   /** One line under the label saying what the number physically is, when the
    *  unit alone cannot say it (two different quantities share a field name).
    *  Keep it short: the label column is narrow and a long hint wraps into the
@@ -86,6 +93,15 @@ export function ParameterInput({
     <div className="flex justify-between items-center gap-2">
       <label htmlFor={id} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight cursor-pointer hover:text-gray-200 transition-colors">
         {label}
+        {provenance && (
+          <span
+            data-testid={`provenance-${id}`}
+            title={provenanceReason ? `${PROVENANCE_LABEL[provenance]}: ${provenanceReason}` : PROVENANCE_LABEL[provenance]}
+            className={`ml-1.5 inline-block align-middle rounded border px-1 py-px text-xs font-mono tracking-wide ${PROVENANCE_TONE[provenance]}`}
+          >
+            {PROVENANCE_LABEL[provenance]}
+          </span>
+        )}
         {hint && !hintBelow && (
           <span
             className="block text-xs font-normal leading-snug text-zinc-500"

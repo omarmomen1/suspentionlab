@@ -50,6 +50,8 @@ import KPIRibbon from "../../components/quarter-car/KPIRibbon";
 import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
+import { useFieldProvenance } from "../../hooks/useFieldProvenance";
+import { QCAR_DEFAULT_ORIGIN_REASON, type QCarParams } from "../../lib/qcarParams";
 import { useQuarterCarSimulation } from "../../hooks/useQuarterCarSimulation";
 import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import SmartInsights from "../../components/SmartInsights";
@@ -114,6 +116,8 @@ type SimResult =
 // ————————————————— Types ————————————————————————————————————————————————————————
 type Status = "good" | "warn" | "bad" | "neutral";
 type Toast  = { msg: string; type: "success" | "error" | "info" };
+/** The quarter-car inputs that carry a provenance badge. */
+type QCarNumberKey = "m_s" | "m_u" | "k_s" | "c" | "k_t" | "MR";
 
 // ————————————————— KPI helpers —————————————————————————————————————————————————
 function getTXStatus(tx: number): Status {
@@ -176,6 +180,19 @@ function QuarterCarDashboard() {
   // next completed run: the chip and the card were still reading SESSION ENDED after a
   // successful sign-in that had already closed the dialog.
   useClearEndedSession(simError, () => setSimError(null));
+  // Where each editable number came from. Every input starts as the built-in
+  // example car; typing a value makes it yours, and loading a preset says which
+  // preset by name. Nothing here is labelled MEASURED, because nothing on this
+  // page is a measurement.
+  const fieldOrigin = useFieldProvenance(QCAR_DEFAULT_ORIGIN_REASON);
+  const paramProps = (key: QCarNumberKey) => ({
+    provenance: fieldOrigin.origin(key).kind,
+    provenanceReason: fieldOrigin.origin(key).reason,
+    onChange: (v: number) => {
+      fieldOrigin.markEdited(key);
+      setParams((prev) => ({ ...prev, [key]: v } as QCarParams));
+    },
+  });
 
   const { cursorTime, setTelemetryCursor } = useSyncChart();
   const cursorShape = useMemo(() => {
@@ -605,16 +622,22 @@ function QuarterCarDashboard() {
             </h2>
           </div>
           <div className="p-4 space-y-5">
-            <VehiclePresets onSelect={(p) => setParams(prev => ({ ...prev, ...p.params, road_profile: p.road_profile.profile_type, amplitude: p.road_profile.amplitude, frequency: p.road_profile.frequency, duration: p.road_profile.duration }))} />
+            <VehiclePresets onSelect={(p) => {
+              setParams(prev => ({ ...prev, ...p.params, road_profile: p.road_profile.profile_type, amplitude: p.road_profile.amplitude, frequency: p.road_profile.frequency, duration: p.road_profile.duration }));
+              // A preset is a named example car, not the user's car: say which one.
+              for (const key of Object.keys(p.params) as QCarNumberKey[]) {
+                fieldOrigin.markAssumed(key, `loaded from the "${p.name}" preset, an example vehicle rather than your car`);
+              }
+            }} />
             <ParamSection title="Mass">
-              <ParameterInput label="Sprung Mass"   val={params.m_s} unit="kg"    min={1}    hasError={params.m_s <= 0} onChange={(v) => setParams({ ...params, m_s: v })} />
-              <ParameterInput label="Unsprung Mass" val={params.m_u} unit="kg"    min={1}    hasError={params.m_u <= 0} onChange={(v) => setParams({ ...params, m_u: v })} />
+              <ParameterInput label="Sprung Mass"   val={params.m_s} unit="kg"    min={1}    hasError={params.m_s <= 0} {...paramProps("m_s")} />
+              <ParameterInput label="Unsprung Mass" val={params.m_u} unit="kg"    min={1}    hasError={params.m_u <= 0} {...paramProps("m_u")} />
             </ParamSection>
             <ParamSection title="Suspension">
-              <ParameterInput label="Spring Rate"    val={params.k_s} unit="N/m"   step={500} hasError={params.k_s <= 0} onChange={(v) => setParams({ ...params, k_s: v })} />
-              <ParameterInput label="Damper rate" val={params.c} unit="N·s/m" step={50} hasError={params.c <= 0} hint={dampingBasisHint(params.c, params.MR)} hintTitle={dampingBasisTitle(params.c, params.MR)} hintBelow onChange={(v) => setParams({ ...params, c: v })} />
-              <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m"   step={5000} hasError={params.k_t <= 0} onChange={(v) => setParams({ ...params, k_t: v })} />
-              <ParameterInput label="Motion Ratio (spring/wheel)"   val={params.MR}  unit="—"     step={0.01} min={0.1} hasError={params.MR <= 0} onChange={(v) => setParams({ ...params, MR:  v })} />
+              <ParameterInput label="Spring Rate"    val={params.k_s} unit="N/m"   step={500} hasError={params.k_s <= 0} {...paramProps("k_s")} />
+              <ParameterInput label="Damper rate" val={params.c} unit="N·s/m" step={50} hasError={params.c <= 0} hint={dampingBasisHint(params.c, params.MR)} hintTitle={dampingBasisTitle(params.c, params.MR)} hintBelow {...paramProps("c")} />
+              <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m"   step={5000} hasError={params.k_t <= 0} {...paramProps("k_t")} />
+              <ParameterInput label="Motion Ratio (spring/wheel)"   val={params.MR}  unit="—"     step={0.01} min={0.1} hasError={params.MR <= 0} {...paramProps("MR")} />
               {paramValidationError && (
                 <div role="alert" data-testid="qcar-param-error" className="p-2.5 rounded-lg bg-red-950/40 border border-red-500/40 text-xs text-red-300 font-mono leading-snug">
                   {paramValidationError}

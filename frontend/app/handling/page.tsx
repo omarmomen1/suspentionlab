@@ -78,6 +78,22 @@ import PlotBox from "../../components/sim/PlotBox";
 import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
+import { useFieldProvenance } from "../../hooks/useFieldProvenance";
+/** The handling inputs that carry a provenance badge. */
+type HandlingNumberKey =
+  | "v_init_kph" | "K_spring_f" | "K_spring_r" | "K_arb_f" | "K_arb_r"
+  | "tw_f" | "tw_r" | "m" | "h_cg";
+
+/**
+ * Why an untouched handling input is labelled ASSUMED_DEFAULT: these are the
+ * page's own generic-car starting values (1200 kg, 0.40 m CG, 1.6 m tracks,
+ * 30 kN/m springs, 20/10 kNm/rad ARBs, 2.2 m^2 frontal area), not a measurement
+ * of any particular car. The mass, CG height and both track widths stop being
+ * assumptions as soon as a workspace vehicle fills them in.
+ */
+const HANDLING_DEFAULT_ORIGIN_REASON =
+  "generic example car in app/handling/page.tsx (1200 kg, 0.40 m CG height, 1.6 m tracks, 30 kN/m springs, 20/10 kNm/rad ARBs). Not a measurement of your car.";
+
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
@@ -179,6 +195,19 @@ function HandlingDashboard() {
     tire_coeffs: null as Record<string, number> | null,
   });
 
+  // Where each editable number came from. The page's own note already says the
+  // car is generic; this puts that statement on each number, and stops saying it
+  // for the four fields a workspace vehicle fills in.
+  const fieldOrigin = useFieldProvenance(HANDLING_DEFAULT_ORIGIN_REASON);
+  const paramProps = (key: HandlingNumberKey) => ({
+    provenance: fieldOrigin.origin(key).kind,
+    provenanceReason: fieldOrigin.origin(key).reason,
+    onChange: (v: number) => {
+      fieldOrigin.markEdited(key);
+      setParams((prev: any) => ({ ...prev, [key]: v }));
+    },
+  });
+
   const showToast = (msg: string, type: Toast["type"]) => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3500);
@@ -207,6 +236,10 @@ function HandlingDashboard() {
         );
       }
       handlingSeededFor.current = workspaceVehicle.id;
+      const vehicleName = workspaceVehicle.name ?? workspaceVehicle.id;
+      for (const key of ["m", "h_cg", "tw_f", "tw_r"] as HandlingNumberKey[]) {
+        fieldOrigin.markFromUserRecord(key, `taken from your vehicle "${vehicleName}" in the workspace`);
+      }
       setParams((p: any) => ({
         ...p,
         m: workspaceVehicle.mass_kg ?? p.m,
@@ -747,7 +780,8 @@ function HandlingDashboard() {
           <div className="p-4 space-y-5">
             <p className="text-xs text-zinc-400" data-testid="handling-inputs-provenance">
               Assumed vehicle. These parameters start from a generic car and are replaced when a workspace vehicle is
-              loaded; anything not taken from your own car is an assumption, not a measurement. &quot;Roll
+              loaded; anything not taken from your own car is an assumption, not a measurement. Each number below carries
+the badge for where its current value came from. &quot;Roll
               distribution&quot; is computed from the spring and ARB rates below and only falls back to the 0.55 input
               when both roll stiffnesses are zero. Unsprung mass is per axle, both corners together, and the notice
               above the panels names the value in use and where it came from.
@@ -758,7 +792,7 @@ function HandlingDashboard() {
                 val={params.v_init_kph}
                 unit="km/h"
                 step={5.0}
-                onChange={(v) => setParams({ ...params, v_init_kph: v })}
+                {...paramProps("v_init_kph")}
               />
               <div className="flex flex-col gap-1.5 mt-2">
                 <label className="text-xs text-gray-400">Dynamic Scenario</label>
@@ -797,7 +831,7 @@ function HandlingDashboard() {
                 unit="N/m"
                 step={1000.0}
                 min={1000.0}
-                onChange={(v) => setParams({ ...params, K_spring_f: v })}
+                {...paramProps("K_spring_f")}
               />
               <ParameterInput
                 label="Rear Spring Rate (at the wheel)"
@@ -805,7 +839,7 @@ function HandlingDashboard() {
                 unit="N/m"
                 step={1000.0}
                 min={1000.0}
-                onChange={(v) => setParams({ ...params, K_spring_r: v })}
+                {...paramProps("K_spring_r")}
               />
               <ParameterInput
                 label="Front ARB Stiffness"
@@ -815,7 +849,7 @@ function HandlingDashboard() {
                 unit={ARB_RATE_UNIT}
                 step={1000.0}
                 min={0}
-                onChange={(v) => setParams({ ...params, K_arb_f: v })}
+                {...paramProps("K_arb_f")}
               />
               <ParameterInput
                 label="Rear ARB Stiffness"
@@ -825,7 +859,7 @@ function HandlingDashboard() {
                 unit={ARB_RATE_UNIT}
                 step={1000.0}
                 min={0}
-                onChange={(v) => setParams({ ...params, K_arb_r: v })}
+                {...paramProps("K_arb_r")}
               />
             </ParamSection>
 
@@ -841,7 +875,7 @@ function HandlingDashboard() {
                 unit="m"
                 step={0.01}
                 min={1.0}
-                onChange={(v) => setParams({ ...params, tw_f: v })}
+                {...paramProps("tw_f")}
               />
               <ParameterInput
                 label="Track Width Rear"
@@ -849,7 +883,7 @@ function HandlingDashboard() {
                 unit="m"
                 step={0.01}
                 min={1.0}
-                onChange={(v) => setParams({ ...params, tw_r: v })}
+                {...paramProps("tw_r")}
               />
             </ParamSection>
 
@@ -859,14 +893,14 @@ function HandlingDashboard() {
                 val={params.m}
                 unit="kg"
                 step={25.0}
-                onChange={(v) => setParams({ ...params, m: v })}
+                {...paramProps("m")}
               />
               <ParameterInput
                 label="CG Height (Sprung)"
                 val={params.h_cg}
                 unit="m"
                 step={0.02}
-                onChange={(v) => setParams({ ...params, h_cg: v })}
+                {...paramProps("h_cg")}
               />
               <ParameterInput
                 label="Unsprung Mass F"

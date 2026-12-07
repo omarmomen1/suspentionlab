@@ -37,6 +37,16 @@ export const DEFAULT_QCAR_PARAMS: QCarParams = {
   damper_curve_f: null,
 };
 
+/**
+ * Why an untouched quarter-car input is labelled ASSUMED_DEFAULT.
+ *
+ * m_s = 300 kg and m_u = 35 kg are the same class-typical corner masses
+ * physics/corner_mass.py substitutes when a run carries no mass; k_s, c, k_t
+ * and MR are round example values. None of them is a measurement of a car.
+ */
+export const QCAR_DEFAULT_ORIGIN_REASON =
+  "built-in example car (lib/qcarParams.ts DEFAULT_QCAR_PARAMS). The 300 kg sprung / 35 kg unsprung masses are the class-typical corner masses physics/corner_mass.py falls back to; the rates and motion ratio are round example values. Not measurements of your car.";
+
 /** Returns an error message when parameters are physically invalid, else null. */
 export function validateQCarParams(params: QCarParams): string | null {
   if (!Number.isFinite(params.m_s) || params.m_s <= 0) return "Sprung Mass must be strictly positive.";
