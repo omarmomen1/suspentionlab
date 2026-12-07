@@ -107,3 +107,44 @@ def test_the_fallback_says_no_change_rather_than_printing_a_zero():
     assert _delta_kus(result) == 0.0
     assert "did not change at the 0.001 deg/g" in result["why"]
     assert "0.00 deg/g" not in result["why"]
+
+
+def test_the_claim_reads_the_constant_and_not_a_literal(monkeypatch):
+    """Mutating the constant must move the rendered claim, and restoring it must put it back.
+
+    The paragraph used to carry its own threshold as a literal, which is how it came to contradict
+    the list above it. This fails if anyone puts a literal back: the rendered text has to follow
+    KUS_BALANCE_CLAIM_DEG_PER_G at call time, both the number it prints and the verdict it reaches.
+    """
+    import suspensionlab.physics.handling_analysis as ha
+
+    real = ha.KUS_BALANCE_CLAIM_DEG_PER_G
+
+    a = HandlingParams()
+    b = copy.deepcopy(a)
+    b.K_arb_f = a.K_arb_f + 20000.0
+
+    baseline = compare_handling_setups(a, b, speed_kph=100.0)
+    delta = abs(round(_delta_kus(baseline), 3))
+    assert 0.0 < delta < real, delta
+    assert NOT_SHOWN in baseline["why"]
+    assert f"{real:.2f} deg/g" in baseline["why"]
+
+    # A wider constant must be the number the paragraph prints.
+    monkeypatch.setattr(ha, "KUS_BALANCE_CLAIM_DEG_PER_G", 0.40)
+    wider = compare_handling_setups(a, b, speed_kph=100.0)
+    assert "0.40 deg/g" in wider["why"]
+    assert f"{real:.2f} deg/g" not in wider["why"]
+    assert NOT_SHOWN in wider["why"]
+
+    # A constant below the measured delta must flip the verdict the paragraph reaches.
+    monkeypatch.setattr(ha, "KUS_BALANCE_CLAIM_DEG_PER_G", delta / 2)
+    flipped = compare_handling_setups(a, b, speed_kph=100.0)
+    assert flipped["why"] != baseline["why"]
+    assert CLAIM in flipped["why"]
+    assert NOT_SHOWN not in flipped["why"]
+
+    monkeypatch.undo()
+    restored = compare_handling_setups(a, b, speed_kph=100.0)
+    assert restored["why"] == baseline["why"]
+    assert ha.KUS_BALANCE_CLAIM_DEG_PER_G == real
