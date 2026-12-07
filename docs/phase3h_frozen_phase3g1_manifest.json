@@ -8,7 +8,7 @@
     "sha256": "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3"
   },
   "physics_files_sha256": {
-    "dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
+    "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
     "brake_distribution.py": "15338e921252e35afc9ee543fdb996464e4784b36e1ce18e05c8832e392a57ea",
     "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
     "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209"
