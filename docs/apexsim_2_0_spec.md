@@ -4,7 +4,7 @@ Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 p
 
 ## 0. Locked decisions (Omar, Nov 28 2026)
 
-1. **Tire data:** start with published reference tires (PUBLISHED_REFERENCE). Label the source on every run until paying teams bring their own data.
+1. **Tire data:** start with class-typical assumed baselines (ASSUMED_DEFAULT), not published reference tyres: the repository holds no measured or published tyre dataset. Label the source on every run until paying teams bring their own data.
 2. **Correlation car:** Omar recruits one team for a logged Spa lap right after Sprint 2 ships. The correlation pilot is gated on that lap.
 3. **Product shell:** ApexSim stays **inside the main SuspensionLab app and subscription** as the flagship feature. No separate domain, no separate billing shell, no separate SKU for now. (This overrides the dossier's standalone-shell chapter; the $200/mo tier discussion is parked.)
 
@@ -13,7 +13,7 @@ Developer-ready spec distilled from the ApexSim 2.0 Transformation Dossier (31 p
 MEASURED on the live app (production, 27 Nov 2026, signed in):
 
 - Spa with elevation: **2:11.043** (S1 38.2 / S2 47.9 / S3 45.0). Flat: 2:10.527. Both uncorrelated, 4-5 s optimistic vs a real GT3 (audit).
-- 15 input sliders (7 vehicle, 8 suspension). Written 27 Nov 2026 against the live app: it listed no tire curve, no aero map, no diff, no fuel. UPDATE (Nov 30, wave 49): the repo now has a Magic Formula tire (`apexsim/tire_model.py`, two `PUBLISHED_REF` reference tires, not validated) and an optional ride-height aero map; see sections 3.2 and 3.3.
+- 15 input sliders (7 vehicle, 8 suspension). Written 27 Nov 2026 against the live app: it listed no tire curve, no aero map, no diff, no fuel. UPDATE (Nov 30, wave 49): the repo now has a Magic Formula tire (`apexsim/tire_model.py`, two `ASSUMED_DEFAULT` class-typical reference tires, not validated against any measured or published data) and an optional ride-height aero map; see sections 3.2 and 3.3.
 - 4 circuits (Spa 7,004 m, Silverstone, Monza, FSAE) + custom track architect + CSV/GPS reconstruction.
 - Elevation: 19 stations, one every 368 m; the UI itself says this cannot resolve Eau Rouge (~200 m, 13% actual grade, 6.2% resolved).
 - Setup surface: 2 parameters, 21-51 s per run; optimum lands on the grid edge (25 setups, 1 non-dominated point — a boundary artifact).
@@ -27,7 +27,7 @@ MEASURED on the live app (production, 27 Nov 2026, signed in):
 2. **Provenance** — every number carries an ID, a model version and a timestamp. The AI may quote only registered numbers.
 3. **Correlation** — a lap is a result only when it matches a logged lap inside a stated tolerance; until then it is labeled PREDICTION everywhere it appears.
 
-## 2. Architecture: one engine, six layers, one truth registry
+## 2. Architecture: one engine, six layers, one truth registry (TARGET)
 
 ```
 INPUTS       Track | Vehicle | Tire | Aero | Ambient | Driver
@@ -38,9 +38,11 @@ CORRELATION  Telemetry ingest | Channel health | Alignment | Calibration | Resid
 SURFACE      Cockpit | Why chain | Twin replay | Optimizer | Report | API
 ```
 
+Everything in that block is the 2.0 target, and the gap to what exists is worth knowing before it is quoted. `lap_engine.py` is a quasi-steady spatial solver that walks track nodes with cyclic backward and forward passes, so there is no 500 Hz time step, no implicit tire solve and no warm start; the driver is the quasi-steady friction-limit assumption, not an OCP; and `track_3d.py` builds its circuits from geometry at node spacing rather than from 1 m laser scans. What does exist is the truth registry (`truth_registry.py`) and the budget engine (`conservation.py`).
+
 Structural rule: **budget and sensitivities are computed once per run, stored with the run record, and never recomputed in the browser.** Every surface reads the same registry. The UI stops being the source of truth.
 
-### 2.1 Truth Registry schema
+### 2.1 Truth Registry schema (TARGET shape: the run registry that exists stores a run record with `tire_data_source` and `provenance`; the budget and sensitivity records below are the shape this spec wants stored with it)
 
 ```jsonc
 // RunRecord — one per solver run, immutable once written
@@ -82,7 +84,7 @@ Rules:
 - If the conservation check fails, the page shows an **error, not a budget**.
 - A run that fails correlation step 6 is labeled PREDICTION and **cannot be exported as a result**.
 - If no tire data exists for a tire, ApexSim says so and **refuses to grade the run**.
-- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "PUBLISHED_REFERENCE"` shown on the run, the report and the API.
+- Every run carries the tire data source label (decision 0.1): e.g. `tire_data: "ASSUMED_DEFAULT"` shown on the run, the report and the API. No run may label the tyres as published or measured data.
 
 ## 3. Kernels
 
@@ -94,20 +96,20 @@ Rules:
 
 ### 3.2 Tire — Magic Formula 5.2 (TARGET)
 - Today (corrected, wave 49): `apexsim/tire_model.py` is a Magic Formula tire (.tir parser; MF 5.2, 6.1, 6.2) with load-sensitive mu and cornering stiffness and a friction ellipse. `lap_engine._corner_loads` already feeds per-corner Fz through it. The old line "single mu = 1.38, a circle" described the live app on 27 Nov and is outdated.
-- Single source of truth: the tire library in `tire_model.py` (the two reference tires, or a team's own .tir upload). Docs, API and UI must quote it and carry its provenance label. The two shipped tires are `PUBLISHED_REF` class baselines, NOT a fit to measured data, so nothing in the tire path is validated yet (claims ledger: "Tire model fit against ... data: NOT RUN").
+- Single source of truth: the tire library in `tire_model.py` (the two reference tires, or a team's own .tir upload). Docs, API and UI must quote it and carry its provenance label. The two shipped tires are `ASSUMED_DEFAULT` class-typical baselines, NOT a fit to measured or published data, so nothing in the tire path is validated yet (claims ledger: "Tire model fit against ... data: NOT RUN").
 - Not modelled yet (listed in `TireModel.to_dict` as `not_modelled`): pressure and temperature scaling, wear.
 - Build: MF 5.2 with B, C, D, E per tire; load-sensitive D and E; pressure scaling; thermal window 70-110 °C; wear state; combined-slip weighting.
 - Data source (decision 0.1, amended wave 49): .tir import and manufacturer curves; source labeled on every run. The FSAE TTC dataset is NOT used (licence); only licence-clean sources (see `docs/validation/README.md`) may be used for method validation.
 - Where the time is (ESTIMATE): 0.3-0.8 s corner-exit combined slip; 0.2-0.5 s load sensitivity; 0.4 s/stint thermal degradation.
 
 ### 3.3 Aero — ride-height map (TARGET)
-- Today: Cl 1.65, Cd 0.70, balance 46% fixed at every speed and ride height.
+- Today: one aero constant with fixed balance, used whenever no map is supplied. The numbers live in the live app and in `apexsim/presets.py` (`aero_cla_front_m2`, `aero_cla_rear_m2`, `aero_cda_m2`, all `ASSUMED_DEFAULT`); this spec does not restate them, so it cannot drift from them.
 - Build: 5x5 front/rear ride-height downforce map; Cd(Cl, yaw); front/rear balance map; ±4° yaw; DRS 2 states; dynamic ride height.
-- Why: at Spa, 10 mm of rear ride height moves aero balance ~1.5% and the lap ~0.15 s. Values populated from CFD/wind-tunnel data, certified per track. This is the cheapest large accuracy gain in the chain and the first thing a paying team will test.
+- Why: at Spa, 10 mm of rear ride height moves aero balance ~1.5% and the lap ~0.15 s (ESTIMATE). Values are to be populated from CFD or wind-tunnel data, and certifying a map per track is an instruction for the build, not a process that exists today. This is the cheapest large accuracy gain in the chain and the first thing a paying team will test.
 
 ### 3.4 Track (TARGET)
 - 1 m elevation, 5 m centerline, banking, kerb height, grip variation per sector.
-- Library: 12 laser-scanned circuits, GPS import, and a **track QA badge** stating source and resolution.
+- Library (TARGET): 12 laser-scanned circuits, GPS import, and a **track QA badge** stating source and resolution. The circuits shipped today are built analytically in `track_3d.py`, from curvature and grade derived from geometry (its `source_ref` reads, for example, "analytical circle: kappa_horiz = 1/R"), and they are not laser scans.
 - Cost of today's 19 stations: 6.2% grade instead of 13% through Eau Rouge removes ~0.2 s of signal.
 
 ### 3.5 Driver — OCP (TARGET)
@@ -127,19 +129,19 @@ Rules:
 
 Start 2:11.043 → end 2:15.5 (matches the audit band). **Phase 0 rule: any term that fails its test is removed from the budget and the target is revised. We do not keep a number because it is convenient.**
 
-## 4. Truth layer
+## 4. Truth layer (partly built)
 
-### 4.1 Conservation Budget Engine
+### 4.1 Conservation Budget Engine (BUILT: `conservation.py`, verdict CONSERVED or UNCONSERVED against the spec tolerance)
 - Computed once per run, stored, rendered as a corner strip plus a ranked list. The list sums to the delta ± 0.001 s.
 - Each row expands into the sensitivity that justifies it, with units and the run ID.
 - Output shape: "Change this first": subsystem, delta, concrete change, confidence (e.g. "3 of 3 runs agree").
 
-### 4.2 Sensitivity Engine
-- 31 inputs x 40 outputs = 1,240 derivatives per run (lap time, 3 sectors, 19 corner times, 6 KPIs), ranked in ~0.8 s by adjoint. Finite differences would need 31 extra solves (~46 s).
-- Validation gate: every derivative checked against a central difference on 5 random inputs; max error 2% or the run is flagged.
+### 4.2 Sensitivity Engine (TARGET for the numbers in this section; a finite-difference version is built)
+- (TARGET) 31 inputs x 40 outputs = 1,240 derivatives per run (lap time, 3 sectors, 19 corner times, 6 KPIs), ranked in ~0.8 s by adjoint. Finite differences would need 31 extra solves (~46 s). Built today: `sensitivity.py` takes a finite-difference Jacobian of lap time, understeer gradient and minimum ground clearance over 9 setup parameters, one central difference per parameter. There is no adjoint in `src`.
+- (TARGET) Validation gate: every derivative checked against a central difference on 5 random inputs; max error 2% or the run is flagged. Built today: each derivative is reported with the forward and backward slopes it came from, so the truncation band is visible, and no automated gate flags a run.
 - UI: sorts sliders by influence, greys out inputs that cannot matter at this track, pre-fills the optimizer's search box.
 
-### 4.3 Constraint checker
+### 4.3 Constraint checker (partly built: `sensitivity.py` enforces minimum ground clearance at peak compression, bumpstop headroom and an understeer floor; the rest below is TARGET)
 - Legal constraints: front/rear ride height, plank wear, tire temperature window, brake temperature, fuel, and a weekend setup-change budget. Designs outside limits are **excluded, not penalized**.
 
 ## 5. Correlation (in ApexSim, not a separate page)
@@ -177,11 +179,11 @@ Weekend plan output: three setups, the trade between them in seconds, and the tw
 
 ## 9. Evidence pack and API
 - Report generated from the same registry the UI reads, so the PDF cannot drift from the screen. Every number carries a run ID.
-- Endpoints:
+- Endpoints (TARGET: none of these exist. The apexsim router exposes `GET /presets`, `POST /simulate`, `POST /compare`, `POST /sensitivity`, `POST /tire/parse` and `POST /telemetry/diagnose`, and there is nothing under `/v1/apexsim` anywhere in `src`):
   - `POST /v1/apexsim/runs` `{track, car, setup, elevation}`
   - `GET /v1/apexsim/runs/{id}/budget` `{delta, terms[], check, provenance[]}`
   - `GET /v1/apexsim/runs/{id}/report.pdf`
-- Auth: per-team keys, 60 runs/hour, signed report URLs, audit log.
+- (TARGET) Auth: per-team keys, 60 runs/hour, signed report URLs, audit log.
 - Note: per decision 0.3 these ship inside the existing app and subscription; no separate SKU gating for now.
 
 ## 10. AI engineer grounding
@@ -242,7 +244,7 @@ The honest definition of "100%": the lap matches the car inside a stated toleran
 
 ## 14. Top risks (from the dossier register)
 
-- **Tire data access (High):** mitigated by decision 0.1 (published reference tires, labeled per run).
+- **Tire data access (High):** mitigated by decision 0.1 (class-typical assumed baselines, labelled ASSUMED_DEFAULT on every run).
 - **No correlation car (High):** mitigated by decision 0.2; without one logged Spa lap the 0.35 s target cannot be proven.
 - **Solver speed (Medium):** 14-DOF at 500 Hz may not hit 0.5 s/lap on Vercel CPU → vectorize, cache the track, worker with a warm pool.
 - **Claim discipline (High):** provenance registry plus a review checklist on every visible string.
@@ -250,4 +252,4 @@ The honest definition of "100%": the lap matches the car inside a stated toleran
 
 ## 15. Sources
 
-Live app `/lap-sim`, `/correlation`, `/pricing` (27 Nov 2026); audit of the deployed build (27 Nov 2026, build f53b5d0); ChassisSim Online ($5/simulation) and OptimumLap (free, ~10% accuracy) as market references, read 27 Nov 2026. Charts in the source dossier labeled schematic/illustrative show shape, not measured data; targets are engineering estimates with a test attached (section 13).
+Live app `/lap-sim`, `/correlation`, `/pricing` (27 Nov 2026); audit of the deployed build (27 Nov 2026, build f53b5d0); ChassisSim Online ($5/simulation) and OptimumLap (free) as market references, read 27 Nov 2026. No accuracy figure is quoted for OptimumLap: the 10% we had was not sourced, and an unsourced number about someone else's product is the easiest one for a reader to disprove. Charts in the source dossier labeled schematic/illustrative show shape, not measured data; targets are engineering estimates with a test attached (section 13).

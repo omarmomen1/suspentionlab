@@ -1,5 +1,7 @@
 # Wave 50: tyre wording standardised on PUBLISHED_REFERENCE
 
+> **Reversed on Dec 7, 2026.** The decision recorded below no longer stands. The repository holds no published or measured tyre dataset, so the two baselines are class-typical assumptions, not published reference data, and the label everywhere - spec, page, benchmark tile, API - is `ASSUMED_DEFAULT`. The body of this file is left as the record of what was decided on Nov 30 and why; do not read it as the current rule.
+
 Owner instruction (auditor review, relayed 1:36 AM Nov 30): remove every "Calspan TTC licensed dataset" claim. Standardise spec, code and UI on the two existing published-reference class baselines (ref-fsae-10in-slick, ref-gt3-18in-slick), tagged PUBLISHED_REFERENCE, never "validated" or "Calspan TTC".
 
 Changed (wording only, no numbers, no physics):

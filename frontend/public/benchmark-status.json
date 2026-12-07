@@ -68,7 +68,7 @@
     {
       "id": "B-03",
       "name": "Tire cornering sign",
-      "description": "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. A fit against measured tire data is NOT_RUN; the tire models are published-reference baselines.",
+      "description": "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. A fit against measured tire data is NOT_RUN; the tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT).",
       "verdict": "PASS",
       "checks": [
         {
@@ -91,7 +91,7 @@
       ],
       "pending": {
         "measured_tire_fit": "NOT_RUN",
-        "reason": "No measured tire data in this repository; tire models are published-reference class baselines."
+        "reason": "No measured tire data in this repository; tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)."
       }
     },
     {

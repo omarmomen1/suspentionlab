@@ -379,7 +379,7 @@ export default function SettingsPage() {
                             : "Evaluation mode active. Activate a Pro or Team license key to continue uninterrupted."
                           : plan === "PRO"
                           ? "You have full access to Pro Engineer ($79/mo)."
-                          : "Team Pass ($499 per seat/yr, 3 seats minimum) — full access + team features."}
+                          : "Team Pass ($499 per seat/yr) — full access + team features."}
                       </p>
                       )}
                     </div>

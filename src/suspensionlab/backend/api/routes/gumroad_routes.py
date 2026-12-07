@@ -37,19 +37,21 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/billing", tags=["billing-gumroad"])
 
-# Team Pass pricing decision (Dec 2026): $499 per seat per year, 3 seats minimum.
-# Gumroad's seat picker starts at 1, so the minimum is enforced at activation.
-TEAM_PASS_MIN_SEATS = 3
+# Team Pass pricing decision (Dec 2026): $499 per seat per year, one seat minimum.
+# The three-seat minimum was cancelled on Dec 7, 2026 and the Gumroad product sells one
+# seat, so a single-seat purchase must activate; the minimum only refuses a seat count
+# that is zero or negative.
+TEAM_PASS_MIN_SEATS = 1
 
 
 def _purchase_seat_count(purchase: dict) -> int | None:
     """Seats bought with a per-seat (multiseat) Gumroad purchase. None when the
-    purchase carries no usable positive quantity."""
+    purchase carries no quantity at all; a zero or negative quantity is returned as
+    it stands so the caller can refuse it instead of reading it as one seat."""
     try:
-        seats = int(purchase.get("quantity"))
+        return int(purchase.get("quantity"))
     except (TypeError, ValueError):
         return None
-    return seats if seats > 0 else None
 
 
 class LicenseVerificationRequest(BaseModel):
@@ -302,23 +304,23 @@ async def verify_gumroad_license(
     if purchase.get("subscription_failed_at"):
         raise HTTPException(status_code=400, detail="The subscription for this license has failed.")
 
-    # Team Pass is $499 per seat/year with a 3-seat minimum. Gumroad cannot
-    # enforce the minimum at checkout (its seat picker starts at 1), so it is
-    # enforced here, BEFORE the key is redeemed, with the buyer told exactly how
-    # to fix the purchase.
+    # Team Pass is $499 per seat/year with a one-seat minimum. Gumroad's seat picker
+    # starts at 1, and the minimum was three until Dec 7, 2026; the only purchase this
+    # refuses now is one that states a seat count of zero or less, because that is not a
+    # seat at all. The key is not redeemed when it is refused.
     seats: int | None = None
     if target_plan == PlanTier.ENTERPRISE:
-        seats = _purchase_seat_count(purchase) or 1
+        bought = _purchase_seat_count(purchase)
+        seats = 1 if bought is None else bought
         if seats < TEAM_PASS_MIN_SEATS:
             raise HTTPException(
                 status_code=400,
                 detail=(
-                    f"Team Pass starts at {TEAM_PASS_MIN_SEATS} seats ($499 per seat/year, "
-                    f"${TEAM_PASS_MIN_SEATS * 499}/year minimum), and this purchase covers "
-                    f"{seats} seat(s). The key was not redeemed. Open the purchase in your "
-                    f"Gumroad library and raise the seat count to at least {TEAM_PASS_MIN_SEATS}, "
+                    f"Team Pass covers at least {TEAM_PASS_MIN_SEATS} seat, and this purchase "
+                    f"states {seats}. The key was not redeemed. Open the purchase in your "
+                    f"Gumroad library, set the seat count to at least {TEAM_PASS_MIN_SEATS}, "
                     f"then activate again - or email enterprise@suspensionlab.pro with your "
-                    f"license key and we will sort out the extra seats or a refund."
+                    f"license key and we will sort it out."
                 ),
             )
 

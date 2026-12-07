@@ -321,7 +321,7 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).toContain("Team Pass");
     expect(html).toContain("$499");
     expect(html).toContain("per seat / year");
-    expect(html).toContain("3 seats minimum");
+    expect(html).not.toContain("3 seats minimum");
     expect(html).not.toContain("Up to 10 Seats");
     expect(html).not.toContain("Race Team &amp; Consultancy Pass");
     expect(html).toContain('href="/settings#billing"');
