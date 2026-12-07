@@ -41,7 +41,12 @@ const DEFAULT_BASELINE_SETUP: ActiveSetupSnapshot = {
   ride_height_rear: 60,
 };
 
-function computeLocalSetupDiff(
+/** A local decision may also say there is nothing to judge, which the backend contract has no value for. */
+export type LocalSetupDecision = Omit<RunDecisionResponse, "verdict"> & {
+  verdict: RunDecisionResponse["verdict"] | "NO CHANGE";
+};
+
+export function computeLocalSetupDiff(
   runAName: string,
   runBName: string,
   base: ActiveSetupSnapshot,
@@ -49,7 +54,7 @@ function computeLocalSetupDiff(
 ): {
   diff: SetupDiffResponse;
   whatChanged: WhatChangedResponse;
-  decision: RunDecisionResponse;
+  decision: LocalSetupDecision;
 } {
   const specs: Array<{
     key: keyof ActiveSetupSnapshot;
@@ -194,10 +199,18 @@ function computeLocalSetupDiff(
       causal_chain,
     },
     decision: {
-      verdict: cand.ride_height_front >= 15 && cand.ride_height_rear >= 25 ? "GOOD" : "WARNING",
+      // With no parameter changed there is nothing to judge: no solve ran on either setup, so
+      // neither "GOOD" nor "parity verified" is a finding. The clearance verdict only applies
+      // once the candidate differs from the baseline.
+      verdict:
+        changedSpecs.length === 0
+          ? "NO CHANGE"
+          : cand.ride_height_front >= 15 && cand.ride_height_rear >= 25
+          ? "GOOD"
+          : "WARNING",
       headline:
         changedSpecs.length === 0
-          ? "Baseline Parity Verified"
+          ? "Setups Are Identical, Nothing To Compare"
           : cand.ride_height_front >= 15 && cand.ride_height_rear >= 25
           ? "Active Setup Within Clearance Bounds"
           : "Check Minimum Ride-Height Clearance",
@@ -245,7 +258,7 @@ export default function SetupDiffViewer({
   const [runB, setRunB] = useState(initialRunB);
   const [diff, setDiff] = useState<SetupDiffResponse | null>(null);
   const [whatChanged, setWhatChanged] = useState<WhatChangedResponse | null>(null);
-  const [decision, setDecision] = useState<RunDecisionResponse | null>(null);
+  const [decision, setDecision] = useState<LocalSetupDecision | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
