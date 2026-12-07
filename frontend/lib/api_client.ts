@@ -2666,6 +2666,10 @@ export interface CaeNormalizedDataset {
   time_s: number[];
   ddz_s: number[];
   susp_travel_mm: number[];
+  /** MEASURED when the file carried a tire load column, DERIVED_STATIC_LOAD when it did not. */
+  tire_load_provenance?: "MEASURED" | "DERIVED_STATIC_LOAD";
+  channel_units?: Record<string, string>;
+  notes?: string[];
   tire_load_N: number[];
   /** The backend returns the trace summaries under kpis, not at the top level. */
   kpis: {

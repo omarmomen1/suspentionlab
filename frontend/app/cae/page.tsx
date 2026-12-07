@@ -214,8 +214,8 @@ function CaeContent() {
             statusLabel={dataset ? "Trace imported" : importing ? "Importing" : "Nothing imported"}
             solverVersion={comparison?.native_identity?.solver ?? null}
             heroes={[
-              ...(dataset ? [{ label: "Origin", value: dataset.identity.origin }] : []),
-              ...(dataset ? [{ label: "External", value: dataset.identity.is_external ? "yes" : "no" }] : []),
+              ...(dataset ? [{ label: "Origin", value: dataset.identity?.origin ?? "not reported" }] : []),
+              ...(dataset ? [{ label: "External", value: dataset.identity?.is_external ? "yes" : "no" }] : []),
             ]}
           />
           <StudioCard title="Source" testId="cae-source">
@@ -271,7 +271,7 @@ function CaeContent() {
       footer={{
         build: comparison?.native_identity?.model_version ?? "External CAE ingest",
         runAt: dataset?.identity?.ingested_at ?? null,
-        acceptance: dataset ? (dataset.identity.is_external ? "EXTERNAL_CAE" : null) : null,
+        acceptance: dataset ? (dataset.identity?.is_external ? "EXTERNAL_CAE" : null) : null,
       }}
     >
       <div className="flex flex-col gap-3">
@@ -307,10 +307,10 @@ function CaeContent() {
                     <Group title="Normalised identity">
                       <div className="space-y-1 text-xs">
                         {[
-                          ["Tool", `${dataset.identity.source_tool} ${dataset.identity.version}`],
-                          ["Solver", dataset.identity.solver],
-                          ["Origin", dataset.identity.origin],
-                          ["External", dataset.identity.is_external ? "yes, never passed off as native" : "no"],
+                          ["Tool", `${dataset.identity?.source_tool ?? "not reported"} ${dataset.identity?.version ?? ""}`.trim()],
+                          ["Solver", dataset.identity?.solver ?? "not reported"],
+                          ["Origin", dataset.identity?.origin ?? "not reported"],
+                          ["External", dataset.identity?.is_external ? "yes, never passed off as native" : "no"],
                         ].map(([k, v]) => (
                           <div key={k} className="flex flex-wrap items-baseline justify-between gap-x-2 break-words">
                             <span className="text-gray-500">{k}</span>
@@ -320,14 +320,51 @@ function CaeContent() {
                       </div>
                     </Group>
                     <Group title="Channels">
-                      <div className="flex flex-wrap gap-1.5">
-                        {dataset.channels_present.map((c) => (
-                          <Tag key={c} tone="lime">
-                            {c}
-                          </Tag>
-                        ))}
+                      <div className="flex w-full min-w-0 flex-col gap-2">
+                        <div className="flex flex-wrap gap-1.5">
+                          {(dataset.channels_present ?? []).map((c) => (
+                            <Tag key={c} tone="lime">
+                              {c}
+                            </Tag>
+                          ))}
+                        </div>
+                        <div className="w-full min-w-0 overflow-hidden">
+                          <span className="font-mono text-xs text-gray-400">Artifact hash </span>
+                          <span
+                            className="font-mono text-xs text-gray-400"
+                            title={dataset.identity?.artifact_hash ?? "not reported"}
+                          >
+                            {dataset.identity?.artifact_hash
+                              ? `${dataset.identity.artifact_hash.slice(0, 12)}...`
+                              : "not reported"}
+                          </span>
+                        </div>
+                        {dataset.tire_load_provenance === "DERIVED_STATIC_LOAD" ? (
+                          <Callout
+                            tone="note"
+                            title="Tire load is not a measurement"
+                            testId="cae-tire-load-derived"
+                          >
+                            This file carried no tire load column. Every sample shows the static load
+                            computed from the sprung and unsprung masses, so treat it as a placeholder,
+                            not as your car&apos;s measured force.
+                          </Callout>
+                        ) : null}
+                        {(dataset.notes ?? [])
+                          // The warning above already says this in full; the note is for API readers.
+                          .filter(
+                            (note) =>
+                              !(
+                                dataset.tire_load_provenance === "DERIVED_STATIC_LOAD" &&
+                                note.startsWith("Tire load was not in this file")
+                              )
+                          )
+                          .map((note) => (
+                            <p key={note} className="text-xs text-gray-400">
+                              {note}
+                            </p>
+                          ))}
                       </div>
-                      <div className="mt-2 break-all font-mono text-xs text-gray-400">Artifact hash {dataset.identity.artifact_hash}</div>
                     </Group>
                   </div>
                 ) : (
