@@ -89,6 +89,9 @@ class SetupConstraints:
     tire_load_variation_max_n:  Optional[float] = 3000.0
     aero_balance_min:           Optional[float] = 0.42
     aero_balance_max:           Optional[float] = 0.48
+    # Search bounds, not a target. They are deliberately wider than any single published
+    # class band so one optimisation can span road car to high downforce; the class targets
+    # themselves live in physics/ride_frequency_targets.CLASS_TARGETS.
     ride_freq_front_min:        Optional[float] = 1.0
     ride_freq_front_max:        Optional[float] = 4.5
     ride_freq_rear_min:         Optional[float] = 1.0

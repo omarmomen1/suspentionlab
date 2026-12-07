@@ -187,17 +187,25 @@ def test_vehicle_dynamics_literature_benchmarks():
     benchmarks = get_kinematics_benchmarks(DEFAULT_HARDPOINTS, res.to_dict())
     assert len(benchmarks) == 5
     
-    assert any("Milliken" in b["reference_source"] for b in benchmarks)
+    # A benchmark may only cite a source whose text the project can point to.
+    # BENCH-01 used to cite Milliken RCVD Sec 16.2 for a 1.85 Hz target nobody
+    # had verified; that citation is gone and must not come back.
+    assert not any("Milliken" in b["reference_source"] for b in benchmarks), (
+        "an unverified citation is still on a benchmark"
+    )
     assert any("Gillespie" in b["reference_source"] for b in benchmarks)
     assert any("Carroll Smith" in b["reference_source"] for b in benchmarks)
     assert any("Dixon" in b["reference_source"] for b in benchmarks)
     assert any("Reimpell" in b["reference_source"] for b in benchmarks)
-    
+
     for b in benchmarks:
         assert "error_pct" in b
         assert "tolerance_pct" in b
-        assert b["status"] in ["PASS", "FAIL", "WARN", "NOT_MODELED"]
-        assert b["tolerance_pct"] > 0.0
+        assert b["status"] in ["PASS", "FAIL", "WARN", "NOT_MODELED", "NO_TARGET"]
+        if b["status"] == "NO_TARGET":
+            assert b["tolerance_pct"] is None
+        else:
+            assert b["tolerance_pct"] > 0.0
 
 
 # ==============================================================================

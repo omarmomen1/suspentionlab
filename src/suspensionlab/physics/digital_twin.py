@@ -54,6 +54,9 @@ class OperatingRange:
     max_vert_g: float = 4.0
     min_ride_height_mm: float = 15.0
     max_ride_height_mm: float = 90.0
+    # Validity band for an *identified* frequency: inside it the fit is treated as a physical
+    # suspension mode rather than an artefact. Not a ride-frequency target for any class; those
+    # are in physics/ride_frequency_targets.CLASS_TARGETS.
     ride_frequency_band_hz: Tuple[float, float] = (0.5, 6.0)
 
     def is_within_bounds(self, speed_ms: float, lat_g: float, vert_g: float) -> bool:
