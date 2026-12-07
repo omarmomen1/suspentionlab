@@ -34,7 +34,7 @@ describe("handling page inventory checklist", () => {
 
   it("covers the panels, numbers and details as separate groups", () => {
     expect(HANDLING_PANELS).toHaveLength(6);
-    expect(HANDLING_NUMBERS).toHaveLength(4);
+    expect(HANDLING_NUMBERS).toHaveLength(5);
     expect(HANDLING_DETAILS.length).toBeGreaterThan(10);
     const ids = HANDLING_INVENTORY.map((i) => i.id);
     expect(new Set(ids).size).toBe(ids.length);
@@ -84,9 +84,10 @@ describe("handling page inventory checklist", () => {
     expect(src).toContain('useStudioLayers("handling")');
   });
 
-  it("keeps the four headline numbers in the cockpit with nothing pinned", () => {
+  it("keeps the five headline numbers in the cockpit with nothing pinned", () => {
     expect(cockpitNumberIds(HANDLING_NUMBERS, [])).toEqual([
       "handling.number.understeer_gradient",
+      "handling.number.understeer_1g",
       "handling.number.peak_lat_g",
       "handling.number.yaw_time_constant",
       "handling.number.limiting_axle",

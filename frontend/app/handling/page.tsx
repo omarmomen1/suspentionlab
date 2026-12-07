@@ -413,6 +413,7 @@ function HandlingDashboard() {
 
   // KPIs
   const kusLinear = diagramData?.kus_linear_deg_per_g ?? 0.0;
+  const kusAtLimit = kusAtG(diagramData?.points, KUS_LIMIT_READING_G);
   const peakAy = diagramData?.ay_peak_g ?? 0.0;
   const yawTau = scenarioData?.metrics?.yaw_time_constant_ms ?? 0.0;
   const limitingAxle = diagramData?.limiting_axle ?? "BALANCED";
@@ -500,7 +501,7 @@ function HandlingDashboard() {
         }}
         numbers={[
           { id: "handling.number.understeer_gradient", label: KUS_MEAN_LABEL, value: noDiagram ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
-          { id: "handling.number.understeer_1g", label: KUS_AT_LIMIT_LABEL, value: noDiagram || kusAtG(diagramData?.points, KUS_LIMIT_READING_G) == null ? "\u2014" : (kusAtG(diagramData?.points, KUS_LIMIT_READING_G) as number).toFixed(2), unit: "deg/G" },
+          { id: "handling.number.understeer_1g", label: KUS_AT_LIMIT_LABEL, value: noDiagram ? "\u2014" : kusAtLimit == null ? "\u2014" : kusAtLimit.toFixed(2), unit: "deg/G" },
           { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: noDiagram ? "\u2014" : peakAy.toFixed(2), unit: "G" },
           { id: "handling.number.yaw_time_constant", label: "Yaw time constant", value: noScenario ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
           { id: "handling.number.limiting_axle", label: "Limiting axle", value: noDiagram ? "\u2014" : limitingAxle },
