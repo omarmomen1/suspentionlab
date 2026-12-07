@@ -15,8 +15,11 @@ describe("studio solve trigger policy", () => {
     expect(solveOnMount("setup-sensitivity")).toBe(false);
   });
 
-  it("keeps the mount solve on kinematics, whose sweep is the whole page", () => {
-    expect(solveOnMount("kinematics")).toBe(true);
+  it("does not spend a run just for opening the kinematics page", () => {
+    // A free mount solve would be an unmetered solver path anyone could drive by loading
+    // the page; a charged one spends the trial before the customer asks for anything.
+    // Recompute Sweep is the press that runs it.
+    expect(solveOnMount("kinematics")).toBe(false);
   });
 
   it("waits the same debounce on all three pages", () => {
@@ -31,7 +34,7 @@ describe("studio solve trigger policy", () => {
 
   it("reports the policy the pages read", () => {
     expect(solvePolicy("handling")).toEqual({ onMount: false, debounceMs: SOLVE_DEBOUNCE_MS });
-    expect(solvePolicy("kinematics")).toEqual({ onMount: true, debounceMs: SOLVE_DEBOUNCE_MS });
+    expect(solvePolicy("kinematics")).toEqual({ onMount: false, debounceMs: SOLVE_DEBOUNCE_MS });
     expect(solvePolicy("setup-sensitivity")).toEqual({
       onMount: false,
       debounceMs: SOLVE_DEBOUNCE_MS,
