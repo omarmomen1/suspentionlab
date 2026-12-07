@@ -18,6 +18,7 @@ import { usePathname } from "next/navigation";
 import { NETWORK_CHARGE_NOTE, NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
 import { signInHref } from "../../lib/signInHref";
 import { sessionSignInSurfaces } from "../../lib/sessionSurface";
+import { isUnansweredProblem } from "../../lib/apiProblem";
 import { AuthContext } from "../../contexts/AuthContext";
 
 export interface ParsedEngineeringError {
@@ -102,7 +103,7 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   // solver's diagnostics. What it must NOT say is that nothing ran: a dropped
   // connection is also what a request that reached the API and was still solving
   // looks like, and the page cannot tell those apart.
-  if ((err as any)?.network === true) {
+  if ((err as any)?.network === true || isUnansweredProblem({ status, requestId, code })) {
     return {
       cause: "The page received no answer from the server, so this request has no result.",
       impact:

@@ -14,7 +14,7 @@ import * as path from "path";
 
 import { verdictStatus } from "../lib/v2/status";
 import { countSignInSurfaces, sessionSignInSurfaces } from "../lib/sessionSurface";
-import { networkProblem } from "../lib/apiProblem";
+import { networkProblem, plainRunFailure, SESSION_ENDED_MESSAGE, NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
 import VerdictRail from "../components/v2/VerdictRail";
 
 const sessionProblem = {
@@ -25,7 +25,8 @@ const sessionProblem = {
 };
 
 const accessProblem = { message: "This plan does not include this run.", status: 403 };
-const solverProblem = { message: "The solver diverged.", status: 500 };
+// The API always reports its own failures as problem+json with a request id and a code.
+const solverProblem = { message: "The solver diverged.", status: 500, requestId: "req-9", code: "solver_failed" };
 
 describe("verdictStatus", () => {
   it("a 401 during a run is NOT_RUN with the reason in the label, never FAILED", () => {
@@ -77,6 +78,28 @@ describe("verdictStatus", () => {
     const abort = new Error("The operation was aborted.");
     abort.name = "AbortError";
     expect(verdictStatus({ error: abort, hasResults: false }).status).toBe("FAILED");
+  });
+
+  it("a bare 5xx from a proxy is the server not answering, not a solver failure", () => {
+    const v = verdictStatus({ error: { message: "Simulation failed", status: 500 }, hasResults: false });
+    expect(v.status).toBe("NOT_RUN");
+    expect(v.label).toBe("No answer from the server");
+  });
+
+  it("a 500 the API itself reported keeps FAILED", () => {
+    const v = verdictStatus({
+      error: { message: "The solver diverged.", status: 500, requestId: "req-1", code: "solver_failed" },
+      hasResults: false,
+    });
+    expect(v.status).toBe("FAILED");
+  });
+
+  it("the toast never shows the API's developer sentence for these three cases", () => {
+    expect(plainRunFailure({ message: "Authentication required. Provide a Bearer token or X-API-Key header.", status: 401 })).toBe(SESSION_ENDED_MESSAGE);
+    expect(plainRunFailure({ message: "Simulation failed", status: 502 })).toBe(NETWORK_FAILURE_MESSAGE);
+    expect(plainRunFailure({ message: "This plan does not include this run.", status: 403 })).toContain("does not have access");
+    // A refusal that names something the person must fix keeps the server's words.
+    expect(plainRunFailure({ message: "damping must be positive", status: 422 })).toBeNull();
   });
 
   it("nothing ran and no error is still NOT_RUN", () => {

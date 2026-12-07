@@ -132,6 +132,33 @@ export function isNetworkFailure(err: unknown): boolean {
   return /failed to fetch|load failed|fetch failed|network ?error|network request failed|connection (refused|reset)/i.test(message);
 }
 
+/**
+ * A 5xx with no API problem document. The API always answers a real failure with
+ * problem+json carrying a request id and a code; a bare 5xx came from something in
+ * between (a proxy, a dead upstream, a cold start), so the solver never answered.
+ */
+export function isUnansweredProblem(
+  p: { status?: number; requestId?: string; code?: string; network?: boolean } | null | undefined,
+): boolean {
+  if (!p) return false;
+  if (p.network === true) return true;
+  return typeof p.status === "number" && p.status >= 500 && !p.requestId && !p.code;
+}
+
+/**
+ * The sentence a customer reads in a toast for a run that never happened. The API's own
+ * message is written for whoever is holding the logs ("Provide a Bearer token or an
+ * X-API-Key header"), so those three cases get plain words instead. Anything else keeps
+ * the server's sentence: a real refusal may name a parameter the person must fix.
+ */
+export function plainRunFailure(p: { message?: string; status?: number; requestId?: string; code?: string; network?: boolean } | null | undefined): string | null {
+  if (!p) return null;
+  if (isSessionProblem(p)) return SESSION_ENDED_MESSAGE;
+  if (isAccessProblem(p)) return "This account does not have access to this run.";
+  if (isUnansweredProblem(p)) return NETWORK_FAILURE_MESSAGE;
+  return null;
+}
+
 /** The problem for a request that never got an answer: no status, no reference, no solver. */
 export function networkProblem(message: string = NETWORK_FAILURE_MESSAGE): ApiProblem {
   return { message, network: true };
