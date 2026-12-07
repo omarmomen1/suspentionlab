@@ -59,7 +59,12 @@ def test_running_run_with_a_dead_heartbeat_is_reported_as_failed():
     view = public_status(job("RUNNING", age_s=STALE_HEARTBEAT_S + 30))
     assert view["status"] == "failed"
     assert view["error_kind"] == "instance_stopped"
-    assert "heartbeat" in view["error"]
+    # What the customer reads: what happened, that it was not their doing, and
+    # what we did about it. Not a report of our own internal telemetry.
+    assert "restarted" in view["error"]
+    assert "not your inputs" in view["error"]
+    assert "not counted against your quota" in view["error"]
+    assert "nothing was kept" not in view["error"]
     # It must not pretend the solver failed.
     assert "solver failed" not in view["error"].lower()
 

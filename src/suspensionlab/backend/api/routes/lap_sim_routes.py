@@ -849,10 +849,25 @@ async def run_lap_sim(
     answers 202 with a run id and the page polls GET /lapsim/runs/{run_id}.
     Send "async_run": false to keep the old synchronous answer.
     """
+    trial_charge = None
+    trial_user = None
     if user and getattr(user, "is_trial", False):
         from suspensionlab.backend.services.trial_service import TrialService
+
+        # This is a read: it asks whether the account may run at all. The charge
+        # itself is recorded only after the run has been admitted below, so a run
+        # the API refuses (429, one already in flight) is never billed.
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+        trial_user = user
+        # What this run will cost, recorded on the job so that a run the
+        # infrastructure destroys can be given back, and only that run.
+        trial_charge = {
+            "user_id": str(getattr(user, "user_id", "") or ""),
+            "organization_id": (
+                str(user.organization_id) if getattr(user, "organization_id", None) else None
+            ),
+            "runs": 1,
+        }
 
     # Solver Mode Selection
     solver_mode = str(request_data.get("solver_mode", FAST_QUASI_STEADY)).upper()
@@ -875,9 +890,15 @@ async def run_lap_sim(
                 request_data=request_data,
                 solver=_solve_dynamic_lap_payload,
                 max_concurrent=quota,
+                trial_charge=trial_charge,
             )
         except lapsim_runs.LapRunBusy as busy:
             raise HTTPException(429, str(busy))
+        if trial_user is not None:
+            # Admitted, so now it is billed. One execution, once.
+            from suspensionlab.backend.services.trial_service import TrialService
+
+            await TrialService.record_trial_usage(db, trial_user, action="simulate", delta=1)
         return JSONResponse(
             status_code=202,
             content={
