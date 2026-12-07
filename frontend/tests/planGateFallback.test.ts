@@ -106,7 +106,9 @@ describe("PlanGate renders the fallback, not the paywall, when the check is unre
   it("compact gates get a retry chip instead of a plan badge", () => {
     auth.entitlement = "failed";
     const html = render({ compact: true });
-    expect(html).toContain("check again");
+    // Reads as the action it is, not as a status chip next to Save Setup and Live update.
+    expect(html).toContain("Check access again");
+    expect(html).toContain("<button");
     expect(html).not.toContain("PRO");
   });
 });

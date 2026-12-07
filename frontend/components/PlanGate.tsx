@@ -102,11 +102,10 @@ export default function PlanGate({ required, children, overlay = false, compact 
         <button
           type="button"
           onClick={() => void retryEntitlement()}
-          aria-label="Access check failed. Check again"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-medium text-amber-200 hover:bg-amber-500/20"
+          aria-label="The access check did not come back. Check access again"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-200 hover:bg-amber-500/20"
         >
-          <span className="text-xs font-bold tracking-[0.14em] uppercase">Access</span>
-          <span>· check again</span>
+          Check access again
         </button>
       );
     }
