@@ -27,6 +27,7 @@ from sqlalchemy import select, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from opentelemetry.propagate import inject
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.shared.models import OptimizeRequest, PlanTier
 from suspensionlab.backend.core.errors import RedisUnavailableError, RateLimitExceededError, JobNotFoundError
 from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
@@ -303,7 +304,8 @@ async def get_job_history(
 @router.post("/auto-tune")
 async def auto_tune_suspension(
     req: OptimizeRequest,
-    user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN))
+    user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
+    gate=Depends(solver_gate),
 ):
     """
     Synchronous endpoint for AI-driven suspension tuning.

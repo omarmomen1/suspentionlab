@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from datetime import datetime, timezone
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.decision_loop import TelemetrySessionRecord
 
@@ -917,6 +918,7 @@ async def analyse_telemetry(
     session_name: Optional[str] = Form(None, description="Label for the stored session"),
     user: UserContext = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Analyse an uploaded telemetry CSV session.
@@ -1172,6 +1174,7 @@ async def calibrate_forward_model_endpoint(
     file: UploadFile = File(..., description="Telemetry CSV file"),
     nominal_params: str = Form(..., description="JSON string of nominal parameters (m_s, k_s, c, k_t, MR)"),
     evidence_sessions: int = Form(1, description="Number of evidence sessions"),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Step 8, Step 9, Step 10: Multi-parameter forward ODE calibration with train/holdout validation.

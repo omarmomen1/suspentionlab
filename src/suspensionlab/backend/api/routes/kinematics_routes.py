@@ -20,6 +20,7 @@ from fastapi import APIRouter, HTTPException, Depends, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -725,6 +726,7 @@ class SteerGridRequest(BaseModel):
 async def steer_grid(
     req: SteerGridRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
+    gate: Any = Depends(solver_gate),
 ) -> dict:
     from suspensionlab.physics.kinematics import solve_steer_grid
     try:

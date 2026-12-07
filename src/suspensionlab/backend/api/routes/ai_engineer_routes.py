@@ -36,6 +36,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel, Field, model_validator
 import httpx
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
 from suspensionlab.physics.model_validity import assess_quarter_car
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -1913,6 +1914,7 @@ async def _handle_setup_diff(
 async def ai_race_engineer_chat(
     req: AIChatRequest,
     user: UserContext = Depends(verify_api_key),
+    gate: Any = Depends(solver_gate),
 ):
     """
     LLM-as-interface race engineer with complete tool grounding and attack defenses:

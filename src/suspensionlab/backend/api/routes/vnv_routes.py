@@ -15,6 +15,7 @@ from typing import Any
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
 from suspensionlab.shared.models import PlanTier
 from suspensionlab.physics.vnv.framework import run_vnv_suite, render_vnv_markdown
@@ -41,7 +42,7 @@ async def vnv_run(
     model: str | None = None,
     user: UserContext = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
-):
+    gate: Any = Depends(solver_gate),):
     """Run the V&V suite and return the graded case table (JSON)."""
     _require_enterprise(user)
     results = run_vnv_suite(model_filter=model)
@@ -83,7 +84,7 @@ async def vnv_run(
 async def vnv_report(
     model: str | None = None,
     user: UserContext = Depends(verify_api_key),
-):
+    gate: Any = Depends(solver_gate),):
     """V&V evidence table as a Markdown document (for proposals/procurement)."""
     _require_enterprise(user)
     results = run_vnv_suite(model_filter=model)

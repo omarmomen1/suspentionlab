@@ -36,6 +36,7 @@ from suspensionlab.backend.config import settings
 from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
 from suspensionlab.backend.core.compute_governance import inline_compute_guard
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.logging_config import logging_middleware
 
 from contextlib import asynccontextmanager
@@ -201,7 +202,7 @@ FastAPIInstrumentor.instrument_app(app)
 protected = [Depends(verify_api_key)]
 app.include_router(simulate.router, prefix="/api/v1", dependencies=[Depends(verify_api_key), Depends(RateLimiter("rate_limit_simulate"))])
 app.include_router(simulate.router, dependencies=[Depends(verify_api_key), Depends(RateLimiter("rate_limit_simulate"))])
-app.include_router(analytics.router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
+app.include_router(analytics.router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(solver_gate), Depends(RateLimiter("rate_limit_simulate"))])
 app.include_router(jobs.router, prefix="/api/v1", dependencies=protected)
 app.include_router(jobs.router, dependencies=protected)
 from suspensionlab.backend.api.routes import profiles
@@ -233,8 +234,8 @@ from suspensionlab.backend.api.routes.api_key_routes import router as api_key_ro
 app.include_router(api_key_router, prefix="/api/v1", dependencies=protected)
 
 from suspensionlab.backend.api.routes.export_routes import router as export_router
-app.include_router(export_router, prefix="/api/v1", dependencies=protected)
-app.include_router(export_router, dependencies=protected)
+app.include_router(export_router, prefix="/api/v1", dependencies=[*protected, Depends(solver_gate)])
+app.include_router(export_router, dependencies=[*protected, Depends(solver_gate)])
 
 from suspensionlab.backend.api.routes.report_routes import router as report_router
 app.include_router(report_router, prefix="/api/v1", dependencies=protected)
@@ -260,8 +261,8 @@ app.include_router(kinematics_router, prefix="/api/v1", dependencies=[Depends(in
 app.include_router(kinematics_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
 
 from suspensionlab.backend.api.routes.vehicle_intelligence_routes import router as intelligence_router
-app.include_router(intelligence_router, prefix="/api/v1", dependencies=protected)
-app.include_router(intelligence_router, dependencies=protected)
+app.include_router(intelligence_router, prefix="/api/v1", dependencies=[*protected, Depends(solver_gate)])
+app.include_router(intelligence_router, dependencies=[*protected, Depends(solver_gate)])
 
 from suspensionlab.backend.api.routes.telemetry_routes import router as telemetry_router
 app.include_router(telemetry_router, prefix="/api/v1")  # WebSocket endpoint has its own connection manager
@@ -278,11 +279,11 @@ from suspensionlab.backend.api.routes.sensitivity import router as sensitivity_r
 app.include_router(
     sensitivity_router,
     prefix="/api/v1",
-    dependencies=[Depends(verify_api_key), Depends(RateLimiter("rate_limit_simulate"))],
+    dependencies=[Depends(verify_api_key), Depends(solver_gate), Depends(RateLimiter("rate_limit_simulate"))],
 )
 app.include_router(
     sensitivity_router,
-    dependencies=[Depends(verify_api_key), Depends(RateLimiter("rate_limit_simulate"))],
+    dependencies=[Depends(verify_api_key), Depends(solver_gate), Depends(RateLimiter("rate_limit_simulate"))],
 )
 
 
@@ -396,14 +397,14 @@ from suspensionlab.backend.api.routes.setup_engineering_routes import router as 
 app.include_router(setup_engineering_router, prefix="/api/v1", dependencies=protected)
 app.include_router(setup_engineering_router, dependencies=protected)
 from suspensionlab.backend.api.routes.prerace_routes import router as prerace_router
-app.include_router(prerace_router, prefix="/api/v1", dependencies=protected)
-app.include_router(prerace_router, dependencies=protected)
+app.include_router(prerace_router, prefix="/api/v1", dependencies=[*protected, Depends(solver_gate)])
+app.include_router(prerace_router, dependencies=[*protected, Depends(solver_gate)])
 from suspensionlab.backend.api.routes.engineering_maps_routes import router as maps_router
-app.include_router(maps_router, prefix="/api/v1", dependencies=protected)
-app.include_router(maps_router, dependencies=protected)
+app.include_router(maps_router, prefix="/api/v1", dependencies=[*protected, Depends(solver_gate)])
+app.include_router(maps_router, dependencies=[*protected, Depends(solver_gate)])
 from suspensionlab.backend.api.routes.stint_routes import router as stint_router
-app.include_router(stint_router, prefix="/api/v1", dependencies=protected)
-app.include_router(stint_router, dependencies=protected)
+app.include_router(stint_router, prefix="/api/v1", dependencies=[*protected, Depends(solver_gate)])
+app.include_router(stint_router, dependencies=[*protected, Depends(solver_gate)])
 from suspensionlab.backend.api.routes.run_registry_routes import router as run_registry_router
 app.include_router(run_registry_router, prefix="/api/v1", dependencies=protected)
 app.include_router(run_registry_router, dependencies=protected)
