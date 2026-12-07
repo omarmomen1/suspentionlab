@@ -31,6 +31,7 @@ from suspensionlab.backend.security.jwt_utils import (
 )
 from suspensionlab.backend.database.models.user_session import UserSession
 from suspensionlab.backend.core.redis_client import get_async_redis_conn
+from suspensionlab.backend.security.auth import _effective_user_plan
 from suspensionlab.shared.models import PlanTier
 
 from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry, is_jti_revoked
@@ -598,7 +599,16 @@ async def get_me(request: Request, db: AsyncSession = Depends(get_db_dependency)
         user_uuid = _uuid.UUID(str(payload["sub"]))
     except (ValueError, KeyError):
         raise HTTPException(status_code=401, detail="Invalid token subject.")
-    result = await db.execute(select(User).where(User.id == user_uuid))
+    # Team Pass: a team member's entitlement lives on the team, and an expired
+    # paid period lives on plan_ends_at. /auth/me used to report the raw user
+    # plan, so a paying team member was shown FREE (and gated out of ENTERPRISE
+    # pages by the UI) while the API let them in, and a buyer whose paid period
+    # had ended still looked subscribed. Report the same effective plan the API
+    # authorises on, which is what /users/me already did.
+    from sqlalchemy.orm import joinedload
+    result = await db.execute(
+        select(User).options(joinedload(User.team), joinedload(User.organization)).where(User.id == user_uuid)
+    )
     user: User | None = result.scalar_one_or_none()
     if not user:
         raise HTTPException(status_code=404, detail="User not found.")
@@ -637,7 +647,7 @@ async def get_me(request: Request, db: AsyncSession = Depends(get_db_dependency)
         user_id=str(user.id),
         email=user.email,
         name=user.name or "",
-        plan=user.plan,
+        plan=_effective_user_plan(user),
         onboarding_complete=user.onboarding_complete,
         created_at=user.created_at.isoformat() if user.created_at else "",
         team_id=str(user.team_id) if user.team_id else None,

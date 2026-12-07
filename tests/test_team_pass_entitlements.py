@@ -534,3 +534,32 @@ async def test_new_activation_clears_previous_plan_end(client, db_session, app_i
     assert team.plan_ends_at is None
     assert team.seat_count == 4
     app_instance.dependency_overrides.pop(verify_api_key, None)
+
+
+# ─── 7. /auth/me reports the plan the API actually authorises on ─────────────
+
+@pytest.mark.asyncio
+async def test_auth_me_reports_the_team_plan_a_member_actually_has(client, db_session):
+    """/auth/me used to echo the raw user plan, so a paying team member's own
+    account page said FREE while the API let them in."""
+    owner = await _mk_user(db_session, plan=PlanTier.ENTERPRISE.value)
+    team = await _mk_team(db_session, owner)
+    member = await _mk_user(db_session, plan=PlanTier.FREE.value)
+    member.team_id = team.id
+    member.team_role = "Engineer"
+    await db_session.commit()
+
+    resp = await client.get("/api/v1/auth/me", headers=_bearer(member))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["plan"] == PlanTier.ENTERPRISE.value
+
+
+@pytest.mark.asyncio
+async def test_auth_me_reports_free_once_the_paid_period_has_ended(client, db_session):
+    ended = datetime.now(timezone.utc) - timedelta(days=1)
+    owner = await _mk_user(db_session, plan=PlanTier.ENTERPRISE.value, plan_ends_at=ended)
+    await _mk_team(db_session, owner, plan_ends_at=ended)
+
+    resp = await client.get("/api/v1/auth/me", headers=_bearer(owner))
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["plan"] == PlanTier.FREE.value
