@@ -346,9 +346,21 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is arm64. The pinned label macos-14 was cancelled before any step ran with
-        # "configuration macos-14-arm64-us-default is not supported".
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS is not built per push. Its leg was cancelled by something outside this file after
+        # exactly 15m02s on two runs today (47823813880, 47828972476: empty runner_name, no step
+        # records, 404 job log, and no 15-minute timeout anywhere in this repo - most likely an
+        # account-level macOS minutes cap, since macOS burns the 10x multiplier). A cancelled leg
+        # burns 15 minutes of quota, produces no wheel, and makes a PR look unmergeable for a
+        # reason that has nothing to do with the change.
+        #
+        # macOS wheels are built at release time by .github/workflows/release-wheels.yml, which
+        # builds all three platforms on a v* tag. Ubuntu and windows still build here on every
+        # push. Nothing in this workflow needs the macOS leg, so removing it leaves nothing
+        # waiting on a job that no longer exists.
+        #
+        # The old pinned label macos-14 was cancelled before any step ran with "configuration
+        # macos-14-arm64-us-default is not supported"; macos-latest is arm64.
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       
