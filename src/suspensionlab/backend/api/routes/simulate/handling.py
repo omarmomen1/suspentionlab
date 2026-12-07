@@ -17,7 +17,7 @@ from __future__ import annotations
 import logging
 from typing import Any, Dict, List, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Response, status
+from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 import numpy as np
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -147,6 +147,50 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
 # Endpoints
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _header_run_id(value: Any) -> Optional[str]:
+    """Read the run id a page sends back for the second and later calls of one action.
+
+    FastAPI resolves the Header default before the handler runs; a test that calls the
+    handler directly passes the default object itself, which is not a run id.
+    """
+    return value if isinstance(value, str) and value else None
+
+
+async def _open_run(db: AsyncSession, user: Any, run_id: Any):
+    """Ask whether this account may run at all, then join or open the run it is charged to.
+
+    The access check is a read: it refuses an expired or exhausted trial before any
+    work is done. The charge itself is recorded later, once the work has succeeded.
+    """
+    if not (user and getattr(user, "is_trial", False)):
+        return None
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+    return await TrialService.claim_run_call(
+        db, user, action="simulate", run_id=_header_run_id(run_id)
+    )
+
+
+async def _settle(db: AsyncSession, user: Any, run: Any, payload: Any, response: Optional[Response] = None):
+    """Charge the run now that the work succeeded, and name the run in the answer.
+
+    Nothing is charged when the computation raised, so a request that fails bills
+    nothing. The run id travels in a response header, not the body: the body is the
+    physics answer and stays byte-identical between two identical requests, which is
+    what the route cache promises.
+    """
+    if run is not None or (user and getattr(user, "is_trial", False)):
+        from suspensionlab.backend.services.trial_service import TrialService
+
+        # With no run to hang the charge on (no session to record it in) the service
+        # charges the call itself, which is what it did before runs existed.
+        await TrialService.charge_run_once(db, user, run, action="simulate")
+        if run is not None and response is not None:
+            response.headers["X-Run-Id"] = str(run.id)
+    return payload
+
+
 @router.post("/simulate/handling", response_model=JobResponse, status_code=status.HTTP_202_ACCEPTED, dependencies=_PRO_ONLY)
 async def simulate_handling(
     payload: HandlingRequest,
@@ -179,6 +223,7 @@ async def get_handling_diagram(
     response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(default=None, alias="X-Run-Id"),
 ):
     """
     Computes steady-state handling diagram:
@@ -189,16 +234,13 @@ async def get_handling_diagram(
     - Pacejka MF 5.2 Tire Force Envelopes
     - Validity Report & Provenance Metadata
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    run = await _open_run(db, user, run_id)
 
     cache_key_diagram = cache_key("handling/diagram", req.model_dump())
     cached = _DIAGRAM_CACHE.get(cache_key_diagram)
     if cached is not None:
         response.headers["X-Cache"] = "hit"
-        return cached
+        return await _settle(db, user, run, cached, response)
 
     try:
         p = _build_params_obj(req.params)
@@ -227,7 +269,7 @@ async def get_handling_diagram(
         _DIAGRAM_CACHE.record_compute()
         _DIAGRAM_CACHE.put(cache_key_diagram, result)
         response.headers["X-Cache"] = "miss"
-        return result
+        return await _settle(db, user, run, result, response)
     except Exception as exc:
         logger.exception("Handling diagram generation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Handling diagram calculation failed.")
@@ -239,6 +281,7 @@ async def run_handling_scenario(
     response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(default=None, alias="X-Run-Id"),
 ):
     """
     Runs dynamic vehicle dynamics scenarios:
@@ -248,10 +291,7 @@ async def run_handling_scenario(
     - speed_sweep
     Returns full time-series traces, yaw rate gain, yaw time constant, sideslip, and load transfer.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    run = await _open_run(db, user, run_id)
 
     cache_key_scenario = cache_key("handling/scenario", req.model_dump())
     cached = _SCENARIO_CACHE.get(cache_key_scenario)
@@ -273,7 +313,7 @@ async def run_handling_scenario(
         _SCENARIO_CACHE.record_compute()
         _SCENARIO_CACHE.put(cache_key_scenario, res)
         response.headers["X-Cache"] = "miss"
-        return res
+        return await _settle(db, user, run, res, response)
     except Exception as exc:
         logger.exception("Handling scenario failed: %s", exc)
         raise HTTPException(status_code=500, detail="Handling scenario simulation failed.")
@@ -285,6 +325,7 @@ async def compare_setups_endpoint(
     response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(default=None, alias="X-Run-Id"),
 ):
     """
     Authoritative Setup A vs Setup B Comparison:
@@ -295,10 +336,7 @@ async def compare_setups_endpoint(
     - CONFIDENCE & LIMITATIONS
     - Both handling diagrams and step steer responses
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    run = await _open_run(db, user, run_id)
 
     cache_key_compare = cache_key("handling/compare", req.model_dump())
     cached = _COMPARE_CACHE.get(cache_key_compare)
@@ -319,7 +357,7 @@ async def compare_setups_endpoint(
         _COMPARE_CACHE.record_compute()
         _COMPARE_CACHE.put(cache_key_compare, report)
         response.headers["X-Cache"] = "miss"
-        return report
+        return await _settle(db, user, run, report, response)
     except Exception as exc:
         logger.exception("Handling setup comparison failed: %s", exc)
         raise HTTPException(status_code=500, detail="Setup comparison failed.")
@@ -328,17 +366,16 @@ async def compare_setups_endpoint(
 @router.post("/handling/sweep", dependencies=_PRO_ONLY)
 async def parameter_sweep_endpoint(
     req: ParameterSweepRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(default=None, alias="X-Run-Id"),
 ):
     """
     Runs bounded sensitivity parameter studies (roll stiffness distribution, CG height, mass):
     Shows how Kus and peak Ay vary with setup changes.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    run = await _open_run(db, user, run_id)
 
     try:
         p_base = _build_params_obj(req.base_params)
@@ -359,11 +396,11 @@ async def parameter_sweep_endpoint(
                 "limiting_axle": diag["limiting_axle"],
             })
 
-        return {
+        return await _settle(db, user, run, {
             "parameter_name": req.parameter_name,
             "speed_kph": req.speed_kph,
             "sweep_results": sweep_results,
-        }
+        }, response)
     except Exception as exc:
         logger.exception("Handling parameter sweep failed: %s", exc)
         raise HTTPException(status_code=500, detail="Parameter sweep failed.")

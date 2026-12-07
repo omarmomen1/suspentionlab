@@ -2947,6 +2947,39 @@ export class QuestionsApi {
   }
 }
 
+/**
+ * One user action, one charge.
+ *
+ * The handling page sends several requests for one press of "Solve Handling". The
+ * server charges the first one and names the run it opened in the X-Run-Id response
+ * header; the rest carry that id back so they join it instead of paying again. A call
+ * with no run id opens its own run and is charged, so a direct API call is never free.
+ */
+async function handlingPost<T>(
+  url: string,
+  data: Record<string, any>,
+  runId?: string | null,
+): Promise<T & { run_id?: string | null }> {
+  // The run id travels in the header, not the body: it is not part of the physics input,
+  // and the body must stay the answer the solver produced.
+  const { runId: _runId, ...body } = data;
+  const res = await apiFetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(runId ? { "X-Run-Id": runId } : {}),
+    },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
+    throw new Error(`API ${res.status} ${res.statusText}: ${text.slice(0, 300)}`);
+  }
+  const payload = (await res.json()) as T & { run_id?: string | null };
+  const chargedRun = res.headers.get("x-run-id");
+  return chargedRun ? { ...payload, run_id: chargedRun } : payload;
+}
+
 export class HandlingApi {
   static async getHandlingDiagram(data: {
     params?: Record<string, any>;
@@ -2954,16 +2987,17 @@ export class HandlingApi {
     max_ay_g?: number;
     setup_id?: string;
     kinematics_study_id?: string;
+    /** The run this call belongs to, when it is not the first call of the action. */
+    runId?: string | null;
   }): Promise<{
     diagram: any;
     validity: any;
     provenance: any;
     assumptions_warnings?: string[];
+    /** The run the server charged, or opened, for this action. */
+    run_id?: string | null;
   }> {
-    return apiJson("/api/v1/handling/diagram", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return handlingPost("/api/v1/handling/diagram", data, data.runId);
   }
 
   static async runHandlingScenario(data: {
@@ -2972,11 +3006,9 @@ export class HandlingApi {
     v_kph?: number;
     steer_amplitude_deg?: number;
     duration_s?: number;
+    runId?: string | null;
   }): Promise<any> {
-    return apiJson("/api/v1/handling/scenario", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return handlingPost("/api/v1/handling/scenario", data, data.runId);
   }
 
   static async compareHandlingSetups(data: {
@@ -2985,11 +3017,9 @@ export class HandlingApi {
     name_a?: string;
     name_b?: string;
     speed_kph?: number;
+    runId?: string | null;
   }): Promise<any> {
-    return apiJson("/api/v1/handling/compare", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return handlingPost("/api/v1/handling/compare", data, data.runId);
   }
 
   static async runParameterSweep(data: {
@@ -2999,11 +3029,9 @@ export class HandlingApi {
     max_val: number;
     steps?: number;
     speed_kph?: number;
+    runId?: string | null;
   }): Promise<any> {
-    return apiJson("/api/v1/handling/sweep", {
-      method: "POST",
-      body: JSON.stringify(data),
-    });
+    return handlingPost("/api/v1/handling/sweep", data, data.runId);
   }
 
   static async investigateHandlingFinding(data: {

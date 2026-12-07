@@ -109,7 +109,10 @@ def test_outbox_fk_migration_is_the_single_head_after_wave53():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    assert script.get_heads() == ["b6c7d8e9f0a1"]
+    # Exactly one head, and it is the newest migration. trial_runs chains off the head
+    # that was there before it, so the tree stays linear.
+    assert script.get_heads() == ["c9d1e2f3a4b5"]
+    assert script.get_revision("c9d1e2f3a4b5").down_revision == "b6c7d8e9f0a1"
     assert script.get_revision("e3f4a5b6c7d8").down_revision == "d2e3f4a5b6c7"
 
 

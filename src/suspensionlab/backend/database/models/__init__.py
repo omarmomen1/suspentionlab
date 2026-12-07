@@ -23,6 +23,7 @@ from suspensionlab.backend.database.models.engineering_decision import Engineeri
 from suspensionlab.backend.database.models.timeline_event import TimelineEventRecord
 from suspensionlab.backend.database.models.engineering_question import EngineeringQuestion
 from suspensionlab.backend.database.models.trial import Trial
+from suspensionlab.backend.database.models.trial_run import TrialRun
 from suspensionlab.backend.database.models.decision_loop import (
     TelemetrySessionRecord,
     InvestigationRecord,
@@ -58,6 +59,7 @@ from suspensionlab.backend.database.models.blind_engineering import (
 
 __all__ = [
     'Trial',
+    'TrialRun',
     'Organization',
     'OrganizationInvitation',
     'User',

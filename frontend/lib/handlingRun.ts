@@ -11,6 +11,13 @@
  *
  * Now only the newest call may write any state or clear the flag. An older call that is
  * overtaken stops at its next checkpoint and does not issue its remaining requests.
+ *
+ * One action, one charge. A full analysis is three requests, and the trial used to be
+ * charged for each of them. The diagram call opens the run and the server names it in
+ * `run_id`; the scenario and the comparison carry that id back so they are served as
+ * part of the same run instead of drawing the counter down again. The id is handed to
+ * `onRunId` as well, so the page can keep any further call of the same action (the
+ * bar-step card, a sweep) on the same run.
  */
 
 export interface RunGate {
@@ -31,8 +38,8 @@ export interface HandlingRunDeps<P> {
   params: P;
   api: {
     diagram(params: P): Promise<any>;
-    scenario(params: P): Promise<any>;
-    compare(params: P): Promise<any>;
+    scenario(params: P, runId?: string | null): Promise<any>;
+    compare(params: P, runId?: string | null): Promise<any>;
   };
   set: {
     running(v: boolean): void;
@@ -43,6 +50,8 @@ export interface HandlingRunDeps<P> {
     scenario(v: any): void;
     comparison(v: any): void;
   };
+  /** The run the server opened for this action, as soon as the diagram answers. */
+  onRunId?(runId: string | null): void;
   onSolved(diagramRes: any): void;
   onError(err: any): void;
 }
@@ -52,17 +61,21 @@ export async function runHandlingAnalysis<P>(d: HandlingRunDeps<P>): Promise<voi
   d.set.running(true);
   try {
     const diagRes = await d.api.diagram(d.params);
+    // The server charges the run it opens here. Every later call of this action joins
+    // it, so the customer pays once for the press that started it.
+    const runId = (diagRes && diagRes.run_id) || null;
+    d.onRunId?.(runId);
     if (!d.gate.isLatest(id)) return;
     d.set.diagram(diagRes.diagram);
     d.set.validity(diagRes.validity);
     d.set.provenance(diagRes.provenance);
     d.set.warnings(Array.isArray(diagRes.assumptions_warnings) ? diagRes.assumptions_warnings : []);
 
-    const scenRes = await d.api.scenario(d.params);
+    const scenRes = await d.api.scenario(d.params, runId);
     if (!d.gate.isLatest(id)) return;
     d.set.scenario(scenRes);
 
-    const compRes = await d.api.compare(d.params);
+    const compRes = await d.api.compare(d.params, runId);
     if (!d.gate.isLatest(id)) return;
     d.set.comparison(compRes);
 

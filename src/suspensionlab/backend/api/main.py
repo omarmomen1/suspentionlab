@@ -165,6 +165,10 @@ app.add_middleware(
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
+    # The handling routes name the run they charged in this header. A browser cannot
+    # read a custom response header unless it is listed here, and the page needs the id
+    # to keep the rest of the action on the same run instead of paying again.
+    expose_headers=["X-Run-Id"],
 )
 
 async def block_docs_middleware(request: Request, call_next):
