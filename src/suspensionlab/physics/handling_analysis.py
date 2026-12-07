@@ -93,6 +93,46 @@ class HandlingValidityReport:
 # Helper Tire Evaluation Functions
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _balance_verdict(delta_kus: float, *, understeer_claimed: bool) -> str:
+    """What the paragraph is allowed to claim about the balance, given the Kus it measured.
+
+    The roll-stiffness explanation used to end by asserting the direction the axle saturation
+    moved, whatever the model did: it said Kus rose and the front axle now saturated first even
+    when the comparison's own Kus delta was negative or indistinguishable from zero. A sentence
+    that describes a mechanism the numbers do not show is why a reader trusts it. The claim is
+    made only when the measured change is above the resolution the diagram reports Kus at, and
+    it carries the measured value when it is made.
+    """
+    if abs(round(delta_kus, 3)) >= KUS_BALANCE_CLAIM_DEG_PER_G:
+        if understeer_claimed:
+            return "The front axle now runs closer to saturation than the rear, inducing understeer."
+        return "The rear axle now runs closer to saturation, so the car tends toward oversteer."
+    if round(delta_kus, 3) == 0.0:
+        return (
+            f"Kus did not change at the 0.001 deg/g the diagram reports, and it is below the "
+            f"{KUS_BALANCE_CLAIM_DEG_PER_G:.2f} deg/g this page requires before it calls the balance "
+            f"changed, so the summary lists above say nothing and this paragraph does not claim the "
+            f"balance moved either: the load-transfer mechanism is described, not shown to be what "
+            f"moved it."
+        )
+    return (
+        f"Kus moved by {format_measured_delta(delta_kus, 'deg/g')}, below the "
+        f"{KUS_BALANCE_CLAIM_DEG_PER_G:.2f} deg/g this page requires before it calls the balance "
+        f"changed, so the summary lists above say nothing and this paragraph does not claim the "
+        f"balance moved either: the load-transfer mechanism is described, not shown to be what "
+        f"moved it."
+    )
+
+
+#: How far Kus has to move before either the summary lists or the Why paragraph is allowed to say
+#: the balance changed. One constant, read by both, because two numbers with the same job drift
+#: apart: the paragraph used to claim the balance had moved at a threshold of its own while the
+#: list directly above it said the balance was "virtually identical" about the same run, on the
+#: same page. The value is the lists' long-standing 0.15, kept as it was rather than retuned to
+#: suit the paragraph.
+KUS_BALANCE_CLAIM_DEG_PER_G = 0.15
+
+
 def format_measured_delta(value: float, unit: str = "") -> str:
     """A signed delta with enough significant figures that a real change never reads as zero.
 
@@ -705,10 +745,10 @@ def compare_handling_setups(
     what_improved: List[str] = []
     what_got_worse: List[str] = []
 
-    if delta_kus > 0.15:
+    if delta_kus > KUS_BALANCE_CLAIM_DEG_PER_G:
         what_improved.append(f"High-speed corner-entry directional stability enhanced (K_us increased by {format_measured_delta(delta_kus, 'deg/g')}, resisting snap oversteer).")
         what_got_worse.append(f"Low-speed turn-in agility compromised: requires {format_measured_delta(delta_kus, 'deg/g')} more understeer gradient per G of lateral acceleration.")
-    elif delta_kus < -0.15:
+    elif delta_kus < -KUS_BALANCE_CLAIM_DEG_PER_G:
         what_improved.append(f"Turn-in responsiveness sharpened: understeer gradient reduced by {format_measured_delta(abs(delta_kus), 'deg/g')}, improving apex yaw rate development.")
         what_got_worse.append(f"Rear axle lateral safety margin reduced: rear tire saturation threshold lowered by {format_measured_delta(abs(delta_kus), 'deg/g')} under high-speed trail-braking.")
 
@@ -726,25 +766,39 @@ def compare_handling_setups(
     if delta_roll_dist > 0.01 or delta_k_arb_f > 100.0:
         why_explanation = (
             f"Stiffening the front roll stiffness ({r_dist_a*100:.1f}% -> {r_dist_b*100:.1f}%) "
-            f"increases the elastic lateral load transfer borne by the front axle by {delta_roll_dist*100:+.1f}%. "
+            f"increases the elastic lateral load transfer borne by the front axle by {format_measured_delta(delta_roll_dist * 100, '%')}. "
             f"Due to the non-linear degressive nature of tire friction (Pacejka MF 5.2 load sensitivity), the heavily "
             f"loaded outer front tire experiences a reduction in peak friction coefficient (mu_peak), while the unloaded "
             f"inner front tire does not gain proportional grip. Consequently, front axle cornering stiffness C_alpha_f "
             f"diminishes relative to the rear, shifting the understeer gradient Kus = (W_f / C_alpha_f) - (W_r / C_alpha_r) "
-            f"upward by {format_measured_delta(delta_kus, 'deg/g')}. The front axle now saturates before the rear, inducing understeer."
+            f"by {format_measured_delta(delta_kus, 'deg/g')}. {_balance_verdict(delta_kus, understeer_claimed=True)}"
         )
     elif delta_roll_dist < -0.01 or delta_k_arb_r > 100.0:
         why_explanation = (
             f"Softening the front roll stiffness ({r_dist_a*100:.1f}% -> {r_dist_b*100:.1f}%) "
             f"shifts lateral load transfer toward the rear axle. This relieves the outer front tire, boosting front "
-            f"effective cornering stiffness C_alpha_f and lowering the understeer gradient by {format_measured_delta(abs(delta_kus), 'deg/g')}. "
+            f"effective cornering stiffness C_alpha_f and moving the understeer gradient by {format_measured_delta(delta_kus, 'deg/g')}. "
             f"However, the rear axle now carries a higher share of the roll overturning moment, causing rear tire "
-            f"utilization to rise and reducing the margin against power-on oversteer."
+            f"utilization to rise and reducing the margin against power-on oversteer. "
+            f"{_balance_verdict(delta_kus, understeer_claimed=False)}"
         )
     else:
+        # A delta that is exactly zero is reported as no change rather than as "0.00", so a reader
+        # can tell "nothing moved" from "a change was rounded away". Both strings carry the
+        # precision the diagram reports at when there is something to report.
+        kus_text = (
+            "did not change at the 0.001 deg/g the diagram reports"
+            if round(delta_kus, 3) == 0.0
+            else f"is {format_measured_delta(delta_kus, 'deg/g')}"
+        )
+        ay_text = (
+            "did not change"
+            if round(delta_ay_peak, 3) == 0.0
+            else f"changed by {format_measured_delta(delta_ay_peak, 'G')}"
+        )
         why_explanation = (
             f"Vehicle handling shifts are governed by mass redistribution and CG height changes: "
-            f"delta Kus is {format_measured_delta(delta_kus, 'deg/g')} and peak lateral acceleration changed by {format_measured_delta(delta_ay_peak, 'G')}."
+            f"delta Kus {kus_text} and peak lateral acceleration {ay_text}."
         )
 
     return {
@@ -763,7 +817,16 @@ def compare_handling_setups(
             "delta_yaw_tau_ms": round(delta_tau, 1),
         },
         "what_changed": what_changed,
-        "what_improved": what_improved if what_improved else ["Steady-state balance remained virtually identical."],
+        "what_improved": what_improved
+        if what_improved
+        else [
+            "Steady-state balance remained virtually identical."
+            if abs(round(delta_kus, 3)) < KUS_BALANCE_CLAIM_DEG_PER_G
+            else (
+                f"Nothing else improved measurably, but Kus moved by "
+                f"{format_measured_delta(delta_kus, 'deg/g')}, a real balance shift on its own."
+            )
+        ],
         "what_got_worse": what_got_worse if what_got_worse else ["No significant performance degradation detected."],
         "why": why_explanation,
         "confidence": {
