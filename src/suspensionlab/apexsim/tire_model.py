@@ -333,11 +333,15 @@ class TireModel:
         cy = self.c("PCY1") * self.c("LCY")
         mu = self.mu_y(fz, camber_rad)
         dy = mu * fz
+        pky2 = self.c("PKY2")
+        if pky2 <= 0.0:
+            # PAC2002 requires PKY2 > 0 (the load, as a fraction of nominal, at which Ky
+            # peaks). A .tir that omits it peaks at nominal load rather than dividing by zero.
+            pky2 = 1.0
         ky = (
             self.fz0
             * abs(self.c("PKY1"))
-            * (1.0 + self.c("PKY2") * dfz)
-            * math.exp(self.c("PKY3") * dfz)
+            * math.sin(2.0 * math.atan(fz / (pky2 * self.fz0)))
             * self.c("LKY")
         )
         if ky <= 0.0:
@@ -378,11 +382,15 @@ class TireModel:
         dfz = self._dfz(fz)
         cy = self.c("PCY1") * self.c("LCY")
         dy = self.mu_y(fz, camber_rad) * fz
+        pky2 = self.c("PKY2")
+        if pky2 <= 0.0:
+            # PAC2002 requires PKY2 > 0 (the load, as a fraction of nominal, at which Ky
+            # peaks). A .tir that omits it peaks at nominal load rather than dividing by zero.
+            pky2 = 1.0
         ky = (
             self.fz0
             * abs(self.c("PKY1"))
-            * (1.0 + self.c("PKY2") * dfz)
-            * math.exp(self.c("PKY3") * dfz)
+            * math.sin(2.0 * math.atan(fz / (pky2 * self.fz0)))
             * self.c("LKY")
         )
         if ky <= 0.0:
@@ -539,8 +547,8 @@ _FSAE_10IN = {
     "PDY1": 1.45,
     "PDY2": -0.12,
     "PDY3": -2.2,
-    "PKY1": -18.0,
-    "PKY2": 0.90,
+    "PKY1": -38.25,
+    "PKY2": 4.00,
     "PKY3": 0.0,
     "PEY1": -0.35,
     "PEY2": 0.0,
@@ -573,8 +581,8 @@ _GT3_18IN = {
     "PDY1": 1.55,
     "PDY2": -0.10,
     "PDY3": -2.6,
-    "PKY1": -20.0,
-    "PKY2": 0.80,
+    "PKY1": -42.50,
+    "PKY2": 4.00,
     "PKY3": 0.0,
     "PEY1": -0.40,
     "PEY2": 0.0,

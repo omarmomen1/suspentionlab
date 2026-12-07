@@ -79,11 +79,21 @@ def test_cornering_stiffness_matches_central_derivative():
         assert analytic == pytest.approx(numeric, rel=1e-6)
 
 
-def test_cornering_stiffness_equals_pky1_at_nominal_load():
+def test_cornering_stiffness_follows_pac2002_at_nominal_load():
+    """PAC2002: PKY1 is the asymptote, not the stiffness at nominal load.
+
+    This used to assert Ky(FNOMIN) == |PKY1| * FNOMIN exactly. That identity is an algebraic
+    property of the exponential form fz0*|PKY1|*(1 + PKY2*dfz)*exp(PKY3*dfz) the model no
+    longer uses, not a physical fact. The standard form is
+    Ky = fz0*|PKY1|*sin(2*atan(Fz/(PKY2*fz0))), so at nominal load the factor is
+    sin(2*atan(1/PKY2)) and the stiffness is below the asymptote.
+    """
     parsed = parse_tir(TIR_52)
     tire = TireModel.from_tir(TIR_52, tire_id="t52", source_ref="test file")
-    expected = abs(parsed.numbers["PKY1"]) * parsed.numbers["FNOMIN"]
-    assert tire.cornering_stiffness(parsed.numbers["FNOMIN"]) == pytest.approx(expected, rel=1e-12)
+    fz0 = parsed.numbers["FNOMIN"]
+    pky2 = parsed.numbers["PKY2"]
+    expected = abs(parsed.numbers["PKY1"]) * fz0 * math.sin(2.0 * math.atan(1.0 / pky2))
+    assert tire.cornering_stiffness(fz0) == pytest.approx(expected, rel=1e-12)
 
 
 def test_load_sensitivity_is_negative_and_analytic():
