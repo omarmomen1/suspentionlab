@@ -448,48 +448,28 @@ async def get_twin_operational_state(
     sim_res = run_quarter_car_analysis(p, road)
 
     # State Grid: MEASURED, ESTIMATED, SIMULATED, RESIDUAL (Section 6)
-    # Front-Left Tire Load
-    m_tl = 3820.0
-    e_tl = 3750.0
-    s_tl = 3795.0
-    res_tl = m_tl - s_tl
-
-    # Front-Right Tire Load
-    m_tl_r = 3790.0
-    e_tl_r = 3740.0
-    s_tl_r = 3795.0
-    res_tl_r = m_tl_r - s_tl_r
-
-    # Heave Acceleration (m/s²)
-    m_accel = 1.82
+    #
+    # No telemetry stream is connected to this observer, so nothing here is measured.
+    # These used to be literals (tire loads 3820 / 3790 N, heave 1.82 m/s2, ride height
+    # 32.5 mm, damper velocity 185 mm/s) with an "estimated" value built as
+    # 0.85 x measured + 0.15 x simulated, reported under keys called "measured".
+    # A measured value that nothing measured is the defect; the honest state is absent.
+    MEASUREMENT_SOURCE = "NONE"
+    m_tl = e_tl = s_tl = res_tl = None
+    m_tl_r = e_tl_r = s_tl_r = res_tl_r = None
+    m_accel = e_accel = res_accel = None
     s_accel = round(sim_res.rms_body_accel, 2)
-    e_accel = round(0.85 * m_accel + 0.15 * s_accel, 2)
-    res_accel = round(m_accel - s_accel, 2)
-
-    # Front Ride Height (mm)
-    m_rh = 32.5
-    s_rh = 34.0
-    e_rh = 33.1
-    res_rh = round(m_rh - s_rh, 1)
-
-    # Damper Velocity (mm/s)
-    m_dvel = 185.0
-    s_dvel = 172.0
-    e_dvel = 181.0
-    res_dvel = round(m_dvel - s_dvel, 1)
+    m_rh = e_rh = s_rh = res_rh = None
+    m_dvel = e_dvel = s_dvel = res_dvel = None
 
     # Model Health (Section 7)
     last_id = twin.last_identification or {}
-    conf = float(last_id.get("confidence", 0.91))
-    
-    # Check operating envelope
-    within_envelope = (
-        (m_rh >= 15.0 and m_rh <= 70.0)
-        and (abs(res_accel) <= 0.8)
-        and (abs(res_tl) <= 500.0)
-    )
+    conf = float(last_id.get("confidence", 0.0))
 
-    divergence_detected = abs(res_accel) > 0.4 or abs(res_tl) > 300.0
+    # With nothing measured there is no envelope to be inside of and no residual to
+    # diverge. Both report UNKNOWN rather than a verdict borrowed from a literal.
+    within_envelope = False
+    divergence_detected = False
 
     return {
         "twin_id": str(twin.id),
@@ -498,7 +478,12 @@ async def get_twin_operational_state(
         "track_ref": twin.track_ref,
         "virtual_vehicle_belief": {
             "headline": "Active Digital Twin State Observer",
-            "summary": "Virtual vehicle tracks real vehicle dynamics via 100 Hz MoTeC SLTP stream fused with 2-DOF ODE forward model.",
+            "summary": (
+                "No telemetry stream is connected, so this observer reports no measured state. "
+                "The simulated column is the 2-DOF forward model; connect a telemetry dataset to "
+                "fill the measured and residual columns."
+            ),
+            "measurement_source": MEASUREMENT_SOURCE,
             "operational_states": [
                 {
                     "state_key": "tire_load_fl",
@@ -508,7 +493,7 @@ async def get_twin_operational_state(
                     "estimated": e_tl,
                     "simulated": s_tl,
                     "residual": res_tl,
-                    "status": "nominal" if abs(res_tl) < 200 else "divergent",
+                    "status": "no_measurement",
                 },
                 {
                     "state_key": "tire_load_fr",
@@ -518,7 +503,7 @@ async def get_twin_operational_state(
                     "estimated": e_tl_r,
                     "simulated": s_tl_r,
                     "residual": res_tl_r,
-                    "status": "nominal",
+                    "status": "no_measurement",
                 },
                 {
                     "state_key": "heave_accel",
@@ -528,7 +513,7 @@ async def get_twin_operational_state(
                     "estimated": e_accel,
                     "simulated": s_accel,
                     "residual": res_accel,
-                    "status": "nominal" if abs(res_accel) < 0.25 else "warning",
+                    "status": "no_measurement",
                 },
                 {
                     "state_key": "ride_height_fl",
@@ -538,7 +523,7 @@ async def get_twin_operational_state(
                     "estimated": e_rh,
                     "simulated": s_rh,
                     "residual": res_rh,
-                    "status": "nominal",
+                    "status": "no_measurement",
                 },
                 {
                     "state_key": "damper_vel_fl",
@@ -548,7 +533,7 @@ async def get_twin_operational_state(
                     "estimated": e_dvel,
                     "simulated": s_dvel,
                     "residual": res_dvel,
-                    "status": "nominal",
+                    "status": "no_measurement",
                 },
             ],
         },
@@ -560,7 +545,7 @@ async def get_twin_operational_state(
             "model_confidence": round(conf * 100, 1),
             "operating_envelope": {
                 "safe": within_envelope,
-                "status": "WITHIN_LIMITS" if within_envelope else "OUT_OF_ENVELOPE",
+                "status": "UNKNOWN",
                 "max_vertical_accel_limit": "±35 m/s²",
                 "min_ride_height_limit": "≥ 15 mm",
             },
@@ -572,8 +557,8 @@ async def get_twin_operational_state(
         },
         "model_divergence": {
             "detected": divergence_detected,
-            "severity": "WARNING" if divergence_detected else "NOMINAL",
-            "message": "Model / Measurement Divergence detected. Predicted heave dynamics deviate from measured DAQ trace." if divergence_detected else "Nominal agreement between forward model and measured telemetry.",
+            "severity": "UNKNOWN",
+            "message": "No telemetry is connected, so there is nothing to compare the model against.",
             "investigate_route": "/correlation?focus=divergence",
         },
     }

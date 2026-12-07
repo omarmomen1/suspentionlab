@@ -27,6 +27,8 @@ export interface StudioShellProps {
   status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle" };
   /** The four numbers that matter. They render as the 2x2 cockpit card in the left column. */
   numbers: CockpitNumber[];
+  /** What to say when there are no numbers: the reason, not always "run the solver". */
+  cockpitEmpty?: string;
   primaryAction?: CockpitAction;
   /** Page controls that must stay in the cockpit, such as export or preset pickers. */
   secondaryActions?: ReactNode;
@@ -67,6 +69,7 @@ export default function StudioShell({
   methodLabel,
   status,
   numbers,
+  cockpitEmpty,
   primaryAction,
   secondaryActions,
   leftCards,
@@ -174,7 +177,7 @@ export default function StudioShell({
             data-testid="studio-left-column"
             className="order-1 flex w-full flex-col gap-3 lg:w-[300px] lg:shrink-0"
           >
-            <CockpitCard numbers={numbers} />
+            <CockpitCard numbers={numbers} emptyMessage={cockpitEmpty} />
             {leftCards}
           </aside>
 

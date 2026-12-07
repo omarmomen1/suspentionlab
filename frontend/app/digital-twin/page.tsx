@@ -95,6 +95,12 @@ const DARK_PLOT_BASE = {
   autosize: true,
 };
 
+/** A state value, or a dash when the observer had nothing to report. Never a zero. */
+function stateValue(v: number | null | undefined, signed = false): string {
+  if (typeof v !== "number" || !Number.isFinite(v)) return "\u2014";
+  return signed && v >= 0 ? `+${v.toFixed(1)}` : v.toFixed(1);
+}
+
 export default function DigitalTwinPage() {
   const { user, token, login, fetchWithAuth } = useAuth();
   const { vehicle: sharedVehicle } = useWorkspace();
@@ -114,6 +120,8 @@ export default function DigitalTwinPage() {
   const [isLoggingIn, setIsLoggingIn] = useState(false);
   const [analysisResult, setAnalysisResult] = useState<any>(null);
   const [error, setError] = useState<ParsedError | null>(null);
+  // A failed load is not the same thing as an empty twin: say so on the page.
+  const [operationalError, setOperationalError] = useState<string | null>(null);
   const isSampleFile = isSampleDemo || isSampleTelemetryFilename(file?.name);
 
   // Live Telemetry Production WebSocket Hook (Replaces Math.random())
@@ -220,11 +228,15 @@ export default function DigitalTwinPage() {
 
   const fetchOperationalState = async () => {
     setLoadingOperational(true);
+    setOperationalError(null);
     try {
       const data = await DigitalTwinApi.getOperationalState("active");
       setOperationalState(data);
     } catch (err: any) {
       console.error("Failed to fetch operational state:", err);
+      setOperationalError(
+        err?.message || "The twin state could not be loaded from the API.",
+      );
     } finally {
       setLoadingOperational(false);
     }
@@ -291,7 +303,8 @@ export default function DigitalTwinPage() {
         id: "digital-twin.number.operating_envelope",
         label: "Operating envelope",
         value: health.operating_envelope.status.replace(/_/g, " "),
-        tone: health.operating_envelope.safe ? "ok" : "bad",
+        // UNKNOWN is not a failure: with nothing measured there is no envelope verdict.
+        tone: health.operating_envelope.status === "UNKNOWN" ? "plain" : health.operating_envelope.safe ? "ok" : "bad",
       },
     );
   }
@@ -315,9 +328,17 @@ export default function DigitalTwinPage() {
       { label: "Last telemetry", value: (() => { const d = new Date(operationalState.model_health.last_telemetry_update); return Number.isNaN(d.getTime()) ? String(operationalState.model_health.last_telemetry_update) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); })() },
     );
     for (const st of operationalState.virtual_vehicle_belief.operational_states) {
-      numberRows.push({ label: st.name, value: st.estimated.toFixed(1), unit: st.unit });
+      if (typeof st.estimated === "number") numberRows.push({ label: st.name, value: st.estimated.toFixed(1), unit: st.unit });
     }
   }
+
+  // The cockpit's empty line has to match what actually happened: a dead request is not a
+  // missing solver run, and no telemetry is not either.
+  const cockpitEmpty = operationalError
+    ? "The twin state failed to load, so there are no numbers to report. See the message in the belief panel."
+    : operationalState
+    ? "No telemetry has been measured yet, so the observer has nothing to report. Upload a telemetry file on the Telemetry page."
+    : "Loading the twin state…";
 
   return (
     <>
@@ -335,6 +356,7 @@ export default function DigitalTwinPage() {
             : undefined
         }
         numbers={cockpitNumbers}
+        cockpitEmpty={cockpitEmpty}
         primaryAction={{
           label: isClosingLoop ? "Closing loop…" : "Execute Closed Track Loop",
           onClick: handleCloseTrackLoop,
@@ -457,6 +479,40 @@ export default function DigitalTwinPage() {
                 </div>
               </div>
 
+              {operationalError && (
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs font-sans">
+                  <div className="flex items-start gap-3">
+                    <AlertTriangle size={16} className="shrink-0 mt-0.5" />
+                    <span>
+                      <strong className="text-white">The twin state failed to load.</strong> This is a request failure,
+                      not an absence of telemetry: the table below is empty because the API call did not return.
+                      <span className="block text-rose-200/80 mt-1 font-mono">{operationalError}</span>
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={fetchOperationalState}
+                    className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 text-xs font-semibold border border-slate-700 transition"
+                  >
+                    Retry
+                  </button>
+                </div>
+              )}
+
+              {operationalState?.virtual_vehicle_belief.operational_states.some(
+                (st) => st.status === "no_measurement",
+              ) && (
+                <p className="mb-4 text-sm font-sans text-slate-300 leading-relaxed">
+                  <span className="font-semibold text-white">No telemetry stream is connected</span>, so the observer
+                  has nothing to measure: the dashes below mean no data, not a zero and not a failure. Upload a
+                  telemetry file on the{" "}
+                  <a href="/telemetry" className="text-signal underline underline-offset-2">
+                    Telemetry
+                  </a>{" "}
+                  page and the measured, estimated, simulated and residual columns fill in.
+                </p>
+              )}
+
               {/* State Table */}
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
@@ -477,17 +533,17 @@ export default function DigitalTwinPage() {
                           {st.name}
                         </td>
                         <td className="py-3.5 px-4 text-signal font-semibold">
-                          {st.measured.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
+                          {stateValue(st.measured)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4 text-signal">
-                          {st.estimated.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
+                          {stateValue(st.estimated)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4 text-signal font-semibold">
-                          {st.simulated.toFixed(1)} <span className="text-xs text-zinc-400">{st.unit}</span>
+                          {stateValue(st.simulated)} <span className="text-xs text-zinc-400">{st.unit}</span>
                         </td>
                         <td className="py-3.5 px-4">
-                          <span className={Math.abs(st.residual) < 10 ? "text-slate-300" : "text-signal"}>
-                            {st.residual >= 0 ? `+${st.residual.toFixed(1)}` : st.residual.toFixed(1)} {st.unit}
+                          <span className={typeof st.residual === "number" && Math.abs(st.residual) >= 10 ? "text-signal" : "text-slate-300"}>
+                            {stateValue(st.residual, true)} {st.unit}
                           </span>
                         </td>
                         <td className="py-3.5 px-4">
@@ -497,10 +553,12 @@ export default function DigitalTwinPage() {
                                 ? "bg-signal/10 text-signal border border-signal/30"
                                 : st.status === "warning"
                                 ? "bg-signal/10 text-signal border border-signal/30"
+                                : st.status === "no_measurement"
+                                ? "bg-slate-700/30 text-slate-300 border border-slate-600/40"
                                 : "bg-rose-500/10 text-rose-400 border border-rose-500/30"
                             }`}
                           >
-                            {st.status}
+                            {st.status === "no_measurement" ? "No measurement" : st.status}
                           </span>
                         </td>
                       </tr>
