@@ -19,7 +19,7 @@ describe("the sweep names the car it solves", () => {
   it("says the sweep cannot take the user's vehicle, and gives the wheel rate the MR makes", () => {
     const note = sweepVehicleNote();
     expect(note).toMatch(/cannot take a vehicle of your own/);
-    expect(note).toContain(String(Math.round(25000 * 0.85 ** 2))); // 18063 N/m
+    expect(note).toContain(String(Math.round(25000 * 0.85 ** 2))); // 18062 N/m
     expect(note).toMatch(/not yours/);
   });
 });
