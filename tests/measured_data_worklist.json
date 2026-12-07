@@ -58,14 +58,6 @@
    "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
   },
   {
-   "id": "tests/test_phase3h21_gear_equivalence.py::test_reproduces_phase3h1_benchmark_within_tolerance",
-   "category": "hardcode_defect",
-   "pinned": "verdict True (2.7672 vs 3.124816 within 0.1)",
-   "measured": "verdict False (delta 0.3576)",
-   "note": "2.7672 is a literal at scripts/run_phase3h21_audit.py:204; live CF_B2 is 3.035. Updating the constant would be changing an expected number to match output.",
-   "source": "CI run of PR 144, job 144797408416 (Python Unit Tests, dataset present, producers in alphabetical order): 23 failed, 2928 passed, 239 skipped"
-  },
-  {
    "id": "tests/test_phase3h42_clutch_interface.py::test_clutch_interface_energy",
    "category": "unclassified",
    "pinned": "error < 2.0%",
