@@ -122,12 +122,25 @@ CANONICAL_CHANNEL_RULES: Dict[str, ChannelMappingRule] = {
 
 
 # Source-specific channel alias and unit mapping lookup
+# Aliases that are only ever compared for equality. They are too short to survive the
+# substring stage below: "t" would match throttle, "v" would match anything containing
+# a v. The exporter carries these into the frontend contract, which needs the same rule.
+_EXACT_ONLY_ALIASES: Dict[str, List[str]] = {
+    "time": ["t"],
+    "speed": ["v"],
+}
+
+# Every channel is posted under its ontology name. There used to be a translation here
+# (brake for brake_bar, throttle for throttle_pct, engine_rpm for rpm, steer for
+# steer_deg); the pages now speak the ontology, so the translation is gone.
+
 _UNIVERSAL_ONTOLOGY_MAP: List[Tuple[str, str, str, float, float]] = [
     # (pattern_substring, canonical_key, expected_source_unit, scale_to_canonical, offset)
     # Time / Distance
     ("time", "time", "s", 1.0, 0.0),
     ("timestamp", "time", "s", 1.0, 0.0),
     ("sec", "time", "s", 1.0, 0.0),
+    ("seconds", "time", "s", 1.0, 0.0),
     ("time_s", "time", "s", 1.0, 0.0),
     ("t_abs", "time", "s", 1.0, 0.0),
     ("distance", "distance", "m", 1.0, 0.0),
@@ -142,6 +155,8 @@ _UNIVERSAL_ONTOLOGY_MAP: List[Tuple[str, str, str, float, float]] = [
     ("gps_speed", "speed", "m/s", 1.0, 0.0),
     ("speed_kmh", "speed", "km/h", 1.0 / 3.6, 0.0),
     ("speed km/h", "speed", "km/h", 1.0 / 3.6, 0.0),
+    ("speed_mph", "speed", "mph", 0.44704, 0.0),
+    ("speed mph", "speed", "mph", 0.44704, 0.0),
     ("v_kph", "speed", "km/h", 1.0 / 3.6, 0.0),
     ("speed", "speed", "m/s", 1.0, 0.0),
     ("v_x", "speed", "m/s", 1.0, 0.0),
@@ -349,6 +364,20 @@ _UNIVERSAL_ONTOLOGY_MAP: List[Tuple[str, str, str, float, float]] = [
     ("lap number", "lap_number", "-", 1.0, 0.0),
     ("lap", "lap_number", "-", 1.0, 0.0),
     ("sector", "sector", "-", 1.0, 0.0),
+    # Header forms the telemetry pages handled before the shared contract existed.
+    ("inlineacc", "long_g", "G", 1.0, 0.0),
+    ("enginerpm", "rpm", "rpm", 1.0, 0.0),
+    ("engine rpm", "rpm", "rpm", 1.0, 0.0),
+    ("lon_g", "long_g", "G", 1.0, 0.0),
+    ("g_vert", "vert_g", "G", 1.0, 0.0),
+    ("g force vert", "vert_g", "G", 1.0, 0.0),
+    ("vertacc", "vert_g", "G", 1.0, 0.0),
+    ("rideheight_fl", "rh_fl", "mm", 1.0, 0.0),
+    ("ride height fl", "rh_fl", "mm", 1.0, 0.0),
+    ("damper_disp_fl", "damper_fl", "mm", 1.0, 0.0),
+    ("damper_disp_fr", "damper_fr", "mm", 1.0, 0.0),
+    ("damper_disp_rl", "damper_rl", "mm", 1.0, 0.0),
+    ("damper_disp_rr", "damper_rr", "mm", 1.0, 0.0),
 ]
 
 
@@ -370,6 +399,13 @@ def resolve_channel_mapping(
             rule = CANONICAL_CHANNEL_RULES.get(canon_key)
             unit = rule.canonical_unit if rule else src_unit
             return canon_key, unit, scale, offset, 1.0
+
+    # 1b. Exact-only aliases: equality, never a substring.
+    for canon_key, aliases in _EXACT_ONLY_ALIASES.items():
+        if name_clean in aliases or name_normalized in aliases:
+            rule = CANONICAL_CHANNEL_RULES.get(canon_key)
+            unit = rule.canonical_unit if rule else "custom"
+            return canon_key, unit, 1.0, 0.0, 1.0
 
     # 2. Check if raw_name itself is a canonical key
     if name_clean in CANONICAL_CHANNEL_RULES or name_normalized in CANONICAL_CHANNEL_RULES:
