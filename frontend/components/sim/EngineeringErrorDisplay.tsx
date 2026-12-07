@@ -15,7 +15,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
+import { NETWORK_CHARGE_NOTE, NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
 import { signInHref } from "../../lib/signInHref";
 
 export interface ParsedEngineeringError {
@@ -372,6 +372,9 @@ export default function EngineeringErrorDisplay({
           <div>
             <h3 className="font-extrabold text-sm text-white tracking-tight">The server could not be reached</h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-300">{NETWORK_FAILURE_MESSAGE}</p>
+            <p data-testid="engineering-error-network-charge" className="mt-1 text-xs leading-relaxed text-gray-400">
+              {NETWORK_CHARGE_NOTE}
+            </p>
           </div>
         </div>
         <div className="flex items-center justify-end gap-2 pt-2 border-t border-white/[0.06]">

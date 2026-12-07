@@ -104,6 +104,16 @@ export const NETWORK_FAILURE_MESSAGE =
   "The server could not be reached, so no result came back. Check your connection and retry.";
 
 /**
+ * What a retry costs, in the only place the customer will ever read it.
+ *
+ * A dropped connection hides two different facts behind one symptom: the request
+ * may never have left the browser, or it may have reached the API and run. The
+ * page cannot tell which, so this says both cases and claims neither.
+ */
+export const NETWORK_CHARGE_NOTE =
+  "If this request reached the server it is charged as the run it was and a retry is a second run; if it never arrived, the retry is the first run charged.";
+
+/**
  * Whether a thrown value means "the request never reached the server" rather than
  * "the server answered with a failure". fetch rejects with a TypeError whose message
  * differs per browser ("Failed to fetch", "Load failed", "NetworkError when attempting

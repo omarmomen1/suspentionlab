@@ -75,10 +75,13 @@ describe("a request that never reached the server is not a solver failure", () =
     expect(wording).toContain("no result came back");
   });
 
-  it("says plainly that a run which did reach the server counts, and a retry is a new one", () => {
-    const diag = parseEngineeringError(networkProblem());
-    expect(diag.impact).toContain("counts as the one run it was");
-    expect(diag.impact).toContain("a retry is a new run");
-    expect(diag.whatCannotBeClaimed).toContain("Any result from this request");
+  it("puts the cost of a retry on the card itself, where the customer reads it", () => {
+    const html = render(networkProblem(), { onRetry: () => {} });
+    // Rendered text, not the diagnostic object. A sentence that lives in the
+    // object and not on the page is a sentence the customer never reads, and a
+    // test that asserts on the object passes while the page says nothing.
+    expect(html).toContain('data-testid="engineering-error-network-charge"');
+    expect(html).toContain("a retry is a second run");
+    expect(html).toContain("the retry is the first run charged");
   });
 });
