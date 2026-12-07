@@ -1242,6 +1242,14 @@ async def setup_sensitivity(
 
     q_dyn = 0.5 * vehicle.aero.rho_air * speed_ms ** 2
 
+    # The bars' own share of roll stiffness, on the same k_arb * track^2 term that
+    # roll_stiffness_front/rear use for the bar. Kept here rather than in the page so the
+    # arithmetic lives where the stiffness is computed. None when the car has no bar at all.
+    k_arb_phi_front = sus.k_arb_front * mp.track_front ** 2
+    k_arb_phi_rear = sus.k_arb_rear * mp.track_rear ** 2
+    k_arb_phi_total = k_arb_phi_front + k_arb_phi_rear
+    arb_only_share = round(k_arb_phi_front / k_arb_phi_total, 4) if k_arb_phi_total > 0 else None
+
     return {
         "arb_balance":            arb_sens,
         "ride_height_sensitivity": rh_sens,
@@ -1259,6 +1267,9 @@ async def setup_sensitivity(
             "roll_stiffness_total_nmrad": round(K_phi_f + K_phi_r, 0),
             "pitch_stiffness_nmrad":      round(K_theta, 0),
             "arb_balance_fraction":       round(arb_sens["baseline_arb_balance"], 4),
+            "arb_roll_stiffness_front_nmrad": round(k_arb_phi_front, 0),
+            "arb_roll_stiffness_rear_nmrad":  round(k_arb_phi_rear, 0),
+            "arb_only_share_front":           arb_only_share,
         },
         "operating_point": {
             "speed_ms":     speed_ms,

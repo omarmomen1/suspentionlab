@@ -58,6 +58,7 @@ interface SensitivityResult {
     roll_stiffness_total_nmrad: number;
     pitch_stiffness_nmrad:      number;
     arb_balance_fraction:       number;
+    arb_only_share_front?:      number | null;
   };
   operating_point: {
     speed_ms:     number;
@@ -282,7 +283,7 @@ function SetupSensitivityContent() {
   const hasRun = Boolean(result && !error);
 
   const numbers: CockpitNumber[] = hasRun && si && ab && rh ? [
-    { id: "setup-sensitivity.number.arb_balance", label: "ARB balance, front", value: fmt(balance * 100, 1), unit: "%" },
+    { id: "setup-sensitivity.number.arb_balance", label: "Front share of roll stiffness, springs and ARB", value: fmt(balance * 100, 1), unit: "%" },
     ...(finite(si.roll_stiffness_total_nmrad) ? [{ id: "setup-sensitivity.number.roll_total", label: "Total roll stiffness", value: fmt(si.roll_stiffness_total_nmrad, 0), unit: "N m/rad" }] : []),
     ...(finite(rh.delta_downforce_total_n) ? [{ id: "setup-sensitivity.number.delta_df", label: `Downforce delta, RH ${operatingPoint.delta_ride_height} mm`, value: `${rh.delta_downforce_total_n > 0 ? "+" : ""}${fmt(rh.delta_downforce_total_n, 0)}`, unit: "N" }] : []),
     ...(finite(ab.delta_lat_transfer_front_n) ? [{ id: "setup-sensitivity.number.delta_lt", label: "Front load-transfer delta", value: `${ab.delta_lat_transfer_front_n > 0 ? "+" : ""}${fmt(ab.delta_lat_transfer_front_n, 0)}`, unit: "N" }] : []),
@@ -290,6 +291,7 @@ function SetupSensitivityContent() {
 
   const rows = hasRun && si && rh && result ? [
     { label: "Front roll stiffness", value: fmt(si.roll_stiffness_front_nmrad, 0), unit: "N m/rad" },
+    ...(finite(si.arb_only_share_front) ? [{ label: "ARB-only front share", value: fmt(si.arb_only_share_front * 100, 1), unit: "%" }] : []),
     { label: "Rear roll stiffness", value: fmt(si.roll_stiffness_rear_nmrad, 0), unit: "N m/rad" },
     { label: "Pitch stiffness", value: fmt(si.pitch_stiffness_nmrad, 0), unit: "N m/rad" },
     ...(finite(ab?.delta_lat_transfer_rear_n) ? [{ label: "Rear load-transfer delta", value: `${(ab!.delta_lat_transfer_rear_n > 0 ? "+" : "")}${fmt(ab!.delta_lat_transfer_rear_n, 0)}`, unit: "N" }] : []),
@@ -470,7 +472,7 @@ function SetupSensitivityContent() {
                 {result && (
                   <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                     <div className="flex flex-col items-center justify-center gap-2 p-3">
-                      <p className="self-start text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">ARB balance</p>
+                      <p className="self-start text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Front share of roll stiffness</p>
                       <div className="relative h-24 w-24">
                         <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90">
                           <circle cx="50" cy="50" r="40" fill="none" stroke="#1a1a1c" strokeWidth="12" />
@@ -491,6 +493,9 @@ function SetupSensitivityContent() {
                       <div className="rounded-full bg-white/5 px-2 py-0.5 text-xs font-medium text-gray-200">
                         {balance > 0.52 ? "Understeer bias" : balance < 0.45 ? "Oversteer bias" : "Balanced"}
                       </div>
+                      {finite(si?.arb_only_share_front) ? (
+                        <p className="text-center text-xs text-zinc-400">Bars alone: {fmt((si!.arb_only_share_front as number) * 100, 1)}% front</p>
+                      ) : null}
                     </div>
                     <div className="p-3">
                       <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Roll stiffness split</p>
