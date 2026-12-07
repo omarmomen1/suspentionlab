@@ -40,6 +40,17 @@ import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
 import StudioCockpit from "../../components/studio/StudioShell";
 import VerdictRail from "../../components/v2/VerdictRail";
 import StudioCard from "../../components/studio/StudioCard";
+import {
+  BAR_STEP_LESSON,
+  BAR_STEP_NM_PER_RAD,
+  KUS_AT_LIMIT_LABEL,
+  KUS_DASH_REASON,
+  KUS_LIMIT_READING_G,
+  KUS_MEAN_LABEL,
+  KUS_TIRE_CAVEAT,
+  barStepRows,
+  kusAtG,
+} from "../../lib/handlingBalance";
 import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
@@ -129,6 +140,7 @@ function HandlingDashboard() {
   const [diagramData, setDiagramData] = useState<any | null>(null);
   const [scenarioData, setScenarioData] = useState<any | null>(null);
   const [comparisonData, setComparisonData] = useState<any | null>(null);
+  const [barStepDiagram, setBarStepDiagram] = useState<any | null>(null);
   const [sweepData, setSweepData] = useState<any | null>(null);
   const [validityData, setValidityData] = useState<any | null>(null);
   const [provenanceData, setProvenanceData] = useState<any | null>(null);
@@ -298,6 +310,24 @@ function HandlingDashboard() {
       },
       onError: (err) => showToast(err?.message || "Failed to solve handling dynamics", "error"),
     });
+
+  // The same car with only the front bar stepped, solved after each analysis so the card below
+  // can show what the bar does outside the 0.08-0.35 G mean the headline reports.
+  useEffect(() => {
+    if (!diagramData) return;
+    let live = true;
+    setBarStepDiagram(null);
+    HandlingApi.getHandlingDiagram({
+      params: handlingSolverParams({ ...params, K_arb_f: params.K_arb_f + BAR_STEP_NM_PER_RAD, roll_dist: undefined }),
+      speed_kph: params.v_init_kph,
+      max_ay_g: HANDLING_MAX_AY_G,
+      setup_id: HANDLING_SETUP_ID,
+    })
+      .then((r: any) => { if (live) setBarStepDiagram(r.diagram); })
+      .catch(() => { if (live) setBarStepDiagram(null); });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [diagramData]);
 
   const runSensitivitySweep = async () => {
     try {
@@ -469,7 +499,8 @@ function HandlingDashboard() {
           tone: isRunning ? "idle" : verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : "warn",
         }}
         numbers={[
-          { id: "handling.number.understeer_gradient", label: "Understeer gradient", value: noDiagram ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
+          { id: "handling.number.understeer_gradient", label: KUS_MEAN_LABEL, value: noDiagram ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
+          { id: "handling.number.understeer_1g", label: KUS_AT_LIMIT_LABEL, value: noDiagram || kusAtG(diagramData?.points, KUS_LIMIT_READING_G) == null ? "\u2014" : (kusAtG(diagramData?.points, KUS_LIMIT_READING_G) as number).toFixed(2), unit: "deg/G" },
           { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: noDiagram ? "\u2014" : peakAy.toFixed(2), unit: "G" },
           { id: "handling.number.yaw_time_constant", label: "Yaw time constant", value: noScenario ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
           { id: "handling.number.limiting_axle", label: "Limiting axle", value: noDiagram ? "\u2014" : limitingAxle },
@@ -570,12 +601,49 @@ function HandlingDashboard() {
               status={isRunning ? "UNVERIFIED" : verdict.status}
               statusLabel={verdictText}
               heroes={[
-                { label: "Understeer gradient", value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
+                { label: KUS_MEAN_LABEL, value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
+                { label: KUS_AT_LIMIT_LABEL, value: isRunning ? null : kusAtG(diagramData?.points, KUS_LIMIT_READING_G), unit: "deg/G", decimals: 2 },
                 { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
                 { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
               ]}
               solverVersion={provenanceData?.solver_versions?.handling_dynamics}
             />
+            <StudioCard title="Front bar step" testId="handling-bar-step">
+              {!diagramData || !barStepDiagram ? (
+                <div className="text-xs text-gray-400">{diagramData ? "Solving the stepped setup..." : "Solve to compare."}</div>
+              ) : (
+                <div className="text-xs">
+                  <div className="mb-1 text-gray-400">
+                    Front ARB {params.K_arb_f.toFixed(0)} to {(params.K_arb_f + BAR_STEP_NM_PER_RAD).toFixed(0)} Nm/rad (+{BAR_STEP_NM_PER_RAD} step), nothing else changed
+                  </div>
+                  <table className="w-full font-mono">
+                    <thead>
+                      <tr className="text-gray-500">
+                        <th className="text-left font-normal"></th>
+                        <th className="pl-3 text-right font-normal">{params.K_arb_f.toFixed(0)}</th>
+                        <th className="pl-3 text-right font-normal">{(params.K_arb_f + BAR_STEP_NM_PER_RAD).toFixed(0)}</th>
+                        <th className="pl-3 text-right font-normal">change</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {barStepRows(diagramData, barStepDiagram).map((r) => (
+                        <tr key={r.key} data-testid={`bar-step-${r.key}`}>
+                          <td className="py-0.5 pr-2 text-left font-sans text-gray-300">{r.label}</td>
+                          <td className="pl-3 text-right text-gray-100" title={r.before == null ? KUS_DASH_REASON : undefined}>{r.before == null ? "\u2014" : r.before.toFixed(r.decimals)}</td>
+                          <td className="pl-3 text-right text-gray-100" title={r.after == null ? KUS_DASH_REASON : undefined}>{r.after == null ? "\u2014" : r.after.toFixed(r.decimals)}</td>
+                          <td className="pl-3 text-right text-signal">{r.change == null ? "\u2014" : `${r.change >= 0 ? "+" : ""}${r.change.toFixed(r.decimals)}`}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <div className="mt-1.5 text-gray-400">{BAR_STEP_LESSON}</div>
+                  <div className="mt-1 text-gray-500">{KUS_TIRE_CAVEAT}</div>
+                  {barStepRows(diagramData, barStepDiagram).some((r) => r.key === "kus_limit" && (r.before == null || r.after == null)) && (
+                    <div className="mt-1 text-gray-500">{KUS_DASH_REASON}</div>
+                  )}
+                </div>
+              )}
+            </StudioCard>
             <StudioCard title="Test conditions" testId="handling-test-conditions">
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
@@ -1602,6 +1670,7 @@ function HandlingDashboard() {
             <div className="p-3 bg-[#0c0c0f] border border-[#1e1e1e] rounded-lg">
               <div className="text-xs text-gray-400 font-semibold mb-1">VALIDATION STATUS NOTICE</div>
               <p className="text-xs text-signal font-sans leading-relaxed">{validityData.summary}</p>
+              <p className="mt-1.5 text-xs text-gray-400 font-sans leading-relaxed">{KUS_TIRE_CAVEAT}</p>
             </div>
 
             <div className="space-y-2 max-h-60 overflow-y-auto custom-scrollbar">
