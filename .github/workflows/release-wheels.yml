@@ -1,0 +1,205 @@
+name: Release wheels
+
+# Wheels for a release: ubuntu, windows and macOS, one artifact set.
+#
+# Why this file exists instead of a tag trigger on ci.yml: adding `tags:` to ci.yml's push
+# trigger would also fire build-images, the vulnerability scan and Deploy to EKS on a tag.
+# This workflow builds artifacts and stops. It has no deploy job and no AWS credentials.
+#
+# Why macOS lives here: the macos-latest leg in ci.yml is cancelled by something outside our
+# YAML after exactly 15m02s (runs 47823813880 and 47828972476, empty runner_name, no step
+# records, 404 log - most likely an account-level macOS minutes cap, since macOS burns the
+# 10x multiplier). On every PR that cancelled check made a pipeline look broken and produced
+# no wheel. Per-PR builds in ci.yml are ubuntu and windows only now; macOS wheels are built
+# here, at release time, where they matter.
+#
+# The three platforms are separate jobs on purpose. If macOS hits its wall on a release, linux
+# and windows wheels are still built and uploaded, and `wheel-summary` says in the run that
+# macOS is missing rather than letting a cancelled leg pass for a complete release.
+
+on:
+  push:
+    tags: ['v*']
+  # Lets a release be built without inventing a tag to test it.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PYTHON_VERSION: "3.11"
+  # One set of interpreter targets for every platform, so a release cannot ship linux wheels
+  # for one python and macOS wheels for another.
+  CIBW_BUILD: "cp311-*"
+
+jobs:
+  wheels-linux:
+    name: Wheels - linux x86_64
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495d3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Run C++ Kinematics Tests (CMake / CTest)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev libgtest-dev
+          pip install pybind11
+          cmake -B src/kinematics_cpp/build -S src/kinematics_cpp -DBUILD_TESTING=ON -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build src/kinematics_cpp/build --config Release
+          ctest --test-dir src/kinematics_cpp/build --output-on-failure
+
+      - name: Build wheels
+        id: build_wheels_first
+        # Same transient-503 guard as ci.yml: cibuildwheel downloads virtualenv.pyz from github.com
+        # during setup, and a 503 there failed whole runs (#56 twice, #64, #66). A real build error
+        # fails both attempts, so it still fails the job.
+        continue-on-error: true
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_ARCHS_LINUX: "x86_64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - name: Build wheels (retry once after a failed first attempt)
+        if: steps.build_wheels_first.outcome == 'failure'
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_ARCHS_LINUX: "x86_64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-wheels-linux
+          path: ./wheelhouse/*.whl
+          if-no-files-found: error
+
+  wheels-windows:
+    name: Wheels - windows AMD64
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495d3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Fetch Eigen headers for wheel builds
+        # Windows and macOS runners have no system Eigen. CMakeLists.txt falls back to
+        # build/_deps/eigen-src (relative to the repo root), which is also visible inside the
+        # manylinux container at /project.
+        shell: bash
+        run: git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git build/_deps/eigen-src
+
+      - name: Build wheels
+        id: build_wheels_first
+        continue-on-error: true
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_ARCHS_WINDOWS: "AMD64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - name: Build wheels (retry once after a failed first attempt)
+        if: steps.build_wheels_first.outcome == 'failure'
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_ARCHS_WINDOWS: "AMD64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-wheels-windows
+          path: ./wheelhouse/*.whl
+          if-no-files-found: error
+
+  wheels-macos:
+    name: Wheels - macOS arm64
+    runs-on: macos-latest
+    # The external wall has been landing at 15m02s. A 20-minute job timeout means a stuck build
+    # reports a timeout instead of hanging the release for the six-hour default.
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495d3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Fetch Eigen headers for wheel builds
+        shell: bash
+        run: git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git build/_deps/eigen-src
+
+      - name: Build wheels
+        id: build_wheels_first
+        continue-on-error: true
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_ARCHS_MACOS: "arm64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - name: Build wheels (retry once after a failed first attempt)
+        if: steps.build_wheels_first.outcome == 'failure'
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_ARCHS_MACOS: "arm64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: release-wheels-macos
+          path: ./wheelhouse/*.whl
+          if-no-files-found: error
+
+  wheel-summary:
+    name: Wheel set summary
+    needs: [wheels-linux, wheels-windows, wheels-macos]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Collect what was built
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        continue-on-error: true
+        with:
+          path: wheels
+          pattern: release-wheels-*
+          merge-multiple: true
+
+      - name: Report the set, and name anything missing
+        run: |
+          set -uo pipefail
+          echo "## Release wheel set" >> "$GITHUB_STEP_SUMMARY"
+          if ls wheels/*.whl >/dev/null 2>&1; then
+            ls -1 wheels/*.whl | sed 's/^/- /' | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "- nothing was downloaded" >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          # A wheel filename carries its platform tag: manylinux for linux, win_amd64 for
+          # windows, macosx for macOS. Check each one, so a release that quietly shipped two
+          # platforms cannot read as complete.
+          missing=""
+          for pair in linux:manylinux windows:win_amd64 macos:macosx; do
+            platform="${pair%%:*}"
+            tag="${pair##*:}"
+            if ! ls wheels/*"${tag}"*.whl >/dev/null 2>&1; then
+              missing="$missing $platform"
+            fi
+          done
+
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$missing" ]; then
+            echo "**Missing:**$missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Release wheel set is incomplete - no wheel was built for:$missing"
+            exit 1
+          fi
+          echo "All three platforms built." >> "$GITHUB_STEP_SUMMARY"
