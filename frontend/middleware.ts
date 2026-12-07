@@ -10,6 +10,10 @@ const PUBLIC_ROUTES = [
   "/auth/register",
   "/auth/forgot",
   "/legal",
+  // Probes. Public on purpose: an outside check must be able to ask what this
+  // origin is serving without holding a session cookie.
+  "/health",
+  "/ready",
 ];
 
 // Routes that logged-in users shouldn't visit (redirect to app)

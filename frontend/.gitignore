@@ -42,3 +42,6 @@ next-env.d.ts
 
 .vercel
 .env*
+
+# build identity: generated at build time, never committed (a committed sha is a stale claim)
+/lib/build-info.generated.json
