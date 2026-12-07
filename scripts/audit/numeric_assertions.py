@@ -259,10 +259,14 @@ class FileScan(ast.NodeVisitor):
                     e = approx_expected(b, self.recordings)
                     if e is not None:
                         roles.append(("pinned", e, a))
+                    elif self._side_computed(b, func):
+                        roles.append(("consistency", None, a))
                 elif is_approx(a) and self._side_computed(b, func):
                     e = approx_expected(a, self.recordings)
                     if e is not None:
                         roles.append(("pinned", e, b))
+                    elif self._side_computed(a, func):
+                        roles.append(("consistency", None, b))
                 elif self._side_computed(a, func) and self._side_computed(b, func):
                     roles.append(("consistency", None, a))
             else:
