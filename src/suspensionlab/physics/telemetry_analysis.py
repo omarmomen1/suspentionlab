@@ -878,7 +878,7 @@ def compare_telemetry_sessions(
 
     # Unit mapping
     unit_map = {
-        "speed": "km/h", "lat_g": "G", "long_g": "G", "vert_g": "G",
+        "speed": "m/s", "lat_g": "G", "long_g": "G", "vert_g": "G",
         "yaw_rate": "deg/s", "steer": "deg", "throttle": "%", "brake": "bar",
         "rh_fl": "mm", "rh_fr": "mm", "rh_rl": "mm", "rh_rr": "mm",
         "damper_fl": "mm", "damper_fr": "mm", "damper_rl": "mm", "damper_rr": "mm",
