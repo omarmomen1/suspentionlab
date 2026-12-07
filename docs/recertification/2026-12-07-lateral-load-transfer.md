@@ -1,7 +1,7 @@
 # Baseline re-certification: lap_sim.py lateral load transfer convention
 
 Date: 2026-12-07. PR #137, branch `fix/lateral-load-transfer-half-counted`, rebased on master
-`76656f69`.
+`d2cde05a`.
 
 Approval: owner Omar Momen, on his own channel, 2026-12-07 01:35 EET, answering "Go" to the assistant's
 message of 01:34 that put the decision as: "the corner-load fix moves three ApexSim golden numbers by
@@ -86,7 +86,7 @@ No tyre, aero or geometry parameter was retuned to make any of this land.
 ## Golden changes: tests/apexsim/golden/engine_defaults.json
 
 Re-captured with `tests/apexsim/golden_capture.py` on the environment the file records (x86_64,
-numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `76656f69`:
+numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `d2cde05a`:
 
 | case | field | old | new | move |
 |---|---|---|---|---|
