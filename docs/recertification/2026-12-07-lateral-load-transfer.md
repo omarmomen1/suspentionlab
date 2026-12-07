@@ -81,6 +81,11 @@ moves `seam_gap_ms`, `seam_excess_ms2` and `seam_speed_change_ms` (the fields #1
 its corner loads feed the seam integration. 22 fields in all; no fourth case enters and no case
 leaves.
 
+The count is 22 rather than the 20 fields put to the owner at 01:39 because #112 added seam
+metrics to a case that was already in scope: two of the moved fields are those diagnostics, fed by
+the corrected corner loads. The fix did not reach further than approved; a different fix added a
+metric to the same case.
+
 Why the new numbers are the right ones rather than merely the current ones: lap time is
 distance over speed and speed comes from the grip limit, which depends on the wheel loads. The
 corrected transfer is twice what master used, tyres lose grip as load rises, so grip falls and lap
