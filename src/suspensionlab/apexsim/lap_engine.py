@@ -349,10 +349,41 @@ class ApexLapEngine:
             cla_f, cla_r = float(nodal[0][node]), float(nodal[1][node])
         n_front = vertical * c["wdf"] + aero * cla_f - long_transfer
         n_rear = vertical * (1.0 - c["wdf"]) + aero * cla_r + long_transfer
-        lat_f = c["mass"] * a_y * c["h"] * lltd / c["track_f"]
-        lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / c["track_r"]
-        # wheel-lift limit; unmet roll moment moves to the other axle (shared/lateral_transfer.py)
-        lat_f, lat_r = limit_lateral_transfer(n_front, n_rear, c["track_f"], c["track_r"], lat_f, lat_r)
+        track_f = c["track_f"]
+        track_r = c["track_r"]
+        lat_f = c["mass"] * a_y * c["h"] * lltd / track_f
+        lat_r = c["mass"] * a_y * c["h"] * (1.0 - lltd) / track_r
+        # Wheel-lift limit, inlined from shared/lateral_transfer.py: same operations in the
+        # same order, so the loads are unchanged to the bit. It is inlined because this runs
+        # once per corner-load evaluation - about 56,000 times on a Spa lap - and in the
+        # common case neither axle lifts, which the first test settles with four comparisons.
+        cap_f = (n_front if n_front > 0.0 else 0.0) / 2.0
+        cap_r = (n_rear if n_rear > 0.0 else 0.0) / 2.0
+        if lat_f < -cap_f or lat_f > cap_f or lat_r < -cap_r or lat_r > cap_r:
+            d_lat_f = lat_f
+            d_lat_r = lat_r
+            if lat_f < -cap_f:
+                lat_f = -cap_f
+            elif lat_f > cap_f:
+                lat_f = cap_f
+            if lat_r < -cap_r:
+                lat_r = -cap_r
+            elif lat_r > cap_r:
+                lat_r = cap_r
+            unmet_f = (d_lat_f - lat_f) * track_f
+            unmet_r = (d_lat_r - lat_r) * track_r
+            if unmet_f != 0.0:
+                lat_r = lat_r + unmet_f / track_r
+                if lat_r < -cap_r:
+                    lat_r = -cap_r
+                elif lat_r > cap_r:
+                    lat_r = cap_r
+            if unmet_r != 0.0:
+                lat_f = lat_f + unmet_r / track_f
+                if lat_f < -cap_f:
+                    lat_f = -cap_f
+                elif lat_f > cap_f:
+                    lat_f = cap_f
         return (
             n_front / 2.0 - lat_f,
             n_front / 2.0 + lat_f,
