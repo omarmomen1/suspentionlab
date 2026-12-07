@@ -87,11 +87,6 @@ jobs:
           python-version: "3.12"
           cache: pip
 
-      - name: Set up Node 20
-        uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-
       - name: Install Python dependencies for migrations
         run: |
           python -m pip install --upgrade pip
@@ -112,49 +107,8 @@ jobs:
           ')
           DATABASE_URL="$CLEAN_URL" python -m alembic upgrade head
 
-      - name: Mirror src/suspensionlab/ to backend_vercel/
-        run: |
-          mkdir -p backend_vercel/src/suspensionlab/
-          rsync -a --delete --exclude='__pycache__' --exclude='*.pyc' --exclude='*.pyd' --exclude='*.so' --exclude='*.dll' --exclude='.env*' src/suspensionlab/ backend_vercel/src/suspensionlab/
-
-      - name: Deploy backend_vercel to Vercel
-        working-directory: backend_vercel
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_BACKEND_PROJECT_ID }}
-        run: |
-          test -f vercel.json && test -f api/index.py && test -f requirements.txt && test -d src/suspensionlab
-          npx vercel deploy --prod --yes --token="$VERCEL_TOKEN" -e GIT_COMMIT="$GITHUB_SHA" --build-env GIT_COMMIT="$GITHUB_SHA"
-
-      - name: Deploy frontend to Vercel
-        working-directory: frontend
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_FRONTEND_PROJECT_ID }}
-        run: |
-          npx vercel deploy --prod --yes --token="$VERCEL_TOKEN"
-
-      - name: Verify Backend API Health
-        run: |
-          echo "Verifying backend API health at https://suspensionlab-api.vercel.app/health..."
-          HEALTH_URL="https://suspensionlab-api.vercel.app/health"
-          for i in {1..5}; do
-            echo "Attempt $i of 5: Polling $HEALTH_URL..."
-            RESPONSE=$(curl -sS -w "\n%{http_code}" "$HEALTH_URL" || true)
-            HTTP_CODE=$(echo "$RESPONSE" | tail -n1)
-            BODY=$(echo "$RESPONSE" | sed '$d')
-            echo "HTTP Status: $HTTP_CODE"
-            echo "Response: $BODY"
-            if [ "$HTTP_CODE" = "200" ] && echo "$BODY" | grep -q '"alive"'; then
-              echo "Backend API is healthy and reporting 'alive'!"
-              exit 0
-            fi
-            if [ "$i" -lt 5 ]; then
-              echo "Health check condition not met. Waiting 5 seconds before retry..."
-              sleep 5
-            fi
-          done
-          echo "ERROR: Backend API health check failed after 5 attempts."
-          exit 1
+      # The Vercel project is disabled (402 DEPLOYMENT_DISABLED, no Vercel Pro) and production
+      # is Render, which deploys itself; nothing here deploys, so these steps are skipped.
+      - name: Vercel backend and frontend deploy (disabled - production is Render)
+        if: ${{ false }}
+        run: echo "Vercel deploy skipped - the project is disabled and production is Render."
