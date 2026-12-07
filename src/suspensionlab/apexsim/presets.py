@@ -23,17 +23,23 @@ from suspensionlab.apexsim.truth_registry import (
     VehicleTruthManifest,
 )
 
-_PUBLISHED = Provenance.PUBLISHED_REF
+# Rule references used below: Formula SAE Rules 2026 Version 1.0 (10 Sept 2025),
+# https://www.fsaeonline.com/cdsweb/gen/DownloadDocument.aspx?DocumentID=278fd4d7-aa27-4e33-bc4a-090148e662a0
+# V.1.2 minimum wheelbase 1525 mm; V.1.3 smaller track at least 75% of the larger;
+# F.8.8.3 uses a 300 kg vehicle mass for the impact attenuator energy case, which is
+# a test assumption and not a minimum weight rule. There is no minimum vehicle mass
+# rule in the 2026 rules.
+
 _DERIVED = Provenance.DERIVED
 _ASSUMED = Provenance.ASSUMED_DEFAULT
 
 _FSAE_SOURCE = (
-    "FSAE class reference baseline: published class rules for the minimum mass and "
-    "typical published car dimensions; not a measured car"
+    "FSAE class reference baseline: class-typical dimensions and mass, each "
+    "noting the FSAE Rules 2026 floor where one exists; not a measured car"
 )
 _GT3_SOURCE = (
-    "GT3 class reference baseline: published class dimensions and typical published "
-    "GT3 geometry; not a measured car"
+    "GT3 class reference baseline: class-typical geometry and race mass, no published "
+    "class figures; not a measured car"
 )
 
 
@@ -73,12 +79,12 @@ def _build(
 def fsae_preset() -> VehicleTruthManifest:
     """300 kg FSAE-class single seater on 10 inch slicks."""
     rows = {
-        "mass_kg": (300.0, _PUBLISHED, "FSAE rules: 300 kg minimum including driver", 0.03),
+        "mass_kg": (300.0, _ASSUMED, "class-typical FSAE car mass, no published class minimum; the 300 kg in F.8.8.3 is the impact attenuator test mass, not a weight rule", 0.03),
         "unsprung_mass_kg": (40.0, _ASSUMED, "class-typical unsprung mass, no corner weights available", 0.20),
-        "wheelbase_m": (1.55, _PUBLISHED, "typical published FSAE wheelbase", 0.05),
+        "wheelbase_m": (1.55, _ASSUMED, "class-typical FSAE wheelbase, our value; FSAE Rules 2026 V.1.2 sets a 1525 mm minimum", 0.05),
         "cg_height_m": (0.30, _ASSUMED, "no CG measurement; class-typical single seater", 0.15),
-        "track_width_front_m": (1.20, _PUBLISHED, "typical published FSAE front track", 0.03),
-        "track_width_rear_m": (1.15, _PUBLISHED, "typical published FSAE rear track", 0.03),
+        "track_width_front_m": (1.20, _ASSUMED, "class-typical FSAE front track, our value; FSAE Rules 2026 V.1.3 requires the smaller track to be at least 75% of the larger, and rear/front here is 96%", 0.03),
+        "track_width_rear_m": (1.15, _ASSUMED, "class-typical FSAE rear track, our value; FSAE Rules 2026 V.1.3 requires the smaller track to be at least 75% of the larger, and rear/front here is 96%", 0.03),
         "weight_dist_front": (0.47, _ASSUMED, "no corner weights; class-typical front weight distribution", 0.05),
         "spring_rate_front_n_per_m": (135000.0, _ASSUMED, "class-typical aero FSAE front spring rate, no measured rate", 0.25),
         "spring_rate_rear_n_per_m": (150000.0, _ASSUMED, "class-typical aero FSAE rear spring rate, no measured rate", 0.25),
@@ -121,12 +127,12 @@ def fsae_preset() -> VehicleTruthManifest:
 def gt3_preset() -> VehicleTruthManifest:
     """1300 kg GT3-class car on 18 inch slicks."""
     rows = {
-        "mass_kg": (1300.0, _PUBLISHED, "GT3 class typical published race mass including driver", 0.03),
+        "mass_kg": (1300.0, _ASSUMED, "class-typical GT3 race mass including driver, no published class figure", 0.03),
         "unsprung_mass_kg": (160.0, _ASSUMED, "class-typical unsprung mass, no corner weights available", 0.20),
-        "wheelbase_m": (2.45, _PUBLISHED, "typical published GT3 wheelbase", 0.04),
+        "wheelbase_m": (2.45, _ASSUMED, "class-typical GT3 wheelbase, no published class figure", 0.04),
         "cg_height_m": (0.42, _ASSUMED, "no CG measurement; class-typical GT3", 0.12),
-        "track_width_front_m": (1.66, _PUBLISHED, "typical published GT3 front track", 0.03),
-        "track_width_rear_m": (1.62, _PUBLISHED, "typical published GT3 rear track", 0.03),
+        "track_width_front_m": (1.66, _ASSUMED, "class-typical GT3 front track, no published class figure", 0.03),
+        "track_width_rear_m": (1.62, _ASSUMED, "class-typical GT3 rear track, no published class figure", 0.03),
         "weight_dist_front": (0.52, _ASSUMED, "no corner weights; class-typical GT3 front weight distribution", 0.05),
         "spring_rate_front_n_per_m": (300000.0, _ASSUMED, "class-typical GT3 front spring rate, no measured rate", 0.25),
         "spring_rate_rear_n_per_m": (330000.0, _ASSUMED, "class-typical GT3 rear spring rate, no measured rate", 0.25),
