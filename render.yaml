@@ -15,7 +15,20 @@ services:
     buildCommand: npm ci && npm run build
     startCommand: npx next start -p $PORT
     healthCheckPath: /
-    autoDeploy: false
+    # Deploy on every push to master, as the dashboard is set today. Stated
+    # explicitly so a Blueprint sync cannot quietly turn auto-deploy back off
+    # (autoDeploy: false used to do exactly that).
+    autoDeployTrigger: commit
+    # Only rebuild this frontend when something it builds has changed. Before
+    # this, a backend-only commit (Dockerfile.backend, src/**, docs) still
+    # rebuilt and restarted this service, and every restart keeps a free
+    # instance running for at least 15 more minutes.
+    buildFilter:
+      paths:
+        - frontend/**
+        - render.yaml
+      ignoredPaths:
+        - frontend/**/*.md
     envVars:
       - key: NODE_VERSION
         value: "20.11.1"
