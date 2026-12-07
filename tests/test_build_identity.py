@@ -1,4 +1,4 @@
-"""/health and /ready publish only commit, build time and core status."""
+"""/health and /ready publish only commit, build time, core status and runtime versions."""
 import pytest
 from httpx import ASGITransport, AsyncClient
 from unittest.mock import AsyncMock, patch
@@ -51,7 +51,7 @@ def test_core_status_follows_loaded_module(monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_health_and_ready_expose_exactly_the_three_fields(monkeypatch):
+async def test_health_and_ready_expose_exactly_the_four_fields(monkeypatch):
     _clear(monkeypatch)
     monkeypatch.setenv("GIT_COMMIT", SHA)
     monkeypatch.setenv("DATABASE_URL_CANARY", "postgres://canary-host")
@@ -63,7 +63,7 @@ async def test_health_and_ready_expose_exactly_the_three_fields(monkeypatch):
                 r = await c.get(path)
                 assert r.status_code == 200, path
                 build = r.json()["build"]
-                assert set(build) == {"commit", "build_time", "native_core_loaded"}
+                assert set(build) == {"commit", "build_time", "native_core_loaded", "runtime"}
                 assert build["commit"] == SHA
                 assert "canary-host" not in r.text
 
@@ -92,3 +92,41 @@ def test_a_commit_file_that_is_not_a_sha_is_ignored(monkeypatch, tmp_path):
     monkeypatch.setattr(bi, "_BUILD_COMMIT_FILE", recorded)
 
     assert bi.build_identity()["commit"] == SHA
+
+
+def test_runtime_reports_the_versions_the_interpreter_resolved():
+    """The block states what is installed, read from the distribution metadata."""
+    from importlib import metadata
+    import sys
+
+    runtime = bi._runtime()
+    assert runtime["python"] == sys.version.split()[0]
+    for published, distribution in bi._RUNTIME_PACKAGES:
+        assert runtime[published] == metadata.version(distribution), published
+
+
+def test_a_missing_package_reports_absent_instead_of_raising(monkeypatch):
+    """/health must answer on a broken image, which is when its answer matters."""
+    from importlib import metadata
+
+    real = metadata.version
+
+    def fake(name):
+        if name == "scipy":
+            raise metadata.PackageNotFoundError(name)
+        return real(name)
+
+    monkeypatch.setattr(metadata, "version", fake)
+    runtime = bi._runtime()
+    assert runtime["scipy"] == "absent"
+    assert runtime["numpy"] != "absent"
+
+
+def test_health_publishes_versions_without_publishing_environment(monkeypatch):
+    """The version block must not become a back door for environment values."""
+    _clear(monkeypatch)
+    monkeypatch.setenv("GIT_COMMIT", SHA)
+    monkeypatch.setenv("SOME_SECRET_HOST", "postgres://canary-host")
+    build = bi.build_identity()
+    assert build["runtime"]["numpy"] != "absent"
+    assert "canary-host" not in str(build)
