@@ -71,7 +71,7 @@ def test_gt3_defaults_pass_all_benchmarks_zero_warnings(mode):
     c = solve_kinematics(dict(GT3_HP), -80.0, 80.0, 33, mode=mode)
     assert not (c.metadata or {}).get("warnings"), "untouched defaults must not warn"
     for b in get_kinematics_benchmarks(dict(GT3_HP), c.to_dict()):
-        assert b["status"] in ("PASS", "NOT_MODELED"), f'{b["id"]}: {b["status"]}'
+        assert b["status"] in ("PASS", "NOT_MODELED", "NO_TARGET"), f'{b["id"]}: {b["status"]}'
 
 
 @pytest.mark.parametrize("mode", ["python"])

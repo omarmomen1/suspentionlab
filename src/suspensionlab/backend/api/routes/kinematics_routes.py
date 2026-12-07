@@ -89,8 +89,9 @@ class HardpointSetInput(BaseModel):
     0.028 deg/10mm, static camber -1.2 deg, static toe 0.0 deg.
     WC.z=330 with CP.z=0 derives a 0.330 m tire radius.
     Concretely, the benchmarks these defaults were tuned to are the module's own
-    five (get_kinematics_benchmarks): ride frequency target 1.85 Hz (BENCH-01,
-    tolerance 25%), static camber target -1.25 deg (BENCH-03, 35%) and camber
+    five (get_kinematics_benchmarks): ride frequency target 1.85 Hz (BENCH-01, no longer applied: no published
+    ride-frequency band exists for an unspecified class, so BENCH-01 now reports
+    no pass or fail), static camber target -1.25 deg (BENCH-03, 35%) and camber
     gain target -0.042 deg/mm (BENCH-04, 35%). A preset that passes them is
     therefore reporting that the geometry matches the targets it was fitted to;
     the check cannot fail for the reason a user would assume it checks.
@@ -177,6 +178,8 @@ class KinematicsSolveRequest(BaseModel):
         description="Strict mode: require requested backend, forbid silent fallbacks")
     tire_radius_m: Optional[float] = Field(default=None, gt=0.1, le=1.0,
         description="Dynamic rolling tire radius [m]. Omit (null) to derive it from the hardpoints as (WC.z - CP.z)/1000; an explicit value that disagrees with the hardpoints by >15 mm is rejected with a warning (error in strict mode).")
+    vehicle_class: Optional[str] = Field(default=None,
+        description="Vehicle class the corner belongs to (road_car, gt3, high_downforce_prototype_formula, ...). BENCH-01's ride-frequency target follows the class. Omit it and no ride-frequency target is applied, because no published band exists for an unspecified class.")
 
 
 class KinematicsResponse(BaseModel):
@@ -541,6 +544,17 @@ async def solve(
         "tire_radius_m": req.tire_radius_m,
         "backend": req.backend,
     })
+    # BENCH-01's ride-frequency target follows the vehicle class, and the sweep
+    # carries no class of its own. When the caller declares one, BENCH-01 and
+    # BENCH-02 are re-evaluated against the published band for that class; the
+    # other benchmarks are left exactly as the solver produced them.
+    _bench = list(d.get("benchmarks", []))
+    if req.vehicle_class:
+        from suspensionlab.physics.kinematics import get_kinematics_benchmarks as _gkb
+        _by_id = {b["id"]: b for b in _gkb(hp_dict, d, vehicle_class=req.vehicle_class)}
+        _ride = ("BENCH-01-NAT-FREQ", "BENCH-02-STAT-DEFL")
+        _bench = [_by_id.get(b["id"], b) if b["id"] in _ride else b for b in _bench]
+
     now_iso = datetime.now(timezone.utc).isoformat()
 
     n_conv = sum(1 for c in d["converged"] if c)
@@ -622,7 +636,7 @@ async def solve(
             "structural_compliance": "NOT_MODELED_INFINITELY_STIFF_LINKS_AND_UPRIGHT",
             "disclaimer": "Kinematic solver assumes rigid links and ideal spherical joints without elastokinematic deflection.",
         }),
-        benchmarks            = d.get("benchmarks", []),
+        benchmarks            = _bench,
         numerical_status      = num_status,
         physical_status       = phys_status,
         overall_model_status  = overall_status,
@@ -658,7 +672,7 @@ async def evaluate_benchmarks(
         n_steps=req.n_steps,
     )
     d = curves.to_dict()
-    return get_kinematics_benchmarks(hp_dict, d)
+    return get_kinematics_benchmarks(hp_dict, d, vehicle_class=req.vehicle_class)
 
 
 @router.post("/solve-point", response_model=KinematicPointResponse,

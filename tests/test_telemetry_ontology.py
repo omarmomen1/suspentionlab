@@ -38,7 +38,10 @@ def test_channel_ontology_and_metadata():
         weather_ambient_c=22.5,
     )
     assert meta.vehicle_id == "FormulaStudent-2026"
-    assert "ISO 8855" in meta.coordinate_convention
+    # A metadata object with no file behind it must not name a standard. The
+    # convention is read from the file and recorded on the audit trail as
+    # coordinate_frame; an unread file is "not stated by the file".
+    assert meta.coordinate_convention == "not stated by the file"
 
 
 def test_csv_parser_with_channel_identification():

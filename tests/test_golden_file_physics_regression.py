@@ -107,9 +107,21 @@ def test_gt3_baseline_benchmarks_5_of_5_zero_warnings():
     failed = [b["id"] for b in benchmarks if b["status"] == "FAIL"]
     assert not failed, f"GT3 baseline must have 0 FAILed benchmarks, got: {failed}"
     modeled = [b for b in benchmarks if b["status"] != "NOT_MODELED"]
-    assert modeled and all(b["status"] == "PASS" for b in modeled), (
-        f"Every modeled benchmark must PASS: {[(b['id'], b['status']) for b in benchmarks]}"
+    assert modeled, "the baseline must evaluate at least one benchmark"
+    # BENCH-01 and BENCH-02 report NO_TARGET: no published ride-frequency band
+    # exists for an unspecified vehicle class, so they grade nothing rather than
+    # grading against an unverified target. Every other modeled benchmark must PASS.
+    assert all(b["status"] in ("PASS", "NO_TARGET") for b in modeled), (
+        f"Every modeled benchmark must PASS or carry no target: "
+        f"{[(b['id'], b['status']) for b in benchmarks]}"
     )
+    for b in modeled:
+        if b["status"] == "NO_TARGET":
+            assert b["error_pct"] is None, f'{b["id"]} grades nothing but reports an error'
+            assert b["reference_value_applied"] is None, f'{b["id"]} applies a target it cannot source'
+            assert b["reference_status"] == "unverified", f'{b["id"]} claims a verified reference'
+        else:
+            assert b["status"] == "PASS", f'{b["id"]}: {b["status"]}'
 
 
 # ── (d) Zero/invalid inputs fail cleanly — never PASS ───────────────────────

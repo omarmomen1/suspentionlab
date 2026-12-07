@@ -45,6 +45,7 @@ from typing import Optional, Dict, Any, List, Tuple
 
 import numpy as np
 from suspensionlab.physics.anti_geometry import compute_anti_geometry_point, compute_3d_side_view_ic
+from suspensionlab.physics import ride_frequency_targets as ride_targets
 
 # ── Attempt to import the C++ extension ──────────────────────────────────────
 # NOTE: d:\project\src\kinematics_core is on sys.path and resolves as a namespace
@@ -1019,10 +1020,11 @@ def get_kinematics_benchmarks(
     hardpoints: dict,
     sweep_data: Optional[dict] = None,
     tire_radius_m: float = 0.33,
+    vehicle_class: Optional[str] = None,
 ) -> list[dict]:
     """
     Evaluate suspension kinematics against 5 canonical vehicle dynamics benchmarks:
-    1. Front Ride Natural Frequency (Milliken & Milliken RCVD, Sec 16.2)
+    1. Front Ride Natural Frequency (no target applied: see physics/ride_frequency_targets.py)
     2. Static Deflection (Gillespie Fundamentals of Vehicle Dynamics, Ch. 5)
     3. Static Neutral Camber (Carroll Smith Tune to Win, Ch. 4)
     4. Bump Camber Recovery Rate (Dixon Suspension Analysis, Ch. 7)
@@ -1052,47 +1054,114 @@ def get_kinematics_benchmarks(
                 camber_rate = float((bump_pts[-1][1] - bump_pts[0][1]) / dz)
 
     # 1. Ride Natural Frequency
+    # The geometry supplies the static motion ratio and nothing else: the corner
+    # mass and spring rate below are fixed here, so this number moves only when
+    # the motion ratio moves. It is a motion-ratio measurement wearing a ride
+    # frequency label, and the reader is told so.
     corner_mass_kg = 340.0
     spring_k_n_per_mm = 72.0
     wheel_rate = spring_k_n_per_mm * (mr_static ** 2)
     f_n = (1.0 / (2.0 * math.pi)) * math.sqrt((wheel_rate * 1000.0) / corner_mass_kg)
-    f_n_ref = 1.85
-    f_n_err = abs(f_n - f_n_ref) / f_n_ref * 100.0
+    # The target follows the car class, from the one table in
+    # physics/ride_frequency_targets.py. A class with no published band gets no
+    # target and no verdict: the nearest bands print as context instead.
+    class_target = ride_targets.class_target(vehicle_class)
+    if class_target:
+        lo, hi = class_target["low_hz"], class_target["high_hz"]
+        ref_hz = (lo + hi) / 2.0
+        err = 0.0 if lo <= f_n <= hi else (
+            (lo - f_n) / lo * 100.0 if f_n < lo else (f_n - hi) / hi * 100.0
+        )
+        status = "PASS" if err == 0.0 else ("WARN" if err <= 10.0 else "FAIL")
+        reference_source = "; ".join(class_target["sources"])
+        reference_value = round(ref_hz, 2)
+        reference_status = "published"
+        tolerance_pct = None
+        target_band = {
+            "vehicle_class": vehicle_class,
+            "low_hz": lo,
+            "high_hz": hi,
+            "sources": class_target["sources"],
+            "source_urls": class_target["source_urls"],
+            "note": class_target["note"],
+        }
+        description = (
+            f"Natural frequency of a fixed 340 kg corner on a fixed 72 N/mm spring through "
+            f"this corner's static motion ratio, compared with the published "
+            f"{vehicle_class.replace('_', ' ')} band {lo:g}-{hi:g} Hz. It changes only when "
+            f"the motion ratio changes."
+        )
+    else:
+        ref_hz = ride_targets.LEGACY_TARGET_HZ
+        err = None
+        status = "NO_TARGET"
+        reference_source = ride_targets.NO_PUBLISHED_TARGET_SOURCE
+        reference_value = ride_targets.LEGACY_TARGET_HZ
+        reference_status = "unverified"
+        tolerance_pct = None
+        target_band = None
+        description = (
+            "Natural frequency of a fixed 340 kg corner on a fixed 72 N/mm spring through "
+            "this corner's static motion ratio, so it changes only when the motion ratio "
+            "changes. No published ride-frequency band exists for "
+            + (f"the {vehicle_class.replace('_', ' ')} class" if vehicle_class else "an unspecified vehicle class")
+            + ", so no target is applied and no pass or fail is reported."
+        )
     benchmarks.append({
         "id": "BENCH-01-NAT-FREQ",
         "name": "Front Ride Natural Frequency",
-        "reference_source": "Milliken & Milliken RCVD (1995), Sec 16.2",
-        "reference_value": f_n_ref,
+        "reference_source": reference_source,
+        "reference_value": reference_value,
+        "reference_status": reference_status,
+        "reference_value_applied": reference_value if class_target else None,
+        "target_band": target_band,
         "production_value": round(f_n, 2),
         "unit": "Hz",
-        "error_pct": round(f_n_err, 1),
-        "tolerance_pct": 25.0,
-        "status": "PASS" if f_n_err <= 25.0 else ("WARN" if f_n_err <= 40.0 else "FAIL"),
-        "description": "Sprung mass natural ride frequency target for high-performance sports / formula suspension.",
+        "error_pct": None if err is None else round(err, 1),
+        "tolerance_pct": tolerance_pct,
+        "status": status,
+        "description": description,
+        "nearest_published_bands": ride_targets.nearest_bands_context() if not class_target else [],
     })
 
     # 2. Static Deflection
-    # Gillespie Ch. 5 gives the exact relation f_n = (1/2pi)*sqrt(g/delta_stat),
-    # i.e. delta_stat and BENCH-01's ride frequency are the same quantity.
-    # The previous hardcoded reference (29.5 mm, a ~2.9 Hz race-car value) was
-    # mathematically incompatible with BENCH-01's 1.85 Hz reference (which
-    # implies 72.6 mm): no geometry could pass both. The reference is now
-    # derived from the BENCH-01 target frequency via Gillespie's relation, so
-    # the pair is internally consistent by construction.
+    # The production value is the static sag implied by this corner's own natural
+    # frequency through Gillespie's exact relation, f_n = (1/2pi)*sqrt(g/delta_stat).
+    # The reference shown is the same relation evaluated at the legacy target, which
+    # has no published source: it is printed for continuity and is not applied.
     delta_stat = (9.81 * 1000.0) / ((2.0 * math.pi * f_n) ** 2) if f_n > 0.1 else 30.0
-    delta_ref = round((9.81 * 1000.0) / ((2.0 * math.pi * f_n_ref) ** 2), 1)
-    delta_err = abs(delta_stat - delta_ref) / delta_ref * 100.0
+    delta_ref = round((9.81 * 1000.0) / ((2.0 * math.pi * ref_hz) ** 2), 1)
     benchmarks.append({
         "id": "BENCH-02-STAT-DEFL",
         "name": "Static Wheel Deflection",
-        "reference_source": "Gillespie Fundamentals of Vehicle Dynamics (1992), Ch. 5 (delta = g/(2*pi*f_n)^2 at the BENCH-01 reference frequency)",
+        "reference_source": (
+            ("Derived from the class target through Gillespie, Fundamentals of Vehicle Dynamics "
+             "(1992), Ch. 5: delta = g/(2*pi*f_n)^2. It restates BENCH-01 as a sag, so it is not "
+             "an independent reference.")
+            if class_target else
+            ("Derived from the legacy ride-frequency target (no published source) through "
+             "Gillespie, Fundamentals of Vehicle Dynamics (1992), Ch. 5: delta = g/(2*pi*f_n)^2. "
+             "Not an independent reference.")
+        ),
         "reference_value": delta_ref,
+        "reference_status": "published" if class_target else "unverified",
+        "reference_value_applied": delta_ref if class_target else None,
         "production_value": round(delta_stat, 1),
         "unit": "mm",
-        "error_pct": round(delta_err, 1),
-        "tolerance_pct": 30.0,
-        "status": "PASS" if delta_err <= 30.0 else ("WARN" if delta_err <= 50.0 else "FAIL"),
-        "description": "Static ride height sag under nominal sprung quarter vehicle load.",
+        "error_pct": (
+            None if class_target is None else
+            round(abs(delta_stat - delta_ref) / delta_ref * 100.0, 1)
+        ),
+        "tolerance_pct": None,
+        "status": (
+            "NO_TARGET" if class_target is None else
+            ("PASS" if abs(delta_stat - delta_ref) / delta_ref * 100.0 <= 30.0 else "WARN")
+        ),
+        "description": (
+            "Static wheel deflection implied by this corner's own natural frequency, "
+            "delta = g/(2*pi*f_n)^2 (Gillespie, Ch. 5). It restates BENCH-01 as a sag, so "
+            "it carries no information about the geometry beyond the motion ratio."
+        ),
     })
 
     # 3. Static Neutral Camber

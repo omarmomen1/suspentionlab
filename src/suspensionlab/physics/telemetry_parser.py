@@ -94,6 +94,60 @@ def _speed_unit_in_header(raw_name: str):
     return None
 
 
+# Acceleration channels are stored in g. A header that states m/s^2 has to be
+# divided by standard gravity on the way in, for the same reason a km/h speed is
+# converted: the number means something else in the wrong unit and nothing
+# downstream can tell which it got.
+_ACCEL_KEYS = ("lat_g", "long_g", "vert_g")
+_STANDARD_GRAVITY = 9.80665
+
+
+def _accel_unit_in_header(raw_name: str):
+    """The acceleration unit a header states, and the factor that turns it into g.
+
+    Returns None when the header states no acceleration unit, in which case the
+    ontology's g is assumed and a warning says so.
+    """
+    low = raw_name.strip().lower().replace("²", "2")
+    if "m/s2" in low or "m/s^2" in low or "ms-2" in low or "m s-2" in low:
+        return ("m/s^2", 1.0 / _STANDARD_GRAVITY)
+    if "mg" in low:
+        return ("mg", 1.0 / (1000.0 * _STANDARD_GRAVITY))
+    if "g)" in low or "g]" in low or low.endswith(" g") or "(g" in low:
+        return ("g", 1.0)
+    return None
+
+
+def _accel_unit_stated(raw_name: str) -> bool:
+    return _accel_unit_in_header(raw_name) is not None
+
+
+# ── Coordinate frame ────────────────────────────────────────────────────────
+# The app works in ISO 8855 (x forward, y left, z up, yaw positive
+# counter-clockwise from above). A file that states SAE J670 (y right, z down,
+# yaw positive clockwise) has to be converted on the way in, and a file that
+# states nothing must not be labelled as either: guessing the sign of a lateral
+# acceleration is worse than saying it was not verified.
+_FRAME_ISO = "ISO 8855"
+_FRAME_SAE = "SAE J670"
+_FRAME_UNVERIFIED = "not stated by the file"
+
+
+def detect_frame_statement(text: str):
+    """The coordinate frame a telemetry file states, if it states one.
+
+    Looks only at comment and metadata lines before the data (MoTeC and AiM both
+    write a header block), never at the data itself. Returns one of ISO 8855,
+    SAE J670, or _FRAME_UNVERIFIED.
+    """
+    low = text.lower()
+    if "sae j670" in low or "sae-j670" in low or "sae_j670" in low:
+        return _FRAME_SAE
+    if "iso 8855" in low or "iso-8855" in low or "iso_8855" in low or "iso8855" in low:
+        return _FRAME_ISO
+    return _FRAME_UNVERIFIED
+
+
 @dataclass
 class ChannelInfo:
     """Metadata for an identified telemetry channel."""
@@ -135,7 +189,9 @@ class VehicleSessionMetadata:
     setup_identifier: str = "Base"
     weather_ambient_c: float = 20.0
     track_temp_c: float = 30.0
-    coordinate_convention: str = "ISO 8855 (X-Forward, Y-Left, Z-Up)"
+    # Not defaulted to a standard: a file whose axes nobody read must not be
+    # labelled. parse_telemetry_csv records what the file stated in ``_frame``.
+    coordinate_convention: str = "not stated by the file"
 
 
 
@@ -197,6 +253,15 @@ def identify_channels(headers: list[str]) -> dict[str, ChannelInfo]:
             stated = _speed_unit_in_header(raw_name)
             if stated is not None:
                 unit, scale = stated
+        if std_key in _ACCEL_KEYS:
+            stated = _accel_unit_in_header(raw_name)
+            if stated is not None:
+                unit, scale = stated
+            else:
+                warnings.append(
+                    f"Column '{raw_name.strip()}' states no acceleration unit; stored as g. "
+                    "Put the unit in the header (for example 'Lat Accel (m/s^2)') to have it converted."
+                )
         if std_key == "speed" and not _header_states_speed_unit(raw_name):
             warnings.append(
                 f"Column '{raw_name.strip()}' carries no unit; speed assumed in m/s. "
@@ -400,8 +465,34 @@ def parse_telemetry_csv(content: str) -> dict:
         alignment_operations=[],
     )
 
+    # Coordinate frame: read what the file states, convert if it states SAE J670,
+    # and record which conversion was applied. A file that states nothing is left
+    # alone and marked unverified rather than labelled ISO 8855 by default.
+    frame_stated = detect_frame_statement(content[:20000])
+    frame_applied = None
+    if frame_stated == _FRAME_SAE:
+        # SAE J670 is y right, z down, yaw clockwise: the sign of every lateral,
+        # vertical and angular-rate channel is the opposite of ISO 8855.
+        flipped = []
+        for key in ("lat_g", "long_g", "vert_g", "yaw_rate", "roll_rate", "pitch_rate", "steer_deg"):
+            if key in data and data[key]:
+                data[key] = [-v if math.isfinite(v) else v for v in data[key]]
+                flipped.append(key)
+        frame_applied = f"{_FRAME_SAE} to {_FRAME_ISO}: negated {', '.join(flipped) if flipped else 'no channels present'}"
+        modifications_log.append(frame_applied)
     data['_channel_info'] = channel_map  # type: ignore[assignment]
-    data['_audit_trail'] = audit.to_dict()  # type: ignore[assignment]
+    audit_dict = audit.to_dict()
+    # Recorded on the audit trail rather than as a new top-level key, so nothing
+    # that iterates channels mistakes it for one.
+    audit_dict["coordinate_frame"] = {
+        "stated": frame_stated,
+        "conversion_applied": frame_applied,
+        "note": (
+            f"File states {frame_stated}; converted on the way in." if frame_applied
+            else f"File states {frame_stated}; no conversion applied and no standard is claimed."
+        ),
+    }
+    data['_audit_trail'] = audit_dict  # type: ignore[assignment]
     return data
 
 

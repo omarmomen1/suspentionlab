@@ -212,7 +212,10 @@ CONTRACTS: Dict[str, ModelCapabilityContract] = {
             "No aerodynamic downforce or ground-effect coupling."
         ],
         recommended_use_cases=[
-            "Primary ride frequency and damping ratio optimization (0.8–2.5 Hz).",
+            # The model's useful domain, not a class target: the published class bands run
+            # from 0.5 to 5.0 Hz (physics/ride_frequency_targets.py), and the top of this
+            # range is where the linear model stops being informative, not where a class sits.
+            "Primary ride frequency and damping ratio optimization (0.8–2.5 Hz; the published class bands run 0.5-5.0 Hz).",
             "Wheel-hop resonance tuning and damping (10–15 Hz).",
             "Damper dyno curve evaluation and equivalent linearization."
         ]
