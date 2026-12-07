@@ -130,8 +130,12 @@ Local (Linux, Python 3.10, numpy 2.2, the golden file's capture environment):
 - frozen-hash guard, wave66 re-cert guard, reconciliation, both reference test files, the limit
   test and `tests/physics`: 63 passed, 1 skipped (native runtime binary absent).
 
-GitHub Actions on the final head: see the check list on PR #137. Every blocking job must be green
-before merge; the quarantined legacy Playwright job is non-blocking by name.
+GitHub Actions on the final head: the Golden-File Physics & Truthfulness Regression gate passed
+with 12 passed and 1 skipped, on CI's Python 3.11 rather than only on the capture environment
+recorded in the file. That matters here more than usual: a hash captured on one machine can be a
+lie on another, which is the reason the frozen-file protocol exists. Python Unit Tests passed with
+3037 passed and 534 skipped. Every blocking job is green; the quarantined legacy Playwright job is
+non-blocking by name.
 
 ## Change-control note
 
