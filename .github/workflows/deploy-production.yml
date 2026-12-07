@@ -62,11 +62,18 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-  # ── Job 2: Database Migration & Production Deploy ────────────────────────────
+  # ── Job 2: Physics & Golden Gate (the deploy path's physics evidence) ────────
+  # Reusable workflow, also run on pull requests. The deploy job needs it, so a
+  # red gate (or a deleted job) stops the deploy from starting.
+  physics-gate:
+    name: Physics & Golden Deploy Gate
+    uses: ./.github/workflows/physics-deploy-gate.yml
+
+  # ── Job 3: Database Migration & Production Deploy ────────────────────────────
   deploy:
     name: Deploy (Neon Migration, Backend & Frontend Vercel Sync)
     runs-on: ubuntu-latest
-    needs: verify
+    needs: [verify, physics-gate]
     env:
       PYTHONPATH: src
 
