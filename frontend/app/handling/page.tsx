@@ -81,6 +81,7 @@ import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
+import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
 
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
@@ -419,15 +420,17 @@ function HandlingDashboard() {
   const limitingAxle = diagramData?.limiting_axle ?? "BALANCED";
 
   // Operating tire point (apex midpoint)
-  const midPt = useMemo(() => {
-    if (!diagramData?.points || diagramData.points.length === 0) return null;
-    const idx = Math.min(Math.floor(diagramData.points.length * 0.6), diagramData.points.length - 1);
-    return diagramData.points[idx];
-  }, [diagramData]);
+  // The row at the lateral acceleration this panel is labelled with, not a fraction of however
+  // many rows the sweep returned. lib/tireStates.ts owns the rule.
+  const tireState = useMemo(
+    () => tireStateAtAy(diagramData?.points as TireStateRow[] | undefined),
+    [diagramData],
+  );
+  const tireRow = tireStateRow(tireState);
 
   // Per-wheel utilization exactly as the solver reported it. The panel used to multiply the
   // axle figure by 0.75/1.15/0.78/1.08 to make four wheels look plausible; nothing does now.
-  const cornerUtil = useMemo(() => cornerUtilisation(midPt as Record<string, unknown> | null), [midPt]);
+  const cornerUtil = useMemo(() => cornerUtilisation(tireRow), [tireRow]);
 
   // V2 verdict. The handling model reports UNVALIDATED | PROVISIONAL | VALIDATED.
   // A VALIDATED tier is only meaningful with measured data behind it. Nothing on this page is
@@ -1153,12 +1156,12 @@ function HandlingDashboard() {
                       label keeps its width, and the row is a two-line block when it needs to be. */}
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 pb-2 border-b border-[#222]">
                     <span className="text-xs font-bold text-gray-200 uppercase tracking-wider flex items-center gap-2 min-w-0 leading-tight">
-                      <Car size={14} className="text-signal shrink-0" /> 4-Corner Tire States (Operating Point @ 0.7G Ay)
+                      <Car size={14} className="text-signal shrink-0" /> 4-Corner Tire States (Operating Point @ {TIRE_STATE_AY_G.toFixed(2)}G Ay)
                     </span>
                     <span className="text-xs text-signal font-mono shrink-0 whitespace-nowrap">Pacejka MF 5.2 Combined Slip</span>
                   </div>
 
-                  {midPt && (
+                  {tireRow && (
                     <div className="grid grid-cols-2 gap-4">
                       {/* Front Left */}
                       <div className="p-3 bg-[#0d0d10] border border-[#222] rounded-lg">
@@ -1166,8 +1169,8 @@ function HandlingDashboard() {
                           <span>Front Left (Inner)</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
-                          <div>Fz: <span className="text-white">{midPt.Fz_fl} N</span></div>
-                          <div>Slip α: <span className="text-white">{midPt.alpha_f_deg}°</span></div>
+                          <div>Fz: <span className="text-white">{tireRow.Fz_fl} N</span></div>
+                          <div>Slip α: <span className="text-white">{tireRow.alpha_f_deg}°</span></div>
                           <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.fl)} μ</span></div>
                         </div>
                       </div>
@@ -1178,8 +1181,8 @@ function HandlingDashboard() {
                           <span>Front Right (Outer)</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
-                          <div>Fz: <span className="text-white">{midPt.Fz_fr} N</span></div>
-                          <div>Slip α: <span className="text-white">{midPt.alpha_f_deg}°</span></div>
+                          <div>Fz: <span className="text-white">{tireRow.Fz_fr} N</span></div>
+                          <div>Slip α: <span className="text-white">{tireRow.alpha_f_deg}°</span></div>
                           <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.fr)} μ</span></div>
                         </div>
                       </div>
@@ -1190,8 +1193,8 @@ function HandlingDashboard() {
                           <span>Rear Left (Inner)</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
-                          <div>Fz: <span className="text-white">{midPt.Fz_rl} N</span></div>
-                          <div>Slip α: <span className="text-white">{midPt.alpha_r_deg}°</span></div>
+                          <div>Fz: <span className="text-white">{tireRow.Fz_rl} N</span></div>
+                          <div>Slip α: <span className="text-white">{tireRow.alpha_r_deg}°</span></div>
                           <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.rl)} μ</span></div>
                         </div>
                       </div>
@@ -1202,11 +1205,25 @@ function HandlingDashboard() {
                           <span>Rear Right (Outer)</span>
                         </div>
                         <div className="text-xs text-gray-400 space-y-0.5 font-mono">
-                          <div>Fz: <span className="text-white">{midPt.Fz_rr} N</span></div>
-                          <div>Slip α: <span className="text-white">{midPt.alpha_r_deg}°</span></div>
+                          <div>Fz: <span className="text-white">{tireRow.Fz_rr} N</span></div>
+                          <div>Slip α: <span className="text-white">{tireRow.alpha_r_deg}°</span></div>
                           <div>Utilization: <span className="text-signal">{formatUtilisation(cornerUtil.rr)} μ</span></div>
                         </div>
                       </div>
+                    </div>
+                  )}
+
+                  {tireState?.kind === "interpolated" && (
+                    <div className="text-xs text-amber-300/90">
+                      No solved row at {TIRE_STATE_AY_G.toFixed(2)} g. These values are interpolated between the
+                      solved rows at {tireState.below_g.toFixed(3)} g and {tireState.above_g.toFixed(3)} g, so they are
+                      derived, not solved.
+                    </div>
+                  )}
+                  {tireState?.kind === "unreachable" && (
+                    <div className="text-xs text-amber-300/90">
+                      This sweep does not reach {TIRE_STATE_AY_G.toFixed(2)} g (rows run {tireState.min_g.toFixed(3)} to{" "}
+                      {tireState.max_g.toFixed(3)} g), so there is no tire state to show at this operating point.
                     </div>
                   )}
 
