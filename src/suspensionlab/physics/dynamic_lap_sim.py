@@ -1065,10 +1065,17 @@ class DynamicLapSimulator:
         arb_f = 0.5 * p.k_arb_front_nm * (def_fl - def_fr)
         arb_r = 0.5 * p.k_arb_rear_nm * (def_rl - def_rr)
 
-        F_susp_fl = p.k_spring_front_nm * def_fl + p.c_damper_front_nsm * v_def_fl + arb_f
-        F_susp_fr = p.k_spring_front_nm * def_fr + p.c_damper_front_nsm * v_def_fr - arb_f
-        F_susp_rl = p.k_spring_rear_nm * def_rl + p.c_damper_rear_nsm * v_def_rl + arb_r
-        F_susp_rr = p.k_spring_rear_nm * def_rr + p.c_damper_rear_nsm * v_def_rr - arb_r
+        # k_spring_*_nm and c_damper_*_nsm are quoted at the spring/damper (motion_ratio is
+        # spring travel / wheel travel), so both reach the wheel through the same lever:
+        # wheel rate = k * MR^2 and wheel damping = c * MR^2.
+        k_wf = p.k_spring_front_nm * p.motion_ratio_front ** 2
+        k_wr = p.k_spring_rear_nm * p.motion_ratio_rear ** 2
+        c_wf = p.c_damper_front_nsm * p.motion_ratio_front ** 2
+        c_wr = p.c_damper_rear_nsm * p.motion_ratio_rear ** 2
+        F_susp_fl = k_wf * def_fl + c_wf * v_def_fl + arb_f
+        F_susp_fr = k_wf * def_fr + c_wf * v_def_fr - arb_f
+        F_susp_rl = k_wr * def_rl + c_wr * v_def_rl + arb_r
+        F_susp_rr = k_wr * def_rr + c_wr * v_def_rr - arb_r
 
         # ── 3. Aerodynamics with Dynamic Ride Height & Attitude Coupling ──────
         rh_f = max(5.0, p.ref_ride_height_front_mm + (st.heave_z_s - p.a_m * st.pitch_theta) * 1000.0)
@@ -2334,8 +2341,8 @@ def solve_dynamic_lap(
     sec_times = [total_time / n_sec] * n_sec
 
     # Front ARB balance
-    K_f = (p.k_spring_front_nm + p.k_arb_front_nm) * p.tw_f_m ** 2 / 2.0
-    K_r = (p.k_spring_rear_nm + p.k_arb_rear_nm) * p.tw_r_m ** 2 / 2.0
+    K_f = (p.k_spring_front_nm * p.motion_ratio_front ** 2 + p.k_arb_front_nm) * p.tw_f_m ** 2 / 2.0
+    K_r = (p.k_spring_rear_nm * p.motion_ratio_rear ** 2 + p.k_arb_rear_nm) * p.tw_r_m ** 2 / 2.0
     arb_bal = K_f / max(K_f + K_r, 1.0)
 
     # Tyre utilisation, measured against what the tyre model itself can make at each
