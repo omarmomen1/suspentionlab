@@ -56,7 +56,9 @@ def test_peak_grip_is_the_saturation_point():
     assert _saturated_at(p, peak + 2e-3), "no axle is saturated just above the reported peak"
 
 
-def test_peak_grip_sits_between_the_last_free_point_and_the_first_saturated_point():
+def test_invariant_peak_grip_sits_between_the_last_free_point_and_the_first_saturated_point():
+    # An invariant, not a proof of the fix: it also holds on master. It stops a later change from
+    # putting the peak outside the bracket the sweep found.
     d = compute_handling_diagram_bounded(_car(20000.0), speed_kph=100.0)
     pts = d["points"]
     assert pts[-1]["state"] in SATURATED
