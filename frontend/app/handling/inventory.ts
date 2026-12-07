@@ -18,7 +18,7 @@ const item = (
 
 /** The four numbers in the cockpit card, in cockpit order. */
 export const HANDLING_NUMBERS: StudioItem[] = [
-  item("handling.number.understeer_gradient", "Understeer gradient", "number", 1),
+  item("handling.number.understeer_gradient", "Understeer, 0.08-0.35 G mean", "number", 1),
   item("handling.number.peak_lat_g", "Peak lateral grip", "number", 1),
   item("handling.number.yaw_time_constant", "Yaw time constant", "number", 1),
   item("handling.number.limiting_axle", "Limiting axle", "number", 1),
