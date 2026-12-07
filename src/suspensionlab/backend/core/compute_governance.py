@@ -30,7 +30,7 @@ import os
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, AsyncGenerator, Callable
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from suspensionlab.backend.security.auth import UserContext, verify_api_key
 
 logger = logging.getLogger(__name__)
@@ -439,13 +439,49 @@ async def _maybe_await(val, default=1):
 INLINE_COUNTER_TTL_S = 300  # safety expiry so crashed requests cannot leak slots
 
 
+def _route_label(request: Request | None) -> str | None:
+    """The path that took the lease, recorded so a stuck lease is diagnosable."""
+    try:
+        return request.url.path if request is not None else None
+    except Exception:  # pragma: no cover - a URL that cannot be read is not a failure
+        return None
+
+
+async def _meter_inline_solve(user: UserContext) -> None:
+    """Meter one monthly simulation through the durable counter.
+
+    Raises 402 when the plan's monthly quota is spent. Metering must not be
+    skipped just because Redis is down, which is why this is a DB write rather
+    than a Redis increment.
+    """
+    from suspensionlab.backend.database.core import SessionLocal
+
+    try:
+        async with SessionLocal() as meter_db:
+            await meter_simulation(meter_db, user.user_id, str(user.plan))
+    except HTTPException:
+        raise
+    except Exception:
+        logger.warning("inline_compute_guard: DB metering fallback failed for user %s.", user.user_id)
+
+
 async def inline_compute_guard(
+    request: Request,
     user: UserContext = Depends(verify_api_key),
 ) -> AsyncGenerator[UserContext, None]:
-    """Lightweight concurrency guard for synchronous inline simulation endpoints.
+    """Per-plan concurrency cap for inline simulation endpoints.
 
-    Incr / Decr a Redis counter per-user to enforce PLAN_CONCURRENCY caps.
-    Enforces monthly quota limits per tier with 402 Payment Required response.
+    Two enforcement paths, one cap (PLAN_CONCURRENCY):
+
+    * Redis available - a per-user counter, decremented when the request ends;
+    * Redis unavailable - a lease row in `inline_solve_leases`, heartbeated while
+      the solve runs and reaped if the process holding it dies. See
+      `core/inline_leases.py`.
+
+    The second path is the one production runs: the deployed API reports
+    `redis: disabled_in_process` on /ready. It used to log "inline concurrency cap
+    not enforced" and let the request through, so no plan was capped at all on
+    those routes.
     """
     try:
         from suspensionlab.backend.core.redis_client import get_async_redis_conn
@@ -454,18 +490,11 @@ async def inline_compute_guard(
         redis_conn = None
 
     if redis_conn is None:
-        logger.warning("inline_compute_guard: Redis unavailable — inline concurrency cap not enforced.")
-        # Pass B: metering must NOT silently skip when Redis is down — record
-        # and enforce the monthly quota via the durable DB fallback.
-        from suspensionlab.backend.database.core import SessionLocal
-        try:
-            async with SessionLocal() as meter_db:
-                await meter_simulation(meter_db, user.user_id, str(user.plan))
-        except HTTPException:
-            raise
-        except Exception:
-            logger.warning("inline_compute_guard: DB metering fallback failed for user %s.", user.user_id)
-        yield user
+        from suspensionlab.backend.core.inline_leases import inline_lease
+
+        async with inline_lease(user=user, route=_route_label(request)):
+            await _meter_inline_solve(user)
+            yield user
         return
 
     key = f"inline_conc:{user.user_id}"
