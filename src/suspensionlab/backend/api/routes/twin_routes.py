@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -139,6 +140,7 @@ async def twin_dyno_report(
     twin_id: str,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
+    gate=Depends(solver_gate),
 ):
     """
     Dyno Day in a Box (Tier A2): everything a chief engineer needs on one page —

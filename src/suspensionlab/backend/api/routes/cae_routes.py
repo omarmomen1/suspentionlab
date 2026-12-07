@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.shared.models import PlanTier
@@ -90,6 +91,7 @@ async def import_cae_run_endpoint(
 async def compare_cae_solver_endpoint(
     req: CaeCompareRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Compares an external CAE solver result side-by-side with SuspensionLab PRO forward ODE simulation.
@@ -127,6 +129,7 @@ async def export_cae_deck_endpoint(
     format_type: str,
     req: CaeExportRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Generates validated syntax export decks for MSC Adams (.adm, .cmd, .py) or MATLAB (.m).

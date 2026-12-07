@@ -10,9 +10,10 @@ from __future__ import annotations
 
 from typing import Any, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.physics.model_validity import (
     assess_lap_sim,
     assess_quarter_car,
@@ -31,7 +32,7 @@ class ValidityRequest(BaseModel):
 
 
 @router.post("/validity")
-async def model_validity(req: ValidityRequest):
+async def model_validity(req: ValidityRequest, gate: Any = Depends(solver_gate)):
     """
     Compute the MODEL VALIDITY score and checklist for a given model config.
 

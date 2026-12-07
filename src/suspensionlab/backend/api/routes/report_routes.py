@@ -8,6 +8,7 @@ from pydantic import BaseModel
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.services.build_id import resolve_build_id
 from suspensionlab.shared.models import SimulateRequest, PlanTier
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext, verify_api_key
@@ -76,6 +77,7 @@ async def generate_iso_report(
     request_data: SimulateRequest,
     user: UserContext = Depends(require_permission(Permission.REPORT_EXPORT)),
     db: AsyncSession = Depends(get_db_dependency),
+    gate=Depends(solver_gate),
 ):
     """
     Generate an HTML report of the ISO 2631-1 Wk-weighted vibration analysis

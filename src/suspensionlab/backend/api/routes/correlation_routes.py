@@ -17,6 +17,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
@@ -203,6 +204,7 @@ async def compare_model_endpoint(
 async def detect_events_endpoint(
     req: DetectEventsRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Deterministic Vehicle Dynamics Anomaly & Event Detection (11 categories).
@@ -266,6 +268,7 @@ async def detect_events_endpoint(
 async def compare_sessions_endpoint(
     req: CompareSessionsRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Lap A vs Lap B / Setup 1 vs Setup 2 Session Comparison.

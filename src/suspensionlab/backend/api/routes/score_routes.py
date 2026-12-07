@@ -19,6 +19,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.core.compute_governance import inline_compute_guard
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.setup_score import SetupScore
@@ -71,6 +72,7 @@ async def submit_score(
     req: SubmitScoreRequest,
     user=Depends(inline_compute_guard),
     db: AsyncSession = Depends(get_db_dependency),
+    gate=Depends(solver_gate),
 ):
     """Score a setup and (implicitly) add it to the anonymous fleet benchmark."""
     if req.vehicle_class not in VEHICLE_CLASSES:

@@ -23,6 +23,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 logger = logging.getLogger(__name__)
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_plan, verify_api_key, UserContext
 from suspensionlab.backend.core.compute_timeout import run_with_timeout
@@ -552,6 +553,7 @@ async def simulate_lap_endpoint(
     request_data: Dict[str, Any],
     user: UserContext = Depends(verify_api_key),
     _limiter: Any = Depends(RateLimiter("rate_limit_simulate")),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Locked JSON Contract endpoint for Coupled 3-Pass GGV & Closed-Loop QSS Lap Solver.
@@ -1168,6 +1170,7 @@ async def get_ggv_envelope(
     aero_cd: float = 0.95,
     n_speeds: int = 40,
     user=Depends(verify_api_key),
+    gate: Any = Depends(solver_gate),
 ):
     """Return the pre-computed GGV envelope for a vehicle configuration.
 
@@ -1214,6 +1217,7 @@ async def get_ggv_envelope(
 async def setup_sensitivity(
     request_data: Dict[str, Any],
     user=Depends(verify_api_key),
+    gate: Any = Depends(solver_gate),
 ):
     """Compute setup sensitivity: how does changing suspension settings affect
     load transfer, aero balance, and understeer tendency?
@@ -1322,6 +1326,7 @@ async def setup_sensitivity(
 async def get_lap_corners(
     request_data: Dict[str, Any],
     user=Depends(verify_api_key),
+    gate: Any = Depends(solver_gate),
 ):
     """Detect and analyze corners on a circuit with entry/apex/exit speeds and braking metrics."""
     from suspensionlab.physics.corner_analysis import analyze_lap_corners, classify_zones
