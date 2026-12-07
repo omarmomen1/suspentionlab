@@ -102,6 +102,19 @@ moves `seam_gap_ms`, `seam_excess_ms2` and `seam_speed_change_ms` (the fields #1
 its corner loads feed the seam integration. 22 fields in all; no fourth case enters and no case
 leaves.
 
+Why `preset-fsae-300kg|circuit` keeps its lap time and peak g while its loads change: that solve is
+never grip-limited. None of its 282 curved nodes reaches the engine's own lateral limit (the highest
+achieved-to-limit ratio is 0.81 on this branch, 0.77 on master), so its speeds are set by the
+longitudinal limits and the elevation profile. The correction does lower the lateral limit at its
+peak-g node from 29.70 to 28.34 m/s2 (-4.6%), but the car only asks for 22.16 m/s2 there, so no
+node's speed changes: the loads move at the same `a_y` and the lap time and peak g are bit-identical.
+No limiter binds at that node either, the inside wheels still carry 618 and 995 N. Every other case
+is fully grip-limited: `gt3|circuit` 282 of 282 curved nodes at the limit, both skidpads 251 of 251.
+That is also why `gt3|circuit` moves more than `gt3|skidpad`: at the peak node the circuit carries
+16,756 N of vertical load against 13,521 N on the skidpad, because of downforce at 41.5 m/s against
+25.1 m/s, and a tyre loses more grip per newton of transfer as load rises. Same cause, -3.71% of
+capacity on the circuit against -2.54% on the skidpad.
+
 The count is 22 rather than the 20 fields put to the owner at 01:39 because #112 added seam
 metrics to a case that was already in scope: two of the moved fields are those diagnostics, fed by
 the corrected corner loads. The fix did not reach further than approved; a different fix added a
