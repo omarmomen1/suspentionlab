@@ -43,7 +43,7 @@ import StudioCard from "../../components/studio/StudioCard";
 import {
   BAR_STEP_LESSON,
   BAR_STEP_NM_PER_RAD,
-  KUS_AT_LIMIT_LABEL,
+  kusAtLimitLabel,
   KUS_DASH_REASON,
   KUS_LIMIT_READING_G,
   KUS_MEAN_LABEL,
@@ -605,7 +605,7 @@ function HandlingDashboard() {
               statusLabel={verdictText}
               heroes={[
                 { label: KUS_MEAN_LABEL, value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
-                { label: KUS_AT_LIMIT_LABEL, value: isRunning ? null : kusAtG(diagramData?.points, KUS_LIMIT_READING_G), unit: "deg/G", decimals: 2 },
+                { label: kusAtLimitLabel(assumptionsWarnings), value: isRunning ? null : kusAtG(diagramData?.points, KUS_LIMIT_READING_G), unit: "deg/G", decimals: 2 },
                 { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
                 { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
               ]}

@@ -4,7 +4,14 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { barStepRows, kusAtG, KUS_LIMIT_READING_G } from "../lib/handlingBalance";
+import {
+  barStepRows,
+  kusAtG,
+  kusAtLimitLabel,
+  KUS_AT_LIMIT_DEFAULT_RC_LABEL,
+  KUS_AT_LIMIT_LABEL,
+  KUS_LIMIT_READING_G,
+} from "../lib/handlingBalance";
 
 const pts = (rows: Array<[number, number]>) => rows.map(([ay_g, kus_deg_per_g]) => ({ ay_g, kus_deg_per_g }));
 
@@ -54,5 +61,27 @@ describe("barStepRows", () => {
     const limit = barStepRows(soft, short).find((r) => r.key === "kus_limit")!;
     expect(limit.after).toBeNull();
     expect(limit.change).toBeNull();
+  });
+});
+
+describe("kusAtLimitLabel", () => {
+  // The sentence the handling diagram route emits when no K&C LUT supplies rc_f / rc_r.
+  const defaulted = ["Roll center heights defaulted (0.10 m front / 0.12 m rear) without a K&C LUT."];
+
+  it("qualifies the 1 G label when the heights behind it were defaulted", () => {
+    expect(kusAtLimitLabel(defaulted)).toBe(KUS_AT_LIMIT_DEFAULT_RC_LABEL);
+  });
+
+  it("leaves the label alone when a K&C source supplied the heights", () => {
+    expect(kusAtLimitLabel([])).toBe(KUS_AT_LIMIT_LABEL);
+    expect(kusAtLimitLabel(null)).toBe(KUS_AT_LIMIT_LABEL);
+  });
+
+  it("is not triggered by an unrelated assumption warning", () => {
+    expect(kusAtLimitLabel(["Aero C_l defaulted to 1.20 (not specified in request)."])).toBe(KUS_AT_LIMIT_LABEL);
+  });
+
+  it("keeps the plain reading when the notice mentions roll centre but not defaulting", () => {
+    expect(kusAtLimitLabel(["Roll center migration not modeled."])).toBe(KUS_AT_LIMIT_LABEL);
   });
 });

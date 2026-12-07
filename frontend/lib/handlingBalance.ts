@@ -22,6 +22,23 @@ export const BAR_STEP_NM_PER_RAD = 15000;
 export const KUS_MEAN_LABEL = "Understeer, 0.08-0.35 G mean";
 export const KUS_AT_LIMIT_LABEL = "Understeer at 1 G";
 
+/**
+ * The same reading while the solve runs on defaulted roll centre heights. Until a K&C LUT
+ * supplies rc_f / rc_r, the 1 G number inherits 0.10 m front / 0.12 m rear, so the label says so
+ * where the number is quoted instead of leaving it to the notice above the panel.
+ */
+export const KUS_AT_LIMIT_DEFAULT_RC_LABEL = "Understeer at 1 G, default RC";
+
+/** True when the backend notice says the roll centre heights were defaulted (no K&C LUT). */
+export function rcHeightsDefaulted(warnings: string[] | null | undefined): boolean {
+  return (warnings ?? []).some((w) => /roll cent(er|re) heights defaulted/i.test(w));
+}
+
+/** Label for the 1 G hero, qualified only when the heights behind that number were defaulted. */
+export function kusAtLimitLabel(warnings: string[] | null | undefined): string {
+  return rcHeightsDefaulted(warnings) ? KUS_AT_LIMIT_DEFAULT_RC_LABEL : KUS_AT_LIMIT_LABEL;
+}
+
 export const KUS_DASH_REASON =
   "A dash means this car reaches its limit below 1 G, so the sweep has no point at 1 G to read.";
 
