@@ -331,7 +331,7 @@ class Phase3PCaseService:
         if not p3o_manifest.exists():
             raise FileNotFoundError(f"Phase 3O manifest missing")
         p3o_hash = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-        expected_p3o_hash = "dd4344c16e71b5020b494bcbf0818eda7f89970e866f26403d0e3a9a08972e72"
+        expected_p3o_hash = "407477e55eb024c5138c371ac6ee154ba971667147691f42a025d97c3dea920b"  # wave_tyre_mf52_cliffs re-certification of docs/phase3o_preregistration_manifest.json
         if p3o_hash != expected_p3o_hash:
             raise ValueError(f"Phase 3O manifest modified: {p3o_hash}")
 
