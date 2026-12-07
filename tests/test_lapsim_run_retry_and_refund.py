@@ -471,3 +471,110 @@ async def test_a_synchronous_lap_is_still_charged_once(monkeypatch):
 
     assert out == {"total_time_s": 1.0}
     assert events == ["assert", "record"], "a synchronous lap is charged, once"
+
+
+@pytest.mark.asyncio
+async def test_the_whole_double_stop_sequence_returns_only_that_runs_charge(db_session, monkeypatch):
+    """The path a live test cannot reach: the restart also dies.
+
+    Run A is charged at submit, found dead, restarted, and found dead again on the
+    second attempt. That is the one branch where the customer can be out a run, and
+    it needs two process kills on the same run to happen for real, so it is proven
+    here against the same rows the API writes: after the second death the row is
+    FAILED, and the trial counter reads what it read before the first attempt -
+    A's run given back, the earlier runs and B's run left alone.
+    """
+    user = await _user(db_session, "double-stop@example.com")
+    charge_a = {"user_id": str(user.id), "organization_id": None, "runs": 1}
+    charge_b = {"user_id": str(user.id), "organization_id": None, "runs": 1}
+
+    # Four runs were used before this lap was submitted.
+    trial = SimpleNamespace(simulation_run_count=4)
+
+    async def fake_trial(db, user_id=None, organization_id=None):
+        return trial
+
+    monkeypatch.setattr(TrialService, "get_trial_for_user", staticmethod(fake_trial))
+
+    now = datetime.now(timezone.utc)
+
+    # Run A: admitted, then charged by run_lap_sim after submit returned.
+    run_a = JobRecord(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        job_type=LAP_RUN_JOB_TYPE,
+        status="RUNNING",
+        params={"solver_mode": "DYNAMIC_TRANSIENT_14DOF"},
+        profile={"solver_mode": "DYNAMIC_TRANSIENT_14DOF", "trial_charge": charge_a},
+        started_at=now,
+        last_heartbeat=now,
+        retry_count=0,
+    )
+    db_session.add(run_a)
+    # Run B: a different run, completed, its charge kept.
+    run_b = JobRecord(
+        id=uuid.uuid4(),
+        user_id=user.id,
+        job_type=LAP_RUN_JOB_TYPE,
+        status="COMPLETED",
+        params={"solver_mode": "DYNAMIC_TRANSIENT_14DOF"},
+        profile={"solver_mode": "DYNAMIC_TRANSIENT_14DOF", "trial_charge": charge_b},
+        result={"total_time_s": 92.3},
+        started_at=now,
+        last_heartbeat=now,
+        retry_count=0,
+    )
+    db_session.add(run_b)
+    await db_session.commit()
+
+    trial.simulation_run_count += 1  # A's charge at submit
+    trial.simulation_run_count += 1  # B's charge at submit
+    assert trial.simulation_run_count == 6
+
+    restarts = []
+
+    # First stop: A's process dies. The poll restarts it and charges nothing more.
+    dead = now - timedelta(seconds=STALE_HEARTBEAT_S + 42)
+    run_a.last_heartbeat = dead
+    await db_session.commit()
+    first = await read_status(
+        db_session, user.id, run_a.id, solver=lambda p: {}, restart=lambda *a: restarts.append(a[0])
+    )
+    assert first["status"] == "queued", "the first stop is a restart, not a failure"
+    assert first["attempt"] == 2
+    assert restarts == [run_a.id]
+    assert trial.simulation_run_count == 6, "a restart is not a second charge"
+
+    # The restart really starts (as ``start`` would: RUNNING with a fresh
+    # heartbeat), and then that process dies too.
+    run_a.status = "RUNNING"
+    run_a.last_heartbeat = dead
+    await db_session.commit()
+    second = await read_status(
+        db_session, user.id, run_a.id, solver=lambda p: {}, restart=lambda *a: restarts.append(a[0])
+    )
+
+    assert restarts == [run_a.id], "the last attempt must not be restarted again"
+    assert second["status"] == "failed"
+    assert second["error"] == INSTANCE_STOPPED_MESSAGE
+    assert second["error_kind"] == "instance_stopped"
+
+    # Exactly one run came back: A's. The four earlier runs and B's run remain.
+    assert trial.simulation_run_count == 5, (
+        "the failed run's charge is returned and nothing else is credited back"
+    )
+    assert trial.simulation_run_count != 0, "this is a refund of one run, not a blanket credit"
+
+    await db_session.refresh(run_a)
+    assert run_a.status == "FAILED"
+    assert run_a.result["error_kind"] == "instance_stopped"
+    assert run_a.result["attempts"] == MAX_ATTEMPTS
+    assert run_a.result["charged"] is False
+    assert run_a.result["refunded"] is True
+
+    # Another poll, another worker: the same run is never given back twice.
+    again = await read_status(
+        db_session, user.id, run_a.id, solver=lambda p: {}, restart=lambda *a: restarts.append(a[0])
+    )
+    assert again["status"] == "failed"
+    assert trial.simulation_run_count == 5
