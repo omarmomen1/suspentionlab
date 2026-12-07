@@ -19,17 +19,37 @@ depends_on: Union[str, Sequence[str], None] = None
 
 
 def upgrade() -> None:
-    op.create_table(
-        "trial_runs",
-        sa.Column("id", sa.Uuid(), primary_key=True),
-        sa.Column("user_id", sa.String(length=64), nullable=False),
-        sa.Column("action", sa.String(length=32), nullable=False, server_default="simulate"),
-        sa.Column("calls", sa.Integer(), nullable=False, server_default="0"),
-        sa.Column("charged_at", sa.DateTime(timezone=True), nullable=True),
-        sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
-    )
-    op.create_index("ix_trial_runs_user_id", "trial_runs", ["user_id"])
-    op.create_index("ix_trial_runs_user_created", "trial_runs", ["user_id", "created_at"])
+    """Create ``trial_runs``, tolerating a database that already has it.
+
+    The API process runs ``Base.metadata.create_all`` on start-up
+    (``src/suspensionlab/backend/api/main.py``), so a deployment of the code
+    that declares this table can reach production before the migration that
+    would have created it. When that happens this migration used to abort with
+    ``relation "trial_runs" already exists``, which stopped every later
+    deployment at the migration step.
+
+    The migration is therefore a no-op for the table when it is already there,
+    and it adds only the indexes that are missing. It stays additive: nothing
+    existing is altered or dropped.
+    """
+    inspector = sa.inspect(op.get_bind())
+    if "trial_runs" not in inspector.get_table_names():
+        op.create_table(
+            "trial_runs",
+            sa.Column("id", sa.Uuid(), primary_key=True),
+            sa.Column("user_id", sa.String(length=64), nullable=False),
+            sa.Column("action", sa.String(length=32), nullable=False, server_default="simulate"),
+            sa.Column("calls", sa.Integer(), nullable=False, server_default="0"),
+            sa.Column("charged_at", sa.DateTime(timezone=True), nullable=True),
+            sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.func.now()),
+        )
+        inspector = sa.inspect(op.get_bind())
+
+    existing_indexes = {index["name"] for index in inspector.get_indexes("trial_runs")}
+    if "ix_trial_runs_user_id" not in existing_indexes:
+        op.create_index("ix_trial_runs_user_id", "trial_runs", ["user_id"])
+    if "ix_trial_runs_user_created" not in existing_indexes:
+        op.create_index("ix_trial_runs_user_created", "trial_runs", ["user_id", "created_at"])
 
 
 def downgrade() -> None:
