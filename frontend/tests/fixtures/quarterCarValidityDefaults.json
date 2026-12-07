@@ -1,0 +1,50 @@
+{
+  "model": "quarter_car",
+  "score": 65.0,
+  "band": "Medium",
+  "summary": "2 validated, 3 warnings, 1 unsupported. Interpret results with medium confidence.",
+  "checks": [
+    {
+      "label": "Vehicle parameters validated",
+      "status": "pass",
+      "detail": "All 6 parameters within physical ranges.",
+      "weight": 1.0,
+      "scope": "input"
+    },
+    {
+      "label": "Damper dyno data",
+      "status": "warn",
+      "detail": "No dyno curve \u2014 constant linear damping c assumed. Compression/rebound asymmetry is not captured.",
+      "weight": 1.0,
+      "scope": "input"
+    },
+    {
+      "label": "Tire damping model",
+      "status": "warn",
+      "detail": "Tire structural damping not specified (c_t=0); wheel-hop resonance may be over-predicted.",
+      "weight": 0.5,
+      "scope": "input"
+    },
+    {
+      "label": "Telemetry correlation",
+      "status": "warn",
+      "detail": "No telemetry uploaded \u2014 model is uncorrelated with a real car.",
+      "weight": 1.0,
+      "scope": "input"
+    },
+    {
+      "label": "Nonlinear kinematics",
+      "status": "fail",
+      "detail": "Ride model uses constant motion ratio \u2014 no camber/roll-center migration with travel. Run the Kinematics module for geometry effects.",
+      "weight": 0.5,
+      "scope": "capability"
+    },
+    {
+      "label": "Validated ride domain",
+      "status": "pass",
+      "detail": "Inside the validated ride window (1.23 Hz, zeta 0.32).",
+      "weight": 1.0,
+      "scope": "input"
+    }
+  ]
+}

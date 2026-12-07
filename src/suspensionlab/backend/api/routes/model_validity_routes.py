@@ -30,6 +30,20 @@ class ValidityRequest(BaseModel):
     )
 
 
+# Checks whose subject is what the model cannot represent, not what the caller supplied. The
+# ride model's constant motion ratio is a property of the linear quarter-car: no parameter value
+# can clear it, so it is a limitation of the model, not a verdict on the inputs. The UI reads
+# this flag and stops treating it as "parameters outside physical/solver bounds".
+_CAPABILITY_CHECKS = frozenset({"Nonlinear kinematics"})
+
+
+def _with_scope(payload: dict[str, Any]) -> dict[str, Any]:
+    """Tag each check as a capability limitation or an input condition."""
+    for check in payload.get("checks", []):
+        check["scope"] = "capability" if check.get("label") in _CAPABILITY_CHECKS else "input"
+    return payload
+
+
 @router.post("/validity")
 async def model_validity(req: ValidityRequest):
     """
@@ -57,7 +71,7 @@ async def model_validity(req: ValidityRequest):
     from suspensionlab.backend.observability import record_model_validity
     record_model_validity(report.model, report.score)
 
-    return report.to_dict()
+    return _with_scope(report.to_dict())
 
 
 @router.get("/validity/meta")

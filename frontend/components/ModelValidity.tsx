@@ -28,6 +28,12 @@ export interface ValidityCheck {
   label: string;
   status: "pass" | "warn" | "fail";
   detail: string;
+  /**
+   * "capability" marks a check about what the model cannot represent (the linear quarter-car
+   * has no nonlinear kinematics). No input can clear it, so it is a limitation of the model and
+   * never a statement that the caller's parameters are out of bounds.
+   */
+  scope?: "capability" | "input";
 }
 
 export interface ValidityReport {
@@ -56,7 +62,10 @@ export function resolveValidityTier(report: ValidityReport, hasMeasuredData = fa
     return report.status_tier === "VALIDATED" && !hasMeasuredData ? "PROVISIONAL" : report.status_tier;
   }
   const score = report.score ?? 0;
-  const hasFatalCheck = report.checks?.some((c) => c.status === "fail");
+  // A failed capability check is a limitation of the model, not a defect in the inputs:
+  // OUT-OF-DOMAIN means "these parameters are outside what the model can be trusted on",
+  // and saying that while every parameter is inside its bound is a false claim.
+  const hasFatalCheck = report.checks?.some((c) => c.status === "fail" && c.scope !== "capability");
 
   if (hasFatalCheck) return "OUT-OF-DOMAIN";
   if (score >= 80) return hasMeasuredData ? "VALIDATED" : "PROVISIONAL";
