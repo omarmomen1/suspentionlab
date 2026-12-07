@@ -381,3 +381,51 @@ async def test_an_admitted_run_is_charged_once_after_admission(monkeypatch):
     assert events == ["assert", "submit", "record"], (
         "the charge is recorded after the run is admitted, and only once"
     )
+
+
+# ─── The refund returns what the run cost, and cannot run twice ──────────────
+
+
+@pytest.mark.asyncio
+async def test_the_refund_returns_exactly_the_charge_and_only_once(db_session, monkeypatch):
+    user = await _user(db_session, "refund-once@example.com")
+    charge = {"user_id": str(user.id), "organization_id": None, "runs": 1}
+    job = await _stale_job(db_session, user, retry_count=MAX_ATTEMPTS - 1, trial_charge=charge)
+
+    trial = SimpleNamespace(simulation_run_count=3)
+
+    async def fake_trial(db, user_id=None, organization_id=None):
+        return trial
+
+    monkeypatch.setattr(TrialService, "get_trial_for_user", staticmethod(fake_trial))
+
+    first = await lapsim_runs._refund_trial_run(db_session, job)
+    assert first is True
+    assert trial.simulation_run_count == 2, "one run charged, one run returned"
+
+    # The settle path records the refund on the row; a second arrival at the
+    # refund (another poll, another worker) must not touch the counter again.
+    job.result = {**(job.result or {}), "charged": False, "refunded": True}
+    await db_session.commit()
+
+    second = await lapsim_runs._refund_trial_run(db_session, job)
+    assert second is False
+    assert trial.simulation_run_count == 2, "the same run must never be given back twice"
+
+
+# ─── Is the restart worth having? It is, by the numbers ─────────────────────
+
+
+def test_the_worst_case_verdict_still_fits_inside_the_page_deadline():
+    """Two attempts, each found dead one stale window after it stopped.
+
+    The page gives up ten minutes after submit (frontend/lib/v2/lap14.ts). The
+    worst case a customer can sit through with one automatic restart is two full
+    laps plus two stale windows; if that did not fit, the restart would hand the
+    customer a longer wait and the same failure, and a plain refund would be the
+    kinder answer.
+    """
+    measured_lap_s = 126.0  # measured on the free API instance, 2026-12-06
+    page_deadline_s = 600.0
+    worst_case_s = MAX_ATTEMPTS * measured_lap_s + MAX_ATTEMPTS * STALE_HEARTBEAT_S
+    assert worst_case_s < page_deadline_s

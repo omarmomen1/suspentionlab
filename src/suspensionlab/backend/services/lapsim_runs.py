@@ -374,8 +374,13 @@ async def _refund_trial_run(db: AsyncSession, job: JobRecord) -> bool:
 
     Only runs that were charged at submit carry a ``trial_charge`` on the row, so
     a run from a paid plan is not touched (it is not metered per run on this
-    route at all). Returns True when a trial counter was actually decremented.
+    route at all). The refund is idempotent on the row itself: a run that has
+    already been refunded is not refunded again, whatever path reaches this.
+    Returns True when a trial counter was actually decremented.
     """
+    result = job.result if isinstance(job.result, dict) else {}
+    if result.get("refunded") is True:
+        return False
     profile = job.profile if isinstance(job.profile, dict) else {}
     charge = profile.get("trial_charge")
     if not isinstance(charge, dict):
