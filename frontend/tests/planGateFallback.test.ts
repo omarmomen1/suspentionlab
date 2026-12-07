@@ -18,6 +18,10 @@ vi.mock("next/link", () => ({
 }));
 
 import PlanGate from "../components/PlanGate";
+import { resetAccessChipClaims } from "../lib/compactAccessChip";
+
+// The compact retry chip is claimed once per page, so each test starts from no claim.
+beforeEach(() => resetAccessChipClaims());
 import { gateState } from "../lib/planGate";
 
 const PRO = { plan: "PRO" };

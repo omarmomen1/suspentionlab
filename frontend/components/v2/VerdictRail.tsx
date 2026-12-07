@@ -52,7 +52,7 @@ export default function VerdictRail({
   const nothingRan = String(status ?? "").trim().toUpperCase() === "NOT_RUN";
   return (
     <aside data-testid="verdict-rail" aria-label="Verdict" className="flex flex-col gap-3 rounded border border-hairline bg-panel p-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
         <span className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">Verdict</span>
         <StatusPill status={status} detail={statusDetail} label={statusLabel} />
       </div>

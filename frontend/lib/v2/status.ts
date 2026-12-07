@@ -106,7 +106,7 @@ export function verdictStatus(v: VerdictInput): { status: V2Status; label?: stri
     // nothing failed. It keeps its own words, because a dropped connection and an ended
     // session need different sentences and different next steps.
     if (isNetworkFailure(v.error) || isUnansweredProblem(problem)) {
-      return { status: "NOT_RUN", label: "No answer from the server" };
+      return { status: "NOT_RUN", label: "No answer" };
     }
     return { status: "FAILED" };
   }

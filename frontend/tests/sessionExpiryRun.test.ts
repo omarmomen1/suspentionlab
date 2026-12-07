@@ -15,6 +15,7 @@ import * as path from "path";
 import { verdictStatus } from "../lib/v2/status";
 import { countSignInSurfaces, sessionSignInSurfaces } from "../lib/sessionSurface";
 import { networkProblem, plainRunFailure, SESSION_ENDED_MESSAGE, NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
+import { claimAccessChip, releaseAccessChip, resetAccessChipClaims } from "../lib/compactAccessChip";
 import VerdictRail from "../components/v2/VerdictRail";
 
 const sessionProblem = {
@@ -58,13 +59,13 @@ describe("verdictStatus", () => {
   it("a request that never got an answer is NOT_RUN too, in its own words", () => {
     const v = verdictStatus({ error: networkProblem(), hasResults: false });
     expect(v.status).toBe("NOT_RUN");
-    expect(v.label).toBe("No answer from the server");
+    expect(v.label).toBe("No answer");
   });
 
   it("reads a thrown fetch rejection the same way", () => {
     const v = verdictStatus({ error: new TypeError("Failed to fetch"), hasResults: false });
     expect(v.status).toBe("NOT_RUN");
-    expect(v.label).toBe("No answer from the server");
+    expect(v.label).toBe("No answer");
   });
 
   it("keeps the two reasons apart: a dead connection is not an ended session", () => {
@@ -83,7 +84,7 @@ describe("verdictStatus", () => {
   it("a bare 5xx from a proxy is the server not answering, not a solver failure", () => {
     const v = verdictStatus({ error: { message: "Simulation failed", status: 500 }, hasResults: false });
     expect(v.status).toBe("NOT_RUN");
-    expect(v.label).toBe("No answer from the server");
+    expect(v.label).toBe("No answer");
   });
 
   it("a 500 the API itself reported keeps FAILED", () => {
@@ -104,6 +105,25 @@ describe("verdictStatus", () => {
 
   it("nothing ran and no error is still NOT_RUN", () => {
     expect(verdictStatus({ hasResults: false }).status).toBe("NOT_RUN");
+  });
+});
+
+describe("one access chip per page", () => {
+  it("the first gated control on a page owns the chip and the rest stay quiet", () => {
+    resetAccessChipClaims();
+    const a = Symbol("a");
+    const b = Symbol("b");
+    const c = Symbol("c");
+    expect(claimAccessChip("/quarter-car", a)).toBe(true);
+    expect(claimAccessChip("/quarter-car", b)).toBe(false);
+    expect(claimAccessChip("/quarter-car", c)).toBe(false);
+    // A re-render of the owner keeps its claim.
+    expect(claimAccessChip("/quarter-car", a)).toBe(true);
+    // A different page is its own state.
+    expect(claimAccessChip("/kinematics", b)).toBe(true);
+    // When the owner goes away, the next one takes over.
+    releaseAccessChip("/quarter-car", a);
+    expect(claimAccessChip("/quarter-car", b)).toBe(true);
   });
 });
 
