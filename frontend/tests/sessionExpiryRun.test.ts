@@ -1,0 +1,140 @@
+/**
+ * An ended session must not read as a failed run, and must not offer two ways back in.
+ *
+ * Observed on production: with the session cleared, Run Solver raised the re-auth modal,
+ * and behind it the cockpit flipped NOT RUN to a red FAILED pill with four "Not available"
+ * verdict rows, plus an inline card carrying its own Cancel and "Sign in again". Nothing
+ * ran, so nothing failed; and one event produced two competing sign-in instructions.
+ */
+import { describe, it, expect } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import * as fs from "fs";
+import * as path from "path";
+
+import { verdictStatus } from "../lib/v2/status";
+import { countSignInSurfaces, sessionSignInSurfaces } from "../lib/sessionSurface";
+import VerdictRail from "../components/v2/VerdictRail";
+
+const sessionProblem = {
+  message: "Your session has ended. Sign in again, then run the simulation.",
+  status: 401,
+  type: "https://api.suspensionlab.com/errors/http_401",
+  requestId: "0f4c1d6e-3a0e-4a5f-9d1a-2b6c8e7f0a11",
+};
+
+const accessProblem = { message: "This plan does not include this run.", status: 403 };
+const solverProblem = { message: "The solver diverged.", status: 500 };
+
+describe("verdictStatus", () => {
+  it("a 401 during a run is NOT_RUN with the reason in the label, never FAILED", () => {
+    const v = verdictStatus({ error: sessionProblem, hasResults: false, hasBaseline: false });
+    expect(v.status).toBe("NOT_RUN");
+    expect(v.label).toBe("Session ended");
+  });
+
+  it("reads a thrown 'API 401' error the same way", () => {
+    const v = verdictStatus({
+      error: new Error('API 401 Unauthorized: {"detail":"Token has been revoked"}'),
+      hasResults: false,
+      hasBaseline: false,
+    });
+    expect(v.status).toBe("NOT_RUN");
+    expect(v.label).toBe("Session ended");
+  });
+
+  it("an access refusal is also not a failed run", () => {
+    const v = verdictStatus({ error: accessProblem, hasResults: false, hasBaseline: false });
+    expect(v.status).toBe("NOT_RUN");
+    expect(v.label).toBe("No access");
+  });
+
+  it("a real solver failure is still FAILED", () => {
+    expect(verdictStatus({ error: solverProblem, hasResults: false }).status).toBe("FAILED");
+  });
+
+  it("nothing ran and no error is still NOT_RUN", () => {
+    expect(verdictStatus({ hasResults: false }).status).toBe("NOT_RUN");
+  });
+});
+
+describe("one sign-in surface per ended session", () => {
+  it("when the re-auth modal is up, the card offers nothing to click", () => {
+    const surfaces = sessionSignInSurfaces({ sessionProblem: true, modalOpen: true });
+    expect(surfaces).toEqual({ modal: true, cardSignIn: false, cardDismiss: false });
+    expect(countSignInSurfaces(surfaces)).toBe(1);
+  });
+
+  it("when the modal is not up, the card is the one surface", () => {
+    const surfaces = sessionSignInSurfaces({ sessionProblem: true, modalOpen: false });
+    expect(countSignInSurfaces(surfaces)).toBe(1);
+    expect(surfaces.cardSignIn).toBe(true);
+    expect(surfaces.cardDismiss).toBe(false);
+  });
+
+  it("an access refusal keeps the card's action and its dismiss", () => {
+    const surfaces = sessionSignInSurfaces({ sessionProblem: false, modalOpen: false });
+    expect(countSignInSurfaces(surfaces)).toBe(1);
+    expect(surfaces.cardDismiss).toBe(true);
+  });
+
+  it("no combination ever produces two sign-in surfaces", () => {
+    for (const sessionProblemFlag of [true, false]) {
+      for (const modalOpen of [true, false]) {
+        expect(countSignInSurfaces(sessionSignInSurfaces({ sessionProblem: sessionProblemFlag, modalOpen }))).toBe(1);
+      }
+    }
+  });
+});
+
+describe("the cockpit card behind the dialog", () => {
+  const heroes = [
+    { label: "Sprung ƒₙ (coupled)", value: null, unit: "Hz" },
+    { label: "Sprung ζ (coupled)", value: null },
+    { label: "RMS body accel (Wk)", value: null, unit: "m/s2" },
+    { label: "Peak suspension travel", value: null, unit: "mm" },
+  ];
+
+  it("a run that never started says Not run, not Not available", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(VerdictRail, { status: "NOT_RUN", statusLabel: "Session ended", heroes }),
+    );
+    expect(html).toContain("Not run");
+    expect(html).not.toContain("Not available");
+    expect(html).toContain("Session ended");
+  });
+
+  it("with results on screen, one genuinely missing value still says Not available", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(VerdictRail, {
+        status: "WARNING",
+        heroes: [
+          { label: "Sprung ƒₙ (coupled)", value: 1.42, unit: "Hz", decimals: 2 },
+          { label: "Sprung ζ (coupled)", value: null },
+        ],
+      }),
+    );
+    expect(html).toContain("Not available");
+    expect(html).toContain("1.42");
+  });
+});
+
+describe("the inline card does not carry a second sign-in when the modal is up", () => {
+  const source = fs.readFileSync(
+    path.resolve(__dirname, "..", "components/sim/EngineeringErrorDisplay.tsx"),
+    "utf8",
+  );
+
+  it("decides from the shared surface helper", () => {
+    expect(source).toContain("sessionSignInSurfaces(");
+    expect(source).toContain("surfaces.cardSignIn");
+    expect(source).toContain("surfaces.cardDismiss");
+  });
+
+  it("renders the sign-in link only behind that decision", () => {
+    const linkIndex = source.indexOf('data-testid="engineering-error-signin"');
+    expect(linkIndex).toBeGreaterThan(-1);
+    const gateIndex = source.lastIndexOf("{surfaces.cardSignIn && (", linkIndex);
+    expect(gateIndex).toBeGreaterThan(-1);
+  });
+});

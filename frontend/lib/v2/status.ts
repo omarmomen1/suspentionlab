@@ -10,6 +10,8 @@
  *
  * Rule: an unknown or empty status is NOT_RUN. It is never upgraded to VERIFIED.
  */
+import { asProblem, isAccessProblem, isSessionProblem, problemFromThrown } from "../apiProblem";
+
 export const V2_STATES = ["NOT_RUN", "RUNNING", "VERIFIED", "WARNING", "OUT_OF_DOMAIN", "FAILED"] as const;
 export type V2Status = (typeof V2_STATES)[number];
 
@@ -93,7 +95,15 @@ export interface VerdictInput {
  */
 export function verdictStatus(v: VerdictInput): { status: V2Status; label?: string } {
   if (v.isRunning) return { status: "RUNNING" };
-  if (v.error) return { status: "FAILED" };
+  if (v.error) {
+    // A refused session is not a failed run. Nothing was simulated, so the verdict goes
+    // back to NOT_RUN with the reason in its label instead of the red FAILED pill: a
+    // customer glancing past the sign-in dialog must not read the panel as broken.
+    const problem = v.error instanceof Error ? problemFromThrown(v.error, "") : asProblem(v.error);
+    if (isSessionProblem(problem)) return { status: "NOT_RUN", label: "Session ended" };
+    if (isAccessProblem(problem)) return { status: "NOT_RUN", label: "No access" };
+    return { status: "FAILED" };
+  }
   if (!v.hasResults) return { status: "NOT_RUN" };
   if (v.backendStatus) {
     const m = mapBackendStatusToV2(v.backendStatus);
