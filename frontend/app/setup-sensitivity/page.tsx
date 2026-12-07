@@ -18,6 +18,7 @@ import { KN_PER_M } from "../../lib/units";
 import SetupDiffViewer from "../../components/sim/SetupDiffViewer";
 import { INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 import { createDebouncedRunner, solveDebounceMs, type DebouncedRunner } from "../../lib/solveSchedule";
+import { useWorkspace } from "../../contexts/WorkspaceContext";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
@@ -112,18 +113,61 @@ function Slider({
 
 function SetupSensitivityContent() {
   const { fetchWithAuth } = useAuth();
+  // The car this page solves is the workspace vehicle. It used to be a hard-coded
+  // 800 kg / 2.70 m car while the status bar above named the workspace vehicle, so
+  // every number on the page described a car the user never chose.
+  const { vehicle: wsVehicle, setup: wsSetup } = useWorkspace();
   const [viewMode, setViewMode] = useState<"diff" | "sensitivity">("diff");
   const layers = useStudioLayers("setup-sensitivity");
   const [activePanel, setActivePanel] = useState(SETUP_SENS_PANELS[0].id);
 
   const [setup, setSetup] = useState<SuspensionSetup>({
-    k_spring_front:    35_000,
-    k_spring_rear:     45_000,
-    k_arb_front:       15_000,
-    k_arb_rear:        10_000,
-    ride_height_front: 30,
-    ride_height_rear:  60,
+    k_spring_front:    wsSetup.k_spring_front,
+    k_spring_rear:     wsSetup.k_spring_rear,
+    k_arb_front:       wsSetup.k_arb_front,
+    k_arb_rear:        wsSetup.k_arb_rear,
+    ride_height_front: wsSetup.ride_height_front_mm,
+    ride_height_rear:  wsSetup.ride_height_rear_mm,
   });
+
+  // Follow the workspace when a different setup is selected, so the sliders always
+  // start from the setup the rest of the app is showing.
+  useEffect(() => {
+    setSetup({
+      k_spring_front:    wsSetup.k_spring_front,
+      k_spring_rear:     wsSetup.k_spring_rear,
+      k_arb_front:       wsSetup.k_arb_front,
+      k_arb_rear:        wsSetup.k_arb_rear,
+      ride_height_front: wsSetup.ride_height_front_mm,
+      ride_height_rear:  wsSetup.ride_height_rear_mm,
+    });
+  }, [wsSetup.id, wsSetup.k_spring_front, wsSetup.k_spring_rear, wsSetup.k_arb_front,
+      wsSetup.k_arb_rear, wsSetup.ride_height_front_mm, wsSetup.ride_height_rear_mm]);
+
+  // The vehicle block sent to /lapsim/sensitivity, built from the workspace vehicle.
+  // The workspace records no longitudinal CG position, so the CG sits at mid-wheelbase;
+  // it records no aero data either, so the aero block stays the class-typical one the
+  // page has always used and the page says so.
+  const vehicleBody = useCallback((s: SuspensionSetup) => ({
+    mass_props: {
+      total_mass:     wsVehicle.mass_kg,
+      h_cog:          wsVehicle.cg_height_m,
+      wheelbase:      wsVehicle.wheelbase_m,
+      cog_dist_front: wsVehicle.wheelbase_m / 2,
+      track_front:    wsVehicle.track_width_m,
+      track_rear:     wsVehicle.track_width_m,
+    },
+    aero: { cl_base: 1.8, cd_base: 0.95, frontal_area: 1.70,
+            cop_fraction: 0.45, cl_rh_sens: 0.02 },
+    suspension: {
+      k_spring_front:    s.k_spring_front,
+      k_spring_rear:     s.k_spring_rear,
+      k_arb_front:       s.k_arb_front,
+      k_arb_rear:        s.k_arb_rear,
+      ride_height_front: s.ride_height_front,
+      ride_height_rear:  s.ride_height_rear,
+    },
+  }), [wsVehicle.mass_kg, wsVehicle.cg_height_m, wsVehicle.wheelbase_m, wsVehicle.track_width_m]);
 
   const [operatingPoint, setOperatingPoint] = useState({
     speed_ms:         50,
@@ -149,20 +193,7 @@ function SetupSensitivityContent() {
           lateral_g:         op.lateral_g,
           delta_arb_front:   op.delta_arb_front,
           delta_ride_height: op.delta_ride_height,
-          vehicle: {
-            mass_props: { total_mass: 800, h_cog: 0.30, wheelbase: 2.70,
-                          cog_dist_front: 1.35, track_front: 1.55, track_rear: 1.52 },
-            aero: { cl_base: 1.8, cd_base: 0.95, frontal_area: 1.70,
-                    cop_fraction: 0.45, cl_rh_sens: 0.02 },
-            suspension: {
-              k_spring_front: s.k_spring_front,
-              k_spring_rear:  s.k_spring_rear,
-              k_arb_front:    s.k_arb_front,
-              k_arb_rear:     s.k_arb_rear,
-              ride_height_front: s.ride_height_front,
-              ride_height_rear:  s.ride_height_rear,
-            },
-          },
+          vehicle: vehicleBody(s),
         }),
       });
       if (!res.ok) {
@@ -179,7 +210,7 @@ function SetupSensitivityContent() {
     } finally {
       setLoading(false);
     }
-  }, [fetchWithAuth]);
+  }, [fetchWithAuth, vehicleBody]);
 
   // One run per settled input change, and none on mount. This page used to
   // fetch as soon as it rendered and again every 300 ms while a slider moved.
@@ -339,6 +370,11 @@ function SetupSensitivityContent() {
               point. A ranking of which knob matters, not a lap-time statement. Simulation output only: no
               measured vehicle or rig data backs these numbers.
             </p>
+            <p data-testid="setup-sensitivity-vehicle-note" className="mt-3 text-xs leading-relaxed text-gray-400">
+              Solving {wsVehicle.name}: {fmt(wsVehicle.mass_kg, 0)} kg, {wsVehicle.wheelbase_m.toFixed(2)} m wheelbase,
+              {" "}{wsVehicle.track_width_m.toFixed(2)} m track front and rear, CG {wsVehicle.cg_height_m.toFixed(2)} m high, its longitudinal position assumed at mid-wheelbase (the workspace vehicle records height only).
+              Aero is class-typical (CL 1.8, 1.70 m2, 45% front, 0.02 per mm); the workspace vehicle carries no aero data.
+            </p>
             {rh?.note && (
               <p className="mt-3 text-xs leading-relaxed text-gray-400" data-testid="setup-sensitivity-note">{rh.note}</p>
             )}
@@ -351,6 +387,7 @@ function SetupSensitivityContent() {
           </VerdictRail>
           <StudioCard title="Test conditions" testId="setup-sensitivity-test-conditions">
             <dl className="space-y-1 text-xs">
+              <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Vehicle</dt><dd className="text-right font-mono text-gray-100">{fmt(wsVehicle.mass_kg, 0)} kg / {wsVehicle.wheelbase_m.toFixed(2)} m</dd></div>
               <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Corner speed</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.speed_ms * 3.6, 0)} km/h</dd></div>
               <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Lateral accel</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.lateral_g, 1)} g</dd></div>
               <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">ARB perturbation</dt><dd className="font-mono text-gray-100">{fmt(operatingPoint.delta_arb_front / 1000, 1)} kN/m</dd></div>
