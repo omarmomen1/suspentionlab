@@ -61,7 +61,16 @@ function payload(lengthM: number, cornerFrom = 100, cornerTo = 220, radius = 80)
 
 describe("the 14-DOF export never prints a run it was not given", () => {
   it("refuses while a lap is in flight, even with the previous run in hand", () => {
-    const doc = lap14Report({ result: payload(300), running: true, knownLimits: [] });
+    // A fixed clock. The document carries generatedAt, and a live one can put the
+    // number being asserted about inside the timestamp: 07:52:39.637Z contains
+    // "9.63". The assertion below is about the previous run's lap time, not about
+    // the second the document was built in.
+    const doc = lap14Report({
+      result: payload(300),
+      running: true,
+      knownLimits: [],
+      now: new Date("2026-12-07T00:00:00.000Z"),
+    });
     expect(doc.hasRun).toBe(false);
     expect(doc.sections).toHaveLength(0);
     expect(doc.subject).toContain("a lap is in flight");
@@ -143,5 +152,25 @@ describe("the page wires the guard", () => {
   it("hands the builder no track from the form", () => {
     const call = page.slice(page.indexOf("lap14Report({"), page.indexOf("lap14Report({") + 400);
     expect(call).not.toMatch(/track\s*:/);
+  });
+});
+
+describe("why the mid-run export test needs a fixed clock", () => {
+  it("a live clock can put 9.63 in the document with no lap time in it", () => {
+    // The document carries generatedAt and a docId built from it. A document
+    // built at 07:52:39.637Z contains "39.637", which contains "9.63" - the
+    // number the test above asserts is absent. Pinned here so the cause stays on
+    // the record instead of the assertion being quietly dropped later.
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-12-07T07:52:39.637Z"));
+    try {
+      const doc = lap14Report({ result: payload(300), running: true, knownLimits: [] });
+      const flat = JSON.stringify(doc);
+      expect(flat).toContain("9.63"); // from generatedAt, not from a lap
+      expect(flat).not.toContain("142.2"); // the previous run's top speed is still absent
+      expect(doc.hasRun).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
