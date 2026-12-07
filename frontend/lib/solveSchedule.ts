@@ -26,8 +26,11 @@ export interface SolvePolicy {
 
 const POLICY: Record<StudioPage, SolvePolicy> = {
   // Handling seeds the workspace vehicle a tick after mount, so a mount run is
-  // paid on the default car and replaced. "Solve Handling" or the first
-  // parameter change starts it.
+  // paid on the default car and replaced. "Solve Handling" starts it.
+  // An edit does not start a run either: the page marks the results as behind the
+  // inputs and waits for the button, because re-solving while someone is still typing
+  // is the app's decision and must not spend their trial. `debounceMs` is therefore
+  // unused by that page and kept only so the policy shape stays uniform.
   handling: { onMount: false, debounceMs: SOLVE_DEBOUNCE_MS },
   // Kinematics keeps its mount solve: the sweep is the page's only content and
   // nothing seeds it afterwards.

@@ -87,20 +87,33 @@ export interface SweepPoint {
  * diagram call per point, with everything else held at the page's values.
  */
 export async function massSweep(
-  fetchDiagram: (params: Record<string, unknown>) => Promise<any>,
+  fetchDiagram: (params: Record<string, unknown>, runId?: string | null) => Promise<any>,
   base: HandlingPageParams,
   masses: number[],
 ): Promise<SweepPoint[]> {
-  return Promise.all(
-    masses.map(async (m) => {
-      const res = await fetchDiagram(handlingSolverParams({ ...base, m }));
-      const d = res?.diagram ?? res;
-      return {
-        value: Math.round(m * 1e4) / 1e4,
-        kus_linear_deg_per_g: d.kus_linear_deg_per_g,
-        ay_peak_g: d.ay_peak_g,
-        limiting_axle: d.limiting_axle,
-      };
-    }),
+  // One sweep is one action, so its points share one run and one charge. The first point
+  // opens the run and the server names it; the rest carry the id back and go out
+  // together. Only the first point has to finish before the others can start.
+  if (masses.length === 0) return [];
+
+  const point = (m: number, res: any): SweepPoint => {
+    const d = res?.diagram ?? res;
+    return {
+      value: Math.round(m * 1e4) / 1e4,
+      kus_linear_deg_per_g: d.kus_linear_deg_per_g,
+      ay_peak_g: d.ay_peak_g,
+      limiting_axle: d.limiting_axle,
+    };
+  };
+
+  const first = await fetchDiagram(handlingSolverParams({ ...base, m: masses[0] }), null);
+  const runId = (first && first.run_id) || null;
+
+  const rest = await Promise.all(
+    masses.slice(1).map(async (m) =>
+      point(m, await fetchDiagram(handlingSolverParams({ ...base, m }), runId)),
+    ),
   );
+
+  return [point(masses[0], first), ...rest];
 }

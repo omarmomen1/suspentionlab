@@ -29,10 +29,11 @@ from typing import Optional, Dict, Any, List
 
 import numpy as np
 from fastapi import HTTPException, status
-from sqlalchemy import select, delete, or_, func
+from sqlalchemy import select, delete, or_, func, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.models.trial import Trial
+from suspensionlab.backend.database.models.trial_run import TrialRun
 from suspensionlab.backend.database.models.organization import Organization
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.database.models.vehicle_twin import VehicleTwin
@@ -807,6 +808,100 @@ class TrialService:
         await db.commit()
         await db.refresh(trial)
         return trial
+
+    # A single studio action fans out into a handful of computations: the handling
+    # page sends diagram, scenario, compare, and one more diagram for the bar-step
+    # card that follows the first. Eight leaves room for the largest of them and
+    # refuses a run id that is being replayed as an unlimited allowance.
+    MAX_CALLS_PER_RUN = 8
+
+    @staticmethod
+    async def claim_run_call(
+        db: AsyncSession,
+        user: Any,
+        action: str = "simulate",
+        run_id: Optional[str] = None,
+    ) -> Optional[TrialRun]:
+        """Resolve the run this call belongs to, or open one, and count the call.
+
+        A trial execution is charged per run, not per endpoint call, because one
+        click in the studio is one request the customer made and several calls the
+        page makes on their behalf.
+
+        Returns None when there is nothing to persist against (no session, or a
+        caller with no user id). The caller then charges per call, exactly as it
+        did before runs existed, so a call is never served unmetered.
+
+        Raises 400 when the run id is not one this account opened, and 429 when
+        the run has already been served its maximum number of computations.
+        """
+        u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
+        if db is None or u_id is None:
+            return None
+        uid = str(u_id)
+
+        if run_id:
+            try:
+                key = uuid.UUID(str(run_id))
+            except (ValueError, AttributeError, TypeError):
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="This run id is not one this account opened.",
+                )
+            row = await db.get(TrialRun, key)
+            if row is None or str(row.user_id) != uid or row.action != action:
+                raise HTTPException(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    detail="This run id is not one this account opened.",
+                )
+            if int(row.calls or 0) >= TrialService.MAX_CALLS_PER_RUN:
+                raise HTTPException(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    detail=(
+                        "This run has already been charged for "
+                        f"{TrialService.MAX_CALLS_PER_RUN} computations. Start a new run."
+                    ),
+                )
+            row.calls = int(row.calls or 0) + 1
+            await db.commit()
+            return row
+
+        row = TrialRun(user_id=uid, action=action, calls=1)
+        db.add(row)
+        await db.commit()
+        await db.refresh(row)
+        return row
+
+    @staticmethod
+    async def charge_run_once(
+        db: AsyncSession,
+        user: Any,
+        run: Optional[TrialRun],
+        action: str = "simulate",
+    ) -> bool:
+        """Record the trial execution for this run, at most once.
+
+        Called only after the computation succeeded, so a request that fails bills
+        nothing. ``charged_at`` on the run row is the switch: the first success sets
+        it and increments the counter, and every later call that shares the run is
+        served without a second charge.
+
+        When there is no run to hang the charge on, the call is charged on its own.
+        """
+        if run is None:
+            await TrialService.record_trial_usage(db, user, action=action, delta=1)
+            return True
+
+        claimed = await db.execute(
+            update(TrialRun)
+            .where(TrialRun.id == run.id, TrialRun.charged_at.is_(None))
+            .values(charged_at=datetime.now(timezone.utc))
+        )
+        await db.commit()
+        if not claimed.rowcount:
+            return False
+        await TrialService.record_trial_usage(db, user, action=action, delta=1)
+        return True
 
     @staticmethod
     async def get_evaluation_workspace(

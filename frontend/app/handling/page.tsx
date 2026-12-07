@@ -57,7 +57,6 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { HANDLING_INVENTORY, HANDLING_PANELS } from "./inventory";
 import {
   createSolveBaseline,
-  solveDebounceMs,
   solveInputKey,
   solveOnMount,
 } from "../../lib/solveSchedule";
@@ -139,6 +138,9 @@ function HandlingDashboard() {
 
   // Simulation outputs
   const [diagramData, setDiagramData] = useState<any | null>(null);
+  // The inputs have moved since the last solve. The results are behind them until the
+  // customer presses Solve, and nothing is charged for the edit itself.
+  const [unsolvedChanges, setUnsolvedChanges] = useState(false);
   const [scenarioData, setScenarioData] = useState<any | null>(null);
   const [comparisonData, setComparisonData] = useState<any | null>(null);
   const [barStepDiagram, setBarStepDiagram] = useState<any | null>(null);
@@ -237,7 +239,10 @@ function HandlingDashboard() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Recompute handling balance & diagrams automatically (debounced) when chassis/ARB inputs change
+  // A parameter change does not spend a run. This page used to re-solve on a 300 ms
+  // debounce after every edit, which charged the trial for the app's own decision to
+  // recompute while someone was still typing. The results now say they are behind the
+  // inputs and wait for "Solve Handling".
   const handlingMountedRef = useRef(false);
   useEffect(() => {
     const inputKey = solveInputKey(handlingSolveInputs(params));
@@ -247,10 +252,7 @@ function HandlingDashboard() {
       return;
     }
     if (!handlingBaseline.current.shouldSolve(inputKey)) return;
-    const timer = setTimeout(() => {
-      runFullAnalysis();
-    }, solveDebounceMs("handling"));
-    return () => clearTimeout(timer);
+    setUnsolvedChanges(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
     params.K_arb_f,
@@ -267,6 +269,10 @@ function HandlingDashboard() {
   ]);
 
   const runGate = useRef(createRunGate()).current;
+  // The run the last solve was charged to. The bar-step card and the sweep are part of
+  // the action that opened it, so they ride it instead of opening (and paying for) a run
+  // of their own.
+  const runIdRef = useRef<string | null>(null);
   const runFullAnalysis = () =>
     runHandlingAnalysis({
       gate: runGate,
@@ -279,21 +285,26 @@ function HandlingDashboard() {
             max_ay_g: HANDLING_MAX_AY_G,
             setup_id: HANDLING_SETUP_ID,
           }),
-        scenario: (p) =>
+        // The run id comes from the diagram call above. Without it here the server opens
+        // a second run for the same press and charges for it, which is the defect this
+        // page exists to prove fixed.
+        scenario: (p, runId) =>
           HandlingApi.runHandlingScenario({
             params: handlingSolverParams(p),
             scenario_type: p.maneuver_type,
             v_kph: p.v_init_kph,
             steer_amplitude_deg: HANDLING_STEER_DEG,
             duration_s: HANDLING_DURATION_S,
+            runId,
           }),
-        compare: (p) =>
+        compare: (p, runId) =>
           HandlingApi.compareHandlingSetups({
             setup_a: handlingSolverParams(p),
             setup_b: handlingSetupB(p),
             name_a: "Setup A (Active)",
             name_b: "Setup B (Stiffer Front ARB)",
             speed_kph: p.v_init_kph,
+            runId,
           }),
       },
       set: {
@@ -305,8 +316,13 @@ function HandlingDashboard() {
         scenario: setScenarioData,
         comparison: setComparisonData,
       },
+      onRunId: (runId) => {
+        runIdRef.current = runId;
+      },
       onSolved: (diagRes) => {
         saveSimulationToHistory("sl_sim_history_handling", { ...params, roll_dist: computedRollDist }, diagRes.diagram);
+        setUnsolvedChanges(false);
+        handlingBaseline.current.set(solveInputKey(handlingSolveInputs(params)));
         showToast("Handling analysis solved successfully", "success");
       },
       onError: (err) => showToast(err?.message || "Failed to solve handling dynamics", "error"),
@@ -323,6 +339,7 @@ function HandlingDashboard() {
       speed_kph: params.v_init_kph,
       max_ay_g: HANDLING_MAX_AY_G,
       setup_id: HANDLING_SETUP_ID,
+      runId: runIdRef.current,
     })
       .then((r: any) => { if (live) setBarStepDiagram(r.diagram); })
       .catch(() => { if (live) setBarStepDiagram(null); });
@@ -343,7 +360,7 @@ function HandlingDashboard() {
         // The backend sweep assigns m after building the car, which leaves the sprung and
         // unsprung masses behind. Build a car per mass instead.
         const points = await massSweep(
-          (pp) => HandlingApi.getHandlingDiagram({ params: pp, speed_kph: params.v_init_kph, max_ay_g: HANDLING_MAX_AY_G, setup_id: HANDLING_SETUP_ID }),
+          (pp, runId) => HandlingApi.getHandlingDiagram({ params: pp, speed_kph: params.v_init_kph, max_ay_g: HANDLING_MAX_AY_G, setup_id: HANDLING_SETUP_ID, runId }),
           params,
           values,
         );
@@ -478,6 +495,16 @@ function HandlingDashboard() {
           <button onClick={() => setToast(null)} className="opacity-50 hover:opacity-100 ml-1">
             <X size={13} />
           </button>
+        </div>
+      )}
+
+      {unsolvedChanges && !isRunning && diagramData && (
+        <div
+          role="status"
+          data-testid="unsolved-changes-note"
+          className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100/90"
+        >
+          These results were solved for the previous parameters. Press Solve Handling to update them.
         </div>
       )}
 

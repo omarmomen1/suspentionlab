@@ -71,6 +71,33 @@ describe("/handling sweep sends the page's own car", () => {
     expect(pts.map((x) => x.kus_linear_deg_per_g)).toEqual([1, 1.25, 1.5]);
   });
 
+  it("one sweep is one run: the first point opens it and the rest carry its id together", async () => {
+    const calls: { m: number; runId?: string | null }[] = [];
+    let inFlight = 0;
+    let maxInFlight = 0;
+
+    const pts = await massSweep(
+      async (params, runId) => {
+        calls.push({ m: (params as any).m, runId });
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 5));
+        inFlight -= 1;
+        return {
+          diagram: { kus_linear_deg_per_g: (params as any).m / 1000, ay_peak_g: 1.1, limiting_axle: "FRONT" },
+          run_id: (params as any).m === 1000 ? "run-sweep" : null,
+        };
+      },
+      car,
+      [1000, 1250, 1500, 1750],
+    );
+
+    expect(calls[0]).toEqual({ m: 1000, runId: null });
+    expect(calls.slice(1).map((c) => c.runId)).toEqual(["run-sweep", "run-sweep", "run-sweep"]);
+    expect(maxInFlight).toBeGreaterThan(1);
+    expect(pts.map((p) => p.kus_linear_deg_per_g)).toEqual([1, 1.25, 1.5, 1.75]);
+  });
+
   it("mass range brackets the car on screen, not a fixed 1000-1500 kg", () => {
     expect(massSweepRange(295)[0]).toBeLessThan(295);
     expect(massSweepRange(295)[1]).toBeGreaterThan(295);
