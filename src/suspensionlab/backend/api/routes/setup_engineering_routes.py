@@ -34,19 +34,6 @@ from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.security.permissions import Permission
-from suspensionlab.backend.services.phase3l_setup_engineering_service import (
-    Phase3LSetupEngineeringService,
-    UnidentifiableParameterError,
-    UncertaintyConstraintMissingError,
-    NumericallyFailedParameterError,
-    PhysicalBoundsViolationError,
-    ValidityDomainViolationError,
-    HoldoutLeakageError,
-    ImmutablePredictionError,
-    StaleModelError,
-    SolverExecutionError,
-    NoFeasibleSetupError,
-)
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +44,35 @@ router = APIRouter(prefix="/setup-engineering", tags=["setup-engineering"])
 # read-only manifest, the comparison and the decision records stay as they are.
 _PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 
+# The phase3l service imports pandas, and nothing here needs it until a request
+# arrives, so its names are resolved on first attribute access instead of at
+# import. Reading them off this module still works, including patching a method
+# on the class, which is how the route tests drive the engine.
+_PHASE3L_NAMES = frozenset(
+    {
+        "Phase3LSetupEngineeringService",
+        "UnidentifiableParameterError",
+        "UncertaintyConstraintMissingError",
+        "NumericallyFailedParameterError",
+        "PhysicalBoundsViolationError",
+        "ValidityDomainViolationError",
+        "HoldoutLeakageError",
+        "ImmutablePredictionError",
+        "StaleModelError",
+        "SolverExecutionError",
+        "NoFeasibleSetupError",
+    }
+)
+
+
+def __getattr__(name: str):
+    """Resolve the phase3l names lazily, so importing this module stays cheap."""
+    if name in _PHASE3L_NAMES:
+        from suspensionlab.backend.services import phase3l_setup_engineering_service as _service
+
+        return getattr(_service, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 def _require_reference_dataset() -> None:
     """The engine runs against the Stanford Thunderhill reference trace.
@@ -66,6 +82,9 @@ def _require_reference_dataset() -> None:
     A deployment without it used to answer a generic 500 for every plan. Say what
     is missing instead. This checks the exact path the service reads.
     """
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     if not Phase3LSetupEngineeringService.DATASET_PATH.is_file():
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -263,6 +282,9 @@ async def define_engineering_problem_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 1: Define an EngineeringProblem entity linked to DecisionLoop."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     try:
         return await Phase3LSetupEngineeringService.create_engineering_problem(
             db=db,
@@ -291,6 +313,9 @@ async def audit_parameter_gate_endpoint(
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
 ):
     """Phase 3L Section 2: Audit candidate parameters against Phase 3J/3J.1 eligibility gate."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     audit = Phase3LSetupEngineeringService.audit_parameter_eligibility(
         candidate_parameters=req.candidate_parameters,
         uncertainty_handling=req.uncertainty_handling,
@@ -305,6 +330,12 @@ async def formulate_causal_hypothesis_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 3: Formulate a formal CausalHypothesis with statistical confidence."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        NumericallyFailedParameterError,
+        Phase3LSetupEngineeringService,
+        UncertaintyConstraintMissingError,
+        UnidentifiableParameterError,
+    )
     try:
         return await Phase3LSetupEngineeringService.formulate_causal_hypothesis(
             db=db,
@@ -336,6 +367,9 @@ async def design_controlled_experiment_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 4: Design a ControlledExperimentDesign entity with isolated treatment."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     try:
         return await Phase3LSetupEngineeringService.design_controlled_experiment(
             db=db,
@@ -364,6 +398,10 @@ async def create_setup_candidate_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 5: Generate real SetupCandidateRecord with provenance and physical bounds."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+        PhysicalBoundsViolationError,
+    )
     try:
         return await Phase3LSetupEngineeringService.create_setup_candidate(
             db=db,
@@ -392,6 +430,11 @@ async def simulate_candidate_endpoint(
     _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Section 6: Execute genuine production 14-DOF multibody simulation."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+        SolverExecutionError,
+        ValidityDomainViolationError,
+    )
     try:
         return Phase3LSetupEngineeringService.execute_real_simulation(
             setup_id=req.setup_id,
@@ -413,6 +456,9 @@ async def compare_setups_endpoint(
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
 ):
     """Phase 3L Section 7: Compare baseline vs candidate vs measured telemetry with uncertainties."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     meas = req.measured_metrics or req.baseline_metrics
     return Phase3LSetupEngineeringService.compare_setups(
         baseline_setup_id=req.baseline_setup_id,
@@ -431,6 +477,10 @@ async def validate_holdout_endpoint(
     _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Section 9: Execute sealed blind holdout validation with zero data leakage."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        HoldoutLeakageError,
+        Phase3LSetupEngineeringService,
+    )
     try:
         return await Phase3LSetupEngineeringService.execute_sealed_blind_validation(
             db=db,
@@ -478,6 +528,9 @@ async def create_decision_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 10: Formulate engineering decision record."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     author_name, _author_role = _authenticated_identity(user)
     _reject_identity_spoof(req.author, author_name, "author")
     try:
@@ -506,6 +559,9 @@ async def approve_decision_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 10: Request human engineering sign-off with HMAC-SHA256 signature."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     approver_name, approver_role = _authenticated_identity(user)
     _reject_identity_spoof(req.approver_name, approver_name, "approver name")
     _reject_identity_spoof(req.approver_role, approver_role, "approver role")
@@ -532,6 +588,9 @@ async def generate_prediction_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 11: Generate cryptographically immutable TrackTestPrediction record."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     try:
         return await Phase3LSetupEngineeringService.generate_track_test_prediction(
             db=db,
@@ -559,6 +618,10 @@ async def reconcile_post_track_endpoint(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Phase 3L Section 12: Reconcile original prediction against subsequent track session."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        ImmutablePredictionError,
+        Phase3LSetupEngineeringService,
+    )
     try:
         return await Phase3LSetupEngineeringService.reconcile_post_track_session(
             db=db,
@@ -582,6 +645,9 @@ async def diagnose_failure_endpoint(
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
 ):
     """Phase 3L Section 13: Authoritative 5-section failure UX diagnostics for all 14 failure modes."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     return Phase3LSetupEngineeringService.diagnose_failure(
         failure_type=req.failure_type,
         context=req.context,
@@ -597,6 +663,9 @@ async def execute_full_workflow_endpoint(
     _reference_dataset: None = _DATASET,
 ):
     """Phase 3L Final Gate: Executes complete end-to-end setup engineering workflow."""
+    from suspensionlab.backend.services.phase3l_setup_engineering_service import (
+        Phase3LSetupEngineeringService,
+    )
     server_name, server_role = _authenticated_identity(user)
     _reject_identity_spoof(approver_name, server_name, "approver name")
     _reject_identity_spoof(approver_role, server_role, "approver role")
