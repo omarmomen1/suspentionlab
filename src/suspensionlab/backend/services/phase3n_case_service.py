@@ -138,6 +138,15 @@ class Phase3NCaseService:
     CANDIDATE_2 = 0.000451  # SETUP-P3N-CAND-02 (HISTORICAL_CALIBRATED_REFERENCE, Phase 3D)
     CANDIDATE_3 = 0.000650  # SETUP-P3N-CAND-03 (higher compliance)
 
+    # Single source of truth mapping a setup id to its steering compliance. Any record that
+    # names a setup must take its k_delta from here so the two cannot disagree.
+    K_DELTA_BY_SETUP = {
+        "SETUP-P3N-BASE": 0.0,
+        "SETUP-P3N-CAND-01": 0.000250,
+        "SETUP-P3N-CAND-02": 0.000451,
+        "SETUP-P3N-CAND-03": 0.000650,
+    }
+
     # Canonical vehicle parameters frozen during Phase 3N
     CANONICAL_VEHICLE_PARAMS = {
         "mass_kg": 1530.0,
@@ -1133,24 +1142,48 @@ class Phase3NCaseService:
             for idx, item in enumerate(ranking_items)
         ]
 
+        # Selection is derived from the ranking computed above and is never pasted. Rank 1 on the
+        # fit window is the selected setup; advancing_candidate and the k_delta carried forward are
+        # read from that same value, so a payload cannot rank one setup first and name another.
+        rmse_by_setup = {item[0]: item[1] for item in ranking_items}
+        selected_setup_id = ranking[0]["setup_id"]
+        advancing_candidate = selected_setup_id
+        selected_k_delta = cls.K_DELTA_BY_SETUP[selected_setup_id]
+
+        base_rmse = rmse_by_setup["SETUP-P3N-BASE"]
+        sel_rmse = rmse_by_setup[selected_setup_id]
+        sel_delta_pct = (sel_rmse - base_rmse) / base_rmse * 100.0
+        hist_rmse = rmse_by_setup["SETUP-P3N-CAND-02"]
+        hist_delta_pct = (hist_rmse - base_rmse) / base_rmse * 100.0
+
+        selection_rationale = (
+            f"{selected_setup_id} ({selected_k_delta} rad/(m/s^2)) ranks 1 of {len(ranking)} on the fit window with "
+            f"yaw rate RMSE {sel_rmse:.5f} rad/s against the rigid reference at {base_rmse:.5f} rad/s "
+            f"({sel_delta_pct:+.2f}%). Selection follows the ranking computed in this call. "
+            f"SETUP-P3N-CAND-02 ({cls.CANDIDATE_2} rad/(m/s^2)) is retained as the Phase 3D historical calibrated "
+            f"reference ({hist_delta_pct:+.2f}% against the rigid reference); that is provenance, not the selection."
+        )
+
         opt_hash = _canonical_hash({
             "ranking": ranking,
             "tradeoffs": tradeoffs,
-            "advancing_candidates": ["SETUP-P3N-CAND-02", "SETUP-P3N-CAND-03"],
+            "selected_setup_id": selected_setup_id,
+            "advancing_candidates": [advancing_candidate],
         })
 
         return {
             "optimization_id": "OPT-P3N-01",
             "optimization_timestamp_iso": _utcnow().isoformat(),
             "ranking": ranking,
-            "selected_setup_id": "SETUP-P3N-CAND-02",
-            "advancing_candidate": "SETUP-P3N-CAND-02",
+            "selected_setup_id": selected_setup_id,
+            "selected_k_delta_rad_per_mps2": selected_k_delta,
+            "advancing_candidate": advancing_candidate,
+            "historical_reference_setup_id": "SETUP-P3N-CAND-02",
+            "historical_reference_k_delta_rad_per_mps2": cls.CANDIDATE_2,
+            "selection_rule": "RANK_1_FIT_WINDOW_YAW_RMSE",
             "tradeoffs": tradeoffs,
             "artifact_hash": opt_hash,
-            "selection_rationale": (
-                "SETUP-P3N-CAND-02 (0.000451 rad/(m/s^2)) achieves substantial yaw rate tracking improvement (-12.57%) "
-                "with strong historical engineering provenance, while CAND-03 carries risk of over-compliance on corner exit."
-            ),
+            "selection_rationale": selection_rationale,
         }
 
     # ──────────────────────────────────────────────────────────────────────────
@@ -1473,6 +1506,51 @@ class Phase3NCaseService:
     # 12. ENGINEERING DECISION FORMULATION
     # ──────────────────────────────────────────────────────────────────────────
     @classmethod
+    def _compose_decision_reason(
+        cls,
+        selected_setup_id: str,
+        blind_validation_results: Optional[Dict[str, Any]],
+    ) -> str:
+        """
+        Builds the decision reason from the blind validation record that was actually returned.
+
+        Every percentage here is read off that record. The one value not recomputed from the data is
+        the non-inferiority interval: this service carries it as a pre-registered constant, and the
+        reason says so rather than presenting it as if it had been estimated.
+        """
+        k_delta = cls.K_DELTA_BY_SETUP[selected_setup_id]
+        if not blind_validation_results:
+            return (
+                f"{selected_setup_id} ({k_delta} rad/(m/s^2)) was selected from the fit-window ranking. "
+                "No blind validation record was supplied, so no holdout claim is made here. "
+                "The outcome is classified EFFECT_UNRESOLVED."
+            )
+
+        temporal = blind_validation_results.get("temporal_holdout") or {}
+        cross = blind_validation_results.get("cross_maneuver_holdout") or {}
+        temp_pct = temporal.get("relative_delta_pct")
+        cross_pct = cross.get("relative_delta_pct")
+        margin = temporal.get("margin_abs_radps")
+        status = temporal.get("status", "UNKNOWN")
+        verdict = blind_validation_results.get("gate_verdict", "UNKNOWN")
+
+        parts = [f"{selected_setup_id} ({k_delta} rad/(m/s^2)) reduces yaw rate tracking RMSE"]
+        if temp_pct is not None:
+            parts.append(
+                f"by {abs(float(temp_pct)):.2f}% against the rigid reference on the Temporal Holdout (Turn 1 Exit)"
+            )
+        if cross_pct is not None:
+            parts.append(f"and by {abs(float(cross_pct)):.2f}% on the Cross-Maneuver Chicane.")
+        parts.append(
+            f"Temporal non-inferiority status is {status} against a pre-registered 5% margin of {margin} rad/s. "
+            "The non-inferiority interval is a pre-registered constant carried by this service and is not "
+            "recomputed from the data here. "
+            f"Governed gate verdict: {verdict}. No physical hardware mapping currently links k_delta to specific "
+            "suspension or steering components, so the outcome is classified EFFECT_UNRESOLVED."
+        )
+        return " ".join(parts)
+
+    @classmethod
     async def formulate_engineering_decision(
         cls,
         db: AsyncSession,
@@ -1517,6 +1595,8 @@ class Phase3NCaseService:
             "dataset": cls.DATASET_PROVENANCE_HASH,
         }
 
+        reason = cls._compose_decision_reason(selected_setup_id, blind_validation_results)
+
         rec = EngineeringDecision(
             id=uuid.uuid4(),
             decision_id=decision_code,
@@ -1539,16 +1619,12 @@ class Phase3NCaseService:
                 f"SETUP-P3N-CAND-02 ({cls.CANDIDATE_2} rad/(m/s^2)) [HISTORICAL_CALIBRATED_REFERENCE]",
                 f"SETUP-P3N-CAND-03 ({cls.CANDIDATE_3} rad/(m/s^2))",
             ],
-            selected_option={"setup_id": selected_setup_id, "k_delta": cls.CANDIDATE_2, "classification": "EFFECT_UNRESOLVED"},
-            reason=(
-                "SETUP-P3N-CAND-02 (0.000451 rad/(m/s^2)) demonstrates statistically significant yaw rate tracking "
-                "improvement on the Fit Window (-12.57%, p < 0.001) and generalizes to the Cross-Maneuver Chicane (-8.58%, p < 0.001) "
-                "with zero secondary constraint violations. However, the pre-registered non-inferiority criterion on the Temporal Holdout "
-                "(Turn 1 Exit) is NOT ESTABLISHED at the 95% confidence level: upper 95% bootstrap CI is +0.00178 rad/s, "
-                "which exceeds the pre-registered 5% margin of +0.00158 rad/s (by +0.00020 rad/s). Furthermore, no physical hardware mapping "
-                "currently links k_delta to specific suspension/steering components (rack mounts, bushings). Therefore, under strict "
-                "governed decision rules, the outcome is honestly classified as EFFECT_UNRESOLVED."
-            ),
+            selected_option={
+                "setup_id": selected_setup_id,
+                "k_delta": cls.K_DELTA_BY_SETUP[selected_setup_id],
+                "classification": "EFFECT_UNRESOLVED",
+            },
+            reason=reason,
             tradeoffs=tradeoffs,
             risks=[
                 "Extreme steering angles on low-grip wet surfaces could experience minor steering delay.",
