@@ -51,9 +51,10 @@ describe("Sprint 1 Fixes — Frontend Verification", () => {
 
   it("Item 4: Correlation CSV upload requires recognizable time + telemetry channels", () => {
     const corrPage = readFrontend("app/correlation/page.tsx");
-    expect(corrPage).toContain("RECOGNIZED_TELEMETRY_CHANNELS");
+    const corrParser = readFrontend("lib/telemetryCsv.ts");
+    expect(corrParser).toContain("RECOGNIZED_TELEMETRY_CHANNELS");
     expect(corrPage).toContain('data-testid="telemetry-schema-error"');
-    expect(corrPage).toContain("Telemetry CSV schema rejected");
+    expect(corrParser).toContain("Telemetry CSV schema rejected");
   });
 
   it("Item 5: Optimize page defaults match widened Pareto frontier grid", () => {
