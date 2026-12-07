@@ -25,7 +25,9 @@ from suspensionlab.physics.accessibility_tables import (
 
 
 def test_damper_velocity_quadrant_distribution():
-    # Synthetic velocities: mixture of low and high speed compression and rebound
+    # Synthetic velocities: mixture of low and high speed compression and rebound.
+    # Eight samples with two in each quadrant (|v| under/over the 0.050 m/s knee,
+    # compression positive, rebound negative), so each share is 2/8 = 25% by counting.
     v_damper = np.array([0.02, 0.04, 0.08, 0.12, -0.01, -0.03, -0.09, -0.15])
     dist = compute_damper_distribution(v_damper, knee_velocity_m_s=0.050)
     

@@ -31,7 +31,9 @@ from suspensionlab.backend.observability import (
 )
 
 
-def test_physics_observability_dataclass_contract_and_identity():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_physics_observability_dataclass_contract_and_identity():
     """Verify all 11 required Step 9 fields and 6 Rule 12 provenance identifiers are present."""
     obs = PhysicsObservability(
         solver="RK45",

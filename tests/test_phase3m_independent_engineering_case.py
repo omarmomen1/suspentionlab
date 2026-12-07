@@ -141,6 +141,8 @@ def test_3_canonical_parameter_snapshot_enforced():
         snap = json.load(f)
 
     params = snap["parameters"]
+    # Canonical baseline values the rest of Phase 3M reads from the parameter registry.
+    # Pinned so a silent change to the shipped vehicle fails here, not in a later report.
     assert params["total_vehicle_mass"]["baseline_value"] == 1530.0
     assert params["sprung_mass"]["baseline_value"] == 1410.0
     assert params["spring_rate_front"]["baseline_value"] == 65000.0

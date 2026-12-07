@@ -158,6 +158,7 @@ def test_engineering_constraint_evaluation():
     )
     rep_safe = c_rh.evaluate(15.4)
     assert rep_safe.is_satisfied
+    # headroom is measured from the bound: 15.4 - 10.0 = 5.4 mm of clearance.
     assert math.isclose(rep_safe.headroom, 5.4, rel_tol=1e-3)
     assert rep_safe.violation_penalty == 0.0
 

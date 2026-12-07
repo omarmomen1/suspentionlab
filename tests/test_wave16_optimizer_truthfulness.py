@@ -9,6 +9,7 @@ tests pin the route/service half: supplied base params, deltas against a
 simulated base, and the page's honesty about method, vehicle and progress.
 """
 
+import pytest
 import os
 
 from suspensionlab.backend.services.experiment_service import ExperimentService
@@ -24,7 +25,9 @@ def _page():
         return f.read()
 
 
-def test_batch_optimize_uses_supplied_base_params():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_batch_optimize_uses_supplied_base_params():
     """The car being swept is the one supplied, and the response says so."""
     heavy = ExperimentService.batch_optimize_pareto(
         base_params={"m_s": 1200.0, "m_u": 55.0, "k_t": 240000.0, "MR": 0.9},

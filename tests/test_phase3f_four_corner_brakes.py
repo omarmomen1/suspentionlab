@@ -30,7 +30,9 @@ def brake_chain_data():
         return json.load(f)
 
 
-def test_driver_controls_four_corner_fields():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_driver_controls_four_corner_fields():
     """Verify DriverControls supports 4 independent corner pressure channels."""
     ctrl = DriverControls(
         brake_pressure_fl_bar=14.3,

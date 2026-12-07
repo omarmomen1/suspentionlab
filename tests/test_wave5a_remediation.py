@@ -588,24 +588,71 @@ def test_ai_chat_never_unhandled_500_on_service_failure():
 
 # ── Omar review round (2026-11-26): sweep sign fix, ai/chat root cause, CAE ingest ──
 
-def test_sweep_tire_load_uses_rhs_sign_convention():
-    """tire_load_var post-processing must use F_t = k_t*(z_r - z_u) (rhs sign),
-    so the contact-loss clamp limits lift-off tension, not compression."""
-    import inspect
+def test_sweep_reports_compression_positive_tire_load_clamped_on_the_tension_side(monkeypatch):
+    """The sweep path reports tire_load_var as k_t*(z_r - Z_U): positive is compression,
+    and the contact-loss clamp holds the tension trough at -static so the total vertical
+    load cannot go negative. A pothole 0.25 m deep unloads the tyre past the static load,
+    so this profile puts the clamp in charge of the answer.
+
+    Both halves are consequences of the sign convention, and a mirrored clamp (limiting
+    compression at +static instead) fails both: the compression peak would stop at 1.0x
+    static instead of reaching 2.0x, and the trough would be free to pass -static.
+
+    The metrics the sweep returns are sign-blind (an RMS), so the series they are computed
+    from is captured and asserted directly.
+    """
+    import suspensionlab.physics.quarter_car as qc_mod
     from suspensionlab.backend.api.routes.simulate import sweep as sweep_mod
-    src = inspect.getsource(sweep_mod._sweep_metrics_vectorized)
-    assert "k_t * (z_r_arr - Z_U) + c_t * (dz_r_arr - DZ_U)" in src
-    assert "k_t * (Z_U - z_r_arr)" not in src
+    from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile
+
+    captured = {}
+    real = qc_mod.compute_metrics
+    monkeypatch.setattr(
+        qc_mod, "compute_metrics",
+        lambda td, p: captured.setdefault("td", td) or real(td, p),
+    )
+
+    p = QuarterCarParams()
+    profile = RoadProfile(profile_type="pothole", amplitude=0.25, duration=1.5)
+    sweep_mod._sweep_metrics_vectorized([p], profile)
+
+    tlv = np.asarray(captured["td"]["tire_load_var"], dtype=float)
+    static = (p.m_s + p.m_u) * 9.81
+    assert tlv.max() > 1.5 * static, (
+        f"compression peak {tlv.max():.1f} N never exceeded the static load {static:.1f} N: "
+        "the clamp is limiting the wrong side"
+    )
+    assert tlv.min() >= -static - 1e-6, (
+        f"reported tire load reached {tlv.min():.1f} N, past -static ({-static:.1f} N): "
+        "the total vertical load would be negative, i.e. the tyre pulling the car down"
+    )
 
 
-def test_reference_solver_clamps_tension_side_in_reported_metric():
-    """quarter_car.py reported tire_load_var uses the -F_t convention, so the
-    contact-loss clamp must be np.minimum(..., +static), not np.maximum(..., -static)."""
-    import inspect
-    from suspensionlab.physics import quarter_car as qc_mod
-    src = inspect.getsource(qc_mod)
-    assert "tire_load_var = np.minimum(tire_load_var, static_tire_load)" in src
-    assert "tire_load_var = np.maximum(tire_load_var, -static_tire_load)" not in src
+def test_reference_solver_never_reports_a_negative_total_tire_load():
+    """quarter_car reports tire_load_var with the k_t*(z_u - z_r) convention, so lift-off
+    maps to +static_tire_load and the contact-loss clamp limits that side. The total load
+    the tyre carries is static - tire_load_var.
+
+    On a 0.25 m pothole the unclamped signal wants to reach 11,190 N of lift-off, which
+    would put the total at -7,903 N: a tyre pulling the car down. Correct behaviour is
+    the reported dynamic load saturating at +static and the total stopping at zero.
+    """
+    from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, simulate_time_response
+
+    p = QuarterCarParams(enable_contact_loss=True)
+    profile = RoadProfile(profile_type="pothole", amplitude=0.25, duration=1.5)
+    r = simulate_time_response(p, profile)
+
+    static = (p.m_s + p.m_u) * 9.81
+    tlv = np.asarray(r["tire_load_var"], dtype=float)
+    assert tlv.max() == pytest.approx(static, abs=1e-6), (
+        f"reported lift-off reached {tlv.max():.1f} N, above the static load {static:.1f} N"
+    )
+    total = static - tlv
+    assert total.min() >= -1e-6, (
+        f"total vertical tire load reached {total.min():.1f} N: the tyre is pulling the car down"
+    )
+    assert r["minimum_Fz"] >= -1e-6, f"minimum_Fz = {r['minimum_Fz']:.1f} N"
 
 
 def test_ai_race_engineer_custom_prompts_all_intents_no_crash():

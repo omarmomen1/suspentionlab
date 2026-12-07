@@ -38,7 +38,9 @@ def make_mock_response(status_code=200, json_data=None, text=""):
     return resp
 
 
-def test_sdk_typed_models_instantiation():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_sdk_typed_models_instantiation():
     """Verify Pydantic models initialize and validate inputs."""
     qc = QuarterCarParams(m_s=320.0, k_s=28000.0, c=2100.0, MR=0.88)
     assert qc.m_s == 320.0
@@ -108,7 +110,9 @@ def test_sdk_retry_on_429_and_503():
         assert "Idempotency-Key" in headers
 
 
-def test_sdk_timeout_propagation():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_sdk_timeout_propagation():
     """Verify configured timeout is respected by the request execution."""
     client = SuspensionLabClient(
         api_key="sk_test_123",
@@ -118,7 +122,9 @@ def test_sdk_timeout_propagation():
     assert client.timeout == 12.5
 
 
-def test_sdk_job_polling():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_sdk_job_polling():
     """Verify wait_for_job polls until terminal status is reached."""
     client = SuspensionLabClient(
         api_key="sk_test_123",

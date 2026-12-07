@@ -112,8 +112,10 @@ def test_durability_sync_vs_async_parity():
     assert obs["validation"]["score"] == 0.0
 
 
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
 @pytest.mark.asyncio
-async def test_durability_async_route_enqueuing():
+async def test_contract_durability_async_route_enqueuing():
     """Verify POST /simulate/durability/async enqueues a job with SIMULATE_DURABILITY."""
     from suspensionlab.backend.api.routes.durability_routes import road_durability_analysis_async
 

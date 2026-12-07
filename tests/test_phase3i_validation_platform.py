@@ -147,7 +147,9 @@ def test_phase3i_synthetic_telemetry_detection():
     assert rep_auth.is_authentic
 
 
-def test_phase3i_blind_prediction_firewall():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_phase3i_blind_prediction_firewall():
     """Verify blind prediction mode firewall blocks state leakage from future telemetry."""
     n = 50
     t = np.linspace(0, 0.25, n)

@@ -29,6 +29,10 @@ def test_regime_thresholds_defined(thresh_data):
     assert "internal_energy_balance_closure" in regimes
 
     long_b = regimes["longitudinal_braking_confirmation"]
+    # Preregistered thresholds: these numbers live in the thresholds file this suite
+    # loads above. The test detects drift from that registered file; it does not derive them.
+    # Preregistered thresholds: these numbers live in the thresholds file this suite
+    # loads above. The test detects drift from that registered file; it does not derive them.
     assert long_b["vx_rmse_max_mps"] == 1.00
     assert long_b["wheel_speed_rmse_max_radps"] == 3.00
 

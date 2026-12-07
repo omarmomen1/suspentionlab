@@ -27,6 +27,10 @@ def test_cm_to_m_normalization():
         dataset_provenance="bench_rig_test"
     )
     assert res.metadata.status == UnitNormalizationStatus.NORMALIZED
+    # Definitional: 1 cm = 0.01 m. What is under test is that the converter picks
+    # the centimetre factor for a centimetre-labelled series, not a physical claim.
+    # Definitional: 1 cm = 0.01 m. What is under test is that the converter picks
+    # the centimetre factor for a centimetre-labelled series, not a physical claim.
     assert res.metadata.conversion_factor == 0.01
     assert res.metadata.detected_unit == "cm"
     assert res.metadata.normalized_SI_unit == "m"

@@ -105,7 +105,9 @@ def test_tool_9_compare_setups():
     assert "causal_chain" in res
 
 
-def test_tool_10_create_setup_proposal():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_tool_10_create_setup_proposal():
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Stiffen front spring +10%",
         target_metric="Pitch stability",

@@ -54,7 +54,13 @@ def test_the_same_car_gives_the_same_numbers_through_either_path():
 
 
 def test_a_wheel_rate_car_is_unchanged_from_before_the_rename():
-    """The default car still means what it meant: 30000 N/m at the wheel, split 54.68% front."""
+    """The default car still means what it meant: 30000 N/m at the wheel, split 54.68% front.
+
+    The split is statics, not a recorded output. K_phi = 0.5·K_wheel·tw² + K_arb:
+    front 0.5·30000·1.6² + 20000 = 58400 N·m/rad, rear 0.5·30000·1.6² + 10000 = 48400,
+    and 58400 / (58400 + 48400) = 0.54682. A rename that moved the meaning would
+    move this number.
+    """
     car = HandlingParams()
     assert car.K_wheel_f == 30000.0
     assert car.roll_dist == pytest.approx(0.5468, abs=5e-5)

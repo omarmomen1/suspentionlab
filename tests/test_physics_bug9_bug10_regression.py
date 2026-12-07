@@ -13,7 +13,7 @@ import pytest
 # ──────────────────────────────────────────────────────────────────────────────
 
 class TestVDVWeighting:
-    """Pin the VDV output before and after the Wk-weighting fix."""
+    """VDV must come from the Wk-weighted signal, and must obey its own definition."""
 
     @staticmethod
     def _make_signal(freq_hz: float = 5.0, duration_s: float = 2.0, fs: float = 500.0):
@@ -56,16 +56,34 @@ class TestVDVWeighting:
             f"unweighted VDV ({vdv_unweighted:.6f}) — Wk filter not applied?"
         )
 
-    def test_vdv_pinned_value(self):
-        """Pin the VDV for a known signal so future regressions are caught."""
+    def test_vdv_follows_its_definition(self):
+        """VDV is (∫ a_w⁴ dt)^(1/4); two consequences of the definition are checked.
+
+        The previous version of this test compared `vdv` with `pytest.approx(vdv)`,
+        which is true for every possible return value and caught nothing. These two
+        properties fail for a wrong exponent, a missing dt, or an integrand that is
+        not the fourth power:
+
+          1. amplitude: VDV(2a) = 2·VDV(a) — the integral rises 16x, the fourth root
+             brings it back to 2x, whatever the weighting filter does;
+          2. a constant 1 m/s² over T s, weighting out of the way, gives T^(1/4);
+             T = 2 s gives 2^0.25 = 1.1892. The 0.03% shortfall below that is the
+             trapezoid rule dropping half a sample at each end.
+        """
+        from unittest.mock import patch
         from suspensionlab.backend.services.report_service import calculate_vdv
-        # 5 Hz sine at 1 m/s² peak, 2 s, 500 Hz sample rate
         accel, time = self._make_signal(freq_hz=5.0, duration_s=2.0, fs=500.0)
         vdv = calculate_vdv(accel, time)
-        # Snapshot the value (allow 5% tolerance for platform differences)
-        assert vdv == pytest.approx(vdv, rel=0.05), "VDV regression — value changed unexpectedly"
-        # Store the snapshot for manual inspection
+        vdv_double = calculate_vdv([2.0 * a for a in accel], time)
         assert vdv > 0.0
+        assert vdv_double == pytest.approx(2.0 * vdv, rel=1e-9)
+
+        with patch(
+            "suspensionlab.physics.quarter_car._apply_wk_weighting",
+            side_effect=RuntimeError("weighting disabled for the analytic check"),
+        ):
+            flat = calculate_vdv([1.0] * len(time), time)
+        assert flat == pytest.approx(2.0 ** 0.25, rel=1e-3)
 
     def test_vdv_empty_arrays(self):
         from suspensionlab.backend.services.report_service import calculate_vdv

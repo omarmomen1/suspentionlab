@@ -82,7 +82,9 @@ def test_tire_geometry_validation_and_rejection():
         TireEnvelopingConfig(inflation_pressure_bar=0.1)
 
 
-def test_tire_definition_to_enveloping_config():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_tire_definition_to_enveloping_config():
     """Verify seamless connection from canonical TireDefinition to TireEnvelopingConfig."""
     td = TireDefinition(
         unloaded_radius=0.340,

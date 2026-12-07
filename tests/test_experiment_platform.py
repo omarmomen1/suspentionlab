@@ -54,6 +54,7 @@ async def test_experiment_creation_and_execution(authenticated_client: AsyncClie
     ks_change = next(c for c in data["parameter_changes"] if c["parameter"] == "k_s")
     assert ks_change["baseline"] == 35000.0
     assert ks_change["candidate"] == 38500.0
+    # (38500 - 35000) / 35000 = 10%.
     assert ks_change["delta_pct"] == 10.0
     assert ks_change["unit"] == "N/m"
 
