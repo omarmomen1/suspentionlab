@@ -64,10 +64,10 @@ describe("NEXT_PUBLIC_STUDIO_MODE Navigation Feature Flag", () => {
     expect(isStudioModeEnabled()).toBe(true);
   });
 
-  const V2_GROUP_LABELS = ["Overview", "Studios", "ApexSim 2.0", "Telemetry", "Optimize", "Reports", "AI Engineer"];
+  const V2_GROUP_LABELS = ["Overview", "Studios", "ApexSim 2.0", "Telemetry", "Optimize", "Reports"];
   const groupOf = (href: string) => NAV_V2.find((g) => g.routes.some((r) => r.href === href))?.label;
 
-  it("defines the 7 V2 workspace groups and keeps every Wave 5 route reachable", () => {
+  it("defines the 6 V2 workspace groups and keeps every Wave 5 route reachable", () => {
     expect(NAV_V2.map((g) => g.label)).toEqual(V2_GROUP_LABELS);
     const routeList = NAV_V2.flatMap((g) => g.routes.map((r) => r.href));
     expect(new Set(routeList).size).toBe(routeList.length); // no duplicate entries
@@ -75,7 +75,7 @@ describe("NEXT_PUBLIC_STUDIO_MODE Navigation Feature Flag", () => {
       "/kinematics", "/quarter-car", "/half-car", "/full-car", "/handling", "/yaw-dynamics", "/active",
       "/nvh", "/apexsim", "/correlation", "/investigate", "/digital-twin", "/experiment", "/optimize",
       "/compare", "/setup-sensitivity", "/report", "/cae", "/engineering-memory", "/vnv", "/audit",
-      "/ai-engineer", "/garage", "/docs", "/pricing",
+      "/garage", "/docs", "/pricing",
     ]) {
       expect(routeList, href).toContain(href);
     }
@@ -100,7 +100,7 @@ describe("NEXT_PUBLIC_STUDIO_MODE Navigation Feature Flag", () => {
       expect(html).toContain('data-nav-version="v2"');
       expect(html).toContain("overflow-visible");
       for (const label of V2_GROUP_LABELS) expect(html).toContain(label);
-      for (const href of ["/garage", "/kinematics", "/apexsim", "/correlation", "/optimize", "/report", "/ai-engineer", "/pricing"]) {
+      for (const href of ["/garage", "/kinematics", "/apexsim", "/correlation", "/optimize", "/report", "/pricing"]) {
         expect(html).toContain(`href="${href}"`);
       }
       expect(html).not.toContain('id="analyze-solvers-dropdown-btn"');

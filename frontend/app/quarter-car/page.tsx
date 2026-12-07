@@ -246,97 +246,68 @@ function QuarterCarDashboard() {
     }
   };
 
-  const [isMagicModalOpen, setIsMagicModalOpen] = useState(false);
-  const [magicGoal, setMagicGoal] = useState("");
+  const [isTuneModalOpen, setIsTuneModalOpen] = useState(false);
 
-  // Wave 11 item 3: an AI suggestion is a proposal, never a silent write.
+  // Wave 11 item 3: a tuning result is a proposal, never a silent write.
   // Nothing reaches the parameters until the engineer clicks Apply.
-  const [aiProposal, setAiProposal] = useState<{
+  const [tuneProposal, setTuneProposal] = useState<{
     changes: { key: string; from: number; to: number }[];
     label: string;
-    badges: string[];
+    detail: string;
   } | null>(null);
 
-  const applyAiProposal = () => {
-    if (!aiProposal) return;
+  const applyTuneProposal = () => {
+    if (!tuneProposal) return;
     const next: Record<string, number> = {};
-    aiProposal.changes.forEach((c) => { next[c.key] = c.to; });
+    tuneProposal.changes.forEach((c) => { next[c.key] = c.to; });
     setParams((prev) => ({ ...prev, ...next }));
-    showToast("AI suggestion applied", "success");
-    setAiProposal(null);
-    setIsMagicModalOpen(false);
-    setMagicGoal("");
+    showToast("Optimiser result applied", "success");
+    setTuneProposal(null);
+    setIsTuneModalOpen(false);
     setTimeout(() => document.getElementById("btn-run")?.click(), 800);
   };
 
-  const autoTune = async () => {
-    if (!magicGoal.trim() || isTuning) return;
+  // POST /api/v1/optimize/auto-tune: L-BFGS-B over this quarter-car model,
+  // minimising ISO 2631-1 Wk RMS body acceleration with a travel penalty.
+  // It returns the optimal spring rate and damper; nothing else is invented.
+  const runAutoTune = async () => {
+    if (isTuning) return;
     setIsTuning(true);
+    setTuneProposal(null);
     try {
-      const res = await fetchWithAuth("/api/v1/ai/chat", {
+      const res = await fetchWithAuth("/api/v1/optimize/auto-tune", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ problem: magicGoal.trim(), params }),
+        body:    JSON.stringify({ ...buildPayload(), max_travel: 0.08 }),
       });
-      const data = await res.json();
-      if (res.ok) {
-        const recMap: Record<string, number> = {};
-        if (Array.isArray(data.best_feasible)) {
-          data.best_feasible.forEach((item: any) => {
-            if (item?.parameter && typeof item.recommended_value === "number") {
-              recMap[item.parameter] = item.recommended_value;
-            }
-          });
-        }
-        if (Array.isArray(data.recommendations)) {
-          data.recommendations.forEach((item: any) => {
-            if (item?.parameter && typeof item.recommended_value === "number") {
-              recMap[item.parameter] = item.recommended_value;
-            }
-          });
-        }
-        if (data.params && typeof data.params === "object") {
-          Object.entries(data.params).forEach(([k, v]) => {
-            if (typeof v === "number") recMap[k] = v;
-          });
-        }
-
-        const resolved: Record<string, number> = {};
-        ["m_s", "m_u", "k_s", "c", "k_t", "MR"].forEach((k) => {
-          const direct = (data as Record<string, unknown>)[k];
-          const value = recMap[k] !== undefined ? recMap[k] : typeof direct === "number" ? direct : undefined;
-          if (typeof value === "number") resolved[k] = value;
-        });
-
-        const current = params as unknown as Record<string, number>;
-        const changes = Object.entries(resolved)
-          .filter(([k, v]) => current[k] !== v)
-          .map(([k, v]) => ({ key: k, from: Number(current[k]), to: Number(v) }));
-
-        const rawBadges = (data.evidence_badges ?? data.badges ?? data.evidence ?? []) as unknown;
-        const badges: string[] = Array.isArray(rawBadges)
-          ? rawBadges
-              .map((b: unknown) => (typeof b === "string" ? b : String((b as Record<string, unknown>)?.type ?? (b as Record<string, unknown>)?.badge ?? "")))
-              .filter((b: string) => b.length > 0)
-          : [];
-        const backedByToolRun = badges.some((b) => /^(SIMULATED|MEASURED)$/i.test(b));
-
-        if (changes.length === 0) {
-          showToast("AI returned no parameter change", "error");
-          return;
-        }
-
-        setAiProposal({
-          changes,
-          label: backedByToolRun ? "AI suggestion - backed by a tool run" : "AI suggestion - unverified",
-          badges,
-        });
-        showToast(`AI proposed ${changes.length} change${changes.length === 1 ? "" : "s"} - review and apply`, "success");
-      } else {
-        showToast(data.detail || data.message || "Auto-tune failed", "error");
+      const data = await res.json().catch(() => null);
+      if (!res.ok || data?.status !== "success") {
+        showToast(formatApiError(data, "The optimiser did not converge"), "error");
+        return;
       }
-    } catch { showToast("Failed to reach generative optimizer", "error"); }
-    finally { setIsTuning(false); }
+      const optimalKs = typeof data.optimal_ks === "number" ? data.optimal_ks : null;
+      const optimalC  = typeof data.optimal_c  === "number" ? data.optimal_c  : null;
+      const changes: { key: string; from: number; to: number }[] = [];
+      if (optimalKs !== null && Math.abs(optimalKs - params.k_s) > 1) {
+        changes.push({ key: "k_s", from: params.k_s, to: Math.round(optimalKs) });
+      }
+      if (optimalC !== null && Math.abs(optimalC - params.c) > 1) {
+        changes.push({ key: "c", from: params.c, to: Math.round(optimalC) });
+      }
+      if (changes.length === 0) {
+        showToast("The optimiser found no spring or damper change worth making from here", "info");
+        return;
+      }
+      setTuneProposal({
+        changes,
+        label: "L-BFGS-B optimum for this model",
+        detail: typeof data.message === "string" ? data.message : "",
+      });
+    } catch (err) {
+      showToast(formatApiError(err, "Failed to reach the optimiser"), "error");
+    } finally {
+      setIsTuning(false);
+    }
   };
 
   // ————————————————— Derived: PSD from acceleration time series (Welch-style via FFT) —————
@@ -438,48 +409,35 @@ function QuarterCarDashboard() {
       </div>
 
 
-      {/* Magic Wand Modal */}
-      {isMagicModalOpen ? (
+      {/* Setup Auto-Tune Modal */}
+      {isTuneModalOpen ? (
         <div
           className="fixed inset-0 z-[200] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           role="dialog"
           aria-modal="true"
           aria-labelledby="autotune-modal-title"
           onKeyDown={(e) => {
-            if (e.key === "Escape") setIsMagicModalOpen(false);
+            if (e.key === "Escape") setIsTuneModalOpen(false);
           }}
         >
           <div className="w-full max-w-lg bg-panel border border-hairline rounded-2xl p-6 shadow-2xl">
             <h3 id="autotune-modal-title" className="text-lg font-semibold text-white flex items-center gap-2 mb-2">
-              <Sparkles className="text-signal" size={20} /> Generative AI Auto-Tuner
+              <Sparkles className="text-signal" size={20} /> Setup Auto-Tuner
             </h3>
-            <p className="text-sm text-gray-400 mb-4">
-              Describe the vehicle dynamics problem you want to solve in plain English. The AI will mathematically optimize your parameters and re-run the simulation.
+            <p className="text-sm text-gray-400 mb-2">
+              A bounded L-BFGS-B search over this quarter-car model. It minimises ISO 2631-1 Wk-weighted RMS body acceleration with a suspension-travel penalty, on the road profile set on this page.
             </p>
-            <label htmlFor="magic-goal-input" className="sr-only">Optimization goal description</label>
-            <textarea 
-              id="magic-goal-input"
-              autoFocus
-              className="w-full h-24 bg-carbon border border-hairline rounded-xl p-3 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-signal mb-4"
-              placeholder="e.g., 'Make the ride much softer over this bumpy road without letting the suspension bottom out.'"
-              value={magicGoal}
-              onChange={(e) => setMagicGoal(e.target.value)}
-            />
-            {aiProposal ? (
+            <p className="text-sm text-gray-400 mb-4">
+              It optimises the model, not the car: the result is the best spring rate and damper this solver finds for that input, not a measurement. Applying it re-runs the solver so you can compare.
+            </p>
+            {tuneProposal ? (
               <div className="mb-4 rounded-xl border border-hairline bg-carbon p-3" data-testid="ai-proposal-panel">
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold text-gray-200">{aiProposal.label}</span>
-                  {aiProposal.badges.length > 0 ? (
-                    <span className="flex gap-1">
-                      {aiProposal.badges.map((b) => (
-                        <span key={b} className="text-xs px-1.5 py-0.5 rounded bg-carbon text-gray-300 border border-hairline">{b}</span>
-                      ))}
-                    </span>
-                  ) : null}
+                  <span className="text-xs font-semibold text-gray-200">{tuneProposal.label}</span>
                 </div>
                 <table className="w-full text-xs font-mono text-gray-300">
                   <tbody>
-                    {aiProposal.changes.map((c) => (
+                    {tuneProposal.changes.map((c) => (
                       <tr key={c.key}>
                         <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
                         <td className="py-0.5 pr-2 line-through text-fault">{c.from}</td>
@@ -489,21 +447,24 @@ function QuarterCarDashboard() {
                     ))}
                   </tbody>
                 </table>
+                {tuneProposal.detail ? (
+                  <p className="mt-2 text-xs font-mono text-gray-500">{tuneProposal.detail}</p>
+                ) : null}
                 <div className="flex justify-end gap-2 mt-3">
                   <button
                     type="button"
-                    onClick={() => setAiProposal(null)}
+                    onClick={() => setTuneProposal(null)}
                     className="px-3 py-1.5 text-xs text-gray-300 hover:text-white transition-colors"
                   >
                     Discard
                   </button>
                   <button
                     type="button"
-                    onClick={applyAiProposal}
+                    onClick={applyTuneProposal}
                     data-testid="ai-proposal-apply"
                     className="px-3 py-1.5 text-xs font-bold rounded-lg bg-signal text-black hover:opacity-90 transition-colors"
                   >
-                    Apply changes
+                    Apply &amp; re-run
                   </button>
                 </div>
               </div>
@@ -511,18 +472,18 @@ function QuarterCarDashboard() {
             <div className="flex justify-end gap-3">
               <button
                 type="button"
-                onClick={() => { setIsMagicModalOpen(false); setAiProposal(null); }}
+                onClick={() => { setIsTuneModalOpen(false); setTuneProposal(null); }}
                 className="px-4 py-2 text-sm text-gray-300 hover:text-white transition-colors"
               >
                 Cancel
               </button>
               <button
                 type="button"
-                onClick={autoTune}
-                disabled={isTuning || !magicGoal.trim()}
+                onClick={runAutoTune}
+                disabled={isTuning}
                 className="px-5 py-2 bg-signal text-black hover:opacity-90 rounded-xl text-sm font-bold flex items-center gap-2 transition-colors disabled:opacity-50"
               >
-                {isTuning ? "Optimizing..." : "Optimize Setup"} <Sparkles size={14} />
+                {isTuning ? "Optimising..." : "Run optimiser"} <Sparkles size={14} />
               </button>
             </div>
           </div>
@@ -566,10 +527,10 @@ function QuarterCarDashboard() {
               className={`rounded border px-2.5 py-1 font-mono text-xs ${autoRun ? "border-signal/40 bg-signal/10 text-signal" : "border-hairline bg-carbon text-gray-300 hover:border-signal"}`}>
               {autoRun ? "Live update on" : "Live update"}
             </button>
-            <PlanGate required="PRO" compact feature="AI Auto-Tune">
-              <button onClick={() => setIsMagicModalOpen(true)} disabled={isTuning}
+            <PlanGate required="PRO" compact feature="Auto-Tune">
+              <button onClick={() => setIsTuneModalOpen(true)} disabled={isTuning}
                 className="rounded border border-signal/40 bg-signal/10 px-2.5 py-1 font-mono text-xs text-signal disabled:opacity-40">
-                AI Auto-Tune
+                Auto-Tune
               </button>
             </PlanGate>
           </>

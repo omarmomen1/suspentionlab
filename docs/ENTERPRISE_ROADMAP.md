@@ -33,7 +33,7 @@ Legend: ✅ DONE · 🔶 PARTIAL · ⬜ TODO
 | 21 | Audit/provenance | — | High 🔥 | ✅ DONE — immutable artifacts + engineering audit ledger |
 | 22 | Private/on-prem deployment | 2–4 weeks | Extreme 🔥🔥🔥 | 🔶 PARTIAL — Docker/K8s/Terraform exist; air-gapped packaging + license enforcement pending |
 | 23 | Enterprise API/SDK | 2–3 weeks | Very high 🔥🔥 | 🔶 PARTIAL — API keys + OpenAPI docs; official SDK packages pending |
-| 24 | AI engineer grounded in physics | — | Very high 🔥🔥 | ✅ DONE — LLM-as-interface; physics proposes, sim validates, LLM explains |
+| 24 | AI engineer grounded in physics | — | Very high 🔥🔥 | ❌ REMOVED — deleted from the app on the owner's instruction (2026-12-08); setup tuning is the deterministic `/api/v1/optimize/auto-tune` |
 | 25 | Layered decision UI | ~2 days | High | 🔶 PARTIAL — decision engine + DecisionPanel component; integrate across all result pages |
 | 26 | **Digital Setup Twin** (#40) | ~4 weeks (to full vehicle) | Extreme 🔥🔥🔥 | 🔶 PARTIAL — VehicleTwin model, telemetry-driven parameter identification, calibration history, learning store (`/twins` API) live for the ride domain; extend to tire/aero/kinematics domains |
 | 27 | **Vehicle-specific learning moat** (#41) | ongoing | Extreme 🔥🔥🔥 | 🔶 PARTIAL — CalibrationObservation ledger + aggregated learnings endpoint live; response-surface modelling over accumulated observations pending |

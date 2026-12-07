@@ -40,7 +40,7 @@ const PLANS = [
       "Full-Car (7-DOF) & Half-Car (4-DOF)",
       "Damper LUTs & nonlinear curves",
       "Telemetry Correlation",
-      "Setup Optimizer & AI Auto-Tune",
+      "Setup Optimizer & Auto-Tune",
       "PDF Reports, MATLAB data exports & unlimited configs",
       "Priority email support",
     ],

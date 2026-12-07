@@ -76,7 +76,7 @@ describe("subprocessor list", () => {
   it("names every vendor that touches customer data", async () => {
     const { default: SubprocessorsPage } = await import("../app/legal/subprocessors/page");
     const text = render(React.createElement(SubprocessorsPage));
-    for (const vendor of ["Vercel", "Neon", "Groq", "Gumroad", "Stripe"]) {
+    for (const vendor of ["Vercel", "Neon", "Gumroad", "Stripe"]) {
       expect(text).toContain(vendor);
     }
   });

@@ -1,4 +1,4 @@
-"""Targeted regression tests for Sprint 1 fixes (Items 3, 4, 5, 7, 8)."""
+"""Targeted regression tests for Sprint 1 fixes (Items 3, 4, 5)."""
 from __future__ import annotations
 
 import json
@@ -8,7 +8,6 @@ from pathlib import Path
 
 import pytest
 
-from suspensionlab.backend.api.routes.ai_engineer_routes import _handle_lap_time_worse
 from suspensionlab.backend.api.routes.kinematics_routes import BENCHMARK_PRESETS
 from suspensionlab.backend.services.experiment_service import ExperimentService
 
@@ -124,38 +123,3 @@ def test_item5_optimize_pareto_produces_distinct_archetypes():
         (round(max_comfort["params"]["k_s"], 1), round(max_comfort["params"]["c"], 1)),
     }
     assert len(setups) == 3, f"Archetypes collapsed onto fewer than 3 distinct setups: {setups}"
-
-
-@pytest.mark.asyncio
-async def test_item7_ai_engineer_grounded_and_consistent():
-    """AI Engineer lap-time diagnosis computes non-zero confidence and avoids fabricated claims or contradictions."""
-    resp = await _handle_lap_time_worse(
-        "Why is lap time worse on kerbs?",
-        {"k_s": 25000.0, "c": 2050.0, "m_s": 300.0, "MR": 0.85},
-        None,
-    )
-    assert resp.confidence > 0.0
-
-    blob = json.dumps(resp.model_dump())
-    assert "Lap 12" not in blob
-    assert "Lap 14" not in blob
-    assert "+6" not in blob
-
-    expected_c = round(max(800.0, 2050.0 * 0.90), 1)
-    assert resp.best_feasible[0].recommended_value == pytest.approx(expected_c, abs=1e-6)
-    assert resp.recommendations[0].recommended_value == pytest.approx(expected_c, abs=1e-6)
-
-
-@pytest.mark.asyncio
-async def test_item8_ai_approve_returns_403_for_unprivileged_role(authenticated_client):
-    """Attempting human approval with an unauthorized role returns HTTP 403 cleanly."""
-    resp = await authenticated_client.post(
-        "/api/v1/ai/approve",
-        json={
-            "decision_id": "DEC-SPRINT1-TEST",
-            "approver_name": "Viewer User",
-            "approver_role": "viewer",
-            "autonomous_request": False,
-        },
-    )
-    assert resp.status_code == 403, resp.text[:300]

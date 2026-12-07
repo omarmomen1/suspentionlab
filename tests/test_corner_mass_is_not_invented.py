@@ -122,23 +122,8 @@ def test_tire_load_margin_limit_follows_the_supplied_masses():
     assert "2590" in heavy_limit
 
 
-def test_the_simulation_tool_no_longer_keeps_its_own_mass_literals():
-    """The tool registry used to default m_s 300 / m_u 35 privately. It now resolves like
-    everything else, and the assumption travels in the result."""
-    from suspensionlab.physics.ai_engineering_authority import AIEngineeringToolRegistry
-
-    result = AIEngineeringToolRegistry.run_simulation({})
-    data = result["data"]
-    assert "assumed" in data["corner_mass_assumption"]
-    assert "not a measurement" in data["corner_mass_assumption"]
-    assert data["f_n_u"] > 0
 
 
-def test_the_simulation_tool_is_silent_when_the_caller_supplies_the_masses():
-    from suspensionlab.physics.ai_engineering_authority import AIEngineeringToolRegistry
-
-    result = AIEngineeringToolRegistry.run_simulation({"m_s": 285.0, "m_u": 45.0})
-    assert result["data"]["corner_mass_assumption"] is None
 
 
 # ── the telemetry correlation cockpit ────────────────────────────────────────

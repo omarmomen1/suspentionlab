@@ -193,20 +193,6 @@ export const STUDIO_TOOLS: StudioToolGroup[] = [
     ],
   },
   {
-    id: "ai-engineer",
-    label: "AI Race Engineer",
-    href: "/ai-engineer",
-    icon: "ai",
-    dropdownAlign: "right",
-    routes: [
-      {
-        href: "/ai-engineer",
-        label: "AI Race Engineer",
-        desc: "Physics-grounded setup diagnosis, Copilot reasoning & sign-off",
-      },
-    ],
-  },
-  {
     id: "lap-sim",
     label: "ApexSim 2.0 Studio",
     href: "/apexsim",
@@ -343,7 +329,6 @@ export const FULL_MOBILE_SECTIONS: MobileNavSection[] = [
   {
     title: "Workspace",
     links: [
-      { href: "/ai-engineer", label: "✦ AI Engineer" },
       { href: "/garage", label: "Garage" },
       { href: "/pricing", label: "Pricing" },
       { href: "/docs", label: "Docs" },
@@ -494,16 +479,6 @@ export const NAV_V2: StudioToolGroup[] = [
       { href: "/engineering-memory", label: "Engineering Memory", desc: "Development timeline and signed decisions", aliases: ["/timeline"] },
       { href: "/vnv", label: "V&V Evidence", desc: "Solver validation and benchmarks" },
       { href: "/audit", label: "Audit & Governance", desc: "Tamper-evident ledger" },
-    ],
-  },
-  {
-    id: "ai-engineer",
-    label: "AI Engineer",
-    href: "/ai-engineer",
-    icon: "ai",
-    dropdownAlign: "right",
-    routes: [
-      { href: "/ai-engineer", label: "AI Race Engineer", desc: "Physics-grounded diagnosis and sign-off" },
     ],
   },
 ];

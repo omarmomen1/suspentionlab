@@ -1,4 +1,4 @@
-"""OEM wave 3 proofs: SL-09 V&V honesty, SL-14 claim provenance, SL-19 RFC 7807, SL-20 solver label."""
+"""OEM wave 3 proofs: SL-09 V&V honesty, SL-19 RFC 7807, SL-20 solver label."""
 from __future__ import annotations
 
 import pathlib
@@ -71,55 +71,8 @@ def test_quarter_car_page_no_longer_hardcodes_a_second_solver_label():
     assert "SolverBadge" in page
 
 
-# ── SL-14: unsourced numbers cannot masquerade as measured ─────────────────
-def test_invented_numbers_are_marked_unverified():
-    from suspensionlab.backend.services.claim_provenance import annotate_numeric_claims
-
-    verdict = annotate_numeric_claims(
-        ["The front spring rate is 2050 N/mm and the baseline lap is 90.0 s."],
-        {"best_feasible": [{"parameter": "k_spring_front", "current_value": 140.0,
-                            "recommended_value": 150.0, "change_pct": 7.1}],
-         "predicted_effects": [], "model_validity": {"score": 72.5}, "confidence": 0.9,
-         "tested_setups": 4},
-    )
-    assert verdict["status"] == "UNSOURCED"
-    values = {c["value"] for c in verdict["claims"]}
-    assert {"2050", "90.0"} <= values
-    assert all(c["status"] == "UNSOURCED" for c in verdict["claims"])
 
 
-def test_numbers_that_come_from_the_result_are_sourced():
-    from suspensionlab.backend.services.claim_provenance import annotate_numeric_claims
-
-    verdict = annotate_numeric_claims(
-        ["Move the front spring from 140 to 150, a 7.1 percent increase."],
-        {"best_feasible": [{"parameter": "k_spring_front", "current_value": 140.0,
-                            "recommended_value": 150.0, "change_pct": 7.1}]},
-    )
-    assert verdict["status"] == "SOURCED"
-    assert verdict["unsourced_count"] == 0
-
-
-def test_ai_chat_response_annotates_itself():
-    from suspensionlab.backend.api.routes.ai_engineer_routes import AIChatResponse, Evidence
-
-    resp = AIChatResponse(
-        diagnosis="Raise the front spring to 2050 N/mm.",
-        root_cause="Understeer.",
-        tested_setups=3,
-        best_feasible=[],
-        predicted_effects=[],
-        constraint_violations=[],
-        confidence=0.7,
-        evidence=Evidence(description="probe", simulations_run=3, feasible_found=0),
-        model_validity={"tier": "IN-DOMAIN", "score": 80.0},
-        recommendations=[],
-        setup_summary="No change.",
-        simulated=True,
-    )
-    assert resp.claim_provenance is not None
-    assert resp.claim_provenance["status"] == "UNSOURCED"
-    assert any(c["value"] == "2050" for c in resp.claim_provenance["claims"])
 
 
 # ── SL-09: verification is not validation ──────────────────────────────────

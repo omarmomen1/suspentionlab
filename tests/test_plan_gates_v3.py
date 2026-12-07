@@ -1,9 +1,9 @@
-"""SL-02 follow-up 2: the AI engineer, the experiment runner and the 14-DOF
-engine on the setup-engineering router were reachable by a FREE account.
+"""SL-02 follow-up 2: the experiment runner and the 14-DOF engine on the
+setup-engineering router were reachable by a FREE account.
 
-His call on 2 Dec: ai/chat, ai/tools/execute and experiments/run are Pro. The
-setup-engineering routes that execute the production 14-DOF engine follow the
-same tier as /lapsim/run, which is Pro.
+His call on 2 Dec: experiments/run is Pro. The setup-engineering routes that
+execute the production 14-DOF engine follow the same tier as /lapsim/run, which
+is Pro.
 
 Bodies are the ones each route accepts. An ungated route answers 422 before any
 plan check, so an empty-body probe cannot tell the two apart.
@@ -19,18 +19,6 @@ from suspensionlab.backend.security.auth import UserContext, verify_api_key
 from suspensionlab.shared.models import PlanTier
 
 CASES = [
-    (
-        "post",
-        "/api/v1/ai/chat",
-        {"problem": "Front understeer at turn-in on a slow corner. What should I change first?"},
-        "app/ai-engineer/page.tsx",
-    ),
-    (
-        "post",
-        "/api/v1/ai/tools/execute",
-        {"tool_name": "compute_steady_state", "arguments": {}},
-        "app/ai-engineer/page.tsx",
-    ),
     (
         "post",
         "/api/v1/experiments/run",
@@ -84,14 +72,6 @@ def test_pro_gets_through(method, path, body, page):
     )
 
 
-def test_the_ai_tool_catalogue_stays_open_to_everyone():
-    """Gating chat and tool execution must not hide the catalogue the UI lists."""
-    client = _client(PlanTier.FREE.value)
-    try:
-        response = client.get("/api/v1/ai/tools")
-    finally:
-        app.dependency_overrides.pop(verify_api_key, None)
-    assert response.status_code == 200, response.text[:200]
 
 
 # ─────────────────────────────────────────────────────────────────────────────

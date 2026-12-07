@@ -74,13 +74,4 @@ describe("Sprint 1 Fixes — Frontend Verification", () => {
     }
     expect(reportPage).toContain("Baseline run (no comparison)");
   });
-
-  it("Item 7 & 8: AI Engineer avoids Object.entries(predicted_effects) and surfaces 403 approval errors", () => {
-    const aiPage = readFrontend("app/ai-engineer/page.tsx");
-    expect(aiPage).not.toContain("Object.entries(result.predicted_effects)");
-    expect(aiPage).not.toContain("RK45-ODE-v2.4");
-    expect(aiPage).toContain("telemetry_session_id: workspace.telemetry.sessionId");
-    expect(aiPage).toContain('data-testid="ai-approve-error"');
-    expect(aiPage).toContain("403");
-  });
 });

@@ -695,7 +695,7 @@ export default function CommandCenterWorkspace() {
               { num: "01", name: "Telemetry", desc: "100 Hz MoTeC DAQ", state: "MEASURED", href: "/digital-twin" },
               { num: "02", name: "Calibration", desc: "Parameter Identification", state: "CALIBRATED", href: "/garage" },
               { num: "03", name: "Simulation", desc: "RK45 ODE Trajectory", state: "SIMULATED", href: "/quarter-car" },
-              { num: "04", name: "Optimization", desc: "SLSQP Constrained", state: "PREDICTED", href: "/ai-engineer", active: true },
+              { num: "04", name: "Optimization", desc: "SLSQP Constrained", state: "PREDICTED", href: "/optimize", active: true },
               { num: "05", name: "Validation", desc: "V&V Evidence Suite", state: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED", href: "/vnv" },
               { num: "06", name: "Approval", desc: "HMAC Cryptographic Sign", state: "APPROVED", href: "/setup-sensitivity" },
             ].map((step) => (

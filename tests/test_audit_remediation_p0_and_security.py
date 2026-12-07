@@ -204,26 +204,6 @@ async def test_sso_unverified_email_rejection():
 
 
 @pytest.mark.asyncio
-async def test_ai_engineer_focus_validation_and_numeric_verification():
-    from suspensionlab.backend.api.routes.ai_engineer_routes import ai_race_engineer_chat, AIChatRequest
-
-    # Test problem that will trigger comfort focus and verify structured response
-    req = AIChatRequest(problem="The car is too bouncy and floats over highway crests.")
-    resp = await ai_race_engineer_chat(req)
-
-
-    # 1. Verification of computed numbers
-    assert resp.tested_setups > 0
-    assert resp.confidence >= 0.3
-    assert len(resp.predicted_effects) > 0
-    for eff in resp.predicted_effects:
-        assert isinstance(eff.baseline, float)
-        assert isinstance(eff.predicted, float)
-
-    # 2. Free-text fields are sanitized and grounded
-    assert isinstance(resp.diagnosis, str)
-    assert isinstance(resp.root_cause, str)
-    assert isinstance(resp.setup_summary, str)
 
 
 def test_transient_yaw_solver_simulate_corner_equilibrium():

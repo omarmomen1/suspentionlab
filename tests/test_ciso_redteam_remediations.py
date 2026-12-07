@@ -125,16 +125,3 @@ def test_vuln07_security_headers_present_on_api_responses():
     assert ct_opt == "nosniff"
 
 
-def test_vuln09_ai_chat_problem_length_validation():
-    """Verify AIChatRequest enforces max_length constraint on problem input."""
-    from pydantic import ValidationError
-    from suspensionlab.backend.api.routes.ai_engineer_routes import AIChatRequest
-
-    # Valid length
-    req = AIChatRequest(problem="Rear roll stiffness instability in high speed turns.")
-    assert req.problem is not None
-
-    # Oversized payload (> 5000 characters)
-    huge_text = "A" * 5001
-    with pytest.raises(ValidationError):
-        AIChatRequest(problem=huge_text)
