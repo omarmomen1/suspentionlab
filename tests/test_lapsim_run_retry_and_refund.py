@@ -429,3 +429,45 @@ def test_the_worst_case_verdict_still_fits_inside_the_page_deadline():
     page_deadline_s = 600.0
     worst_case_s = MAX_ATTEMPTS * measured_lap_s + MAX_ATTEMPTS * STALE_HEARTBEAT_S
     assert worst_case_s < page_deadline_s
+
+
+@pytest.mark.asyncio
+async def test_a_synchronous_lap_is_still_charged_once(monkeypatch):
+    """The charge moved, it did not disappear: a QSS lap is billed exactly as before.
+
+    The job path can refuse a run (429), so its charge had to move after
+    admission. The synchronous path has nothing that refuses it, so it charges
+    before the solver runs, and this test exists because moving the charge into
+    the job branch alone left the synchronous path unmetered.
+    """
+    from suspensionlab.backend.api.routes import lap_sim_routes
+
+    events = []
+
+    async def fake_assert(db, user, action="simulate", delta=1):
+        events.append("assert")
+        return None
+
+    async def fake_record(db, user, action="simulate", delta=1):
+        events.append("record")
+        return None
+
+    monkeypatch.setattr(TrialService, "assert_trial_access", staticmethod(fake_assert))
+    monkeypatch.setattr(TrialService, "record_trial_usage", staticmethod(fake_record))
+    monkeypatch.setattr(lap_sim_routes, "_extract_track_segments", lambda data: [])
+    monkeypatch.setattr(lap_sim_routes, "_build_vehicle", lambda v: None)
+    monkeypatch.setattr(lap_sim_routes, "solve_lap", lambda *a, **k: SimpleNamespace())
+    monkeypatch.setattr(lap_sim_routes, "_result_to_dict", lambda result: {"total_time_s": 1.0})
+
+    user = SimpleNamespace(
+        user_id=str(uuid.uuid4()),
+        plan="TRIAL",
+        is_trial=True,
+        organization_id=None,
+        team_id=None,
+    )
+
+    out = await lap_sim_routes.run_lap_sim({"distances": [0.0, 1.0], "curvatures": [0.0, 0.0]}, user=user, db=None)
+
+    assert out == {"total_time_s": 1.0}
+    assert events == ["assert", "record"], "a synchronous lap is charged, once"
