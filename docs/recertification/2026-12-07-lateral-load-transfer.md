@@ -1,7 +1,7 @@
 # Baseline re-certification: lap_sim.py lateral load transfer convention
 
 Date: 2026-12-07. PR #137, branch `fix/lateral-load-transfer-half-counted`, rebased on master
-`553903b8` (which contains #112, #277, #278, #282 and #283).
+`76656f69`.
 
 Approval: owner Omar Momen, 2026-12-07 01:35 EET, relayed by the assistant: the fix may move the
 ApexSim goldens with a regeneration and a re-certification, and nothing else. The exact scope of
@@ -49,16 +49,18 @@ Rigid body, steady cornering: taking moments about the ground roll axis, the sum
 `(Fz_outer - Fz_inner) * t/2` must equal `m * a_y * h`. An axle carrying share `s` of the roll
 moment therefore moves `s * m * a_y * h / t` from its inner wheel to its outer wheel: the outer
 gains `dFz` and the inner loses `dFz`, so the axle difference is `2 * dFz`. Before this change both
-solvers applied `dFz/2` per wheel, so each axle carried half its roll moment.
+solvers applied `dFz/2` per wheel, so each axle carried half its roll moment. In `lap_sim` the two
+paths also disagreed with each other: the GG envelope loop already applied the full transfer while
+`wheel_loads` applied half, so the app computed one number and displayed another.
 
-Three independent confirmations:
+Four independent confirmations:
 
 1. Analytic identity, `tests/test_lap_sim_lateral_load_transfer_reference.py` and
    `tests/apexsim/test_apexsim_lateral_load_transfer_reference.py`: before the fix the one-side
    transfer is exactly 50.00% of `m a_y h / t`; after it, 100.00% at 1 g.
 2. The measured-vehicle harness (`scripts/validation/measured_vehicle_check.py`, NHTSA 1998 Civic
    inputs): `LS.llt_1g` was 1959 N against a 3917 N reference and is now 3917.2 N. Its documented
-   failure list is updated in `0d38e08c` rather than left stale.
+   failure list is updated in the measured-validation findings commit rather than left stale.
 3. A one-off check against measured wheel-force data on a different car (1888 kg, wheelbase
    3.182 m, front axle to CG 1.292 m, track 1.900 m, CG height 0.615 m, springs 66 and 62 kN/m, no
    anti-roll bars): the closed form predicts a front-axle side-to-side difference of
@@ -68,13 +70,19 @@ Three independent confirmations:
    the measurement supports 630. On the corrected convention the closed form sits 1.2 to 1.4
    percent from the measurement. The measured file is licence-restricted and is not in the repo,
    not in any test, and not a dependency of anything shipped.
+4. The car's own measured static stability factor, which needs no reading of either solver. SSF is
+   defined as the lateral acceleration at which the inside wheels reach zero load. The NHTSA entry
+   measures 1.431 for this Civic and `t/(2h) = 1.432`. With the full transfer the inside-side load
+   at 1.431 g is 5610.3 - 3916.9 = 5.5 N, that is zero, which is the measurement. With the halved
+   transfer 2807.9 N is still on the inside wheels, which puts wheel lift at 2.86 g: more than twice
+   the measured SSF and beyond any tyre.
 
 No tyre, aero or geometry parameter was retuned to make any of this land.
 
 ## Golden changes: tests/apexsim/golden/engine_defaults.json
 
 Re-captured with `tests/apexsim/golden_capture.py` on the environment the file records (x86_64,
-numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `553903b8`:
+numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `76656f69`:
 
 | case | field | old | new | move |
 |---|---|---|---|---|
