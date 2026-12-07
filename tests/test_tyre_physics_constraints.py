@@ -1,0 +1,117 @@
+"""Constraints that must hold for any real tyre, checked on the v1 Magic Formula.
+
+These are not correlations against measured data - none exists for this model. They are
+the statements that are true of any pneumatic tyre, so a model that breaks them is wrong
+whatever its coefficients:
+
+* the force cannot fall off a cliff as load rises, and it must stay defined outside the
+  declared envelope instead of silently going to zero;
+* grip has to fall when the tyre overheats. That is the only reason a thermal term exists.
+
+Run: pytest tests/test_tyre_physics_constraints.py
+"""
+import math
+
+import numpy as np
+import pytest
+
+from suspensionlab.physics.magic_formula import TireCoeffs, calc_tire_forces
+
+FZ_NOMINAL = 4000.0
+
+
+def _peak_lateral(fz: float, coeffs: TireCoeffs, n: int = 2001) -> float:
+    return max(
+        abs(calc_tire_forces(fz, float(a), 0.0, 0.0, coeffs)[1])
+        for a in np.linspace(0.0, math.pi / 2.0, n)
+    )
+
+
+def test_lateral_force_does_not_fall_to_zero_at_high_load():
+    """Grip must not disappear silently as load rises past the fitted envelope.
+
+    Before: mu_y = pDy1 + pDy2*dfz reached zero at 46 kN, so the peak lateral force went
+    6000 N at 40 kN, 2200 at 44 kN, 568 at 45.5 kN and exactly 0 from 46 kN upward.
+    """
+    coeffs = TireCoeffs()
+    loads = [40000.0, 44000.0, 45500.0, 46000.0, 60000.0, 100000.0]
+    peaks = [_peak_lateral(fz, coeffs) for fz in loads]
+
+    assert all(p > 0.0 for p in peaks), f"lateral force vanished at high load: {list(zip(loads, peaks))}"
+    # No cliff: the force just past the old collapse point still carries most of the force
+    # just before it. The coefficients are only valid inside the envelope, so this is a
+    # statement about a defined extrapolation, not a claim that the number is physical.
+    at_46 = _peak_lateral(46000.0, coeffs)
+    just_below = _peak_lateral(45900.0, coeffs)
+    assert at_46 >= 0.9 * just_below, (
+        f"force collapses from {just_below:.0f} N at 45.9 kN to {at_46:.0f} N at 46 kN"
+    )
+    assert peaks[-1] > 0.0 and at_46 >= 0.5 * peaks[0], (
+        f"force at 46 kN ({at_46:.0f} N) is not a usable continuation of 40 kN ({peaks[0]:.0f} N)"
+    )
+
+
+def test_grip_falls_when_the_tyre_overheats():
+    """An overheated tyre must make less force than a hot one, not the same as a cold one.
+
+    Before: the thermal factor was max(0.55, 1 - 0.00015*dT^2), floored on both sides, so
+    0 C and 300 C produced identical force (2239 N at 5 deg slip, 4 kN) and 140 C, 160 C
+    and 200 C were all the same number.
+    """
+    coeffs = TireCoeffs()
+
+    def fy(temperature_c: float) -> float:
+        return calc_tire_forces(FZ_NOMINAL, math.radians(5.0), 0.0, 0.0, coeffs, 2.0, temperature_c)[1]
+
+    optimal = fy(85.0)
+    hot = fy(140.0)
+    hotter = fy(160.0)
+    overheated = fy(200.0)
+    destroyed = fy(300.0)
+
+    assert optimal > hot > hotter > overheated >= destroyed, (
+        f"overheating does not keep costing grip: 85 C {optimal:.0f}, 140 C {hot:.0f}, "
+        f"160 C {hotter:.0f}, 200 C {overheated:.0f}, 300 C {destroyed:.0f}"
+    )
+    assert overheated < fy(0.0), "an overheated tyre grips as well as a cold one"
+    assert destroyed > 0.0, "the thermal guard must not take the tyre to zero force"
+
+
+def test_the_cold_side_of_the_thermal_curve_is_unchanged():
+    """The fix must not move any number below the point where the old curve went flat.
+
+    The old floor bit at 139.8 C on the hot side and at 30.2 C on the cold side. The cold
+    side keeps that floor, so every cold value is identical to before.
+    """
+    coeffs = TireCoeffs()
+
+    def fy(temperature_c: float) -> float:
+        return calc_tire_forces(FZ_NOMINAL, math.radians(5.0), 0.0, 0.0, coeffs, 2.0, temperature_c)[1]
+
+    assert fy(0.0) == pytest.approx(fy(20.0), rel=1e-12)
+    assert fy(20.0) == pytest.approx(fy(30.0), rel=1e-12)
+    assert fy(60.0) > fy(30.0)
+    assert fy(139.0) > fy(141.0), "the old floor is still flat just above 140 C"
+
+
+def test_the_reference_point_did_not_move():
+    """The fixes must not change the model at its own reference point.
+
+    Nominal load, nominal pressure, reference temperature: the shape guards above are
+    extrapolation and limit changes and must leave the working point alone.
+    """
+    coeffs = TireCoeffs()
+    fy = calc_tire_forces(FZ_NOMINAL, math.radians(5.0), 0.0, 0.0, coeffs, 2.0, 85.0)[1]
+    fx = calc_tire_forces(FZ_NOMINAL, 0.0, 0.10, 0.0, coeffs, 2.0, 85.0)[0]
+    peak = _peak_lateral(FZ_NOMINAL, coeffs)
+
+    assert fy == pytest.approx(3278.53, rel=1e-5)
+    assert fx == pytest.approx(4306.0, rel=1e-4)
+    assert peak == pytest.approx(coeffs.pDy1 * FZ_NOMINAL, rel=1e-4)
+
+
+def test_friction_still_falls_with_load_inside_the_envelope():
+    """The load-sensitivity shape the model was built around must survive."""
+    coeffs = TireCoeffs()
+    mus = [_peak_lateral(fz, coeffs) / fz for fz in (500.0, 1000.0, 4000.0, 8000.0, 18000.0)]
+    assert mus == sorted(mus, reverse=True), f"mu does not fall with load: {mus}"

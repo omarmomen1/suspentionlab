@@ -99,6 +99,12 @@ from suspensionlab.physics.tire_model import (
 FAST_APPROXIMATION = "FAST_APPROXIMATION"
 HIGH_FIDELITY = "HIGH_FIDELITY"
 
+# Declared validity envelope for the normal load [N], mirroring ValidityRange's defaults.
+# The load-sensitive coefficients are evaluated at these bounds rather than extrapolated
+# linearly past them; see the dfz note in _calc_tire_forces_fast.
+_FZ_ENVELOPE_MIN = 500.0
+_FZ_ENVELOPE_MAX = 18000.0
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Coefficient dataclass
@@ -323,8 +329,21 @@ def _calc_tire_forces_fast(
         pPy1 = -0.06; pPy2 = 0.18
 
     # ── Thermodynamic & Inflation Pressure Scaling ────────────────────────
+    # Grip peaks at the 85 C reference and must keep falling when the tyre overheats.
+    # The previous form, max(0.55, 1 - 0.00015*dT^2), floored at 0.55 on BOTH sides, so a
+    # tyre at 0 C and a tyre at 300 C made exactly the same force (2239 N at 5 deg slip and
+    # 4 kN in both cases) and overheating cost nothing past 140 C - the one failure mode the
+    # term exists to represent. The quadratic is kept unchanged everywhere it still says
+    # something (below 140 C); above it the same quadratic is allowed to keep falling
+    # instead of flattening. No new grip level is invented: the cold side keeps its 0.55
+    # floor, the curve still peaks at 1.0 at 85 C, and 0.02 is a numerical guard so the
+    # force cannot reach zero, not a claim about a destroyed tyre.
     delta_T = T_c - 85.0
-    mu_thermal = max(0.55, 1.0 - 0.00015 * (delta_T ** 2))
+    mu_thermal = 1.0 - 0.00015 * (delta_T * delta_T)
+    if delta_T <= 0.0:
+        mu_thermal = max(0.55, mu_thermal)
+    else:
+        mu_thermal = max(0.02, mu_thermal)
 
     dp = (pressure_bar - p0_bar) / p0_bar
     mu_press_x = max(0.60, 1.0 + pPx1 * dp)
@@ -337,8 +356,19 @@ def _calc_tire_forces_fast(
     lambda_mu_y = mu_thermal * mu_press_y * lambda_muy
     lambda_k_y  = k_press_y * lambda_ky
 
-    # Normalized load variation
-    dfz = (Fz - Fz0) / Fz0
+    # Normalized load variation, evaluated at the edge of the declared validity envelope
+    # (ValidityRange: 500-18000 N) instead of running linearly past it. Unclamped,
+    # mu_y = pDy1 + pDy2*dfz reached zero at 46 kN and the model then returned no force at
+    # all: 6000 N of peak lateral force at 40 kN, 2200 at 44 kN, 568 at 45.5 kN, 0 from
+    # 46 kN up, silently. Beyond the envelope the force now keeps scaling with the actual
+    # load and the operating point is reported OUT_OF_DOMAIN by the validity check, which
+    # is a defined extrapolation rather than a cliff.
+    fz_eval = Fz
+    if fz_eval < _FZ_ENVELOPE_MIN:
+        fz_eval = _FZ_ENVELOPE_MIN
+    elif fz_eval > _FZ_ENVELOPE_MAX:
+        fz_eval = _FZ_ENVELOPE_MAX
+    dfz = (fz_eval - Fz0) / Fz0
     gamma = camber_rad
 
     # ── 1. Pure Longitudinal Force Fx0(κ) ─────────────────────────────────
