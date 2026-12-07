@@ -30,6 +30,16 @@ export interface OptimizeBaseParams {
  *  (experiment_service.DEFAULT_BASELINE_PARAMS, m_u = 45.0 kg). */
 export const BACKEND_DEFAULT_UNSPRUNG_KG = 45.0;
 
+/** Tire rate the batch solver assumes when the vehicle carries none
+ *  (experiment_service.DEFAULT_BASELINE_PARAMS, k_t = 220000.0 N/m). */
+export const BACKEND_DEFAULT_TIRE_RATE_N_M = 220000.0;
+
+/** Motion ratio the batch solver assumes when the vehicle carries none
+ *  (experiment_service.DEFAULT_BASELINE_PARAMS, MR = 0.85). The sweep's k_s is a
+ *  spring rate and the solver derives the wheel rate as k_s * MR^2, so this number
+ *  decides every optimum the sweep reports. */
+export const BACKEND_DEFAULT_MOTION_RATIO = 0.85;
+
 const finite = (value: unknown): value is number =>
   typeof value === "number" && Number.isFinite(value);
 
@@ -106,8 +116,26 @@ export function describeBaseParamsProvenance(
   return (
     `Sprung mass sent as m_s: ${kg(sprung)} kg per corner. ` +
     `The corner is ${kg(cornerTotal * 4)} kg / 4 = ${kg(cornerTotal)} kg, less ${kg(unsprungUsed)} kg unsprung (${unsprungSource}). ` +
-    `${kg(cornerTotal)} kg would be the whole corner with the unsprung mass still in it.`
+    `${kg(cornerTotal)} kg would be the whole corner with the unsprung mass still in it.` +
+    assumedDefaultsNote(vehicle)
   );
+}
+
+/** What the sweep assumes for a quantity this car does not carry, named with the value
+ *  the solver uses. Without this the page explains one assumption (the unsprung mass) and
+ *  leaves the two that decide the answer (tire rate and motion ratio) unsaid. */
+function assumedDefaultsNote(vehicle: OptimizeVehicleInput): string {
+  const assumed: string[] = [];
+  if (!finite(vehicle.tire_rate_n_m)) {
+    assumed.push(`tire rate k_t ${kg(BACKEND_DEFAULT_TIRE_RATE_N_M)} N/m`);
+  }
+  if (!finite(vehicle.motion_ratio)) {
+    assumed.push(`motion ratio MR ${BACKEND_DEFAULT_MOTION_RATIO}`);
+  }
+  if (assumed.length === 0) {
+    return "";
+  }
+  return ` The sweep also uses the solver's own ${assumed.join(" and ")}, which this car does not carry.`;
 }
 
 export function optimizeBaseParams(vehicle: OptimizeVehicleInput | null | undefined): OptimizeBaseParams {
