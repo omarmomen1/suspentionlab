@@ -167,8 +167,8 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
           <div>
             <p className="text-sm font-semibold text-gray-400 mb-1">Sensitivity Analysis</p>
             <p className="text-xs text-gray-400 max-w-xs">
-              Runs <strong className="text-gray-300">13 parallel simulations</strong> at ±10% perturbation for each of 6
-              physical parameters. Identifies which parameters dominate ride quality, suspension travel, and tire grip.
+              Runs <strong className="text-gray-300">13 simulations</strong> at ±10% perturbation for each of 6 physical
+              parameters, one solver at a time. Identifies which parameters dominate ride quality, suspension travel, and tire grip.
             </p>
           </div>
         </div>
