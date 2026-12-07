@@ -86,3 +86,31 @@ describe("describeBaseParamsProvenance", () => {
     expect(describeBaseParamsProvenance(undefined)).toBeNull();
   });
 });
+
+describe("describeBaseParamsProvenance: assumptions the sweep makes", () => {
+  // The page explains the 45 kg unsprung assumption and used to stop there. The tire
+  // rate and the motion ratio decide every optimum the sweep reports, so a car that
+  // carries neither must be told which values the solver used.
+
+  it("names the tire rate and motion ratio the solver assumes when the car carries neither", () => {
+    const note = describeBaseParamsProvenance({ mass_kg: 1320 }) as string;
+    expect(note).toContain("tire rate k_t 220000 N/m");
+    expect(note).toContain("motion ratio MR 0.85");
+  });
+
+  it("does not claim an assumption for a quantity the car carries", () => {
+    const note = describeBaseParamsProvenance({
+      mass_kg: 1320,
+      tire_rate_n_m: 210000,
+      motion_ratio: 0.62,
+    }) as string;
+    expect(note).not.toContain("220000");
+    expect(note).not.toContain("MR 0.85");
+  });
+
+  it("names only the quantity that is actually missing", () => {
+    const note = describeBaseParamsProvenance({ mass_kg: 1320, motion_ratio: 0.62 }) as string;
+    expect(note).toContain("tire rate k_t 220000 N/m");
+    expect(note).not.toContain("motion ratio");
+  });
+});
