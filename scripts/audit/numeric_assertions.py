@@ -1,0 +1,424 @@
+#!/usr/bin/env python3
+"""Audit every numeric assertion in tests/ for what its expected value actually rests on.
+
+Run from the repo root:  python3 scripts/audit/numeric_assertions.py [--json]
+
+DEFINITIONS (the whole audit is these four rules, applied mechanically)
+
+  numeric assertion
+      An assert that compares a computed expression against a numeric literal,
+      against pytest.approx(<literal>), or against another computed expression.
+      Tolerance literals inside approx(rel=/abs=) are not counted as expectations.
+      unittest assertEqual/assertAlmostEqual/assertGreater/assertLess count too.
+
+  grounded (tier A, counted)
+      The expected value is reproduced outside the code under test, inside the test:
+        computed   - a closed-form expression (math./np. call) or a name that says
+                     it is derived (expected, analytic, closed_form, by_hand, ...)
+        dataset    - loaded from a data file in the same test (read_csv, loadtxt, json.load)
+        arithmetic - a plain arithmetic expression over inputs (p.a + p.b, 2 * m * g)
+      Everything else is not counted as grounded, whatever a comment says.
+
+  citation (tier B, reported separately, NOT counted)
+      A named source (measured, NHTSA, ISO, SAE, Milliken, textbook, DOI, dataset,
+      closed form, eigen, ...) appears in the test function or file. This is a claim,
+      not a check: nothing verifies that the source produces that number, and the
+      markers fire on docstring language as often as on a real reference.
+
+  circular
+      The expected value was produced by the code under test and nothing outside
+      that code can produce it independently. Detected two ways:
+        recorded-constant - the expected value is a module-level constant whose name
+                            says it is a recording (BASELINE_*, GOLDEN_*, RECORDED_*,
+                            PINNED_*), pinned at an exact tolerance
+        golden-file       - a test whose function or path says "golden" compares a
+                            fresh run against a stored record, with no literal in the
+                            assert to ground
+      A sha256 of a source file is not a numeric assertion about behaviour and is
+      not counted here: it asserts that code text is unchanged, not that a number
+      is right. See pre_phase4_3_hashes.json and tests/test_hygiene_wave66_followups.py.
+
+  ungrounded
+      A computed value compared to a literal with no computation, dataset or
+      recording behind it: a band, a threshold, a semantic zero, or a config value.
+
+Every count printed below is produced by this file alone, from the working tree.
+"""
+from __future__ import annotations
+
+import argparse
+import ast
+import json
+import re
+from collections import Counter, defaultdict
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+TESTS = ROOT / "tests"
+
+DERIV_NAMES = re.compile(
+    r"^(expected|expect|analytic|analytical|theory|theoretical|ref|reference|"
+    r"hand|by_hand|closed_form|closedform|exact|predicted|prediction|"
+    r"ideal|nominal_ref|calc|calculated|derive|derived|solution|truth|benchmark_ref)",
+    re.I,
+)
+DATA_LOAD = re.compile(r"read_csv|loadtxt|json\.load|from_csv|read_json|np\.genfromtxt", re.I)
+MARKERS = re.compile(
+    r"measured|nhtsa|stanford|\bkit\b|ku leuven|published|paper\b|doi\b|journal|"
+    r"textbook|milliken|dixon|pacejka|analytic|closed[- ]form|\bexact\b|"
+    r"hand[- ]calc|by hand|first[- ]principles|iso \d|sae |conservation|"
+    r"energy balance|characteristic polynomial|eigen|richardson|"
+    r"newton'?s|free[- ]body|derived from|derivation|theory|"
+    r"measured on|dyno|rig test|track data|dataset",
+    re.I,
+)
+RECORDING_NAME = re.compile(r"^(BASELINE|GOLDEN|RECORDED|PINNED)_", re.I)
+STRUCTURAL = re.compile(
+    r"\blen\(|\.shape|\.dtype|isnan|isinf|isnull|hasattr|is None|is not None|"
+    r"isinstance\(|startswith|endswith|\.keys\(\)|in \[|== \[|!= \[|"
+    r"status_code|n_samples|n_points|_count\b|tests_total|num_\w+\s*==|"
+    r"\.ndim|\.size\b|\.empty\b|\.columns\b|\.index\b",
+)
+FORMULA_CALLS = re.compile(
+    r"\b(math|np|numpy|cmath)\.(sqrt|pi|exp|log|sin|cos|tan|tanh|sinh|cosh|arctan|"
+    r"arcsin|arccos|power|hypot|radians|degrees|abs|max|min|mean|sum|std)\b"
+)
+
+
+def is_num(n):
+    if isinstance(n, ast.Constant) and isinstance(n.value, (int, float)) and not isinstance(n.value, bool):
+        return True
+    if isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.USub) and is_num(n.operand):
+        return True
+    return False
+
+
+def num(n):
+    if isinstance(n, ast.Constant):
+        return n.value
+    if isinstance(n, ast.UnaryOp):
+        v = num(n.operand)
+        return -v if v is not None else None
+    return None
+
+
+def is_approx(n):
+    for x in ast.walk(n):
+        if isinstance(x, ast.Attribute) and x.attr == "approx":
+            return True
+        if isinstance(x, ast.Name) and x.id == "approx":
+            return True
+    return False
+
+
+def approx_expected(n, recordings=None):
+    recordings = recordings or {}
+    for x in ast.walk(n):
+        if isinstance(x, ast.Call):
+            fn = x.func
+            name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+            if name == "approx" and x.args:
+                if is_num(x.args[0]):
+                    return num(x.args[0])
+                if isinstance(x.args[0], ast.Name) and x.args[0].id in recordings:
+                    return recordings[x.args[0].id]
+    return None
+
+
+def computed(n):
+    for x in ast.walk(n):
+        if isinstance(x, (ast.Call, ast.Subscript, ast.Attribute, ast.BinOp)):
+            return True
+    return False
+
+
+def has_diff(n):
+    for x in ast.walk(n):
+        if isinstance(x, ast.BinOp) and isinstance(x.op, (ast.Sub, ast.Div)):
+            return True
+    return False
+
+
+def seg(node, lines):
+    try:
+        s = ast.get_source_segment("\n".join(lines), node)
+    except Exception:
+        s = None
+    return " ".join(s.split()) if s else ast.dump(node)[:120]
+
+
+def module_recordings(tree):
+    """Module-level numeric constants whose name says they are a recording."""
+    out = {}
+    for node in tree.body:
+        if not isinstance(node, ast.Assign):
+            continue
+        for tgt in node.targets:
+            if isinstance(tgt, ast.Name) and RECORDING_NAME.match(tgt.id) and is_num(node.value):
+                out[tgt.id] = num(node.value)
+    return out
+
+
+def physics_file(tree, text):
+    """True when the module imports suspensionlab.physics (strict, no interop/telemetry)."""
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and node.module.startswith("suspensionlab.physics"):
+            return True
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                if a.name.startswith("suspensionlab.physics"):
+                    return True
+    return False
+
+
+def non_assert_literals(func):
+    """Numeric literals in the function outside any assert: the inputs it feeds."""
+    out = set()
+
+    def walk(node):
+        for child in ast.iter_child_nodes(node):
+            if isinstance(child, ast.Assert):
+                continue
+            if isinstance(child, ast.Constant) and isinstance(child.value, (int, float)) \
+                    and not isinstance(child.value, bool):
+                out.add(float(child.value))
+            elif isinstance(child, ast.UnaryOp) and isinstance(child.op, ast.USub) and is_num(child.operand):
+                out.add(float(num(child)))
+            walk(child)
+
+    walk(func)
+    return out
+
+
+class FileScan(ast.NodeVisitor):
+    def __init__(self, path, text):
+        self.path = path
+        self.text = text
+        self.lines = text.split("\n")
+        self.stack = []
+        self.recs = []
+        self.recordings = module_recordings(ast.parse(text))
+
+    def visit_FunctionDef(self, node):
+        self.stack.append(node)
+        self.generic_visit(node)
+        self.stack.pop()
+
+    visit_AsyncFunctionDef = visit_FunctionDef
+
+    def visit_ClassDef(self, node):
+        self.stack.append(node)
+        self.generic_visit(node)
+        self.stack.pop()
+
+    def visit_Assert(self, node):
+        if self.stack and isinstance(self.stack[-1], (ast.FunctionDef, ast.AsyncFunctionDef)):
+            self._record(node.test, node.lineno, self.stack[-1])
+        self.generic_visit(node)
+
+    def visit_Call(self, node):
+        fn = node.func
+        name = fn.attr if isinstance(fn, ast.Attribute) else getattr(fn, "id", "")
+        if name in ("assertEqual", "assertAlmostEqual", "assertGreater", "assertLess",
+                    "assertGreaterEqual", "assertLessEqual") and len(node.args) >= 2:
+            fake = ast.Compare(left=node.args[0], ops=[ast.Eq()], comparators=[node.args[1]])
+            if self.stack and isinstance(self.stack[-1], (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._record(fake, node.lineno, self.stack[-1], kind=name)
+        self.generic_visit(node)
+
+    def _side_computed(self, node, func):
+        """A side is a computed value if it is an expression, or a name this test assigned."""
+        if computed(node):
+            return True
+        if isinstance(node, ast.Name):
+            assigns = getattr(self, "_assign_cache", None)
+            if assigns is None or assigns[0] is not func:
+                assigns = (func, self._local_assigns(func))
+                self._assign_cache = assigns
+            return node.id in assigns[1]
+        return False
+
+    def _record(self, test, lineno, func, kind="assert"):
+        if not isinstance(test, ast.Compare):
+            if is_approx(test):
+                exp = approx_expected(test, self.recordings)
+                if exp is not None:
+                    self._emit(lineno, func, "pinned", [exp], test, kind, approx=True)
+            return
+        ops = test.ops
+        sides = [test.left] + list(test.comparators)
+        roles = []
+        for i, op in enumerate(ops):
+            a, b = sides[i], sides[i + 1]
+            if isinstance(op, (ast.Eq, ast.NotEq)):
+                if is_num(b) and self._side_computed(a, func):
+                    roles.append(("pinned", num(b), a))
+                elif is_num(a) and self._side_computed(b, func):
+                    roles.append(("pinned", num(a), b))
+                elif is_approx(b) and self._side_computed(a, func):
+                    e = approx_expected(b, self.recordings)
+                    if e is not None:
+                        roles.append(("pinned", e, a))
+                elif is_approx(a) and self._side_computed(b, func):
+                    e = approx_expected(a, self.recordings)
+                    if e is not None:
+                        roles.append(("pinned", e, b))
+                elif self._side_computed(a, func) and self._side_computed(b, func):
+                    roles.append(("consistency", None, a))
+            else:
+                if is_num(b) and self._side_computed(a, func):
+                    roles.append(("bound" if has_diff(a) else "threshold", num(b), a))
+                elif is_num(a) and self._side_computed(b, func):
+                    roles.append(("bound" if has_diff(b) else "threshold", num(a), b))
+        for role, lit, expr in roles:
+            self._emit(lineno, func, role, [lit] if lit is not None else [], test, kind, expr=expr)
+
+    def _local_assigns(self, func):
+        """name -> the expression it is assigned from, inside this function."""
+        out = {}
+        for node in ast.walk(func):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                out[node.targets[0].id] = node.value
+            elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
+                out[node.target.id] = node.value
+        return out
+
+    def _emit(self, lineno, func, role, lits, test, kind, approx=False, expr=None):
+        body = "\n".join(self.lines[func.lineno - 1: func.end_lineno])
+        body_lines = self.lines[func.lineno - 1: func.end_lineno]
+        inputs = non_assert_literals(func)
+        echoes = [l for l in lits if float(l) in inputs]
+        names = {n.id for n in ast.walk(test) if isinstance(n, ast.Name)}
+        src = seg(test, self.lines)
+        expr_src = seg(expr, self.lines) if expr is not None else ""
+        deriv_in_expr = bool(expr is not None and any(
+            isinstance(n, ast.Name) and DERIV_NAMES.match(n.id) for n in ast.walk(expr)))
+        # a bare name that this test computed from a formula two lines up is grounded too
+        assigns = self._local_assigns(func)
+        expr_from_formula = False
+        seen = set()
+        node = expr
+        while isinstance(node, ast.Name) and node.id in assigns and node.id not in seen:
+            seen.add(node.id)
+            node = assigns[node.id]
+            if FORMULA_CALLS.search(seg(node, self.lines)):
+                expr_from_formula = True
+                break
+        self.recs.append({
+            "file": str(self.path.relative_to(ROOT)),
+            "func": func.name,
+            "line": lineno,
+            "kind": kind,
+            "role": role,
+            "literals": lits,
+            "echo": bool(echoes) and len(echoes) == len(lits),
+            "approx": approx,
+            "src": src[:300],
+            "func_body": body[:3000],
+            "recorded_names": sorted(names & set(self.recordings)),
+            "markers": sorted({m.group(0).lower() for m in MARKERS.finditer(body)}),
+            "deriv_names": sorted({n.id for n in ast.walk(func) if isinstance(n, ast.Name) and DERIV_NAMES.match(n.id)}),
+            "deriv_in_expr": deriv_in_expr,
+            "expr_from_formula": expr_from_formula,
+            "data_load": bool(DATA_LOAD.search(body)),
+            "formula": bool(FORMULA_CALLS.search(expr_src)),
+            "expr_src": expr_src[:200],
+            "expr_is_name": isinstance(expr, ast.Name),
+            "expr_is_binop": isinstance(expr, ast.BinOp),
+            "expr_is_sub": isinstance(expr, (ast.Subscript, ast.Attribute)),
+            "golden": bool({"old", "golden", "stored"} & names),
+            "binop": isinstance(expr, ast.BinOp),
+        })
+
+
+def classify(rec):
+    """One rule, applied in this order; the order is part of the definition."""
+    if STRUCTURAL.search(rec["src"]):
+        return "structural"
+    if rec["recorded_names"] and rec["role"] in ("pinned", "bound"):
+        return "circular"
+    if rec["role"] == "consistency":
+        return "circular" if rec["golden"] else "self-consistency"
+    if rec["echo"]:
+        return "echo"
+    if rec["formula"] or rec["deriv_in_expr"] or rec["expr_from_formula"]:
+        return "grounded-computed"
+    if rec["data_load"] and rec["expr_is_sub"]:
+        return "grounded-dataset"
+    if rec["expr_is_binop"]:
+        return "grounded-arithmetic"
+    if rec["markers"]:
+        return "citation"
+    return "ungrounded"
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--json", action="store_true", help="dump every record")
+    args = ap.parse_args()
+
+    recs = []
+    files = 0
+    phys_files = set()
+    for p in sorted(TESTS.rglob("*.py")):
+        try:
+            text = p.read_text(encoding="utf-8-sig", errors="replace")
+            tree = ast.parse(text)
+        except SyntaxError:
+            continue
+        files += 1
+        fs = FileScan(p, text)
+        fs.visit(tree)
+        if physics_file(tree, text):
+            phys_files.add(str(p.relative_to(ROOT)))
+        recs += fs.recs
+
+    for r in recs:
+        r["cls"] = classify(r)
+        r["physics"] = r["file"] in phys_files
+
+    if args.json:
+        json.dump(recs, open("/tmp/numeric_assertions.json", "w"), indent=1)
+
+    phys = [r for r in recs if r["physics"]]
+    c = Counter(r["cls"] for r in recs)
+    cp = Counter(r["cls"] for r in phys)
+
+    print(f"test files scanned            {files}")
+    print(f"files importing physics       {len(phys_files)}")
+    print(f"numeric assertions, all       {len(recs)}")
+    print(f"  in physics files            {len(phys)}")
+    print()
+    print(f"  {'class':22s} {'all':>5s} {'physics':>8s}")
+    for k in ("structural", "echo", "self-consistency", "grounded-computed",
+              "grounded-dataset", "grounded-arithmetic", "citation", "circular", "ungrounded"):
+        print(f"  {k:22s} {c.get(k,0):5d} {cp.get(k,0):8d}")
+    print()
+    circ = [x for x in recs if x["cls"] == "circular"]
+    print(f"circular: {len(circ)} assertions in {len({x['file'] for x in circ})} tests")
+    print("circular, named:")
+    for r in [x for x in phys if x["cls"] == "circular"]:
+        lit = r["literals"][0] if r["literals"] else "stored record"
+        print(f"  {r['file']}:{r['line']}  {r['func']}  ->  {lit}   ({r['src'][:70]})")
+    print()
+    print("ungrounded by shape (machine-tagged):")
+    shape = defaultdict(int)
+    for r in phys:
+        if r["cls"] != "ungrounded":
+            continue
+        s = r["src"]
+        if r["role"] == "bound":
+            key = "difference band" if "abs(" in s else "range band"
+        elif r["literals"] and r["literals"][0] in (0, 0.0):
+            key = "semantic zero"
+        elif r["role"] == "threshold":
+            key = "one-sided threshold"
+        else:
+            key = "pinned literal"
+        shape[key] += 1
+    for k, v in sorted(shape.items(), key=lambda kv: -kv[1]):
+        print(f"  {k:22s} {v:5d}")
+
+
+if __name__ == "__main__":
+    main()
