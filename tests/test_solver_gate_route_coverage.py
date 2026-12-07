@@ -232,3 +232,26 @@ def test_sensitivity_tornado_is_gated():
         assert handler not in _free_routes()
         assert handler not in LEGACY_GATED_SOLVER_ROUTES
     assert "sensitivity" in _router_level_gated_modules()
+
+
+def test_model_validity_is_free_and_never_charged():
+    """It runs no solver, and the page fires it after every simulation.
+
+    assess_quarter_car is range checks and a static fail line over the parameters
+    the caller already sent. frontend/hooks/useQuarterCarSimulation.ts:134 calls it after each solve,
+    so a gate here would bill a second trial run for one click, invisibly, and
+    then 403 the validity card on a page the user is still looking at. It is free
+    on purpose, and this test is what keeps it that way.
+    """
+    endpoints = _solver_endpoints()
+    assert "model_validity" in endpoints, "the route scan lost the validity handler"
+    assert endpoints["model_validity"]["gated"] is False, (
+        "model_validity must not carry solver_gate: it would bill a trial run for a "
+        "route that computes nothing, on a page that calls it after every solve"
+    )
+    free = _free_routes()
+    assert "model_validity" in free, "a route that is free must say so in FREE_SOLVER_ROUTES"
+    assert "quarter-car page" in free["model_validity"] or "useQuarterCarSimulation" in free["model_validity"], (
+        "the free declaration must record why: the page fires it after every simulation"
+    )
+    assert "model_validity" not in LEGACY_GATED_SOLVER_ROUTES

@@ -106,4 +106,11 @@ FREE_SOLVER_ROUTES: dict[str, str] = {
     "parse_tir_endpoint": "Parses an uploaded TIR file; no solver runs.",
     "parse_telemetry_endpoint": "Parses an uploaded telemetry file; no solver runs.",
     "post_track_delta_analysis_endpoint": "Compares a stored proposal against measured telemetry metrics; no ODE solve.",
+    "model_validity": (
+        "Runs no solver: assess_quarter_car is range checks and a static fail line over the "
+        "parameters the caller already sent. The quarter-car page fires it after every "
+        "simulation (frontend/hooks/useQuarterCarSimulation.ts:134), so gating it would bill "
+        "a second trial run "
+        "for the same click and then 403 the validity card on a page the user is still looking at."
+    ),
 }
