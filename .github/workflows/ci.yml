@@ -343,36 +343,17 @@ jobs:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     needs: test-python
-    # macOS wheels are built on release tags only; ubuntu and windows still build on every push.
-    #
-    # Why: the macos-latest leg has been cancelled by something outside this file twice today -
-    # run 47823813880 (started 13:30:27Z, cancelled 13:45:29Z) and run 47828972476 (started
-    # 14:00:44Z, cancelled 14:15:46Z). Both were cancelled exactly 15m02s after start, both
-    # came back with an empty runner_name and no step records, and both job logs returned 404.
-    # A fixed 15-minute wall at different clock times is not runner capacity. No workflow in
-    # this repo sets a 15-minute timeout (ci.yml has 90 at test-python and 40 at two others,
-    # physics-deploy-gate.yml has 20), so the wall is most likely an account-level macOS
-    # minutes cap - macOS runner minutes are charged at a 10x multiplier.
-    #
-    # A cancelled job burns 15 minutes of macOS quota and produces no wheel, and it makes the
-    # run look like a pipeline that half worked. A skipped job says plainly that no macOS wheel
-    # was built for this commit, which is the truth on a PR. Wheels matter at release time.
-    #
-    # Note for whoever picks this up: this workflow does not currently trigger on tags (see the
-    # `on:` block), so until a tag trigger or a release workflow exists, macOS wheels are not
-    # built at all. That is a deliberate gap, not an oversight - adding a tag trigger here would
-    # also fire the build and deploy jobs on a tag.
-    if: startsWith(github.ref, 'refs/tags/') || matrix.os != 'macos-latest'
     strategy:
       fail-fast: false
       matrix:
+        # macOS is deliberately not in this matrix any more - see build_wheels_macos below.
         # macos-latest is arm64. The pinned label macos-14 was cancelled before any step ran with
         # "configuration macos-14-arm64-us-default is not supported".
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        os: [ubuntu-latest, windows-latest]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
-      
-      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+
+      - uses: actions/setup-python@a26af69be951a213d495d3e4e4022e16d87065 # v5
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
@@ -405,7 +386,6 @@ jobs:
           CIBW_BUILD: "cp311-*"
           CIBW_ARCHS_LINUX: "x86_64"
           CIBW_ARCHS_WINDOWS: "AMD64"
-          CIBW_ARCHS_MACOS: "arm64"
         with:
           package-dir: src/kinematics_cpp
 
@@ -416,13 +396,71 @@ jobs:
           CIBW_BUILD: "cp311-*"
           CIBW_ARCHS_LINUX: "x86_64"
           CIBW_ARCHS_WINDOWS: "AMD64"
-          CIBW_ARCHS_MACOS: "arm64"
         with:
           package-dir: src/kinematics_cpp
-          
+
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: cibw-wheels-${{ matrix.os }}-${{ strategy.job-index }}
+          path: ./wheelhouse/*.whl
+
+  # macOS wheels, built on release tags only.
+  #
+  # This is its own job, not a leg of the matrix above, because `jobs.<job_id>.if` may not read the
+  # `matrix` context - only github, needs, vars and inputs are available there. Referencing matrix.os
+  # in that expression makes the whole workflow fail to load (run 47840982331: zero jobs, the run
+  # named after this file).
+  #
+  # Why tags only: the macos-latest leg was cancelled by something outside this file twice today -
+  # run 47823813880 (started 13:30:27Z, cancelled 13:45:29Z) and run 47828972476 (started 14:00:44Z,
+  # cancelled 14:15:46Z). Both were cancelled exactly 15m02s after start, both came back with an
+  # empty runner_name and no step records, and both job logs returned 404. A fixed 15-minute wall at
+  # two different clock times is not runner capacity, and no workflow in this repo sets a 15-minute
+  # timeout (ci.yml has 90 on test-python and 40 on two others, physics-deploy-gate.yml has 20), so
+  # the wall is most likely an account-level macOS minutes cap - macOS burns the 10x multiplier.
+  #
+  # A cancelled job burns 15 minutes of quota, produces no wheel, and makes a PR look unmergeable for
+  # a reason that has nothing to do with the change. On a PR this job now reports skipped, which is
+  # the honest statement that no macOS wheel was built for that commit. Release wheels for all three
+  # platforms are built by .github/workflows/release-wheels.yml on a v* tag.
+  build_wheels_macos:
+    name: Build wheels on macos-latest
+    runs-on: macos-latest
+    needs: test-python
+    if: startsWith(github.ref, 'refs/tags/')
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495d3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Fetch Eigen headers for wheel builds
+        shell: bash
+        run: git clone --depth 1 --branch 3.4.0 https://gitlab.com/libeigen/eigen.git build/_deps/eigen-src
+
+      - name: Build wheels
+        id: build_wheels_first
+        continue-on-error: true
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_BUILD: "cp311-*"
+          CIBW_ARCHS_MACOS: "arm64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - name: Build wheels (retry once after a failed first attempt)
+        if: steps.build_wheels_first.outcome == 'failure'
+        uses: pypa/cibuildwheel@8d945475ac4b1aac4ae08b2fd27db9917158b6ce # v2.17.0
+        env:
+          CIBW_BUILD: "cp311-*"
+          CIBW_ARCHS_MACOS: "arm64"
+        with:
+          package-dir: src/kinematics_cpp
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cibw-wheels-macos-latest
           path: ./wheelhouse/*.whl
 
   # ── 4. Python Performance Benchmarks ────────────────────────────────────────
