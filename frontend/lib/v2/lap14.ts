@@ -329,7 +329,7 @@ function clientTimeout(startedAt: number): LapRunError {
 export async function runLap14(
   fetcher: AuthFetcher,
   body: unknown,
-  onPhase?: (phase: "running" | "queued" | "polling") => void,
+  onPhase?: (phase: "running" | "queued" | "polling" | "retrying", note?: string) => void,
 ): Promise<Lap14Payload> {
   onPhase?.("running");
   const startedAt = Date.now();
@@ -382,7 +382,14 @@ export async function runLap14(
           status?: string;
           payload?: Lap14Payload;
           error?: string;
+          note?: string;
+          attempt?: number;
         } & Lap14Payload;
+        if (typeof j.note === "string" && j.note) {
+          // The API restarted a run the infrastructure killed. That is the
+          // customer's business, not ours to keep quiet: say it on the page.
+          onPhase?.("retrying", j.note);
+        }
         if (j.status === "failed") {
           const why = j.error || "the API did not say why";
           throw new LapRunError({

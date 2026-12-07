@@ -849,14 +849,41 @@ async def run_lap_sim(
     answers 202 with a run id and the page polls GET /lapsim/runs/{run_id}.
     Send "async_run": false to keep the old synchronous answer.
     """
+    trial_charge = None
+    trial_user = None
     if user and getattr(user, "is_trial", False):
         from suspensionlab.backend.services.trial_service import TrialService
+
+        # This is a read: it asks whether the account may run at all. The charge
+        # itself is recorded only after the run has been admitted below, so a run
+        # the API refuses (429, one already in flight) is never billed.
         await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+        trial_user = user
+        # What this run will cost, recorded on the job so that a run the
+        # infrastructure destroys can be given back, and only that run.
+        trial_charge = {
+            "user_id": str(getattr(user, "user_id", "") or ""),
+            "organization_id": (
+                str(user.organization_id) if getattr(user, "organization_id", None) else None
+            ),
+            "runs": 1,
+        }
 
     # Solver Mode Selection
     solver_mode = str(request_data.get("solver_mode", FAST_QUASI_STEADY)).upper()
     dynamic = solver_mode in ("DYNAMIC", "DYNAMIC_TRANSIENT_14DOF", "TRANSIENT", "HIGH_FIDELITY_LAP")
+
+    async def charge_admitted_run() -> None:
+        """Bill the trial execution, once the run has been admitted.
+
+        Called on both paths: a submitted job after ``submit`` returned, and a
+        synchronous lap, which nothing can refuse once the request is here.
+        """
+        if trial_user is None:
+            return
+        from suspensionlab.backend.services.trial_service import TrialService
+
+        await TrialService.record_trial_usage(db, trial_user, action="simulate", delta=1)
 
     import asyncio
     loop = asyncio.get_running_loop()
@@ -875,9 +902,12 @@ async def run_lap_sim(
                 request_data=request_data,
                 solver=_solve_dynamic_lap_payload,
                 max_concurrent=quota,
+                trial_charge=trial_charge,
             )
         except lapsim_runs.LapRunBusy as busy:
             raise HTTPException(429, str(busy))
+        # Admitted, so now it is billed. One execution, once.
+        await charge_admitted_run()
         return JSONResponse(
             status_code=202,
             content={
@@ -887,10 +917,13 @@ async def run_lap_sim(
             },
         )
 
+    # Nothing refuses a synchronous lap once the request is here, so it is billed
+    # before the solver runs, exactly as it was before the charge order changed.
+    await charge_admitted_run()
+
     try:
         if dynamic:
             return await loop.run_in_executor(None, _solve_dynamic_lap_payload, request_data)
-
         segments = _extract_track_segments(request_data)
         v_input = None
         if "vehicle" in request_data:

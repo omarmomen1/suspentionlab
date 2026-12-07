@@ -59,9 +59,17 @@ def test_running_run_with_a_dead_heartbeat_is_reported_as_failed():
     view = public_status(job("RUNNING", age_s=STALE_HEARTBEAT_S + 30))
     assert view["status"] == "failed"
     assert view["error_kind"] == "instance_stopped"
-    assert "heartbeat" in view["error"]
-    # It must not pretend the solver failed.
-    assert "solver failed" not in view["error"].lower()
+    message = view["error"]
+    # Properties of what the customer reads, not one sentence: it names our own
+    # restart, it says the failure was not their doing, it says the run was not
+    # charged, it offers the next action, and it never reads our telemetry out
+    # loud or pretends the solver failed.
+    assert "restart" in message.lower()
+    assert "not your inputs" in message
+    assert "not counted against your quota" in message
+    assert "Run Solver" in message
+    for internal in ("heartbeat", "process", "nothing was kept", "solver failed"):
+        assert internal not in message.lower()
 
 
 def test_queued_run_is_queued():

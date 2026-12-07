@@ -126,6 +126,10 @@ export default function Lap14Page() {
   }, [busy]);
   const solveElapsed = solveElapsedSeconds(solveStartedAt, solveNow);
   const solveNote = longSolveNote(solveElapsed);
+  // What the API says when it had to restart this run after the server died
+  // mid-solve. Shown, never swallowed: the customer's run was interrupted and
+  // they are owed the sentence that says so.
+  const [retryNote, setRetryNote] = useState<string | null>(null);
   const [bucket, setBucket] = useState(0);
   // View mode and pinning for this page. Neither touches the solver, so switching mode
   // never costs a run, and every panel stays mounted either way.
@@ -144,6 +148,7 @@ export default function Lap14Page() {
     }
     setSolveStage("request");
     setSolveStartedAt(Date.now());
+    setRetryNote(null);
     setBusy(true);
     try {
       const res = await runLap14(
@@ -153,7 +158,10 @@ export default function Lap14Page() {
           solver_mode: "DYNAMIC_TRANSIENT_14DOF",
           tire_model: "DYNAMIC",
         },
-        (phase) => setSolveStage(stageForLapPhase(phase)),
+        (phase, note) => {
+          setSolveStage(stageForLapPhase(phase));
+          setRetryNote(note ?? null);
+        },
       );
       const tel = res.telemetry;
       if (!tel || channel(tel, "unsprung_travel_fl_mm").values.length === 0) {
@@ -321,6 +329,7 @@ export default function Lap14Page() {
         {busy && (
           <div role="status" aria-live="polite" data-testid="solve-progress" className="text-sm text-zinc-300 max-w-3xl space-y-1">
             <p className="font-mono">{solveProgressText(solveStage, solveElapsed)}</p>
+            {retryNote && <p data-testid="solve-retry-note" className="text-xs text-zinc-300">{retryNote}</p>}
             {solveNote && <p data-testid="solve-progress-note" className="text-xs text-zinc-400">{solveNote}</p>}
           </div>
         )}
