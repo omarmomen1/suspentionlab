@@ -8,9 +8,9 @@ This file does not assert which calibrated value should ship. That is an owner d
 see docs/calibration_base_reconciliation.md.
 
 Scope note: ``apply_tire_calibration`` lives in src/suspensionlab/physics/dynamic_lap_sim.py,
-one of the 81 protected physics files, so this branch does not change it. It still scales a
-hardcoded 15.0 nominal; the route therefore applies the scale to the stiffness in effect
-afterwards. Making the helper itself relative is a separate re-certification item.
+one of the 81 protected physics files. It used to scale a hardcoded 15.0 nominal, which was the
+default pKy1 until that default moved to 48.0 for the peak-slip-angle correction; it now scales
+the model's own default, so the calibration cannot drift away from the coefficient set again.
 """
 
 import pytest
@@ -26,7 +26,7 @@ from suspensionlab.physics.dynamic_lap_sim import DynamicVehicleParams
 from suspensionlab.physics.lap_sim import LapSimVehicle
 from suspensionlab.physics.magic_formula import TireCoeffs
 
-NOMINAL_PKY1 = 15.0
+NOMINAL_PKY1 = 48.0
 
 
 def _params() -> DynamicVehicleParams:
@@ -49,7 +49,7 @@ def test_every_default_is_identical_when_the_scale_is_nominal():
     """The property that makes this branch safe: at the nominal scale nothing moves.
 
     Every value the dynamic path produced before this change must be unchanged while the
-    scale is 1.0, including pKy1, which the frozen helper rewrites as 15.0 * 1.0.
+    scale is 1.0, including pKy1, which the helper writes as the model's default * 1.0.
     """
     assert PRODUCT_TIRE_CALIBRATION_S_TIRE == 1.0
 

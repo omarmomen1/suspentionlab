@@ -844,7 +844,10 @@ class DynamicVehicleParams:
             provenance=provenance,
         )
         self.tire_calibration = record
-        self.tire_coeffs.pKy1 = 15.0 * float(s_tire)
+        # The nominal stiffness is the model's own default, not a literal. This line used to
+        # read `15.0 * s_tire`, which was the old default pKy1; when the default moved to 48.0
+        # the literal silently reset every calibrated vehicle to a 15.0-based stiffness.
+        self.tire_coeffs.pKy1 = TireCoeffs().pKy1 * float(s_tire)
 
 
 # ─────────────────────────────────────────────────────────────────────────────

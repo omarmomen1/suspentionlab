@@ -138,8 +138,8 @@ class TireCoeffs:
     pEy2: float = -0.10    # Load variation of Ey
     pEy3: float = 0.0      # Camber variation of Ey (linear)
     pEy4: float = 0.0      # Camber variation of Ey (squared)
-    pKy1: float = 15.0     # Cornering stiffness Ky max
-    pKy2: float = 2.0      # Load at which Ky reaches max
+    pKy1: float = 48.0     # Cornering stiffness Ky asymptote (see pKy2)
+    pKy2: float = 4.0      # Load, as a fraction of Fz0, at which Ky peaks
     pKy3: float = 0.02     # Camber variation of Ky
     pHy1: float = 0.0      # Horizontal shift Shy at Fz0
     pHy2: float = 0.0      # Load variation of Shy

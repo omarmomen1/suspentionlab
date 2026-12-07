@@ -129,18 +129,21 @@ def test_the_cold_side_of_the_thermal_curve_is_unchanged():
     assert fy(139.0) > fy(141.0), "the old floor is still flat just above 140 C"
 
 
-def test_the_reference_point_did_not_move():
-    """The fixes must not change the model at its own reference point.
+def test_the_reference_point_is_the_force_the_defaults_make():
+    """The reference point is corrected, not loosened: 4093.64 N at 5 degrees and 4 kN.
 
-    Nominal load, nominal pressure, reference temperature: the shape guards above are
-    extrapolation and limit changes and must leave the working point alone.
+    This used to pin 3278.53 N, which was the force the old stiffness coefficients happened to
+    make. They put the peak slip angle at 13.9 degrees at nominal load and 36.4 degrees at four
+    times nominal; the corrected coefficients peak at 7.4 and 9.1 degrees and make 4093.64 N at
+    5 degrees. The number moved because the tyre changed, and the tolerance is unchanged at
+    1e-5, so this still pins an exact value rather than a range.
     """
     coeffs = TireCoeffs()
     fy = calc_tire_forces(FZ_NOMINAL, math.radians(5.0), 0.0, 0.0, coeffs, 2.0, 85.0)[1]
     fx = calc_tire_forces(FZ_NOMINAL, 0.0, 0.10, 0.0, coeffs, 2.0, 85.0)[0]
     peak = _peak_lateral(FZ_NOMINAL, coeffs)
 
-    assert fy == pytest.approx(3278.53, rel=1e-5)
+    assert fy == pytest.approx(4093.64, rel=1e-5)
     assert fx == pytest.approx(4306.0, rel=1e-4)
     assert peak == pytest.approx(coeffs.pDy1 * FZ_NOMINAL, rel=1e-4)
 
@@ -150,3 +153,31 @@ def test_friction_still_falls_with_load_inside_the_envelope():
     coeffs = TireCoeffs()
     mus = [_peak_lateral(fz, coeffs) / fz for fz in (500.0, 1000.0, 4000.0, 8000.0, 18000.0)]
     assert mus == sorted(mus, reverse=True), f"mu does not fall with load: {mus}"
+
+
+def _peak_slip_angle_deg(coeffs, fz: float) -> float:
+    import numpy as np
+
+    from suspensionlab.physics.magic_formula import calc_tire_forces
+
+    best = (0.0, 0.0)
+    for a in np.linspace(0.0, 1.2, 2401):
+        fy = abs(calc_tire_forces(fz, float(a), 0.0, 0.0, coeffs)[1])
+        if fy > best[1]:
+            best = (math.degrees(a), fy)
+    return best[0]
+
+
+def test_the_default_peak_slip_angle_is_a_race_tyre_number():
+    """A tyre's peak sits at 6 to 10 degrees of slip, not at 14 and not at 36.
+
+    The defaults put it at 12.4 degrees at a quarter of nominal load and 36.4 degrees at four
+    times nominal, because Ky/Fz fell from 14.8 to 3.0. ApexSim's GT3 reference tyre peaks at
+    6.1 to 9.7 degrees over the same range.
+    """
+    coeffs = TireCoeffs()
+    for m in (0.25, 0.5, 1.0, 2.0):
+        a = _peak_slip_angle_deg(coeffs, m * coeffs.Fz0)
+        assert 6.0 <= a <= 10.0, f"peak slip angle is {a:.1f} degrees at {m}x nominal load"
+    # and it must not drift far at four times nominal load either
+    assert _peak_slip_angle_deg(coeffs, 4.0 * coeffs.Fz0) <= 12.0

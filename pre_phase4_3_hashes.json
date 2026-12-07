@@ -2,11 +2,11 @@
     "manifests": {
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
         "docs/phase3e_frozen_phase3d_manifest.json": "3819905f33467d3efaec491bec60459426c9becbfdb0334e41f1e80b63a87b6c",
-        "docs/phase3g_frozen_phase3f1_manifest.json": "d5e3e701492d8992124e1c812ee2688b7bf7c0fc6025b9dc2ea4212c673db5a8",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "b96fb45f33eb4d43c30107103c4a8d5181bd2a943df391bcbd92d1b4a4588f84",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "0dd6abdce2ccadeb48cc466341205db9e623e9dec4ecc7815613200e253867f4",
-        "docs/phase3o_preregistration_manifest.json": "bce92c6900bf61349d0d1bb7afe7f700bdec3860601afab14057e3437ee63ddc",
-        "docs/phase3p_preregistration_manifest.json": "82a3e10de3a60029f89b7ff8d30648fdbf69dac7f9b0480b2ce37191faab2636"
+        "docs/phase3g_frozen_phase3f1_manifest.json": "889a53dcd4d33c201ff5d13887a7b59a77b05540fef2c9943db35f3aa0df6a66",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "7600cfa8e0d7b6a0c3b41db6e9250f2c32278f4c1e271a8eb64975a9a8fe2636",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "4e0590683826ca16951f5c32724ddc20b818abc6f46b31a9117ad7f866609ae6",
+        "docs/phase3o_preregistration_manifest.json": "4601c6a81426c84a47be1cb9a8441470f9e42c30ed8a181bf1a8d46ff2e1fa9d",
+        "docs/phase3p_preregistration_manifest.json": "07501b96e94f50fb2ffba2ab2e664c3b88fdb3ec85a420d4aa91d0ee6cbf0c95"
     },
     "physics": {
         "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
@@ -28,7 +28,7 @@
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
         "src/suspensionlab/physics/digital_twin.py": "5de08be0667908b9c171a3c99a7942e2f478578d66384c8b2e5b7271de1747c3",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "8e03a7587c28c01fbab19a8716a8649a43be84bde72fc35d73089eee0d0a3bdc",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -224,6 +224,10 @@
             "src/suspensionlab/physics/authoritative_vehicle_dynamics.py": "556f20f4979dc9cfe1be2a77c61f1391708f73044f2d81698d7e637596e066cc",
             "src/suspensionlab/physics/digital_twin.py": "85223dce52ade723d68cc4fcc9aff01f76ecf43ca8761ec672f59ac8335be709"
         },
-        "wave_tyre_display_truth_notes": "Re-certification, single-purpose: authoritative_vehicle_dynamics.py, the tyre utilisation it reports. It divided the combined wheel force by getattr(p.tire_coeffs, \"mu_y_nominal\", 1.5). TireCoeffs has no such attribute, so the 1.5 fallback fired while the tyre's own pDy1 is 1.05, and every utilisation this pipeline published was understated by 30%. It now reads the peak friction from the tyre model through physics/tyre_reference.py, the same law the 14-DOF lap uses. Proof: tests/test_tyre_display_truth.py. Previous hash preserved in this file's provenance block.\n\nRe-certification, single-purpose: digital_twin.py, the tyre block it publishes. It reported model_type \"Pacejka MF 5.2\" with peak_friction_coeff_mu 1.45 and cornering stiffness 85,000 / 95,000 N/rad from its own defaults, none of which match the coefficient set the app runs (pDy1 1.05, Ky at nominal load 48,000 N/rad). The fallbacks are now the tyre model's own peak friction and nominal cornering stiffness, read through physics/tyre_reference.py. Proof: tests/test_tyre_display_truth.py. Previous hash preserved in this file's provenance block."
+        "wave_tyre_display_truth_notes": "Re-certification, single-purpose: authoritative_vehicle_dynamics.py, the tyre utilisation it reports. It divided the combined wheel force by getattr(p.tire_coeffs, \"mu_y_nominal\", 1.5). TireCoeffs has no such attribute, so the 1.5 fallback fired while the tyre's own pDy1 is 1.05, and every utilisation this pipeline published was understated by 30%. It now reads the peak friction from the tyre model through physics/tyre_reference.py, the same law the 14-DOF lap uses. Proof: tests/test_tyre_display_truth.py. Previous hash preserved in this file's provenance block.\n\nRe-certification, single-purpose: digital_twin.py, the tyre block it publishes. It reported model_type \"Pacejka MF 5.2\" with peak_friction_coeff_mu 1.45 and cornering stiffness 85,000 / 95,000 N/rad from its own defaults, none of which match the coefficient set the app runs (pDy1 1.05, Ky at nominal load 48,000 N/rad). The fallbacks are now the tyre model's own peak friction and nominal cornering stiffness, read through physics/tyre_reference.py. Proof: tests/test_tyre_display_truth.py. Previous hash preserved in this file's provenance block.",
+        "wave_tyre_peak_slip_angle_previous_hashes": {
+            "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff"
+        },
+        "wave_tyre_peak_slip_angle_notes": "Re-certification, single-purpose (stacked after the 14-DOF utilisation wave): dynamic_lap_sim.py, the tyre calibration helper. apply_tire_calibration set pKy1 = 15.0 * s_tire, a hardcoded nominal that was the old default coefficient. When the default moved to 48.0 for the peak-slip-angle correction, that literal silently reset every calibrated vehicle to a 15.0-based stiffness, so a calibrated car and an uncalibrated one would have run different tyre models. It now scales the model's own default, TireCoeffs().pKy1 * s_tire, so the calibration follows the coefficient set. Proof: tests/test_lap_sim_tire_calibration.py and tests/test_lap_sim_dynamic_tire_coeffs.py, six of whose expectations encoded the old 15.0 and now pin 48.0. Previous hash preserved in this file's provenance block. The previous-hash entry records master's hash for this file, not the intermediate one from the stacked 14-DOF utilisation wave: the wave66 rule asks each changed file to point back at master, and that intermediate step is recorded in its own block."
     }
 }

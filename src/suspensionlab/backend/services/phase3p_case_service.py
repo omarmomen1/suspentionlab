@@ -74,7 +74,7 @@ class Phase3PCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: ff3b8e10f1bc36bda4f5185088fc18a3191b188e565e8b82de8cf8c922bd4f8b
-    PROTOCOL_SHA256 = "82a3e10de3a60029f89b7ff8d30648fdbf69dac7f9b0480b2ce37191faab2636"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous a114688f89d5...
+    PROTOCOL_SHA256 = "07501b96e94f50fb2ffba2ab2e664c3b88fdb3ec85a420d4aa91d0ee6cbf0c95"  # wave_tyre_peak_slip_angle re-certification (dynamic_lap_sim.py); previous 82a3e10de3a6...
 
     MANIFEST_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_manifest.json"
     BLOCKERS_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_blockers.md"
@@ -90,7 +90,7 @@ class Phase3PCaseService:
     EXEC_REPORT_PATH = DOCS_DIR / "phase3p_execution_report.md"
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",  # tyre 14-DOF utilisation denominators; previous 7223439f6bae...  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "8e03a7587c28c01fbab19a8716a8649a43be84bde72fc35d73089eee0d0a3bdc",  # tyre 14-DOF utilisation denominators; previous 0a1968af44a1...  # tyre 14-DOF utilisation denominators; previous 7223439f6bae...  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
         "magic_formula.py": "28841ef1fdb05a2e94dd4cf88e3431768de5e38aa0f3d199b9d12fbda5dc4af3",  # tyre MF52 shape defects (combined-slip limit, load extrapolation, thermal floor); previous 2be0492f1e4c...  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
