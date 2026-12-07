@@ -37,6 +37,9 @@ export default function KinematicsBenchmarksModal({
   const passedCount = benchmarks.filter((b) => b.status === "PASS").length;
   const warnedCount = benchmarks.filter((b) => b.status === "WARN").length;
   const failedCount = benchmarks.filter((b) => b.status === "FAIL").length;
+  const noTargetCount = benchmarks.filter(
+    (b) => b.status === "NO_TARGET" || b.status === "NOT_MODELED"
+  ).length;
 
   return (
     <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-in fade-in duration-200">
@@ -52,7 +55,7 @@ export default function KinematicsBenchmarksModal({
                 Vehicle Dynamics Benchmarks Verification
               </h3>
               <p className="text-xs text-gray-400">
-                Audited against authoritative vehicle dynamics literature references (Milliken, Gillespie, Dixon, Carroll Smith)
+                Each row states the source of its reference and what it actually measures. A row with no published reference shows no pass or fail.
               </p>
             </div>
           </div>
@@ -72,9 +75,16 @@ export default function KinematicsBenchmarksModal({
             <span className="text-emerald-400">Passed: <strong>{passedCount}</strong></span>
             {warnedCount > 0 && <span className="text-amber-400">Warnings: <strong>{warnedCount}</strong></span>}
             {failedCount > 0 && <span className="text-rose-400">Failed: <strong>{failedCount}</strong></span>}
+            {noTargetCount > 0 && (
+              <span className="text-zinc-400">No target: <strong>{noTargetCount}</strong></span>
+            )}
           </div>
           <span className="text-xs text-cyan-400 uppercase font-semibold">
-            {failedCount === 0 ? "Admissible CAE Envelope" : "Compliance Audit Alert"}
+            {failedCount > 0
+              ? "Failures against stated targets"
+              : noTargetCount === benchmarks.length
+              ? "No targets applied"
+              : `${benchmarks.length - noTargetCount} of ${benchmarks.length} graded, within stated targets`}
           </span>
         </div>
 
@@ -89,6 +99,7 @@ export default function KinematicsBenchmarksModal({
             const isPass = item.status === "PASS";
             const isWarn = item.status === "WARN";
             const isFail = item.status === "FAIL";
+            const isNoTarget = item.status === "NO_TARGET" || item.status === "NOT_MODELED";
 
             return (
               <div
@@ -98,6 +109,8 @@ export default function KinematicsBenchmarksModal({
                     ? "bg-[#11141e]/90 border-emerald-500/30"
                     : isWarn
                     ? "bg-[#161413]/90 border-amber-500/40"
+                    : isNoTarget
+                    ? "bg-[#11141e]/90 border-white/10"
                     : "bg-[#181114]/90 border-rose-500/40"
                 }`}
               >
@@ -106,6 +119,9 @@ export default function KinematicsBenchmarksModal({
                     {isPass && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
                     {isWarn && <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />}
                     {isFail && <XCircle className="w-4 h-4 text-rose-400 shrink-0" />}
+                    {isNoTarget && (
+                      <span className="w-4 h-4 shrink-0 text-center text-xs text-zinc-500 leading-4">–</span>
+                    )}
                     <span className="font-bold text-sm text-gray-100">{item.name}</span>
                     <span className="text-xs font-mono text-zinc-400 bg-white/5 px-1.5 py-0.5 rounded">
                       {item.id}
@@ -118,10 +134,14 @@ export default function KinematicsBenchmarksModal({
                           ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/50"
                           : isWarn
                           ? "bg-amber-950/80 text-amber-300 border-amber-500/50"
+                          : isNoTarget
+                          ? "bg-zinc-900/80 text-zinc-400 border-white/15"
                           : "bg-rose-950/80 text-rose-300 border-rose-500/50"
                       }`}
                     >
-                      {item.status} ({(item.error_pct ?? 0).toFixed(1)}% err)
+                      {isNoTarget
+                        ? "No target"
+                        : `${item.status} (${(item.error_pct ?? 0).toFixed(1)}% err)`}
                     </span>
                   </div>
                 </div>
@@ -129,24 +149,74 @@ export default function KinematicsBenchmarksModal({
                 {/* Values comparison grid */}
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 mt-3 text-xs font-mono">
                   <div className="bg-black/30 p-2 rounded border border-white/5">
-                    <span className="text-xs text-gray-400 block uppercase">Literature Reference</span>
-                    <span className="text-gray-200 font-bold">{item.reference_value} {item.unit}</span>
+                    <span className="text-xs text-gray-400 block uppercase">
+                      {item.target_band
+                        ? "Target band"
+                        : item.reference_status === "unverified"
+                        ? "Reference (unverified)"
+                        : "Literature Reference"}
+                    </span>
+                    <span className="text-gray-200 font-bold">
+                      {item.target_band
+                        ? `${item.target_band.low_hz}-${item.target_band.high_hz} ${item.unit}`
+                        : `${item.reference_value} ${item.unit}`}
+                      {!item.target_band && item.reference_status === "unverified" && (
+                        <span className="text-zinc-500 font-normal"> · not applied</span>
+                      )}
+                    </span>
                   </div>
                   <div className="bg-black/30 p-2 rounded border border-white/5">
                     <span className="text-xs text-gray-400 block uppercase">Current Production</span>
                     <span className="text-cyan-300 font-bold">{item.production_value} {item.unit}</span>
                   </div>
                   <div className="bg-black/30 p-2 rounded border border-white/5">
-                    <span className="text-xs text-gray-400 block uppercase">Tolerance Allowed</span>
-                    <span className="text-gray-300 font-bold">±{item.tolerance_pct}%</span>
+                    <span className="text-xs text-gray-400 block uppercase">
+                      {item.target_band ? "Target source" : "Tolerance Allowed"}
+                    </span>
+                    <span className="text-gray-300 font-bold">
+                      {item.target_band
+                        ? item.target_band.sources.length > 1
+                          ? `${item.target_band.sources.length} published sources`
+                          : "1 published source"
+                        : item.tolerance_pct == null
+                        ? "—"
+                        : `±${item.tolerance_pct}%`}
+                    </span>
                   </div>
                   <div className="bg-black/30 p-2 rounded border border-white/5">
                     <span className="text-xs text-gray-400 block uppercase">Relative Error</span>
-                    <span className={`font-bold ${isPass ? "text-emerald-400" : isWarn ? "text-amber-400" : "text-rose-400"}`}>
-                      {(item.error_pct ?? 0).toFixed(1)}%
+                    <span
+                      className={`font-bold ${
+                        isPass
+                          ? "text-emerald-400"
+                          : isWarn
+                          ? "text-amber-400"
+                          : isNoTarget
+                          ? "text-zinc-500"
+                          : "text-rose-400"
+                      }`}
+                    >
+                      {item.error_pct == null ? "—" : `${item.error_pct.toFixed(1)}%`}
                     </span>
                   </div>
                 </div>
+
+                {isNoTarget && item.nearest_published_bands && item.nearest_published_bands.length > 0 && (
+                  <div className="mt-3 p-2.5 rounded border border-white/10 bg-black/20 text-xs text-gray-300">
+                    <p className="uppercase text-xs tracking-wide text-gray-400 mb-1.5">
+                      Nearest published bands, context only, not applied
+                    </p>
+                    <ul className="space-y-1">
+                      {item.nearest_published_bands.map((b) => (
+                        <li key={`${b.vehicle_class}-${b.source}`} className="font-mono">
+                          {b.label}: {b.low_hz.toFixed(1)}
+                          {b.high_hz != null ? `-${b.high_hz.toFixed(1)}` : "+"} Hz
+                          <span className="text-gray-500"> — {b.source}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
 
                 {/* Source & Description Footer */}
                 <div className="mt-3 pt-2 border-t border-white/5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs text-gray-400">
@@ -162,7 +232,10 @@ export default function KinematicsBenchmarksModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 bg-[#0a0b0e] border-t border-[#1c1f2e] flex items-center justify-end">
+        <div className="px-6 py-3 bg-[#0a0b0e] border-t border-[#1c1f2e] flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-gray-400 leading-relaxed max-w-xl">
+            The catalog&apos;s GT3 preset geometry was adjusted until these benchmarks matched, so a pass on it states that the geometry matches the targets it was fitted to, and is not evidence about any real car.
+          </p>
           <button
             onClick={onClose}
             className="px-4 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white font-medium text-xs transition-colors"

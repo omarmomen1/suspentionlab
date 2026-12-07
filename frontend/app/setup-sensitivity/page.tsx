@@ -103,8 +103,10 @@ function Slider({
         />
       </div>
       <div className="flex justify-between text-xs text-zinc-300">
-        <span>{min.toLocaleString()}</span>
-        <span>{max.toLocaleString()}</span>
+        {/* Bounds are formatted with the same formatter as the value above, so a
+            control never states its range in a different unit from its reading. */}
+        <span>{fmtValue(min)}</span>
+        <span>{fmtValue(max)}</span>
       </div>
     </div>
   );
@@ -418,7 +420,7 @@ function SetupSensitivityContent() {
                   fmt={v => (v/1000).toFixed(1)} />
               </div>
               <div className="space-y-4">
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Anti-roll bars (kN/m)</p>
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Anti-roll bars (kN/m at the wheel)</p>
                 <Slider label="Front ARB" unit="kN/m" value={setup.k_arb_front}
                   min={0} max={50_000} step={1_000} onChange={setS("k_arb_front")}
                   fmt={v => (v/1000).toFixed(1)} />

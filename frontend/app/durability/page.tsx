@@ -128,7 +128,7 @@ function DurabilityDashboard() {
   };
 
   const numbers: CockpitNumber[] = result ? [
-    ...(finite(result.durability_score) ? [{ id: "durability.number.score", label: "Durability score", value: fmt(result.durability_score, 0), unit: "/100", tone: result.durability_score < 40 ? "bad" as const : "ok" as const }] : []),
+    ...(finite(result.durability_score) ? [{ id: "durability.number.score", label: "Durability index", value: fmt(result.durability_score, 0), unit: "/100", tone: result.durability_score < 40 ? "bad" as const : "ok" as const }] : []),
     ...(result.comfort_rating ? [{ id: "durability.number.comfort", label: "Comfort rating", value: result.comfort_rating, hint: result.iso_2631_class }] : []),
     ...(finite(result.vdv) ? [{ id: "durability.number.vdv", label: "Vibration dose value", value: fmt(result.vdv, 3), unit: "m/s1.75" }] : []),
     ...(finite(result.best_range_index) ? [{ id: "durability.number.limiting", label: "Limiting component index", value: result.best_range_index >= 1000 ? `${fmt(result.best_range_index / 1000, 0)}k` : fmt(result.best_range_index, 0), hint: result.worst_component }] : []),
@@ -327,7 +327,12 @@ function DurabilityDashboard() {
               {result && (
                 <div className="flex flex-col items-center gap-2 p-4">
                   <ScoreGauge score={result.durability_score} />
-                  <p className="text-xs text-zinc-400">Durability score</p>
+                  <p className="text-xs text-zinc-400">Durability index (0-100, higher is better)</p>
+                  <p className="max-w-[16rem] text-center text-xs leading-snug text-zinc-500">
+                    Composite of body acceleration, suspension travel and tyre load variation, weighted
+                    40/30/30. The weights and penalty coefficients are ours, not a published scale; the
+                    component life beside it uses Palmgren-Miner.
+                  </p>
                 </div>
               )}
             </section>

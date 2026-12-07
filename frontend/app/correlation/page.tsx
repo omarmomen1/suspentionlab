@@ -1,5 +1,7 @@
 "use client";
 
+import { frameLabelFor } from "../../lib/frameConvention";
+
 import { correlationTuningView } from "../../lib/correlationTuning";
 import SuggestedTuningCard from "../../components/correlation/SuggestedTuningCard";
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
@@ -1336,7 +1338,7 @@ function CorrelationCockpitContent() {
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-neutral-300">
                           <div>Resampling: {Number(auditTrail.sample_rate_hz || 100).toFixed(1)} Hz (PCHIP Monotonic Interpolation)</div>
                           <div>Spatial Resolution: 1.0 m grid</div>
-                          <div>Coordinate Transforms: Z-Up, Y-Left, X-Forward</div>
+                          <div>Coordinate Frame: {frameLabelFor(auditTrail?.coordinate_frame)}</div>
                           <div>Anti-Tautology: Independent ODE Forward Integration</div>
                         </div>
                       </div>

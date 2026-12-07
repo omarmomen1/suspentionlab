@@ -65,14 +65,14 @@ export default function GGFrictionCircle({ maxG, latG, longG, points }: GGFricti
           paper_bgcolor: "transparent",
           plot_bgcolor: "transparent",
           xaxis: { 
-            title: { text: "Lat G", font: { color: "#9ca3af" } },
+            title: { text: "Lat G (+ left)", font: { color: "#9ca3af" } },
             range: [-axisBound, axisBound], 
             gridcolor: "rgba(255,255,255,0.1)", 
             zerolinecolor: "rgba(255,255,255,0.3)",
             tickfont: { color: "#9ca3af" }
           },
           yaxis: { 
-            title: { text: "Long G", font: { color: "#9ca3af" } },
+            title: { text: "Long G (+ forward)", font: { color: "#9ca3af" } },
             range: [-axisBound, axisBound], 
             gridcolor: "rgba(255,255,255,0.1)", 
             zerolinecolor: "rgba(255,255,255,0.3)",

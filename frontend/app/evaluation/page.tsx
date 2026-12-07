@@ -1896,8 +1896,8 @@ export default function EvaluationPage() {
                   {([
                     ["k_s", "Spring k_s (N/m)", decKs, setDecKs],
                     ["c", "Damper c (Ns/m)", decC, setDecC],
-                    ["k_arb_f", "ARB front (N/mm)", decArbF, setDecArbF],
-                    ["k_arb_r", "ARB rear (N/mm)", decArbR, setDecArbR],
+                    ["k_arb_f", "ARB front (N/m at wheel)", decArbF, setDecArbF],
+                    ["k_arb_r", "ARB rear (N/m at wheel)", decArbR, setDecArbR],
                   ] as const).map(([key, label, val, setter]) => (
                     <label className="block" key={key}>
                       <span className="text-xs text-zinc-400 uppercase font-bold">{label}</span>

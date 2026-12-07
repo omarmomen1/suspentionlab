@@ -1078,6 +1078,9 @@ class ParameterTrustRobustnessService:
         elif zeta > 0.80:
             violations.append(f"Over-damped suspension harshness (damping ratio {zeta:.3f} > 0.80)")
 
+        # Comfort flags, not a class target: 1.0 Hz is where a road car starts to float and
+        # 3.5 Hz is where an occupant starts to complain. Published class bands, and the
+        # target this app grades against, live in physics/ride_frequency_targets.CLASS_TARGETS.
         if f_ride < 1.0:
             violations.append(f"Excessive chassis float (ride frequency {f_ride:.2f} Hz < 1.0 Hz)")
         elif f_ride > 3.5:

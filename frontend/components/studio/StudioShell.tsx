@@ -7,6 +7,7 @@ import EverythingDrawer from "./EverythingDrawer";
 import NumbersColumn, { NumbersColumnProps } from "./NumbersColumn";
 import StudioFooter, { StudioFooterProps } from "./StudioFooter";
 import ViewModeToggle from "./ViewModeToggle";
+import { SOLVER_FRAME_NOTE } from "../../lib/frameConvention";
 import { CockpitNumber, StudioItem, ViewMode } from "./viewMode";
 
 export type { CockpitNumber } from "./viewMode";
@@ -97,6 +98,13 @@ export default function StudioShell({
           <div className="min-w-0">
             <h1 className="truncate text-sm font-semibold tracking-wide text-white">{title}</h1>
             {subtitle ? <p className="truncate text-xs text-zinc-500">{subtitle}</p> : null}
+            <p
+              data-testid="frame-note"
+              className="mt-0.5 text-xs leading-snug text-zinc-400"
+              title="Coordinate frame and sign convention of every solver number on this page"
+            >
+              {SOLVER_FRAME_NOTE}
+            </p>
           </div>
 
           {methodLabel ? (
