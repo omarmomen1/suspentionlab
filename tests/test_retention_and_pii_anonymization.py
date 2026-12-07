@@ -27,8 +27,10 @@ from suspensionlab.backend.services.retention_service import (
 from suspensionlab.backend.security.jwt_utils import create_access_token, hash_password
 
 
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
 @pytest.mark.asyncio
-async def test_pii_anonymization_preserves_engineering_provenance():
+async def test_contract_pii_anonymization_preserves_engineering_provenance():
     """
     CRITICAL COMPLIANCE TEST:
     Verify that GDPR/CCPA user erasure completely anonymizes personal identity and revokes credentials,

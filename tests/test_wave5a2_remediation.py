@@ -344,7 +344,9 @@ def test_ai_approve_signs_with_session_identity(monkeypatch):
     assert res["hmac_signature"]
 
 
-def test_dynamic_lap_api_response_honesty():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_dynamic_lap_api_response_honesty():
     """Wave 5A-2 item 2: an incomplete dynamic lap must surface lap_completed=False,
     outcome, solver_converged=False and lap_time_s=None at the API boundary -
     never a converged 29.46 s partial run."""

@@ -73,9 +73,73 @@ async def test_tampered_row_is_reported_not_intact(two, db_session):
         assert (await ca.get("/api/v1/runs/records/R-1")).json()["intact"] is False
 
 
-def test_migration_is_additive_and_reversible():
-    import pathlib
-    src = pathlib.Path("alembic/versions/c1d2e3f4a5b6_apexsim_run_registry.py").read_text()
-    assert "create_table" in src and "alter_table" not in src and "add_column" not in src
-    assert src.count("drop_table") == 2
-    assert 'down_revision = "b1c2d3e4f5a1"' in src
+def test_migration_is_additive_and_reversible(tmp_path, monkeypatch):
+    """Run the migration chain against a scratch database instead of reading its source.
+
+    The claim under test is that the apexsim run-registry migration only adds tables and
+    can be reversed. Both are observable: upgrade to the revision before it, snapshot every
+    table's schema, upgrade to head and confirm nothing existing changed while the two
+    registry tables appeared, then downgrade back past the migration and confirm the tables
+    are gone and the earlier schemas are untouched. A migration that cannot reverse leaves
+    the tables behind; one that rewrites a live table changes a snapshot.
+
+    Runs on SQLite in a temp file, so it needs no server: the JSONB type compiles to JSON
+    there through the compiler registered in tests/conftest.py.
+    """
+    import sqlite3
+    from pathlib import Path
+
+    from alembic import command
+    from alembic.config import Config
+
+    root = Path(__file__).resolve().parents[1]
+    db_file = tmp_path / "scratch_migration.db"
+    monkeypatch.setenv("DATABASE_URL", f"sqlite+aiosqlite:///{db_file}")
+
+    cfg = Config(str(root / "alembic.ini"))
+    cfg.set_main_option("script_location", str(root / "alembic"))
+
+    def schemas() -> dict:
+        """Table name -> its columns, as (name, type, notnull, default, pk).
+
+        Columns rather than raw DDL: SQLite rebuilds a table when a migration uses batch
+        mode, so the stored CREATE statement changes even when the schema does not.
+        """
+        con = sqlite3.connect(db_file)
+        try:
+            tables = [
+                r[0] for r in con.execute(
+                    "select name from sqlite_master where type='table' and name not like 'sqlite_%'"
+                )
+            ]
+            return {
+                t: [tuple(c[1:6]) for c in con.execute(f'pragma table_info("{t}")')]
+                for t in tables
+            }
+        finally:
+            con.close()
+
+    command.upgrade(cfg, "b1c2d3e4f5a1")
+    before = schemas()
+
+    # Step through this one migration, not the rest of the chain: later migrations
+    # legitimately alter other tables, and this test is about the registry migration.
+    command.upgrade(cfg, "c1d2e3f4a5b6")
+    after = schemas()
+    assert {"apexsim_run_records", "apexsim_budget_records"} <= set(after), (
+        "the migration did not create the run-registry tables"
+    )
+    for name, columns in before.items():
+        assert after.get(name) == columns, f"the migration altered the pre-existing table {name}"
+
+    command.downgrade(cfg, "b1c2d3e4f5a1")
+    reverted = schemas()
+    assert "apexsim_run_records" not in reverted and "apexsim_budget_records" not in reverted, (
+        "downgrade past the migration left its tables behind"
+    )
+    assert reverted == before, "downgrade did not restore the pre-migration schema"
+
+    command.upgrade(cfg, "head")
+    assert {"apexsim_run_records", "apexsim_budget_records"} <= set(schemas()), (
+        "the chain no longer reaches head after the downgrade, or lost the registry tables"
+    )

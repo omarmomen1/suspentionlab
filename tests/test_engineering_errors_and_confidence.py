@@ -17,7 +17,9 @@ from suspensionlab.physics.confidence_banner import (
 )
 
 
-def test_structured_engineering_failure_reports():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_structured_engineering_failure_reports():
     # 1. Tire liftoff failure
     fail_tire = create_tire_liftoff_failure(time_s=3.82, corner="FL", travel_mm=42.3)
     assert fail_tire.error_code == "ERR_TIRE_CONTACT_LOSS"

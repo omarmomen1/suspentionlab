@@ -88,7 +88,9 @@ def test_sltp_unpack_truncated_frame_raises():
         SLTPFrame.unpack(b"SLT1\x00\x01")
 
 
-def test_sltp_to_dict_and_json():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_sltp_to_dict_and_json():
     """Verify dictionary and JSON export suitable for web clients."""
     frame = SLTPFrame(
         sequence_number=5,

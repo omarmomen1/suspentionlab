@@ -33,7 +33,9 @@ def test_ai_tool_registry_deterministic_execution():
     assert len(comp_res["causal_chain"]) > 0
 
 
-def test_engineering_answer_provenance_badge():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_engineering_answer_provenance_badge():
     prov = AIEngineeringToolRegistry.create_setup_proposal(
         recommendation="Rear low-speed rebound -4.0%",
         target_metric="Corner-exit stability",

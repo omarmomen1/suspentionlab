@@ -4,7 +4,7 @@ Verifies:
 1. Target Phase 3H.4.1 residual (2,787.17 J, 19.10%) is explicitly quantified.
 2. Complete numerical decomposition into 5 allocated physical and bookkeeping components:
    - Road grade work inversion (+1,997.95 J)
-   - Wheel rotational KE over-approximation (+366.76 J)
+   - Wheel rotational KE over-approximation (+335.95 J)
    - Euler left-rectangle quadrature error (+447.89 J)
    - Suspension damper dissipation (+44.86 J)
    - Kinematic Coriolis and RK4 coupling (-70.29 J)

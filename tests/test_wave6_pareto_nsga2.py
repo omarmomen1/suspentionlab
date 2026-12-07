@@ -69,7 +69,9 @@ def test_corner_solution_warning():
     assert "corner_warnings" in d
 
 
-def test_to_dict_is_strict_json_no_infinity():
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
+def test_contract_to_dict_is_strict_json_no_infinity():
     """Boundary points have crowding_distance == inf internally; the serialized
     frontier must be strict JSON (no Infinity token) with None for boundary points."""
     import json

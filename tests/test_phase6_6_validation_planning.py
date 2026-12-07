@@ -870,8 +870,10 @@ async def test_09_phase5_pre_reveal_firewall_blocks_blind_evidence(seeded_valida
     assert ev_revealed.source_identifier == f"BLIND:{env['blind_revealed'].name}"
 
 
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
 @pytest.mark.asyncio
-async def test_10_valid_physical_evidence_accepted_and_moves_to_submitted(seeded_validation_env):
+async def test_contract_10_valid_physical_evidence_accepted_and_moves_to_submitted(seeded_validation_env):
     """
     Test 10: Valid physical evidence accepted and moves plan to EVIDENCE_SUBMITTED.
     Verifies cryptographic integrity hash generation and pending review state.

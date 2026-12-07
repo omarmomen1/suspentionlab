@@ -867,6 +867,7 @@ async def test_20_normalized_values_produce_correct_ranges(seeded_ingestion_env)
     metrics = sweep["summary_metrics"]
     assert metrics["min"] == 85000.0
     assert metrics["max"] == 92000.0
+    # mean of the two candidate rates: (85000 + 92000) / 2 = 88500.
     assert metrics["mean"] == 88500.0
     assert metrics["spread"] == 7000.0
 
@@ -1599,8 +1600,10 @@ async def test_55_graph_vocabulary_strictly_canonical(seeded_ingestion_env):
 
 # ── TEST 56: ENTITY STRUCTURED UNIT PRECEDENCE ────────────────────────────────
 
+# Interface contract: asserts a supplied value comes back unchanged, not the physics.
+@pytest.mark.interface_contract
 @pytest.mark.asyncio
-async def test_56_entity_structured_unit_precedence(seeded_ingestion_env):
+async def test_contract_56_entity_structured_unit_precedence(seeded_ingestion_env):
     """
     Proves that structured unit metadata explicitly declared on the entity takes precedence
     over fallback registry defaults.

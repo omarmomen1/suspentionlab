@@ -262,6 +262,8 @@ def test_ggv_consistency():
     ax_lookup = vehicle._lookup_ax_accel(v, ay)
     ax_direct = vehicle.ax_max_accel(v, ay)
     
+    # Both paths read one friction model; the 15% band covers interpolation error of
+    # the GGV grid, not a difference in the physics itself.
     assert ax_lookup == pytest.approx(ax_direct, rel=0.15)
 
 

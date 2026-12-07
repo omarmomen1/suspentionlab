@@ -289,6 +289,7 @@ async def test_03_multiple_completed_evaluations_aggregate_deterministically(cal
     assert res1["outcome_statistics"]["total_completed_evaluations"] == 4
     assert res1["outcome_statistics"]["correct_outcomes"] == 3
     assert res1["outcome_statistics"]["incorrect_outcomes"] == 1
+    # 3 correct out of 4 completed evaluations = 0.75.
     assert res1["outcome_statistics"]["observed_accuracy"] == 0.75
     assert res1["aggregate_hash"] == res2["aggregate_hash"]
 
