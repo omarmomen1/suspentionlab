@@ -84,3 +84,33 @@ def test_decode_reports_why_it_refused():
 
     payload, refusal = decode_access_token_with_reason("not.a.jwt")
     assert payload is None and refusal == "invalid"
+
+
+@pytest.mark.asyncio
+async def test_auth_me_tells_the_page_which_refusal_it_was():
+    """/auth/me is the call the sign-in page and the entitlement check make. It has to
+    say "no cookie" (a signed-out visitor) apart from "revoked" / "expired" (a session
+    that ended), because only the second should clear the cookie and offer sign-in."""
+    from suspensionlab.backend.api.routes.auth_routes import get_me
+    from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry, decode_access_token
+
+    def request_with(cookies):
+        r = MagicMock(spec=Request)
+        r.headers = {}
+        r.cookies = cookies
+        return r
+
+    with pytest.raises(AuthenticationError) as no_cookie:
+        await get_me(request_with({}), db=AsyncMock())
+    assert no_cookie.value.code == "auth_required"
+
+    revoked = create_access_token({"sub": str(uuid.uuid4()), "plan": "PRO"})
+    TokenRevocationRegistry.revoke_jti(decode_access_token(revoked)["jti"])
+    with pytest.raises(AuthenticationError) as revoked_err:
+        await get_me(request_with({"sl_token": revoked}), db=AsyncMock())
+    assert revoked_err.value.code == "token_revoked"
+
+    expired = create_access_token({"sub": str(uuid.uuid4()), "plan": "PRO"}, expires_delta=timedelta(minutes=-5))
+    with pytest.raises(AuthenticationError) as expired_err:
+        await get_me(request_with({"sl_token": expired}), db=AsyncMock())
+    assert expired_err.value.code == "token_expired"
