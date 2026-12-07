@@ -222,7 +222,8 @@ def require_compute_mb(needed_mb: float, *, what: str, reduce_hint: str) -> None
         status_code=413,
         detail=(
             f"This request would need about {needed_mb:.0f} MB of working memory, but the API "
-            f"instance has {total:.0f} MB in total ({source}) and about {available:.0f} MB free "
+            f"instance has {total:.0f} MB in total ({source}), {current_rss_mb():.0f} MB resident "
+            f"against a {baseline_rss_mb():.0f} MB baseline, and about {available:.0f} MB free "
             f"({RESERVE_MB:.0f} MB is always kept back). Nothing was run. "
             f"Reduce {what}: {reduce_hint}."
         ),

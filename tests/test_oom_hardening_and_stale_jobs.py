@@ -316,12 +316,33 @@ def test_the_refusal_says_where_the_ceiling_came_from(tmp_path, monkeypatch):
     """The message is where a deploy can be audited for which limit it used."""
     _container_limit(tmp_path, monkeypatch, str(512 * 1024 * 1024))
     monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: 416.0)
+    monkeypatch.setattr(memory_budget, "_baseline_rss_mb", 120.0)
 
     with pytest.raises(HTTPException) as exc:
         memory_budget.require_compute_mb(0.55, what="the sweep grid", reduce_hint="grid_res")
 
     assert "512 MB in total" in exc.value.detail
     assert "read from the container's cgroup limit" in exc.value.detail
+    assert "416 MB resident" in exc.value.detail
+    assert "120 MB baseline" in exc.value.detail
+
+
+def test_a_ci_ceiling_admits_the_suite_that_grew_past_512(tmp_path, monkeypatch):
+    """The CI setting: an explicit ceiling, so the runner's own growth is not a refusal.
+
+    Run 47712837630 refused a 10x10 sweep at 98% of the suite because the assumed
+    512 MB ceiling was 416 MB behind the process's growth. The job now names its
+    own ceiling, and the sweep runs.
+    """
+    monkeypatch.setattr(memory_budget, "CGROUP_LIMIT_FILES", (str(tmp_path / "absent"),))
+    monkeypatch.setenv("SL_INSTANCE_MEMORY_MB", "8192")
+    monkeypatch.setattr(memory_budget, "_baseline_rss_mb", 300.0)
+    monkeypatch.setattr(memory_budget, "current_rss_mb", lambda: 1200.0)
+
+    assert memory_budget.memory_limit() == (8192.0, memory_budget.LIMIT_FROM_ENV)
+    assert memory_budget.available_compute_mb() == 8192.0 - memory_budget.RESERVE_MB - 1200.0
+    assert_sweep_fits(10)
+    assert perform_sweep_sync(_payload(10))
 
 
 def test_no_limit_means_no_refusal_and_the_measured_chunk(tmp_path, monkeypatch):
