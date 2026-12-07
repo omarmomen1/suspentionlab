@@ -67,6 +67,32 @@ _CHANNEL_ALIAS_MAP: list[tuple[str, str, str]] = [
     (entry[0], entry[1], entry[2]) for entry in _UNIVERSAL_ONTOLOGY_MAP
 ]
 
+# Tokens that mean the header states a speed unit. A speed column without one is
+# ambiguous (180 could be km/h, mph or m/s), so the parser says which it assumed.
+_SPEED_UNIT_TOKENS = ("m/s", "km/h", "kph", "mph", "ms-1", "m s-1")
+
+
+def _header_states_speed_unit(raw_name: str) -> bool:
+    low = raw_name.strip().lower()
+    return any(token in low for token in _SPEED_UNIT_TOKENS)
+
+
+def _speed_unit_in_header(raw_name: str):
+    """The speed unit a header states, and the factor that turns it into m/s.
+
+    MoTeC and AiM exports write 'Speed (km/h)' or 'Speed [km/h]', forms the ontology's
+    'speed km/h' pattern does not match, so the unit is read here and the conversion is
+    applied on the way in. Returns None when the header states no speed unit.
+    """
+    low = raw_name.strip().lower()
+    if "km/h" in low or "kph" in low:
+        return ("km/h", 1.0 / 3.6)
+    if "mph" in low:
+        return ("mph", 0.44704)
+    if "m/s" in low or "ms-1" in low or "m s-1" in low:
+        return ("m/s", 1.0)
+    return None
+
 
 @dataclass
 class ChannelInfo:
@@ -74,8 +100,12 @@ class ChannelInfo:
     standard_key: str     # Standardised key (e.g. 'lat_g')
     raw_name:     str     # Original column name as-found in file
     column_index: int     # 0-based column index in the CSV
-    inferred_unit: str    # Inferred physical unit
-    confidence:   float   # 0.0–1.0 match confidence
+    inferred_unit: str    # Canonical unit the values are stored in (after scale/offset)
+    confidence:   float   # 0.0-1.0 match confidence
+    # The ontology's conversion for this column: stored value = raw * scale + offset.
+    # Dropping these is how a km/h column used to be stored as if it were m/s.
+    scale:        float = 1.0
+    offset:       float = 0.0
     warnings:     list[str] = field(default_factory=list)
 
 
@@ -157,20 +187,31 @@ def identify_channels(headers: list[str]) -> dict[str, ChannelInfo]:
     identified: dict[str, ChannelInfo] = {}
 
     for col_idx, raw_name in enumerate(headers):
-        h_lower = raw_name.strip().lower()
-        for alias, std_key, unit in _CHANNEL_ALIAS_MAP:
-            if alias in h_lower:
-                if std_key not in identified:  # first match wins
-                    # Confidence: 1.0 for exact match, 0.75 for substring
-                    confidence = 1.0 if h_lower == alias else 0.75
-                    identified[std_key] = ChannelInfo(
-                        standard_key=std_key,
-                        raw_name=raw_name.strip(),
-                        column_index=col_idx,
-                        inferred_unit=unit,
-                        confidence=confidence,
-                    )
-                break
+        # One resolver, one source of truth: it returns the canonical key together
+        # with the unit and the conversion the ontology defines for that header.
+        std_key, unit, scale, offset, confidence = resolve_channel_mapping(raw_name)
+        if unit == "custom" or std_key in identified:
+            continue
+        warnings: list[str] = []
+        if std_key == "speed":
+            stated = _speed_unit_in_header(raw_name)
+            if stated is not None:
+                unit, scale = stated
+        if std_key == "speed" and not _header_states_speed_unit(raw_name):
+            warnings.append(
+                f"Column '{raw_name.strip()}' carries no unit; speed assumed in m/s. "
+                "Put the unit in the header (for example 'Speed (km/h)') to have it converted."
+            )
+        identified[std_key] = ChannelInfo(
+            standard_key=std_key,
+            raw_name=raw_name.strip(),
+            column_index=col_idx,
+            inferred_unit=unit,
+            confidence=confidence,
+            scale=scale,
+            offset=offset,
+            warnings=warnings,
+        )
 
     return identified
 
@@ -291,7 +332,8 @@ def parse_telemetry_csv(content: str) -> dict:
                 val_str = row[col_idx].strip()
                 try:
                     num_val = float(val_str)
-                    data[key].append(num_val)
+                    conv = channel_map[key]
+                    data[key].append(num_val * conv.scale + conv.offset)
                 except (ValueError, IndexError):
                     data[key].append(float('nan'))
                     skipped_counts[key] = skipped_counts.get(key, 0) + 1
@@ -332,6 +374,10 @@ def parse_telemetry_csv(content: str) -> dict:
     for key, info in channel_map.items():
         if info.inferred_unit:
             modifications_log.append(f"Channel '{key}' mapped from raw '{info.raw_name}' with unit '{info.inferred_unit}' (confidence: {info.confidence:.2f}).")
+        if info.scale != 1.0 or info.offset != 0.0:
+            modifications_log.append(
+                f"Channel '{key}' converted from raw '{info.raw_name}': value * {info.scale:g} + {info.offset:g} -> {info.inferred_unit}."
+            )
 
     missing_core = [c for c in ["time", "speed", "lat_g", "long_g"] if c not in data]
     total_skipped = sum(skipped_counts.values())

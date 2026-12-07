@@ -835,7 +835,7 @@ export default function DigitalTwinPage() {
                     {
                       x: timeData.length > 0 ? timeData : [0, 5, 10, 15, 20, 25, 30, 35, 40, 45, 50],
                       y: speedData.length > 0 ? speedData : [0],
-                      name: "Speed [km/h]",
+                      name: "Speed [m/s]",
                       type: "scatter", mode: "lines",
                       line: { color: "#C8F04B", width: 2 }
                     }
