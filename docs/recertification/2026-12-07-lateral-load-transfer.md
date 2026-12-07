@@ -1,7 +1,7 @@
 # Baseline re-certification: lap_sim.py lateral load transfer convention
 
 Date: 2026-12-07. PR #137, branch `fix/lateral-load-transfer-half-counted`, rebased on master
-`9cdc8cae` (which contains #112, #277 and #278).
+`553903b8` (which contains #112, #277, #278, #282 and #283).
 
 Approval: owner Omar Momen, 2026-12-07 01:35 EET, relayed by the assistant: the fix may move the
 ApexSim goldens with a regeneration and a re-certification, and nothing else. The exact scope of
@@ -25,15 +25,23 @@ with `wave_lateral_transfer_wheel_lift_previous_hashes`. Both previous-hash bloc
 
 `lap_sim.py` is not listed in the phase3g/3h/3h1/3o/3p manifests, so no manifest changed.
 
-## Source commits (post-rebase)
+## Source commits
 
-- `ecf151df` drop the extra /2 in `LapSimVehicle.wheel_loads` and in ApexSim `_corner_loads`;
-  failing-first reference tests.
-- `3435e541` wheel-lift limit in `shared/lateral_transfer.py`; an axle cannot move more than half
-  its own load, and the moment it cannot carry goes to the other axle.
-- `bb98e0a9`, `119961a2` golden regeneration (the second one on top of #112).
-- `9746e23f` measured-validation findings restated.
-- `c7bffa26`, `2418f35d` this record.
+The commits are listed by subject because master keeps moving and every rebase rewrites their
+shas. The sha for each is on this PR's commit list at the head being merged; the subject lines are
+stable across rebases.
+
+- "Fix lateral load transfer halved in lap_sim.wheel_loads and ApexSim corner loads; add
+  m*a_y*h/t reference tests; re-certify lap_sim.py hash": the convention fix, the failing-first
+  reference tests, and the hash re-certification.
+- "Add wheel-lift limit to lateral load transfer: unmet roll moment moves to the other axle;
+  re-certify lap_sim.py hash": the wheel-lift limiter in `shared/lateral_transfer.py`.
+- "Regenerate ApexSim golden for 3 cases whose lap time moves with the corrected lateral
+  transfer" and "Regenerate the ApexSim goldens on top of master with #112": the two golden
+  captures.
+- "Measured-validation findings: LS.llt_1g now passes, AX.llt restated as a physical failure".
+- "Re-certification record for the lap_sim.py lateral load transfer convention" and the three
+  follow-up corrections to it: this record.
 
 ## Justification: this is a proven correction, not a number fitted to output
 
@@ -66,7 +74,7 @@ No tyre, aero or geometry parameter was retuned to make any of this land.
 ## Golden changes: tests/apexsim/golden/engine_defaults.json
 
 Re-captured with `tests/apexsim/golden_capture.py` on the environment the file records (x86_64,
-numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `9cdc8cae`:
+numpy 2.2, python 3.10). Nothing hand-edited. Measured against master `553903b8`:
 
 | case | field | old | new | move |
 |---|---|---|---|---|
