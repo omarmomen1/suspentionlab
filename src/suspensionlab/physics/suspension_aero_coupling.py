@@ -554,12 +554,12 @@ class SuspensionConfig:
         track_front : front track width [m]
         """
         k_wf = self.k_spring_front * (self.motion_ratio_front ** 2)
-        return 0.5 * k_wf * (track_front ** 2) + self.k_arb_front * (track_front ** 2)
+        return 0.5 * k_wf * (track_front ** 2) + 0.5 * self.k_arb_front * (track_front ** 2)
 
     def roll_stiffness_rear(self, track_rear: float) -> float:
         """Rear axle roll stiffness [Nm/rad]."""
         k_wr = self.k_spring_rear * (self.motion_ratio_rear ** 2)
-        return 0.5 * k_wr * (track_rear ** 2) + self.k_arb_rear * (track_rear ** 2)
+        return 0.5 * k_wr * (track_rear ** 2) + 0.5 * self.k_arb_rear * (track_rear ** 2)
 
     def roll_stiffness_total(self, track_front: float, track_rear: float) -> float:
         """Total roll stiffness [Nm/rad]."""
@@ -933,7 +933,7 @@ class CoupledVehicleModel:
         # Perturbed
         k_arb_f_new = sus_base.k_arb_front + delta_arb_front
         k_wf = sus_base.k_spring_front * (sus_base.motion_ratio_front ** 2)
-        K_phi_f_new = 0.5 * k_wf * (tf ** 2) + k_arb_f_new * (tf ** 2)
+        K_phi_f_new = 0.5 * k_wf * (tf ** 2) + 0.5 * k_arb_f_new * (tf ** 2)
         K_phi_new   = K_phi_f_new + K_phi_r_base
         lat_frac_f_new  = K_phi_f_new / max(K_phi_new, 1.0)
         dFz_lat_f_new   = lat_frac_f_new * m * ay * h / tf
