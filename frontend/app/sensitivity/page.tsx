@@ -13,6 +13,7 @@ import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
 import { problemFromResponse, problemFromThrown, asProblem, isSessionProblem, isAccessProblem } from "../../lib/apiProblem";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
+import { sweepVehicleNote } from "../../lib/sweepAssumption";
 import VerdictRail from "../../components/v2/VerdictRail";
 import PanelChips from "../../components/studio/PanelChips";
 import { FormField, fieldClass } from "../../components/studio/analysis/FormField";
@@ -206,6 +207,9 @@ function SensitivitySweepDashboard() {
                 <option>Grip (Tire RMS)</option>
               </select>
             </FormField>
+            <p className="md:col-span-2 text-xs leading-relaxed text-gray-400" data-testid="sensitivity-vehicle-note">
+              {sweepVehicleNote()}
+            </p>
             <div>
               <div className="mb-1 flex items-center justify-between">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">Grid Density</span>
