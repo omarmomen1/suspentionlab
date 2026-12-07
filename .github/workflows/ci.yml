@@ -110,7 +110,9 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -e ".[dev,prod]"
+        run: |
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
 
       - name: Build native kinematics_core extension
         # Makes test_native_solver_dll_and_loading and the strict-mode kinematics tests real
@@ -214,7 +216,9 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -e ".[dev,prod]"
+        run: |
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
 
       - name: Run Alembic migrations (test DB)
         run: alembic upgrade head
@@ -239,7 +243,9 @@ jobs:
           cache: pip
 
       - name: Install dependencies
-        run: pip install -e ".[dev,prod]"
+        run: |
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
 
       - name: Run physics benchmarks (must be 100% PASS)
         run: pytest -q --tb=short tests/physics_benchmarks/ tests/test_v2_status_enum_coverage.py
@@ -292,7 +298,8 @@ jobs:
 
       - name: Install dependencies & run migrations
         run: |
-          pip install -e ".[dev,prod]"
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
           alembic upgrade head
 
       - name: Build native kinematics_core extension
@@ -413,7 +420,8 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install -e ".[dev]"
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
           pip install memory-profiler psutil
 
       - name: Run Physics Benchmarks
@@ -541,7 +549,8 @@ jobs:
 
       - name: Install backend dependencies & run migrations
         run: |
-          pip install -e ".[dev,prod]"
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
           alembic upgrade head
 
       - name: Install frontend dependencies & build
@@ -635,7 +644,8 @@ jobs:
 
       - name: Install backend dependencies & run migrations
         run: |
-          pip install -e ".[dev,prod]"
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
           alembic upgrade head
 
       - name: Install frontend dependencies & build
