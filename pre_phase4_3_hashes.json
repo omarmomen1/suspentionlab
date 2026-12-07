@@ -1,12 +1,12 @@
 {
     "manifests": {
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
-        "docs/phase3e_frozen_phase3d_manifest.json": "d09b85e233dd6c0b1b3db1bb264487c79176b9173107dd41d7b9628374ce80b8",
-        "docs/phase3g_frozen_phase3f1_manifest.json": "aa04546c5c0356cedfedb061842c2a6cb249677dff6130bccf3a3a0189ef0085",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "ec4bbfa7e17bf6e7947057952b25c5d4531f93b25121a7db6416190edd0f3813",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "03749f604fb3df6d6723f79e8b66f5aa295ac40b7ca2507c0e557c7b0bb6a529",
-        "docs/phase3o_preregistration_manifest.json": "dd4344c16e71b5020b494bcbf0818eda7f89970e866f26403d0e3a9a08972e72",
-        "docs/phase3p_preregistration_manifest.json": "8caf9f2ef317922e5cb7a9198f32558f5da850c84f22ba9dbfee0070e6897c8f"
+        "docs/phase3e_frozen_phase3d_manifest.json": "3819905f33467d3efaec491bec60459426c9becbfdb0334e41f1e80b63a87b6c",
+        "docs/phase3g_frozen_phase3f1_manifest.json": "889a53dcd4d33c201ff5d13887a7b59a77b05540fef2c9943db35f3aa0df6a66",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "7600cfa8e0d7b6a0c3b41db6e9250f2c32278f4c1e271a8eb64975a9a8fe2636",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "4e0590683826ca16951f5c32724ddc20b818abc6f46b31a9117ad7f866609ae6",
+        "docs/phase3o_preregistration_manifest.json": "4601c6a81426c84a47be1cb9a8441470f9e42c30ed8a181bf1a8d46ff2e1fa9d",
+        "docs/phase3p_preregistration_manifest.json": "07501b96e94f50fb2ffba2ab2e664c3b88fdb3ec85a420d4aa91d0ee6cbf0c95"
     },
     "physics": {
         "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
@@ -15,7 +15,7 @@
         "src/suspensionlab/physics/ai_engineering_authority.py": "38ae807a0899b594b14cc1cbcc98a1f6c1964fcb0efde32e2b91d17ecada209a",
         "src/suspensionlab/physics/anti_geometry.py": "8ef6828fca759bcb539c403d3ad27aac5af62ec482a7005f2a3a53643257b9a0",
         "src/suspensionlab/physics/api_models.py": "c80c2ea3fbdaff4e5ae4ee345b04a1bd9f4f81fe5521755facbf1c82fc8481b5",
-        "src/suspensionlab/physics/authoritative_vehicle_dynamics.py": "556f20f4979dc9cfe1be2a77c61f1391708f73044f2d81698d7e637596e066cc",
+        "src/suspensionlab/physics/authoritative_vehicle_dynamics.py": "26341882fd939ef4d11c93f98f8f51d62b48de09fa228f09e711793aa1fd7e4c",
         "src/suspensionlab/physics/brake_distribution.py": "15338e921252e35afc9ee543fdb996464e4784b36e1ce18e05c8832e392a57ea",
         "src/suspensionlab/physics/capability_contract.py": "d7acd87ee72095f2d45ea20cce4ed771c30ac48453552061875e18d0b040b5f8",
         "src/suspensionlab/physics/confidence_banner.py": "61be73a7ab3dd9484b135d3fe433e2551c4124bb4cfe65fb17732e105e681c26",
@@ -26,9 +26,9 @@
         "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
         "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
-        "src/suspensionlab/physics/digital_twin.py": "85223dce52ade723d68cc4fcc9aff01f76ecf43ca8761ec672f59ac8335be709",
+        "src/suspensionlab/physics/digital_twin.py": "5de08be0667908b9c171a3c99a7942e2f478578d66384c8b2e5b7271de1747c3",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "8e03a7587c28c01fbab19a8716a8649a43be84bde72fc35d73089eee0d0a3bdc",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -51,7 +51,7 @@
         "src/suspensionlab/physics/lap_sim.py": "097dbcff8d6e8a432f61b90c019558b33e50055608973be1128351cde8baa674",
         "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
         "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
-        "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",
+        "src/suspensionlab/physics/magic_formula.py": "28841ef1fdb05a2e94dd4cf88e3431768de5e38aa0f3d199b9d12fbda5dc4af3",
         "src/suspensionlab/physics/model_validity.py": "36eef90f9553a4cb88c9c0aaf0014f315fd9f35d881e9aa0507f13b8c9912fb2",
         "src/suspensionlab/physics/monte_carlo.py": "95266172e60e6db90706892e0d1d04471701a6ebcc64a3c1404544732fa21bc3",
         "src/suspensionlab/physics/optimization_engine.py": "c76abe1953f3758d86cca0a2581fa257a0f1d1d180dc1de85d42a67d0574dd87",
@@ -211,6 +211,23 @@
         "number_provenance_handling_confidence_notes": "Number provenance fix (P3-2): compare_handling_setups returned a constant confidence of 94.0 / HIGH with a rationale claiming validated Pacejka and kinematics data on every call. It now returns score_pct None and rating NOT SCORED, pointing at the separate validity report that claims VALIDATED only with a telemetry correlation, calibrated tire and aero data and a kinematics PASS. Frontend shows 'not scored' instead of a percentage. Previous hash preserved in number_provenance_handling_confidence_previous_hashes.",
         "number_provenance_handling_confidence_previous_hashes": {
             "src/suspensionlab/physics/handling_analysis.py": "942d26eab17ff9a6a127c430d19c9893940f66d8dccabb9047d63501db6001d7"
-        }
+        },
+        "wave_tyre_mf52_shape_previous_hashes": {
+            "src/suspensionlab/physics/magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048"
+        },
+        "wave_tyre_mf52_shape_notes": "Re-certification, single-purpose (stacked after the 14-DOF tyre-utilisation wave): magic_formula.py, three shape defects that are wrong for any tyre and need no measured data to show. (1) The combined-slip guard scaled the force against a circle of radius max(mu_x, mu_y)*Fz, so a mixed-slip state could deliver 4400 N at 4 kN where the same model's pure lateral peak is 4200 N; it now scales against the two pure-slip capacities as an ellipse, which is convex, continuous and never exceeds either peak. (2) mu_y reached zero at 46 kN, so the model returned no force at all from 46 kN upward (6000 N at 40 kN, 2200 at 44 kN, 568 at 45.5 kN, 0 at 46 kN); the load-sensitive coefficients are now evaluated at the edge of the declared validity envelope instead of extrapolated past it, so the force stays defined and the operating point is reported OUT_OF_DOMAIN. (3) The thermal factor max(0.55, 1 - 0.00015*dT^2) was floored on both sides, so 0 C and 300 C produced identical force and overheating cost nothing past 140 C; the quadratic is unchanged wherever it still says something and is now allowed to keep falling on the hot side. Proof: tests/test_tyre_physics_constraints.py, three of whose tests fail on the previous hash and pass on this one. No measured-data correlation is claimed for any of the three. Previous hash preserved in wave_tyre_mf52_shape_previous_hashes.",
+        "wave_tyre_14dof_utilisation_previous_hashes": {
+            "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff"
+        },
+        "wave_tyre_14dof_utilisation_notes": "Re-certification, single-purpose (stacked after the MF52 tyre-shape wave): dynamic_lap_sim.py, the 14-DOF lap's tyre-utilisation channels. The lap divided the car's own longitudinal g by a hardcoded 16.0 m/s^2 and its lateral g by ay_limit (a driver target, 10.0 m/s^2 by default), and handed out ax_available / ay_available as those two constants repeated for the whole lap. A lap pulling 1.164 g longitudinal therefore read 71% tyre use while the same model's mu_x is 1.10, i.e. 106% of the friction the tyre has, and the lateral figure was measured against a target rather than against the tyre. The denominators are now the Magic Formula's own peak forces at each wheel's own load, camber, pressure and tyre temperature, summed over four wheels and divided by mass: on the 600 m reference circuit ax_available moves from a constant 16.0 to 9.907-9.944 m/s^2 and ay_available from a constant 10.0 to 9.474-9.509 m/s^2, max u_x 0.714 -> 0.784, max u_y 0.967 -> 0.873, max u_comb 0.967 -> 1.000, lap time unchanged at 26.097 s because the change is reporting only. Proof: tests/test_14dof_tire_utilisation.py, two of whose tests fail on the previous hash and pass on this one. Previous hash preserved in this file's provenance block.",
+        "wave_tyre_display_truth_previous_hashes": {
+            "src/suspensionlab/physics/authoritative_vehicle_dynamics.py": "556f20f4979dc9cfe1be2a77c61f1391708f73044f2d81698d7e637596e066cc",
+            "src/suspensionlab/physics/digital_twin.py": "85223dce52ade723d68cc4fcc9aff01f76ecf43ca8761ec672f59ac8335be709"
+        },
+        "wave_tyre_display_truth_notes": "Re-certification, single-purpose: authoritative_vehicle_dynamics.py, the tyre utilisation it reports. It divided the combined wheel force by getattr(p.tire_coeffs, \"mu_y_nominal\", 1.5). TireCoeffs has no such attribute, so the 1.5 fallback fired while the tyre's own pDy1 is 1.05, and every utilisation this pipeline published was understated by 30%. It now reads the peak friction from the tyre model through physics/tyre_reference.py, the same law the 14-DOF lap uses. Proof: tests/test_tyre_display_truth.py. Previous hash preserved in this file's provenance block.\n\nRe-certification, single-purpose: digital_twin.py, the tyre block it publishes. It reported model_type \"Pacejka MF 5.2\" with peak_friction_coeff_mu 1.45 and cornering stiffness 85,000 / 95,000 N/rad from its own defaults, none of which match the coefficient set the app runs (pDy1 1.05, Ky at nominal load 48,000 N/rad). The fallbacks are now the tyre model's own peak friction and nominal cornering stiffness, read through physics/tyre_reference.py. Proof: tests/test_tyre_display_truth.py. Previous hash preserved in this file's provenance block.",
+        "wave_tyre_peak_slip_angle_previous_hashes": {
+            "src/suspensionlab/physics/dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff"
+        },
+        "wave_tyre_peak_slip_angle_notes": "Re-certification, single-purpose (stacked after the 14-DOF utilisation wave): dynamic_lap_sim.py, the tyre calibration helper. apply_tire_calibration set pKy1 = 15.0 * s_tire, a hardcoded nominal that was the old default coefficient. When the default moved to 48.0 for the peak-slip-angle correction, that literal silently reset every calibrated vehicle to a 15.0-based stiffness, so a calibrated car and an uncalibrated one would have run different tyre models. It now scales the model's own default, TireCoeffs().pKy1 * s_tire, so the calibration follows the coefficient set. Proof: tests/test_lap_sim_tire_calibration.py and tests/test_lap_sim_dynamic_tire_coeffs.py, six of whose expectations encoded the old 15.0 and now pin 48.0. Previous hash preserved in this file's provenance block. The previous-hash entry records master's hash for this file, not the intermediate one from the stacked 14-DOF utilisation wave: the wave66 rule asks each changed file to point back at master, and that intermediate step is recorded in its own block."
     }
 }

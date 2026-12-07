@@ -35,6 +35,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 import numpy as np
 
+from suspensionlab.physics.tyre_reference import peak_friction
 from suspensionlab.physics.fidelity_modes import (
     FIDELITY_SPECIFICATIONS,
     FidelityMode,
@@ -242,7 +243,10 @@ def evaluate_authoritative_pipeline_step(
     tau_x = tuple(float(t) for t in derivs.get("time_constants_x_s", [0.01, 0.01, 0.01, 0.01]))
     tau_y = tuple(float(t) for t in derivs.get("time_constants_y_s", [0.01, 0.01, 0.01, 0.01]))
 
-    mu_nom = getattr(p.tire_coeffs, "mu_y_nominal", 1.5)
+    # The tyre's own peak friction, from the coefficients the model runs. This used to
+    # read an attribute TireCoeffs does not have, so it fell back to 1.5 while pDy1 is
+    # 1.05, and every utilisation in this pipeline was understated by 30%.
+    mu_nom = peak_friction(p.tire_coeffs)[1]
     utils = tuple(
         float(math.sqrt(fx[i]**2 + fy[i]**2) / max(fz[i] * mu_nom, 10.0))
         for i in range(4)

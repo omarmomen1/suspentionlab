@@ -62,13 +62,13 @@ class Phase3OCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: 26e30aa08800f4756b7f219f736daddfd481ece9f5a2831469602e959631b88c
-    PROTOCOL_SHA256 = "dd4344c16e71b5020b494bcbf0818eda7f89970e866f26403d0e3a9a08972e72"  # Wave 5A-2 re-certification (dynamic_lap_sim.py incomplete-lap honesty); Wave 5A hash 79190cef... superseded
+    PROTOCOL_SHA256 = "4601c6a81426c84a47be1cb9a8441470f9e42c30ed8a181bf1a8d46ff2e1fa9d"  # wave_tyre_peak_slip_angle re-certification (dynamic_lap_sim.py); previous bce92c6900bf...
     HISTORICAL_PROTOCOL_VERSION = "1.0.0-frozen"
     HISTORICAL_PROTOCOL_SHA256 = "1704bbf7213bc85064b6e60b2a6745589b3b01a6d3a59b2b2cd9630f99e81100"
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "7223439f6bae6f119d4d94ba21fc66013430d6fe2894445618c0990ba495f8ff",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
-        "magic_formula.py": "2be0492f1e4c483401c1cd8544381edeb364dd5380e4b8fe9796f613cc627048",  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
+        "dynamic_lap_sim.py": "8e03a7587c28c01fbab19a8716a8649a43be84bde72fc35d73089eee0d0a3bdc",  # tyre 14-DOF utilisation denominators; previous 0a1968af44a1...  # tyre 14-DOF utilisation denominators; previous 7223439f6bae...  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "magic_formula.py": "28841ef1fdb05a2e94dd4cf88e3431768de5e38aa0f3d199b9d12fbda5dc4af3",  # tyre MF52 shape defects (combined-slip limit, load extrapolation, thermal floor); previous 2be0492f1e4c...  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
         "brake_distribution.py": "15338e921252e35afc9ee543fdb996464e4784b36e1ce18e05c8832e392a57ea",
