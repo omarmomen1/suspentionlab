@@ -100,7 +100,7 @@ export default function StudioShell({
             {subtitle ? <p className="truncate text-xs text-zinc-500">{subtitle}</p> : null}
             <p
               data-testid="frame-note"
-              className="mt-0.5 text-[11px] leading-snug text-zinc-400"
+              className="mt-0.5 text-xs leading-snug text-zinc-400"
               title="Coordinate frame and sign convention of every solver number on this page"
             >
               {SOLVER_FRAME_NOTE}

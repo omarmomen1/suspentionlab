@@ -203,7 +203,7 @@ export default function KinematicsBenchmarksModal({
 
                 {isNoTarget && item.nearest_published_bands && item.nearest_published_bands.length > 0 && (
                   <div className="mt-3 p-2.5 rounded border border-white/10 bg-black/20 text-xs text-gray-300">
-                    <p className="uppercase text-[10px] tracking-wide text-gray-400 mb-1.5">
+                    <p className="uppercase text-xs tracking-wide text-gray-400 mb-1.5">
                       Nearest published bands, context only, not applied
                     </p>
                     <ul className="space-y-1">

@@ -84,7 +84,7 @@ export function ParameterInput({
         {label}
         {hint && (
           <span
-            className="block text-[10px] font-normal leading-snug text-zinc-500"
+            className="block text-xs font-normal leading-snug text-zinc-500"
             title={hintTitle ?? hint}
           >
             {hint}

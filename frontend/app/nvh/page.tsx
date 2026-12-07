@@ -186,7 +186,7 @@ function NVHDashboard() {
             </ParamGroup>
             <ParamGroup title="Elastokinematics">
               <ParamInput id="nvh-bush" label="Bushing stiffness" unit="N/m" step={100000} value={params.bushing_stiffness} onChange={(v) => setParams({ ...params, bushing_stiffness: v })} />
-              <p className="text-[10px] leading-snug text-zinc-500">
+              <p className="text-xs leading-snug text-zinc-500">
                 Stiffness of the bushing between wheel and body, in series with the suspension spring:
                 the model uses k_spring x k_bushing / (k_spring + k_bushing). No solver receives it.
               </p>

@@ -328,7 +328,7 @@ function DurabilityDashboard() {
                 <div className="flex flex-col items-center gap-2 p-4">
                   <ScoreGauge score={result.durability_score} />
                   <p className="text-xs text-zinc-400">Durability index (0-100, higher is better)</p>
-                  <p className="max-w-[16rem] text-center text-[10px] leading-snug text-zinc-500">
+                  <p className="max-w-[16rem] text-center text-xs leading-snug text-zinc-500">
                     Composite of body acceleration, suspension travel and tyre load variation, weighted
                     40/30/30. The weights and penalty coefficients are ours, not a published scale; the
                     component life beside it uses Palmgren-Miner.
