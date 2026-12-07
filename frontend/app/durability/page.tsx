@@ -2,6 +2,8 @@
 
 import { useState, Suspense } from "react";
 import { AlertTriangle } from "lucide-react";
+import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
+import { problemFromResponse, problemFromThrown, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -94,7 +96,7 @@ function DurabilityDashboard() {
   const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo(DEFAULT_PARAMS);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<DurabilityResult | null>(null);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ApiProblem | null>(null);
   const [ranAt, setRanAt] = useState<string | null>(null);
   const layers = useStudioLayers("durability");
   const [activePanel, setActivePanel] = useState(DURABILITY_PANELS[0].id);
@@ -103,7 +105,7 @@ function DurabilityDashboard() {
 
   const handleAnalyze = async () => {
     setLoading(true);
-    setError("");
+    setError(null);
     setResult(null);
     try {
       const resp = await fetchWithAuth("/api/v1/simulate/durability", {
@@ -112,13 +114,14 @@ function DurabilityDashboard() {
         body: JSON.stringify({ road_class: roadClass, speed_kph: speed, ...params }),
       });
       if (!resp.ok) {
-        const d = await resp.json().catch(() => ({}));
-        throw new Error(d.detail || "Analysis failed");
+        const d = await resp.json().catch(() => null);
+        setError(problemFromResponse(resp, d, "Analysis failed"));
+        return;
       }
       setResult(await resp.json());
       setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: unknown) {
-      setError(e instanceof Error ? e.message : "Unknown error");
+      setError(problemFromThrown(e, "Analysis failed"));
     } finally {
       setLoading(false);
     }
@@ -184,8 +187,11 @@ function DurabilityDashboard() {
             {result?.summary && (
               <p className="mt-3 text-xs leading-relaxed text-gray-300" data-testid="durability-summary">{result.summary}</p>
             )}
-            {error && (
-              <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error}</p>
+            {error && (isSessionProblem(error) || isAccessProblem(error)) && (
+              <SessionEndedNotice problem={error} className="mt-3" />
+            )}
+            {error && !(isSessionProblem(error) || isAccessProblem(error)) && (
+              <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error.message}</p>
             )}
           </VerdictRail>
           <StudioCard title="Test conditions" testId="durability-test-conditions">

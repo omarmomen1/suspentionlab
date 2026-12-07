@@ -15,7 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.security.audit import log_audit_event
-from suspensionlab.backend.security.jwt_utils import decode_access_token
+from suspensionlab.backend.security.jwt_utils import decode_access_token, decode_access_token_with_reason
 from suspensionlab.shared.models import PlanTier
 
 # Plan tiers ordered by privilege level
@@ -269,7 +269,9 @@ async def verify_api_key(
     # ── 1. Bearer JWT (preferred) ─────────────────────────────────────────
     if bearer and bearer.startswith("Bearer "):
         token   = bearer.removeprefix("Bearer ").strip()
-        payload = decode_access_token(token)
+        # The reason a token was refused is kept, so an expired session and a malformed
+        # token reach the client as different, stable codes.
+        payload, token_refusal = decode_access_token_with_reason(token)
         if payload:
             if payload.get("type") != "access":
                 from suspensionlab.backend.core.errors import AuthenticationError
@@ -279,7 +281,9 @@ async def verify_api_key(
             if await is_jti_revoked(payload.get("jti")):
                 log_audit_event("LOGIN_FAILURE", ip=ip, metadata={"reason": "Revoked Bearer token"})
                 from suspensionlab.backend.core.errors import AuthenticationError
-                raise AuthenticationError("Token has been revoked.")
+                # A stable code, so a client can tell a revoked session from an expired
+                # one and from a rejected API key. The human sentence stays.
+                raise AuthenticationError("Token has been revoked.", code="token_revoked")
 
             user_id = payload.get("sub")
             plan    = payload.get("plan", PlanTier.FREE)
@@ -362,9 +366,13 @@ async def verify_api_key(
             )
 
 
-        # Token present but invalid — do not fall through to API key
+        # Token present but refused — do not fall through to API key.
         log_audit_event("LOGIN_FAILURE", ip=ip, metadata={"reason": "Invalid Bearer token"})
-        raise AuthenticationError("Invalid or expired token.")
+        if token_refusal == "expired":
+            # The session simply ran out. Same status, distinct code, so the client can
+            # offer "sign in again" instead of reporting a rejected credential.
+            raise AuthenticationError("Token has expired. Sign in again.", code="token_expired")
+        raise AuthenticationError("Invalid or expired token.", code="token_invalid")
 
     # ── 2. X-API-Key header ───────────────────────────────────────────────
     if api_key:

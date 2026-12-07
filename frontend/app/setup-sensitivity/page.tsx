@@ -3,6 +3,8 @@
 import { useState, useCallback, useEffect, useRef, Suspense } from "react";
 import { GitCompare, Sliders, CheckCircle, AlertCircle } from "lucide-react";
 import Plot from "../../components/sim/Plot";
+import SessionEndedNotice from "../../components/sim/SessionEndedNotice";
+import { problemFromResponse, problemFromThrown, isSessionProblem, isAccessProblem, type ApiProblem } from "../../lib/apiProblem";
 import StudioShell from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -132,7 +134,7 @@ function SetupSensitivityContent() {
 
   const [result, setResult] = useState<SensitivityResult | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ApiProblem | null>(null);
   const [ranAt, setRanAt] = useState<string | null>(null);
 
   const fetchSensitivity = useCallback(async (s: SuspensionSetup, op: typeof operatingPoint) => {
@@ -163,11 +165,17 @@ function SetupSensitivityContent() {
           },
         }),
       });
-      if (!res.ok) throw new Error(`API error ${res.status}`);
+      if (!res.ok) {
+        // The status, problem type and request_id are what tell a session problem
+        // apart from a solver problem, so they are kept, not collapsed into a string.
+        const body = await res.json().catch(() => null);
+        setError(problemFromResponse(res, body, "Request failed"));
+        return;
+      }
       setResult(await res.json());
       setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: any) {
-      setError(e.message ?? "Request failed");
+      setError(problemFromThrown(e, "Request failed"));
     } finally {
       setLoading(false);
     }
@@ -334,8 +342,11 @@ function SetupSensitivityContent() {
             {rh?.note && (
               <p className="mt-3 text-xs leading-relaxed text-gray-400" data-testid="setup-sensitivity-note">{rh.note}</p>
             )}
-            {error && (
-              <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error}</p>
+            {error && (isSessionProblem(error) || isAccessProblem(error)) && (
+              <SessionEndedNotice problem={error} className="mt-3" />
+            )}
+            {error && !(isSessionProblem(error) || isAccessProblem(error)) && (
+              <p role="alert" className="mt-3 text-xs leading-snug text-red-300">{error.message}</p>
             )}
           </VerdictRail>
           <StudioCard title="Test conditions" testId="setup-sensitivity-test-conditions">

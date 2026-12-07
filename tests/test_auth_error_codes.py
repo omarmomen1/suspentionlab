@@ -1,0 +1,86 @@
+"""
+A refused token must say which refusal it was.
+
+Every one of these is a 401, but they are not the same event: an expired session is a
+normal end of session ("sign in again"), a revoked one is a session that was deliberately
+ended, and a malformed token was never a session. The client needs a stable code to tell
+them apart; the human sentence has to stay readable either way.
+"""
+import uuid
+from datetime import timedelta
+from unittest.mock import AsyncMock, MagicMock
+
+import pytest
+from fastapi import Request
+
+from suspensionlab.backend.core.errors import AuthenticationError
+from suspensionlab.backend.security.auth import verify_api_key
+from suspensionlab.backend.security.jwt_utils import (
+    create_access_token,
+    create_refresh_token,
+    decode_access_token_with_reason,
+)
+
+
+def _request() -> MagicMock:
+    req = MagicMock(spec=Request)
+    req.client.host = "127.0.0.1"
+    req.cookies = {}
+    req.headers = {}
+    return req
+
+
+@pytest.mark.asyncio
+async def test_revoked_token_carries_its_own_code():
+    from suspensionlab.backend.security.jwt_utils import decode_access_token
+    from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry
+
+    token = create_access_token({"sub": str(uuid.uuid4()), "plan": "PRO"})
+    jti = decode_access_token(token)["jti"]
+    TokenRevocationRegistry.revoke_jti(jti)
+
+    with pytest.raises(AuthenticationError) as caught:
+        await verify_api_key(request=_request(), api_key=None, bearer=f"Bearer {token}", db=AsyncMock())
+
+    assert caught.value.code == "token_revoked"
+    assert caught.value.status_code == 401
+    # The sentence a person reads is unchanged.
+    assert "Token has been revoked." in caught.value.message
+
+
+@pytest.mark.asyncio
+async def test_expired_token_carries_its_own_code():
+    token = create_access_token({"sub": str(uuid.uuid4()), "plan": "PRO"}, expires_delta=timedelta(minutes=-5))
+
+    with pytest.raises(AuthenticationError) as caught:
+        await verify_api_key(request=_request(), api_key=None, bearer=f"Bearer {token}", db=AsyncMock())
+
+    assert caught.value.code == "token_expired"
+    assert caught.value.status_code == 401
+    assert "expired" in caught.value.message.lower()
+
+
+@pytest.mark.asyncio
+async def test_malformed_token_is_not_reported_as_revoked_or_expired():
+    with pytest.raises(AuthenticationError) as caught:
+        await verify_api_key(request=_request(), api_key=None, bearer="Bearer not.a.jwt", db=AsyncMock())
+
+    assert caught.value.code == "token_invalid"
+    assert caught.value.code not in ("token_revoked", "token_expired")
+
+
+def test_decode_reports_why_it_refused():
+    valid = create_access_token({"sub": str(uuid.uuid4())})
+    payload, refusal = decode_access_token_with_reason(valid)
+    assert payload is not None and refusal is None
+
+    expired = create_access_token({"sub": str(uuid.uuid4())}, expires_delta=timedelta(seconds=-1))
+    payload, refusal = decode_access_token_with_reason(expired)
+    assert payload is None and refusal == "expired"
+
+    refresh = create_refresh_token({"sub": str(uuid.uuid4())})
+    payload, refusal = decode_access_token_with_reason(refresh)
+    assert payload is None and refusal == "invalid"
+
+    payload, refusal = decode_access_token_with_reason("not.a.jwt")
+    assert payload is None and refusal == "invalid"
