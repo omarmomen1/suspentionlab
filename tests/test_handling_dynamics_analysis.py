@@ -336,7 +336,9 @@ def test_handling_diagram_stops_at_first_saturation():
     assert first_sat == len(pts) - 1, (
         f"points exist beyond the first saturation (index {first_sat} of {len(pts)})"
     )
-    assert math.isclose(diag["ay_peak_g"], pts[-1]["ay_g"], abs_tol=1e-3)
+    # The peak is located between the last free point and the first saturated one, not read off
+    # the grid (tests/test_handling_peak_grip_continuous.py proves where it sits).
+    assert pts[-2]["ay_g"] < diag["ay_peak_g"] <= pts[-1]["ay_g"] + 1e-3
     # Steering demand must not collapse at the limit point.
     deltas = [pt["delta_steer_deg"] for pt in pts[-3:]]
     assert deltas[-1] > deltas[-3], f"steering angle dropped near the limit: {deltas}"
