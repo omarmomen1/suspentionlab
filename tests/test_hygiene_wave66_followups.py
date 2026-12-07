@@ -27,9 +27,9 @@ def test_wave56_paper_trail_matches_the_wave48_format():
     assert "wave48_native_static_alignment_notes" in prov and "wave48_previous_hashes" in prov
 
 
-def test_frozen_physics_hashes_are_clean_and_81():
+def test_frozen_physics_hashes_are_clean_and_complete():
     data = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())["physics"]
-    assert len(data) == 81
+    assert len(data) == 82
     bad = [p for p, h in data.items()
            if hashlib.sha256((ROOT / p).read_bytes()).hexdigest() != h]
     assert not bad, bad
@@ -93,12 +93,21 @@ def master_manifest():
     return json.loads(old)
 
 
+#: Files added to the physics block after the original 81 were certified. An addition is a
+#: decision, so it is named here as well as in the manifest: the set comparison below stays
+#: exact, and a file blessed without being named here still fails.
+ADDED_AFTER_CERTIFICATION = {
+    "src/suspensionlab/physics/ride_frequency_targets.py",
+}
+
+
 def test_physics_hash_block_identical_to_master_if_git_available():
     base = master_manifest()
     if base is None:
         pytest.skip("origin/master not available")
     cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
-    assert set(base["physics"]) == set(cur["physics"])
+    # Additions are named above; a removal or an unnamed addition still fails.
+    assert set(base["physics"]) | ADDED_AFTER_CERTIFICATION == set(cur["physics"])
     # A hash may differ from master only through a recorded re-cert: a provenance block this PR
     # wrote, or the reconciliation fallback, must hold master's exact hash for that file.
     assert files_without_a_master_recert(cur, base) == set()
