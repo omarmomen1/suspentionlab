@@ -79,6 +79,15 @@ jobs:
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV
       JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
+      # The compute-memory guard sizes a request against the instance it runs on.
+      # This job is a 16 GB runner, not the 512 MB API instance, and it publishes
+      # no readable cgroup limit, so the guard falls back to 512 MB and refuses a
+      # 10x10 sweep once the suite has grown past 416 MB (run 47712837630: 413 at
+      # 98% of the suite on a 0.55 MB request). Naming the ceiling here makes the
+      # integration tests exercise sweep behaviour instead of the guard; the
+      # 512 MB refusal itself is covered by unit tests that set the ceiling
+      # explicitly and assert the exact message.
+      SL_INSTANCE_MEMORY_MB: "8192"
 
     steps:
       # Full history for this job only. The hygiene and reconciliation suites compare the working

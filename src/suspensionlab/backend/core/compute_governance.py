@@ -19,6 +19,8 @@ Two mechanisms:
        PRO         → 4 concurrent jobs
        ENTERPRISE  → 16 concurrent jobs
    Counted from the authoritative jobs table (no Redis release bookkeeping).
+   A job whose heartbeat has gone stale is a dead process, not a running job:
+   see `reap_stale_jobs()` and STALE_JOB_SECONDS below.
 """
 from __future__ import annotations
 
@@ -120,6 +122,104 @@ PLAN_CONCURRENCY = {
     "PRO": 4,
     "ENTERPRISE": 16,
 }
+
+# ── Stale jobs: a dead process must not hold a slot ───────────────────────────
+#
+# A job row is written RUNNING by the process that runs it, and only that process
+# writes the terminal status. When the process is killed mid-job — the 512 MB
+# instance OOM-killed a default sweep on 2026-12-06 — the row stays RUNNING
+# forever. It survived a full redeploy, because it lives in Postgres, not in the
+# process, and it counted against the plan's concurrency cap for good: every
+# solver page answered 429 "you have 1 running" with nothing running, on a fresh
+# container. One crash locked the account out permanently.
+#
+# The age is taken from how long these jobs actually run, not a round number:
+#   * the longest in-request job is a 14-DOF lap at 117-126 s (measured);
+#   * the heartbeat writer stamps last_heartbeat every 5 s while the job runs;
+#   * the in-request compute budget is 45-60 s (core/compute_timeout.py).
+# 600 s is ~4.8x the longest observed job, so a healthy run is never reaped,
+# and a killed one stops blocking within ten minutes of the crash.
+STALE_JOB_SECONDS = int((os.getenv("SL_STALE_JOB_SECONDS") or "600").strip() or "600")
+
+STALE_JOB_ERROR = (
+    "Marked TIMEOUT: the process that owned this job stopped heartbeating "
+    "(it was killed mid-job, most likely by the instance running out of memory), "
+    "so the job is no longer counted as running."
+)
+STALE_CANCEL_ERROR = (
+    "Marked CANCELLED: this job was waiting to be cancelled by a process that "
+    "stopped heartbeating, so the cancellation will never be acted on."
+)
+
+
+def stale_job_cutoff(now=None):
+    """Rows last heard from before this instant are treated as dead."""
+    from datetime import datetime, timedelta, timezone
+
+    return (now or datetime.now(timezone.utc)) - timedelta(seconds=STALE_JOB_SECONDS)
+
+
+def _fresh_job_clause(cutoff):
+    """SQL condition: the job was heard from at or after `cutoff`.
+
+    coalesce, not `last_heartbeat IS NULL OR ...`: a row with no heartbeat stamp
+    falls back to started_at, so an insert that never got a beat cannot look
+    fresh forever.
+
+    A row with NEITHER stamp counts as fresh. There is no evidence it is stale,
+    and the two mistakes are not the same size: counting a dead row costs one
+    429 the user can retry, while not counting a live row puts two solver jobs
+    on one slot. This is not hypothetical — `started_at` and `last_heartbeat`
+    are nullable with no server default in the schema (alembic/versions/
+    7e44398ceef5_initial_schema.py), so a row inserted by anything other than
+    the ORM has NULL in both, and `NULL >= cutoff` is NULL: the row vanished
+    from the count. On Postgres (CI, Alembic-built schema) four seeded RUNNING
+    jobs counted as zero and the 429 became a 202; on SQLite (`create_all`, with
+    the model's server_default) the same rows got timestamps and counted.
+    """
+    from sqlalchemy import and_, func, or_
+    from suspensionlab.backend.database.models.job import JobRecord
+
+    stamped = func.coalesce(JobRecord.last_heartbeat, JobRecord.started_at)
+    unstamped = and_(
+        JobRecord.last_heartbeat.is_(None),
+        JobRecord.started_at.is_(None),
+    )
+    return or_(stamped >= cutoff, unstamped)
+
+
+async def reap_stale_jobs(db, user_id: str | None = None) -> int:
+    """Mark rows left behind by a dead process as terminal. Returns rows touched.
+
+    Covers both zombie states a killed process leaves:
+      * PENDING/RUNNING with an expired heartbeat → TIMEOUT (frees the slot),
+      * CANCEL_REQUESTED with an expired heartbeat → CANCELLED (the cancel
+        signal it was waiting for will never be consumed by anything).
+    """
+    import uuid as _uuid
+    from sqlalchemy import func, update
+    from suspensionlab.backend.database.models.job import JobRecord
+
+    cutoff = stale_job_cutoff()
+    scope = [
+        JobRecord.deleted_at.is_(None),
+        func.coalesce(JobRecord.last_heartbeat, JobRecord.started_at) < cutoff,
+    ]
+    if user_id:
+        scope.append(JobRecord.user_id == _uuid.UUID(str(user_id)))
+
+    dead_run = await db.execute(
+        update(JobRecord)
+        .where(*scope, JobRecord.status.in_(("PENDING", "RUNNING")))
+        .values(status="TIMEOUT", error=STALE_JOB_ERROR)
+    )
+    dead_cancel = await db.execute(
+        update(JobRecord)
+        .where(*scope, JobRecord.status == "CANCEL_REQUESTED")
+        .values(status="CANCELLED", error=STALE_CANCEL_ERROR)
+    )
+    await db.commit()
+    return int(dead_run.rowcount or 0) + int(dead_cancel.rowcount or 0)
 
 # ── Monthly simulation quota / metered overage (Tier A4) ─────────────────────
 # "PRO includes 500 sims/mo" — every inline simulation request increments a
@@ -270,6 +370,10 @@ async def assert_user_concurrency(db, user_id: str, plan: str) -> None:
     """
     Reject new jobs when the user already has too many PENDING/RUNNING jobs.
     Raises HTTPException(429) — mapped by the exception handlers.
+
+    A job whose heartbeat has expired is a dead process, not a running job: it is
+    reaped and it does not count. Without that, one OOM-killed job locks the
+    account out of every solver page permanently.
     """
     import uuid as _uuid
     from sqlalchemy import select, func
@@ -279,6 +383,19 @@ async def assert_user_concurrency(db, user_id: str, plan: str) -> None:
     limit = PLAN_CONCURRENCY.get(plan, PLAN_CONCURRENCY["FREE"])
     active_states = ("PENDING", "RUNNING")
 
+    # Clean the record up so it stops showing as running, but never let the
+    # cleanup be the reason a submission fails: the count below already ignores
+    # stale rows on its own.
+    try:
+        await reap_stale_jobs(db, user_id=user_id)
+    except Exception:
+        logger.warning("reap_stale_jobs failed for user %s; counting only", user_id, exc_info=True)
+        try:
+            await db.rollback()
+        except Exception:
+            pass
+
+    cutoff = stale_job_cutoff()
     result = await db.execute(
         select(func.count())
         .select_from(JobRecord)
@@ -286,6 +403,7 @@ async def assert_user_concurrency(db, user_id: str, plan: str) -> None:
             JobRecord.user_id == _uuid.UUID(user_id),
             JobRecord.status.in_(active_states),
             JobRecord.deleted_at.is_(None),
+            _fresh_job_clause(cutoff),
         )
     )
     active = int(result.scalar_one())
