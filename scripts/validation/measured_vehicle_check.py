@@ -446,8 +446,9 @@ def run_qss_lap_sim(car: Civic) -> List[Check]:
                      judge(one_side, ref, 0.02),
                      note=("correct per-wheel convention: each outer wheel gains dFz and each inner wheel loses dFz, where "
                            "dFz = lltd M a_y h / t, so the difference across an axle is 2 dFz. This metric sums the two axle "
-                           "differences and divides by 2, which is one-side transfer. The -50% below is lap_sim giving each "
-                           "wheel half of that, leaving the axle difference at dFz instead of 2 dFz")))
+                           "differences and divides by 2, which is one-side transfer. Until the convention fix this check read "
+                           "-50%: lap_sim applied half of dFz to each wheel, leaving the axle difference at dFz instead of "
+                           "2 dFz. It passes at 3917 N against the 3917 N reference once each wheel carries the full dFz")))
     w2 = v.wheel_loads(0.0, 0.5 * G, 0.0)
     dlong = (w0[0] + w0[1]) - (w2[0] + w2[1])
     refl = car.M * 0.5 * G * car.h / car.L
@@ -494,13 +495,13 @@ def run_apexsim(car: Civic) -> List[Check]:
     ref = car.M * ay * car.h / car.tmean
     out.append(Check("apexsim", "AX.llt", f"side-to-side load transfer at the node of peak lateral g ({ay / G:.2f} g) (N)", one_side, ref,
                      _rel(one_side, ref), "one-side transfer = M a_y h / t (static equilibrium; tol 2%)", MEASURED_ONLY, judge(one_side, ref, 0.02),
-                     note=("peak lateral g itself depends on assumed tyre coefficients and is not checked here. On the corrected "
-                           "per-wheel convention this check still fails, for a physical reason: the Civic static rollover "
-                           "threshold is t/(2h) = 1.43 g, ApexSim's peak node is 1.50 g because a_y carries no rollover cap, "
-                           "and with both axles at wheel lift the tyres can hold at most 5608 N of transfer against this "
-                           "5890 N reference, -4.8%. The reference is a measured-car number and the limiter drops the "
-                           "unreactable remainder rather than inventing it. On this branch, before the convention fix, the "
-                           "same check reads -50% because each wheel carries half of dFz")))
+                     note=("peak lateral g itself depends on assumed tyre coefficients and is not checked here. This check fails "
+                           "for a physical reason, not an arithmetic one: the Civic static rollover threshold is "
+                           "t/(2h) = 1.43 g, ApexSim's peak node is 1.50 g because a_y carries no rollover cap, and with both "
+                           "axles at wheel lift the tyres can hold at most 5608 N of transfer against this 5890 N reference, "
+                           "-4.8%. The reference is a measured-car number and the limiter drops the unreactable remainder "
+                           "rather than inventing it. Before the convention fix the same check read -50%, with the rollover "
+                           "limit not reached, because each wheel carried half of dFz")))
     out.append(Check("apexsim", "AX.confidence_tier", "solver's own confidence tier", r.confidence_tier, None, None,
                      "the solver labels this run by input provenance", ASSUMED_DEPENDENT, "INFO", ["tyres", "spring/damper rates", "aero", "powertrain"]))
     return out
@@ -574,7 +575,7 @@ COVERAGE = {
         "ApexSim skidpad and circuit lap times, all four presets: no measured lap or skidpad time exists for any preset or for the Civic, and the FSAE and GT3 presets are synthetic. A change there is the same model re-run with corrected arithmetic.",
         "ApexSim corner loads at its own peak lateral g: the reference uses the solver's own a_y. The only measured bound in it is the rollover threshold t / (2h) = 1.43 g.",
         "anything downstream of wheel loads inside the QSS lap sim (grip margin, lap times): no measured counterpart for the Civic.",
-        "the wheel-lift limiter: not exercised by any measured check. At 1 g the Civic is below its 1.43 g rollover threshold, so nothing lifts; its only engagement here is AX.llt at the model's own 1.50 g.",
+        "the wheel-lift limiter: not exercised by any measured check at the level it acts. At 1 g the Civic is below its 1.43 g rollover threshold, so nothing lifts; its only engagement here is AX.llt at the model's own 1.50 g, where it caps the transfer the tyres cannot hold rather than matching a measured number.",
         "the Golf replay not moving when the load-transfer convention changed (0 of 96 channel-horizon metrics) is not evidence the fix is right: it only shows the 14-DOF path does not call the fixed functions.",
     ],
 }
