@@ -163,6 +163,9 @@ export default function AeroPage() {
             <FormField label="Operating points (front, rear, speed m/s)">
               <textarea aria-label="Operating points" rows={3} className={box} value={form.points} onChange={(e) => edit({ points: e.target.value })} />
             </FormField>
+            <FormField label="Reference area (m2, class-typical)">
+              <input aria-label="Reference area" className={box} value={form.area} onChange={(e) => edit({ area: e.target.value })} />
+            </FormField>
             <FormField label="CL grid (one row per front ride height)">
               <textarea aria-label="CL grid" rows={6} className={box} value={form.cl} onChange={(e) => edit({ cl: e.target.value })} />
             </FormField>
@@ -170,7 +173,7 @@ export default function AeroPage() {
               <textarea aria-label="CD grid" rows={6} className={box} value={form.cd} onChange={(e) => edit({ cd: e.target.value })} />
             </FormField>
           </div>
-          <p className="mt-2 text-xs text-gray-500">The sample is a made-up smooth surface to show the screen, labelled as such on every chart.</p>
+          <p className="mt-2 text-xs text-gray-500">The sample is a made-up smooth surface to show the screen, labelled as such on every chart. The reference area is a class-typical 1.70 m2, not a measured area for your car: with an area and a speed, each operating point also reports downforce and drag.</p>
         </StudioCard>
 
         {solved && res && grid && plot ? (
@@ -190,8 +193,8 @@ export default function AeroPage() {
               </section>
               <section id="panel-aero.panel.table" data-testid="aero-panel-table" className={panelClassName(visibility, "aero.panel.table")}>
                 <DataTable
-                  head={["#", "Front (mm)", "Rear (mm)", "CL", "CD", "CL/CD", "dCL per mm front", "dCL per mm rear"]}
-                  rows={ok.map((p, i) => [i + 1, p.front_rh_mm, p.rear_rh_mm, p.cl?.toFixed(3), p.cd?.toFixed(3), p.cl_over_cd?.toFixed(2) ?? "n/a", p.dcl_per_mm_front?.toFixed(4), p.dcl_per_mm_rear?.toFixed(4)])}
+                  head={["#", "Front (mm)", "Rear (mm)", "CL", "CD", "CL/CD", "dCL per mm front", "dCL per mm rear", "Downforce (N)", "Drag (N)"]}
+                  rows={ok.map((p, i) => [i + 1, p.front_rh_mm, p.rear_rh_mm, p.cl?.toFixed(3), p.cd?.toFixed(3), p.cl_over_cd?.toFixed(2) ?? "n/a", p.dcl_per_mm_front?.toFixed(4), p.dcl_per_mm_rear?.toFixed(4), p.downforce_n?.toFixed(0) ?? "n/a", p.drag_n?.toFixed(0) ?? "n/a"])}
                 />
               </section>
               {out.length > 0 && (
