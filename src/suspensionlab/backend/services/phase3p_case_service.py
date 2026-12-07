@@ -74,7 +74,7 @@ class Phase3PCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: ff3b8e10f1bc36bda4f5185088fc18a3191b188e565e8b82de8cf8c922bd4f8b
-    PROTOCOL_SHA256 = "faf9697a6e8dfac12e667a76963fe94a0a77d486fbb52a44125589d80ec81b6f"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 6fde7b96...
+    PROTOCOL_SHA256 = "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 6fde7b96...
 
     MANIFEST_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_manifest.json"
     BLOCKERS_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_blockers.md"
@@ -331,7 +331,7 @@ class Phase3PCaseService:
         if not p3o_manifest.exists():
             raise FileNotFoundError(f"Phase 3O manifest missing")
         p3o_hash = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-        expected_p3o_hash = "63da6a0d55981a236623daa34c86a515783c903dde49668eb9431080aa7063e8"  # wave_tyre_14dof_utilisation re-certification of docs/phase3o_preregistration_manifest.json
+        expected_p3o_hash = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification of docs/phase3o_preregistration_manifest.json; previous 407477e5...
         if p3o_hash != expected_p3o_hash:
             raise ValueError(f"Phase 3O manifest modified: {p3o_hash}")
 

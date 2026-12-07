@@ -5,8 +5,8 @@
         "docs/phase3g_frozen_phase3f1_manifest.json": "cf12041144244a73c99549a17f020353852baad293d3263484a96326a28e2462",
         "docs/phase3h1_frozen_phase3h_manifest.json": "b426e6987c6be6aeee334bf410333be84cc55802448f45b0d28aea891de98bdd",
         "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e",
-        "docs/phase3o_preregistration_manifest.json": "63da6a0d55981a236623daa34c86a515783c903dde49668eb9431080aa7063e8",
-        "docs/phase3p_preregistration_manifest.json": "faf9697a6e8dfac12e667a76963fe94a0a77d486fbb52a44125589d80ec81b6f"
+        "docs/phase3o_preregistration_manifest.json": "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83",
+        "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
     },
     "physics": {
         "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
