@@ -24,7 +24,7 @@ from suspensionlab.physics.dynamic_lap_sim import (
 )
 from suspensionlab.physics.magic_formula import TireCoeffs
 
-NOMINAL_PKY1 = 15.0
+NOMINAL_PKY1 = 48.0
 
 
 def _params(payload: dict):

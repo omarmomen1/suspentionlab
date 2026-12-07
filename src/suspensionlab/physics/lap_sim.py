@@ -453,9 +453,12 @@ class LapSimVehicleParams:
         self.camber_gain_front = -2.2
         self.camber_gain_rear = -1.8
 
-        self.mu_0 = 1.38
-        self.fz_nom_n = 4000.0
-        self.k_load_sensitivity = 0.08
+        # The tyre's own coefficients. The quick sim used to run a second friction law on the
+        # three numbers below; those remain as inputs and now set these coefficients.
+        self.tire_coeffs = TireCoeffs()
+        self.mu_0 = self.tire_coeffs.pDy1
+        self.fz_nom_n = self.tire_coeffs.Fz0
+        self.k_load_sensitivity = -self.tire_coeffs.pDy2 / self.tire_coeffs.pDy1
         self.c_rr = 0.015
 
         self.max_power_kw = 395.0
@@ -512,9 +515,16 @@ class LapSimVehicleParams:
             elif k in ("roll_center_r_m", "roll_center_rear", "rc_r", "rear_rc_height", "roll_center_rear_m"):
                 rc_val = float(v)
                 self.roll_center_rear_m = rc_val / 1000.0 if abs(rc_val) > 1.0 else rc_val
-            elif k in ("Fz_nom", "fz_nom"): self.fz_nom_n = float(v)
-            elif k in ("k_load", "load_sensitivity"): self.k_load_sensitivity = float(v)
-            elif k in ("tire_mu", "mu_0", "mu"): self.mu_0 = float(v)
+            elif k in ("Fz_nom", "fz_nom"):
+                self.fz_nom_n = float(v)
+                self.tire_coeffs.Fz0 = float(v)
+            elif k in ("k_load", "load_sensitivity"):
+                self.k_load_sensitivity = float(v)
+                self.tire_coeffs.pDy2 = -float(v) * self.tire_coeffs.pDy1
+            elif k in ("tire_mu", "mu_0", "mu"):
+                self.mu_0 = float(v)
+                self.tire_coeffs.pDy1 = float(v)
+                self.tire_coeffs.pDx1 = float(v)
             elif k in ("max_brake_force", "brake_force_max", "max_brake_force_n"): self.max_brake_force_n = float(v)
             elif k in ("brake_bias_f", "brake_bias", "brake_front_bias", "brake_bias_front"):
                 b_val = float(v)
@@ -740,9 +750,17 @@ class LapSimVehicleParams:
         return float(max(v, 10.0))
 
     def tire_mu(self, Fz: float) -> float:
-        """Nonlinear tire load sensitivity: mu(Fz) = mu_0 * max(0.5, (Fz / fz_nom_n)^(-k_load_sensitivity))."""
-        Fz_clamped = max(Fz, 20.0)
-        return float(self.mu_0 * max(0.5, (Fz_clamped / self.fz_nom_n) ** (-self.k_load_sensitivity)))
+        """Peak friction the Magic Formula gives at this load: pDy1 + pDy2 * dfz.
+
+        This used to be a second friction law, mu_0 * max(0.5, (Fz/fz_nom)^-k), with mu_0 =
+        1.38 against the Magic Formula's pDy1 = 1.05. The quick sim therefore made 31% more
+        grip than the tyre it is supposed to be running. The mu_0 / k_load_sensitivity /
+        fz_nom_n inputs still work: they set pDy1/pDx1, pDy2 and Fz0 instead of a parallel law.
+        """
+        coeffs = self.tire_coeffs
+        fz0 = coeffs.Fz0 if coeffs.Fz0 > 0.0 else 4000.0
+        dfz = (max(float(Fz), 0.0) - fz0) / fz0
+        return float(max(coeffs.pDy1 + coeffs.pDy2 * dfz, 0.0))
 
     def tire_lateral_force(self, Fz: float) -> float:
         """Maximum lateral grip force [N] from a single tire at normal load Fz."""
