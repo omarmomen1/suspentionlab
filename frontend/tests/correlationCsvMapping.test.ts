@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
+import contract from "../lib/channelContract.json";
 import { parseTelemetryCsv } from "../lib/telemetryCsv";
 import { CorrelationApi } from "../lib/api_client";
 
@@ -55,11 +56,15 @@ describe("correlation CSV header mapping", () => {
     // Unit in every name, time column not first, exactly as MoTeC and AiM write it.
     const body = await postedBody(csv("G_Lat (g),Speed (km/h),Time (s),SuspTravel_FL (mm),BrakePress_F (bar),ThrottlePos (%)"));
     const keys = Object.keys(body);
-    for (const k of ["time", "speed", "lat_g", "damper_fl", "brake", "throttle"]) {
+    for (const k of ["time", "speed", "lat_g", "damper_fl", "brake_bar", "throttle_pct"]) {
       expect(keys).toContain(k);
     }
     // No raw header slug may reach the API: that is what the backend silently dropped.
-    expect(keys.filter((k) => k.includes("_km_h") || k.includes("_mm") || k.includes("_bar"))).toEqual([]);
+    // Every posted key must be one the contract names.
+    const contractKeys = new Set(
+      Object.values((contract as { channels: Record<string, { api_key: string }> }).channels).map((c) => c.api_key)
+    );
+    expect(keys.filter((k) => !contractKeys.has(k))).toEqual([]);
     expect(body.speed[0]).toBeCloseTo(50, 6); // 180 km/h, not 180 m/s
     expect(body.lat_g[0]).toBeCloseTo(1.2, 6);
     expect(body.time[0]).toBe(0);
@@ -68,7 +73,7 @@ describe("correlation CSV header mapping", () => {
   it("leaves columns that are already in the canonical unit untouched", async () => {
     const body = await postedBody(csv("Time (s),SuspTravel_FL (mm),BrakePress_F (bar),Speed (m/s)"));
     expect(body.damper_fl[0]).toBe(15.5); // mm stays mm
-    expect(body.brake[0]).toBe(12); // bar stays bar
+    expect(body.brake_bar[0]).toBe(12); // bar stays bar
     expect(body.speed[0]).toBe(180); // m/s stays m/s
   });
 

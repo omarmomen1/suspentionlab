@@ -22,7 +22,6 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 from suspensionlab.physics.telemetry_dataset import (  # noqa: E402
-    CHANNEL_API_KEYS,
     _EXACT_ONLY_ALIASES,
     _UNIVERSAL_ONTOLOGY_MAP,
 )
@@ -48,8 +47,9 @@ def build_contract() -> dict:
         entry["exact_aliases"] = sorted(aliases)
     for key, entry in channels.items():
         entry.setdefault("exact_aliases", [])
-        # The name the API and the pages use for this channel today.
-        entry["api_key"] = CHANNEL_API_KEYS.get(key, key)
+        # The channel is posted under its ontology name; the field stays so the
+        # contract shape does not change under the frontend.
+        entry["api_key"] = key
     for entry in channels.values():
         # The canonical unit is the one its plain alias is read in; the map's first
         # entry for a channel names it.

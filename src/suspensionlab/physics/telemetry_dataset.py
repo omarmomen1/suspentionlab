@@ -130,17 +130,9 @@ _EXACT_ONLY_ALIASES: Dict[str, List[str]] = {
     "speed": ["v"],
 }
 
-# The name each channel is posted under today. The ontology calls brake pressure
-# brake_bar, throttle throttle_pct, engine speed rpm and steering steer_deg; the
-# telemetry API and the pages use the shorter names. The detector bridges the two with
-# fallback lists, so this is vocabulary, not behaviour - delete an entry here when the
-# page adopts the ontology name.
-CHANNEL_API_KEYS: Dict[str, str] = {
-    "brake_bar": "brake",
-    "throttle_pct": "throttle",
-    "rpm": "engine_rpm",
-    "steer_deg": "steer",
-}
+# Every channel is posted under its ontology name. There used to be a translation here
+# (brake for brake_bar, throttle for throttle_pct, engine_rpm for rpm, steer for
+# steer_deg); the pages now speak the ontology, so the translation is gone.
 
 _UNIVERSAL_ONTOLOGY_MAP: List[Tuple[str, str, str, float, float]] = [
     # (pattern_substring, canonical_key, expected_source_unit, scale_to_canonical, offset)

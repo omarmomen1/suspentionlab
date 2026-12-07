@@ -13,10 +13,10 @@ export const CHANNEL_META: Record<string, { name: string; unit: string }> = {
   damper_rl: { name: "Damper RL Displacement", unit: "mm" },
   damper_rr: { name: "Damper RR Displacement", unit: "mm" },
   rh_fl: { name: "Ride Height FL", unit: "mm" },
-  steer: { name: "Steering Angle", unit: "deg" },
-  brake: { name: "Brake Pressure Front", unit: "bar" },
-  throttle: { name: "Throttle Position", unit: "%" },
-  engine_rpm: { name: "Engine RPM", unit: "rpm" },
+  steer_deg: { name: "Steering Angle", unit: "deg" },
+  brake_bar: { name: "Brake Pressure Front", unit: "bar" },
+  throttle_pct: { name: "Throttle Position", unit: "%" },
+  rpm: { name: "Engine RPM", unit: "rpm" },
 };
 
 type ContractChannel = {

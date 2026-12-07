@@ -24,11 +24,11 @@ const OLD_HEADER_FORMS: Array<[string, string]> = [
   ["SuspTravel_RL", "damper_rl"], ["susp_rl", "damper_rl"], ["damper_rl", "damper_rl"], ["damper_disp_rl", "damper_rl"],
   ["SuspTravel_RR", "damper_rr"], ["susp_rr", "damper_rr"], ["damper_rr", "damper_rr"], ["damper_disp_rr", "damper_rr"],
   ["RideHeight_FL", "rh_fl"], ["rh_fl", "rh_fl"],
-  ["SteerAngle", "steer"], ["steer_deg", "steer"], ["steering", "steer"],
-  ["steer", "steer"], ["steering_angle", "steer"],
-  ["BrakePress_F", "brake"], ["brake_front", "brake"], ["brake_press", "brake"], ["brake", "brake"],
-  ["ThrottlePos", "throttle"], ["throttle_pos", "throttle"], ["tps", "throttle"], ["throttle", "throttle"],
-  ["EngineRPM", "engine_rpm"], ["rpm", "engine_rpm"], ["engine_rpm", "engine_rpm"],
+  ["SteerAngle", "steer_deg"], ["steer_deg", "steer_deg"], ["steering", "steer_deg"],
+  ["steer", "steer_deg"], ["steering_angle", "steer_deg"],
+  ["BrakePress_F", "brake_bar"], ["brake_front", "brake_bar"], ["brake_press", "brake_bar"], ["brake", "brake_bar"],
+  ["ThrottlePos", "throttle_pct"], ["throttle_pos", "throttle_pct"], ["tps", "throttle_pct"], ["throttle", "throttle_pct"],
+  ["EngineRPM", "rpm"], ["rpm", "rpm"], ["engine_rpm", "rpm"],
 ];
 
 describe("the contract keeps every header form the page handled", () => {
@@ -37,7 +37,7 @@ describe("the contract keeps every header form the page handled", () => {
   });
 
   it("does not let a single-letter token match as a substring", () => {
-    expect(parseHeaderName("ThrottlePos").key).toBe("throttle");
+    expect(parseHeaderName("ThrottlePos").key).toBe("throttle_pct");
     expect(parseHeaderName("Vehicle Speed").key).toBe("speed");
   });
 });

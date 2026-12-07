@@ -19,7 +19,7 @@
         "psi": 0.0689476
       },
       "exact_aliases": [],
-      "api_key": "brake"
+      "api_key": "brake_bar"
     },
     "damper_fl": {
       "unit": "mm",
@@ -352,7 +352,7 @@
         "rpm": 1.0
       },
       "exact_aliases": [],
-      "api_key": "engine_rpm"
+      "api_key": "rpm"
     },
     "sector": {
       "unit": "-",
@@ -405,7 +405,7 @@
         "deg": 1.0
       },
       "exact_aliases": [],
-      "api_key": "steer"
+      "api_key": "steer_deg"
     },
     "t_tire_fl": {
       "unit": "\u00b0C",
@@ -468,7 +468,7 @@
         "%": 1.0
       },
       "exact_aliases": [],
-      "api_key": "throttle"
+      "api_key": "throttle_pct"
     },
     "time": {
       "unit": "s",
