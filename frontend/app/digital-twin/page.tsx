@@ -307,7 +307,7 @@ export default function DigitalTwinPage() {
       id: "digital-twin.number.divergence",
       label: "Model divergence",
       value: divergence.severity,
-      tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "UNKNOWN" ? "plain" : divergence.severity === "WARNING" ? "plain" : "bad",
+      tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "WARNING" ? "plain" : "bad",
     });
   }
 
@@ -337,7 +337,7 @@ export default function DigitalTwinPage() {
           divergence
             ? {
                 label: divergence.severity,
-                tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "UNKNOWN" ? "idle" : divergence.severity === "WARNING" ? "idle" : "bad",
+                tone: divergence.severity === "NOMINAL" ? "ok" : divergence.severity === "WARNING" ? "idle" : "bad",
               }
             : undefined
         }
