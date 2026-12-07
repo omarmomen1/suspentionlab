@@ -33,11 +33,17 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
 }
 
 export function ParameterInput({
-  label, val, unit, step = 1, min, onChange, hasError
+  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle
 }: {
   label: string; val: number; unit: string;
   step?: number; min?: number; onChange: (v: number) => void;
   hasError?: boolean;
+  /** One line under the label saying what the number physically is, when the
+   *  unit alone cannot say it (two different quantities share a field name).
+   *  Keep it short: the label column is narrow and a long hint wraps into the
+   *  input beside it. hintTitle carries the full sentence as a tooltip. */
+  hint?: string;
+  hintTitle?: string;
 }) {
   const [localVal, setLocalVal] = useState(val.toString());
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -76,6 +82,14 @@ export function ParameterInput({
     <div className="flex justify-between items-center gap-2">
       <label htmlFor={id} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight cursor-pointer hover:text-gray-200 transition-colors">
         {label}
+        {hint && (
+          <span
+            className="block text-[10px] font-normal leading-snug text-zinc-500"
+            title={hintTitle ?? hint}
+          >
+            {hint}
+          </span>
+        )}
       </label>
       <div className="relative shrink-0">
         <input

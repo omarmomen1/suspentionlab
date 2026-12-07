@@ -290,17 +290,43 @@ export interface KinematicsPhysicalValidity {
   checks_total: number;
 }
 
+export interface PublishedRideBand {
+  vehicle_class: string;
+  label: string;
+  low_hz: number;
+  high_hz: number | null;
+  source: string;
+  source_url: string;
+  note: string;
+}
+
 export interface KinematicsBenchmarkItem {
   id: string;
   name: string;
   reference_source: string;
   reference_value: number;
+  /** "unverified" when the reference has no published source behind it. */
+  reference_status?: "verified" | "unverified";
+  /** Null when no target is applied, so nothing is graded. */
+  reference_value_applied?: number | null;
   production_value: number;
   unit: string;
-  error_pct: number;
-  tolerance_pct: number;
-  status: "PASS" | "WARN" | "FAIL";
+  error_pct: number | null;
+  tolerance_pct: number | null;
+  /** NO_TARGET means no published band exists for the class: no pass or fail. */
+  status: "PASS" | "WARN" | "FAIL" | "NO_TARGET" | "NOT_MODELED";
   description: string;
+  /** Context printed when no target is applied. */
+  nearest_published_bands?: PublishedRideBand[];
+  /** The published band this row is graded against, when the class has one. */
+  target_band?: {
+    vehicle_class: string;
+    low_hz: number;
+    high_hz: number;
+    sources: string[];
+    source_urls: string[];
+    note: string;
+  } | null;
 }
 
 export interface KinematicsBenchmark {

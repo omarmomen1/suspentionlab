@@ -86,6 +86,11 @@ export default function KinematicsModelValidity({
       ? "PASS"
       : "WARN";
   const passedBenchmarksCount = benchmarks.filter(b => b.status === "PASS").length;
+  // Only rows that carry a target can pass or fail. A row with no published
+  // reference is not a pass, so it must not be counted as one.
+  const gradedBenchmarksCount = benchmarks.filter(
+    (b) => b.status === "PASS" || b.status === "WARN" || b.status === "FAIL"
+  ).length;
   const failedBenchmarksCount = benchmarks.filter(b => b.status === "FAIL").length;
   const warnBenchmarksCount = benchmarks.filter(b => b.status === "WARN").length;
   const rawOvStatus: ValidityStatus = !hasSolverData
@@ -199,8 +204,10 @@ export default function KinematicsModelValidity({
                 >
                   <Award className="w-3.5 h-3.5 text-cyan-400" />
                   <span>
-                    {benchmarks.length > 0
-                      ? `Benchmarks: ${passedBenchmarksCount}/${benchmarks.length} Passed`
+                    {gradedBenchmarksCount > 0
+                      ? `Benchmarks: ${passedBenchmarksCount}/${gradedBenchmarksCount} graded passed`
+                      : benchmarks.length > 0
+                      ? `Benchmarks: no target applied (${benchmarks.length})`
                       : "Benchmarks Audit"}
                   </span>
                 </button>

@@ -772,7 +772,10 @@ class Phase3LSetupEngineeringService:
             {"name": "Front Damping Ratio", "metric": "damping_ratio_zeta", "limit": "0.25 <= zeta <= 0.85", "min_val": 0.25, "max_val": 0.85},
             {"name": "Lateral Stability Margin", "metric": "yaw_rate_damping", "limit": "damping > 0.30", "min_val": 0.30},
             {"name": "Tire Admissible Domain", "metric": "peak_slip_angle_deg", "limit": "|alpha| <= 18.0 deg", "max_val": 18.0},
-            {"name": "Ride Frequency", "metric": "ride_frequency_hz", "limit": "1.8 <= fn <= 2.4 Hz", "min_val": 1.8, "max_val": 2.4},
+            # Not a published band. No vehicle class reaches this service, so it cannot
+            # read physics/ride_frequency_targets.CLASS_TARGETS; the label says "default"
+            # rather than presenting 1.8-2.4 Hz as a sourced target.
+            {"name": "Ride Frequency (default band, not a published class band)", "metric": "ride_frequency_hz", "limit": "1.8 <= fn <= 2.4 Hz", "min_val": 1.8, "max_val": 2.4},
         ]
 
         val_domain = validity_domain or {

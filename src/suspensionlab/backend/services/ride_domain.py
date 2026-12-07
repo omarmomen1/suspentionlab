@@ -9,6 +9,9 @@ from __future__ import annotations
 import math
 from typing import Any, Optional
 
+# The body-frequency window in which the linear quarter-car says anything useful. This is
+# not a ride-frequency target for any vehicle class: the class targets, with their published
+# sources, live in suspensionlab.physics.ride_frequency_targets.CLASS_TARGETS.
 FREQ_RANGE_HZ = (0.8, 2.0)
 ZETA_RANGE = (0.15, 0.70)
 

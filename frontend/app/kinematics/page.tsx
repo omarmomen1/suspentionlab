@@ -126,10 +126,14 @@ const BENCHMARK_CATALOG: Record<
     static_camber_deg?: number;
     /** Static toe [deg, + = toe-out]; omitted = 0.0 (backend default). */
     static_toe_deg?: number;
+    /** Vehicle class the preset stands for. BENCH-01's ride-frequency target follows
+     *  the class, and a class with no published band gets no target and no verdict. */
+    vehicleClass?: string;
   }
 > = {
   gt3_touring: {
     id: "gt3_touring",
+    vehicleClass: "gt3",
     name: "GT3 Touring Car (Baseline)",
     category: "GT / Sports Car",
     description: "Illustrative GT3-style double wishbone corner with long control arms. Round-number geometry, not from a production car, CAD model or measurement, and adjusted until the app's own benchmarks matched, so a benchmark PASS here is not evidence.",
@@ -154,6 +158,7 @@ const BENCHMARK_CATALOG: Record<
   },
   gt3_camber_shim_5mm: {
     id: "gt3_camber_shim_5mm",
+    vehicleClass: "gt3",
     name: "GT3 Touring (+5mm Camber Shim / Lower Pivot Outboard)",
     category: "GT / Sports Car Variant",
     description: "GT3 corner modified with 5mm outboard shim at lower ball joint (LWO Y+5mm) for enhanced static camber & lateral grip.",
@@ -178,6 +183,7 @@ const BENCHMARK_CATALOG: Record<
   },
   formula_sae: {
     id: "formula_sae",
+    vehicleClass: "high_downforce_prototype_formula",
     name: "Formula SAE Prototype",
     category: "Open Wheel Formula",
     description: "Open-wheel formula car with aggressive camber recovery, controlled roll center, and direct pushrod actuation.",
@@ -200,6 +206,7 @@ const BENCHMARK_CATALOG: Record<
   },
   formula_sae_low_rc: {
     id: "formula_sae_low_rc",
+    vehicleClass: "high_downforce_prototype_formula",
     name: "Formula SAE (Low Roll Center / Raised Inboard UWI)",
     category: "Open Wheel Formula Variant",
     description: "FSAE corner with raised upper wishbone inboard pivots (UWI Z+5mm), shifting roll center downward to soften front roll couple.",
@@ -222,6 +229,7 @@ const BENCHMARK_CATALOG: Record<
   },
   lmp_prototype: {
     id: "lmp_prototype",
+    vehicleClass: "high_downforce_prototype_formula",
     name: "LMP / Hypercar Prototype",
     category: "Endurance Prototype",
     description: "High-downforce endurance prototype with stiff kinematics, low scrub radius to minimize steering torque.",
@@ -672,6 +680,9 @@ export default function KinematicsPage() {
           z_min_mm: zMin,
           z_max_mm: zMax,
           n_steps: nSteps,
+          ...(BENCHMARK_CATALOG[selectedPreset]?.vehicleClass
+            ? { vehicle_class: BENCHMARK_CATALOG[selectedPreset].vehicleClass }
+            : {}),
         }),
       });
 
@@ -705,7 +716,7 @@ export default function KinematicsPage() {
     } finally {
       setLoading(false);
     }
-  }, [fetchWithAuth, hp, staticA, zMin, zMax, nSteps, computeMrField]);
+  }, [fetchWithAuth, hp, staticA, zMin, zMax, nSteps, computeMrField, selectedPreset]);
 
   // Solve Sweep for Setup B (for comparison overlay)
   const solveSetupB = useCallback(async () => {
@@ -718,6 +729,9 @@ export default function KinematicsPage() {
           z_min_mm: zMin,
           z_max_mm: zMax,
           n_steps: nSteps,
+          ...(BENCHMARK_CATALOG[selectedPresetB]?.vehicleClass
+            ? { vehicle_class: BENCHMARK_CATALOG[selectedPresetB].vehicleClass }
+            : {}),
         }),
       });
       if (res.ok) {
@@ -727,7 +741,7 @@ export default function KinematicsPage() {
     } catch (err) {
       console.error("Failed to solve Setup B sweep:", err);
     }
-  }, [fetchWithAuth, hpB, staticB, zMin, zMax, nSteps]);
+  }, [fetchWithAuth, hpB, staticB, zMin, zMax, nSteps, selectedPresetB]);
 
   // Run full physics comparison between Setup A and Setup B
   const runComparison = useCallback(async () => {

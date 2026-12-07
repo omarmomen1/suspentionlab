@@ -784,6 +784,8 @@ function HandlingDashboard() {
               />
               <ParameterInput
                 label="Front ARB Stiffness"
+                hint="Nm/rad (roll moment, not wheel rate)"
+                hintTitle="Roll moment per radian, Nm/rad: this is already a roll stiffness, not a rate measured at the wheel."
                 val={params.K_arb_f}
                 unit={ARB_RATE_UNIT}
                 step={1000.0}
@@ -792,6 +794,8 @@ function HandlingDashboard() {
               />
               <ParameterInput
                 label="Rear ARB Stiffness"
+                hint="Nm/rad (roll moment, not wheel rate)"
+                hintTitle="Roll moment per radian, Nm/rad: this is already a roll stiffness, not a rate measured at the wheel."
                 val={params.K_arb_r}
                 unit={ARB_RATE_UNIT}
                 step={1000.0}
@@ -1327,7 +1331,7 @@ function HandlingDashboard() {
                     layout={handlingLayout({
                       title: { x: 0, xanchor: "left", text: ROAD_WHEEL_STEER_TITLE, font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
-                      yaxis: { ...DARK_BASE.yaxis, title: { text: "Yaw Rate (°/s) / Steer (°)", font: { color: "#777", size: 10 } } },
+                      yaxis: { ...DARK_BASE.yaxis, title: { text: "Yaw Rate (°/s, + left) / Steer (°, + left)", font: { color: "#777", size: 10 } } },
                     })}
                     useResizeHandler
                     style={{ width: "100%", height: "100%" }}
@@ -1359,7 +1363,7 @@ function HandlingDashboard() {
                     layout={handlingLayout({
                       title: { x: 0, xanchor: "left", text: "Lateral Acceleration & Vehicle Sideslip", font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Time (s)", font: { color: "#777", size: 10 } } },
-                      yaxis: { ...DARK_BASE.yaxis, title: { text: "Ay (G) / Sideslip (°)", font: { color: "#777", size: 10 } } },
+                      yaxis: { ...DARK_BASE.yaxis, title: { text: "Ay (G, + left) / Sideslip (°)", font: { color: "#777", size: 10 } } },
                     })}
                     useResizeHandler
                     style={{ width: "100%", height: "100%" }}

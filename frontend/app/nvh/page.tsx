@@ -43,13 +43,21 @@ function NVHDashboard() {
       const f = freqs[i];
       const w = 2 * Math.PI * f;
 
-      const z11_r = -params.m_s * w * w + params.k_s;
+      // The bushing sits between the wheel and the body, in series with the
+      // suspension spring, so the spring rate in the model is the series
+      // combination of the two. It used to be added to the unsprung corner as
+      // well, which is a parallel path no mounting produces: the same element
+      // was in series in the numerator and in parallel in the denominator, so
+      // the curve described no real arrangement. One path now.
+      const kSpringSeries = (params.k_s * params.bushing_stiffness) / (params.k_s + params.bushing_stiffness);
+
+      const z11_r = -params.m_s * w * w + kSpringSeries;
       const z11_i = w * params.c;
 
-      const z12_r = -params.k_s;
+      const z12_r = -kSpringSeries;
       const z12_i = -w * params.c;
 
-      const z22_r = -params.m_u * w * w + params.k_s + params.k_t + params.bushing_stiffness;
+      const z22_r = -params.m_u * w * w + kSpringSeries + params.k_t;
       const z22_i = w * params.c;
 
       const det_r = z11_r * z22_r - z11_i * z22_i - (z12_r * z12_r - z12_i * z12_i);
@@ -58,7 +66,7 @@ function NVHDashboard() {
 
       let tx = 0;
       if (abs_det > 1e-10) {
-        const coef = (params.k_t * params.bushing_stiffness) / (params.k_t + params.bushing_stiffness);
+        const coef = params.k_t;
         const num_r = coef * z12_r;
         const num_i = coef * z12_i;
         const abs_num = Math.sqrt(num_r * num_r + num_i * num_i);
@@ -129,7 +137,7 @@ function NVHDashboard() {
     { label: "Spring rate", value: fmtInt(params.k_s), unit: "N/m" },
     { label: "Damping", value: fmtInt(params.c), unit: "Ns/m" },
     { label: "Tire stiffness", value: fmtInt(params.k_t), unit: "N/m" },
-    { label: "Bushing stiffness", value: fmtInt(params.bushing_stiffness), unit: "N/m" },
+    { label: "Bushing stiffness (in series with the spring)", value: fmtInt(params.bushing_stiffness), unit: "N/m" },
   ];
 
   return (
@@ -178,6 +186,10 @@ function NVHDashboard() {
             </ParamGroup>
             <ParamGroup title="Elastokinematics">
               <ParamInput id="nvh-bush" label="Bushing stiffness" unit="N/m" step={100000} value={params.bushing_stiffness} onChange={(v) => setParams({ ...params, bushing_stiffness: v })} />
+              <p className="text-[10px] leading-snug text-zinc-500">
+                Stiffness of the bushing between wheel and body, in series with the suspension spring:
+                the model uses k_spring x k_bushing / (k_spring + k_bushing). No solver receives it.
+              </p>
             </ParamGroup>
           </div>
         ),

@@ -58,7 +58,7 @@ const BAND_DEFINITIONS: TargetBandConfig[] = [
     min: 0.3,
     max: 1.2,
     step: 0.02,
-    description: "Ratio of spring/damper deflection to wheel vertical travel.",
+    description: "Ratio of spring/damper deflection to wheel vertical travel. The default band is a GT3-class figure and does not follow the car's own geometry across bump and rebound; set it from the sweep if your linkage differs.",
   },
   {
     key: "scrub_radius_mm",
