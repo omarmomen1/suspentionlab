@@ -44,6 +44,35 @@ router = APIRouter(prefix="/setup-engineering", tags=["setup-engineering"])
 # read-only manifest, the comparison and the decision records stay as they are.
 _PRO_ONLY = [Depends(require_plan(PlanTier.PRO))]
 
+# The phase3l service imports pandas, and nothing here needs it until a request
+# arrives, so its names are resolved on first attribute access instead of at
+# import. Reading them off this module still works, including patching a method
+# on the class, which is how the route tests drive the engine.
+_PHASE3L_NAMES = frozenset(
+    {
+        "Phase3LSetupEngineeringService",
+        "UnidentifiableParameterError",
+        "UncertaintyConstraintMissingError",
+        "NumericallyFailedParameterError",
+        "PhysicalBoundsViolationError",
+        "ValidityDomainViolationError",
+        "HoldoutLeakageError",
+        "ImmutablePredictionError",
+        "StaleModelError",
+        "SolverExecutionError",
+        "NoFeasibleSetupError",
+    }
+)
+
+
+def __getattr__(name: str):
+    """Resolve the phase3l names lazily, so importing this module stays cheap."""
+    if name in _PHASE3L_NAMES:
+        from suspensionlab.backend.services import phase3l_setup_engineering_service as _service
+
+        return getattr(_service, name)
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
 
 def _require_reference_dataset() -> None:
     """The engine runs against the Stanford Thunderhill reference trace.
