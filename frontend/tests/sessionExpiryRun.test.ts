@@ -14,6 +14,7 @@ import * as path from "path";
 
 import { verdictStatus } from "../lib/v2/status";
 import { countSignInSurfaces, sessionSignInSurfaces } from "../lib/sessionSurface";
+import { networkProblem } from "../lib/apiProblem";
 import VerdictRail from "../components/v2/VerdictRail";
 
 const sessionProblem = {
@@ -51,6 +52,31 @@ describe("verdictStatus", () => {
 
   it("a real solver failure is still FAILED", () => {
     expect(verdictStatus({ error: solverProblem, hasResults: false }).status).toBe("FAILED");
+  });
+
+  it("a request that never got an answer is NOT_RUN too, in its own words", () => {
+    const v = verdictStatus({ error: networkProblem(), hasResults: false });
+    expect(v.status).toBe("NOT_RUN");
+    expect(v.label).toBe("No answer from the server");
+  });
+
+  it("reads a thrown fetch rejection the same way", () => {
+    const v = verdictStatus({ error: new TypeError("Failed to fetch"), hasResults: false });
+    expect(v.status).toBe("NOT_RUN");
+    expect(v.label).toBe("No answer from the server");
+  });
+
+  it("keeps the two reasons apart: a dead connection is not an ended session", () => {
+    const network = verdictStatus({ error: networkProblem(), hasResults: false });
+    const session = verdictStatus({ error: sessionProblem, hasResults: false });
+    expect(network.status).toBe(session.status);
+    expect(network.label).not.toBe(session.label);
+  });
+
+  it("a deliberate cancel is not a network failure", () => {
+    const abort = new Error("The operation was aborted.");
+    abort.name = "AbortError";
+    expect(verdictStatus({ error: abort, hasResults: false }).status).toBe("FAILED");
   });
 
   it("nothing ran and no error is still NOT_RUN", () => {

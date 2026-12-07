@@ -125,6 +125,9 @@ export function isNetworkFailure(err: unknown): boolean {
   const name = String((err as { name?: unknown }).name ?? "");
   const message = String((err as { message?: unknown }).message ?? "");
   if (name === "AbortError") return false;
+  // A problem built by networkProblem() carries the fact directly: its message is the
+  // customer-facing sentence, which matches none of the browser strings below.
+  if ((err as { network?: unknown }).network === true) return true;
   if (name === "NetworkError") return true;
   return /failed to fetch|load failed|fetch failed|network ?error|network request failed|connection (refused|reset)/i.test(message);
 }

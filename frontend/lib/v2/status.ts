@@ -10,7 +10,7 @@
  *
  * Rule: an unknown or empty status is NOT_RUN. It is never upgraded to VERIFIED.
  */
-import { asProblem, isAccessProblem, isSessionProblem, problemFromThrown } from "../apiProblem";
+import { asProblem, isAccessProblem, isNetworkFailure, isSessionProblem, problemFromThrown } from "../apiProblem";
 
 export const V2_STATES = ["NOT_RUN", "RUNNING", "VERIFIED", "WARNING", "OUT_OF_DOMAIN", "FAILED"] as const;
 export type V2Status = (typeof V2_STATES)[number];
@@ -102,6 +102,12 @@ export function verdictStatus(v: VerdictInput): { status: V2Status; label?: stri
     const problem = v.error instanceof Error ? problemFromThrown(v.error, "") : asProblem(v.error);
     if (isSessionProblem(problem)) return { status: "NOT_RUN", label: "Session ended" };
     if (isAccessProblem(problem)) return { status: "NOT_RUN", label: "No access" };
+    // A request that never got an answer is the same lie: no solve reached the solver, so
+    // nothing failed. It keeps its own words, because a dropped connection and an ended
+    // session need different sentences and different next steps.
+    if (isNetworkFailure(problem) || isNetworkFailure(v.error)) {
+      return { status: "NOT_RUN", label: "No answer from the server" };
+    }
     return { status: "FAILED" };
   }
   if (!v.hasResults) return { status: "NOT_RUN" };
