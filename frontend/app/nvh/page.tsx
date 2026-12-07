@@ -172,10 +172,13 @@ function NVHDashboard() {
             <ParamGroup title="Mass and stiffness">
               <ParamInput id="nvh-m-s" label="Sprung mass" unit="kg" value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />
               <ParamInput id="nvh-m-u" label="Unsprung mass" unit="kg" value={params.m_u} onChange={(v) => setParams({ ...params, m_u: v })} />
-              <ParamInput id="nvh-k-s" label="Spring rate" unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
+              <ParamInput id="nvh-k-s" label="Spring rate, at the spring" unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
               <ParamInput id="nvh-c" label="Damping" unit="Ns/m" step={50} value={params.c} onChange={(v) => setParams({ ...params, c: v })} />
               <ParamInput id="nvh-k-t" label="Tire stiffness" unit="N/m" step={10000} value={params.k_t} onChange={(v) => setParams({ ...params, k_t: v })} />
             </ParamGroup>
+            <p className="text-xs leading-snug text-gray-500">
+              This preview uses the spring rate directly as the wheel rate and does not model motion ratio.
+            </p>
             <ParamGroup title="Elastokinematics">
               <ParamInput id="nvh-bush" label="Bushing stiffness" unit="N/m" step={100000} value={params.bushing_stiffness} onChange={(v) => setParams({ ...params, bushing_stiffness: v })} />
             </ParamGroup>
