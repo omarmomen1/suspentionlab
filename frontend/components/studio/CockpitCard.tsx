@@ -11,6 +11,11 @@ const TONE: Record<string, string> = {
 
 export interface CockpitCardProps {
   numbers: CockpitNumber[];
+  /**
+   * Why the cockpit is empty. A page whose request failed must not tell the reader to run
+   * the solver: the default line is only right when a solver run is what is missing.
+   */
+  emptyMessage?: string;
 }
 
 /** How wide the grid is for a given number of values, and which cell has to span. */
@@ -51,7 +56,7 @@ function wrapAtUnderscores(value: string) {
  * The numbers that matter, as a card in the left column: label over value, unit beside it.
  * It handles one value or six, numbers or text, and it never leaves a hole in the grid.
  */
-export default function CockpitCard({ numbers }: CockpitCardProps) {
+export default function CockpitCard({ numbers, emptyMessage }: CockpitCardProps) {
   // A page that has not run yet still shows its cockpit, empty and saying why. An absent card
   // reads as a missing feature; a card with dashes or zeros reads as a broken result.
   if (numbers.length === 0) {
@@ -61,7 +66,7 @@ export default function CockpitCard({ numbers }: CockpitCardProps) {
           <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Cockpit</h2>
         </header>
         <p data-testid="studio-cockpit-empty" className="px-3 py-4 text-xs text-gray-400">
-          No numbers yet. Run the solver to fill the cockpit.
+          {emptyMessage ?? "No numbers yet. Run the solver to fill the cockpit."}
         </p>
       </section>
     );

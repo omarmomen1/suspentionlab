@@ -332,6 +332,14 @@ export default function DigitalTwinPage() {
     }
   }
 
+  // The cockpit's empty line has to match what actually happened: a dead request is not a
+  // missing solver run, and no telemetry is not either.
+  const cockpitEmpty = operationalError
+    ? "The twin state failed to load, so there are no numbers to report. See the message in the belief panel."
+    : operationalState
+    ? "No telemetry has been measured yet, so the observer has nothing to report. Upload a telemetry file on the Telemetry page."
+    : "Loading the twin state…";
+
   return (
     <>
       <StudioShell
@@ -348,6 +356,7 @@ export default function DigitalTwinPage() {
             : undefined
         }
         numbers={cockpitNumbers}
+        cockpitEmpty={cockpitEmpty}
         primaryAction={{
           label: isClosingLoop ? "Closing loop…" : "Execute Closed Track Loop",
           onClick: handleCloseTrackLoop,
