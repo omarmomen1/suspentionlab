@@ -6,9 +6,13 @@ on:
   pull_request:
     branches: [main, master, staging, phase-7-6]
 
+# Every push to master is its own group. Cancelling in progress meant the next merge
+# killed the previous commit's suite mid-run: 10 of the 12 master pushes before this
+# change were cancelled, so master's tests often never finished. Pull requests still
+# cancel their superseded runs, which is where cancelling saves real work.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name == 'push' && github.sha || 'pr' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
   PYTHON_VERSION: "3.11"
@@ -145,11 +149,14 @@ jobs:
 
       - name: Run pytest with coverage
         run: |
+          # --durations names the slowest tests in the log, so the next change to this job
+          # can be aimed at what actually takes the time instead of guessed at.
           pytest tests/ \
             --cov=src/suspensionlab \
             --cov-report=xml \
             --cov-report=term-missing \
             --cov-fail-under=70 \
+            --durations=25 \
             -v
 
       - name: Frozen physics hash gate on Linux (Wave 9)
