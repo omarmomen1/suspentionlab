@@ -27,7 +27,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple, Union
 
-from sqlalchemy import and_, bindparam, or_, select, text, Uuid
+from sqlalchemy import and_, bindparam, Integer, or_, select, text, Uuid
 from sqlalchemy.ext.asyncio import AsyncSession
 
 # Models
@@ -266,6 +266,33 @@ def compute_edge_hash(
     return hashlib.sha256(dumped.encode("utf-8")).hexdigest()
 
 
+# ── IDENTIFIER TYPE COERCION ─────────────────────────────────────────────────
+
+# Largest value a 64-bit integer key column can hold. An identifier beyond this
+# cannot match any row and must not reach the database as a bind value.
+_MAX_INTEGER_KEY = 2 ** 63 - 1
+
+
+def _coerce_integer_identifier(value: str) -> Optional[int]:
+    """Return ``value`` as an int when it can address a numeric key column.
+
+    Entity locators arrive as strings (query parameters, edge rows). Postgres
+    refuses to compare an integer column with a character varying bind, so a
+    numeric key column may only be filtered with a real integer. A non-numeric
+    or out-of-range identifier cannot match such a column and yields ``None``
+    so the caller omits that clause instead of binding text against it.
+    """
+    if not value.isdigit():
+        return None
+    try:
+        numeric = int(value)
+    except ValueError:  # pragma: no cover - isdigit() already guarantees digits
+        return None
+    if numeric > _MAX_INTEGER_KEY:
+        return None
+    return numeric
+
+
 # ── ENTITY MODEL REGISTRY ─────────────────────────────────────────────────────
 
 ENTITY_MODEL_CONFIGS: Dict[str, Dict[str, Any]] = {
@@ -497,13 +524,22 @@ class EvidenceGraphService:
 
         for kc in key_cols:
             col_attr = getattr(model, kc, None)
-            if col_attr is not None:
+            if col_attr is None:
+                continue
+            # Bind each key column with a value of the column's own type.
+            # Postgres has no implicit cast between integer and character
+            # varying, so a text bind against an integer key column (or an int
+            # bind against a text one) raises UndefinedFunctionError
+            # "operator does not exist: integer = character varying". SQLite
+            # silently coerces the same comparison, which is why the suite never
+            # caught it. Numeric key columns (session_number, seq, ...) take the
+            # integer form only; text key columns take the string form only.
+            if isinstance(getattr(col_attr, "type", None), Integer):
+                numeric_id = _coerce_integer_identifier(clean_id)
+                if numeric_id is not None:
+                    clauses.append(col_attr == numeric_id)
+            else:
                 clauses.append(col_attr == clean_id)
-                if clean_id.isdigit():
-                    try:
-                        clauses.append(col_attr == int(clean_id))
-                    except Exception:
-                        pass
 
         if not clauses:
             raise MalformedIdentifierError(f"Entity '{entity_type}' cannot be resolved with identifier '{clean_id}'.")
