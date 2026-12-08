@@ -616,7 +616,7 @@ function QuarterCarDashboard() {
             </ParamSection>
             <ParamSection title="Suspension">
               <ParameterInput label="Spring Rate"    val={params.k_s} unit="N/m"   step={500} hasError={params.k_s <= 0} onChange={(v) => setParams({ ...params, k_s: v })} />
-              <ParameterInput label="Damping (at damper)" val={params.c} unit="N·s/m" step={50} hasError={params.c <= 0} hint={dampingBasisHint(params.c, params.MR)} hintTitle={dampingBasisTitle(params.c, params.MR)} onChange={(v) => setParams({ ...params, c: v })} />
+              <ParameterInput label="Damper rate" val={params.c} unit="N·s/m" step={50} hasError={params.c <= 0} hint={dampingBasisHint(params.c, params.MR)} hintTitle={dampingBasisTitle(params.c, params.MR)} hintBelow onChange={(v) => setParams({ ...params, c: v })} />
               <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m"   step={5000} hasError={params.k_t <= 0} onChange={(v) => setParams({ ...params, k_t: v })} />
               <ParameterInput label="Motion Ratio (spring/wheel)"   val={params.MR}  unit="—"     step={0.01} min={0.1} hasError={params.MR <= 0} onChange={(v) => setParams({ ...params, MR:  v })} />
               {paramValidationError && (

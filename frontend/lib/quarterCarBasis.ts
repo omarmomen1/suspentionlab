@@ -20,16 +20,16 @@ export function wheelDampingNPerM(damperRateNPerM: number, motionRatio: number):
 /** One line under the field. */
 export function dampingBasisHint(damperRateNPerM: number, motionRatio: number): string {
   const wheel = wheelDampingNPerM(damperRateNPerM, motionRatio);
-  return `At the damper, not at the wheel. The model uses c x MR^2 = ${wheel.toFixed(1)} Ns/m at the wheel.`;
+  return `At the damper; the model uses c × MR² = ${wheel.toFixed(1)} Ns/m at the wheel.`;
 }
 
 /** The full sentence, as the field's tooltip. */
 export function dampingBasisTitle(damperRateNPerM: number, motionRatio: number): string {
   const wheel = wheelDampingNPerM(damperRateNPerM, motionRatio);
   return (
-    `This field takes the damper rate at the damper. The model scales it to the wheel by MR^2: ` +
-    `${damperRateNPerM} x ${motionRatio}^2 = ${wheel.toFixed(1)} Ns/m, and the damping ratio it reports is ` +
+    `This field takes the damper rate at the damper. The model scales it to the wheel by MR²: ` +
+    `${damperRateNPerM} × ${motionRatio}² = ${wheel.toFixed(1)} Ns/m, and the damping ratio it reports is ` +
     `computed from that wheel-referenced rate. A wheel-referenced rate entered here would be scaled down a ` +
-    `second time, and the reported ratio would come out low by a factor of MR^2.`
+    `second time, and the reported ratio would come out low by a factor of MR².`
   );
 }

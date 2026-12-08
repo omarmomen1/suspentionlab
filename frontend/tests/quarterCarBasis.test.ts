@@ -19,8 +19,7 @@ describe("the damping field says where the number is measured", () => {
   it("names the damper and prints the wheel-referenced rate the solver uses", () => {
     const hint = dampingBasisHint(2050, 0.85);
 
-    expect(hint).toContain("At the damper, not at the wheel");
-    expect(hint).toContain("c x MR^2 = 1481.1 Ns/m at the wheel");
+    expect(hint).toContain("At the damper; the model uses c × MR² = 1481.1 Ns/m at the wheel.");
   });
 
   it("follows the field when the motion ratio changes", () => {
@@ -30,8 +29,8 @@ describe("the damping field says where the number is measured", () => {
   it("the tooltip explains which way a wheel-referenced rate goes wrong", () => {
     const title = dampingBasisTitle(2050, 0.85);
 
-    expect(title).toContain("2050 x 0.85^2 = 1481.1 Ns/m");
+    expect(title).toContain("2050 × 0.85² = 1481.1 Ns/m");
     expect(title).toContain("computed from that wheel-referenced rate");
-    expect(title).toContain("low by a factor of MR^2");
+    expect(title).toContain("low by a factor of MR²");
   });
 });
