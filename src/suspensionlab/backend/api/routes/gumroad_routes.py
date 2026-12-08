@@ -40,6 +40,12 @@ from suspensionlab.backend.config import settings
 
 logger = logging.getLogger(__name__)
 
+# One sentence, both refusal sites: a key bound to another account is not a dead end.
+ALREADY_REDEEMED_DETAIL = (
+    "This license key is already redeemed on another account. Sign in to that account to use it, "
+    "or email support@suspensionlab.pro and we will move it to this one."
+)
+
 router = APIRouter(prefix="/billing", tags=["billing-gumroad"])
 
 # Team Pass pricing decision (Dec 2026): $499 per seat per year, one seat minimum.
@@ -136,7 +142,7 @@ async def _apply_license_upgrade(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="License key already redeemed.")
+        raise HTTPException(status_code=409, detail=ALREADY_REDEEMED_DETAIL)
 
     return LicenseVerificationResponse(
         success=True,
@@ -491,7 +497,7 @@ async def verify_gumroad_license(
             select(User.id).where(User.gumroad_license_key == license_key)
         )
         if existing.scalar_one_or_none() is not None:
-            raise HTTPException(status_code=409, detail="License key already redeemed.")
+            raise HTTPException(status_code=409, detail=ALREADY_REDEEMED_DETAIL)
 
         return await _apply_license_upgrade(db, user_data, verified.plan, license_key)
 
