@@ -22,8 +22,9 @@ import WhyButton from "./engineering/WhyButton";
 interface QuarterCarResult {
   f_n_s: number;
   f_n_u: number;
-  zeta_s: number;
-  zeta_u: number;
+  /** Null when the coupled mode is overdamped and the solver reports no ratio. */
+  zeta_s: number | null;
+  zeta_u: number | null;
   rms_body_accel_wk: number;
   /** ISO 2631-1 Annex C reaction, from the backend's single comfort table. */
   comfort_rating?: string;

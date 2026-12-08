@@ -15,6 +15,7 @@ import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { quarterCarExportMetrics } from "../../lib/exportMetrics";
 import { formatSimulationToast } from "../../lib/reportHonesty";
+import { eigenSummaryRows } from "../../lib/qcarEigenSummary";
 import DamperScope from "../../components/v2/instruments/DamperScope";
 import type { LedgerRow } from "../../components/v2/instruments/LedgerTable";
 import { quarterCarLedgerRows } from "../../lib/v2/ledgers";
@@ -365,7 +366,7 @@ function QuarterCarDashboard() {
     freq_hz: number[]; transmissibility_body: number[];
     transmissibility_wheel: number[]; bode_magnitude_db: number[];
     bode_phase_deg: number[];
-    f_n_s: number; f_n_u: number; zeta_s: number; zeta_u: number;
+    f_n_s: number; f_n_u: number; zeta_s: number | null; zeta_u: number | null;
     omega_n_s: number; c_crit_s: number;
     peak_transmissibility: number; freq_at_peak_tx: number;
     rms_body_accel: number; rms_body_accel_wk: number;
@@ -1221,14 +1222,7 @@ function QuarterCarDashboard() {
                       <div className="h-full p-5 flex flex-col justify-center gap-4">
                         <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">State-Space Summary (Coupled 4-State Eigenvalues)</p>
                         <div className="space-y-3 font-mono text-xs">
-                          {[
-                            { label: "Sprung ωₙ (coupled)",   val: `${r.omega_n_s.toFixed(4)} rad/s`, color: "#C8F04B" },
-                            { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#C8F04B" : "#C8F04B" },
-                            { label: "Sprung ωd (coupled)",   val: typeof r.zeta_s === "number" ? `${(r.omega_n_s * Math.sqrt(Math.max(0, 1 - r.zeta_s**2))).toFixed(4)} rad/s` : "Not available (overdamped)", color: "#D4D4D8" },
-                            { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#C8F04B" },
-                            { label: "Unsprung ζ (coupled)",  val: (r.zeta_u as number).toFixed(4),  color: "#D4D4D8" },
-                            { label: "k_w",          val: `${r.k_w.toFixed(0)} N/m`,        color: "#D4D4D8" },
-                          ].map(({ label, val, color }) => (
+                          {eigenSummaryRows(r).map(({ label, val, color }) => (
                             <div key={label} className="flex justify-between items-center border-b border-[#1a1a1a] pb-2">
                               <span className="text-zinc-300">{label}</span>
                               <span style={{ color }}>{val}</span>

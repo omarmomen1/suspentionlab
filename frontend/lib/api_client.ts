@@ -95,7 +95,9 @@ export interface QuarterCarResponse {
   ddz_s?: number[];
   susp_travel: number[];
   f_n_s: number;
-  zeta_s: number;
+  /** Null when the coupled mode is overdamped and the solver reports no ratio. */
+  zeta_s: number | null;
+  zeta_u?: number | null;
   rms_body_accel: number;
   freq_hz?: number[];
   transmissibility_body?: number[];
