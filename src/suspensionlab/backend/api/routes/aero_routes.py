@@ -7,11 +7,15 @@ the figure it is about to run rather than a number hardcoded in the browser.
 Owned by physics/vehicle_aero.py. Read-only.
 """
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends
 
+from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.physics.vehicle_aero import AERO_BY_PRESET, DEFAULT_PRESET
 
-router = APIRouter(tags=["aero"])
+# Authenticated like every other route in the app: a new anonymous endpoint is a
+# security posture change, and reference data for a signed-in studio page does not
+# need to be public to work. Both mounts in api/main.py inherit this.
+router = APIRouter(tags=["aero"], dependencies=[Depends(verify_api_key)])
 
 
 @router.get("/aero/figures")
