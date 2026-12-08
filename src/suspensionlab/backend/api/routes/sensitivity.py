@@ -83,6 +83,88 @@ PARAMETER_LABELS = {
 
 DELTA = 0.10  # ±10% perturbation for finite difference
 
+# Wall-clock budgets, chosen so a request finishes inside the studio proxy cut (~30 s).
+# The compute pool defaults to ONE worker (compute_governance._pool_size), so the 12
+# perturbations at the per-call 60 s timeout could otherwise hold this request open for up to
+# 12 minutes, and the 64-cell heatmap for up to 64 minutes. A cell or parameter that has not
+# finished by its deadline is reported as not computed, exactly like a solver exception.
+BASELINE_DEADLINE_S = 12.0
+PERTURBATION_DEADLINE_S = 15.0
+HEATMAP_DEADLINE_S = 20.0
+
+
+def _build_sensitivities(
+    base_kpis: dict[str, float],
+    tunable_keys: list[str],
+    results_map: dict[str, dict[float, dict[str, float]]],
+    unavailable: dict[tuple[str, float], str],
+) -> list[dict]:
+    """Normalized sensitivity per parameter and KPI, from the sides that actually ran.
+
+    The central difference is (kpi(+d) - kpi(-d)) / (2 d base). When only one side could be
+    formed, the one-sided difference is divided by ONE d, not two: using the central
+    denominator with a stale value in place of the missing side returns exactly half the true
+    derivative, which is a plausible-looking wrong number rather than a visible failure.
+
+    A parameter where neither side ran gets ``None`` for every KPI, ``magnitude`` None and a
+    status naming the reason. It is never filled with ``0.0``: a zero bar states that the
+    parameter does not move the KPI, which is a result, and the tornado chart draws it as one.
+    """
+    kpi_names = list(base_kpis.keys())
+    sensitivities: list[dict] = []
+
+    for key in tunable_keys:
+        high = results_map[key].get(+DELTA)
+        low = results_map[key].get(-DELTA)
+        missing = [d for d in (+DELTA, -DELTA) if d not in results_map[key]]
+
+        if high is None and low is None:
+            sensitivities.append({
+                "param_key":   key,
+                "param_label": PARAMETER_LABELS[key],
+                "sensitivity": {kpi: None for kpi in kpi_names},
+                "magnitude":   None,
+                "status":      unavailable.get((key, missing[0]), "PERTURBATION_NOT_RUN"),
+                "unavailable_deltas_pct": [d * 100.0 for d in missing],
+            })
+            continue
+
+        if high is not None and low is not None:
+            status = "COMPUTED_CENTRAL"
+        elif high is not None:
+            status = "COMPUTED_FORWARD"
+        else:
+            status = "COMPUTED_BACKWARD"
+
+        param_sensitivities: dict[str, Any] = {}
+        for kpi in kpi_names:
+            base_val = base_kpis[kpi]
+            if abs(base_val) < 1e-10:
+                param_sensitivities[kpi] = 0.0
+            elif status == "COMPUTED_CENTRAL":
+                param_sensitivities[kpi] = (high[kpi] - low[kpi]) / (2.0 * DELTA * base_val)
+            elif status == "COMPUTED_FORWARD":
+                param_sensitivities[kpi] = (high[kpi] - base_val) / (DELTA * base_val)
+            else:
+                param_sensitivities[kpi] = (base_val - low[kpi]) / (DELTA * base_val)
+
+        row = {
+            "param_key":   key,
+            "param_label": PARAMETER_LABELS[key],
+            "sensitivity": param_sensitivities,
+            # Composite magnitude for ranking (RMS of all KPI sensitivities)
+            "magnitude":   float(np.sqrt(np.mean([v**2 for v in param_sensitivities.values()]))),
+            "status":      status,
+        }
+        if missing:
+            row["unavailable_deltas_pct"] = [d * 100.0 for d in missing]
+        sensitivities.append(row)
+
+    # Sort by magnitude descending (most impactful parameter first); parameters with no
+    # computed sensitivity are listed last rather than ranked as zero impact.
+    sensitivities.sort(key=lambda x: (x["magnitude"] is None, -(x["magnitude"] or 0.0)))
+    return sensitivities
+
 
 @router.post("/sensitivity")
 async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
@@ -103,61 +185,53 @@ async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
     tunable_keys = [k for k in PARAMETER_LABELS if k in base_params_dict and isinstance(base_params_dict[k], (int, float))]
 
     try:
-        # Run baseline simulation
-        base_kpis = await _run_one(base_params_dict, profile_dict)
+        # Run baseline simulation. Bounded as well: with a pool of one worker a hung solve
+        # would hold the request past the proxy cut, and the user would get nothing at all
+        # instead of a labelled timeout.
+        base_kpis = await asyncio.wait_for(
+            _run_one(base_params_dict, profile_dict), BASELINE_DEADLINE_S
+        )
     except (ValueError, PhysicsValidationError, MathConvergenceError) as e:
         raise HTTPException(status_code=422, detail=f"Baseline simulation failed: {e}")
     except asyncio.TimeoutError:
         raise HTTPException(status_code=504, detail="Baseline simulation timed out.")
 
-    # Run all perturbations concurrently (2 × N_params sims in parallel)
-    perturb_tasks: list[tuple[str, float, asyncio.Task]] = []
-    async with asyncio.TaskGroup() as tg:
-        for key in tunable_keys:
-            for sign, delta in [("+", +DELTA), ("-", -DELTA)]:
-                p_dict = _perturb_params(base_params_dict, key, delta)
-                # Validate mass constraint: m_u must be < m_s
-                if "m_u" in p_dict and "m_s" in p_dict:
-                    if p_dict["m_u"] >= p_dict["m_s"]:
-                        continue  # Skip invalid perturbation
-                task = tg.create_task(_run_one(p_dict, profile_dict))
-                perturb_tasks.append((key, delta, task))
-
-    # Collect results: map (key, sign) → KPIs
-    results_map: dict[str, dict[float, dict[str, float]]] = {k: {} for k in tunable_keys}
-    for key, delta, task in perturb_tasks:
-        try:
-            results_map[key][delta] = task.result()
-        except Exception as e:
-            logger.warning("Perturbation failed for %s delta=%.2f: %s", key, delta, e)
-            results_map[key][delta] = base_kpis  # fallback: zero sensitivity
-
-    # Compute normalized sensitivity for each param × KPI
-    kpi_names = list(base_kpis.keys())
-    sensitivities: list[dict] = []
-
+    # Run all perturbations concurrently. One perturbed run that fails or cannot be formed
+    # must not erase the rest of the chart, and it must not be reported as a zero
+    # sensitivity either: a zero bar says "this parameter does not move this KPI", which is
+    # a result. Anything that did not run is reported as not computed, with the reason.
+    jobs: list[tuple[str, float]] = []
+    unavailable: dict[tuple[str, float], str] = {}
+    pending: list[asyncio.Task] = []
     for key in tunable_keys:
-        kpi_high = results_map[key].get(+DELTA, base_kpis)
-        kpi_low  = results_map[key].get(-DELTA, base_kpis)
-        param_sensitivities: dict[str, float] = {}
-        for kpi in kpi_names:
-            base_val = base_kpis[kpi]
-            if abs(base_val) < 1e-10:
-                param_sensitivities[kpi] = 0.0
-            else:
-                # Central finite difference normalized sensitivity
-                param_sensitivities[kpi] = (kpi_high[kpi] - kpi_low[kpi]) / (2.0 * DELTA * base_val)
+        for delta in (+DELTA, -DELTA):
+            p_dict = _perturb_params(base_params_dict, key, delta)
+            # Validate mass constraint: m_u must be < m_s
+            if "m_u" in p_dict and "m_s" in p_dict and p_dict["m_u"] >= p_dict["m_s"]:
+                unavailable[(key, delta)] = "PERTURBATION_INVALID_UNSPRUNG_EXCEEDS_SPRUNG"
+                continue
+            jobs.append((key, delta))
+            pending.append(asyncio.create_task(_run_one(p_dict, profile_dict)))
 
-        sensitivities.append({
-            "param_key":   key,
-            "param_label": PARAMETER_LABELS[key],
-            "sensitivity": param_sensitivities,
-            # Composite magnitude for ranking (RMS of all KPI sensitivities)
-            "magnitude":   float(np.sqrt(np.mean([v**2 for v in param_sensitivities.values()]))),
-        })
+    done, still_running = await asyncio.wait(pending, timeout=PERTURBATION_DEADLINE_S)
+    for task in still_running:
+        task.cancel()
 
-    # Sort by magnitude descending (most impactful parameter first)
-    sensitivities.sort(key=lambda x: x["magnitude"], reverse=True)
+    # Collect results: map (key, delta) → KPIs
+    results_map: dict[str, dict[float, dict[str, float]]] = {k: {} for k in tunable_keys}
+    for (key, delta), task in zip(jobs, pending):
+        if task in still_running or task.cancelled():
+            logger.warning("Perturbation deadline exceeded for %s delta=%+.2f", key, delta)
+            unavailable[(key, delta)] = "PERTURBATION_DEADLINE_EXCEEDED"
+            continue
+        exc = task.exception()
+        if exc is not None:
+            logger.warning("Perturbation failed for %s delta=%+.2f: %s", key, delta, exc)
+            unavailable[(key, delta)] = "PERTURBATION_SOLVER_FAILED"
+        else:
+            results_map[key][delta] = task.result()
+
+    sensitivities = _build_sensitivities(base_kpis, tunable_keys, results_map, unavailable)
 
     return {
         "base_kpis":       base_kpis,
@@ -169,7 +243,8 @@ async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
         },
         "sensitivities":   sensitivities,
         "perturbation_pct": DELTA * 100,
-        "n_simulations":   len(perturb_tasks) + 1,
+        "n_simulations":   len(jobs) + 1,
+        "n_perturbations_not_computed": len(unavailable),
     }
 
 class IsoHeatmapRequest(BaseModel):
@@ -189,37 +264,58 @@ async def iso8608_heatmap(payload: IsoHeatmapRequest, user: dict = Depends(verif
     velocities = np.linspace(10, 130, 8)  # km/h
     iso_classes = ["A", "B", "C", "D", "E", "F", "G", "H"]
     
-    grid = []
-    
-    async with asyncio.TaskGroup() as tg:
-        tasks = []
-        for v in velocities:
-            row_tasks = []
-            for iso in iso_classes:
-                # profile kwargs
-                profile_dict = {
-                    "profile_type": "random",
-                    "iso_class": iso,
-                    "velocity": v / 3.6, # m/s
-                    "duration": 5.0 # fast sweep
-                }
-                t = tg.create_task(_run_one(payload.params.model_dump(), profile_dict))
-                row_tasks.append(t)
-            tasks.append(row_tasks)
-            
-    for v_idx, row_tasks in enumerate(tasks):
-        row_res = []
-        for t in row_tasks:
-            try:
-                res = t.result()
-                row_res.append(res["rms_body_accel_wk"])
-            except Exception as e:
-                logger.warning(f"Heatmap sim failed: {e}")
-                row_res.append(0.0)
-        grid.append(row_res)
-        
+    # A cell whose simulation failed is reported as not computed with its own status.
+    # It used to be appended as 0.0, which reads as a 0 m/s² ride-comfort result on the
+    # Enterprise grid.
+    jobs: list[tuple[int, int, asyncio.Task]] = []
+    for v_idx, v in enumerate(velocities):
+        for c_idx, iso in enumerate(iso_classes):
+            # profile kwargs
+            profile_dict = {
+                "profile_type": "random",
+                "iso_class": iso,
+                "velocity": v / 3.6,  # m/s
+                "duration": 5.0,  # fast sweep
+            }
+            jobs.append((v_idx, c_idx, asyncio.create_task(_run_one(payload.params.model_dump(), profile_dict))))
+
+    done, still_running = await asyncio.wait(
+        [t for _, _, t in jobs], timeout=HEATMAP_DEADLINE_S
+    )
+    for task in still_running:
+        task.cancel()
+
+    grid: list[list[Any]] = [[None] * len(iso_classes) for _ in velocities]
+    status_grid: list[list[str]] = [["NOT_RUN"] * len(iso_classes) for _ in velocities]
+    n_not_computed = 0
+
+    for v_idx, c_idx, task in jobs:
+        if task in still_running or task.cancelled():
+            status_grid[v_idx][c_idx] = "DEADLINE_EXCEEDED"
+            n_not_computed += 1
+            continue
+        outcome = task.exception()
+        if outcome is not None:
+            logger.warning(
+                "Heatmap sim failed for ISO %s at %.0f km/h: %s",
+                iso_classes[c_idx], velocities[v_idx], outcome,
+            )
+            status_grid[v_idx][c_idx] = "SIM_FAILED"
+            n_not_computed += 1
+            continue
+        value = task.result().get("rms_body_accel_wk")
+        if value is None:
+            status_grid[v_idx][c_idx] = "KPI_MISSING"
+            n_not_computed += 1
+            continue
+        grid[v_idx][c_idx] = value
+        status_grid[v_idx][c_idx] = "COMPUTED"
+
     return {
         "velocities_kmh": velocities.tolist(),
         "iso_classes": iso_classes,
-        "grid_rms_accel": grid
+        "grid_rms_accel": grid,
+        "status_grid": status_grid,
+        "cells_total": len(jobs),
+        "cells_not_computed": n_not_computed,
     }
