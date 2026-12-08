@@ -29,7 +29,7 @@ def test_wave56_paper_trail_matches_the_wave48_format():
 
 def test_frozen_physics_hashes_are_clean_and_complete():
     data = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())["physics"]
-    assert len(data) == 82
+    assert len(data) == 81
     bad = [p for p, h in data.items()
            if hashlib.sha256((ROOT / p).read_bytes()).hexdigest() != h]
     assert not bad, bad
@@ -72,15 +72,33 @@ def recorded_previous_hashes(manifest: dict, master: dict | None = None) -> dict
     return recorded
 
 
+def retired_frozen_files(current: dict) -> dict:
+    """Files this manifest records as retired: absent from the set, named with the base's hash.
+
+    The one way a frozen file may leave the certified block is a record that says so and holds
+    the base's certified hash for it. A record naming a file that is still present is not a
+    retirement, so it is ignored here and the ordinary hash comparison decides.
+    """
+    record = current["provenance"].get("retired_frozen_files") or {}
+    return {p: h for p, h in record.items() if isinstance(h, str) and p not in current["physics"]}
+
+
+def retirements_without_a_master_recert(current: dict, base: dict) -> set:
+    """Retirements whose recorded hash is not the hash the merge base certified for that file."""
+    return {p for p, h in retired_frozen_files(current).items() if base["physics"].get(p) != h}
+
+
 def files_without_a_master_recert(current: dict, master: dict) -> set:
     """The wave66 rule, in one place so a test can drive it directly.
 
     A frozen file whose certified hash differs from master's may only differ if a provenance
-    record holds master's exact hash for it. Returns the files that break that, each named.
+    record holds master's exact hash for it, and a file that has left the set may only leave
+    through a retirement record. Returns the files that break that, each named.
     """
     recorded = recorded_previous_hashes(current, master)
+    retired = retired_frozen_files(current)
     changed = {p for p in master["physics"] if master["physics"][p] != current["physics"].get(p)}
-    return {p for p in changed if recorded.get(p) != master["physics"][p]}
+    return {p for p in changed if p not in retired and recorded.get(p) != master["physics"][p]}
 
 
 def master_manifest():
@@ -116,9 +134,14 @@ def test_physics_hash_block_identical_to_merge_base_if_git_available():
     if base is None:
         pytest.skip("origin/master not available")
     cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
-    # Nothing may leave the certified block.
+    # Nothing may leave the certified block except through a retirement record that names the
+    # file and holds the merge base's own certified hash for it. With no such record the retired
+    # set is empty and this is exactly the wave66 check, removed == set().
+    retired = retired_frozen_files(cur)
     removed = set(base["physics"]) - set(cur["physics"])
-    assert removed == set(), removed
+    assert removed == set(retired), removed - set(retired)
+    assert retirements_without_a_master_recert(cur, base) == set(), (
+        retirements_without_a_master_recert(cur, base))
     # A certification is a decision, so it has to be written down: a file may be added to the
     # certified block only if this PR also writes a NEW provenance key naming it. There is no
     # list of blessed files; an entry nobody explained fails here, and so does one explained
@@ -131,6 +154,32 @@ def test_physics_hash_block_identical_to_merge_base_if_git_available():
     # A hash may differ from the merge base only through a recorded re-cert: a provenance block
     # this PR wrote, or the reconciliation fallback, must hold the merge base's exact hash.
     assert files_without_a_master_recert(cur, base) == set()
+
+
+def test_a_frozen_file_cannot_leave_the_set_without_a_retirement_record():
+    base_sha, base = merge_base_manifest()
+    if base is None:
+        pytest.skip("origin/master not available")
+    cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
+    already_retired = set(retired_frozen_files(cur))
+    victim = sorted(base["physics"])[0]
+    del cur["physics"][victim]
+    cur["provenance"].pop("retired_frozen_files", None)
+    # Dropping the record also strips it from this manifest's own retirements, so the victim and
+    # every file already retired here show up as unexplained removals. Nothing else may.
+    assert set(base["physics"]) - set(cur["physics"]) - set(retired_frozen_files(cur)) == (
+        {victim} | already_retired)
+
+
+def test_a_retirement_record_must_hold_masters_own_hash():
+    base_sha, base = merge_base_manifest()
+    if base is None:
+        pytest.skip("origin/master not available")
+    cur = json.loads((ROOT / "pre_phase4_3_hashes.json").read_text())
+    victim = sorted(base["physics"])[0]
+    del cur["physics"][victim]
+    cur["provenance"]["retired_frozen_files"] = {victim: "a1" * 32}
+    assert retirements_without_a_master_recert(cur, base) == {victim}
 
 
 # (b) ----------------------------------------------------------------------------------------
