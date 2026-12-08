@@ -318,6 +318,9 @@ async def auto_tune_suspension(
         QuarterCarParams, RoadProfile, run_quarter_car_analysis
     )
 
+    class ModelEvaluationError(RuntimeError):
+        """A candidate point could not be evaluated by the suspension model."""
+
     def objective(x: np.ndarray) -> float:
         k_s = float(np.clip(x[0], 5_000, 200_000))
         c   = float(np.clip(x[1],   500,  20_000))
@@ -348,21 +351,30 @@ async def auto_tune_suspension(
             if excess > 0:
                 cost += excess * 500.0
             return cost
-        except Exception:
-            return 1e6  # High penalty for any instability or validation error
+        except Exception as exc:
+            raise ModelEvaluationError(
+                f"Model could not evaluate this point: {exc}"
+            ) from exc
 
     x0 = np.array([req.params.k_s, req.params.c], dtype=float)
     bounds = [(5_000, 200_000), (500, 20_000)]
 
     import asyncio
-    res = await asyncio.to_thread(
-        minimize,
-        objective,
-        x0,
-        method="L-BFGS-B",
-        bounds=bounds,
-        options={"maxiter": 300, "ftol": 1e-5, "gtol": 1e-4},
-    )
+    try:
+        res = await asyncio.to_thread(
+            minimize,
+            objective,
+            x0,
+            method="L-BFGS-B",
+            bounds=bounds,
+            options={"maxiter": 300, "ftol": 1e-5, "gtol": 1e-4},
+        )
+    except ModelEvaluationError as exc:
+        return {
+            "status": "failed",
+            "failure_type": "evaluation_failed",
+            "message": str(exc),
+        }
 
     if res.success or res.fun < 1e5:
         return {
