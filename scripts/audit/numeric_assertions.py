@@ -356,9 +356,98 @@ def classify(rec):
     return "ungrounded"
 
 
+TITLE = "# What the numeric assertions in this suite actually rest on"
+DOC_HEADER = "Measured on"
+BEGIN = "<!-- BEGIN GENERATED TABLE -->"
+END = "<!-- END GENERATED TABLE -->"
+# The buckets that are neither grounded nor structural: a named source nothing verifies, a value
+# produced by the code under test, and a literal with nothing behind it.
+CEILING_BUCKETS = ("citation", "circular", "ungrounded")
+CEILING_RE = re.compile(r"ungrounded ceiling:\s*(\d+)")
+ORDER = ("structural", "echo", "self-consistency", "grounded-computed",
+         "grounded-dataset", "grounded-arithmetic", "citation", "circular", "ungrounded")
+
+
+def render_table(recs, files, commit, date):
+    """The generated part of the page: the bucket table and its footer."""
+    c = Counter(r["cls"] for r in recs)
+    out = [
+        BEGIN,
+        "",
+        f"{DOC_HEADER} `{commit}` on {date} by `scripts/audit/numeric_assertions.py`.",
+        "",
+        "A grounded assertion is one whose expected value is reproduced outside the code",
+        "under test, inside the test itself: a closed-form expression, a value loaded from a",
+        "data file, or plain arithmetic over the inputs. Everything else is a band, a",
+        "threshold, a recording, or a named source that nothing checks.",
+        "",
+        "| class | assertions |",
+        "|---|---|",
+    ]
+    for k in ORDER:
+        out.append(f"| {k} | {c.get(k, 0)} |")
+    out += ["", f"Test files scanned: {files}. Total numeric assertions: {len(recs)}.", "", END]
+    return "\n".join(out)
+
+
+def ungrounded_counts(recs):
+    """(counts by class, the total the declared ceiling governs)."""
+    c = Counter(r["cls"] for r in recs)
+    return c, sum(c.get(b, 0) for b in CEILING_BUCKETS)
+
+
+def write_doc(recs, files, path, commit, date):
+    """Regenerate the table and leave the declared ceiling, and the reason for it, alone."""
+    p = Path(path)
+    table = render_table(recs, files, commit, date)
+    if not p.exists():
+        p.write_text(TITLE + "\n\n" + table + "\n", encoding="utf-8")
+        return
+    text = p.read_text(encoding="utf-8")
+    if BEGIN in text and END in text:
+        head = text.split(BEGIN, 1)[0]
+        tail = text.split(END, 1)[1]
+        p.write_text(head + table + tail, encoding="utf-8")
+        return
+    p.write_text(text.rstrip() + "\n\n" + table + "\n", encoding="utf-8")
+
+
+def check_ceiling(recs, path):
+    """True when the tree's ungrounded count is inside the ceiling the page declares.
+
+    A stale table is not a failure: the table is what people read, the ceiling is what has to be
+    true. Only a tree that exceeds its own declared ceiling fails, and it says by how much and of
+    which buckets, so the message names the work rather than the file that happened to change.
+    """
+    p = Path(path)
+    if not p.exists():
+        print(f"{path} is missing; it has to declare the ceiling")
+        return False
+    m = CEILING_RE.search(p.read_text(encoding="utf-8"))
+    if not m:
+        print(f"{path} has no parseable 'ungrounded ceiling: N' line, so the check cannot run")
+        return False
+    ceiling = int(m.group(1))
+    c, total = ungrounded_counts(recs)
+    parts = ", ".join(f"{b} {c.get(b, 0)}" for b in CEILING_BUCKETS)
+    if total > ceiling:
+        print(f"{path}: {total} assertions are neither grounded nor structural, which is "
+              f"{total - ceiling} over the declared ceiling of {ceiling}.")
+        print(f"  {parts} = {total}")
+        print("  An assertion with nothing behind it needs a real expectation, or a written reason "
+              "next to the ceiling in this file.")
+        return False
+    print(f"{path}: {total} assertions neither grounded nor structural ({parts}) "
+          f"against a ceiling of {ceiling}.")
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true", help="dump every record")
+    ap.add_argument("--write-doc", metavar="PATH", help="regenerate the committed bucket table")
+    ap.add_argument("--check-ceiling", metavar="PATH",
+                    help="fail when the tree exceeds the ceiling that page declares")
     args = ap.parse_args()
 
     recs = []
@@ -383,6 +472,21 @@ def main():
 
     if args.json:
         json.dump(recs, open("/tmp/numeric_assertions.json", "w"), indent=1)
+
+    if args.write_doc or args.check_ceiling:
+        import subprocess
+        from datetime import datetime, timezone
+        try:
+            commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                                    capture_output=True, text=True).stdout.strip() or "unknown"
+        except Exception:
+            commit = "unknown"
+        date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if args.write_doc:
+            write_doc(recs, files, args.write_doc, commit, date)
+            print(f"wrote {args.write_doc}")
+        if args.check_ceiling and not check_ceiling(recs, args.check_ceiling):
+            raise SystemExit(1)
 
     phys = [r for r in recs if r["physics"]]
     c = Counter(r["cls"] for r in recs)
