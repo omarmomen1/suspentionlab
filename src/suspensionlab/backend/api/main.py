@@ -116,7 +116,26 @@ async def lifespan(app: FastAPI):
         "PHYSICS_DEPLOY_CHECK %s", json.dumps(app.state.physics_deploy_report, allow_nan=False),
     )
     require_if_enabled(app.state.physics_deploy_report)
+
+    # Warm the trial evaluation seed off the request path. Every trial is seeded
+    # from the same fixed dataset, so the two KPI solves behind
+    # POST /trials/register - which takes no session - are computed once here
+    # instead of per unauthenticated request.
+    async def _warm_trial_seed():
+        try:
+            from suspensionlab.backend.services.trial_service import TrialService
+
+            await TrialService.warm_evaluation_seed()
+        except Exception as exc:  # a cold memo still computes correctly on first use
+            logging.getLogger(__name__).warning("Trial evaluation seed warm-up failed: %s", exc)
+
+    app.state.trial_seed_warm_task = asyncio.create_task(_warm_trial_seed())
+
     yield
+
+    warm_task = getattr(app.state, "trial_seed_warm_task", None)
+    if warm_task is not None and not warm_task.done():
+        warm_task.cancel()
     await close_async_redis()
 
 
