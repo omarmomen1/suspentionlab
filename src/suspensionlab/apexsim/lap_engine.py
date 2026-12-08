@@ -237,6 +237,8 @@ class ApexLapEngine:
         self.tire_rear = tire_rear
         self.rack = rack
         self.config = config or LapConfig()
+        # set when any node's lateral acceleration was clamped at the rollover limit
+        self._rollover_capped = False
         if self.config.max_passes < 1:
             raise LapEngineError("max_passes must be at least 1")
         if self.config.sectors < 1:
@@ -413,6 +415,29 @@ class ApexLapEngine:
         return front, rear
 
     # ── limits ───────────────────────────────────────────────────────────
+    def _rollover_limit(self, c: dict, vertical_accel: float, speed: float, cla_f: float, cla_r: float) -> float:
+        """Rigid-body rollover threshold at one node, in m/s^2.
+
+        Moments about the outer contact patches of the narrower track: the
+        overturning moment is m * a_y * h, the restoring moment is (W + D) * t / 2,
+        with W the vertical load the tyres already carry (mass times the effective
+        vertical acceleration, so grade and banking are in it) and D the downforce
+        at that node and speed. Solving for a_y gives
+
+            a_y = t / (2 h) * (W + D) / m
+
+        which is the familiar a_y / g = t / (2 h) when there is no downforce. The
+        static form alone caps a winged car far below what it can hold: the FSAE
+        preset reaches 2.26 g on the reference circuit against a static t / (2 h)
+        of 1.92 g, because downforce more than doubles the load on its tyres there.
+        Downforce is taken to act on the centreline at the CG height, so it enters
+        here only as vertical load and adds no overturning moment of its own.
+        """
+        aero = 0.5 * self.config.rho * speed * speed
+        n_total = c["mass"] * vertical_accel + aero * (cla_f + cla_r)
+        t = min(c["track_f"], c["track_r"])
+        return t / (2.0 * max(c["h"], 1e-9)) * max(n_total, 0.0) / c["mass"]
+
     def _lateral_limit(self, c: dict, node: int, speed: float, lltd: float, camber: np.ndarray) -> float:
         mass = c["mass"]
         hi = self.config.max_lateral_g * self.config.gravity
@@ -423,17 +448,25 @@ class ApexLapEngine:
             return (front + rear) - mass * a_y
 
         if residual(0.0) <= 0.0:
-            return 0.0
-        if residual(hi) > 0.0:
-            return hi
-        lo = 0.0
-        for _ in range(self.config.bisection_iterations):
-            mid = 0.5 * (lo + hi)
-            if residual(mid) > 0.0:
-                lo = mid
-            else:
-                hi = mid
-        return 0.5 * (lo + hi)
+            tyre = 0.0
+        elif residual(hi) > 0.0:
+            tyre = hi
+        else:
+            lo = 0.0
+            for _ in range(self.config.bisection_iterations):
+                mid = 0.5 * (lo + hi)
+                if residual(mid) > 0.0:
+                    lo = mid
+                else:
+                    hi = mid
+            tyre = 0.5 * (lo + hi)
+
+        cla_f, cla_r = c["cla_f"], c["cla_r"]
+        nodal = c.get("_cla_nodes")
+        if nodal is not None:
+            cla_f, cla_r = float(nodal[0][node]), float(nodal[1][node])
+        roll = self._rollover_limit(c, self._az_at(node, speed), speed, cla_f, cla_r)
+        return roll if roll < tyre else tyre
 
     def _longitudinal_limit(
         self, c: dict, node: int, speed: float, a_y: float, lltd: float, camber: np.ndarray, braking: bool
@@ -483,6 +516,8 @@ class ApexLapEngine:
     # ── solver ───────────────────────────────────────────────────────────
     def solve(self, manifest: VehicleTruthManifest) -> LapResult:
         c = self._constants(manifest)
+        # the flag belongs to this run: a reused engine must not inherit the last run's warning
+        self._rollover_capped = False
         validation = manifest.validate_manifest()
         warnings: List[str] = list(validation.epistemic_warnings)
 
@@ -669,6 +704,7 @@ class ApexLapEngine:
         corner_loads = np.zeros((4, n), dtype=float)
         lat_g = np.zeros(n, dtype=float)
         long_g = np.zeros(n, dtype=float)
+        self._rollover_capped = False
         for node in range(n):
             a_y = speed[node] * speed[node] * float(kappa_h[node])
             a_x = 0.0
@@ -679,6 +715,19 @@ class ApexLapEngine:
             )
             lat_g[node] = a_y / self.config.gravity
             long_g[node] = a_x / self.config.gravity
+
+        # The rollover cap is reported from the settled profile, not from any trial the
+        # solver passed through on the way: a car whose final speeds never reach the
+        # threshold must not carry the warning, and one that sits at the threshold must.
+        for node in range(n):
+            cla_f_node, cla_r_node = c["cla_f"], c["cla_r"]
+            nodal = c.get("_cla_nodes")
+            if nodal is not None:
+                cla_f_node, cla_r_node = float(nodal[0][node]), float(nodal[1][node])
+            roll = self._rollover_limit(c, self._az_at(node, speed[node]), speed[node], cla_f_node, cla_r_node)
+            if abs(float(lat_g[node]) * self.config.gravity) >= roll * (1.0 - 1e-6):
+                self._rollover_capped = True
+                break
 
         # Per-segment time at the mean of the segment's end speeds. That is exact
         # for the constant-acceleration segment the solver assumes
@@ -794,6 +843,13 @@ class ApexLapEngine:
                    float(self.track.s[int(n_deep)]))
             )
 
+        if self._rollover_capped:
+            warnings.append(
+                "LATERAL_G_LIMIT: at least one node's lateral acceleration was capped at the rigid-body "
+                "rollover threshold a_y = t/(2h) * (W + D)/m, so the reported lateral g and lap time do not "
+                "assume the car can corner past the point where its inside wheels lift."
+            )
+
         return LapResult(
             lap_time_s=lap_time,
             speed_profile=speed,
@@ -864,6 +920,7 @@ class ApexLapEngine:
         max_lat_g: List[float] = []
         max_accel_g: List[float] = []
         max_brake_g: List[float] = []
+        rollover_limited = False
 
         for v in speeds:
             v_f = float(v)
@@ -887,6 +944,11 @@ class ApexLapEngine:
                     else:
                         r_hi = mid
                 ay_max = 0.5 * (lo + r_hi)
+
+            roll = self._rollover_limit(c, g, v_f, c["cla_f"], c["cla_r"])
+            if roll < ay_max:
+                rollover_limited = True
+                ay_max = roll
 
             loads0 = _flat_loads(v_f, 0.0)
             grip_x = 0.0
@@ -912,4 +974,5 @@ class ApexLapEngine:
             "max_lat_g": max_lat_g,
             "max_accel_g": max_accel_g,
             "max_brake_g": max_brake_g,
+            "rollover_limited": rollover_limited,
         }
