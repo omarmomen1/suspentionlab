@@ -1326,7 +1326,10 @@ async def create_or_get_share_token(
     return {
         "report_id": str(report.id),
         "token": report.token,
-        "doc_id": report.doc_id or "DOC-2026-SL-0001",
+        # A report with no document id used to be reported as DOC-2026-SL-0001, so every such
+        # report claimed the same number to whoever opened the share link. The page already
+        # renders a missing id as "NOT SET", so the honest value is the record's own.
+        "doc_id": report.doc_id,
         "share_url": f"/report/{report.token}",
         "status": report.status,
     }
