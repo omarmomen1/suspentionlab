@@ -434,7 +434,7 @@ export default function LapDeltaView({
         />
       )}
 
-      {/* Synchronized Plotly Distance-Domain Trace: Speed A (#06B6D4) vs Speed B (#F43F5E) & Δt(s) (#F59E0B) */}
+      {/* Synchronized Plotly Distance-Domain Trace: Speed A (#06B6D4) vs Speed B (#F43F5E) & Δt(s) (#8B5CF6) */}
       {comparison && comparison.sM.length > 0 && (
         <div className="h-[270px] w-full bg-[#090c12] border border-[#1b202c] rounded-xl p-2.5">
           <Plot
@@ -463,7 +463,7 @@ export default function LapDeltaView({
                 type: "scatter",
                 mode: "lines",
                 name: "Cumulative Δt(s) (Gain/Loss)",
-                line: { color: "#F59E0B", width: 2, dash: "dot" },
+                line: { color: "#8B5CF6", width: 2, dash: "dot" },
                 yaxis: "y2",
               },
             ]}
@@ -479,8 +479,8 @@ export default function LapDeltaView({
                 legend: { orientation: "h", y: 1.15, font: { color: "#888", size: 9 } },
               }),
               yaxis2: {
-                title: { text: "Δt [s]", font: { color: "#F59E0B" } },
-                tickfont: { color: "#F59E0B" },
+                title: { text: "Δt [s]", font: { color: "#8B5CF6" } },
+                tickfont: { color: "#8B5CF6" },
                 overlaying: "y",
                 side: "right",
                 gridcolor: "transparent",

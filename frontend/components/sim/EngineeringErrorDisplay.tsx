@@ -423,11 +423,11 @@ export default function EngineeringErrorDisplay({
         role="alert"
         aria-live="assertive"
         data-testid="engineering-error-session"
-        className="p-5 rounded-2xl bg-[#111116] border border-amber-500/40 text-white shadow-2xl space-y-3 my-4 animate-in fade-in zoom-in-95 duration-150"
+        className="p-5 rounded-2xl bg-[#111116] border border-slate-500/40 text-white shadow-2xl space-y-3 my-4 animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="flex items-start gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-            <XCircle size={18} className="text-amber-400" />
+          <div className="w-8 h-8 rounded-xl bg-slate-500/20 border border-slate-500/40 flex items-center justify-center shrink-0">
+            <XCircle size={18} className="text-slate-300" />
           </div>
           <div>
             <h3 className="font-extrabold text-sm text-white tracking-tight">
@@ -459,7 +459,7 @@ export default function EngineeringErrorDisplay({
             <a
               href={signInHref(pathname)}
               data-testid="engineering-error-signin"
-              className="px-4 py-1.5 bg-amber-400 text-carbon font-bold text-xs rounded-xl hover:bg-amber-300 flex items-center gap-1.5 transition-colors"
+              className="px-4 py-1.5 bg-slate-300 text-carbon font-bold text-xs rounded-xl hover:bg-slate-200 flex items-center gap-1.5 transition-colors"
             >
               <LogIn size={13} />
               Sign in again

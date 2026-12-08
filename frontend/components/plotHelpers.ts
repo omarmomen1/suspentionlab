@@ -62,14 +62,14 @@ const C = {
   tire: PLOT_COLORS.secondary,   // #F43F5E Racing Coral
   load: PLOT_COLORS.primary,     // #06B6D4 Telemetry Cyan
   mag: PLOT_COLORS.primary,      // #06B6D4 Telemetry Cyan
-  phase: PLOT_COLORS.target,     // #F59E0B Precision Amber — Target / Optimal / Envelope
-  total: PLOT_COLORS.target,     // #F59E0B Precision Amber
+  phase: PLOT_COLORS.target,     // #9CA3AF Grey — Target / Optimal / Envelope
+  total: PLOT_COLORS.target,     // #9CA3AF Grey — Target / Optimal / Envelope
   start: PLOT_COLORS.validated,  // #10B981 Emerald — Validated / Pass Band / Origin
 };
 
 const COMPARISON_PALETTE = [
   PLOT_COLORS.secondary, // #F43F5E — Secondary / Perturbed / Setup B
-  PLOT_COLORS.target,    // #F59E0B — Target / Optimal / Envelope
+  PLOT_COLORS.target,    // #9CA3AF Grey — Target / Optimal / Envelope
   PLOT_COLORS.validated, // #10B981 — Validated / Pass Band
   PLOT_COLORS.primary,   // #06B6D4 — Cycle fallback
 ] as const;

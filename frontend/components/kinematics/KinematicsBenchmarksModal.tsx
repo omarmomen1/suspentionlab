@@ -73,7 +73,7 @@ export default function KinematicsBenchmarksModal({
           <div className="flex items-center gap-4">
             <span className="text-gray-400">Total Benchmarks: <strong>{benchmarks.length}</strong></span>
             <span className="text-emerald-400">Passed: <strong>{passedCount}</strong></span>
-            {warnedCount > 0 && <span className="text-amber-400">Warnings: <strong>{warnedCount}</strong></span>}
+            {warnedCount > 0 && <span className="text-slate-300">Warnings: <strong>{warnedCount}</strong></span>}
             {failedCount > 0 && <span className="text-rose-400">Failed: <strong>{failedCount}</strong></span>}
             {noTargetCount > 0 && (
               <span className="text-zinc-400">No target: <strong>{noTargetCount}</strong></span>
@@ -108,7 +108,7 @@ export default function KinematicsBenchmarksModal({
                   isPass
                     ? "bg-[#11141e]/90 border-emerald-500/30"
                     : isWarn
-                    ? "bg-[#161413]/90 border-amber-500/40"
+                    ? "bg-[#161413]/90 border-slate-500/40"
                     : isNoTarget
                     ? "bg-[#11141e]/90 border-white/10"
                     : "bg-[#181114]/90 border-rose-500/40"
@@ -117,7 +117,7 @@ export default function KinematicsBenchmarksModal({
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-2 border-b border-white/5">
                   <div className="flex items-center gap-2.5">
                     {isPass && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
-                    {isWarn && <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />}
+                    {isWarn && <AlertTriangle className="w-4 h-4 text-slate-300 shrink-0" />}
                     {isFail && <XCircle className="w-4 h-4 text-rose-400 shrink-0" />}
                     {isNoTarget && (
                       <span className="w-4 h-4 shrink-0 text-center text-xs text-zinc-500 leading-4">–</span>
@@ -133,7 +133,7 @@ export default function KinematicsBenchmarksModal({
                         isPass
                           ? "bg-emerald-950/80 text-emerald-300 border-emerald-500/50"
                           : isWarn
-                          ? "bg-amber-950/80 text-amber-300 border-amber-500/50"
+                          ? "bg-slate-900/80 text-slate-200 border-slate-500/50"
                           : isNoTarget
                           ? "bg-zinc-900/80 text-zinc-400 border-white/15"
                           : "bg-rose-950/80 text-rose-300 border-rose-500/50"
@@ -190,7 +190,7 @@ export default function KinematicsBenchmarksModal({
                         isPass
                           ? "text-emerald-400"
                           : isWarn
-                          ? "text-amber-400"
+                          ? "text-slate-300"
                           : isNoTarget
                           ? "text-zinc-500"
                           : "text-rose-400"
