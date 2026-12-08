@@ -17,6 +17,7 @@ from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.shared_report import SharedReport
 from suspensionlab.backend.services import report_service
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
+from suspensionlab.backend.core.compute_governance import bounded_run
 
 logger = logging.getLogger(__name__)
 
@@ -91,7 +92,9 @@ async def generate_iso_report(
     # 1. Run simulation to get Wk weighted acceleration
     params = QuarterCarParams(**request_data.params.model_dump())
     profile = RoadProfile(**request_data.profile.model_dump())
-    res = run_quarter_car_analysis(params, profile)
+    # The solver is CPU-bound and blocking: run it on the compute pool so the
+    # event loop stays free to answer every other request while it works.
+    res = await bounded_run(run_quarter_car_analysis, params, profile, model="quarter_car")
     
     wk_rms = res.rms_body_accel_wk
     comfort_str = res.comfort_rating

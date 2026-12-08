@@ -10,11 +10,14 @@ ENTERPRISE-only: this is customer-facing proof of solver correctness.
 """
 from __future__ import annotations
 
+import functools
+
 from typing import Any
 
 from fastapi import APIRouter, Depends
 from fastapi.responses import PlainTextResponse
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
 from suspensionlab.shared.models import PlanTier
@@ -45,7 +48,7 @@ async def vnv_run(
     gate: Any = Depends(solver_gate),):
     """Run the V&V suite and return the graded case table (JSON)."""
     _require_enterprise(user)
-    results = run_vnv_suite(model_filter=model)
+    results = await bounded_run(functools.partial(run_vnv_suite, model_filter=model))
     n_pass = sum(1 for r in results if r.status == "PASS")
 
     if user:
@@ -87,5 +90,5 @@ async def vnv_report(
     gate: Any = Depends(solver_gate),):
     """V&V evidence table as a Markdown document (for proposals/procurement)."""
     _require_enterprise(user)
-    results = run_vnv_suite(model_filter=model)
+    results = await bounded_run(functools.partial(run_vnv_suite, model_filter=model))
     return render_vnv_markdown(results)
