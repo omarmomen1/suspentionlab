@@ -43,7 +43,10 @@ def test_1_pre_execution_integrity():
     assert integ["historical_archive_verified"] is True
     assert integ["dataset_sha_verified"] is True
     assert integ["protected_physics_verified"] is True
-    assert integ["phase3n_status"] == "CLOSED_EFFECT_UNRESOLVED"
+    evidence = integ["phase3n_evidence"]
+    assert evidence["ran"] is False
+    assert evidence["state"] == "not_run"
+    assert "has not run" in evidence["reason"]
 
 
 def test_2_solver_contract():
@@ -220,3 +223,25 @@ def test_10_final_decision_unresolved_and_no_validated():
     assert "VALIDATED" not in rep_text.replace("PREDICTION_VALIDATED", "") # only if in forbidden context
     assert '"status": "VALIDATED"' not in case_text
     assert '"verdict": "VALIDATED"' not in case_text
+
+
+def test_phase3o_reports_what_it_can_know_about_phase3n(monkeypatch, tmp_path):
+    """The phase 3N report is computed from the tree, not a frozen token.
+
+    It used to be the literal "CLOSED_EFFECT_UNRESOLVED", which claimed a closed stage whose effect
+    was unresolved without ever consulting that stage. Nothing produces phase 3N's audit, so the
+    honest report is that it has not run, in words, with the artifact it needs named.
+    """
+    from suspensionlab.backend.services.phase3n_case_service import Phase3NCaseService
+
+    monkeypatch.setattr(Phase3NCaseService, "AUDIT_PATH", tmp_path / "no_audit.json")
+    absent = Phase3OCaseService.phase3n_evidence()
+    assert absent["ran"] is False
+    assert absent["state"] == "not_run"
+    assert "no_audit.json" in absent["reason"]
+    assert "has not run" in absent["reason"]
+
+    present = tmp_path / "audit.json"
+    present.write_text("{}", encoding="utf-8")
+    monkeypatch.setattr(Phase3NCaseService, "AUDIT_PATH", present)
+    assert Phase3OCaseService.phase3n_evidence()["ran"] is True
