@@ -1,17 +1,25 @@
 import React from "react";
 import VerdictRail from "../v2/VerdictRail";
-import { correlationScoreState } from "../../lib/correlationScoreState";
+import { correlationScoreState, type ScoreState } from "../../lib/correlationScoreState";
 
 export interface CorrelationVerdictInput {
   /** Model comparison response, or null before anything has run. */
   data: { channels?: unknown[] | null } | null | undefined;
   activeR2: number;
   referenceIsSynthetic: boolean;
+  /** Set when the compared channel was synthesized in the browser: never scored. */
+  derivedScoreNote?: string | null;
 }
 
 /** Chip and rail wording for the correlation page: one source for both, so they cannot disagree. */
-export function correlationVerdictView({ data, activeR2, referenceIsSynthetic }: CorrelationVerdictInput) {
-  const scoreState = correlationScoreState(data, activeR2);
+export function correlationVerdictView({
+  data,
+  activeR2,
+  referenceIsSynthetic,
+  derivedScoreNote,
+}: CorrelationVerdictInput) {
+  // A derived channel is never scored, whatever the numbers say.
+  const scoreState: ScoreState = derivedScoreNote ? "not_scored" : correlationScoreState(data, activeR2);
   const verdictAllowed = scoreState === "good" && !referenceIsSynthetic;
   const chip =
     scoreState === "no_data" ? { label: "NO DATA", tone: "idle" as const }

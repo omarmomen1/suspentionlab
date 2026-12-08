@@ -5,9 +5,20 @@ import { frameLabelFor } from "../../lib/frameConvention";
 import { correlationTuningView } from "../../lib/correlationTuning";
 import SuggestedTuningCard from "../../components/correlation/SuggestedTuningCard";
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
-import { derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
+import {
+  derivedChannelList,
+  derivedChannelScoreNote,
+  isDerivedChannel,
+  NO_MEASURED_VERTICAL_G,
+} from "../../lib/correlationDerivedChannels";
 import { parseTelemetryCsv } from "../../lib/telemetryCsv";
 import { resamplingGridLabel, timestampQualityDetail, timestampQualityLabel } from "../../lib/correlationTimeAxis";
+import {
+  describeDetectionFailure,
+  eventCountLabel,
+  eventDetectionNote,
+  type EventDetectionResult,
+} from "../../lib/eventDetectionStatus";
 import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationReferenceIsSynthetic, correlationLegendLabel } from "../../lib/correlationReference";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
@@ -115,6 +126,8 @@ function CorrelationCockpitContent() {
   // the backend deterministic detector. No hardcoded demonstration events:
   // an 80-bar CSV must never show a hardcoded 140-bar event.
   const [eventsList, setEventsList] = useState<any[]>([]);
+  // A refused detection request is not "no events": it is no answer at all.
+  const [eventsStatus, setEventsStatus] = useState<EventDetectionResult | null>(null);
   const [ggPoints, setGGPoints] = useState<{ latG: number[]; longG: number[] }>({ latG: [], longG: [] });
 
   const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
@@ -154,7 +167,9 @@ function CorrelationCockpitContent() {
       ],
     }));
 
-    // Detect real vehicle-dynamics events from the uploaded channels.
+    // Detect real vehicle-dynamics events from the uploaded channels. A new
+    // dataset starts with no answer, never with a zero standing in for one.
+    setEventsStatus(null);
     loadDetectedEvents(parsed.channels, filename);
 
     // Recompute model comparison & session delta directly with newly parsed CSV telemetry
@@ -162,6 +177,26 @@ function CorrelationCockpitContent() {
     if (activeTab === "session_comparison" || sessionCompData) {
       runSessionComparison(parsed.channels);
     }
+  };
+
+  // Back to the empty state without asking the server anything: no solver run,
+  // no detector call, no meter charge. The dataset controls stay reachable once
+  // a file is loaded, so switching datasets is not a dead end.
+  const clearDataset = () => {
+    setActiveDatasetName("");
+    setIsSampleDataset(false);
+    setParsedTelemetry(null);
+    setDerivedChannels({});
+    setGCircleStats({ maxG: null, latG: null, longG: null });
+    setChannelHealthList([]);
+    setAuditTrail(null);
+    setEventsList([]);
+    setEventsStatus(null);
+    setSelectedEvent(null);
+    setGGPoints({ latG: [], longG: [] });
+    setModelComparisonData(null);
+    setSessionCompData(null);
+    setUploadError(null);
   };
 
   const handleLoadSampleDataset = async (ds: SampleTelemetryDataset) => {
@@ -227,6 +262,7 @@ function CorrelationCockpitContent() {
       const res = await CorrelationApi.detectEvents(channels);
       const mapped = (res.events ?? []).map(mapBackendEvent);
       setEventsList(mapped);
+      setEventsStatus({ state: "counted", count: mapped.length });
       setSelectedEvent(mapped[0] ?? null);
       if (res.gg_points && Array.isArray(res.gg_points.lat_g) && res.gg_points.lat_g.length > 0) {
         setGGPoints({ latG: res.gg_points.lat_g, longG: res.gg_points.long_g });
@@ -234,8 +270,9 @@ function CorrelationCockpitContent() {
         setGGPoints({ latG: [], longG: [] });
       }
     } catch (err) {
-      console.error("Event detection failed; showing no events for", sessionName, err);
+      console.error("Event detection failed; reporting it as unavailable for", sessionName, err);
       setEventsList([]);
+      setEventsStatus({ state: "unavailable", reason: describeDetectionFailure(err) });
       setSelectedEvent(null);
       setGGPoints({ latG: [], longG: [] });
     }
@@ -370,7 +407,33 @@ function CorrelationCockpitContent() {
   // local sample flag. A verdict requires uploaded telemetry, never the canned trace.
   const referenceSource: string | undefined = (modelComparisonData as any)?.reference_source;
   const referenceIsSynthetic = correlationReferenceIsSynthetic(referenceSource, isSampleDataset);
-  const verdictView = correlationVerdictView({ data: modelComparisonData, activeR2, referenceIsSynthetic });
+
+  // A channel this page built in the browser is never scored. It stays in the chart and is
+  // labelled as derived; it gets no R-squared, no RMSE and no verdict, because a score for a
+  // proxy is a calculation about a calculation presented as if it were about the car.
+  const activeChannelKey: string | undefined = activeChannelData?.channel_key;
+  const derivedVertGClipped = useMemo(() => {
+    const series = (parsedTelemetry as any)?.channels?.["vert_g"];
+    if (!Array.isArray(series) || series.length === 0) return false;
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const v of series) {
+      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      if (v > hi) hi = v;
+      if (v < lo) lo = v;
+    }
+    return hi >= 3.999 || lo <= -3.999;
+  }, [parsedTelemetry]);
+  const derivedScoreNote = derivedChannelScoreNote(activeChannelKey, derivedChannels, derivedVertGClipped);
+  const noMeasuredVertGNote =
+    !activeChannelData && derivedChannels["vert_g"] ? NO_MEASURED_VERTICAL_G : null;
+  const scoreNote = derivedScoreNote ?? noMeasuredVertGNote;
+  const verdictView = correlationVerdictView({
+    data: modelComparisonData,
+    activeR2,
+    referenceIsSynthetic,
+    derivedScoreNote,
+  });
   const scoreState = verdictView.scoreState;
   const r2Ok = scoreState === "good";
   const verdictAllowed = verdictView.verdictAllowed;
@@ -511,7 +574,12 @@ function CorrelationCockpitContent() {
         return { id, label: "Mapped Channels", value: `${auditTrail.identified_channels.length}`, tone: "plain" };
       case "correlation.number.events":
         if (!hasTelemetry) return null;
-        return { id, label: "Events Detected", value: `${eventsList.length}`, tone: eventsList.length > 0 ? "warn" : "plain" };
+        return {
+          id,
+          label: "Events Detected",
+          value: eventCountLabel(eventsStatus),
+          tone: eventsStatus?.state === "counted" && eventsStatus.count > 0 ? "warn" : "plain",
+        };
       case "correlation.number.max_g":
         if (!hasTelemetry) return null;
         return gPeakNumber(id, "Peak Combined G", gCircleStats.maxG);
@@ -552,7 +620,8 @@ function CorrelationCockpitContent() {
     row("Duration", auditTrail ? (datasetDuration === null ? "Not available" : datasetDuration.toFixed(1)) : null, datasetDuration === null ? undefined : "s"),
     row("Timestamp quality", timestampQualityLabel(datasetQuality)),
     row("Resampling grid", resamplingGridLabel(datasetQuality, datasetRateAssumed)),
-    row("Events detected", hasTelemetry ? `${eventsList.length}` : null),
+    row("Events detected", hasTelemetry ? eventCountLabel(eventsStatus) : null),
+    row("Event detection", eventDetectionNote(eventsStatus)),
     row("Peak combined G", hasTelemetry ? gPeakText(gCircleStats.maxG) : null, gCircleStats.maxG === null ? undefined : "G"),
     row("Peak lateral G", hasTelemetry ? gPeakText(gCircleStats.latG) : null, gCircleStats.latG === null ? undefined : "G"),
     row("Peak longitudinal G", hasTelemetry ? gPeakText(gCircleStats.longG) : null, gCircleStats.longG === null ? undefined : "G"),
@@ -560,16 +629,22 @@ function CorrelationCockpitContent() {
     row("Compared channel", activeChannelData?.name ?? null),
     row(
       "R2",
-      activeChannelData?.metrics?.r_squared != null ? `${activeChannelData.metrics.r_squared}` : null,
+      scoreNote
+        ? "Not scored"
+        : activeChannelData?.metrics?.r_squared != null
+        ? `${activeChannelData.metrics.r_squared}`
+        : null,
     ),
     row(
       "RMSE",
-      activeChannelData?.metrics?.rmse != null
+      scoreNote
+        ? "Not scored"
+        : activeChannelData?.metrics?.rmse != null
         ? `${activeChannelData.metrics.rmse} ${activeChannelData.unit}`
         : null,
     ),
-    row("Bias diagnosis", activeChannelData?.metrics?.systematic_bias?.status ?? null),
-    row("Epistemic label", displayEpistemicLabel ?? null),
+    row("Bias diagnosis", scoreNote ? null : activeChannelData?.metrics?.systematic_bias?.status ?? null),
+    row("Epistemic label", scoreNote ? "NOT SCORED" : displayEpistemicLabel ?? null),
   ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
 
   return (
@@ -595,19 +670,22 @@ function CorrelationCockpitContent() {
             data={modelComparisonData}
             activeR2={activeR2}
             referenceIsSynthetic={referenceIsSynthetic}
+            derivedScoreNote={derivedScoreNote}
             heroes={[
               {
                 label: "R2",
                 value:
-                  activeChannelData?.metrics?.r_squared != null
+                  derivedScoreNote
+                    ? null
+                    : activeChannelData?.metrics?.r_squared != null
                     ? Number(activeChannelData.metrics.r_squared)
                     : null,
                 decimals: 4,
               },
               {
                 label: "RMSE",
-                value: activeChannelData?.metrics?.rmse ?? null,
-                unit: activeChannelData?.unit,
+                value: derivedScoreNote ? null : activeChannelData?.metrics?.rmse ?? null,
+                unit: derivedScoreNote ? undefined : activeChannelData?.unit,
               },
               { label: "Peak Combined", value: hasTelemetry ? gCircleStats.maxG : null, unit: "G", decimals: 2 },
             ]}
@@ -742,6 +820,28 @@ function CorrelationCockpitContent() {
               </span>
             )}
             {isSampleDataset && <SampleDemoTelemetryBadge size="sm" />}
+            <label
+              className="flex cursor-pointer items-center gap-1.5 rounded border border-signal/40 bg-signal/10 px-2 py-0.5 font-mono text-xs text-signal hover:bg-signal/20"
+              data-testid="correlation-replace-csv-label"
+            >
+              <Upload size={11} />
+              <span>Load another CSV</span>
+              <input
+                type="file"
+                accept=".csv"
+                onChange={handleCsvUpload}
+                className="hidden"
+                data-testid="correlation-replace-csv"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={clearDataset}
+              data-testid="correlation-clear-dataset"
+              className="rounded border border-hairline bg-carbon px-2 py-0.5 font-mono text-xs text-zinc-300 hover:border-signal hover:text-signal"
+            >
+              Clear dataset
+            </button>
           </div>
           <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
             <span className="font-bold text-zinc-200">MEASURED DATA</span>
@@ -1030,7 +1130,7 @@ function CorrelationCockpitContent() {
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-white flex items-center gap-2">
                     <Zap className="w-4 h-4 text-signal" />
-                    <span>Detected Events ({eventsList.length})</span>
+                    <span>Detected Events{eventsStatus?.state === "counted" ? ` (${eventsStatus.count})` : ""}</span>
                   </h2>
                   <span className="text-xs font-mono text-neutral-400">11 Categories</span>
                 </div>
@@ -1038,7 +1138,9 @@ function CorrelationCockpitContent() {
                 <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
                   {eventsList.length === 0 && (
                     <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950 text-xs text-neutral-400 font-mono">
-                      No events detected in the loaded telemetry. Load a CSV to run the deterministic detector.
+                      {eventsStatus?.state === "unavailable"
+                        ? `Event detection is not available for this dataset: ${eventsStatus.reason}.`
+                        : "No events detected in the loaded telemetry. Load a CSV to run the deterministic detector."}
                     </div>
                   )}
                   {eventsList.map((ev, idx) => {
@@ -1231,13 +1333,21 @@ function CorrelationCockpitContent() {
                             : "bg-signal/20 text-signal border border-signal/40"
                         }`}
                       >
-                        {displayEpistemicLabel}
+                        {scoreNote ? "NOT SCORED" : displayEpistemicLabel}
                       </span>
                     </div>
                     <h3 className="text-xl font-bold text-white mt-0.5">{activeChannelData.name}</h3>
                     {isDerivedChannel(activeChannelData.channel_key, derivedChannels) && (
                       <p className="text-xs text-neutral-300 mt-1" data-testid="correlation-derived-active">
                         The measured trace here is derived, not measured: {derivedChannels[activeChannelData.channel_key]}
+                      </p>
+                    )}
+                    {scoreNote && (
+                      <p
+                        className="text-xs text-signal mt-1 max-w-3xl leading-relaxed"
+                        data-testid="correlation-derived-score-note"
+                      >
+                        {scoreNote}
                       </p>
                     )}
                   </div>
@@ -1286,10 +1396,16 @@ function CorrelationCockpitContent() {
                       )}
                     </div>
                     <div className="text-neutral-400">
-                      R² = <strong className={r2Ok ? "text-signal" : "text-signal"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
-                      <strong className="text-signal">
-                        {activeChannelData.metrics.rmse} {activeChannelData.unit}
-                      </strong>
+                      {derivedScoreNote ? (
+                        <span data-testid="correlation-derived-chart-score">NOT SCORED &mdash; derived channel</span>
+                      ) : (
+                        <>
+                          R² = <strong className={r2Ok ? "text-signal" : "text-signal"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
+                          <strong className="text-signal">
+                            {activeChannelData.metrics.rmse} {activeChannelData.unit}
+                          </strong>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -1436,13 +1552,15 @@ function CorrelationCockpitContent() {
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Residual RMSE</div>
                   <div className="text-lg font-bold text-signal mt-0.5">
-                    {activeChannelData.metrics.rmse} {activeChannelData.unit}
+                    {derivedScoreNote ? "Not scored" : `${activeChannelData.metrics.rmse} ${activeChannelData.unit}`}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Mean Bias Offset</div>
                   <div className="text-lg font-bold text-signal mt-0.5">
-                    {activeChannelData.metrics.systematic_bias?.offset} {activeChannelData.unit}
+                    {derivedScoreNote
+                      ? "Not scored"
+                      : `${activeChannelData.metrics.systematic_bias?.offset} ${activeChannelData.unit}`}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
