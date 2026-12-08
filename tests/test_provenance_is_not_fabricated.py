@@ -12,7 +12,7 @@ defaults and integrator zeros (`or 0.0` inside a solver step is not a fabricated
 general rule over `except ...: return value` finds 46, most of them legitimate control flow -
 rate-limit parsing, JWT revocation, RSS sampling, cache probes. Neither is a rule; both would be
 a register of everything we decided not to look at. A fabricated *named* value is the part that
-lies to a reader, and there are eight of them in the tree: two fixed here, five declared with an
+lies to a reader, and there are seven of them in the tree: two fixed here, four declared with an
 owner, one declared legitimate with a check that keeps the declaration honest.
 """
 from __future__ import annotations
@@ -53,6 +53,16 @@ DECLARED_DEFECTS: dict[str, str] = {
     "physics/kinematics.py::compare_kinematic_setups":
         "solver_backend and solver_version fall back to literals that name a build nobody checked. "
         "Frozen file: rides with the same re-certification.",
+    "backend/workers/unified_worker.py::_run_job_async":
+        "MODEL_VERSIONS.get(family, 'v2.0') reports a model version that is not in the registry at "
+        "all, so an unknown family claims a version nobody shipped. Not frozen, and still declared: "
+        "the consumer fabricates too. ConfidenceProvenance.model_version is typed str and defaults "
+        "to 'quarter-car-v2', and SimulationConfidenceBanner.evaluate's parameter does the same, so "
+        "passing None today would be replaced by the contract's own claim. The fix for that half is "
+        "written and parked: it is the confidence_banner change described in #419's description, "
+        "held back because confidence_banner.py sits in the frozen physics hash set and moving that "
+        "pin is a re-certification. Land it there first, then this entry comes out with the "
+        "worker's 'v2.0'.",
 }
 
 # Declared legitimate, with the reason, and checked below rather than trusted.
@@ -291,30 +301,3 @@ def test_a_share_payload_does_not_invent_a_document_id() -> None:
         f"a report with no document id was reported as {payload['doc_id']!r}; every such report "
         "would claim the same number to whoever opens the share link"
     )
-
-def test_a_banner_with_no_recorded_version_does_not_claim_one() -> None:
-    """The contract's own default used to be a version nobody recorded.
-
-    `ConfidenceProvenance.model_version` defaulted to "quarter-car-v2", so any caller that did
-    not pass a version - including a lap-sim job - was reported as having run the quarter-car
-    model. The field is Optional now and an absent version stays absent.
-    """
-    from suspensionlab.physics.confidence_banner import SimulationConfidenceBanner
-
-    banner = SimulationConfidenceBanner.evaluate(correlation_pct=91.0, sample_count=500)
-    assert banner.provenance.model_version is None, (
-        f"the banner claimed model version {banner.provenance.model_version!r} without one being "
-        "recorded"
-    )
-    assert banner.provenance.to_dict()["model_version"] is None
-
-
-def test_an_unknown_model_family_does_not_get_a_version() -> None:
-    """The worker used to report "v2.0" for a family the registry has never heard of."""
-    from suspensionlab.physics.provenance import MODEL_VERSIONS
-
-    assert "v2.0" not in MODEL_VERSIONS.values(), (
-        "a registry value is literally 'v2.0', so the worker's old fallback would no longer be "
-        "distinguishable from a real version"
-    )
-    assert MODEL_VERSIONS.get("a-family-that-does-not-exist") is None

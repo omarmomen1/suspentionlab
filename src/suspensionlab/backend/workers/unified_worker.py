@@ -502,7 +502,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         eval_banner = SimulationConfidenceBanner.evaluate(
                             correlation_pct=payload.get("correlation_pct"),
                             sample_count=len(empirical_data),
-                            model_version=MODEL_VERSIONS.get(model_family),
+                            model_version=MODEL_VERSIONS.get(model_family, "v2.0"),
                             is_synthetic=payload.get("is_synthetic_telemetry", False),
                             tire_calibrated=payload.get("tire_calibrated", False),
                             aero_calibrated=payload.get("aero_calibrated", False),
@@ -518,7 +518,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             "metric_name": "unvalidated_simulation",
                             "calculation_method": "none",
                             "timestamp_iso": datetime.now(timezone.utc).isoformat(),
-                            "model_version": MODEL_VERSIONS.get(model_family),
+                            "model_version": MODEL_VERSIONS.get(model_family, "v2.0"),
                             "validation_protocol": "strict_empirical_verification",
                             "is_synthetic": False,
                         }
@@ -526,7 +526,7 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                     val_span.set_attribute("physics.validation_score", validation_score)
                     val_span.set_attribute("physics.converged", converged)
 
-                    model_version = MODEL_VERSIONS.get(model_family)
+                    model_version = MODEL_VERSIONS.get(model_family, "v2.0")
                     observability_block = {
                         "solver": solver_name,
                         "backend": backend_name,

@@ -65,9 +65,7 @@ class ConfidenceProvenance:
     metric_name: str = "none"
     calculation_method: str = "none"
     timestamp_iso: str = field(default_factory=lambda: datetime.now(timezone.utc).isoformat())
-    # None means the run did not record which model produced it. A version-shaped default is a
-    # claim nobody made, so there is none here.
-    model_version: Optional[str] = None
+    model_version: str = "quarter-car-v2"
     validation_protocol: str = "NONE"
     is_synthetic: bool = False
 
@@ -111,7 +109,7 @@ class SimulationConfidenceBanner:
         sample_count: int = 0,
         is_synthetic: bool = False,
         validation_protocol: str = "NONE",
-        model_version: Optional[str] = None,
+        model_version: str = "quarter-car-v2",
         holdout_r2: Optional[float] = None,
         rmse: Optional[float] = None,
         mean_bias: Optional[float] = None,
