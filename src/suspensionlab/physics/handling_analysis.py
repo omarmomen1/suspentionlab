@@ -925,7 +925,10 @@ def build_handling_provenance(
     return {
         "handling_run_id": f"HRUN-{uuid.uuid4().hex[:8].upper()}",
         "setup_id": setup_id,
-        "kinematics_study_id": kinematics_study_id or "KIN-DEFAULT-LUT",
+        # None means no kinematics study was supplied. The model then runs its canonical default
+        # kinematics; that is not a study, and naming one here put a LUT id on the screen that no
+        # study ever produced.
+        "kinematics_study_id": kinematics_study_id,
         "solver_versions": {
             "handling_dynamics": "2.4.0-BDF",
             "kinematics_facade": "1.2.0-Multibody",
