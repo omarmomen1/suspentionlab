@@ -32,7 +32,6 @@ import {
   SETUP_SENS_INVENTORY,
   SETUP_ENG_INVENTORY,
 } from "./inventories-setup-analysis";
-import { AI_ENGINEER_INVENTORY } from "../../app/ai-engineer/inventory";
 import { CAE_INVENTORY } from "../../app/cae/inventory";
 import { COMPARE_INVENTORY } from "../../app/compare/inventory";
 import { DIGITAL_TWIN_INVENTORY } from "../../app/digital-twin/inventory";
@@ -58,7 +57,6 @@ export const STUDIO_INVENTORIES: Record<string, StudioItem[]> = {
   "14dof": lap14Inventory(true),
   active: ACTIVE_INVENTORY,
   aero: AERO_INVENTORY,
-  "ai-engineer": AI_ENGINEER_INVENTORY,
   apexsim: APEXSIM_INVENTORY,
   audit: AUDIT_INVENTORY,
   cae: CAE_INVENTORY,

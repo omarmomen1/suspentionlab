@@ -45,7 +45,7 @@ export const QCAR_DETAILS: StudioItem[] = [
   // Page actions.
   item("qcar.action.cancel_run", "Cancel the running simulation", "action", 3),
   item("qcar.action.save_setup", "Save setup to the garage", "action", 3),
-  item("qcar.action.auto_tune", "AI auto-tune", "action", 3),
+  item("qcar.action.auto_tune", "Auto-tune", "action", 3),
   item("qcar.action.export_pdf", "Export the studio PDF", "action", 3),
   item("qcar.action.export_data", "Export the results", "action", 3),
   item("qcar.action.history", "Simulation history", "action", 3),
@@ -80,7 +80,7 @@ export const QCAR_DETAILS: StudioItem[] = [
   item("qcar.detail.ledger_dock", "Quarter-car ledger", "detail", 3),
   item("qcar.detail.loading_overlay", "Run progress overlay", "detail", 3),
   item("qcar.detail.param_error", "Parameter validation error", "detail", 3),
-  item("qcar.detail.ai_proposal", "AI auto-tune proposal", "detail", 3),
+  item("qcar.detail.ai_proposal", "Auto-tune proposal", "detail", 3),
 ];
 
 export const QCAR_INVENTORY: StudioItem[] = [...QCAR_NUMBERS, ...QCAR_PANELS, ...QCAR_DETAILS];

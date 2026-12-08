@@ -286,16 +286,6 @@ export default function CommandPalette() {
                   </div>
                 </Command.Item>
 
-                <Command.Item
-                  onSelect={() => runCommand(() => router.push("/ai-engineer"))}
-                  className="flex items-center gap-2.5 px-3 py-2.5 my-0.5 text-xs text-zinc-200 rounded-lg cursor-pointer aria-selected:bg-zinc-800 aria-selected:text-signal transition-colors"
-                >
-                  <Sparkles size={15} className="text-signal" />
-                  <div>
-                    <span className="font-medium">Engineering AI Copilot</span>
-                    <span className="text-xs text-zinc-400 block">5-part evidence-backed root cause investigation</span>
-                  </div>
-                </Command.Item>
               </Command.Group>
 
               <Command.Group heading="General &amp; Documentation" className="px-2 py-1 text-xs font-semibold text-zinc-400 border-t border-zinc-800 mt-2 pt-2">

@@ -10,8 +10,7 @@ Covers:
      lap_completed=False / solver_converged=False / lap_time_s=None.
   3. Full-car & quarter-car honesty: NaN/Inf -> DIVERGED, symmetric_input flag,
      overdamped/unidentified damping ratios return None + mode_status.
-  4. Security & monetization: Gumroad verify sends increment_uses_count=false,
-     /ai/approve derives role from the server-side session only.
+  4. Security & monetization: Gumroad verify sends increment_uses_count=false.
 """
 
 import math
@@ -294,54 +293,8 @@ def test_gumroad_verify_does_not_increment_uses(monkeypatch):
         assert payload.get("license_key") == "LICENSE-KEY"
 
 
-def test_ai_approve_rejects_client_supplied_role():
-    """A session-less or Viewer caller posting approver_role=CHIEF_RACE_ENGINEER
-    must be denied: role derives only from the verified session."""
-    from suspensionlab.physics.ai_engineering_authority import (
-        AIEngineeringToolRegistry, RBACPermissionDenied,
-    )
-
-    viewer = types.SimpleNamespace(
-        team_role="VIEWER", org_role=None, is_admin=False,
-        name="Vic Viewer", email="viewer@example.com",
-    )
-    with pytest.raises(RBACPermissionDenied):
-        AIEngineeringToolRegistry.approve_decision_with_gate(
-            decision_id="dec-1",
-            approver_name="Vic Viewer",
-            approver_role="CHIEF_RACE_ENGINEER",  # spoofed client claim
-            autonomous_request=False,
-            user_context=viewer,
-        )
-    # No session at all: denied even with a client role claim
-    with pytest.raises(RBACPermissionDenied):
-        AIEngineeringToolRegistry.approve_decision_with_gate(
-            decision_id="dec-1",
-            approver_name="Mallory",
-            approver_role="CHIEF_RACE_ENGINEER",
-            autonomous_request=False,
-            user_context=None,
-        )
 
 
-def test_ai_approve_signs_with_session_identity(monkeypatch):
-    from suspensionlab.physics.ai_engineering_authority import AIEngineeringToolRegistry
-
-    monkeypatch.setenv("DECISION_HMAC_SECRET", "x" * 48)
-    engineer = types.SimpleNamespace(
-        team_role="ENGINEER", org_role=None, is_admin=False,
-        name="Real Engineer", email="eng@example.com",
-    )
-    res = AIEngineeringToolRegistry.approve_decision_with_gate(
-        decision_id="dec-2",
-        approver_name="Spoofed Name",          # must be overridden by session
-        approver_role="VIEWER",                # must be ignored
-        autonomous_request=False,
-        user_context=engineer,
-    )
-    assert res["approver_role"].lower() == "engineer"
-    assert res["approver_name"] == "Real Engineer"
-    assert res["hmac_signature"]
 
 
 def test_dynamic_lap_api_response_honesty():
@@ -396,67 +349,6 @@ def _session_user(role):
     return u
 
 
-def test_route_ai_approve_viewer_spoofed_role_gets_403(monkeypatch):
-    """POST /api/v1/ai/approve: the route passes the server-side session user into
-    approve_decision_with_gate; a Viewer spoofing CHIEF_RACE_ENGINEER gets HTTP 403."""
-    from fastapi.testclient import TestClient
-    from suspensionlab.backend.api.routes import ai_engineer_routes as aer
-    from suspensionlab.backend.security.auth import verify_api_key
-    from suspensionlab.physics.ai_engineering_authority import AIEngineeringToolRegistry
-
-    seen = {}
-    real = AIEngineeringToolRegistry.approve_decision_with_gate
-
-    def spy(*a, **kw):
-        seen["user_context"] = kw.get("user_context")
-        seen["approver_role"] = kw.get("approver_role")
-        return real(*a, **kw)
-
-    monkeypatch.setattr(AIEngineeringToolRegistry, "approve_decision_with_gate", staticmethod(spy))
-    viewer = _session_user("VIEWER")
-    client = TestClient(_route_app(aer.router, overrides={verify_api_key: lambda: viewer}))
-    r = client.post("/api/v1/ai/approve", json={
-        "decision_id": "dec-viewer", "approver_name": "Vic Viewer",
-        "approver_role": "CHIEF_RACE_ENGINEER", "autonomous_request": False,
-    })
-    assert r.status_code == 403, r.text
-    assert seen["user_context"] is viewer          # real session, not a client claim
-    assert seen["approver_role"] == "CHIEF_RACE_ENGINEER"  # claim only reaches the gate as untrusted input
-
-    # An authorised engineer session is accepted and signed with the SESSION identity.
-    # The DB dependency is overridden and record_audit_event is mocked, so the test
-    # exercises the route and the audit metadata without a database.
-    from suspensionlab.backend.database.core import get_db_dependency
-    import suspensionlab.backend.security.audit as audit_mod
-    audit_calls = []
-
-    async def fake_record_audit_event(db, event_type, **kw):
-        audit_calls.append({"event_type": event_type, **kw})
-
-    monkeypatch.setattr(audit_mod, "record_audit_event", fake_record_audit_event)
-    monkeypatch.setenv("DECISION_HMAC_SECRET", "x" * 48)
-    eng = _session_user("ENGINEER")
-    eng.organization_id = "org-wave6-test"
-
-    async def fake_db():
-        yield object()
-
-    client2 = TestClient(_route_app(aer.router, overrides={
-        verify_api_key: lambda: eng, get_db_dependency: fake_db}))
-    r2 = client2.post("/api/v1/ai/approve", json={
-        "decision_id": "dec-eng", "approver_name": "Spoofed Name",
-        "approver_role": "VIEWER", "autonomous_request": False,
-    })
-    assert r2.status_code == 200, r2.text
-    assert r2.json()["approver_name"] == "Route Tester"
-    assert len(audit_calls) == 1
-    md = audit_calls[0]["metadata"]
-    assert audit_calls[0]["event_type"] == "ai.decision.approved"
-    assert md["approver_name"] == "Route Tester"          # session identity, not the claim
-    assert md["approver_role"]                              # non-null
-    assert md["hmac_signature"] and len(md["hmac_signature"]) == 64
-    assert md["approved_at"]
-    assert audit_calls[0]["organization_id"] == "org-wave6-test"
 
 
 def test_route_quarter_car_overdamped_serializes_200(monkeypatch):

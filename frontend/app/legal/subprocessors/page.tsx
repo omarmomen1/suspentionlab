@@ -23,13 +23,6 @@ const ROWS: Row[] = [
     url: "https://neon.tech/privacy-policy",
   },
   {
-    name: "Google (Gemini) and Groq",
-    purpose: "AI Engineer inference: diagnosis, setup reasoning, narrative drafting.",
-    data: "The prompt content for a request: run results and the question asked. Not used to train models.",
-    region: "US",
-    url: "https://ai.google.dev/gemini-api/terms",
-  },
-  {
     name: "Gumroad",
     purpose: "Self-serve licence checkout and licence-key delivery.",
     data: "Purchaser name, email, payment method handled by Gumroad.",

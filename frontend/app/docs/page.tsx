@@ -215,7 +215,7 @@ export default function DocsPage() {
                 { method: "POST", path: "/simulate",           desc: "Run a 2-DOF quarter car simulation. Returns time series, frequency domain, and KPIs." },
                 { method: "POST", path: "/simulate/half-car",  desc: "4-DOF half car simulation with pitch coupling." },
                 { method: "POST", path: "/simulate/full-car",  desc: "7-DOF full car with roll, pitch, and lateral load transfer." },
-                { method: "POST", path: "/auto-tune",          desc: "AI-driven L-BFGS-B optimiser. Returns optimal k_s and c for minimum weighted RMS acceleration." },
+                { method: "POST", path: "/auto-tune",          desc: "L-BFGS-B optimiser over the quarter-car model. Returns optimal k_s and c for minimum weighted RMS acceleration." },
                 { method: "POST", path: "/auth/login",         desc: "Authenticate with email + password. Returns a JWT Bearer token." },
                 { method: "GET",  path: "/profiles",           desc: "List all vehicle profiles belonging to the authenticated user." },
                 { method: "POST", path: "/billing/checkout",   desc: "Create a Gumroad Checkout Session. Returns a URL to redirect the user to." },

@@ -59,10 +59,6 @@ async def test_search_returns_no_invented_sessions_or_vehicles(db):
         assert "vehicles" not in cats, q
 
 
-def test_ai_engineer_object_ids_skip_missing():
-    from suspensionlab.backend.api.routes.ai_engineer_routes import _object_ids
-    assert _object_ids({"object_id": "A"}, {"object_id": None}, {}) == ["A"]
-    assert _object_ids({}, {}) == []
 
 
 @pytest.mark.asyncio

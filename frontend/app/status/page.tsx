@@ -12,7 +12,7 @@ type Probe = {
 
 const SLO = [
   ["P1 — platform unavailable or solves failing for all users", "First response 2 business hours", "Workaround or rollback within 1 business day"],
-  ["P2 — one workflow broken (exports, reports, AI Engineer)", "First response 1 business day", "Fix or documented workaround within 3 business days"],
+  ["P2 — one workflow broken (exports, reports)", "First response 1 business day", "Fix or documented workaround within 3 business days"],
   ["P3 — question, cosmetic defect, feature request", "First response 2 business days", "Tracked; no committed date"],
 ];
 

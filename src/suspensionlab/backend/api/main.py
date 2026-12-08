@@ -292,10 +292,6 @@ app.include_router(users.router, prefix="/api/v1", dependencies=[Depends(RateLim
 app.include_router(users.router, dependencies=[Depends(RateLimiter("rate_limit_login"))])
 
 # ── Revolutionary Features ────────────────────────────────────────────────────
-from suspensionlab.backend.api.routes.ai_engineer_routes import router as ai_router
-app.include_router(ai_router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
-app.include_router(ai_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
-
 from suspensionlab.backend.api.routes.share_routes import router as share_router
 app.include_router(share_router, prefix="/api/v1")  # GET /reports/{token} is public; POST requires auth via frontend
 app.include_router(share_router)

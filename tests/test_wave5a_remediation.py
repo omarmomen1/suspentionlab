@@ -16,7 +16,6 @@ Covers:
  10. /scim/v2/status honest configuration status
  11. /setup-engineering/manifest structured empty baseline
  12. /parameter-trust structured UNASSESSED baseline (no raw 404)
- 13. /ai/chat deterministic fallback (never unhandled 500)
 """
 
 import json
@@ -553,40 +552,9 @@ def test_parameter_trust_missing_parameter_returns_unassessted_baseline():
 # 13. AI chat deterministic fallback
 # ─────────────────────────────────────────────────────────────────────────────
 
-def test_ai_chat_never_unhandled_500_on_service_failure():
-    from fastapi.testclient import TestClient
-    from suspensionlab.backend.api.routes import ai_engineer_routes as air
-    from suspensionlab.backend.security.auth import verify_api_key
-
-    app = _make_app_with_router(air.router, {verify_api_key: lambda: _fake_user()})
-    client = TestClient(app)
-
-    class _Boom:
-        @staticmethod
-        def calculate_physics_diagnosis_and_setup(**kwargs):
-            raise RuntimeError("simulated provider failure")
-
-    import suspensionlab.backend.services.ai_race_engineer_service as svc_mod
-    original = svc_mod.AIRaceEngineerService.calculate_physics_diagnosis_and_setup
-    svc_mod.AIRaceEngineerService.calculate_physics_diagnosis_and_setup = staticmethod(
-        _Boom.calculate_physics_diagnosis_and_setup
-    )
-    try:
-        r = client.post("/api/v1/ai/chat", json={
-            "problem": "a completely custom free-form prompt that breaks the pipeline",
-            "params": {},
-        })
-    finally:
-        svc_mod.AIRaceEngineerService.calculate_physics_diagnosis_and_setup = original
-
-    assert r.status_code == 200, r.text
-    body = r.json()
-    assert body["simulated"] is False
-    assert body["confidence"] == 0.0
-    assert "could not complete" in body["diagnosis"]
 
 
-# ── Omar review round (2026-11-26): sweep sign fix, ai/chat root cause, CAE ingest ──
+# ── Omar review round (2026-11-26): sweep sign fix, CAE ingest ──
 
 def test_sweep_tire_load_uses_rhs_sign_convention():
     """tire_load_var post-processing must use F_t = k_t*(z_r - z_u) (rhs sign),
@@ -608,19 +576,6 @@ def test_reference_solver_clamps_tension_side_in_reported_metric():
     assert "tire_load_var = np.maximum(tire_load_var, -static_tire_load)" not in src
 
 
-def test_ai_race_engineer_custom_prompts_all_intents_no_crash():
-    """Root cause of live /ai/chat 500s: target_zeta was only bound in two of
-    four intent branches. Every intent class must produce a real answer."""
-    from suspensionlab.backend.services.ai_race_engineer_service import AIRaceEngineerService
-    for prob in [
-        "my car feels nervous on corner entry at spa, what should I change?",
-        "the rear is loose and snaps on exit",
-        "completely unrelated custom question about setup balance",
-        "ride is harsh over kerbs",
-    ]:
-        r = AIRaceEngineerService.calculate_physics_diagnosis_and_setup(problem=prob, params={})
-        assert r["diagnosis"], prob
-        assert r["recommendations"] or r["best_feasible"] is not None
 
 
 def test_cae_normalize_ingest_populates_time_grid_fields():
