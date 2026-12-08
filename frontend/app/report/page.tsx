@@ -14,6 +14,7 @@ import Plot from "../../components/sim/Plot";
 import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { classifyReportLoadError } from "../../lib/reportLoadError";
+import { createRunLoadGuard } from "../../lib/reportLoadOnce";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { alertModal } from "../../components/sim/ModalHost";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
@@ -76,8 +77,17 @@ function ReportContent() {
 
   const reportRef = useRef<HTMLDivElement>(null);
   const benchmarkFallbackAttemptedRef = useRef<boolean>(false);
+  // One create_from_run POST per run per visit; see lib/reportLoadOnce.ts.
+  const runLoadGuard = useRef(createRunLoadGuard());
 
   useEffect(() => {
+    // loadReportForRun writes the active run into the workspace context, which
+    // changes queryRunId and runs this effect again. Without this check that second
+    // pass posts create_from_run a second time for the run that was just created.
+    if (queryRunId && runLoadGuard.current.hasRun(queryRunId)) {
+      setLoading(false);
+      return;
+    }
     async function init() {
       benchmarkFallbackAttemptedRef.current = false;
       setLoading(true);
@@ -135,6 +145,7 @@ function ReportContent() {
       });
       setSelectedRunLabel(runIdOrLabel);
       setSimulation({ activeRunId: runIdOrLabel });
+      runLoadGuard.current.mark(runIdOrLabel, activeBaseline || "");
 
       if (recordRes.token) {
         const fullRecord = await ReportsApi.getReportRecord(recordRes.token).catch(() => null);
