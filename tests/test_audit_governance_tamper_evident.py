@@ -560,3 +560,89 @@ async def test_audit_api_routes_end_to_end(test_db: AsyncSession):
     assert body["chain_integrity"] == "VERIFIED_VALID"
     assert body["total_records"] == 3
     assert body["verification_algorithm"] == "SHA-256 Tamper-Evident Hash Chain"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 9. REPLAY MAY NOT INVENT AN ISSUANCE
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _parked_failed_entry(test_db, event_type: str, artifact_id: str, metadata=None) -> AuditOutbox:
+    """The row record_audit_event's fail-safe leaves behind when the audit write failed."""
+    entry = AuditOutbox(
+        idempotency_key=str(uuid.uuid4()),
+        event_type=event_type,
+        artifact_id=artifact_id,
+        event_data=metadata or {"token": artifact_id},
+        status="FAILED",
+        last_error="Audit event recording failed: connection reset by peer",
+        retry_count=1,
+    )
+    test_db.add(entry)
+    await test_db.commit()
+    return entry
+
+
+@pytest.mark.asyncio
+async def test_a_refused_artifact_gains_no_issued_row_on_flush(test_db):
+    """A share that was refused must not appear in the ledger as issued after a flush.
+
+    require_audit_event refuses the artifact when its audit row cannot be written, so the
+    caller answered 503 and no share token ever left the building. The attempt is parked in
+    the outbox as FAILED. The flush used to replay that row through record_audit_event, which
+    put a REPORT_SHARED row in the tamper-evident chain for a share that does not exist: the
+    trail then says the artifact was issued when it was refused.
+    """
+    token = "share-refused-0001"
+    entry = await _parked_failed_entry(test_db, "REPORT_SHARED", token)
+
+    metrics = await process_audit_outbox(test_db, max_batch=10)
+
+    rows = (await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == token))).scalars().all()
+    assert rows == [], "a refused share must not gain an issued row on replay"
+    assert metrics["processed"] == 0
+    assert metrics["refused"] == 1
+    await test_db.refresh(entry)
+    assert entry.status == "DEAD_LETTER"
+    assert "refused" in (entry.last_error or "")
+    assert "never" in (entry.last_error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_successful_retry_is_not_doubled_by_the_refusal_it_left_behind(test_db):
+    """One artifact, one issuance row, even though the first attempt left a FAILED entry.
+
+    The user retried and the retry went out, writing its own REPORT_SHARED row. The first
+    attempt's parked entry is still in the outbox. A flush must recognise that the artifact
+    and event are already recorded instead of writing a second row for the same share.
+    """
+    token = "share-issued-0002"
+    await record_audit_event(db=test_db, event_type="REPORT_SHARED", artifact_id=token, metadata={"token": token})
+    stale = await _parked_failed_entry(test_db, "REPORT_SHARED", token)
+
+    metrics = await process_audit_outbox(test_db, max_batch=10)
+
+    rows = (await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == token))).scalars().all()
+    assert len(rows) == 1, "a retry must not be double-rowed by the refusal it left behind"
+    assert metrics["duplicate"] == 1
+    assert metrics["processed"] == 0
+    await test_db.refresh(stale)
+    assert stale.status == "PROCESSED"
+    assert "duplicate" in (stale.last_error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_failed_non_issuance_event_still_replays(test_db):
+    """The delivery guarantee is unchanged for events whose caller did not refuse.
+
+    A caller that swallowed the audit failure still left its only record in the outbox, so a
+    FAILED row for a non-issuance event must replay into the chain exactly as before.
+    """
+    entry = await _parked_failed_entry(test_db, "JOB_QUEUED", "JOB-0009", metadata={"duration_ms": 12})
+
+    metrics = await process_audit_outbox(test_db, max_batch=10)
+
+    assert metrics["processed"] == 1
+    rows = (await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == "JOB-0009"))).scalars().all()
+    assert len(rows) == 1
+    await test_db.refresh(entry)
+    assert entry.status == "PROCESSED"
