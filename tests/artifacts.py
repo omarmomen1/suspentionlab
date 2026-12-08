@@ -48,15 +48,69 @@ _BINARY_REASON = re.compile(
 _DATA_HINT = re.compile(r"(data/|\.json|\.csv|artifact|deliverable|ledger|manifest)", re.IGNORECASE)
 
 
-def classify(reason: str):
-    """Return the artifact class for a failure reason, or None for a real failure."""
+LEDGER = TESTS / "unproven_artifacts.json"
+
+# Why a declared artifact is unprovable. Computed from the repo, never typed in by hand.
+LICENSED = "licensed_dataset"      # a producer exists but needs the Stanford CSV, or it is the CSV
+NO_PRODUCER = "no_producer"        # nothing in the repo can generate it
+
+_PATH = re.compile(r"((?:[A-Za-z0-9_.~/-]*?/)?(?:data/)?[A-Za-z0-9_.-]+\.(?:json|csv|db))")
+
+
+def named_paths(reason: str) -> List[str]:
+    """Repo-relative `data/...` paths a failure message names. Bare phase filenames resolve under data/."""
+    out: List[str] = []
+    for raw in _PATH.findall(reason or ""):
+        raw = raw.replace("\\", "/")
+        if "data/" in raw:
+            rel = "data/" + raw.split("data/", 1)[1]
+        elif "/" not in raw and raw.startswith("phase"):
+            rel = "data/" + raw
+        else:
+            continue
+        if rel not in out:
+            out.append(rel)
+    return out
+
+
+def load_ledger(path: pathlib.Path = LEDGER) -> dict:
+    import json
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def judge(reason: str, root: pathlib.Path = ROOT, ledger: dict | None = None):
+    """Decide whether a failure may become a named skip. Returns (kind, why) or None (a real failure).
+
+    A failure is only ever turned into a skip when ALL of these hold:
+      * its message is an artifact message (or a missing host binary),
+      * it names at least one artifact path,
+      * every artifact it names is ABSENT on disk,
+      * every artifact it names is on the declared unprovable list.
+    If a named artifact exists, the guard ran against it and the failure stands. If the message
+    names nothing, or names something undeclared, it stands. The default is red.
+    """
     if not reason:
         return None
     if _BINARY_REASON.search(reason):
-        return BINARY_RUNTIME
-    if _ARTIFACT_REASON.search(reason) and _DATA_HINT.search(reason):
-        return EXTERNAL_DATASET if "external" in reason.lower() else FROZEN_JSON
-    return None
+        return BINARY_RUNTIME, "host binary missing"
+    if not (_ARTIFACT_REASON.search(reason) and _DATA_HINT.search(reason)):
+        return None
+    paths = named_paths(reason)
+    if not paths:
+        return None
+    declared = (ledger if ledger is not None else load_ledger())["artifacts"]
+    whys = []
+    for rel in paths:
+        if (root / rel).exists() or rel not in declared:
+            return None
+        whys.append(declared[rel])
+    return (EXTERNAL_DATASET if LICENSED in whys else FROZEN_JSON), (LICENSED if LICENSED in whys else NO_PRODUCER)
+
+
+def classify(reason: str):
+    """Artifact class for a failure reason, or None for a real failure."""
+    verdict = judge(reason)
+    return verdict[0] if verdict else None
 
 
 @dataclass(frozen=True)
@@ -82,6 +136,13 @@ class Artifact:
         if "data/external" in text or "stanford_vw_golf" in text:
             return f"producer {self.producer} needs {STANFORD_CSV}, which is not in the repo (licence decision)"
         return ""
+
+    @property
+    def why_unprovable(self) -> str:
+        """LICENSED, NO_PRODUCER, or "" when it could be generated from a clean clone."""
+        if self.exists or self.generatable:
+            return ""
+        return NO_PRODUCER if self.producer is None and self.kind != EXTERNAL_DATASET else LICENSED
 
     @property
     def generatable(self) -> bool:

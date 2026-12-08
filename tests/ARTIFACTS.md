@@ -51,6 +51,22 @@ runs nothing and prints which producers it skipped and why. Once the dataset is 
 (or the manifests are committed), the same step generates them and the skip count drops without any
 test change. A behavioural failure does not match the classifier and stays red.
 
+## The gate's rule (Dec 8 2026)
+
+A guard whose artifact is present must FAIL. A guard may only skip when the failure message names
+an artifact that is (a) absent on disk and (b) declared unprovable in `tests/unproven_artifacts.json`.
+Anything else stays red, including a message that names nothing and a message that names an
+undeclared file. `tests.artifacts.judge` holds the rule; `classify` is a thin wrapper on it.
+
+The unprovable set is pinned by nodeid in the same ledger, with a budget. A guard that becomes
+unproven without being pinned fails the run, on any run. Losing a pinned guard, or exceeding the
+budget, fails a full run. The summary line a run prints is:
+
+    artifact gate: <N> guards unproven, <M> of them because the licensed Stanford dataset is absent (budget <N>/<M>)
+
+That tally rides on each report's `user_properties`, so it aggregates across pytest-xdist workers;
+a per-process list would print nothing on a parallel run.
+
 ## Why CI does not download the dataset
 
 With the Stanford CSV present, the producer chain turned 242 skips into runs, but 24 of them failed on numbers and

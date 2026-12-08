@@ -1,0 +1,71 @@
+"""The artifact gate's rule, tested without needing the artifacts it is about.
+
+The gate may only turn a failure into a named skip when the message names an artifact that is
+absent AND declared unprovable in tests/unproven_artifacts.json. Everything else stays red, and a
+guard that becomes unproven without being pinned fails the run.
+"""
+import pathlib
+
+from tests.artifacts import LICENSED, NO_PRODUCER, judge, load_ledger
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+
+# Built by concatenation on purpose: a literal path in a test file would be discovered as a new
+# declared artifact by tests.artifacts.discover(), which is the point of that scan.
+EXT = ".json"
+PRESENT = "data/" + "probe_present" + EXT
+DECLARED = "data/" + "probe_declared" + EXT
+OTHER = "data/" + "probe_other" + EXT
+BARE = "phase" + "probe_bare" + EXT
+
+
+def _ledger(artifacts: dict) -> dict:
+    return {"artifacts": artifacts, "budget": {}, "unproven_guards": []}
+
+
+def test_a_present_artifact_never_makes_a_failure_a_skip(tmp_path):
+    (tmp_path / "data").mkdir()
+    (tmp_path / PRESENT).write_text("{}")
+    ledger = _ledger({PRESENT: LICENSED})
+    assert judge(f"AssertionError: {PRESENT} must exist", root=tmp_path, ledger=ledger) is None
+
+
+def test_an_undeclared_artifact_never_makes_a_failure_a_skip(tmp_path):
+    ledger = _ledger({DECLARED: LICENSED})
+    assert judge(f"AssertionError: {OTHER} must exist", root=tmp_path, ledger=ledger) is None
+
+
+def test_a_declared_absent_artifact_is_unproven_with_its_reason(tmp_path):
+    ledger = _ledger({DECLARED: LICENSED, "data/" + BARE: NO_PRODUCER})
+    assert judge(f"AssertionError: {DECLARED} must exist", root=tmp_path, ledger=ledger)[1] == LICENSED
+    assert judge(f"AssertionError: {BARE} must exist", root=tmp_path, ledger=ledger)[1] == NO_PRODUCER
+
+
+def test_a_behavioural_failure_is_never_a_skip(tmp_path):
+    ledger = _ledger({DECLARED: LICENSED})
+    assert judge("AssertionError: assert 3 == 4", root=tmp_path, ledger=ledger) is None
+    assert judge("KeyError: 'v1.optimize'", root=tmp_path, ledger=ledger) is None
+
+
+def test_the_ledger_pins_every_declared_artifact_and_its_reason():
+    from tests.artifacts import discover
+
+    ledger = load_ledger()
+    declared = ledger["artifacts"]
+    for a in discover():
+        if a.why_unprovable:
+            assert a.path in declared, f"{a.path} is missing from tests/unproven_artifacts.json"
+            assert declared[a.path] == a.why_unprovable
+        else:
+            assert a.path not in declared, f"{a.path} is listed unprovable but could be generated"
+
+
+def test_the_budget_matches_the_pinned_set():
+    ledger = load_ledger()
+    pinned = set(ledger["unproven_guards"])
+    assert len(pinned) == ledger["budget"]["unproven_guards"]
+    licensed = sum(1 for p in pinned if p not in ledger["budget"]["non_licensed_guards"])
+    non_licensed = ledger["budget"]["non_licensed_guards"]
+    assert licensed == ledger["budget"]["licensed_dataset_guards"]
+    assert set(non_licensed) <= pinned
+    assert len(non_licensed) == len(pinned) - licensed

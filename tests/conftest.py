@@ -5,6 +5,7 @@ Shared test fixtures.
 import sys
 import os
 import json
+import pathlib
 import pytest
 from httpx import AsyncClient
 from unittest.mock import patch, AsyncMock, MagicMock
@@ -295,29 +296,44 @@ async def authenticated_client(client, mock_user, app_instance):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Wave 8: clean-clone artifact gate.
+# The clean-clone artifact gate (clean-clone artifact gate).
 #
-# `data/` is gitignored, so a fresh clone has none of the phase 3/5 provenance
-# artifacts those suites assert against. This gate converts exactly those
-# failures — and only those, matched on a missing-fixture reason that names a
-# data artifact — into a stated skip, and prints every converted test so the
-# skip can never hide. A behavioural failure does not match and stays red.
+# `data/` is gitignored, so a fresh clone lacks the phase 3/5 artifacts many guards read.
+# A failure becomes a named skip ONLY when `tests.artifacts.judge` says so: the message must name
+# an artifact, every named artifact must be absent on disk, and every one must be on the declared
+# list in tests/unproven_artifacts.json. An artifact that exists, or one nobody declared, leaves
+# the failure red.
+#
+# The tally rides on each skipped report (user_properties), not in a per-process list, so the
+# controller sees every worker's skips: the summary and the budget check work under pytest-xdist.
+# On a full run the exact set of unproven guards must equal the pinned set in the ledger.
 # ─────────────────────────────────────────────────────────────────────────────
-from collections import Counter as _Counter  # noqa: E402
+import json as _json  # noqa: E402
 
-from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, classify as _classify_artifact  # noqa: E402
+from tests.artifacts import BINARY_RUNTIME, LICENSED, judge as _judge_artifact, load_ledger as _load_ledger  # noqa: E402
 
-_ARTIFACT_SKIPS: list = []
+_GATE_KEY = "artifact_gate"
+_SELF_SKIPS = (
+    "dataset not present in clean clone",
+    "Authentic Stanford dataset not found",
+    "stanford_vw_golf_thunderhill_2023_11.csv is not in a clean clone",
+)
 
 
-def _artifact_reason(kind: str) -> str:
+def _artifact_reason(kind: str, why: str = "") -> str:
     if kind == BINARY_RUNTIME:
         detail = "host binary missing (FMPy / terraform)"
-    elif kind == EXTERNAL_DATASET:
-        detail = "external dataset not in the repo (data/external/stanford_vw_golf_thunderhill_2023_11.csv, licence decision)"
+    elif why == LICENSED:
+        detail = "needs the licensed dataset data/external/stanford_vw_golf_thunderhill_2023_11.csv, which is not in the repo"
     else:
-        detail = "provenance JSON not in a clean clone; its producer script needs the external dataset or does not exist"
-    return f"artifact gate [{kind}]: {detail}; see tests/ARTIFACTS.md"
+        detail = "reference artifact is declared unprovable: no producer script exists in the repo"
+    return f"unproven [{kind}/{why or 'binary'}]: {detail}; see tests/ARTIFACTS.md"
+
+
+def _mark(report, nodeid, kind, why):
+    report.user_properties.append((_GATE_KEY, _json.dumps([nodeid, kind, why])))
+    report.outcome = "skipped"
+    report.longrepr = (nodeid, None, _artifact_reason(kind, why))
 
 
 @pytest.hookimpl(hookwrapper=True, tryfirst=True)
@@ -325,11 +341,12 @@ def pytest_make_collect_report(collector):
     outcome = yield
     report = outcome.get_result()
     if getattr(report, "failed", False):
-        kind = _classify_artifact(str(report.longrepr))
-        if kind:
-            _ARTIFACT_SKIPS.append((collector.nodeid, kind))
-            report.outcome = "skipped"
-            report.longrepr = (str(getattr(collector, "fspath", "")), 0, _artifact_reason(kind))
+        verdict = _judge_artifact(str(report.longrepr))
+        if verdict:
+            if not hasattr(report, "user_properties"):
+                report.user_properties = []
+            _mark(report, collector.nodeid, *verdict)
+            report.longrepr = (str(getattr(collector, "fspath", "")), 0, _artifact_reason(*verdict))
             outcome.force_result(report)
 
 
@@ -337,26 +354,96 @@ def pytest_make_collect_report(collector):
 def pytest_runtest_makereport(item, call):
     outcome = yield
     report = outcome.get_result()
-    if report.skipped and "dataset not present in clean clone" in str(report.longrepr):
-        _ARTIFACT_SKIPS.append((item.nodeid, "external_dataset"))
-    if report.failed:
-        kind = _classify_artifact(str(report.longrepr))
-        if kind:
-            _ARTIFACT_SKIPS.append((item.nodeid, kind))
-            report.outcome = "skipped"
-            report.longrepr = (item.nodeid, None, _artifact_reason(kind))
+    if report.skipped and any(m in str(report.longrepr) for m in _SELF_SKIPS):
+        report.user_properties.append((_GATE_KEY, _json.dumps([item.nodeid, "external_dataset", LICENSED])))
+    elif report.failed:
+        verdict = _judge_artifact(str(report.longrepr))
+        if verdict:
+            _mark(report, item.nodeid, *verdict)
             outcome.force_result(report)
 
 
-def pytest_terminal_summary(terminalreporter, exitstatus, config):
-    if not _ARTIFACT_SKIPS:
+def _gate_entries(terminalreporter) -> list:
+    seen = {}
+    for key in ("skipped", "error", "failed"):
+        for rep in terminalreporter.stats.get(key, []):
+            for name, value in getattr(rep, "user_properties", []) or []:
+                if name == _GATE_KEY:
+                    nodeid, kind, why = _json.loads(value)
+                    seen[nodeid] = (kind, why)
+    return sorted((n, k, w) for n, (k, w) in seen.items())
+
+
+def _is_full_run(config) -> bool:
+    opt = config.option
+    if getattr(opt, "keyword", "") or getattr(opt, "markexpr", "") or getattr(opt, "deselect", None):
+        return False
+    if getattr(opt, "lf", False) or getattr(opt, "failedfirst", False) or getattr(opt, "collectonly", False):
+        return False
+    if getattr(opt, "maxfail", 0):
+        return False
+    args = [str(pathlib.Path(a).resolve()) for a in config.args]
+    return not args or args == [str((config.rootpath / "tests").resolve())]
+
+
+def _is_xdist_controller(config) -> bool:
+    return bool(getattr(config.option, "numprocesses", None)) or getattr(config.option, "dist", "no") != "no"
+
+
+def _gate_verdict(config, entries) -> dict:
+    ledger = _load_ledger()
+    pinned = set(ledger["unproven_guards"])
+    got = {n for n, _, _ in entries}
+    if _is_xdist_controller(config):
+        # xdist workers collect; the controller never sees module-level (collection) skips.
+        pinned = {n for n in pinned if "::" in n}
+        got = {n for n in got if "::" in n}
+    licensed = sum(1 for _, k, w in entries if w == LICENSED)
+    return {
+        "total": len(entries),
+        "licensed": licensed,
+        "binary": sum(1 for _, k, _ in entries if k == BINARY_RUNTIME),
+        "budget": ledger["budget"],
+        "new": sorted(got - pinned),
+        "gone": sorted(pinned - got),
+        "full": _is_full_run(config),
+    }
+
+
+def pytest_sessionfinish(session, exitstatus):
+    config = session.config
+    if hasattr(config, "workerinput"):  # an xdist worker: the controller owns the verdict
         return
-    counts = _Counter(kind for _, kind in _ARTIFACT_SKIPS)
-    terminalreporter.write_sep("=", "clean-clone artifact gate")
-    for kind, count in sorted(counts.items()):
-        terminalreporter.write_line(f"{kind}: {count} test(s) skipped — {_artifact_reason(kind)}")
-    for nodeid, kind in _ARTIFACT_SKIPS:
-        terminalreporter.write_line(f"  SKIP[{kind}] {nodeid}")
+    tr = config.pluginmanager.get_plugin("terminalreporter")
+    if tr is None:
+        return
+    v = _gate_verdict(config, _gate_entries(tr))
+    config._artifact_gate_verdict = v
+    # A guard that becomes unproven and is not in the pinned set is a breach on any run: a subset
+    # run cannot see the whole suite, but it can still see a new guard. Losing a pinned guard, or
+    # exceeding the recorded budget, is only judged on a full run, where the whole set is visible.
+    breach = bool(v["new"]) or (v["full"] and (v["gone"] or v["total"] > v["budget"]["unproven_guards"]))
+    if breach and session.exitstatus == 0:
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    v = getattr(config, "_artifact_gate_verdict", None)
+    if v is None:
+        return
+    terminalreporter.write_sep("=", "artifact gate")
+    scope = "" if v["full"] else " (partial run: only new unproven guards are judged)"
+    terminalreporter.write_line(
+        f"artifact gate: {v['total']} guards unproven, {v['licensed']} of them because the licensed "
+        f"Stanford dataset is absent (budget {v['budget']['unproven_guards']}/{v['budget']['licensed_dataset_guards']}){scope}"
+    )
+    for n in v["new"]:
+        terminalreporter.write_line(f"  BUDGET BREACH, unproven guard not in tests/unproven_artifacts.json: {n}")
+    if v["full"]:
+        for n in v["gone"]:
+            terminalreporter.write_line(f"  BUDGET RATCHET, pinned guard no longer unproven (remove it from the ledger): {n}")
+        if v["total"] > v["budget"]["unproven_guards"]:
+            terminalreporter.write_line("  BUDGET BREACH: unproven count exceeds the recorded budget")
 
 
 @pytest.fixture(autouse=True)
