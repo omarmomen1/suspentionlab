@@ -29,6 +29,11 @@ import {
 import type { QCarParams } from "../../lib/qcarParams";
 import { resolveValidityTier, type ValidityReport } from "../ModelValidity";
 import { gateValidatedTier } from "../../lib/v2/status";
+import {
+  ISO_UNCOMFORTABLE_LIMIT,
+  decisionTexts,
+  type DecisionFacts,
+} from "../../lib/decisionWording";
 
 export interface EngineeringDecisionCardProps {
   currentParams: QCarParams;
@@ -76,15 +81,6 @@ export default function EngineeringDecisionCard({
   const zeta_analytical = c_wheel / Math.max(1e-6, c_crit);
   const zeta = results.zeta_s ?? results.kpis?.zeta ?? zeta_analytical;
 
-  let physicalMechanism = `Body natural frequency is ${f_n.toFixed(2)} Hz with damping ratio ζ = ${zeta.toFixed(3)}. `;
-  if (zeta < 0.2) {
-    physicalMechanism += "Low damping causes persistent body oscillations and resonance amplification.";
-  } else if (zeta > 0.6) {
-    physicalMechanism += "Heavy damping causes harsh road shock transmission to the chassis over high-frequency inputs.";
-  } else {
-    physicalMechanism += "Balanced damping provides swift vibration decay without excessive impact harshness.";
-  }
-
   // 3. IS IT BETTER?
   const accelRms =
     results.rms_body_accel_wk ??
@@ -102,38 +98,42 @@ export default function EngineeringDecisionCard({
   const validityTier = gateValidatedTier(validity ? resolveValidityTier(validity) : "UNVALIDATED", false) ?? "UNVALIDATED";
   const isOutOfDomain = validityTier === "OUT-OF-DOMAIN";
 
-  let verdict = "NEUTRAL / BASELINE";
-  let verdictColor = "text-signal border-signal/40 bg-signal/10";
-  let verdictDesc = "Baseline parameters active.";
-
-  if (accelRms !== null) {
-    if (accelRms < 0.315) {
-      verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "EXCELLENT (ISO COMFORT)";
-      verdictColor = isOutOfDomain
-        ? "text-rose-400 border-rose-500/40 bg-black/30"
+  const facts: DecisionFacts = {
+    accelRms,
+    accelIsIsoWeighted: results.rms_body_accel_wk != null,
+    travelMaxMm,
+    zeta,
+    zetaFromSolver: results.zeta_s != null || results.kpis?.zeta != null,
+    fNHz: f_n,
+    fNFromSolver: results.f_n_s != null || results.kpis?.fn_hz != null,
+    damperRateNPerM: currentParams.c,
+    criticalDampingNPerM: c_crit,
+    motionRatio: mr,
+    validityTier,
+    validityScore: validity?.score ?? null,
+    roadProfile: currentParams.road_profile,
+    modelLabel: results.backend || "QuarterCar 2-DOF Lumped Parameter Core",
+    modelVersion: results.provenance?.model_version ?? null,
+    solverLabel: results.solver ?? results.provenance?.solver ?? results.observability?.solver ?? null,
+    buildLabel: results.build?.git_commit ?? results.solver_version ?? null,
+    runId: results.run_id ?? null,
+  };
+  const texts = decisionTexts(facts);
+  const verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : texts.verdictLabel;
+  const verdictColor =
+    isOutOfDomain || (accelRms !== null && accelRms >= ISO_UNCOMFORTABLE_LIMIT)
+      ? "text-rose-400 border-rose-500/40 bg-black/30"
+      : accelRms === null
+        ? "text-signal border-signal/40 bg-signal/10"
         : "text-signal border-signal/40 bg-black/30";
-      verdictDesc = `Comfort vibration is below ISO 2631-1 comfortable limit (RMS: ${accelRms.toFixed(3)} m/s²).`;
-    } else if (accelRms < 0.63) {
-      verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : "GOOD (MODERATE COMFORT)";
-      verdictColor = isOutOfDomain
-        ? "text-rose-400 border-rose-500/40 bg-black/30"
-        : "text-signal border-signal/40 bg-black/30";
-      verdictDesc = `Vibration level is moderate (RMS: ${accelRms.toFixed(3)} m/s²).`;
-    } else {
-      verdict = isOutOfDomain ? "OUT-OF-DOMAIN · HARSH" : "WARNING (HARSH)";
-      verdictColor = "text-rose-400 border-rose-500/40 bg-black/30";
-      verdictDesc = `Vibration level exceeds uncomfortable threshold (RMS: ${accelRms.toFixed(3)} m/s²).`;
-    }
-  }
+  const verdictDesc = texts.verdictDesc;
+  const physicalMechanism = texts.mechanism;
+  const recommendation = texts.recommendation;
+  const prov = texts.provenance;
 
   // 4. CAN I TRUST IT? (RULE 12 PROVENANCE)
-  const solverName = results.solver || "scipy.integrate.solve_ivp (BDF)";
-  const backendModel = results.backend || "QuarterCar 2-DOF Lumped Parameter Core";
-  const modelVersion = validity?.provenance?.solver_version || "v2.4.0-prod";
-  const buildHash = "git-2026.09.pro";
 
   // 5. WHAT SHOULD I DO?
-  let recommendation = "";
   const hasActionableWarning =
     isOutOfDomain ||
     zeta < 0.25 ||
@@ -141,22 +141,6 @@ export default function EngineeringDecisionCard({
     f_n > 1.8 ||
     (travelMaxMm != null && travelMaxMm > 70) ||
     (accelRms !== null && accelRms >= 0.63);
-
-  if (isOutOfDomain) {
-    recommendation = `Parameters fall outside validated calibration bounds (${validity?.score ?? 0}% confidence). Correct out-of-domain limits or suspension bottoming before making race setup decisions.`;
-  } else if (zeta < 0.25) {
-    recommendation = `Increase damping c to at least ${Math.round((c_crit * 0.3) / Math.max(mr * mr, 1e-6))} Ns/m to suppress underdamped resonance and improve settle time.`;
-  } else if (zeta > 0.65) {
-    recommendation = `Decrease damping c toward ${Math.round((c_crit * 0.4) / Math.max(mr * mr, 1e-6))} Ns/m to soften high-frequency harshness and lower ISO acceleration RMS.`;
-  } else if (f_n > 1.8) {
-    recommendation = `Spring rate is stiff (f_n = ${f_n.toFixed(2)} Hz). For passenger comfort, lower spring rate to target f_n between 1.1 – 1.4 Hz.`;
-  } else if (travelMaxMm != null && travelMaxMm > 70) {
-    recommendation = `Maximum suspension travel is high (${travelMaxMm.toFixed(1)} mm). Increase bump stop stiffness or raise spring rate to prevent bottoming out.`;
-  } else if (accelRms !== null && accelRms >= 0.63) {
-    recommendation = `Chassis vibration is harsh (Wk RMS ${accelRms.toFixed(3)} m/s²). Soften spring rate or adjust rebound damping to bring ISO ride comfort back into envelope.`;
-  } else {
-    recommendation = "System is operating within optimal Pareto ride-comfort & road-holding window. Setup is safe for vehicle sign-off.";
-  }
 
   return (
     <div
@@ -175,7 +159,7 @@ export default function EngineeringDecisionCard({
               Engineering Decision Engine
             </h3>
             <p className="text-xs text-gray-400">
-              Causal dynamics synthesis for vehicle suspension sign-off
+              What this model computed, why, and what it does not prove
             </p>
           </div>
         </div>
@@ -269,27 +253,22 @@ export default function EngineeringDecisionCard({
                 <ChevronDown size={11} className={`transition-transform ${showProvenance ? "rotate-180" : ""}`} />
               </button>
             </div>
-            {isOutOfDomain ? (
-              <p className="text-rose-300 text-xs">
-                ⚠ OUT-OF-DOMAIN ({validity?.score ?? 0}%): Parameters exceed validated domain bounds. Treat predictions as uncalibrated.
-              </p>
-            ) : validityTier !== "VALIDATED" ? (
-              <p className="text-zinc-100 text-xs">
-                {validity
-                  ? `! ${validityTier} (${validity.score ?? 0}%): model checks only. Not compared against measured data.`
-                  : "! UNVALIDATED: no validity report for this run. These numbers are model output, not a validated result."}
-              </p>
-            ) : (
-              <p className="text-signal text-xs">
-                ✓ High-fidelity physics solver verified within physical boundary constraints ({validity?.score ?? 100}%).
-              </p>
-            )}
+            <p className={
+              isOutOfDomain
+                ? "text-rose-300 text-xs"
+                : validityTier === "VALIDATED"
+                  ? "text-signal text-xs"
+                  : "text-zinc-100 text-xs"
+            }>
+              {texts.trustLine}
+            </p>
             {showProvenance && (
               <div className="mt-2 p-2 rounded bg-black/50 border border-white/[0.06] text-xs font-mono space-y-0.5 text-gray-400">
-                <div>Model: <span className="text-gray-200">{backendModel} ({modelVersion})</span></div>
-                <div>Solver: <span className="text-gray-200">{solverName}</span></div>
-                <div>Build: <span className="text-gray-200">{buildHash}</span></div>
-                <div>Road Profile: <span className="text-gray-200">{currentParams.road_profile}</span></div>
+                <div>Model: <span className="text-gray-200">{prov.model}</span></div>
+                <div>Solver: <span className="text-gray-200">{prov.solver}</span></div>
+                <div>Build: <span className="text-gray-200">{prov.build}</span></div>
+                <div>Run: <span className="text-gray-200">{prov.run}</span></div>
+                <div>Road Profile: <span className="text-gray-200">{prov.roadProfile}</span></div>
               </div>
             )}
           </div>
