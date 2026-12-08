@@ -235,19 +235,13 @@ async def db_engine(postgres_container):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine
-    # Reset by truncating, not dropping. drop_all has to emit a DROP CONSTRAINT
-    # for every use_alter foreign key, and that only compiles when the
-    # constraint carries a name. Leaving the schema in place also matches what
-    # the next consumer of this engine expects. SQLite has no TRUNCATE, so it
-    # keeps the drop path it has always used.
+    # drop_all is the reset on both engines, and it only compiles once every
+    # use_alter foreign key carries a name - which is why the three in the models
+    # are named now. TRUNCATE was tried first and is wrong here even on
+    # PostgreSQL: the audit_logs append-only trigger (migration d2e3f4a5b6c7)
+    # raises on TRUNCATE, so a migrated database rejects it outright.
     async with engine.begin() as conn:
-        if conn.dialect.name == "postgresql":
-            from sqlalchemy import text as _text
-
-            tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
-            await conn.execute(_text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
-        else:
-            await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 @pytest.fixture
