@@ -41,6 +41,7 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from suspensionlab.numeric_stack import numeric_stack, stamped
 from suspensionlab.physics.dynamic_lap_sim import (
     DynamicLapSimulator,
     DynamicVehicleParams,
@@ -174,7 +175,7 @@ def run_phase3f1_audit():
     }
 
     with open(ACTUATOR_PROV_JSON, "w", encoding="utf-8") as f:
-        json.dump(actuator_provenance, f, indent=2)
+        json.dump(stamped(actuator_provenance), f, indent=2)
     print(f"Saved actuator provenance data to {ACTUATOR_PROV_JSON}")
 
     # =========================================================================
@@ -279,7 +280,7 @@ def run_phase3f1_audit():
     }
 
     with open(FORCE_CLOSURE_JSON, "w", encoding="utf-8") as f:
-        json.dump(force_closure_data, f, indent=2)
+        json.dump(stamped(force_closure_data), f, indent=2)
     print(f"Saved independent force closure data to {FORCE_CLOSURE_JSON}")
 
     # =========================================================================
@@ -340,7 +341,7 @@ def run_phase3f1_audit():
     }
 
     with open(LOW_PRESSURE_JSON, "w", encoding="utf-8") as f:
-        json.dump(low_pressure_audit_data, f, indent=2)
+        json.dump(stamped(low_pressure_audit_data), f, indent=2)
     print(f"Saved low-pressure audit data to {LOW_PRESSURE_JSON}")
 
     # =========================================================================
@@ -423,7 +424,7 @@ def run_phase3f1_audit():
     }
 
     with open(GENERALIZATION_JSON, "w", encoding="utf-8") as f:
-        json.dump(gen_reclass, f, indent=2)
+        json.dump(stamped(gen_reclass), f, indent=2)
     print(f"Saved generalization reclassification data to {GENERALIZATION_JSON}")
 
     # =========================================================================
