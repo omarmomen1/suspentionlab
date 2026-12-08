@@ -47,6 +47,7 @@ import PlanGate from "../../components/PlanGate";
 import ComparePanel from "../../components/ComparePanel";
 import SimHistory, { saveSimulationToHistory } from "../../components/SimHistory";
 import { useAuth } from "../../contexts/AuthContext";
+import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 
 import ModelValidity, { ValidityReport, resolveValidityTier } from "../../components/ModelValidity";
 import Plot from "../../components/sim/Plot";
@@ -249,6 +250,9 @@ function FullCarDashboard() {
   const [results,   setResults]   = useState<FullCarState | null>(null);
   const [lastValidResults, setLastValidResults] = useState<FullCarResults | null>(null);
   const [simError, setSimError] = useState<ApiProblem | null>(null);
+  // A re-auth that succeeds clears an ended-session state at that moment, not at the
+  // next run; the verdict and the session notice both read this one value.
+  useClearEndedSession(simError, () => setSimError(null));
   const [validity, setValidity] = useState<ValidityReport | null>(null);
   const [activeTab, setActiveTab] = useState(0);
   const layers = useStudioLayers("full-car");

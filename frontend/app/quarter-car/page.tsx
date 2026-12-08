@@ -47,6 +47,7 @@ import KPIRibbon from "../../components/quarter-car/KPIRibbon";
 import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { useQuarterCarSimulation } from "../../hooks/useQuarterCarSimulation";
+import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import SmartInsights from "../../components/SmartInsights";
 import SensitivityTornado from "../../components/SensitivityTornado";
 import ModelValidity, { ValidityReport, resolveValidityTier } from "../../components/ModelValidity";
@@ -171,6 +172,11 @@ function QuarterCarDashboard() {
     buildPayload,
     runSimulation,
   } = useQuarterCarSimulation({ authHeader, showToast, autoRun });
+
+  // A session that comes back answers the ended-session state on screen now, not at the
+  // next completed run: the chip and the card were still reading SESSION ENDED after a
+  // successful sign-in that had already closed the dialog.
+  useClearEndedSession(simError, () => setSimError(null));
 
   const { cursorTime, setTelemetryCursor } = useSyncChart();
   const cursorShape = useMemo(() => {

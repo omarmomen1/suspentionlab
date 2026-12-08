@@ -3,6 +3,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useAuth } from "../../contexts/AuthContext";
+import { asProblem } from "../../lib/apiProblem";
+import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import { getUserPlanLevel } from "../../lib/planGate";
 import { mapResultToV2 } from "../../lib/v2/status";
 import {
@@ -88,6 +90,8 @@ export default function ApexSimStudioPage() {
   const [simResult, setSimResult] = useState<SimulateResponse | null>(null);
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<unknown>(null);
+  // A successful re-auth clears the ended-session card at that moment, not at the next run.
+  useClearEndedSession(asProblem(simError), () => setSimError(null));
 
   const [compareResult, setCompareResult] = useState<CompareResponse | null>(null);
   const [compareLoading, setCompareLoading] = useState(false);

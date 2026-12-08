@@ -69,6 +69,13 @@ interface AuthContextValue {
   /** Re-run the entitlement check after it failed. */
   retryEntitlement: () => Promise<void>;
   sessionExpired: boolean;
+  /**
+   * Increments each time a session is established: a successful sign-in, or an /auth/me
+   * that answered with a profile. A page holding an ended-session state reads it and
+   * clears that state when it changes, so a successful re-auth is reflected at the moment
+   * it succeeds instead of at the next completed run.
+   */
+  sessionRestoredAt: number;
   login:    (email: string, password: string) => Promise<AuthUser>;
   register: (email: string, password: string, name: string) => Promise<void>;
   logout:   () => void;
@@ -102,6 +109,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user,    setUser]    = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [sessionExpired, setSessionExpired] = useState(false);
+  // A counter, not a clock: two restores in the same millisecond are still two events, and
+  // a page compares it against the value that was current when its problem was raised.
+  const [sessionRestoredAt, setSessionRestoredAt] = useState(0);
+  const markSessionRestored = useCallback(() => setSessionRestoredAt((n) => n + 1), []);
   const [entitlement, setEntitlement] = useState<EntitlementState>("loading");
   const didInitRef = useRef(false);
   // True once this tab has held an authenticated session. Anonymous visitors on
@@ -136,6 +147,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             hadSessionRef.current = true;
             setEntitlement("ready");
             setUser(userObj);
+            markSessionRestored();
             return userObj;
           }
           case "anonymous":
@@ -177,7 +189,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     })();
 
     return mePromise;
-  }, []);
+  }, [markSessionRestored]);
 
   const retryEntitlement = useCallback(async () => {
     setEntitlement("loading");
@@ -237,8 +249,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setEntitlement("ready");
     setUser(userObj);
     setSessionExpired(false);
+    markSessionRestored();
     return userObj;
-  }, []);
+  }, [markSessionRestored]);
 
   const register = useCallback(async (email: string, password: string, name: string) => {
     const res = await fetch(resolveApiUrl("/auth/register"), {
@@ -362,7 +375,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token: null, loading, entitlement, retryEntitlement, sessionExpired, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
+    <AuthContext.Provider value={{ user, token: null, loading, entitlement, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
       {children}
       {sessionExpired && <ReAuthModal />}
     </AuthContext.Provider>
