@@ -400,15 +400,18 @@ function plotLayout(
   };
 }
 
+// Dark surface, one lime accent (the signal colour in the theme), no orange.
+// violet, amber, orange and candidateAmber were all the same #F59E0B orange under four
+// names, so this page carried orange in its KPI cards and two chart traces.
 const COLORS = {
   cyan: "#06B6D4",
-  violet: "#F59E0B",
-  amber: "#F59E0B",
+  violet: "#8B5CF6",
+  neutral: "#E2E8F0", // warnings and secondary series read as neutral light, not a third hue
   emerald: "#10B981",
   rose: "#F43F5E",
   blue: "#06B6D4",
-  orange: "#F59E0B",
-  candidateAmber: "#F59E0B",
+  sky: "#38BDF8",
+  candidateB: "#10B981",
   candidateViolet: "#10B981",
 };
 
@@ -1497,14 +1500,14 @@ export default function KinematicsPage() {
               value={currentCaster}
               unit="°"
               sub="Steering axis caster angle"
-              color={COLORS.amber}
+              color={COLORS.neutral}
             />
             <KPICard
               label="8. KPI"
               value={currentKPI}
               unit="°"
               sub="Kingpin angle"
-              color={COLORS.orange}
+              color={COLORS.sky}
             />
             <KPICard
               label="9. Scrub Radius"
@@ -1762,7 +1765,7 @@ export default function KinematicsPage() {
                             name: "Setup B — Camber Angle",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                           {
                             x: dzB,
@@ -1842,7 +1845,7 @@ export default function KinematicsPage() {
                             name: "Setup B — RC Height (Z)",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                           {
                             x: dzB,
@@ -1927,7 +1930,7 @@ export default function KinematicsPage() {
                             name: "Setup B — Camber Gain [°/100mm]",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                         ]
                       : []),
@@ -2002,7 +2005,7 @@ export default function KinematicsPage() {
                               name: "Setup B — Motion Ratio",
                               type: "scatter" as const,
                               mode: "lines" as const,
-                              line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                              line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                             },
                           ]
                         : []),
@@ -2054,7 +2057,7 @@ export default function KinematicsPage() {
                       name: isComparisonMode ? "Setup A — Wheelbase Change" : "Wheelbase Change",
                       type: "scatter",
                       mode: "lines",
-                      line: { color: COLORS.orange, width: 2, dash: "dash" },
+                      line: { color: COLORS.sky, width: 2, dash: "dash" },
                     },
                     ...(isComparisonMode && resultB
                       ? [
@@ -2064,7 +2067,7 @@ export default function KinematicsPage() {
                             name: "Setup B — Track Width Change",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                         ]
                       : []),
@@ -2105,7 +2108,7 @@ export default function KinematicsPage() {
                       name: "Caster Angle",
                       type: "scatter",
                       mode: "lines",
-                      line: { color: COLORS.amber, width: 2.5 },
+                      line: { color: COLORS.neutral, width: 2.5 },
                     },
                     {
                       x: dz,
@@ -2113,7 +2116,7 @@ export default function KinematicsPage() {
                       name: "Kingpin Inclination (KPI)",
                       type: "scatter",
                       mode: "lines",
-                      line: { color: COLORS.orange, width: 2, dash: "dot" },
+                      line: { color: COLORS.sky, width: 2, dash: "dot" },
                     },
                     {
                       x: dz,
