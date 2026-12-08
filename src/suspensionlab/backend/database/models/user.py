@@ -61,11 +61,11 @@ class User(Base):
     is_admin               = Column(Boolean, default=False)
 
     # Organization Hierarchy (Multi-Tenancy)
-    organization_id        = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL", use_alter=True), nullable=True)
+    organization_id        = Column(UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="SET NULL", use_alter=True, name="fk_users_organization"), nullable=True)
     org_role               = Column(String(32), default="MEMBER", nullable=True)  # ORG_ADMIN | BILLING_ADMIN | MEMBER
 
     # Team membership (null = personal account)
-    team_id                = Column(UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL", use_alter=True), nullable=True)
+    team_id                = Column(UUID(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL", use_alter=True, name="users_team_id_fkey"), nullable=True)
     team_role              = Column(String(20), default="Viewer", nullable=True) # Owner | Admin | Viewer
 
     deleted_at             = Column(DateTime(timezone=True), nullable=True)

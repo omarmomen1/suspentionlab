@@ -87,7 +87,6 @@ def test_kinematics_impossible_geometric_lockup():
                 assert not math.isinf(val), f"Inf in {key} for impossible geometry"
 
 
-@pytest.mark.anyio
 async def test_kinematics_api_impossible_geometry_returns_200(authenticated_client: AsyncClient):
     """Ensure POST /api/v1/kinematics/solve returns HTTP 200 with all_converged=False instead of 500."""
     locked_hp = copy.deepcopy(DEFAULT_HARDPOINTS)

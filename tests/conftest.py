@@ -235,8 +235,19 @@ async def db_engine(postgres_container):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine
+    # Reset by truncating, not dropping. drop_all has to emit a DROP CONSTRAINT
+    # for every use_alter foreign key, and that only compiles when the
+    # constraint carries a name. Leaving the schema in place also matches what
+    # the next consumer of this engine expects. SQLite has no TRUNCATE, so it
+    # keeps the drop path it has always used.
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+        if conn.dialect.name == "postgresql":
+            from sqlalchemy import text as _text
+
+            tables = ", ".join(f'"{t.name}"' for t in Base.metadata.sorted_tables)
+            await conn.execute(_text(f"TRUNCATE {tables} RESTART IDENTITY CASCADE"))
+        else:
+            await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 @pytest.fixture
