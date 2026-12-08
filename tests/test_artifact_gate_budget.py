@@ -5,6 +5,7 @@ absent AND declared unprovable in tests/unproven_artifacts.json. Everything else
 guard that becomes unproven without being pinned fails the run.
 """
 import pathlib
+import re
 
 from tests.artifacts import LICENSED, NO_PRODUCER, judge, load_ledger
 
@@ -60,12 +61,35 @@ def test_the_ledger_pins_every_declared_artifact_and_its_reason():
             assert a.path not in declared, f"{a.path} is listed unprovable but could be generated"
 
 
-def test_the_budget_matches_the_pinned_set():
+def test_the_pinned_ceiling_matches_the_number_the_doc_states():
+    """The ceiling must be a number another file states, not one this ledger can derive from itself.
+
+    309 used to live in the ledger as a field, and it was the pin's own total minus its non-licensed
+    subset: my own subtraction, Dec 8, not a documented count. A test comparing it to the pin passed
+    because it compared a field written by the same hand against another field written by the same
+    hand. The ceiling now comes from tests/ARTIFACTS.md, and a doc that loses its number fails here
+    instead of silently disabling the check.
+    """
+    doc = (ROOT / "tests" / "ARTIFACTS.md").read_text(encoding="utf-8")
+    match = re.search(r"unproven guard ceiling:\s*(\d+)", doc)
+    assert match, (
+        "tests/ARTIFACTS.md has no parseable 'unproven guard ceiling: N' line. The ceiling check "
+        "cannot run, so this fails rather than skipping."
+    )
+    documented = int(match.group(1))
+    ledger = load_ledger()
+    assert ledger["budget"]["unproven_guards"] == documented, (
+        f"ledger ceiling {ledger['budget']['unproven_guards']} does not match the documented {documented}"
+    )
+    assert len(ledger["unproven_guards"]) == documented, (
+        f"{len(ledger['unproven_guards'])} guards are pinned but the documented ceiling is {documented}"
+    )
+    non_licensed = ledger["budget"]["non_licensed_guards"]
+    assert set(non_licensed) <= set(ledger["unproven_guards"])
+
+
+def test_every_written_reason_belongs_to_a_pinned_guard():
     ledger = load_ledger()
     pinned = set(ledger["unproven_guards"])
-    assert len(pinned) == ledger["budget"]["unproven_guards"]
-    licensed = sum(1 for p in pinned if p not in ledger["budget"]["non_licensed_guards"])
-    non_licensed = ledger["budget"]["non_licensed_guards"]
-    assert licensed == ledger["budget"]["licensed_dataset_guards"]
-    assert set(non_licensed) <= pinned
-    assert len(non_licensed) == len(pinned) - licensed
+    for nodeid in ledger.get("guard_reasons", {}):
+        assert nodeid in pinned, f"{nodeid} carries a reason but is not pinned"

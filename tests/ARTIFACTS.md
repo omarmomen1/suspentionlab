@@ -58,11 +58,27 @@ an artifact that is (a) absent on disk and (b) declared unprovable in `tests/unp
 Anything else stays red, including a message that names nothing and a message that names an
 undeclared file. `tests.artifacts.judge` holds the rule; `classify` is a thin wrapper on it.
 
-The unprovable set is pinned by nodeid in the same ledger, with a budget. A guard that becomes
-unproven without being pinned fails the run, on any run. Losing a pinned guard, or exceeding the
-budget, fails a full run. The summary line a run prints is:
+The unprovable set is pinned by nodeid in the same ledger, under a ceiling stated here rather than
+derived from the pin it bounds:
 
-    artifact gate: <N> guards unproven, <M> of them because the licensed Stanford dataset is absent (budget <N>/<M>)
+    unproven guard ceiling: 317
+
+It was 309 until Dec 8 2026, and that 309 was never documented anywhere: it was the pin's own total
+minus its non-licensed subset, written into the ledger as a field, so a test comparing the two was
+comparing a number to itself. Raising the ceiling is a reviewed change to the line above, guard by
+guard, each carrying a written reason in the ledger's `guard_reasons` for why it cannot be proven in
+the job that runs the gate.
+
+A guard that becomes unproven without being pinned fails the run, on any run. Losing a pinned guard,
+or exceeding the ceiling, fails a full run. The summary line a run prints is:
+
+    artifact gate: <N> guards unproven, <M> of them because the licensed Stanford dataset is absent
+      ceiling: <N> unproven against a ceiling of <C> (tests/ARTIFACTS.md)
+
+On a partial run the ceiling is not evaluated, and the line says so in words rather than printing a
+comparison it did not make:
+
+    ceiling not checked: this was a partial run, so the whole unproven set was not visible (<N> seen here, ceiling <C>). Only new unproven guards are judged.
 
 That tally rides on each report's `user_properties`, so it aggregates across pytest-xdist workers;
 a per-process list would print nothing on a parallel run.

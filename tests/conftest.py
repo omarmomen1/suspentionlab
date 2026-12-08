@@ -433,17 +433,25 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         return
     terminalreporter.write_sep("=", "artifact gate")
     scope = "" if v["full"] else " (partial run: only new unproven guards are judged)"
+    ceiling = v["budget"]["unproven_guards"]
     terminalreporter.write_line(
         f"artifact gate: {v['total']} guards unproven, {v['licensed']} of them because the licensed "
-        f"Stanford dataset is absent (budget {v['budget']['unproven_guards']}/{v['budget']['licensed_dataset_guards']}){scope}"
+        f"Stanford dataset is absent{scope}"
     )
+    if v["full"]:
+        terminalreporter.write_line(f"  ceiling: {v['total']} unproven against a ceiling of {ceiling} (tests/ARTIFACTS.md)")
+    else:
+        terminalreporter.write_line(
+            f"  ceiling not checked: this was a partial run, so the whole unproven set was not visible "
+            f"({v['total']} seen here, ceiling {ceiling}). Only new unproven guards are judged."
+        )
     for n in v["new"]:
         terminalreporter.write_line(f"  BUDGET BREACH, unproven guard not in tests/unproven_artifacts.json: {n}")
     if v["full"]:
         for n in v["gone"]:
             terminalreporter.write_line(f"  BUDGET RATCHET, pinned guard no longer unproven (remove it from the ledger): {n}")
         if v["total"] > v["budget"]["unproven_guards"]:
-            terminalreporter.write_line("  BUDGET BREACH: unproven count exceeds the recorded budget")
+            terminalreporter.write_line(f"  BUDGET BREACH: {v['total']} unproven exceeds the ceiling of {ceiling} stated in tests/ARTIFACTS.md")
 
 
 @pytest.fixture(autouse=True)
