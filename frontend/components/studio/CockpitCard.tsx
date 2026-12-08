@@ -1,6 +1,7 @@
 "use client";
 
 import { CockpitNumber } from "./viewMode";
+import ProvenanceBadge from "../sim/ProvenanceBadge";
 
 const TONE: Record<string, string> = {
   ok: "text-signal",
@@ -87,7 +88,17 @@ export default function CockpitCard({ numbers, emptyMessage }: CockpitCardProps)
             title={n.hint}
             className={`min-w-0 bg-panel px-3 py-2.5 ${spanLast && i === numbers.length - 1 ? "col-span-2" : ""}`}
           >
-            <dt className="text-xs uppercase leading-tight tracking-wide text-gray-500">{n.label}</dt>
+            <dt className="text-xs uppercase leading-tight tracking-wide text-gray-500">
+              {n.label}
+              {n.provenance ? (
+                <ProvenanceBadge
+                  provenance={n.provenance}
+                  reason={n.provenanceReason}
+                  testId={`provenance-${n.id}`}
+                  className="ml-1.5"
+                />
+              ) : null}
+            </dt>
             <dd className={`mt-1 flex flex-wrap items-baseline gap-x-1 font-mono leading-none tabular-nums ${TONE[n.tone ?? "ok"]} ${valueClass(n.value)}`}>
               <span className="min-w-0 break-normal">{wrapAtUnderscores(n.value)}</span>
               {n.unit ? <span className="text-xs font-normal text-gray-500">{n.unit}</span> : null}

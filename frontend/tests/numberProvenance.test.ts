@@ -22,6 +22,8 @@ const controls = readFileSync(
 const qcarPage = readFileSync(path.resolve(process.cwd(), "app/quarter-car/page.tsx"), "utf8");
 const handlingPage = readFileSync(path.resolve(process.cwd(), "app/handling/page.tsx"), "utf8");
 const qcarParams = readFileSync(path.resolve(process.cwd(), "lib/qcarParams.ts"), "utf8");
+const cockpitCard = readFileSync(path.resolve(process.cwd(), "components/studio/CockpitCard.tsx"), "utf8");
+const badge = readFileSync(path.resolve(process.cwd(), "components/sim/ProvenanceBadge.tsx"), "utf8");
 
 /** The member names of `class Provenance(str, Enum)` in truth_registry.py. */
 function truthRegistryMembers(): string[] {
@@ -64,12 +66,13 @@ describe("one provenance vocabulary, not two", () => {
 describe("the input rail can show where a number came from", () => {
   it("renders a badge only when the page supplied a provenance", () => {
     expect(controls).toContain("{provenance && (");
-    expect(controls).toContain("data-testid={`provenance-${id}`}");
-    expect(controls).toContain("provenanceReason");
+    expect(controls).toContain("<ProvenanceBadge");
+    expect(controls).toContain("testId={`provenance-${id}`}");
+    expect(controls).toContain("reason={provenanceReason}");
   });
 
   it("puts the reason on the element, not only the badge word", () => {
-    expect(controls).toMatch(/title=\{provenanceReason \?/);
+    expect(badge).toMatch(/title=\{reason \?/);
   });
 });
 
@@ -109,5 +112,29 @@ describe("handling labels what it can and claims nothing it cannot", () => {
 
   it("never calls a typed or default input measured", () => {
     expect(handlingPage).not.toContain('"MEASURED"');
+  });
+});
+
+describe("result readouts say they are derived", () => {
+  it("badges all four cockpit numbers on the quarter car as DERIVED", () => {
+    for (const id of ["qcar.number.sprung_fn", "qcar.number.sprung_zeta", "qcar.number.rms_body_accel_wk", "qcar.number.peak_susp_travel"]) {
+      expect(qcarPage).toContain(`{ id: "${id}", provenance: "DERIVED"`);
+    }
+    expect(qcarParams).toContain("QCAR_OUTPUT_ORIGIN_REASON");
+    expect(qcarParams).toMatch(/nothing in this card is a measurement/);
+  });
+
+  it("renders the badge in the cockpit only when the page supplied an origin", () => {
+    expect(cockpitCard).toContain("{n.provenance ? (");
+    expect(cockpitCard).toContain("testId={`provenance-${n.id}`}");
+  });
+
+  it("badges the handling roll distribution as computed here", () => {
+    expect(handlingPage).toContain('testId="provenance-roll-distribution"');
+    expect(handlingPage).toMatch(/computed here from the spring and ARB rates below/);
+  });
+
+  it("puts the reason on the badge element, not only the badge word", () => {
+    expect(badge).toContain("title={reason ?");
   });
 });
