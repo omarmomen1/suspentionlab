@@ -137,3 +137,35 @@ def test_a_sweep_reports_a_refusal_from_the_execute_path(monkeypatch):
 
     assert raised.value.status_code == 402
     assert "Trial simulation limit reached" in raised.value.detail
+
+def test_a_sweep_that_exceeds_its_budget_reports_the_504_contract_rather_than_a_generic_500(monkeypatch):
+    """This one is a proven defect, not a guard.
+
+    sweep wraps its work in run_with_timeout, and that function raises an HTTPException 504 with a
+    stated budget when the family runs long - the SL-22 contract, written so a caller learns the
+    solve ran out of time instead of being killed by the platform. On master the route's catch-all
+    caught that 504 and returned 500 "Internal simulation error.", so the one message that tells a
+    person their sweep was too big was destroyed on the way out. The timeout is forced here by
+    shrinking the family's budget rather than waiting a real minute.
+    """
+    from suspensionlab.backend.core import compute_timeout
+
+    _patch_quota_to_pass(monkeypatch)
+    monkeypatch.setattr(sweep, "assert_sweep_fits", lambda grid_res: None, raising=True)
+    monkeypatch.setattr(
+        compute_timeout,
+        "contract_for",
+        lambda family: compute_timeout.TimeoutContract(family=family, seconds=0.01),
+        raising=True,
+    )
+
+    async def slow(**kwargs):
+        await asyncio.sleep(0.5)
+
+    monkeypatch.setattr(SimulationService, "execute_or_enqueue", staticmethod(slow), raising=True)
+
+    with pytest.raises(HTTPException) as raised:
+        asyncio.run(sweep.simulate_sweep(_Req(), user=USER, db=None))
+
+    assert raised.value.status_code == 504
+    assert "exceeded its" in raised.value.detail
