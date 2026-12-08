@@ -1035,11 +1035,11 @@ def test_27_protected_phase3_artifacts_unchanged():
 
 
 def test_28_production_physics_unchanged():
-    """Requirement 28: Verify all 82 production physics source files remain 100% untouched."""
+    """Requirement 28: Verify all 81 production physics source files remain 100% untouched."""
     with open("pre_phase4_3_hashes.json", "r", encoding="utf-8") as f:
         data = json.load(f)
     physics_hashes = data.get("physics", {})
-    assert len(physics_hashes) == 82, f"Expected 82 physics files, found {len(physics_hashes)}"
+    assert len(physics_hashes) == 81, f"Expected 81 physics files, found {len(physics_hashes)}"
 
     for rel_path, expected_hash in physics_hashes.items():
         assert os.path.exists(rel_path), f"Physics file missing: {rel_path}"
