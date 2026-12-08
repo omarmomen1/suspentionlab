@@ -25,7 +25,12 @@ def test_classifier_never_hides_a_behavioural_failure():
     assert classify("KeyError: 'v1.optimize'") is None
     assert classify("AssertionError: phase3g1_regime_audit.json must exist") == FROZEN_JSON
     assert classify("FileNotFoundError: [Errno 2] No such file or directory: 'data/phase3p_results.json'") == FROZEN_JSON
-    assert classify("FileNotFoundError: Authentic telemetry dataset not found at data/external/x.csv") == EXTERNAL_DATASET
+    assert classify("FileNotFoundError: Authentic telemetry dataset not found at data/external/stanford_vw_golf_thunderhill_2023_11.csv") == EXTERNAL_DATASET
+    # A message that names an artifact nobody declared unprovable is a real failure, not a skip.
+    undeclared = "data/" + "some_undeclared_ledger" + ".json"
+    assert classify(f"FileNotFoundError: [Errno 2] No such file or directory: '{undeclared}'") is None
+    # An artifact that is present on disk means the guard ran: the failure stands.
+    assert classify("AssertionError: pre_phase4_3_hashes.json must exist") is None
     assert classify("RuntimeUnavailableError: FMPy execution binary not detected") == BINARY_RUNTIME
 
 
@@ -34,6 +39,7 @@ def test_conftest_registers_the_gate():
     assert "pytest_make_collect_report" in conftest
     assert "pytest_runtest_makereport" in conftest
     assert "clean-clone artifact gate" in conftest
+    assert "unproven_artifacts.json" in conftest
 
 
 def test_fixture_report_runs_and_names_producers():

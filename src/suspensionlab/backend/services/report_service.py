@@ -343,23 +343,38 @@ async def create_baseline_quarter_car_run(
         return run
 
 
+class TenantScopeError(LookupError):
+    """A tenant identifier was supplied but cannot be parsed as a UUID.
+
+    Dropping the filter in that case turns a malformed caller identifier into a query
+    across every tenant, and the caller is shown another tenant's run. The filter is never
+    dropped: the request is refused instead.
+    """
+
+
+def _tenant_conditions(model, user_id: Optional[str], team_id: Optional[str]) -> list:
+    """Tenant filter for ``model``. Raises TenantScopeError on an unparseable identifier."""
+    conditions = []
+    for field_name, value in (("user_id", user_id), ("team_id", team_id)):
+        if not value:
+            continue
+        try:
+            conditions.append(getattr(model, field_name) == uuid.UUID(str(value)))
+        except (ValueError, AttributeError, TypeError) as exc:
+            raise TenantScopeError(
+                f"Tenant identifier {field_name}={value!r} is not a valid UUID; refusing to "
+                "query without a tenant filter."
+            ) from exc
+    return conditions
+
+
 async def resolve_latest_or_baseline_run(
     db: AsyncSession,
     user_id: Optional[str] = None,
     team_id: Optional[str] = None,
 ) -> SimulationRun:
     """Resolve the caller tenant's latest SimulationRun / completed JobRecord, or create a baseline run if empty."""
-    tenant_conditions = []
-    if user_id:
-        try:
-            tenant_conditions.append(SimulationRun.user_id == uuid.UUID(str(user_id)))
-        except ValueError:
-            pass
-    if team_id:
-        try:
-            tenant_conditions.append(SimulationRun.team_id == uuid.UUID(str(team_id)))
-        except ValueError:
-            pass
+    tenant_conditions = _tenant_conditions(SimulationRun, user_id, team_id)
 
     latest_q = select(SimulationRun).order_by(desc(SimulationRun.created_at), desc(SimulationRun.seq)).limit(1)
     if tenant_conditions:
@@ -374,17 +389,7 @@ async def resolve_latest_or_baseline_run(
         .order_by(desc(JobRecord.started_at))
         .limit(1)
     )
-    j_conds = []
-    if user_id:
-        try:
-            j_conds.append(JobRecord.user_id == uuid.UUID(str(user_id)))
-        except ValueError:
-            pass
-    if team_id:
-        try:
-            j_conds.append(JobRecord.team_id == uuid.UUID(str(team_id)))
-        except ValueError:
-            pass
+    j_conds = _tenant_conditions(JobRecord, user_id, team_id)
     if j_conds:
         jq_latest = jq_latest.where(or_(*j_conds))
     latest_job = (await db.execute(jq_latest)).scalar_one_or_none()
@@ -410,17 +415,7 @@ async def get_simulation_run(
     if clean_id.lower() in ("latest", "default", "benchmark"):
         raise LookupError(f"Simulation run '{clean_id}' requires an explicit run ID or label.")
 
-    tenant_conditions = []
-    if user_id:
-        try:
-            tenant_conditions.append(SimulationRun.user_id == uuid.UUID(str(user_id)))
-        except ValueError:
-            pass
-    if team_id:
-        try:
-            tenant_conditions.append(SimulationRun.team_id == uuid.UUID(str(team_id)))
-        except ValueError:
-            pass
+    tenant_conditions = _tenant_conditions(SimulationRun, user_id, team_id)
 
     q = select(SimulationRun).limit(1)
     if clean_id.upper().startswith("RUN-"):
@@ -1061,17 +1056,7 @@ async def create_or_get_persisted_report(
                 raise
         # Check whether DB simply has zero runs for this tenant (empty DB onboarding) vs invalid/missing ID
         tenant_q = select(SimulationRun.id).limit(1)
-        t_conds = []
-        if user_id:
-            try:
-                t_conds.append(SimulationRun.user_id == uuid.UUID(str(user_id)))
-            except ValueError:
-                pass
-        if team_id:
-            try:
-                t_conds.append(SimulationRun.team_id == uuid.UUID(str(team_id)))
-            except ValueError:
-                pass
+        t_conds = _tenant_conditions(SimulationRun, user_id, team_id)
         if t_conds:
             tenant_q = tenant_q.where(or_(*t_conds))
         has_any_run = (await db.execute(tenant_q)).scalar_one_or_none() is not None
@@ -1255,7 +1240,7 @@ async def set_report_approval_status(
 
     # Audit logging
     try:
-        from suspensionlab.backend.security.audit import record_audit_event
+        from suspensionlab.backend.security.audit import AuditUnavailable, require_audit_event
         ev_data = {
             "report_id": str(report.id),
             "token": report.token,
@@ -1268,8 +1253,9 @@ async def set_report_approval_status(
             "authority_public_key": authority_pubkey,
             "governance_13_bound": True,
         }
-        await record_audit_event(
+        await require_audit_event(
             db=db,
+            site="report_approval_sign_off",
             event_type="REPORT_APPROVAL_SIGN_OFF",
             user_id=str(user_id),
             team_id=str(team_id) if team_id else None,
@@ -1278,8 +1264,9 @@ async def set_report_approval_status(
             metadata=ev_data,
             timestamp=now_utc,
         )
-    except Exception as e:
-        logger.warning("Audit logging warning during report approval: %s", e)
+    except AuditUnavailable:
+        # No audit record, no approval: the report is not signed and nothing is committed.
+        raise
 
     await db.commit()
     await db.refresh(report)
