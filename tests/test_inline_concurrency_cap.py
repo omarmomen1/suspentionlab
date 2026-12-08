@@ -216,6 +216,64 @@ async def test_the_guard_enforces_the_cap_with_redis_disabled(lease_sessions, mo
         await admitted.__anext__()
 
 
+async def test_the_heartbeat_keeps_beating_while_the_solve_runs_on_the_pool(lease_sessions, monkeypatch):
+    """A solve on the compute pool must not starve its own lease's heartbeat.
+
+    The heartbeat is an asyncio task on the event loop and the solve now runs on
+    a pool thread. If the loop were blocked by the solve - which is what the
+    route handlers did before the off-loop move - no beat could land while the
+    solve was in flight, the row would age past the stale window, and the next
+    request would reap the lease of a solve that is still running.
+
+    The poller records beats that land *before* the solve returns, so a beat that
+    only catches up afterwards does not count.
+    """
+    import time as _time
+
+    from sqlalchemy import select
+
+    from suspensionlab.backend.core.compute_governance import bounded_run
+
+    monkeypatch.setattr(inline_leases, "INLINE_LEASE_HEARTBEAT_SECONDS", 0.05)
+    user = _user("PRO")
+
+    async def heartbeat_of(lease_id):
+        async with lease_sessions() as session:
+            result = await session.execute(
+                select(InlineSolveLease.last_heartbeat).where(InlineSolveLease.id == lease_id)
+            )
+            return result.scalar_one()
+
+    async with inline_leases.inline_lease(user=user) as lease_id:
+        beats_during_solve: set = set()
+        finished = False
+
+        async def poll():
+            while not finished:
+                value = await heartbeat_of(lease_id)
+                if not finished:
+                    beats_during_solve.add(value)
+                await asyncio.sleep(0.02)
+
+        poller = asyncio.create_task(poll())
+        await asyncio.sleep(0.02)
+        await bounded_run(_time.sleep, 0.4)
+        finished = True
+        await poller
+
+        # The lease is still the live one: the solve did not reap its own row.
+        async with lease_sessions() as session:
+            still_there = await session.execute(
+                select(InlineSolveLease.id).where(InlineSolveLease.id == lease_id)
+            )
+        assert still_there.scalar_one_or_none() == lease_id, "the lease disappeared while its own solve ran"
+
+    assert len(beats_during_solve) >= 3, (
+        f"only {len(beats_during_solve)} heartbeat value(s) landed while the solve was in "
+        f"flight: the loop is blocked by the solve and the lease would age out mid-solve"
+    )
+
+
 def test_the_guard_no_longer_claims_the_cap_is_unenforced():
     from suspensionlab.backend.core import compute_governance as guard_module
 

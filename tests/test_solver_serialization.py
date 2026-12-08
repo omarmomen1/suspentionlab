@@ -16,6 +16,7 @@ These tests fail on master and pass with the process-wide solver lock. The lock
 lives in backend code (backend/core/solver_lock.py) because quarter_car.py,
 half_car.py and full_car.py are hash-certified frozen files.
 """
+from concurrent.futures import ThreadPoolExecutor
 import asyncio
 import math
 import threading
@@ -25,6 +26,7 @@ import numpy as np
 import pytest
 
 import suspensionlab.backend.api.routes.sensitivity as sensitivity_route
+from suspensionlab.backend.core import compute_governance
 from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.physics.quarter_car import (
     QuarterCarParams,
@@ -95,7 +97,7 @@ async def test_worker_solve_helper_matches_the_sequential_value():
 
 
 @pytest.mark.asyncio
-async def test_bounded_run_serializes_solver_families_and_leaves_others_parallel():
+async def test_bounded_run_serializes_solver_families_and_leaves_others_parallel(monkeypatch):
     """Solver families run one at a time; an unrelated call still overlaps."""
     from suspensionlab.backend.core.solver_lock import is_serialized
 
@@ -119,17 +121,46 @@ async def test_bounded_run_serializes_solver_families_and_leaves_others_parallel
 
         return state, work
 
-    serialized_state, serialized_work = make_work()
-    await asyncio.gather(
-        *[bounded_run(serialized_work, timeout=60.0, model="quarter_car") for _ in range(4)]
-    )
-    assert serialized_state["peak"] == 1, serialized_state
+    # The pool size is a deployment decision - one worker in production - so this
+    # test builds the pool each case needs instead of inheriting the default. A
+    # vacuity check whose meaning moves with the default is not a check: it passed
+    # at two workers and failed at one, for a reason that has nothing to do with
+    # serialisation.
 
-    # Same work without a solver family: the pool really does overlap, so the
-    # assertion above is not vacuous on this machine.
-    plain_state, plain_work = make_work()
-    await asyncio.gather(*[bounded_run(plain_work, timeout=60.0) for _ in range(4)])
-    assert plain_state["peak"] > 1, plain_state
+    # Case 1: room to overlap. Plain work overlaps, solver work still does not, so
+    # what serialises solver families is the solver lock and not a one-worker pool.
+    pool = ThreadPoolExecutor(max_workers=2, thread_name_prefix="sl-test-compute")
+    monkeypatch.setattr(compute_governance, "_compute_pool", pool)
+    try:
+        serialized_state, serialized_work = make_work()
+        await asyncio.gather(
+            *[bounded_run(serialized_work, timeout=60.0, model="quarter_car") for _ in range(4)]
+        )
+        assert serialized_state["peak"] == 1, serialized_state
+
+        plain_state, plain_work = make_work()
+        await asyncio.gather(*[bounded_run(plain_work, timeout=60.0) for _ in range(4)])
+        assert plain_state["peak"] > 1, plain_state
+    finally:
+        pool.shutdown(wait=True)
+
+    # Case 2: the production pool, one worker. Plain work serialises too, and that
+    # is the expected behaviour rather than a failure - the pool is one for memory
+    # and CPU, not to serialise, and solver families serialise either way.
+    single = ThreadPoolExecutor(max_workers=1, thread_name_prefix="sl-test-compute-1")
+    monkeypatch.setattr(compute_governance, "_compute_pool", single)
+    try:
+        plain_state, plain_work = make_work()
+        await asyncio.gather(*[bounded_run(plain_work, timeout=60.0) for _ in range(4)])
+        assert plain_state["peak"] == 1, plain_state
+
+        serialized_state, serialized_work = make_work()
+        await asyncio.gather(
+            *[bounded_run(serialized_work, timeout=60.0, model="quarter_car") for _ in range(4)]
+        )
+        assert serialized_state["peak"] == 1, serialized_state
+    finally:
+        single.shutdown(wait=True)
 
 
 def test_solver_lock_is_process_wide_and_reentrant():

@@ -27,6 +27,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, AsyncGenerator, Callable
 
@@ -37,11 +38,52 @@ logger = logging.getLogger(__name__)
 
 # ── Bounded compute pool (#25) ────────────────────────────────────────────────
 
-MAX_COMPUTE_WORKERS = max(2, min(8, os.cpu_count() or 4))
+def _pool_size() -> int:
+    """How many solver threads this deployment runs at once.
+
+    Deliberately 1 by default, not ``max(2, min(8, cpu_count))``. Every inline
+    solver route used to call its solver directly in the async handler, so on a
+    single uvicorn worker the deployment already ran exactly one solve at a time -
+    it just did it with the event loop blocked, so /auth/me took as long as the
+    solve. Moving the solve onto a pool keeps that same concurrency and frees the
+    loop; raising the worker count is a separate decision that needs a measured
+    memory ceiling per solve, because two concurrent solves on a 512 MB instance
+    can take the process down, which is worse than the freeze it replaces.
+
+    SL_COMPUTE_WORKERS overrides it, clamped to 1..8.
+    """
+    raw = (os.getenv("SL_COMPUTE_WORKERS") or "").strip()
+    try:
+        workers = int(raw) if raw else 1
+    except ValueError:
+        workers = 1
+    return max(1, min(8, workers))
+
+
+MAX_COMPUTE_WORKERS = _pool_size()
 _compute_pool = ThreadPoolExecutor(
     max_workers=MAX_COMPUTE_WORKERS,
     thread_name_prefix="sl-compute",
 )
+
+#: Set while a callable is running on a compute-pool thread. With a pool of one,
+#: a pool callable that reaches another ``bounded_run`` would wait for a worker
+#: that only it can free: a deadlock, not a queue. The nested call runs inline
+#: instead, because the outer call already owns the slot.
+_pool_thread = threading.local()
+
+
+def _on_pool_thread() -> bool:
+    return bool(getattr(_pool_thread, "active", False))
+
+
+def _run_marked(fn: Callable[..., Any], *args: Any) -> Any:
+    """Run ``fn`` on a pool thread with the nesting flag set."""
+    _pool_thread.active = True
+    try:
+        return fn(*args)
+    finally:
+        _pool_thread.active = False
 
 
 async def bounded_run(fn: Callable[..., Any], *args: Any, timeout: float | None = None,
@@ -67,11 +109,15 @@ async def bounded_run(fn: Callable[..., Any], *args: Any, timeout: float | None 
     # take the process-wide solver lock; everything else is unchanged.
     from suspensionlab.backend.core.solver_lock import is_serialized, run_locked
 
+    if _on_pool_thread():
+        # Already inside the pool: run inline rather than queue behind ourselves.
+        return fn(*args)
+
     loop = asyncio.get_running_loop()
     if is_serialized(model):
-        future = loop.run_in_executor(_compute_pool, run_locked, fn, *args)
+        future = loop.run_in_executor(_compute_pool, _run_marked, run_locked, fn, *args)
     else:
-        future = loop.run_in_executor(_compute_pool, fn, *args)
+        future = loop.run_in_executor(_compute_pool, _run_marked, fn, *args)
     try:
         if timeout is not None:
             result = await asyncio.wait_for(future, timeout=timeout)

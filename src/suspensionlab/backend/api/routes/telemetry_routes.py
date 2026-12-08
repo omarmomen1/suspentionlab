@@ -1,5 +1,6 @@
 import json
 import asyncio
+import functools
 import logging
 import os
 import time
@@ -11,6 +12,7 @@ from pydantic import BaseModel
 from datetime import datetime, timezone
 from sqlalchemy import select, or_
 from sqlalchemy.ext.asyncio import AsyncSession
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.decision_loop import TelemetrySessionRecord
@@ -963,7 +965,7 @@ async def analyse_telemetry(
     # Run analysis pipeline
     try:
         from suspensionlab.physics.telemetry_analysis import analyse_session
-        result = analyse_session(csv_content, params_dict)
+        result = await bounded_run(analyse_session, csv_content, params_dict)
     except Exception as exc:
         logger.exception("Analysis failed: %s", exc)
         raise HTTPException(status_code=500, detail="Analysis failed.")
@@ -1218,10 +1220,13 @@ async def calibrate_forward_model_endpoint(
         )
 
     try:
-        report = identify_suspension_parameters(
-            target_telemetry=ds,
-            nominal_params=nom_dict,
-            evidence_sessions=evidence_sessions,
+        report = await bounded_run(
+            functools.partial(
+                identify_suspension_parameters,
+                target_telemetry=ds,
+                nominal_params=nom_dict,
+                evidence_sessions=evidence_sessions,
+            )
         )
     except Exception as exc:
         logger.exception("Parameter calibration failed: %s", exc)

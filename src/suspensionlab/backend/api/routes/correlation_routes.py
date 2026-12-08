@@ -10,6 +10,8 @@ GET  /api/v1/telemetry/channel-detail          → Raw, filtered, model, residua
 """
 from __future__ import annotations
 
+import functools
+
 import json
 import logging
 from typing import Any, Dict, Optional
@@ -17,6 +19,7 @@ from typing import Any, Dict, Optional
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -183,12 +186,15 @@ async def compare_model_endpoint(
     strict anti-tautology and epistemic state classifications.
     """
     try:
-        report = TelemetryCorrelationService.compare_measured_vs_model(
-            telemetry_data=req.telemetry_data,
-            model_type=req.model_type,
-            model_params=req.model_params,
-            event_window=req.event_window,
-            use_synthetic=req.use_synthetic,
+        report = await bounded_run(
+            functools.partial(
+                TelemetryCorrelationService.compare_measured_vs_model,
+                telemetry_data=req.telemetry_data,
+                model_type=req.model_type,
+                model_params=req.model_params,
+                event_window=req.event_window,
+                use_synthetic=req.use_synthetic,
+            )
         )
         if not report.get("verdict_allowed", False):
             for ch in report.get("channels", []):
@@ -211,7 +217,7 @@ async def detect_events_endpoint(
     Detects braking onset, corner entry, apex, wheel-hop, damper saturation, and yaw deviations.
     """
     try:
-        events = detect_all_vehicle_dynamics_events(req.telemetry_data)
+        events = await bounded_run(detect_all_vehicle_dynamics_events, req.telemetry_data)
 
         # Wave 5A: return the FULL sampled (ay, ax) point cloud for the G-G
         # friction-circle diagram, decimated to at most 2000 points, plus

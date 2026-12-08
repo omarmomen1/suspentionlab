@@ -11,6 +11,8 @@ GET  /kinematics/info    — Backend info (C++ vs Python fallback)
 
 from __future__ import annotations
 
+import functools
+
 import logging
 import uuid
 from datetime import datetime, timezone
@@ -20,6 +22,7 @@ from fastapi import APIRouter, HTTPException, Depends, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
@@ -744,11 +747,14 @@ async def steer_grid(
 ) -> dict:
     from suspensionlab.physics.kinematics import solve_steer_grid
     try:
-        return solve_steer_grid(
-            req.hardpoints.to_dict(),
-            z_min_mm=req.z_min_mm, z_max_mm=req.z_max_mm, n_bump=req.n_bump,
-            rack_min_mm=req.rack_min_mm, rack_max_mm=req.rack_max_mm, n_steer=req.n_steer,
-            tire_radius=req.tire_radius_m, wheelbase_mm=req.wheelbase_mm,
+        return await bounded_run(
+            functools.partial(
+                solve_steer_grid,
+                req.hardpoints.to_dict(),
+                z_min_mm=req.z_min_mm, z_max_mm=req.z_max_mm, n_bump=req.n_bump,
+                rack_min_mm=req.rack_min_mm, rack_max_mm=req.rack_max_mm, n_steer=req.n_steer,
+                tire_radius=req.tire_radius_m, wheelbase_mm=req.wheelbase_mm,
+            )
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))

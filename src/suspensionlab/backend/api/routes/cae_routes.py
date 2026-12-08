@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -118,7 +119,7 @@ async def compare_cae_solver_endpoint(
                 MR=req.override_native_params.get("MR", 0.85),
             )
 
-        return CaeIntegrationService.compare_external_vs_native(dataset, nat_p)
+        return await bounded_run(CaeIntegrationService.compare_external_vs_native, dataset, nat_p)
     except Exception as exc:
         logger.exception("CAE solver comparison failed: %s", exc)
         raise HTTPException(status_code=400, detail="CAE solver comparison failed.")

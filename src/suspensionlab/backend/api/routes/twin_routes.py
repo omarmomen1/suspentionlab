@@ -18,6 +18,7 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
@@ -160,7 +161,7 @@ async def twin_dyno_report(
 
     identification = twin.last_identification or {}
     calibrated = twin.calibrated_params or {}
-    validity = assess_quarter_car(calibrated if calibrated else twin.base_params)
+    validity = await bounded_run(assess_quarter_car, calibrated if calibrated else twin.base_params)
 
     report = {
         "twin": {
