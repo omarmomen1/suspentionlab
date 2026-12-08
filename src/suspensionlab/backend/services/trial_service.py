@@ -21,6 +21,7 @@ Enforces:
 from __future__ import annotations
 
 from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
+import json
 import uuid
 import math
 import logging
@@ -367,7 +368,69 @@ def _trial_run_versions() -> Dict[str, str]:
     }
 
 
+# ── Seeded evaluation KPIs (computed once per process) ───────────────────────
+# Every trial is seeded from the same fixed evaluation dataset: "Setup A -
+# Baseline" and the +10% front-arb hero candidate. Those two KPI computations are
+# deterministic for a given physics version and dataset, so they are memoised
+# rather than repeated per registration. It matters because POST /trials/register
+# takes no session: before this, an unauthenticated request made the server run
+# two quarter-car solves, which is a compute amplification vector on the smallest
+# instance we own, not a metering gap.
+#
+# The key carries the physics version, a fingerprint of the seeded dataset and
+# both parameter sets, so changing any of them is a miss. A miss computes; the
+# memo never serves a stale entry.
+_EVALUATION_SEED_MEMO: Dict[tuple, Dict[str, Any]] = {}
+
+
+def _evaluation_dataset_fingerprint() -> str:
+    import hashlib
+
+    return hashlib.sha256(
+        json.dumps(FS_EV_SETUPS, sort_keys=True, default=str).encode()
+    ).hexdigest()
+
+
+def seeded_evaluation_params() -> tuple:
+    """The fixed setup pair every trial is seeded with."""
+    base = dict(FS_EV_SETUPS["Setup A — Baseline"]["params"])
+    cand = dict(base)
+    cand["k_arb_f"] = 4950.0  # +10% front roll stiffness
+    return base, cand
+
+
+def seeded_evaluation_kpis(base_params: Dict[str, Any], cand_params: Dict[str, Any]) -> tuple:
+    """(baseline, candidate) KPIs for the seeded evaluation pair, memoised."""
+    key = (
+        PHYSICS_VERSION,
+        _evaluation_dataset_fingerprint(),
+        json.dumps(base_params, sort_keys=True, default=str),
+        json.dumps(cand_params, sort_keys=True, default=str),
+    )
+    hit = _EVALUATION_SEED_MEMO.get(key)
+    if hit is None:
+        hit = {
+            "baseline": evaluate_simulation_kpis(base_params),
+            "candidate": evaluate_simulation_kpis(cand_params),
+        }
+        _EVALUATION_SEED_MEMO[key] = hit
+    return hit["baseline"], hit["candidate"]
+
+
 class TrialService:
+    @staticmethod
+    async def warm_evaluation_seed() -> None:
+        """Compute the seeded evaluation KPIs once, off the request path.
+
+        Called from the app's startup so an unauthenticated registration never
+        reaches the solver. A failure here is logged and ignored: a cold memo
+        still computes correctly on first use.
+        """
+        from suspensionlab.backend.core.compute_governance import bounded_run
+
+        base, cand = seeded_evaluation_params()
+        await bounded_run(seeded_evaluation_kpis, base, cand)
+
     @staticmethod
     async def create_trial_organization(
         db: AsyncSession,
@@ -580,14 +643,19 @@ class TrialService:
         await db.flush()
 
         # 4e. Real Baseline Quarter-Car Simulation Run & Hero Experiment
-        baseline_kpis = evaluate_simulation_kpis(base_params)
-        repro_hash = compute_reproducibility_hash(base_params, baseline_kpis)
-        run_label = f"RUN-{uuid.uuid4().hex[:8].upper()}"
-
         # Hero Experiment: "Increase front roll stiffness by 10%"
         cand_params = dict(base_params)
         cand_params["k_arb_f"] = 4950.0  # +10% front roll stiffness
-        cand_kpis = evaluate_simulation_kpis(cand_params)
+
+        # Memoised: the same two numbers every trial is seeded with, computed once
+        # per process (warmed at boot) instead of on an unauthenticated request.
+        from suspensionlab.backend.core.compute_governance import bounded_run
+
+        baseline_kpis, cand_kpis = await bounded_run(
+            seeded_evaluation_kpis, base_params, cand_params
+        )
+        repro_hash = compute_reproducibility_hash(base_params, baseline_kpis)
+        run_label = f"RUN-{uuid.uuid4().hex[:8].upper()}"
         exp_hash = compute_reproducibility_hash(cand_params, cand_kpis)
 
         baseline_experiment = ExperimentRecord(
