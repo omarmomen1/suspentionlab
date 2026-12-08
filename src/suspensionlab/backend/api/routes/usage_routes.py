@@ -67,6 +67,22 @@ async def get_usage(user: UserContext = Depends(verify_api_key), db: AsyncSessio
 
     used = await get_monthly_usage(user.user_id, db=db)
     quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
+    if used is None:
+        # The counter could not be read. Reporting 0 here told a user at their limit that the
+        # month was untouched, so the meter says it does not know instead.
+        return {
+            "meter": "monthly",
+            "month": month,
+            "plan": str(user.plan),
+            "sims_used": None,
+            "quota": quota,
+            "remaining": None,
+            "utilization_pct": None,
+            "usage_available": False,
+            "usage_unavailable_reason": (
+                "The monthly usage counter could not be read, so this is not a zero."
+            ),
+        }
     return {
         "meter": "monthly",
         "month": month,
@@ -75,4 +91,5 @@ async def get_usage(user: UserContext = Depends(verify_api_key), db: AsyncSessio
         "quota": quota,
         "remaining": max(0, quota - used),
         "utilization_pct": _utilization_pct(used, quota),
+        "usage_available": True,
     }
