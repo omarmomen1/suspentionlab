@@ -187,12 +187,21 @@ class InvestigateResidualRequest(BaseModel):
 async def compare_model_endpoint(
     req: CompareModelRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    db: AsyncSession = Depends(get_db_dependency),
 ):
     """
     Multi-Model Comparison Engine (Finding 88-89 & Cockpit Section 4).
     Simulates selected forward model and aligns against measured telemetry with
     strict anti-tautology and epistemic state classifications.
     """
+    # Metering: a model comparison runs the forward models against the telemetry, the same class
+    # of work the lap endpoints bill one unit for, and it used to bill nothing. Access is checked
+    # before the comparison so a refusal never costs compute; the unit is recorded only once the
+    # report exists, so a comparison that fails is not charged.
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+
     try:
         report = await bounded_run(
             functools.partial(
@@ -208,6 +217,7 @@ async def compare_model_endpoint(
             for ch in report.get("channels", []):
                 if ch.get("epistemic_label") == "CORRELATED":
                     ch["epistemic_label"] = "NO_VERDICT"
+        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
         return report
     except HTTPException:
         raise
