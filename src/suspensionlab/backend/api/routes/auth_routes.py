@@ -368,43 +368,58 @@ async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(g
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(RateLimiter("rate_limit_login"))])
 async def register(request: Request, req: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db_dependency)):
-    """Create a new account. Free plan by default, 14-day Pro trial."""
-    # Check duplicate email. Pass B: anti-enumeration — the same generic
-    # conflict message is returned whether the account exists or the insert
-    # races, without confirming that the email is registered.
+    """Create a new account with the 7-day, 50-run evaluation trial.
+
+    The trial is the one TrialService defines (7 days, 50 solver runs, private
+    trial organization and seeded workspace). There is no second trial definition
+    here: duration and quota come from TrialService's defaults.
+
+    Provisioning (organization, user, trial record, seeded workspace) is a single
+    transaction that commits once at the end. A failure part-way rolls all of it
+    back, so a failed signup leaves nothing behind and the same email can retry.
+    """
+    from sqlalchemy.exc import IntegrityError
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    generic_conflict = "Registration could not be completed. If you already have an account, sign in or use password reset."
+    # Pass B: anti-enumeration. The same generic conflict message is returned
+    # whether the account exists or the insert races.
     existing = await db.execute(select(User).where(User.email == req.email.lower()))
     if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="Registration could not be completed. If you already have an account, sign in or use password reset.")
+        raise HTTPException(status_code=409, detail=generic_conflict)
 
-    user_id = uuid.uuid4()
-    trial_end = datetime.now(timezone.utc) + timedelta(days=14)
-
-    loop = asyncio.get_running_loop()
-    hashed = await loop.run_in_executor(None, hash_password, req.password)
-
-    user = User(
-        id=user_id,
-        email=req.email.lower(),
-        password_hash=hashed,
-        name=req.name or req.email.split("@")[0],
-        plan=PlanTier.FREE.value,
-        trial_ends_at=None,
-        api_key=hashlib.sha256(f"sk_{secrets.token_urlsafe(32)}".encode()).hexdigest(),  # legacy single key hashed on write
-        onboarding_complete=False,
-    )
-    from sqlalchemy.exc import IntegrityError
-    db.add(user)
     try:
-        await db.commit()
-        await db.refresh(user)
+        trial_data = await TrialService.create_trial_organization(
+            db=db,
+            email=req.email,
+            password=req.password,
+            name=req.name or req.email.split("@")[0],
+        )
+    except HTTPException as exc:
+        await db.rollback()
+        if exc.status_code == 409:
+            raise HTTPException(status_code=409, detail=generic_conflict)
+        raise
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="Registration could not be completed. If you already have an account, sign in or use password reset.")
+        raced = await db.execute(select(User).where(User.email == req.email.lower()))
+        if raced.scalar_one_or_none():
+            raise HTTPException(status_code=409, detail=generic_conflict)
+        # Nothing was committed and the email is free: a transient collision, safe to retry.
+        raise HTTPException(status_code=503, detail="Account setup hit a temporary conflict. Nothing was created; please try again.")
+    except Exception:
+        await db.rollback()
+        raise
 
-    token = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan})
-    r_token = create_refresh_token({"sub": str(user.id), "email": user.email})
+    user = trial_data["user"]
+    trial = trial_data["trial"]
+
+    token = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan, "is_trial": True})
+    r_token = create_refresh_token({"sub": str(user.id), "email": user.email, "plan": user.plan, "is_trial": True})
     
     # Extract values before post-commit expiration
+    t_status = trial.status
+    t_expires = trial.expires_at.isoformat() if trial.expires_at else None
     u_id_str = str(user.id)
     u_email = user.email
     u_name = user.name or ""
@@ -447,6 +462,10 @@ async def register(request: Request, req: RegisterRequest, response: Response, d
         name=u_name,
         plan=u_plan,
         onboarding_complete=u_onboarding,
+        is_trial=True,
+        trial_status=t_status,
+        trial_expires_at=t_expires,
+        redirect_url="/evaluation",
     )
 
 
