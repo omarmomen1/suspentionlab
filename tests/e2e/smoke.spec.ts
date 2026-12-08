@@ -251,7 +251,7 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
 
     const solves: string[] = [];
     page.on('request', (req) => {
-      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/correlation/compare-model')) {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/telemetry/compare-model')) {
         solves.push(req.url());
       }
     });
