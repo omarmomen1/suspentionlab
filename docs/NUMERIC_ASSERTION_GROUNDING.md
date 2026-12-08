@@ -2,7 +2,7 @@
 
 <!-- BEGIN GENERATED TABLE -->
 
-Measured on `40934740` on 2026-12-08 by `scripts/audit/numeric_assertions.py`.
+Measured on `d16b6495` on 2026-12-08 by `scripts/audit/numeric_assertions.py`.
 
 A grounded assertion is one whose expected value is reproduced outside the code
 under test, inside the test itself: a closed-form expression, a value loaded from a
@@ -11,17 +11,17 @@ threshold, a recording, or a named source that nothing checks.
 
 | class | assertions |
 |---|---|
-| structural | 1637 |
-| echo | 544 |
-| self-consistency | 1129 |
+| structural | 1675 |
+| echo | 545 |
+| self-consistency | 1135 |
 | grounded-computed | 87 |
-| grounded-dataset | 115 |
+| grounded-dataset | 114 |
 | grounded-arithmetic | 19 |
-| citation | 501 |
+| citation | 499 |
 | circular | 9 |
-| ungrounded | 1202 |
+| ungrounded | 1178 |
 
-Test files scanned: 508. Total numeric assertions: 5243.
+Test files scanned: 513. Total numeric assertions: 5261.
 
 <!-- END GENERATED TABLE -->
 
@@ -29,8 +29,26 @@ Test files scanned: 508. Total numeric assertions: 5243.
 
     ungrounded ceiling: 1712
 
-What that number is: the assertions that are neither grounded nor structural. citation 501 +
-circular 9 + ungrounded 1202 = 1712 on `40934740`, 8 Dec 2026.
+What that number is: the assertions that are neither grounded nor structural. When it was
+declared it read citation 501 + circular 9 + ungrounded 1202 = 1712 on `40934740`, 8 Dec 2026.
+
+The classifier changed on 8 Dec 2026, in the pull request that grounded the six assertions which
+arrived between that measurement and the commit that declared the ceiling. An exit-code comparison
+(`result.returncode == 0`) was being counted as a numeric expectation. A return code is a status,
+not a measurement, and this classifier has always read `status_code` as structural, so
+`returncode` joins that list. That reclassifies 26 assertions which were counted when the ceiling
+was declared, and the 4 that arrived afterwards. Under the corrected classifier `40934740` measures
+citation 499 + circular 9 + ungrounded 1178 = 1686, and so does the tree that grounds the six.
+
+The number above does not move. 1712 was always a cap rather than a count to hit exactly, and it is
+not rewritten to match a fresh measurement - that would be the same tautology as setting the
+ceiling to whatever the tree happens to weigh today.
+
+The same pull request replaced two bounds in `tests/test_sweep_ride_frequency.py`
+(`modal["f_n_u"] > 5.0` and `out["min_f_n_hz"] < 5.0`) with a comparison against the model's own
+other frequency: the reported number is the sprung mode, so it must not equal the wheel-hop mode
+the same parameters also report. Two constants that stood in for "these are far apart" became the
+claim itself, and the ungrounded count drops by those two as well.
 
 Why it is 1712 and not the 1711 first measured on `1fc39d47`: four PRs landed in between (#396,
 #400, #393, #394) and they added 16 assertions between them. Fifteen are structural or echo, which
