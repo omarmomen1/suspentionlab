@@ -596,6 +596,25 @@ export default function EvaluationPage() {
   // rendering a limit it invented.
   const isFreeAccount = (user?.plan || "").toUpperCase() === "FREE";
   const noTrialFreeAccount = !trial && isFreeAccount;
+  // The studio strip below used to claim an Enterprise-identical licence and a 50-run
+  // quota for every account, including one with neither. Say what each state actually has.
+  const planUpper = (user?.plan || "").toUpperCase();
+  const hasLicence = ["PRO", "TEAM", "ENTERPRISE"].includes(planUpper);
+  const studioScope =
+    trial && !isExpired
+      ? {
+          headline: "Full Application Studios, identical to Enterprise License",
+          meta: `Formula Student EV Pre-loaded | ${Math.max(0, simsLimit - simsUsed)} of ${simsLimit} evaluation runs left`,
+        }
+      : hasLicence
+        ? {
+            headline: "Full Application Studios, included in your licence",
+            meta: "Formula Student EV Pre-loaded | Usage governed by your plan",
+          }
+        : {
+            headline: "Studio preview",
+            meta: "Formula Student EV Pre-loaded | Solver runs need an evaluation or a licence",
+          };
 
   const setups = workspace?.setups || [];
   const setupA = setups.find((s) => s.name === selectedSetupA) || setups[0];
@@ -1235,9 +1254,9 @@ export default function EvaluationPage() {
               <span className="rounded border border-signal/30 bg-signal/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-signal">
                 FULL APPLICATION ACCESS
               </span>
-              <span className="text-xs font-bold text-white">Full Application Studios, identical to Enterprise License</span>
+              <span className="text-xs font-bold text-white">{studioScope.headline}</span>
             </div>
-            <span className="font-mono text-xs text-zinc-400">Formula Student EV Pre-loaded | 50 Runs Quota</span>
+            <span className="font-mono text-xs text-zinc-400">{studioScope.meta}</span>
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-5">
             {[
