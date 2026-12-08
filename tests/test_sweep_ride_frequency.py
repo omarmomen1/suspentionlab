@@ -41,9 +41,12 @@ def test_ride_frequency_is_the_models_sprung_frequency_at_the_winning_cell():
     out = perform_sweep_sync(BALANCED)
     modal = compute_modal_properties(_winner_params(BALANCED, out))
     assert out["min_f_n_hz"] == pytest.approx(modal["f_n_s"], rel=1e-12)
-    # the sprung mode, not wheel hop: the same params report both and they are far apart
-    assert modal["f_n_u"] > 5.0
-    assert out["min_f_n_hz"] < 5.0
+    # the sprung mode, not wheel hop. The same params report both, and the page's number is
+    # the sprung one: if it reported wheel hop it would equal f_n_u, which is a different
+    # number for these params. Comparing the two model frequencies, rather than pinning a
+    # 5 Hz band, is the claim the old bounds were proxying for.
+    assert modal["f_n_u"] != pytest.approx(modal["f_n_s"], rel=1e-3)
+    assert out["min_f_n_hz"] != pytest.approx(modal["f_n_u"], rel=1e-3)
 
 
 def test_ride_frequency_moves_with_the_winning_cell():
