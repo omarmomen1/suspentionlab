@@ -122,3 +122,37 @@ export function createSolveBaseline(): SolveBaseline {
     },
   };
 }
+
+export interface AdoptedInputsGate {
+  /** Record that the page is adopting inputs: opening, or following the workspace car. */
+  adopt: () => void;
+  /** True when this change is the user's own and may start a run. */
+  allowRun: () => boolean;
+}
+
+/**
+ * A page opens by adopting its inputs, not by solving them, and it adopts them again
+ * every time the workspace vehicle or setup changes underneath it.
+ *
+ * `solveOnMount` alone was not enough on /setup-sensitivity. The page skipped its first
+ * render and then the effect that follows the workspace called setSetup, which is a
+ * state change like any other, so the change effect queued a run and the page spent a
+ * trial run before anyone touched a control. Counting the adoptions rather than
+ * assuming one happens first means the change effect that follows an adoption starts
+ * nothing, whichever order React runs the two effects in.
+ */
+export function createAdoptedInputsGate(): AdoptedInputsGate {
+  let pending = 1; // opening the page adopts its inputs; it never solves them
+  return {
+    adopt() {
+      pending += 1;
+    },
+    allowRun() {
+      if (pending > 0) {
+        pending -= 1;
+        return false;
+      }
+      return true;
+    },
+  };
+}
