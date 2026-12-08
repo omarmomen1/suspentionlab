@@ -86,7 +86,18 @@ class _Req:
     "endpoint",
     [active.simulate_active, monte_carlo.simulate_monte_carlo],
 )
-def test_a_simulation_quota_refusal_reaches_the_caller(monkeypatch, endpoint):
+def test_the_guard_is_in_place_so_a_future_refusal_from_the_enqueue_path_is_not_flattened(
+    monkeypatch, endpoint
+):
+    """Defensive, not a proven defect.
+
+    SimulationService.enqueue_simulation raises nothing today - no HTTPException and no exception of
+    its own - so this route's try body cannot refuse at the moment. The guard is still the right
+    shape: the day the service refuses, or a caller error is raised inside that call, the catch-all
+    would otherwise turn it into 500 "Internal simulation error." This test proves the guard, not a
+    refusal the code currently produces. Contrast the three entitlement tests above, where
+    assert_trial_access really does raise a 403 and the 500 really did eat it.
+    """
     from suspensionlab.backend.services.simulation_service import SimulationService
 
     async def refuse(**kwargs):
@@ -101,8 +112,7 @@ def test_a_simulation_quota_refusal_reaches_the_caller(monkeypatch, endpoint):
             coro = endpoint(_Req(), user=USER, db=None)
         asyncio.run(coro)
 
-    # Whichever refusal the route reaches first - the quota from the enqueue, or the auth check the
-    # route runs before it - it has to arrive as itself. On master both become 500 "Internal
-    # simulation error.", which tells the caller nothing about the limit it hit.
+    # Whichever refusal arrives first - a quota from the enqueue once the service refuses, or the auth
+    # check the route runs before it - it has to arrive as itself rather than as a generic 500.
     assert raised.value.status_code != 500
     assert "Internal simulation error" not in str(raised.value.detail)
