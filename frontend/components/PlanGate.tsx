@@ -24,7 +24,9 @@ const PLAN_COPY = {
     desc: "Upgrade to Pro Engineer ($79/mo) to unlock full telemetry, multi-body solvers, and exports.",
   },
   ENTERPRISE: {
-    badge: "ENTERPRISE",
+    // The sold name. "ENTERPRISE" is the storage key for the Team Pass, not a product
+    // anyone can buy, so it never appears on a badge.
+    badge: "TEAM PASS",
     color: "text-signal border-signal/30 bg-black/30",
     desc: "This capability is included with Team Pass ($499 per seat/yr) for institutional setup lineage and signed approvals.",
   },
@@ -174,7 +176,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
       <Link
         href="/pricing"
         role="region"
-        aria-label={`${required} Plan required: ${feature || copy.desc}`}
+        aria-label={`${copy.badge} plan required: ${feature || copy.desc}`}
         title={copy.desc}
         className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-medium transition-all hover:brightness-110 ${copy.color}`}
       >
@@ -188,7 +190,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
     return (
       <div
         role="region"
-        aria-label={`${required} Plan required: ${feature || copy.desc}`}
+        aria-label={`${copy.badge} plan required: ${feature || copy.desc}`}
         className="relative min-h-[240px]"
       >
         <div className="absolute inset-0 flex flex-col items-center justify-center bg-black/60 rounded-xl border border-white/5 backdrop-blur-sm">
@@ -209,7 +211,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
   return (
     <div
       role="region"
-      aria-label={`${required} Plan required`}
+      aria-label={`${copy.badge} plan required`}
       className="my-8 mx-auto max-w-2xl rounded-2xl bg-[#0e0f14] border border-[#232736] p-6 sm:p-8 shadow-2xl space-y-6"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.06] pb-4">

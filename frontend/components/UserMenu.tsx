@@ -3,10 +3,12 @@ import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import Link from "next/link";
 import { Settings, LogOut, CreditCard, Key, ChevronDown, ShieldCheck } from "lucide-react";
+import { planDisplayName } from "../lib/planNames";
 
 const PLAN_STYLES: Record<string, string> = {
   FREE:       "text-zinc-400 bg-[#1e1e1e]",
   PRO:        "text-signal bg-signal/10",
+  TEAM:       "text-signal bg-black/30",
   ENTERPRISE: "text-signal bg-black/30",
 };
 
@@ -108,7 +110,7 @@ export default function UserMenu() {
             <p className="text-xs text-gray-400 truncate mt-0.5">{user.email}</p>
             <span className={`mt-1.5 inline-flex text-xs font-bold uppercase tracking-wider
               px-2 py-0.5 rounded-full ${planBadge}`}>
-              {user.plan}
+              {planDisplayName(user.plan)}
             </span>
           </div>
 
