@@ -25,15 +25,17 @@ from suspensionlab.backend.services.trial_service import (
     TrialService,
 )
 
-USER_ID = "11111111-1111-1111-1111-111111111111"
-ORG_ID = "22222222-2222-2222-2222-222222222222"
-TRIAL_ID = "33333333-3333-3333-3333-333333333333"
+# uuid4 ids, never all-digit literals: SQLite gives a UUID column NUMERIC affinity, so an id whose
+# hex is all digits round-trips as a number and the UUID result processor then chokes on it.
+USER_ID = uuid.uuid4()
+ORG_ID = uuid.uuid4()
+TRIAL_ID = uuid.uuid4()
 
 
 def _user() -> UserContext:
     return UserContext(
-        user_id=USER_ID,
-        organization_id=ORG_ID,
+        user_id=str(USER_ID),
+        organization_id=str(ORG_ID),
         plan="TRIAL",
         email="meter-probe@suspensionlab.test",
         name="Meter Probe",
@@ -44,9 +46,9 @@ def _user() -> UserContext:
 def _trial(limit: int = 5, count: int = 4) -> Trial:
     now = datetime.now(timezone.utc)
     return Trial(
-        id=uuid.UUID(TRIAL_ID),
-        user_id=uuid.UUID(USER_ID),
-        organization_id=uuid.UUID(ORG_ID),
+        id=TRIAL_ID,
+        user_id=USER_ID,
+        organization_id=ORG_ID,
         created_at=now,
         expires_at=now + timedelta(days=5),
         status="ACTIVE",
@@ -67,13 +69,13 @@ def _trial(limit: int = 5, count: int = 4) -> Trial:
 async def test_the_unit_that_does_not_fit_is_refused_and_not_counted(db_engine):
     Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
     async with Session() as setup:
-        setup.add(Organization(id=uuid.UUID(ORG_ID), name="Meter Probe Org", slug="meter-probe-org"))
+        setup.add(Organization(id=ORG_ID, name="Meter Probe Org", slug="meter-probe-org"))
         setup.add(
             User(
-                id=uuid.UUID(USER_ID),
+                id=USER_ID,
                 email="meter-probe@suspensionlab.test",
                 password_hash="not-a-real-hash",
-                organization_id=uuid.UUID(ORG_ID),
+                organization_id=ORG_ID,
                 org_role="MEMBER",
                 plan="TRIAL",
                 onboarding_complete=True,
@@ -110,13 +112,13 @@ async def test_two_solves_at_once_on_the_last_run_charge_exactly_one(db_engine):
     """
     Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
     async with Session() as setup:
-        setup.add(Organization(id=uuid.UUID(ORG_ID), name="Meter Probe Org", slug="meter-probe-org"))
+        setup.add(Organization(id=ORG_ID, name="Meter Probe Org", slug="meter-probe-org"))
         setup.add(
             User(
-                id=uuid.UUID(USER_ID),
+                id=USER_ID,
                 email="meter-probe@suspensionlab.test",
                 password_hash="not-a-real-hash",
-                organization_id=uuid.UUID(ORG_ID),
+                organization_id=ORG_ID,
                 org_role="MEMBER",
                 plan="TRIAL",
                 onboarding_complete=True,
