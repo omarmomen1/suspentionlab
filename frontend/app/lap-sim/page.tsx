@@ -1,6 +1,8 @@
 "use client";
 
 import { buildLapSimVehicle } from "../../lib/lapSimVehicle";
+import ProvenanceBadge from "../../components/sim/ProvenanceBadge";
+import type { NumberOrigin, NumberProvenance } from "../../lib/numberProvenance";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
@@ -1105,6 +1107,41 @@ function ParamSlider({
 
 // ─── Canonical Vehicle Profiles (R2) ──────────────────────────────────────────
 
+/**
+ * One aero figure as /api/v1/aero/figures reports it.
+ *
+ * physics/vehicle_aero.py owns the drag and downforce of every preset. This page used to
+ * carry its own: 1.05 Cd over a 1.05 m2 area on the Formula Student profile, while the
+ * solver ran AeroMap's 0.90 over 1.60 m2. Two different cars, one lap time. The profile
+ * constants below now supply everything except aero, which is read from the figure.
+ */
+type AeroFigureView = {
+  cd: number;
+  cl: number;
+  cda_m2: number;
+  cla_m2: number;
+  reference_area_m2: number;
+  provenance: NumberProvenance;
+  reason: string;
+  corroboration?: string | null;
+};
+
+/** Which preset in physics/vehicle_aero.py each vehicle profile runs on. */
+const AERO_PRESET_BY_PROFILE = {
+  fsae: "formula_sae",
+  gt3: "gt3_touring",
+} as const;
+type VehicleProfileKey = keyof typeof AERO_PRESET_BY_PROFILE;
+
+/** The profile with its aero replaced by the figure the solver will run. */
+function withAeroFigure(
+  profile: CoupledVehicleConfig,
+  figure: AeroFigureView | null | undefined,
+): CoupledVehicleConfig {
+  if (!figure) return profile;
+  return { ...profile, cd: figure.cd, cl: figure.cl, frontal_area: figure.reference_area_m2 };
+}
+
 const FSAE_EV_PROFILE: CoupledVehicleConfig = {
   mass: 295,
   power_kw: 80,
@@ -1198,6 +1235,39 @@ export default function LapSimPage() {
   // Left Sidebar: Coupled Vehicle, Aero & Suspension Controls (GT3 Spec Baseline)
   const [cfg, setCfg] = useState<CoupledVehicleConfig>(GT3_BASELINE_PROFILE);
 
+  // The aero figures the solver runs on. The page does not choose them: physics/vehicle_aero.py
+  // owns them and the API reports them, so what is on screen is the number the run will use.
+  const [aeroFigures, setAeroFigures] = useState<Record<string, AeroFigureView> | null>(null);
+  const isFsaeCircuit = selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance";
+  const profileKey: VehicleProfileKey = isFsaeCircuit ? "fsae" : "gt3";
+  const aeroFigure = aeroFigures?.[AERO_PRESET_BY_PROFILE[profileKey]] ?? null;
+
+  const aeroFiguresRequested = useRef(false);
+  useEffect(() => {
+    // Once. A token refresh would otherwise re-run this and re-simulate the lap.
+    if (aeroFiguresRequested.current) return;
+    aeroFiguresRequested.current = true;
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await fetchWithAuth("/api/v1/aero/figures");
+        if (!res.ok) return;
+        const body = await res.json();
+        if (!cancelled && body?.figures) setAeroFigures(body.figures as Record<string, AeroFigureView>);
+      } catch {
+        // No figure, no label: the page keeps its profile numbers and says so rather than
+        // inventing a provenance for them.
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [fetchWithAuth]);
+
+  // The figure for the profile in use, applied to whatever profile a caller hands us.
+  const applyFigure = (profile: CoupledVehicleConfig, key: VehicleProfileKey): CoupledVehicleConfig =>
+    withAeroFigure(profile, aeroFigures?.[AERO_PRESET_BY_PROFILE[key]] ?? null);
+
   // Setup A Baseline (Pinned Ghost Car)
   const [pinnedBaseline, setPinnedBaseline] = useState<{
     lap: LapRunData;
@@ -1241,8 +1311,8 @@ export default function LapSimPage() {
         wheelbase_m: 1.55,
       });
       if (!manualOverridesLocked) {
-        nextCfg = FSAE_EV_PROFILE;
-        setCfg(FSAE_EV_PROFILE);
+        nextCfg = applyFigure(FSAE_EV_PROFILE, "fsae");
+        setCfg(nextCfg);
       }
     } else {
       setVehicle({
@@ -1253,13 +1323,15 @@ export default function LapSimPage() {
         wheelbase_m: 2.65,
       });
       if (!manualOverridesLocked) {
-        nextCfg = GT3_BASELINE_PROFILE;
-        setCfg(GT3_BASELINE_PROFILE);
+        nextCfg = applyFigure(GT3_BASELINE_PROFILE, "gt3");
+        setCfg(nextCfg);
       }
     }
     handleSimulate(nextCfg);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedCircuitId, manualOverridesLocked, setVehicle]);
+    // aeroFigures: when the figure lands, the profile is re-applied with it and the run repeats
+    // on the figure the page is showing.
+  }, [selectedCircuitId, manualOverridesLocked, setVehicle, aeroFigures]);
 
   // Architect 2D track integration
   const architectTrack = useMemo(() => {
@@ -1868,6 +1940,22 @@ export default function LapSimPage() {
     value === null ? null : { label, value, ...(unit ? { unit } : {}) };
   // The right-hand column: what the run produced, then the exact setup it ran on.
   // Every value comes from the run response or the config that was sent to the solver.
+  // The coefficients on screen are the ones the run will send. They come from the figure, so
+  // they carry its label, until someone moves a slider: then they are theirs, and say so.
+  const aeroEdited =
+    aeroFigure !== null &&
+    (Math.abs(cfg.cd - aeroFigure.cd) > 5e-4 ||
+      Math.abs(cfg.cl - aeroFigure.cl) > 5e-4 ||
+      Math.abs(cfg.frontal_area - aeroFigure.reference_area_m2) > 5e-4);
+  const aeroOrigin: NumberOrigin | null = aeroFigure
+    ? aeroEdited
+      ? {
+          kind: "USER_INPUT",
+          reason: "Edited on this page. The solver runs these coefficients, not the preset figure.",
+        }
+      : { kind: aeroFigure.provenance, reason: aeroFigure.reason }
+    : null;
+
   const lapsimNumbersRows = [
     kpiRow("Sector 1", num(s1Time), "s"),
     kpiRow("Sector 2", num(s2Time), "s"),
@@ -1896,8 +1984,15 @@ export default function LapSimPage() {
     kpiRow("Brake bias front", num(cfg.brake_bias_front, 0), "%"),
     kpiRow("Wheelbase", num(cfg.wheelbase, 2), "m"),
     kpiRow("CG height", num(cfg.h_cog, 2), "m"),
-    kpiRow("Downforce Cl", num(cfg.cl, 2)),
-    kpiRow("Drag Cd", num(cfg.cd, 2)),
+    {
+      label: "Drag area CdA",
+      value: num(cfg.cd * cfg.frontal_area, 2) ?? "\u2014",
+      unit: "m2",
+      badge: aeroOrigin ? (
+        <ProvenanceBadge provenance={aeroOrigin.kind} reason={aeroOrigin.reason} testId="provenance-lapsim-aero" />
+      ) : null,
+    },
+    kpiRow("Downforce area ClA", num(cfg.cl * cfg.frontal_area, 2), "m2"),
     kpiRow("Aero balance front", num(cfg.aero_balance_front, 0), "%"),
     kpiRow("Front spring", num(cfg.front_spring_rate, 0), "N/mm"),
     kpiRow("Rear spring", num(cfg.rear_spring_rate, 0), "N/mm"),
@@ -1963,10 +2058,7 @@ export default function LapSimPage() {
           </>
         }
         onReset={() => {
-          const profile =
-            selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
-              ? FSAE_EV_PROFILE
-              : GT3_BASELINE_PROFILE;
+          const profile = applyFigure(isFsaeCircuit ? FSAE_EV_PROFILE : GT3_BASELINE_PROFILE, profileKey);
           setCfg(profile);
           handleSimulate(profile);
         }}
@@ -2150,6 +2242,35 @@ export default function LapSimPage() {
                 <ParamSlider label="Brake Bias (% Front)" unit="%" value={cfg.brake_bias_front} min={45} max={75} step={1} onChange={(v) => updateCfg("brake_bias_front", v)} />
               </Section>
               <Section title="Aerodynamics">
+                <div className="flex flex-col gap-1 text-xs text-gray-300">
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Drag area CdA</span>
+                    <span className="font-mono">{(cfg.cd * cfg.frontal_area).toFixed(2)} m2</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>Downforce area ClA</span>
+                    <span className="font-mono">{(cfg.cl * cfg.frontal_area).toFixed(2)} m2</span>
+                  </div>
+                  <div className="flex items-center justify-between gap-2">
+                    <span>
+                      Cd &times; A = {cfg.cd.toFixed(3)} &times; {cfg.frontal_area.toFixed(2)} m2
+                    </span>
+                    {aeroOrigin ? (
+                      <ProvenanceBadge
+                        provenance={aeroOrigin.kind}
+                        reason={aeroOrigin.reason}
+                        testId="provenance-lapsim-aero-detail"
+                      />
+                    ) : null}
+                  </div>
+                  <p className="text-xs leading-snug text-zinc-400" data-testid="lapsim-aero-reason">
+                    {aeroFigure && !aeroEdited
+                      ? `${aeroFigure.reason}${aeroFigure.corroboration ? ` ${aeroFigure.corroboration}` : ""}`
+                      : aeroFigure
+                        ? "These are your coefficients, not the preset figure. The lap below is a lap on them."
+                        : "The aero figure did not load, so this page is not showing one. The numbers below are the profile's own."}
+                  </p>
+                </div>
                 <ParamSlider label="Downforce Coeff (Cl)" unit="–" value={cfg.cl} min={0.0} max={5.0} step={0.05} onChange={(v) => updateCfg("cl", v)} highlight />
                 <ParamSlider label="Drag Coeff (Cd)" unit="–" value={cfg.cd} min={0.2} max={2.5} step={0.02} onChange={(v) => updateCfg("cd", v)} />
                 <ParamSlider label="Aero Balance (% Front)" unit="%" value={cfg.aero_balance_front} min={35} max={65} step={1} onChange={(v) => updateCfg("aero_balance_front", v)} />

@@ -741,7 +741,14 @@ function HandlingDashboard() {
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
-            { label: "Drag area CdA", value: aeroFigure ? aeroFigure.cda_m2.toFixed(2) : "\u2014", unit: "m2" },
+            {
+              label: "Drag area CdA",
+              value: aeroFigure ? aeroFigure.cda_m2.toFixed(2) : "\u2014",
+              unit: "m2",
+              badge: aeroFigure ? (
+                <ProvenanceBadge provenance={aeroFigure.provenance} reason={aeroFigure.reason} testId="provenance-handling-aero" />
+              ) : null,
+            },
             { label: "Downforce area ClA", value: aeroFigure ? aeroFigure.cla_m2.toFixed(2) : "\u2014", unit: "m2" },
             { label: "Roll stiffness F", value: withTrack(kRollFront, params.tw_f), unit: "" },
             { label: "Roll stiffness R", value: withTrack(kRollRear, params.tw_r), unit: "" },
@@ -895,7 +902,7 @@ function HandlingDashboard() {
                 <div className="flex items-center justify-between gap-2">
                   <span>Cd &times; A = {aeroFigure ? aeroFigure.cd.toFixed(3) : "\u2014"} &times; {aeroFigure ? aeroFigure.reference_area_m2.toFixed(2) : "\u2014"} m2</span>
                   {aeroFigure ? (
-                    <ProvenanceBadge provenance={aeroFigure.provenance} reason={aeroFigure.reason} testId="provenance-handling-aero" />
+                    <ProvenanceBadge provenance={aeroFigure.provenance} reason={aeroFigure.reason} testId="provenance-handling-aero-detail" />
                   ) : null}
                 </div>
                 {aeroFigure ? (
