@@ -2,7 +2,6 @@
 import React, { useEffect, useState } from "react";
 import StatusPill from "./StatusPill";
 import ErrorCard from "./ErrorCard";
-import EmptyState from "./EmptyState";
 
 export interface BenchmarkCheck {
   test: string;
@@ -63,7 +62,19 @@ export default function BenchmarkWall() {
           </p>
         </div>
         {err !== null && <ErrorCard error={err} context="Benchmark status unavailable" />}
-        {!data && err === null && <EmptyState kind="not_run" reason="Loading benchmark status" />}
+        {!data && err === null && (
+          <div data-testid="benchmark-wall-loading" aria-busy="true" className="space-y-3">
+            <p className="text-sm text-gray-300">Reading the recorded checks.</p>
+            <p className="text-xs text-gray-400">
+              No verdict is shown until they arrive: a tile that has not loaded is not a failed check.
+            </p>
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              {[0, 1].map((i) => (
+                <div key={i} className="h-28 rounded border border-hairline bg-panel" />
+              ))}
+            </div>
+          </div>
+        )}
         {data && (
           <>
             <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -99,7 +110,9 @@ export default function BenchmarkWall() {
               ))}
             </div>
             <p className="text-xs text-zinc-400 v2-num">
-              commit {data.git_sha.slice(0, 12)} · generated {data.generated_at}
+              recorded at commit {data.git_sha.slice(0, 12)} on {data.generated_at} · the same checks
+              re-run on every pull request, and the drift gate fails the build if any recorded number
+              changes
             </p>
           </>
         )}
