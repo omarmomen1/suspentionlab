@@ -20,6 +20,9 @@ export interface HandlingPageParams {
   K_arb_r: number;
   tw_f: number;
   tw_r: number;
+  /** Read from /aero/figures and shown to the reader. They are NOT sent: the
+   *  backend uses physics/vehicle_aero.py's figure, so the page cannot override
+   *  it with a number of its own. */
   C_l: number;
   C_d: number;
   frontal_area: number;
@@ -46,9 +49,8 @@ export function handlingSolverParams(p: HandlingPageParams): Record<string, unkn
     K_arb_r: p.K_arb_r,
     tw_f: p.tw_f,
     tw_r: p.tw_r,
-    C_l: p.C_l,
-    C_d: p.C_d,
-    frontal_area: p.frontal_area,
+    // C_l / C_d / frontal_area are deliberately absent: the figure the run uses
+    // comes from physics/vehicle_aero.py and is reported back in the response.
     tire_coeffs: p.tire_coeffs,
   };
 }

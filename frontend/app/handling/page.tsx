@@ -78,6 +78,8 @@ import PlotBox from "../../components/sim/PlotBox";
 import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
+import ProvenanceBadge from "../../components/sim/ProvenanceBadge";
+import type { NumberProvenance } from "../../lib/numberProvenance";
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
@@ -124,6 +126,12 @@ const PANEL_FOR_TAB: string[] = [
 
 type Toast = { msg: string; type: "success" | "error" };
 
+/** One preset aero figure as /api/v1/aero/figures reports it. */
+type AeroFigureView = {
+  cd: number; cl: number; cda_m2: number; cla_m2: number; reference_area_m2: number;
+  provenance: NumberProvenance; reason: string; corroboration?: string | null;
+};
+
 function HandlingDashboard() {
   const { fetchWithAuth } = useAuth();
   const [isRunning, setIsRunning] = useState(false);
@@ -167,11 +175,41 @@ function HandlingDashboard() {
     K_arb_r: 10000.0,
     tw_f: 1.6,
     tw_r: 1.6,
-    C_l: 1.65,
-    C_d: 0.30,
-    frontal_area: 2.2,
+    // Aero is not chosen here: these are filled from /aero/figures so the page,
+    // the export and the solver all show the same figure.
+    C_l: 0.0,
+    C_d: 0.0,
+    frontal_area: 0.0,
     tire_coeffs: null as Record<string, number> | null,
   });
+
+  // The aero figure the backend will run, and where it came from. The page does
+  // not choose it: physics/vehicle_aero.py owns it and the API reports it, so
+  // what is on screen is the number the solver actually uses.
+  const [aeroFigure, setAeroFigure] = useState<AeroFigureView | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    (async () => {
+      try {
+        const r = await apiFetch("/api/v1/aero/figures");
+        if (!r.ok) return;
+        const body = await r.json();
+        const figure = body?.figures?.[body?.default_preset] ?? null;
+        if (!cancelled && figure) {
+          setAeroFigure(figure);
+          setParams((prev: any) => ({
+            ...prev,
+            C_l: figure.cl,
+            C_d: figure.cd,
+            frontal_area: figure.reference_area_m2,
+          }));
+        }
+      } catch {
+        /* no figure: the rows say so rather than inventing one */
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const showToast = (msg: string, type: Toast["type"]) => {
     setToast({ msg, type });
@@ -703,9 +741,8 @@ function HandlingDashboard() {
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
-            { label: HANDLING_AERO_LABEL, value: params.C_l.toFixed(2), unit: "" },
-            { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
-            { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
+            { label: "Drag area CdA", value: aeroFigure ? aeroFigure.cda_m2.toFixed(2) : "\u2014", unit: "m2" },
+            { label: "Downforce area ClA", value: aeroFigure ? aeroFigure.cla_m2.toFixed(2) : "\u2014", unit: "m2" },
             { label: "Roll stiffness F", value: withTrack(kRollFront, params.tw_f), unit: "" },
             { label: "Roll stiffness R", value: withTrack(kRollRear, params.tw_r), unit: "" },
             { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
@@ -843,6 +880,35 @@ function HandlingDashboard() {
                 step={0.02}
                 onChange={(v) => setParams({ ...params, h_cg: v })}
               />
+            </ParamSection>
+
+            <ParamSection title="Aerodynamics">
+              <div className="flex flex-col gap-1 text-xs text-gray-300">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Drag area CdA</span>
+                  <span className="font-mono">{aeroFigure ? `${aeroFigure.cda_m2.toFixed(2)} m2` : "\u2014"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Downforce area ClA</span>
+                  <span className="font-mono">{aeroFigure ? `${aeroFigure.cla_m2.toFixed(2)} m2` : "\u2014"}</span>
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span>Cd &times; A = {aeroFigure ? aeroFigure.cd.toFixed(3) : "\u2014"} &times; {aeroFigure ? aeroFigure.reference_area_m2.toFixed(2) : "\u2014"} m2</span>
+                  {aeroFigure ? (
+                    <ProvenanceBadge provenance={aeroFigure.provenance} reason={aeroFigure.reason} testId="provenance-handling-aero" />
+                  ) : null}
+                </div>
+                {aeroFigure ? (
+                  <p className="text-xs leading-snug text-zinc-400" data-testid="handling-aero-reason">
+                    {aeroFigure.reason}
+                    {aeroFigure.corroboration ? ` ${aeroFigure.corroboration}` : ""}
+                  </p>
+                ) : (
+                  <p className="text-xs leading-snug text-zinc-400">
+                    The aero figure did not load, so this page is not showing one.
+                  </p>
+                )}
+              </div>
             </ParamSection>
 
             <ParamSection title="External Inputs">
