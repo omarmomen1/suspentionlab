@@ -211,6 +211,33 @@ async def release_lease(lease_id: uuid.UUID) -> None:
         logger.warning("inline lease %s could not be released", lease_id, exc_info=True)
 
 
+async def release_lease_uninterrupted(lease_id: uuid.UUID, wait_seconds: float = 5.0) -> None:
+    """Delete the row even when the request is being cancelled.
+
+    A cancelled request used to skip the delete: ``CancelledError`` is not an
+    ``Exception``, so it escaped ``release_lease``'s guard and the row survived
+    until the stale reaper cleared it 120 s later. The account was then refused
+    with "you have 1 running" for a solve nothing was running.
+
+    The delete runs as its own task behind ``shield``, so a cancel delivered
+    while it is in flight no longer kills it; the caller still sees the
+    cancellation once the row is gone.
+    """
+    task = asyncio.ensure_future(release_lease(lease_id))
+    deadline = asyncio.get_running_loop().time() + wait_seconds
+    cancelled = False
+    while not task.done():
+        if asyncio.get_running_loop().time() > deadline:
+            break
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            cancelled = True
+            continue
+    if cancelled:
+        raise asyncio.CancelledError
+
+
 async def _heartbeat_loop(lease_id: uuid.UUID, interval: Optional[float] = None) -> None:
     from sqlalchemy import update
 
@@ -250,4 +277,4 @@ async def inline_lease(
         beat.cancel()
         with contextlib.suppress(BaseException):
             await beat
-        await release_lease(lease_id)
+        await release_lease_uninterrupted(lease_id)
