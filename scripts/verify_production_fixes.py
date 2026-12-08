@@ -3,7 +3,7 @@ import json
 import urllib.request
 import urllib.error
 
-API_BASE = "https://suspensionlab-api.vercel.app"
+API_BASE = "https://suspensionlab-api-docker.onrender.com"
 
 def request(endpoint, method="GET", data=None, token=None):
     url = f"{API_BASE}{endpoint}"

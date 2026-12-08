@@ -4,7 +4,7 @@ import json
 import hashlib
 import requests
 
-API_BASE = "https://suspensionlab-api.vercel.app"
+API_BASE = "https://suspensionlab-api-docker.onrender.com"
 
 def run_probe():
     session = requests.Session()
@@ -18,7 +18,7 @@ def run_probe():
     headers = {"Authorization": f"Bearer {token}", "Content-Type": "application/json"} if token else {"Content-Type": "application/json"}
 
     print("================================================================================", flush=True)
-    print("LIVE PRODUCTION API AUDIT PROBE: https://suspensionlab-api.vercel.app", flush=True)
+    print("LIVE PRODUCTION API AUDIT PROBE: https://suspensionlab-api-docker.onrender.com", flush=True)
     print(f"Auth Token: {'ACQUIRED' if token else 'NONE'}", flush=True)
     print("================================================================================\n", flush=True)
 
