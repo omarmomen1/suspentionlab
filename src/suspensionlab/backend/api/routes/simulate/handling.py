@@ -126,6 +126,20 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
     mr_f = p_copy.pop("MR_f", None)
     mr_r = p_copy.pop("MR_r", None)
     valid_keys = HandlingParams.__dataclass_fields__.keys()
+    # The aero figure belongs to physics/vehicle_aero.py. A request that does not carry
+    # C_d / C_l / frontal_area runs on the preset figure rather than on the dataclass's
+    # historical default, so the number the page shows is the number the run uses. The
+    # dataclass keeps its own defaults: that file is frozen and certified as it stands.
+    from suspensionlab.physics.vehicle_aero import aero_for_preset
+
+    _figure = aero_for_preset(None)
+    for _key, _value in (
+        ("C_d", _figure.cd),
+        ("C_l", _figure.cl),
+        ("frontal_area", _figure.reference_area_m2),
+    ):
+        if p_copy.get(_key) is None:
+            p_copy[_key] = _value
     if seat_f is not None or seat_r is not None:
         if None in (seat_f, seat_r, mr_f, mr_r):
             raise HTTPException(

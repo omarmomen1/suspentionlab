@@ -24,11 +24,6 @@ Features:
 
 from __future__ import annotations
 
-from suspensionlab.physics.vehicle_aero import aero_for_preset as _aero_for_preset
-
-_FSAE_AERO = _aero_for_preset("formula_sae")
-_GT3_AERO = _aero_for_preset("gt3_touring")
-
 import math
 import uuid
 from datetime import datetime, timezone
@@ -104,11 +99,9 @@ class MassProperties:
 @dataclass
 class AeroMap:
     """Aerodynamic map with front/rear balance and ride-height sensitivity."""
-    # Defaults are the Formula SAE figure from physics/vehicle_aero.py: one owner
-    # for the number, so this map cannot drift from the preset it describes.
-    cl_base:      float = _FSAE_AERO.cl   # lift coefficient (downforce positive)
-    cd_base:      float = _FSAE_AERO.cd   # drag coefficient
-    frontal_area: float = _FSAE_AERO.reference_area_m2  # m²
+    cl_base:      float = 2.20    # lift coefficient (downforce positive)
+    cd_base:      float = 0.90    # drag coefficient
+    frontal_area: float = 1.60    # m²
     cop_fraction: float = 0.45    # CoP fraction from front (0.45 = 45% front)
     rho_air:      float = 1.225   # kg/m³
     cl_rh_sens:   float = 0.0     # ΔCL/mm
@@ -391,11 +384,10 @@ class LapSimVehicleParams:
     track_front_m:       float = 1.62
     track_rear_m:        float = 1.60
 
-    # Aerodynamics: the GT3 Touring figure from physics/vehicle_aero.py. Class-typical
-    # magnitudes, no published series baseline; the provenance lives on the figure.
-    cl_total:            float = _GT3_AERO.cl   # lift coefficient (downforce positive)
-    cd_total:            float = _GT3_AERO.cd   # class-typical GT3 drag coefficient
-    frontal_area_m2:     float = _GT3_AERO.reference_area_m2  # m²
+    # Aerodynamics (class-typical GT3 magnitudes; no published series baseline exists)
+    cl_total:            float = 1.65    # lift coefficient (downforce positive)
+    cd_total:            float = 0.70    # class-typical GT3 drag coefficient (assumed; no published source)
+    frontal_area_m2:     float = 2.02    # m²
     aero_balance_front:  float = 0.46    # aero center of pressure fraction on front axle
     rho_air:             float = 1.225   # kg/m³
 
@@ -444,11 +436,9 @@ class LapSimVehicleParams:
         self.track_front_m = 1.62
         self.track_rear_m = 1.60
 
-        # Same GT3 figure as the dataclass defaults above, read from one owner
-        # rather than re-typed, so the two cannot drift apart.
-        self.cl_total = _GT3_AERO.cl
-        self.cd_total = _GT3_AERO.cd
-        self.frontal_area_m2 = _GT3_AERO.reference_area_m2
+        self.cl_total = 1.65
+        self.cd_total = 0.70
+        self.frontal_area_m2 = 2.02
         self.aero_balance_front = 0.46
         self.rho_air = 1.225
 

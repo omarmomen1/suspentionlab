@@ -24,10 +24,6 @@ from typing import Any, Callable, Optional, Dict, List, Tuple, Union
 from scipy.interpolate import interp1d
 from suspensionlab.physics.exceptions import SolverNonConvergenceError, MathConvergenceError
 from suspensionlab.physics.magic_formula import calc_tire_forces, TireCoeffs
-from suspensionlab.physics.vehicle_aero import aero_for_preset as _aero_for_preset
-
-# One aero figure for the default car, owned by physics/vehicle_aero.py.
-_COMPACT_AERO = _aero_for_preset(None)
 
 try:
     import suspensionlab_kinematics as sk
@@ -159,12 +155,10 @@ class HandlingParams:
     # then derived from spring + ARB roll stiffness in __post_init__. A value supplied here is kept.
     roll_dist: Optional[float] = None 
     
-    # Aerodynamics. The defaults are the compact-hatchback figure from
-    # physics/vehicle_aero.py, so /handling and /lap-sim stop disagreeing about
-    # the same car. A caller that knows better passes its own C_d and area.
-    C_d: float = _COMPACT_AERO.cd
-    C_l: float = _COMPACT_AERO.cl
-    frontal_area: float = _COMPACT_AERO.reference_area_m2
+    # Aerodynamics
+    C_d: float = 0.3
+    C_l: float = 0.1
+    frontal_area: float = 2.2
     rho_air: float = 1.225
     
     # Physical load transfer configuration (Eliminates heuristic 0.05s lag filter)
