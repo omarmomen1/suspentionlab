@@ -99,7 +99,10 @@ async def test_license_redeem_conflict_returns_409(client, db_session, app_insta
     app_instance.dependency_overrides[verify_api_key] = lambda: _ctx_for(u2)
     r2 = await client.post("/api/v1/billing/verify-license", json={"license_key": key})
     assert r2.status_code == 409
-    assert r2.json()["detail"] == "License key already redeemed."
+    assert r2.json()["detail"] == (
+        "This license key is already redeemed on another account. Sign in to that account to use it, "
+        "or email support@suspensionlab.pro and we will move it to this one."
+    )
 
 
 # ─────────────────── Item 2: Stripe webhook hardening ────────────────────────
