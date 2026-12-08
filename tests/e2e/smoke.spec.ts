@@ -244,4 +244,45 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
 
     expect(solves, 'opening /investigate must not enqueue a solver run').toEqual([]);
   });
+
+  test('/correlation does not solve on arrival, a model change or a telemetry change', async ({ page }) => {
+    test.setTimeout(180000);
+    await loginAsEnterpriseAdmin(page);
+
+    const solves: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/correlation/compare-model')) {
+        solves.push(req.url());
+      }
+    });
+
+    await page.goto('/correlation');
+    await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
+    await page.waitForTimeout(6000);
+    expect(solves, 'opening /correlation must not run a model comparison').toEqual([]);
+    // Nothing has run, and the page has to say so rather than look broken.
+    await expect(page.getByText(/no data/i).first()).toBeVisible();
+
+    // Choosing a different model is reading, not running. The model list sits in a studio panel
+    // that is collapsed in the default view, so this step runs when it is on screen.
+    const modelBtn = page.getByRole('button', { name: /half car \(4-dof pitch\)/i }).first();
+    if (await modelBtn.isVisible().catch(() => false)) {
+      await modelBtn.click();
+      await page.waitForTimeout(5000);
+      expect(solves, 'selecting a model must not run a comparison').toEqual([]);
+    }
+
+    // Loading a dataset changes the telemetry; it must not run one either.
+    const loadSample = page.getByRole('button', { name: /^load /i }).first();
+    if (await loadSample.isVisible().catch(() => false)) {
+      await loadSample.click();
+      await page.waitForTimeout(6000);
+      expect(solves, 'loading telemetry must not run a comparison').toEqual([]);
+    }
+
+    // The user's own press is what runs it, exactly once.
+    await page.getByRole('button', { name: /recalculate models/i }).first().click();
+    await expect.poll(() => solves.length, { timeout: 90000 }).toBe(1);
+  });
+  });
 });
