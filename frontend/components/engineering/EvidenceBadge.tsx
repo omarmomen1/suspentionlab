@@ -76,10 +76,10 @@ const STATE_CONFIG: Record<
     desc: "Verified within proven physical operating envelope",
   },
   PROVISIONAL: {
-    bg: "bg-amber-950/40",
-    border: "border-amber-500/40",
-    text: "text-amber-400",
-    dot: "bg-amber-400",
+    bg: "bg-slate-900/40",
+    border: "border-slate-500/40",
+    text: "text-slate-300",
+    dot: "bg-slate-300",
     desc: "Model checks pass; not validated against measured data",
   },
   UNVALIDATED: {

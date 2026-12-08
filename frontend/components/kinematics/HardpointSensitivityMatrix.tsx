@@ -192,9 +192,9 @@ export default function HardpointSensitivityMatrix({
 
     if (norm > 0) {
       // Positive derivative: warm amber/orange
-      if (norm > 0.66) return "bg-amber-500/30 text-amber-200 font-semibold border-amber-500/40";
-      if (norm > 0.33) return "bg-amber-500/20 text-amber-300 border-amber-500/20";
-      return "bg-amber-500/10 text-amber-400";
+      if (norm > 0.66) return "bg-slate-500/30 text-slate-100 font-semibold border-slate-500/40";
+      if (norm > 0.33) return "bg-slate-500/20 text-slate-200 border-slate-500/20";
+      return "bg-slate-500/10 text-slate-300";
     } else {
       // Negative derivative: cyan/blue
       if (norm < -0.66) return "bg-cyan-500/30 text-cyan-200 font-semibold border-cyan-500/40";
@@ -376,7 +376,7 @@ export default function HardpointSensitivityMatrix({
             <span className="w-3 h-3 rounded bg-slate-800 inline-block border border-slate-700" /> Neutral / Minimal
           </span>
           <span className="flex items-center gap-1">
-            <span className="w-3 h-3 rounded bg-amber-500/30 border border-amber-500/40 inline-block" /> Positive Rate (Increase)
+            <span className="w-3 h-3 rounded bg-slate-500/30 border border-slate-500/40 inline-block" /> Positive Rate (Increase)
           </span>
         </div>
       </div>
@@ -493,7 +493,7 @@ export default function HardpointSensitivityMatrix({
               <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-mono text-slate-300">
                 <div>
                   <span className="text-zinc-400">Derivative ∂({activeCellDetail.kinematicSymbol})/∂p:</span>{" "}
-                  <span className={`font-bold text-sm ${activeCellDetail.gradient >= 0 ? "text-amber-400" : "text-cyan-400"}`}>
+                  <span className={`font-bold text-sm ${activeCellDetail.gradient >= 0 ? "text-slate-300" : "text-cyan-400"}`}>
                     {activeCellDetail.gradient >= 0 ? `+${activeCellDetail.gradient.toFixed(5)}` : activeCellDetail.gradient.toFixed(5)}{" "}
                     {activeCellDetail.unit}
                   </span>

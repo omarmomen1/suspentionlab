@@ -74,14 +74,14 @@ export default function SessionEndedNotice({
       role="alert"
       aria-live="assertive"
       data-testid="session-ended-notice"
-      className={`flex flex-wrap items-center gap-3 rounded-xl border border-amber-500/40 bg-amber-950/20 px-4 py-3 text-xs text-amber-200 ${className}`}
+      className={`flex flex-wrap items-center gap-3 rounded-xl border border-slate-500/40 bg-slate-900/20 px-4 py-3 text-xs text-slate-100 ${className}`}
     >
-      <ShieldAlert size={16} className="shrink-0 text-amber-400" />
+      <ShieldAlert size={16} className="shrink-0 text-slate-300" />
       <div className="min-w-0 flex-1">
-        <p className="font-semibold text-amber-200">{heading}</p>
-        <p className="mt-0.5 leading-relaxed text-amber-200/80">{body}</p>
+        <p className="font-semibold text-slate-100">{heading}</p>
+        <p className="mt-0.5 leading-relaxed text-slate-100/80">{body}</p>
         {p.requestId && (
-          <p data-testid="session-ended-reference" className="mt-1 font-mono text-xs text-amber-200/70">
+          <p data-testid="session-ended-reference" className="mt-1 font-mono text-xs text-slate-100/70">
             Ref: {p.requestId}
           </p>
         )}
@@ -89,7 +89,7 @@ export default function SessionEndedNotice({
       <a
         href={signInHref(pathname)}
         data-testid="session-ended-signin"
-        className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/60 bg-amber-400/10 px-3 py-1.5 font-bold text-amber-100 hover:bg-amber-400/20"
+        className="inline-flex items-center gap-1.5 rounded-lg border border-slate-400/60 bg-slate-300/10 px-3 py-1.5 font-bold text-slate-100 hover:bg-slate-300/20"
       >
         <LogIn size={13} />
         Sign in again

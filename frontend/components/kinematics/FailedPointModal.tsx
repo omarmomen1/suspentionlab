@@ -111,7 +111,7 @@ export default function FailedPointModal({
             </div>
             <div>
               <span className="text-xs text-zinc-400 uppercase block">Condition #</span>
-              <span className="font-bold text-amber-300">{condNum ? condNum.toExponential(1) : "N/A"}</span>
+              <span className="font-bold text-slate-200">{condNum ? condNum.toExponential(1) : "N/A"}</span>
             </div>
           </div>
 
@@ -130,8 +130,8 @@ export default function FailedPointModal({
 
             {/* 2. Why (Physical & Kinematic Mechanism) */}
             <div className="p-3.5 rounded-xl bg-[#12141e] border border-[#222533]">
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider mb-1">
-                <AlertTriangle className="w-4 h-4 text-amber-400" />
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-200 uppercase tracking-wider mb-1">
+                <AlertTriangle className="w-4 h-4 text-slate-300" />
                 <span>2. Why (Physical & Numerical Mechanism)</span>
               </div>
               <p className="text-xs text-gray-300 leading-relaxed font-sans">
@@ -165,12 +165,12 @@ export default function FailedPointModal({
             </div>
 
             {/* 5. What To Do Next */}
-            <div className="p-3.5 rounded-xl bg-amber-950/20 border border-amber-500/30">
-              <div className="flex items-center gap-2 text-xs font-bold text-amber-300 uppercase tracking-wider mb-1">
-                <Wrench className="w-4 h-4 text-amber-400" />
+            <div className="p-3.5 rounded-xl bg-slate-900/20 border border-slate-500/30">
+              <div className="flex items-center gap-2 text-xs font-bold text-slate-200 uppercase tracking-wider mb-1">
+                <Wrench className="w-4 h-4 text-slate-300" />
                 <span>5. What To Do Next (Engineering Remediation)</span>
               </div>
-              <p className="text-xs text-amber-100 font-medium leading-relaxed">
+              <p className="text-xs text-slate-100 font-medium leading-relaxed">
                 {whatToDoNext}
               </p>
             </div>

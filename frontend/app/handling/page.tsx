@@ -524,7 +524,7 @@ function HandlingDashboard() {
         <div
           role="status"
           data-testid="unsolved-changes-note"
-          className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100/90"
+          className="mb-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           These results were solved for the previous parameters. Press Solve Handling to update them.
         </div>
@@ -1300,14 +1300,14 @@ function HandlingDashboard() {
                   )}
 
                   {tireState?.kind === "interpolated" && (
-                    <div className="text-xs text-amber-300/90">
+                    <div className="text-xs text-slate-200/90">
                       No solved row at {TIRE_STATE_AY_G.toFixed(2)} g. These values are interpolated between the
                       solved rows at {tireState.below_g.toFixed(3)} g and {tireState.above_g.toFixed(3)} g, so they are
                       derived, not solved.
                     </div>
                   )}
                   {tireState?.kind === "unreachable" && (
-                    <div className="text-xs text-amber-300/90">
+                    <div className="text-xs text-slate-200/90">
                       This sweep does not reach {TIRE_STATE_AY_G.toFixed(2)} g (rows run {tireState.min_g.toFixed(3)} to{" "}
                       {tireState.max_g.toFixed(3)} g), so there is no tire state to show at this operating point.
                     </div>

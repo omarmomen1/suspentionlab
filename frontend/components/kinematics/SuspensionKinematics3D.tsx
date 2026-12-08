@@ -165,7 +165,7 @@ function SphericalNode({
 function ConstructionLine({
   start,
   end,
-  color = "#f59e0b",
+  color = "#e2e8f0",
   lineWidth = 2,
 }: {
   start: THREE.Vector3;
@@ -433,11 +433,11 @@ function SuspensionScene({
         <SphericalNode position={pTRO} radius={0.014} color="#34d399" name="TRO" isHovered={hoveredNode === "TRO"} onHover={onHoverNode} />
       </group>
 
-      {/* ── 5. Pushrod / Damper Link (Amber) ────────────────────────────────── */}
+      {/* ── 5. Pushrod / Damper Link (Violet) ───────────────────────────────── */}
       <group>
-        <CylinderLink start={pPRO} end={pPRI} radius={0.011} color="#f59e0b" metalness={0.85} roughness={0.2} />
-        <SphericalNode position={pPRI} radius={0.014} color="#f59e0b" name="PRI" isHovered={hoveredNode === "PRI"} onHover={onHoverNode} />
-        <SphericalNode position={pPRO} radius={0.014} color="#fbbf24" name="PRO" isHovered={hoveredNode === "PRO"} onHover={onHoverNode} />
+        <CylinderLink start={pPRO} end={pPRI} radius={0.011} color="#8b5cf6" metalness={0.85} roughness={0.2} />
+        <SphericalNode position={pPRI} radius={0.014} color="#8b5cf6" name="PRI" isHovered={hoveredNode === "PRI"} onHover={onHoverNode} />
+        <SphericalNode position={pPRO} radius={0.014} color="#a78bfa" name="PRO" isHovered={hoveredNode === "PRO"} onHover={onHoverNode} />
       </group>
 
       {/* ── 6. Wheel & Tire Assembly ────────────────────────────────────────── */}
@@ -618,7 +618,7 @@ export default function SuspensionKinematics3D({
           <button
             onClick={() => setShowSteering(!showSteering)}
             className={`px-2 py-0.5 text-xs font-mono rounded border transition-colors ${
-              showSteering ? "bg-amber-950/60 border-amber-500/50 text-amber-300 font-semibold" : "bg-[#141620] border-transparent text-zinc-400"
+              showSteering ? "bg-slate-900/60 border-slate-500/50 text-slate-200 font-semibold" : "bg-[#141620] border-transparent text-zinc-400"
             }`}
             title="Toggle Steering Axis & Scrub Radius"
           >
@@ -718,7 +718,7 @@ export default function SuspensionKinematics3D({
             <span>Tie Rod</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="w-2 h-2 rounded-full bg-amber-400 inline-block" />
+            <span className="w-2 h-2 rounded-full bg-slate-300 inline-block" />
             <span>Pushrod</span>
           </div>
         </div>

@@ -344,7 +344,7 @@ export default function KinematicsOptimizerPanel({
                   className={`px-2 py-1 rounded font-bold text-xs uppercase border ${
                     primaryDir === "maximize"
                       ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                      : "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                      : "bg-slate-500/20 text-slate-200 border-slate-500/40"
                   }`}
                 >
                   {primaryDir}
@@ -372,7 +372,7 @@ export default function KinematicsOptimizerPanel({
                   className={`px-2 py-1 rounded font-bold text-xs uppercase border ${
                     secondaryDir === "maximize"
                       ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
-                      : "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                      : "bg-slate-500/20 text-slate-200 border-slate-500/40"
                   }`}
                 >
                   {secondaryDir}
@@ -420,7 +420,7 @@ export default function KinematicsOptimizerPanel({
                   <span className="w-2.5 h-2.5 rounded-full bg-cyan-400 inline-block" /> Pareto Frontier
                 </span>
                 <span className="flex items-center gap-1">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block" /> Best Compromise
+                  <span className="w-2.5 h-2.5 rounded-full bg-slate-300 inline-block" /> Best Compromise
                 </span>
               </div>
             </div>
@@ -513,7 +513,7 @@ export default function KinematicsOptimizerPanel({
                           cx={cx}
                           cy={cy}
                           r={isBest ? 10 : 8}
-                          fill={isBest ? "#f59e0b" : "#06b6d4"}
+                          fill={isBest ? "#10b981" : "#06b6d4"}
                           opacity="0.25"
                         />
                       )}
@@ -521,7 +521,7 @@ export default function KinematicsOptimizerPanel({
                         cx={cx}
                         cy={cy}
                         r={isBest ? 6 : 5}
-                        fill={isBest ? "#f59e0b" : "#38bdf8"}
+                        fill={isBest ? "#10b981" : "#38bdf8"}
                         stroke="#0f172a"
                         strokeWidth="1.5"
                       />
@@ -542,7 +542,7 @@ export default function KinematicsOptimizerPanel({
                     selectedCandidate?.candidate_id === p.candidate_id
                       ? "bg-cyan-500 text-slate-950 font-bold border-cyan-400"
                       : p.is_best_compromise
-                      ? "bg-amber-500/20 text-amber-300 border-amber-500/40"
+                      ? "bg-slate-500/20 text-slate-200 border-slate-500/40"
                       : "bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700"
                   }`}
                 >
@@ -563,7 +563,7 @@ export default function KinematicsOptimizerPanel({
                         {selectedCandidate.candidate_id}
                       </span>
                       {selectedCandidate.is_best_compromise && (
-                        <span className="text-xs font-bold px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 flex items-center gap-1">
+                        <span className="text-xs font-bold px-2 py-0.5 rounded bg-slate-500/20 text-slate-200 border border-slate-500/40 flex items-center gap-1">
                           <Award className="w-3 h-3" /> BEST COMPROMISE
                         </span>
                       )}
@@ -618,11 +618,11 @@ export default function KinematicsOptimizerPanel({
 
                   {/* Point 4: What Got Worse */}
                   <div className="bg-slate-950/50 p-2.5 rounded-lg border border-slate-800">
-                    <span className="text-xs font-semibold text-amber-500 uppercase tracking-wider block mb-1">
+                    <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider block mb-1">
                       4. What Got Worse
                     </span>
                     {selectedCandidate.explanation?.what_got_worse?.length ? (
-                      <ul className="list-disc list-inside text-amber-300/90 space-y-0.5 text-xs">
+                      <ul className="list-disc list-inside text-slate-200/90 space-y-0.5 text-xs">
                         {selectedCandidate.explanation.what_got_worse.map((w, idx) => (
                           <li key={idx}>{w}</li>
                         ))}

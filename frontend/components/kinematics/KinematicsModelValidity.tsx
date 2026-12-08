@@ -120,7 +120,7 @@ export default function KinematicsModelValidity({
         ovStatus === "PASS"
           ? "border-emerald-500/30"
           : ovStatus === "WARN"
-          ? "border-amber-500/40"
+          ? "border-slate-500/40"
           : ovStatus === "UNVERIFIED"
           ? "border-zinc-600/50"
           : "border-rose-500/50"
@@ -138,7 +138,7 @@ export default function KinematicsModelValidity({
                   ovStatus === "PASS"
                     ? "bg-emerald-950/70 border-emerald-500/50 text-emerald-300"
                     : ovStatus === "WARN"
-                    ? "bg-amber-950/70 border-amber-500/50 text-amber-300"
+                    ? "bg-slate-900/70 border-slate-500/50 text-slate-200"
                     : ovStatus === "UNVERIFIED"
                     ? "bg-zinc-900/70 border-zinc-500/50 text-zinc-300"
                     : "bg-rose-950/70 border-rose-500/50 text-rose-300"
@@ -147,12 +147,12 @@ export default function KinematicsModelValidity({
                 <span className="relative flex h-2 w-2">
                   <span
                     className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${
-                      ovStatus === "PASS" ? "bg-emerald-400" : ovStatus === "WARN" ? "bg-amber-400" : ovStatus === "UNVERIFIED" ? "bg-zinc-400" : "bg-rose-400"
+                      ovStatus === "PASS" ? "bg-emerald-400" : ovStatus === "WARN" ? "bg-slate-300" : ovStatus === "UNVERIFIED" ? "bg-zinc-400" : "bg-rose-400"
                     }`}
                   />
                   <span
                     className={`relative inline-flex rounded-full h-2 w-2 ${
-                      ovStatus === "PASS" ? "bg-emerald-500" : ovStatus === "WARN" ? "bg-amber-500" : ovStatus === "UNVERIFIED" ? "bg-zinc-500" : "bg-rose-500"
+                      ovStatus === "PASS" ? "bg-emerald-500" : ovStatus === "WARN" ? "bg-slate-500" : ovStatus === "UNVERIFIED" ? "bg-zinc-500" : "bg-rose-500"
                     }`}
                   />
                 </span>
@@ -162,7 +162,7 @@ export default function KinematicsModelValidity({
               {/* Numerical Status Pill */}
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#141620] border border-[#232738] text-xs font-mono">
                 <span className="text-gray-400">Numerical:</span>
-                <span className={`font-bold ${numStatus === "PASS" ? "text-emerald-400" : numStatus === "WARN" ? "text-amber-400" : numStatus === "UNVERIFIED" ? "text-zinc-400" : "text-rose-400"}`}>
+                <span className={`font-bold ${numStatus === "PASS" ? "text-emerald-400" : numStatus === "WARN" ? "text-slate-300" : numStatus === "UNVERIFIED" ? "text-zinc-400" : "text-rose-400"}`}>
                   {numStatus}
                 </span>
               </div>
@@ -170,7 +170,7 @@ export default function KinematicsModelValidity({
               {/* Physical Status Pill */}
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#141620] border border-[#232738] text-xs font-mono">
                 <span className="text-gray-400">Physical:</span>
-                <span className={`font-bold ${physStatus === "PASS" ? "text-emerald-400" : physStatus === "WARN" ? "text-amber-400" : physStatus === "UNVERIFIED" ? "text-zinc-400" : "text-rose-400"}`}>
+                <span className={`font-bold ${physStatus === "PASS" ? "text-emerald-400" : physStatus === "WARN" ? "text-slate-300" : physStatus === "UNVERIFIED" ? "text-zinc-400" : "text-rose-400"}`}>
                   {physStatus}
                 </span>
               </div>
@@ -178,7 +178,7 @@ export default function KinematicsModelValidity({
               {/* Geometry Issues Pill */}
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#141620] border border-[#232738] text-xs font-mono">
                 <span className="text-gray-400">Geometry:</span>
-                <span className={`font-bold ${geometryIssuesCount === 0 ? "text-emerald-400" : "text-amber-400"}`}>
+                <span className={`font-bold ${geometryIssuesCount === 0 ? "text-emerald-400" : "text-slate-300"}`}>
                   {geometryIssuesCount} {geometryIssuesCount === 1 ? "issue" : "issues"}
                 </span>
               </div>
@@ -186,7 +186,7 @@ export default function KinematicsModelValidity({
               {/* Fallback Pill */}
               <div className="flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#141620] border border-[#232738] text-xs font-mono">
                 <span className="text-gray-400">Fallback:</span>
-                <span className={`font-bold ${isFallback ? "text-amber-400" : "text-gray-300"}`}>
+                <span className={`font-bold ${isFallback ? "text-slate-300" : "text-gray-300"}`}>
                   {isFallback ? "ACTIVE" : "NONE"}
                 </span>
               </div>
@@ -247,11 +247,11 @@ export default function KinematicsModelValidity({
 
           {/* Decoupled Hostile Auditor Warning if Numerically Converged but Physically Questionable */}
           {isNumericallyConvergedPhysicallyQuestionable && (
-            <div className="p-3 bg-amber-950/50 border border-amber-500/60 rounded-lg flex items-start gap-2.5 text-amber-200 text-xs">
-              <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+            <div className="p-3 bg-slate-900/50 border border-slate-500/60 rounded-lg flex items-start gap-2.5 text-slate-100 text-xs">
+              <AlertTriangle className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
               <div>
                 <strong className="uppercase tracking-wider">CAE AUDIT WARNING: NUMERICALLY CONVERGED, PHYSICALLY QUESTIONABLE</strong>
-                <p className="text-amber-300/80 mt-0.5 text-xs leading-relaxed">
+                <p className="text-slate-200/80 mt-0.5 text-xs leading-relaxed">
                   Newton-Raphson constraints converged to zero mathematical residual, but resulting camber slopes, scrub radius, or motion ratios fall outside plausible high-performance vehicle dynamics bounds. Review physical validation issues below before manufacturing or track testing.
                 </p>
               </div>
@@ -299,7 +299,7 @@ export default function KinematicsModelValidity({
           {issues.length > 0 ? (
             <div className="space-y-3">
               <div className="flex items-center gap-2 text-xs font-bold text-gray-300 uppercase tracking-wider">
-                <Wrench className="w-4 h-4 text-amber-400" />
+                <Wrench className="w-4 h-4 text-slate-300" />
                 <span>Diagnostic Remediation Checklist ({issues.length} {issues.length === 1 ? "Issue" : "Issues"})</span>
               </div>
 
@@ -318,7 +318,7 @@ export default function KinematicsModelValidity({
                     <div
                       key={idx}
                       className={`border rounded-lg p-3.5 bg-[#0e1017] transition-colors ${
-                        isCrit ? "border-rose-600/60 bg-rose-950/10" : "border-amber-600/50 bg-amber-950/10"
+                        isCrit ? "border-rose-600/60 bg-rose-950/10" : "border-slate-600/50 bg-slate-900/10"
                       }`}
                     >
                       {/* Header */}
@@ -327,7 +327,7 @@ export default function KinematicsModelValidity({
                           {isCrit ? (
                             <XCircle className="w-4 h-4 text-rose-400 shrink-0" />
                           ) : (
-                            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+                            <AlertTriangle className="w-4 h-4 text-slate-300 shrink-0" />
                           )}
                           <span className="font-semibold text-xs text-gray-100">{what}</span>
                         </div>
@@ -335,7 +335,7 @@ export default function KinematicsModelValidity({
                           className={`text-xs font-mono px-2 py-0.5 rounded font-bold uppercase ${
                             isCrit
                               ? "bg-rose-900/60 text-rose-300 border border-rose-700/50"
-                              : "bg-amber-900/60 text-amber-300 border border-amber-700/50"
+                              : "bg-slate-800/60 text-slate-200 border border-slate-600/50"
                           }`}
                         >
                           {severity}
@@ -380,14 +380,14 @@ export default function KinematicsModelValidity({
                       </div>
 
                       {/* 5. What Engineer Should Change */}
-                      <div className="mt-3 p-2.5 rounded bg-amber-950/30 border border-amber-500/40">
+                      <div className="mt-3 p-2.5 rounded bg-slate-900/30 border border-slate-500/40">
                         <div className="flex items-start gap-2">
-                          <Wrench className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                          <Wrench className="w-4 h-4 text-slate-300 shrink-0 mt-0.5" />
                           <div>
-                            <span className="text-xs font-bold text-amber-300 uppercase tracking-wider block mb-0.5">
+                            <span className="text-xs font-bold text-slate-200 uppercase tracking-wider block mb-0.5">
                               5. Actionable Engineering Change
                             </span>
-                            <p className="text-amber-100 text-xs leading-relaxed font-medium">
+                            <p className="text-slate-100 text-xs leading-relaxed font-medium">
                               {action}
                             </p>
                           </div>
@@ -411,10 +411,10 @@ export default function KinematicsModelValidity({
               </span>
             </div>
           ) : ovStatus !== "PASS" ? (
-            <div className={`p-3 rounded-lg flex items-center justify-between border ${ovStatus === "FAIL" ? "bg-rose-950/20 border-rose-500/30" : "bg-amber-950/20 border-amber-500/30"}`}>
+            <div className={`p-3 rounded-lg flex items-center justify-between border ${ovStatus === "FAIL" ? "bg-rose-950/20 border-rose-500/30" : "bg-slate-900/20 border-slate-500/30"}`}>
               <div className="flex items-center gap-2.5">
-                <AlertTriangle className={`w-4 h-4 shrink-0 ${ovStatus === "FAIL" ? "text-rose-400" : "text-amber-400"}`} />
-                <span className={`text-xs font-medium ${ovStatus === "FAIL" ? "text-rose-200" : "text-amber-200"}`}>
+                <AlertTriangle className={`w-4 h-4 shrink-0 ${ovStatus === "FAIL" ? "text-rose-400" : "text-slate-300"}`} />
+                <span className={`text-xs font-medium ${ovStatus === "FAIL" ? "text-rose-200" : "text-slate-100"}`}>
                   Model status is {ovStatus}; the solver reported no itemised violations. See the numerical and physical status above.
                 </span>
               </div>
