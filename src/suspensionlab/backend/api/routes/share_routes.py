@@ -160,11 +160,14 @@ async def create_shared_report(
     if req.simulation_id:
         # ── Verified path: load artifact server-side (SimulationRun or JobRecord) ──
         from suspensionlab.backend.services import report_service
+        from suspensionlab.backend.services.report_service import TenantScopeError
         run = None
         try:
             run = await report_service.get_simulation_run(
                 db, req.simulation_id, str(user.user_id), getattr(user, "team_id", None)
             )
+        except TenantScopeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except LookupError:
             run = None
 
@@ -279,12 +282,12 @@ async def create_shared_report(
         signature=signature,
     )
     db.add(report)
-    await db.commit()
 
     try:
-        from suspensionlab.backend.security.audit import record_audit_event
-        await record_audit_event(
+        from suspensionlab.backend.security.audit import AuditUnavailable, require_audit_event
+        await require_audit_event(
             db=db,
+            site="share_creation",
             event_type="REPORT_SHARED",
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
@@ -298,8 +301,17 @@ async def create_shared_report(
                 "result_hash": result_hash,
             }
         )
-    except Exception as e:
-        logger.warning("Audit logging warning for shared report creation: %s", e)
+    except AuditUnavailable as exc:
+        # No audit record, no share: the row is rolled back and no token is handed out.
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "This share wasn't created because its audit record couldn't be written. "
+                "No link was issued. Try again in a moment."
+            ),
+        ) from exc
+
+    await db.commit()
 
     return ShareResponse(
         token=token,
