@@ -117,10 +117,20 @@ export default function UserMenu() {
             <div className="px-4 py-2.5 border-b border-[#1e1e1e]">
               <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
                 <span>{usage.meter === "trial" ? "Trial runs used" : "Sims this month"}</span>
-                <span className={usage.remaining === 0 ? "text-red-400 font-bold" : "text-gray-400"}>
-                  {usage.sims_used}/{usage.quota}
-                </span>
+                {typeof usage.sims_used === "number" ? (
+                  <span className={usage.remaining === 0 ? "text-red-400 font-bold" : "text-gray-400"}>
+                    {usage.sims_used}/{usage.quota}
+                  </span>
+                ) : (
+                  <span className="text-zinc-400">unavailable</span>
+                )}
               </div>
+              {typeof usage.sims_used !== "number" && (
+                <p className="text-xs text-zinc-400">
+                  Usage can't be read right now. Your limit hasn't changed.
+                </p>
+              )}
+              {typeof usage.sims_used === "number" && (
               <div className="h-1 rounded-full bg-[#252525] overflow-hidden" role="progressbar"
                 aria-valuenow={Math.round(usage.utilization_pct)} aria-valuemin={0} aria-valuemax={100}
                 aria-label={usage.meter === "trial" ? "Trial run budget usage" : "Monthly simulation quota usage"}>
@@ -129,7 +139,8 @@ export default function UserMenu() {
                   style={{ width: `${Math.min(100, usage.utilization_pct)}%` }}
                 />
               </div>
-              {usage.remaining === 0 && (
+              )}
+              {typeof usage.sims_used === "number" && usage.remaining === 0 && (
                 <Link href="/pricing" onClick={() => setOpen(false)}
                   className="block mt-1.5 text-xs text-signal hover:underline">
                   Quota reached — upgrade for more simulations →
