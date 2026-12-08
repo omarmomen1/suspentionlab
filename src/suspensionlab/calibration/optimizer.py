@@ -26,6 +26,20 @@ from suspensionlab.calibration.registry import ParameterDefinition, ParameterReg
 from suspensionlab.calibration.regularization import PhysicalRegularizer
 
 
+#: Objective value used *inside the search* for a candidate point the model could not
+#: evaluate. It keeps Powell / Nelder-Mead moving through a bad region; it is never reported
+#: as a loss, because a penalty floor is not a measurement.
+REJECTED_CANDIDATE_PENALTY = 1.0e6
+
+
+class CandidateEvaluationError(RuntimeError):
+    """A candidate point could not be evaluated by the model."""
+
+
+class NoEvaluableOptimumError(ValueError):
+    """No starting point produced an evaluable optimum. There is no fit to report."""
+
+
 class DerivativeFreeSolver(str, Enum):
     """Authorized derivative-free solvers."""
     POWELL = "Powell"
@@ -51,6 +65,11 @@ class OptimizationTrajectory:
     function_evaluations: int
     success: bool
     message: str
+    #: How many points in this run the model could not evaluate, and why (first few).
+    rejected_evaluations: int = 0
+    rejection_reasons: List[str] = field(default_factory=list)
+    #: False when the returned point itself could not be evaluated. Such a run is not a fit.
+    point_verified: bool = True
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -63,6 +82,9 @@ class OptimizationTrajectory:
             "function_evaluations": self.function_evaluations,
             "success": self.success,
             "message": self.message,
+            "rejected_evaluations": self.rejected_evaluations,
+            "rejection_reasons": list(self.rejection_reasons),
+            "point_verified": self.point_verified,
         }
 
 
@@ -73,10 +95,17 @@ class MultiStartConvergenceSummary:
     num_starts: int
     dispersion_pct: float
     best_start_index: int
-    best_parameters: Dict[str, float]
+    #: The fitted parameters, or None when no starting point produced an evaluable optimum.
+    #: None is not a starting vector: it means there is no fit to read.
+    best_parameters: Optional[Dict[str, float]]
     best_loss: float
     parameter_dispersions: Dict[str, float]
     trajectories: List[OptimizationTrajectory]
+    #: False when no starting point produced an evaluable optimum. best_loss is then NaN and
+    #: best_parameters is the first starting vector, not a fit.
+    best_point_verified: bool = True
+    rejected_evaluations: int = 0
+    rejection_reasons: List[str] = field(default_factory=list)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -85,9 +114,15 @@ class MultiStartConvergenceSummary:
             "dispersion_pct": round(float(self.dispersion_pct), 2),
             "best_start_index": self.best_start_index,
             "best_loss": round(float(self.best_loss), 6),
-            "best_parameters": {k: round(v, 4) for k, v in self.best_parameters.items()},
+            "best_parameters": (
+                None if self.best_parameters is None
+                else {k: round(v, 4) for k, v in self.best_parameters.items()}
+            ),
             "parameter_dispersions": {k: round(v, 2) for k, v in self.parameter_dispersions.items()},
             "trajectories": [t.to_dict() for t in self.trajectories],
+            "best_point_verified": self.best_point_verified,
+            "rejected_evaluations": self.rejected_evaluations,
+            "rejection_reasons": list(self.rejection_reasons),
         }
 
 
@@ -199,6 +234,7 @@ class MultiStartOptimizer:
         norm_bounds = [(b[0] / scales[i], b[1] / scales[i]) for i, b in enumerate(bounds_list)]
 
         for idx, start_dict in enumerate(starting_points):
+            rejections: List[str] = []
             p0_vec = np.array([start_dict[p] for p in param_names], dtype=np.float64)
             x0_norm = to_norm(p0_vec)
 
@@ -210,13 +246,21 @@ class MultiStartOptimizer:
                 # Regularization penalty
                 reg_pen = self.regularizer.evaluate(cur_dict)
 
-                # Simulation error loss
+                # Simulation error loss. A point the model cannot evaluate is not a loss of
+                # 1e6; it is a rejected candidate. The search still needs a number to move
+                # away from it, so it gets the penalty, and the rejection is recorded and
+                # reported. The returned optimum is verified separately below, so a penalty
+                # can never be handed back as a fit.
                 try:
                     data_loss = objective_evaluator(cur_dict)
                     if not math.isfinite(data_loss):
-                        data_loss = 1.0e6
-                except Exception:
-                    data_loss = 1.0e6
+                        raise CandidateEvaluationError(f"non-finite loss ({data_loss!r})")
+                except CandidateEvaluationError as exc:
+                    rejections.append(str(exc))
+                    return REJECTED_CANDIDATE_PENALTY
+                except Exception as exc:
+                    rejections.append(f"{type(exc).__name__}: {exc}")
+                    return REJECTED_CANDIDATE_PENALTY
 
                 return float(data_loss + reg_pen.total_penalty)
 
@@ -252,6 +296,28 @@ class MultiStartOptimizer:
 
             final_dict = dict(zip(param_names, p_final))
 
+            # Verify the point we are about to report. The search's own "converged" flag says
+            # nothing about whether this point can be evaluated: it can converge onto the
+            # penalty floor when every point it tried was rejected.
+            verify_reason: Optional[str] = None
+            verified_loss = float("nan")
+            try:
+                raw_loss = float(objective_evaluator(final_dict))
+                if not math.isfinite(raw_loss):
+                    verify_reason = f"non-finite loss ({raw_loss!r})"
+                else:
+                    verified_loss = raw_loss + float(self.regularizer.evaluate(final_dict).total_penalty)
+            except Exception as exc:
+                verify_reason = f"{type(exc).__name__}: {exc}"
+
+            point_verified = verify_reason is None
+            if not point_verified:
+                success = False
+                final_loss = float("nan")
+                msg = f"Returned point could not be evaluated: {verify_reason}"
+            else:
+                final_loss = verified_loss
+
             trajectories.append(OptimizationTrajectory(
                 start_index=idx,
                 start_vector=dict(start_dict),
@@ -262,20 +328,32 @@ class MultiStartOptimizer:
                 function_evaluations=n_fev,
                 success=success,
                 message=msg,
+                rejected_evaluations=len(rejections),
+                rejection_reasons=rejections[:5],
+                point_verified=point_verified,
             ))
 
-        # Select best trajectory
-        successful_trajectories = [t for t in trajectories if t.success]
-        candidate_pool = successful_trajectories if successful_trajectories else trajectories
-
-        best_traj = min(candidate_pool, key=lambda t: t.final_loss)
-        best_idx = best_traj.start_index
-        best_params = best_traj.converged_vector
-        best_loss = best_traj.final_loss
+        # Select the best trajectory. Only a run that returned an evaluable point is a
+        # candidate: an unverified point is not a worse fit, it is not a fit.
+        candidate_pool = [
+            t for t in trajectories if t.success and t.point_verified and math.isfinite(t.final_loss)
+        ]
+        if candidate_pool:
+            best_traj = min(candidate_pool, key=lambda t: t.final_loss)
+            best_idx = best_traj.start_index
+            best_params = best_traj.converged_vector
+            best_loss = best_traj.final_loss
+        else:
+            best_traj = None
+            best_idx = trajectories[0].start_index if trajectories else -1
+            # No fit exists. A starting vector here would be a real-looking parameter set
+            # attached to a failure, so the answer is None and the status says why.
+            best_params = None
+            best_loss = float("nan")
 
         # Multi-start dispersion analysis
         param_dispersions: Dict[str, float] = {}
-        for p in param_names:
+        for p in param_names if candidate_pool else []:
             vals = [t.converged_vector[p] for t in candidate_pool]
             mean_v = float(np.mean(vals))
             ptp_v = float(np.ptp(vals))
@@ -284,7 +362,7 @@ class MultiStartOptimizer:
 
         max_dispersion = max(param_dispersions.values()) if param_dispersions else 0.0
 
-        if all(not t.success for t in trajectories):
+        if not candidate_pool:
             status = MultiStartConvergenceStatus.OPTIMIZER_FAILED
         elif max_dispersion > self.dispersion_threshold_pct:
             status = MultiStartConvergenceStatus.LOCAL_MINIMA_DETECTED
@@ -300,4 +378,7 @@ class MultiStartOptimizer:
             best_loss=best_loss,
             parameter_dispersions=param_dispersions,
             trajectories=trajectories,
+            best_point_verified=bool(candidate_pool),
+            rejected_evaluations=sum(t.rejected_evaluations for t in trajectories),
+            rejection_reasons=sorted({r for t in trajectories for r in t.rejection_reasons})[:10],
         )
