@@ -6,7 +6,14 @@ Returns the git commit injected by CI/deploy. When none is set it returns the li
 import os
 
 UNSET = "UNSET"
-_ENV_CHAIN = ("GIT_COMMIT", "VERCEL_GIT_COMMIT_SHA", "SOURCE_COMMIT", "COMMIT_SHA", "GITHUB_SHA")
+_ENV_CHAIN = (
+    "GIT_COMMIT",
+    "VERCEL_GIT_COMMIT_SHA",
+    "RENDER_GIT_COMMIT",
+    "SOURCE_COMMIT",
+    "COMMIT_SHA",
+    "GITHUB_SHA",
+)
 
 
 def resolve_build_id() -> str:

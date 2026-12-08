@@ -171,6 +171,31 @@ memory and CPU burn scale linearly with it, and a single solve is no faster.
 Two workers is master's existing value; on a 1-2 vCPU host, one is usually the
 better setting, and raising it is never the fix for a page that feels slow.
 
+## Migrations on production
+
+Migrations are automatic, not manual. `.github/workflows/deploy-production.yml`
+runs on every push to master, and its `Deploy (Neon Migration, Backend &
+Frontend Vercel Sync)` job runs `alembic upgrade head` against
+`NEON_DATABASE_URL`, which is the same Neon database the API uses.
+
+The container never migrates. `Dockerfile.backend` deliberately dropped
+`alembic upgrade head &&` from `CMD` because two booting instances raced each
+other; the k8s chart's `db-migration-job.yaml` covers clusters, not Render.
+
+Render deploys itself, so the image and the migration are two independent
+pipelines off the same push and neither waits for the other. Measured on #376
+(`53fd677a`, 2026-12-08): the deploy went live at 08:28 UTC and the migration
+step finished at 08:29:23 UTC, so production served the new code for about a
+minute before the schema changed.
+
+**Rule: only additive migrations may land on master.** Adding a column, adding a
+table, widening a type and adding an index are safe inside that window, because
+old code keeps working against the new schema. A migration that drops a column,
+narrows a type or renames a table is not, because inside the window the new
+image reads a schema that no longer has what it expects. Those go in two steps:
+the additive half ships first, the removal ships in a later push once the
+additive half has been live for a deploy.
+
 ## When something breaks
 
 - Studio shows 502 or "Failed to fetch": `BACKEND_URL` is wrong, or the API is

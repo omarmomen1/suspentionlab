@@ -5,7 +5,7 @@ import pytest
 
 from suspensionlab.backend.services import build_id
 
-_VARS = ("GIT_COMMIT", "VERCEL_GIT_COMMIT_SHA", "SOURCE_COMMIT", "COMMIT_SHA", "GITHUB_SHA")
+_VARS = ("GIT_COMMIT", "VERCEL_GIT_COMMIT_SHA", "RENDER_GIT_COMMIT", "SOURCE_COMMIT", "COMMIT_SHA", "GITHUB_SHA")
 
 
 def _clear(monkeypatch):
@@ -21,6 +21,26 @@ def test_unset_when_no_env(monkeypatch):
 def test_git_commit_wins(monkeypatch):
     _clear(monkeypatch)
     monkeypatch.setenv("GITHUB_SHA", "bbbb")
+    monkeypatch.setenv("GIT_COMMIT", "aaaa1111")
+    assert build_id.resolve_build_id() == "aaaa1111"
+
+
+def test_render_git_commit_is_read(monkeypatch):
+    """Production runs on Render, which sets RENDER_GIT_COMMIT and none of the others.
+
+    Before this the chain did not include it, so every report written in production
+    stored "UNSET" as its provenance - five characters where a 40-character commit
+    belongs.
+    """
+    _clear(monkeypatch)
+    sha = "dacc3983029a176ceff51148f00f36f4c931b468"
+    monkeypatch.setenv("RENDER_GIT_COMMIT", sha)
+    assert build_id.resolve_build_id() == sha
+
+
+def test_git_commit_still_wins_over_render(monkeypatch):
+    _clear(monkeypatch)
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "render1111")
     monkeypatch.setenv("GIT_COMMIT", "aaaa1111")
     assert build_id.resolve_build_id() == "aaaa1111"
 
