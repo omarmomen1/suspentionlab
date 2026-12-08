@@ -538,7 +538,10 @@ async def get_twin_operational_state(
             ],
         },
         "model_health": {
-            "last_telemetry_update": datetime.now(timezone.utc).isoformat(),
+            # No stream is connected, so there is no telemetry time to report. This used to be
+            # datetime.now(): every read stamped the current moment as if a sample had just
+            # arrived, while the same payload said no measurement exists.
+            "last_telemetry_update": None,
             "last_calibration_at": twin.last_calibration_at.isoformat() if twin.last_calibration_at else None,
             "calibration_count": twin.calibration_count,
             "model_version": PHYSICS_VERSION,

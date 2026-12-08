@@ -2095,7 +2095,8 @@ export interface DigitalTwinOperationalState {
     }>;
   };
   model_health: {
-    last_telemetry_update: string;
+    /** null when no telemetry stream is connected: there is no last update to name. */
+    last_telemetry_update: string | null;
     last_calibration_at: string | null;
     calibration_count: number;
     model_version: string;
