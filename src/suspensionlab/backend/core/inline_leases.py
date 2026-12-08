@@ -111,11 +111,20 @@ def plan_limit(plan: Any) -> int:
 
 
 def limit_message(plan: Any, limit: int, active: int) -> str:
+    """The refusal a customer reads when the cap is already taken.
+
+    Every 429 from this path is caused by another request by definition - this
+    request has not taken a lease yet - so the message states that instead of
+    telling the person they started something they did not. It promises no
+    duration: the holder clears when it clears.
+    """
     plural = "s" if limit != 1 else ""
+    runs = "run" if active == 1 else "runs"
     return (
         f"Concurrency limit reached: the {plan} plan allows {limit} concurrent "
-        f"simulation{plural} and you have {active} running. Wait for the current solve to "
-        f"finish, then run this again, or upgrade your plan for more."
+        f"simulation{plural}. A solve from an earlier request is still finishing "
+        f"({active} {runs} in flight), so this request was not started. Trying again "
+        f"shortly will work, or upgrade your plan for more."
     )
 
 
