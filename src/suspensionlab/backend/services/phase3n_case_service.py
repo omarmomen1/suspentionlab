@@ -115,6 +115,7 @@ class Phase3NCaseService:
 
     PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent.parent.parent
     DATASET_PATH = Path("data/external/stanford_vw_golf_thunderhill_2023_11.csv")
+    AUDIT_PATH = Path("data/phase3n_sim_audit.json")
     DATASET_ID = "stanford_vw_golf_thunderhill_2023_11"
     DATASET_PROVENANCE_HASH = "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3"
     VEHICLE_IDENTITY = "2017 Volkswagen Golf VII GTI Performance (FWD)"
@@ -898,7 +899,7 @@ class Phase3NCaseService:
         elif abs(t0 - cls.CROSS_HOLDOUT_WINDOW[0]) < 1e-3 and abs(t1 - cls.CROSS_HOLDOUT_WINDOW[1]) < 1e-3:
             win_key = "CROSS_HOLDOUT_CHICANE"
 
-        audit_path = Path("data/phase3n_sim_audit.json")
+        audit_path = cls.AUDIT_PATH
         if use_cache and audit_path.exists() and win_key:
             try:
                 with open(audit_path, "r", encoding="utf-8") as f:
@@ -1326,9 +1327,15 @@ class Phase3NCaseService:
         evaluating paired difference in RMSE: Delta = RMSE(Candidate) - RMSE(Baseline).
         Calculates 95% bootstrap confidence intervals across Fit, Temporal Holdout, and Cross Holdout.
         """
-        audit_path = Path("data/phase3n_sim_audit.json")
+        audit_path = cls.AUDIT_PATH
         if not audit_path.exists():
-            raise FileNotFoundError("Simulation audit data missing.")
+            # State what happened and what is missing, not just that a file is absent: nothing in
+            # this repository produces this audit, so the bootstrap did not run. A bare
+            # "Simulation audit data missing" reads like a transient local problem.
+            raise FileNotFoundError(
+                f"Missing required file: {audit_path}. The blind-case bootstrap did not run: no "
+                "simulation audit is in the tree, and nothing in this repository produces one."
+            )
 
         with open(audit_path, "r", encoding="utf-8") as f:
             audit = json.load(f)
