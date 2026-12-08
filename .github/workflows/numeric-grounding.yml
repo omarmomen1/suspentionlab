@@ -5,7 +5,10 @@ name: numeric grounding report
 # because the ratio is low: that is a finding for a person, not a gate on the suite.
 
 on:
+  # Master only: the check parses every test file, and a push trigger on every branch would run
+  # it once per branch push as well as once per pull request. Pull requests are covered below.
   push:
+    branches: [master]
   pull_request:
 
 jobs:
