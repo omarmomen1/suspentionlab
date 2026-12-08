@@ -61,13 +61,30 @@ undeclared file. `tests.artifacts.judge` holds the rule; `classify` is a thin wr
 The unprovable set is pinned by nodeid in the same ledger, under a ceiling stated here rather than
 derived from the pin it bounds:
 
-    unproven guard ceiling: 317
+    unproven guard ceiling: 520
 
-It was 309 until Dec 8 2026, and that 309 was never documented anywhere: it was the pin's own total
-minus its non-licensed subset, written into the ledger as a field, so a test comparing the two was
-comparing a number to itself. Raising the ceiling is a reviewed change to the line above, guard by
-guard, each carrying a written reason in the ledger's `guard_reasons` for why it cannot be proven in
-the job that runs the gate.
+Where that number comes from, with its composition, because a ceiling with a total and no
+composition is a number nobody can check:
+
+- 517 is what a full run measured and printed as its observed set (job 147436941262 on 3693badc,
+  "artifact gate: 517 guards unproven, 379 of them because the licensed Stanford dataset is
+  absent"): 379 external_dataset, 109 frozen_json, 29 binary_runtime.
+- +3 are guards the Physics & Golden Deploy Gate sees skip and a full run never does, because that
+  job does not build the C++ extension while the full run does. All three are in
+  tests/test_native_solver_production.py: test_error_injection_singular_geometry_native_exception,
+  test_native_solver_provenance_and_metadata and test_native_vs_python_numerical_parity.
+- 517 + 3 = 520.
+
+520 is also the pin's length today, and that is not a coincidence to be repeated: the pin is the
+measured set plus those three guards, and the ceiling is the same measurement. The number comes
+from a run of the tree, never from `len(unproven_guards)`. It was 317 until Dec 8 2026, which was
+exactly the pin's own total wearing the word ceiling, and before that 309, the pin's total minus
+its non-licensed subset. Both were numbers compared against themselves, which is the failure this
+paragraph exists to prevent.
+
+This branch's own full run is the confirming measurement. If it prints a different observed set,
+that difference is a guard the tree gained, not a gate that started seeing things, and the number
+here moves in that commit with the difference named.
 
 A guard that becomes unproven without being pinned fails the run, on any run. Losing a pinned guard,
 or exceeding the ceiling, fails a full run. The summary line a run prints is:

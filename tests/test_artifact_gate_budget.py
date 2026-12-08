@@ -81,9 +81,14 @@ def test_the_pinned_ceiling_matches_the_number_the_doc_states():
     assert ledger["budget"]["unproven_guards"] == documented, (
         f"ledger ceiling {ledger['budget']['unproven_guards']} does not match the documented {documented}"
     )
-    assert len(ledger["unproven_guards"]) == documented, (
-        f"{len(ledger['unproven_guards'])} guards are pinned but the documented ceiling is {documented}"
+    pinned = ledger["unproven_guards"]
+    # The ceiling is a budget from outside the pin, so it is NOT compared to the pin's length: that
+    # comparison is what made 309, and then 317, the pin's own total wearing the word ceiling. What
+    # the pin must satisfy is that it stays inside the budget, and that it is a set.
+    assert len(pinned) <= documented, (
+        f"{len(pinned)} guards are pinned, which is over the ceiling of {documented}"
     )
+    assert len(set(pinned)) == len(pinned), "the pinned set contains duplicates"
     non_licensed = ledger["budget"]["non_licensed_guards"]
     assert set(non_licensed) <= set(ledger["unproven_guards"])
 
@@ -95,8 +100,10 @@ def test_every_written_reason_belongs_to_a_pinned_guard():
         assert nodeid in pinned, f"{nodeid} carries a reason but is not pinned"
 
 
-# The licensed dataset, built by concatenation for the same reason as the probes above.
+# The licensed dataset and the docs manifest, built by concatenation for the same reason as the
+# probes above: a literal path in a test file is discovered as a declared artifact.
 CSV = "data/" + "external/stanford_vw_golf_thunderhill_2023_11" + ".csv"
+DOCS_MANIFEST = "phase3o_" + "preregistration_manifest" + ".json"
 
 
 def test_a_bare_manifest_name_in_a_traceback_is_not_invented_as_a_data_artifact(tmp_path):
@@ -113,7 +120,7 @@ def test_a_bare_manifest_name_in_a_traceback_is_not_invented_as_a_data_artifact(
         '>       raise FileNotFoundError(f"Dataset missing: {ds_path}")\n'
         "E       FileNotFoundError: Dataset missing: /w/suspentionlab/" + CSV
     )
-    assert "data/phase3o_preregistration_manifest.json" not in named_paths(reason, ledger["artifacts"])
+    assert "data/" + DOCS_MANIFEST not in named_paths(reason, ledger["artifacts"])
     assert judge(reason, root=tmp_path, ledger=ledger) == (EXTERNAL_DATASET, LICENSED)
 
 

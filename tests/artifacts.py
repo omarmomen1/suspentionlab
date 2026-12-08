@@ -17,6 +17,7 @@ from typing import Iterable, List
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 TESTS = ROOT / "tests"
+SRC = ROOT / "src"
 DATA = ROOT / "data"
 
 FROZEN_JSON = "frozen_json"              # small provenance/ledger JSON, committable
@@ -170,15 +171,30 @@ def _producer_for(path: str):
 
 
 def discover() -> List[Artifact]:
-    """Scan the test suite for `data/...` paths it reads, so the list cannot rot."""
+    """Scan the test suite and the source for `data/...` paths they read, so the list cannot rot.
+
+    The source is scanned as well as the tests: a service that reads `data/x.json` makes it an
+    artifact whether or not a test names it, and two of them - the phase3n simulation audit and the
+    historical blind-case manifest - were invisible to the ledger for exactly that reason.
+
+    Only an explicit `data/...` literal counts in the source. A bare `phase*.json` filename there
+    is usually a `docs/` file joined onto PROJECT_ROOT (the preregistration manifests are), so
+    rewriting it under `data/` would declare artifacts nobody has.
+    """
     seen: dict[str, Artifact] = {}
-    # Two shapes: an explicit "data/..." path, or a bare phase artifact filename
+    # Two shapes in the tests: an explicit "data/..." path, or a bare phase artifact filename
     # that the module joins onto its own DATA directory.
     data_path = re.compile(r"""["']((?:/tmp/sl/)?data/[A-Za-z0-9_./-]+\.(?:json|csv|db))["']""")
     bare_name = re.compile(r"""["'](phase[0-9a-z_]+\.(?:json|csv))["']""")
-    for test_file in TESTS.rglob("test_*.py"):
-        text = test_file.read_text(encoding="utf-8", errors="ignore")
-        found = list(data_path.findall(text)) + [f"data/{n}" for n in bare_name.findall(text)]
+    # A third shape, common in the services: PROJECT_ROOT / "data" / "<file>".
+    data_segment = re.compile(r"""["']data["']\s*/\s*["']([A-Za-z0-9_./-]+\.(?:json|csv|db))["']""")
+    scan = [(f, True) for f in TESTS.rglob("test_*.py")] + [(f, False) for f in SRC.rglob("*.py")]
+    for src_file, allow_bare in scan:
+        text = src_file.read_text(encoding="utf-8", errors="ignore")
+        found = list(data_path.findall(text)) + [f"data/{n}" for n in data_segment.findall(text)]
+        if allow_bare:
+            # A bare filename that also exists under docs/ is a docs file, not a data artifact.
+            found += [f"data/{n}" for n in bare_name.findall(text) if not (ROOT / "docs" / n).exists()]
         for raw in found:
             rel = raw.replace("/tmp/sl/", "")
             if rel not in seen:
