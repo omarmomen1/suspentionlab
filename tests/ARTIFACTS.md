@@ -61,26 +61,33 @@ undeclared file. `tests.artifacts.judge` holds the rule; `classify` is a thin wr
 The unprovable set is pinned by nodeid in the same ledger, under a ceiling stated here rather than
 derived from the pin it bounds:
 
-    unproven guard ceiling: 520
+    unproven guard ceiling: 517
 
 Where that number comes from, with its composition, because a ceiling with a total and no
 composition is a number nobody can check:
 
-- 517 is what a full run measured and printed as its observed set (job 147436941262 on 3693badc,
+- 517 is what a full run measured and printed as its observed set (job 147467215398 on 56b0cbe3,
   "artifact gate: 517 guards unproven, 379 of them because the licensed Stanford dataset is
   absent"): 379 external_dataset, 109 frozen_json, 29 binary_runtime.
-- +3 are guards the Physics & Golden Deploy Gate sees skip and a full run never does, because that
-  job does not build the C++ extension while the full run does. All three are in
-  tests/test_native_solver_production.py: test_error_injection_singular_geometry_native_exception,
-  test_native_solver_provenance_and_metadata and test_native_vs_python_numerical_parity.
-- 517 + 3 = 520.
+- No second term, and that is the change. Three guards used to be added on top of the measurement
+  because the Physics & Golden Deploy Gate skipped them while a full run proved them. Each one
+  constructs CppKinematicsBackend(strict_mode=True) and asserts against the C++ extension, and that
+  job did not build the extension, so the pin carried them to keep the job green. The job now
+  builds it (ci.yml, "Build native kinematics_core extension"), so each of the three runs and
+  passes there instead of skipping, and a full run still proves them:
+  tests/test_native_solver_production.py::test_error_injection_singular_geometry_native_exception,
+  tests/test_native_solver_production.py::test_native_solver_provenance_and_metadata and
+  tests/test_native_solver_production.py::test_native_vs_python_numerical_parity. One set, one
+  number, 517 in both jobs.
 
-520 is also the pin's length today, and that is not a coincidence to be repeated: the pin is the
-measured set plus those three guards, and the ceiling is the same measurement. The number comes
-from a run of the tree, never from `len(unproven_guards)`. It was 317 until Dec 8 2026, which was
-exactly the pin's own total wearing the word ceiling, and before that 309, the pin's total minus
-its non-licensed subset. Both were numbers compared against themselves, which is the failure this
-paragraph exists to prevent.
+The pin is that measurement, and the ceiling is the same measurement. The number comes from a run
+of the tree, never from `len(unproven_guards)`. It was 317 until Dec 8 2026, which was exactly the
+pin's own total wearing the word ceiling, and before that 309, the pin's total minus its
+non-licensed subset. Both were numbers compared against themselves, which is the failure this
+paragraph exists to prevent. It read 520 for part of Dec 8 2026 while the ledger carried those
+three extension guards on top of the measurement; it moved down to 517 when the job that skipped
+them was given the extension to build. Down, with the environment gap closed, is the only direction
+this number is allowed to move without someone grounding an assertion.
 
 This branch's own full run is the confirming measurement. If it prints a different observed set,
 that difference is a guard the tree gained, not a gate that started seeing things, and the number

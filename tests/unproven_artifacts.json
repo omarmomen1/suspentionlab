@@ -516,7 +516,7 @@
       "tests/test_phase6_2_trust_ingestion_sweeps.py::test_49_phase3_artifacts_unchanged",
       "tests/test_phase6_3_fleet_sensitivity.py::test_44_phase3_artifacts_and_manifests_unchanged"
     ],
-    "unproven_guards": 520
+    "unproven_guards": 517
   },
   "guard_reasons": {
     "tests/test_cloud_hardening.py::test_terraform_fmt_check": "host binary missing",
@@ -530,9 +530,6 @@
     "tests/test_fmu_vetting_hardening.py::test_sandbox_execute_command_unconditionally_verifies_fmu_before_spawn": "host binary missing",
     "tests/test_fmu_vetting_hardening.py::test_service_strips_bypass_flag_and_rejects_untrusted_fmu": "host binary missing",
     "tests/test_hygiene_wave66_followups.py::test_native_accepts_none_static_alignment_when_built": "host binary missing",
-    "tests/test_native_solver_production.py::test_error_injection_singular_geometry_native_exception": "constructs CppKinematicsBackend(strict_mode=True) and asserts on an extension the Physics & Golden Deploy Gate does not build",
-    "tests/test_native_solver_production.py::test_native_solver_provenance_and_metadata": "constructs CppKinematicsBackend(strict_mode=True) and asserts on an extension the Physics & Golden Deploy Gate does not build",
-    "tests/test_native_solver_production.py::test_native_vs_python_numerical_parity": "constructs CppKinematicsBackend(strict_mode=True) and asserts on an extension the Physics & Golden Deploy Gate does not build",
     "tests/test_oem_wave8.py::test_classifier_never_hides_a_behavioural_failure": "licensed_dataset",
     "tests/test_phase3c1_validation_integrity.py::test_anti_dive_classified_as_consistent_with": "licensed_dataset",
     "tests/test_phase3c1_validation_integrity.py::test_calibrated_parameters_marked_as_calibrations": "licensed_dataset",
@@ -1052,9 +1049,6 @@
     "tests/test_fmu_vetting_hardening.py::test_sandbox_execute_command_unconditionally_verifies_fmu_before_spawn",
     "tests/test_fmu_vetting_hardening.py::test_service_strips_bypass_flag_and_rejects_untrusted_fmu",
     "tests/test_hygiene_wave66_followups.py::test_native_accepts_none_static_alignment_when_built",
-    "tests/test_native_solver_production.py::test_error_injection_singular_geometry_native_exception",
-    "tests/test_native_solver_production.py::test_native_solver_provenance_and_metadata",
-    "tests/test_native_solver_production.py::test_native_vs_python_numerical_parity",
     "tests/test_oem_wave8.py::test_classifier_never_hides_a_behavioural_failure",
     "tests/test_phase3c1_validation_integrity.py::test_anti_dive_classified_as_consistent_with",
     "tests/test_phase3c1_validation_integrity.py::test_calibrated_parameters_marked_as_calibrations",
