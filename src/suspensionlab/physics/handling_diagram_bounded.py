@@ -22,8 +22,12 @@ from suspensionlab.physics.handling_model import HandlingParams
 
 _SATURATED_STATES = ("FRONT_SATURATED", "REAR_SATURATED")
 
-# The heights the frozen sweep falls back to when the car carries no K&C table.
-_FALLBACK_ROLL_CENTER_M = {"front": 0.10, "rear": 0.12}
+# The heights the frozen sweep falls back to when the car carries no K&C table. They are the
+# static values of the model's own canonical kinematics table (handling_model.HandlingParams
+# builds it at rc_z = 0.05 front / 0.06 rear), because that table is what the sweep actually
+# evaluates when a car carries no K&C study. Keeping a different pair here made the one panel
+# that discloses the assumption print heights nobody used.
+_FALLBACK_ROLL_CENTER_M = {"front": 0.05, "rear": 0.06}
 
 
 def resolve_roll_center_heights(p: HandlingParams) -> Dict[str, float]:

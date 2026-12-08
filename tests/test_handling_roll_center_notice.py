@@ -13,6 +13,7 @@ sys.path.insert(0, "src")
 
 from suspensionlab.physics.handling_analysis import compute_handling_diagram
 from suspensionlab.physics.handling_diagram_bounded import (
+    _FALLBACK_ROLL_CENTER_M,
     compute_handling_diagram_bounded,
     resolve_roll_center_heights,
     roll_center_notice,
@@ -104,3 +105,14 @@ def test_the_bounded_wrapper_reports_the_heights_the_frozen_sweep_used():
     # Same sweep, same first point, so the heights reported describe the same solve.
     assert bounded["points"][0] == frozen["points"][0]
     assert bounded["roll_center_heights_m"] == {"front": 0.08, "rear": 0.14}
+
+
+def test_the_fallback_pair_is_the_pair_the_default_table_actually_sits_at():
+    """The constant and the model's canonical table cannot drift apart again.
+
+    They disagreed once: the notice printed 0.10 / 0.12 while the sweep evaluated a table sitting
+    at 0.05 / 0.06, so the one panel disclosing the assumption disclosed a number nobody used.
+    """
+    default = HandlingParams()
+    assert _FALLBACK_ROLL_CENTER_M["front"] == pytest.approx(default.kinematics_lut_f.evaluate(0.0)["h_rc"])
+    assert _FALLBACK_ROLL_CENTER_M["rear"] == pytest.approx(default.kinematics_lut_r.evaluate(0.0)["h_rc"])
