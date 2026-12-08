@@ -600,6 +600,10 @@ export default function EvaluationPage() {
   // quota for every account, including one with neither. Say what each state actually has.
   const planUpper = (user?.plan || "").toUpperCase();
   const hasLicence = ["PRO", "TEAM", "ENTERPRISE"].includes(planUpper);
+  // A lapsed payment is not a licence and not a trial. Neither "needs a licence" nor
+  // "access continues" is true to say here, so the strip states the plan needs
+  // attention and leaves whether runs work to Billing and the policy decision.
+  const planNeedsAttention = planUpper === "PAST_DUE";
   const studioScope =
     trial && !isExpired
       ? {
@@ -611,10 +615,15 @@ export default function EvaluationPage() {
             headline: "Full Application Studios, included in your licence",
             meta: "Formula Student EV Pre-loaded | Usage governed by your plan",
           }
-        : {
-            headline: "Studio preview",
-            meta: "Formula Student EV Pre-loaded | Solver runs need an evaluation or a licence",
-          };
+        : planNeedsAttention
+          ? {
+              headline: "Studio access: your plan needs attention",
+              meta: "Plan status: past due | Check Billing for the current state of this account",
+            }
+            : {
+              headline: "Studio preview",
+              meta: "Formula Student EV Pre-loaded | Solver runs need an evaluation or a licence",
+            };
 
   const setups = workspace?.setups || [];
   const setupA = setups.find((s) => s.name === selectedSetupA) || setups[0];
@@ -1036,7 +1045,9 @@ export default function EvaluationPage() {
             <p className="mt-1 text-sm text-zinc-300">
               {noTrialFreeAccount
                 ? "This is a Free account with no 7-day evaluation, so there is no run budget to show and the solver buttons are disabled. A 7-day evaluation carries 50 solver runs; a licence unlocks the solver outright."
-                : "This account runs on its licence, not on an evaluation trial, so there is no trial run budget to show here. Solver runs are governed by your plan."}
+                : planNeedsAttention
+                  ? "This account has no evaluation trial, and its plan needs attention, so there is no run budget to show here. Check Billing for the current state of this account."
+                  : "This account runs on its licence, not on an evaluation trial, so there is no trial run budget to show here. Solver runs are governed by your plan."}
             </p>
             <div className="mt-2 flex flex-wrap gap-3 text-xs">
               <a href="/pricing" className="font-semibold text-signal hover:underline">
