@@ -221,4 +221,26 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     // No preset library on this page: its presets are per corner with a motion ratio.
     await expect(page.getByRole('button', { name: /vehicle library/i })).toHaveCount(0);
   });
+
+  test('/investigate does not spend a solve just by being opened', async ({ page }) => {
+    test.setTimeout(120000);
+    await loginAsEnterpriseAdmin(page);
+
+    // The run is metered: opening a page to read it must not enqueue one. This page used to
+    // POST /api/v1/simulate on mount and again whenever the workspace vehicle changed.
+    const solves: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/simulate')) {
+        solves.push(req.url());
+      }
+    });
+
+    await page.goto('/investigate');
+    await expect(page.getByRole('main')).toBeVisible();
+    // The panel has to say plainly that nothing has run yet rather than showing a result.
+    await expect(page.getByText(/not run/i).first()).toBeVisible();
+    await page.waitForTimeout(4000);
+
+    expect(solves, 'opening /investigate must not enqueue a solver run').toEqual([]);
+  });
 });

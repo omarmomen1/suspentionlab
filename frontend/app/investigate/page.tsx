@@ -244,25 +244,13 @@ function InvestigateContent() {
     }
   };
 
-  // Initial simulation run on mount
-  useEffect(() => {
-    async function runBaselineSim() {
-      try {
-        const res = await runQuarterCarResolved({
-          m_s: vehicle.mass_kg ? vehicle.mass_kg / 4 : undefined,
-          k_s: rearSpring,
-          c: rearLsc,
-          k_t: 280000,
-          duration: 3.0,
-          dt: 0.005,
-        });
-        setSimResult(res);
-      } catch (e: any) {
-        setSimError(formatApiError(e, "Failed running initial ODE experiment"));
-      }
-    }
-    runBaselineSim();
-  }, [vehicle.mass_kg]);
+  // No simulation on mount, and none when the workspace vehicle changes underneath the page.
+  // This effect used to POST /api/v1/simulate as soon as the page opened: the run is metered, so
+  // reading a question spent a run before the user had asked for anything, and changing the
+  // workspace vehicle spent another. The panel shows its inputs from the request defaults the
+  // page already holds and stays at "Not run" until the user clicks Run experiment; the derived
+  // numbers (damping ratio, heave frequency, peak travel, body RMS accel) appear only once a run
+  // has actually happened, so nothing on the page presents a client-side default as a result.
 
   const handleRunExperiment = async () => {
     setSimError(null);
