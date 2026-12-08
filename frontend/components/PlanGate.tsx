@@ -24,7 +24,8 @@ const PLAN_COPY = {
     desc: "Upgrade to Pro Engineer ($79/mo) to unlock full telemetry, multi-body solvers, and exports.",
   },
   ENTERPRISE: {
-    badge: "ENTERPRISE",
+    // The top tier is sold as Team Pass; the gate is keyed on the stored plan key.
+    badge: "TEAM PASS",
     color: "text-signal border-signal/30 bg-black/30",
     desc: "This capability is included with Team Pass ($499 per seat/yr) for institutional setup lineage and signed approvals.",
   },
