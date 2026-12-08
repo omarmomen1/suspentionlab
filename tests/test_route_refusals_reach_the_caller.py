@@ -6,12 +6,11 @@ catch-all further out caught it and replaced it with a 500 and a generic message
 "Failed creating question" or "Internal simulation error" instead of the limit they had hit. One of
 those makes them retry; the other makes them buy.
 
-These tests call the endpoints with the refusal forced and assert the same HTTPException comes back
-out. They fail on master because the catch-all turns it into a 500.
+Each test forces a refusal inside the route's guarded block and asserts that same refusal comes back
+out. All five fail on master, where the catch-all turns it into a 500.
 
-quarter_car and sweep carry the same guard and are not exercised here: reaching their refusal needs a
-database session that does real work first. The lint rule that follows this change covers every route
-module, including those two.
+quarter_car is not exercised here and does not need to be: it already carried `except HTTPException:
+raise` on master, so there is nothing there to fix.
 """
 from __future__ import annotations
 
@@ -22,7 +21,9 @@ import pytest
 from fastapi import HTTPException
 
 from suspensionlab.backend.api.routes import correlation_routes, question_routes
-from suspensionlab.backend.api.routes.simulate import active, monte_carlo
+from suspensionlab.backend.api.routes.simulate import active, monte_carlo, sweep
+from suspensionlab.backend.services import quota
+from suspensionlab.backend.services.simulation_service import SimulationService
 from suspensionlab.backend.services.trial_service import TrialService
 
 USER = SimpleNamespace(user_id="user-test", plan="TRIAL", team_id=None, organization_id=None)
@@ -41,6 +42,36 @@ def _patch_trial(monkeypatch):
         raise _limit()
 
     monkeypatch.setattr(TrialService, "assert_trial_access", staticmethod(refuse), raising=True)
+
+
+def _patch_quota_to_pass(monkeypatch):
+    """The quota check runs before the guarded block in monte_carlo and sweep.
+
+    Left alone it refuses first, outside the guard, which would make those two tests pass on master
+    for a reason that has nothing to do with the guard. It is stepped aside so the refusal lands
+    inside the block the guard protects.
+    """
+
+    async def allow(user, db):
+        return None
+
+    monkeypatch.setattr(quota, "assert_can_run_job", allow, raising=True)
+
+
+class _Req:
+    """Stands in for any of the simulate request models: the routes only call model_dump()."""
+
+    grid_res = 5
+
+    def model_dump(self, *args, **kwargs):
+        return {}
+
+
+def _refuse_enqueue(monkeypatch, method: str):
+    async def refuse(**kwargs):
+        raise _quota()
+
+    monkeypatch.setattr(SimulationService, method, staticmethod(refuse), raising=True)
 
 
 def test_creating_a_question_reports_the_trial_limit_rather_than_a_failure(monkeypatch):
@@ -75,44 +106,34 @@ def test_investigating_a_residual_reports_the_trial_limit_rather_than_a_failure(
     assert "evaluation period has expired" in raised.value.detail
 
 
-class _Req:
-    """Stands in for any of the simulate request models: the route only calls model_dump()."""
-
-    def model_dump(self, *args, **kwargs):
-        return {}
-
-
-@pytest.mark.parametrize(
-    "endpoint",
-    [active.simulate_active, monte_carlo.simulate_monte_carlo],
-)
-def test_the_guard_is_in_place_so_a_future_refusal_from_the_enqueue_path_is_not_flattened(
-    monkeypatch, endpoint
-):
-    """Defensive, not a proven defect.
-
-    SimulationService.enqueue_simulation raises nothing today - no HTTPException and no exception of
-    its own - so this route's try body cannot refuse at the moment. The guard is still the right
-    shape: the day the service refuses, or a caller error is raised inside that call, the catch-all
-    would otherwise turn it into 500 "Internal simulation error." This test proves the guard, not a
-    refusal the code currently produces. Contrast the three entitlement tests above, where
-    assert_trial_access really does raise a 403 and the 500 really did eat it.
-    """
-    from suspensionlab.backend.services.simulation_service import SimulationService
-
-    async def refuse(**kwargs):
-        raise _quota()
-
-    monkeypatch.setattr(SimulationService, "enqueue_simulation", staticmethod(refuse), raising=True)
+def test_an_active_simulation_reports_a_refusal_from_the_enqueue_path(monkeypatch):
+    _refuse_enqueue(monkeypatch, "enqueue_simulation")
 
     with pytest.raises(HTTPException) as raised:
-        try:
-            coro = endpoint(_Req(), response=SimpleNamespace(headers={}), user=USER, db=None)
-        except TypeError:
-            coro = endpoint(_Req(), user=USER, db=None)
-        asyncio.run(coro)
+        asyncio.run(active.simulate_active(_Req(), user=USER, db=None))
 
-    # Whichever refusal arrives first - a quota from the enqueue once the service refuses, or the auth
-    # check the route runs before it - it has to arrive as itself rather than as a generic 500.
-    assert raised.value.status_code != 500
-    assert "Internal simulation error" not in str(raised.value.detail)
+    assert raised.value.status_code == 402
+    assert "Trial simulation limit reached" in raised.value.detail
+
+
+def test_a_monte_carlo_simulation_reports_a_refusal_from_the_enqueue_path(monkeypatch):
+    _patch_quota_to_pass(monkeypatch)
+    _refuse_enqueue(monkeypatch, "enqueue_simulation")
+
+    with pytest.raises(HTTPException) as raised:
+        asyncio.run(monte_carlo.simulate_monte_carlo(_Req(), user=USER, db=None))
+
+    assert raised.value.status_code == 402
+    assert "Trial simulation limit reached" in raised.value.detail
+
+
+def test_a_sweep_reports_a_refusal_from_the_execute_path(monkeypatch):
+    _patch_quota_to_pass(monkeypatch)
+    monkeypatch.setattr(sweep, "assert_sweep_fits", lambda grid_res: None, raising=True)
+    _refuse_enqueue(monkeypatch, "execute_or_enqueue")
+
+    with pytest.raises(HTTPException) as raised:
+        asyncio.run(sweep.simulate_sweep(_Req(), user=USER, db=None))
+
+    assert raised.value.status_code == 402
+    assert "Trial simulation limit reached" in raised.value.detail

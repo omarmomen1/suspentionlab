@@ -269,8 +269,6 @@ async def detect_events_endpoint(
         }
     except HTTPException:
         raise
-    except HTTPException:
-        raise
     except Exception as exc:
         logger.error("Event detection failed: %s", exc)
         raise HTTPException(status_code=500, detail="Vehicle dynamics event detection failed.")
