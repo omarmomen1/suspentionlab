@@ -246,15 +246,15 @@ def test_cookie_authenticated_post_succeeds_and_unauthenticated_fails():
         assert "sl_token" in test_client.cookies
 
         # SL-02: the cookie session authenticates (no Authorization / X-API-Key
-        # header), but a freshly registered account is FREE and the ApexSim
-        # compute surface is a PRO capability, so the server refuses it.
-        refused = test_client.post(
+        # header). A freshly registered account now carries the 7-day evaluation
+        # trial, which has PRO access, so the compute surface accepts it. The
+        # refusal of a FREE account on this surface is covered in test_plan_gate.py.
+        accepted = test_client.post(
             f"{PREFIX}/tire/parse",
             json={"tir_text": tir, "label": "cookie slick"},
             headers={"X-CSRF-Token": test_client.cookies.get("csrf_token", "")},
         )
-        assert refused.status_code == 403, refused.text
-        assert "PRO" in refused.json()["detail"]
+        assert accepted.status_code == 200, accepted.text
 
         # The same cookie session is accepted on a non-gated authenticated route.
         me = test_client.get("/api/v1/auth/me")
