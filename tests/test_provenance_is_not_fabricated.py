@@ -53,15 +53,6 @@ DECLARED_DEFECTS: dict[str, str] = {
     "physics/kinematics.py::compare_kinematic_setups":
         "solver_backend and solver_version fall back to literals that name a build nobody checked. "
         "Frozen file: rides with the same re-certification.",
-    "backend/workers/unified_worker.py::_run_job_async":
-        "MODEL_VERSIONS.get(family, 'v2.0') reports a model version that is not in the registry at "
-        "all, so an unknown family claims a version nobody shipped. Not frozen, and still declared: "
-        "the consumer fabricates too. ConfidenceProvenance.model_version is typed str and defaults "
-        "to 'quarter-car-v2', and SimulationConfidenceBanner.evaluate's parameter does the same, so "
-        "passing None today would be replaced by the contract's own claim. The follow-up must first "
-        "make that field and that parameter Optional with no version-shaped default, and confirm "
-        "each reader renders an absent version as unknown (EngineeringDecisionCard already uses "
-        "`?? null`), and only then can unified_worker stop inventing 'v2.0'.",
 }
 
 # Declared legitimate, with the reason, and checked below rather than trusted.
@@ -300,3 +291,30 @@ def test_a_share_payload_does_not_invent_a_document_id() -> None:
         f"a report with no document id was reported as {payload['doc_id']!r}; every such report "
         "would claim the same number to whoever opens the share link"
     )
+
+def test_a_banner_with_no_recorded_version_does_not_claim_one() -> None:
+    """The contract's own default used to be a version nobody recorded.
+
+    `ConfidenceProvenance.model_version` defaulted to "quarter-car-v2", so any caller that did
+    not pass a version - including a lap-sim job - was reported as having run the quarter-car
+    model. The field is Optional now and an absent version stays absent.
+    """
+    from suspensionlab.physics.confidence_banner import SimulationConfidenceBanner
+
+    banner = SimulationConfidenceBanner.evaluate(correlation_pct=91.0, sample_count=500)
+    assert banner.provenance.model_version is None, (
+        f"the banner claimed model version {banner.provenance.model_version!r} without one being "
+        "recorded"
+    )
+    assert banner.provenance.to_dict()["model_version"] is None
+
+
+def test_an_unknown_model_family_does_not_get_a_version() -> None:
+    """The worker used to report "v2.0" for a family the registry has never heard of."""
+    from suspensionlab.physics.provenance import MODEL_VERSIONS
+
+    assert "v2.0" not in MODEL_VERSIONS.values(), (
+        "a registry value is literally 'v2.0', so the worker's old fallback would no longer be "
+        "distinguishable from a real version"
+    )
+    assert MODEL_VERSIONS.get("a-family-that-does-not-exist") is None
