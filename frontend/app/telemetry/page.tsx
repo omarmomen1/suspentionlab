@@ -72,6 +72,7 @@ function StatusPill({ status }: { status?: string | null }) {
 export default function TelemetrySessionsPage() {
   const [sessions, setSessions] = useState<SessionRow[]>([]);
   const [listError, setListError] = useState<string | null>(null);
+  const [listIncomplete, setListIncomplete] = useState<string | null>(null);
   const [loadingList, setLoadingList] = useState(true);
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -92,6 +93,7 @@ export default function TelemetrySessionsPage() {
       if (res.status === 401) {
         setSessions([]);
         setListError(null);
+        setListIncomplete("Sign in to see your sessions.");
         return;
       }
       if (!res.ok) {
@@ -99,6 +101,7 @@ export default function TelemetrySessionsPage() {
       }
       const body = await res.json();
       setSessions(Array.isArray(body?.sessions) ? body.sessions : []);
+      setListIncomplete(typeof body?.warning === "string" && body.warning ? body.warning : null);
       setListError(null);
     } catch (err: any) {
       setListError(err?.message || "Could not load sessions.");
@@ -254,10 +257,15 @@ export default function TelemetrySessionsPage() {
     <div>
       <div className="mb-2 flex items-center justify-between">
         <h3 className="text-sm font-semibold text-white">Your sessions</h3>
-        <span className="font-mono text-xs text-gray-400">{sessions.length} stored</span>
+        <span className="font-mono text-xs text-gray-400">
+          {listIncomplete ? `at least ${sessions.length} stored` : `${sessions.length} stored`}
+        </span>
       </div>
       {listError && <p role="alert" className="text-xs text-red-300">{listError}</p>}
-      {!listError && sessions.length === 0 && !loadingList && (
+      {!listError && listIncomplete && (
+        <p role="status" className="mb-2 text-xs text-gray-400">{listIncomplete}</p>
+      )}
+      {!listError && !listIncomplete && sessions.length === 0 && !loadingList && (
         <p className="text-xs text-gray-400">No sessions yet. Upload a CSV to inspect every channel and QA row.</p>
       )}
       <ul className="space-y-2">

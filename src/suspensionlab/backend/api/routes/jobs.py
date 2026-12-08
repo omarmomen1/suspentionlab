@@ -269,14 +269,23 @@ async def cancel_job(
 
     from rq.job import Job
     import asyncio
+    # The RQ cancel is the only thing that actually stops a running worker. It used to be
+    # wrapped in a bare `except: pass`, and the response said "worker notified" either way, so
+    # a cancellation that was never delivered was reported as delivered.
+    worker_notified = False
+    notify_error = None
     try:
         redis_conn = job_queue.connection
         def cancel_rq_job():
             rq_job = Job.fetch(job_id, connection=redis_conn)
             rq_job.cancel()
         await asyncio.to_thread(cancel_rq_job)
-    except Exception:
-        pass
+        worker_notified = True
+    except Exception as exc:
+        notify_error = f"{type(exc).__name__}: {exc}"
+        logger.warning(
+            "cancel_job: the worker was not notified for job %s: %s", job_id, exc, exc_info=True
+        )
 
     target_status = "CANCEL_REQUESTED" if job.status == "RUNNING" else "CANCELLED"
 
@@ -293,11 +302,24 @@ async def cancel_job(
                 parsed["status"] = target_status
                 await async_redis.setex(f"job_status:{job_id}", 86400, json.dumps(parsed))
     except Exception:
-        pass
+        logger.warning("cancel_job: could not update the cached status for job %s", job_id, exc_info=True)
+
+    if target_status != "CANCEL_REQUESTED":
+        message = "Job cancelled immediately."
+    elif worker_notified:
+        message = "Cancellation requested; the worker was notified."
+    else:
+        message = (
+            "Cancellation recorded, but the worker could not be notified directly "
+            f"({notify_error}). The job stays in CANCEL_REQUESTED and is marked cancelled "
+            "when its heartbeat expires."
+        )
 
     return {
         "status": target_status,
-        "message": "Cancellation requested; worker notified." if target_status == "CANCEL_REQUESTED" else "Job cancelled immediately."
+        "message": message,
+        "worker_notified": worker_notified,
+        "notify_error": notify_error,
     }
 
 
