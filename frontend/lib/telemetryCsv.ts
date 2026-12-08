@@ -115,8 +115,16 @@ export interface ParsedCsvTelemetry {
   mappedKeys: string[];
   rejectedColumns: string[];
   sampleCount: number;
-  sampleRateHz: number;
-  durationSec: number;
+  /** Rate from the time column's median positive step, or null when the column cannot give one. */
+  sampleRateHz: number | null;
+  /** Last timestamp minus first, or null when the time column has no span. */
+  durationSec: number | null;
+  /** What the time column actually does, read from its steps. */
+  timestampQuality: TimestampQuality;
+  duplicateTimestamps: number;
+  backwardsSteps: number;
+  /** True when the rate had to fall back to the resampling default instead of the data. */
+  sampleRateAssumed: boolean;
   channels: Record<string, number[]>;
   healthRows: Array<{
     key: string;
@@ -143,6 +151,8 @@ export interface ParsedCsvTelemetry {
   latG: number | null;
   longG: number | null;
 }
+
+export type TimestampQuality = "monotonic" | "non_monotonic" | "duplicates" | "not_available";
 
 export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
   // Strip UTF-8 BOM if present
@@ -206,21 +216,41 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
   const healthRows: ParsedCsvTelemetry["healthRows"] = [];
   const sampleCount = dataLines.length;
 
-  // Estimate sample rate from time axis if available
+  // The time axis, read from the data. Nothing here is defaulted silently: a file whose
+  // time column cannot give a rate or a span reports null for both, and the page says so
+  // instead of printing a seed as if it had been measured.
   const timeIdx = mappedKeys.indexOf("time");
-  let sampleRateHz = 100.0;
-  let durationSec = sampleCount > 0 ? sampleCount / sampleRateHz : 0;
+  let sampleRateHz: number | null = null;
+  let durationSec: number | null = null;
+  let timestampQuality: TimestampQuality = "not_available";
+  let duplicateTimestamps = 0;
+  let backwardsSteps = 0;
   if (timeIdx >= 0) {
     const tArr = buckets[timeIdx].filter(Number.isFinite);
     if (tArr.length >= 2) {
-      const span = tArr[tArr.length - 1] - tArr[0];
-      const dt = (tArr[1] - tArr[0]) || (span > 0 ? span / (tArr.length - 1) : 0.01);
-      if (dt > 1e-5) {
-        sampleRateHz = Math.round((1.0 / dt) * 10) / 10;
+      const positiveSteps: number[] = [];
+      for (let i = 1; i < tArr.length; i += 1) {
+        const step = tArr[i] - tArr[i - 1];
+        if (step === 0) duplicateTimestamps += 1;
+        else if (step < 0) backwardsSteps += 1;
+        else positiveSteps.push(step);
       }
-      durationSec = span > 0 ? span : sampleCount / sampleRateHz;
+      timestampQuality =
+        backwardsSteps > 0 ? "non_monotonic" : duplicateTimestamps > 0 ? "duplicates" : "monotonic";
+      if (positiveSteps.length > 0) {
+        // The median positive step, so one glitch cannot define the rate.
+        positiveSteps.sort((a, b) => a - b);
+        const dt = positiveSteps[Math.floor(positiveSteps.length / 2)];
+        if (dt > 1e-6) sampleRateHz = Math.round((1.0 / dt) * 10) / 10;
+      }
+      const span = tArr[tArr.length - 1] - tArr[0];
+      if (span > 0) durationSec = span;
     }
   }
+  // Only the maths that needs a rate (the synthetic channel, the health rows) falls back to
+  // the resampling default, and sampleRateAssumed makes the page label that fallback.
+  const rateForMath = sampleRateHz ?? 100;
+  const sampleRateAssumed = sampleRateHz === null;
 
   for (let c = 0; c < mappedKeys.length; c++) {
     const key = mappedKeys[c];
@@ -268,7 +298,7 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
       name: meta.name,
       unit: meta.unit,
       state: missingPct > 5 ? "WARNING" : "VALID",
-      rate: Math.round(sampleRateHz),
+      rate: Math.round(rateForMath),
       coverage: Number(coverage.toFixed(1)),
       min: Number(min.toFixed(3)),
       max: Number(max.toFixed(3)),
@@ -292,7 +322,7 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
   const synthesizedChannels: string[] = [];
   if (!channels["vert_g"] && channels["damper_fl"] && channels["damper_fl"].length > 2) {
     const d = channels["damper_fl"];
-    const dt = sampleRateHz > 0 ? 1 / sampleRateHz : 0.01;
+    const dt = 1 / rateForMath;
     const vertG: number[] = new Array(d.length).fill(0);
     for (let i = 1; i < d.length - 1; i++) {
       const accelMps2 = ((d[i + 1] - 2 * d[i] + d[i - 1]) / 1000.0) / (dt * dt);
@@ -307,7 +337,7 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
       name: "Vertical Acceleration (SYNTHETIC CHANNEL - derived from damper_fl)",
       unit: "G",
       state: "WARNING",
-      rate: sampleRateHz > 0 ? Number(sampleRateHz.toFixed(1)) : 100,
+      rate: Number(rateForMath.toFixed(1)),
       coverage: 100,
       min: Math.min(...vertG),
       max: Math.max(...vertG),
@@ -354,6 +384,10 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     sampleCount,
     sampleRateHz,
     durationSec,
+    timestampQuality,
+    duplicateTimestamps,
+    backwardsSteps,
+    sampleRateAssumed,
     channels,
     healthRows,
     synthesizedChannels,
