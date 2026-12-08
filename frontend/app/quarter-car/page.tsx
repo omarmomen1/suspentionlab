@@ -48,6 +48,7 @@ import SuspensionRig3D from "../../components/SuspensionRig3D";
 import KPIRibbon from "../../components/quarter-car/KPIRibbon";
 import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
+import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
 import { useQuarterCarSimulation } from "../../hooks/useQuarterCarSimulation";
 import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import SmartInsights from "../../components/SmartInsights";
@@ -589,7 +590,8 @@ function QuarterCarDashboard() {
             { label: "Sprung mass", value: Number(params.m_s).toFixed(0), unit: "kg" },
             { label: "Unsprung mass", value: Number(params.m_u).toFixed(0), unit: "kg" },
             { label: "Spring rate", value: Number(params.k_s).toFixed(0), unit: "N/m" },
-            { label: "Damping", value: Number(params.c).toFixed(0), unit: "Ns/m" },
+            { label: "Damping (at damper)", value: Number(params.c).toFixed(0), unit: "Ns/m" },
+            { label: "Wheel damping", value: wheelDampingNPerM(Number(params.c), Number(params.MR)).toFixed(1), unit: "Ns/m" },
             { label: "Tire stiffness", value: Number(params.k_t).toFixed(0), unit: "N/m" },
             { label: "Motion ratio", value: Number(params.MR).toFixed(2) },
             { label: "Wheel rate", value: (Number(params.k_s) * Number(params.MR) ** 2).toFixed(0), unit: "N/m" },
@@ -614,7 +616,7 @@ function QuarterCarDashboard() {
             </ParamSection>
             <ParamSection title="Suspension">
               <ParameterInput label="Spring Rate"    val={params.k_s} unit="N/m"   step={500} hasError={params.k_s <= 0} onChange={(v) => setParams({ ...params, k_s: v })} />
-              <ParameterInput label="Damping"        val={params.c}   unit="N·s/m" step={50}  hasError={params.c <= 0} onChange={(v) => setParams({ ...params, c:   v })} />
+              <ParameterInput label="Damping (at damper)" val={params.c} unit="N·s/m" step={50} hasError={params.c <= 0} hint={dampingBasisHint(params.c, params.MR)} hintTitle={dampingBasisTitle(params.c, params.MR)} onChange={(v) => setParams({ ...params, c: v })} />
               <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m"   step={5000} hasError={params.k_t <= 0} onChange={(v) => setParams({ ...params, k_t: v })} />
               <ParameterInput label="Motion Ratio (spring/wheel)"   val={params.MR}  unit="—"     step={0.01} min={0.1} hasError={params.MR <= 0} onChange={(v) => setParams({ ...params, MR:  v })} />
               {paramValidationError && (
