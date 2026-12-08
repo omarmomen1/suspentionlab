@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { AUTO_TUNE_ENDPOINT } from "../lib/optimizerEndpoints";
 
 /**
  * The quarter-car Auto-Tune is the deterministic optimiser, not the deleted AI
@@ -8,7 +9,7 @@ import { join } from "node:path";
  *
  * It used to post a free-text goal to /api/v1/ai/chat and read back numbers that
  * the answer had partly invented (fixed ARB deltas, a hardcoded 1.350 g baseline
- * and 53.5% LLTD). It now calls POST /api/v1/optimize/auto-tune, which runs
+ * and 53.5% LLTD). It now calls POST /api/v1/auto-tune, which runs
  * L-BFGS-B on the same quarter-car solver the page solves with, and returns only
  * the optimal spring rate and damper. These tests pin the wiring and the two
  * honesty lines the modal has to carry.
@@ -19,9 +20,23 @@ const REPO = join(FRONTEND, "..");
 const page = readFileSync(join(FRONTEND, "app", "quarter-car", "page.tsx"), "utf-8");
 
 describe("quarter-car Auto-Tune", () => {
-  it("calls the optimiser endpoint and no longer the AI chat", () => {
-    expect(page).toContain("/api/v1/optimize/auto-tune");
+  it("calls the optimiser through the shared endpoint constant, and no longer the AI chat", () => {
+    expect(page).toContain("fetchWithAuth(AUTO_TUNE_ENDPOINT");
     expect(page).not.toContain("/api/v1/ai/chat");
+  });
+
+  it("keeps that path equal to the backend's own mount plus route", () => {
+    // The path is not ours to choose: it is main.py's prefix joined to the route the
+    // endpoint declares. A pinned literal let a wrong URL ship green once already.
+    const mainPy = readFileSync(join(REPO, "src", "suspensionlab", "backend", "api", "main.py"), "utf-8");
+    const mounted = mainPy.match(/app\.include_router\(\s*optimize\.router,\s*prefix="([^"]+)"/);
+    expect(mounted, "optimize.router must be mounted with a prefix in main.py").not.toBeNull();
+
+    const optimizePy = readFileSync(join(REPO, "src", "suspensionlab", "backend", "api", "routes", "optimize.py"), "utf-8");
+    const declared = optimizePy.match(/@router\.post\("(\/auto-tune)"\)\s*\n\s*async def auto_tune_suspension/);
+    expect(declared, "routes/optimize.py must declare POST /auto-tune").not.toBeNull();
+
+    expect(AUTO_TUNE_ENDPOINT).toBe(`${mounted![1]}${declared![1]}`);
   });
 
   it("applies the optimiser's spring rate and damper, then re-runs the solve", () => {
