@@ -182,20 +182,18 @@ async def test_active_trial_blocked_from_enterprise_session_endpoint(
 def test_signed_license_key_generation_verification_and_cli(capsys):
     secret = "test_signing_secret_with_sufficient_length_1234567890"
     with patch.object(settings, "jwt_secret_key", secret):
-        pro_key = generate_license_key("PRO", max_uses=1, days=30)
-        ent_key = generate_license_key("ENTERPRISE", max_uses=10, days=365)
+        pro_key = generate_license_key("PRO", days=30)
+        ent_key = generate_license_key("ENTERPRISE", days=365)
 
         assert pro_key.startswith("SLPRO-PRO-")
         assert ent_key.startswith("SLPRO-ENT-")
 
         v_pro = verify_license_key(pro_key)
         assert v_pro.plan == PlanTier.PRO
-        assert v_pro.max_uses == 1
         assert v_pro.exp > int(time.time())
 
         v_ent = verify_license_key(ent_key)
         assert v_ent.plan == PlanTier.ENTERPRISE
-        assert v_ent.max_uses == 10
 
         # Tampering fails verification
         tampered = pro_key[:-1] + ("A" if pro_key[-1] != "A" else "B")
@@ -208,24 +206,23 @@ def test_signed_license_key_generation_verification_and_cli(capsys):
             verify_license_key(swapped)
 
         # Expired token fails with LicenseExpiredError
-        expired_key = generate_license_key("PRO", max_uses=1, exp=int(time.time()) - 10)
+        expired_key = generate_license_key("PRO", exp=int(time.time()) - 10)
         with pytest.raises(LicenseExpiredError):
             verify_license_key(expired_key)
 
         # CLI generates valid verifiable keys
-        rc = cli_gen.main(["--plan", "PRO", "--days", "90", "--max-uses", "1", "--raw"])
+        rc = cli_gen.main(["--plan", "PRO", "--days", "90", "--raw"])
         assert rc == 0
         cli_pro = capsys.readouterr().out.strip()
         assert cli_pro.startswith("SLPRO-PRO-")
         assert verify_license_key(cli_pro).plan == PlanTier.PRO
 
-        rc2 = cli_gen.main(["--plan", "ENT", "--days", "365", "--max-uses", "10", "--raw"])
+        rc2 = cli_gen.main(["--plan", "ENT", "--days", "365", "--raw"])
         assert rc2 == 0
         cli_ent = capsys.readouterr().out.strip()
         assert cli_ent.startswith("SLPRO-ENT-")
         verified_cli_ent = verify_license_key(cli_ent)
         assert verified_cli_ent.plan == PlanTier.ENTERPRISE
-        assert verified_cli_ent.max_uses == 10
 
 
 # ─── 3. /api/v1/billing/verify-license Endpoint ───────────────────────────────
@@ -257,8 +254,8 @@ async def test_verify_license_self_issued_pro_and_ent_without_gumroad_call(
     user2 = await _create_db_user(db_session, "slpro_user2@example.com", plan="FREE")
 
     with patch.object(settings, "jwt_secret_key", secret):
-        pro_key = generate_license_key("PRO", max_uses=1, days=30)
-        ent_key = generate_license_key("ENTERPRISE", max_uses=10, days=365)
+        pro_key = generate_license_key("PRO", days=30)
+        ent_key = generate_license_key("ENTERPRISE", days=365)
 
         app.dependency_overrides[verify_api_key] = lambda: UserContext(
             user_id=str(user1.id),
@@ -524,7 +521,7 @@ async def test_expired_trial_user_upgrades_cleanly_with_slpro_key(
 
     secret = "prod_like_jwt_secret_key_for_license_verification_987654321"
     with patch.object(settings, "jwt_secret_key", secret):
-        ent_key = generate_license_key("ENTERPRISE", max_uses=10, days=365)
+        ent_key = generate_license_key("ENTERPRISE", days=365)
         resp = await client.post(
             "/api/v1/billing/verify-license",
             headers={"Authorization": f"Bearer {token}"},

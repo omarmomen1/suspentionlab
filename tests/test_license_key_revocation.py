@@ -133,3 +133,27 @@ async def test_live_licence_key_still_works(client: AsyncClient, db_session: Asy
     await db_session.refresh(user)
     assert user.plan == "PRO"
     assert user.gumroad_license_key == key
+
+
+def test_legacy_key_carrying_max_uses_still_verifies():
+    """Keys minted before max_uses was dropped must keep verifying.
+
+    The claim is ignored, not rejected: those keys are in customers' hands.
+    """
+    payload = {
+        "plan": "PRO",
+        "max_uses": 1,
+        "exp": int(time.time()) + 3600,
+        "jti": "legacy-jti",
+    }
+    raw = json.dumps(payload, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    b64 = base64.urlsafe_b64encode(raw).rstrip(b"=").decode("ascii")
+    sig = hmac.new(SECRET.encode("utf-8"), f"SLPRO-PRO-{b64}".encode("utf-8"), hashlib.sha256).digest()
+    token = f"SLPRO-PRO-{b64}." + base64.urlsafe_b64encode(sig).rstrip(b"=").decode("ascii")
+
+    with patch.object(settings, "jwt_secret_key", SECRET):
+        verified = verify_license_key(token)
+
+    assert verified.plan.value == "PRO"
+    assert verified.jti == "legacy-jti"
+    assert not hasattr(verified, "max_uses")
