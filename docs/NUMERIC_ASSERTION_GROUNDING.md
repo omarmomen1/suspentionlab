@@ -2,7 +2,7 @@
 
 <!-- BEGIN GENERATED TABLE -->
 
-Measured on `1fc39d47` on 2026-12-08 by `scripts/audit/numeric_assertions.py`.
+Measured on `40934740` on 2026-12-08 by `scripts/audit/numeric_assertions.py`.
 
 A grounded assertion is one whose expected value is reproduced outside the code
 under test, inside the test itself: a closed-form expression, a value loaded from a
@@ -11,26 +11,34 @@ threshold, a recording, or a named source that nothing checks.
 
 | class | assertions |
 |---|---|
-| structural | 1624 |
-| echo | 542 |
+| structural | 1637 |
+| echo | 544 |
 | self-consistency | 1129 |
 | grounded-computed | 87 |
 | grounded-dataset | 115 |
 | grounded-arithmetic | 19 |
 | citation | 501 |
 | circular | 9 |
-| ungrounded | 1201 |
+| ungrounded | 1202 |
 
-Test files scanned: 504. Total numeric assertions: 5227.
+Test files scanned: 508. Total numeric assertions: 5243.
 
 <!-- END GENERATED TABLE -->
 
 ## The declared ceiling
 
-    ungrounded ceiling: 1711
+    ungrounded ceiling: 1712
 
 What that number is: the assertions that are neither grounded nor structural. citation 501 +
-circular 9 + ungrounded 1201 = 1711 on `1fc39d47`, 8 Dec 2026.
+circular 9 + ungrounded 1202 = 1712 on `40934740`, 8 Dec 2026.
+
+Why it is 1712 and not the 1711 first measured on `1fc39d47`: four PRs landed in between (#396,
+#400, #393, #394) and they added 16 assertions between them. Fifteen are structural or echo, which
+this ceiling does not govern. The sixteenth is
+`tests/test_no_new_swallowed_refusals.py::test_the_allowlist_only_shrinks`, which asserts
+`len(BASELINE) == ALLOWLISTED_SITES`; the classifier reads a length compared to a literal as
+ungrounded, and that is what it is: a pin on a number the same file declares. The ceiling moves to
+1712 for it, deliberately, in this commit, with that sentence as the reason.
 
 Why a ceiling and not an exact match: the table counts assertions across 504 files, so almost any
 pull request that adds or edits a test moves one of the numbers. A check that fails on that is a
