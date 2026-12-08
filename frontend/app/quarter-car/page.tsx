@@ -11,6 +11,7 @@ import { Play, Settings2, AlertTriangle,
 } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
+import { decideProfileLoad } from "../../lib/profileLoad";
 import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { quarterCarExportMetrics } from "../../lib/exportMetrics";
@@ -220,6 +221,14 @@ function QuarterCarDashboard() {
     fetchWithAuth(`/api/v1/profiles/${profileId}`)
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((data) => {
+        // A quarter-car setup is one corner of the car. A half-car or full-car setup
+        // holds a different quantity under the same field names, so it is refused
+        // rather than merged.
+        const verdict = decideProfileLoad("quarter-car", data);
+        if (!verdict.load) {
+          showToast(verdict.message, "error");
+          return;
+        }
         if (data.params) {
           setParams((prev) => ({ ...prev, ...data.params }));
           showToast(`Loaded "${data.name}" from Garage`, "success");
