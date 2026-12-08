@@ -429,6 +429,12 @@ class TireCoeffsSchema(BaseModel):
 
 class HandlingParamsSchema(BaseModel):
     m: float = Field(default=1200.0, gt=50.0, le=50000.0, description="Vehicle mass [kg]")
+    # Unsprung mass is a property of the axles and it is PER AXLE here: m_uf is both front corners
+    # together, not one corner. The full-car model carries the same names per corner, so a figure
+    # moved between the two without conversion describes a different car. Omitted, the route uses its
+    # stated default and names it in the response.
+    m_uf: float = Field(default=100.0, gt=0.0, le=2000.0, description="Front unsprung mass per AXLE, both front corners together [kg]")
+    m_ur: float = Field(default=100.0, gt=0.0, le=2000.0, description="Rear unsprung mass per AXLE, both rear corners together [kg]")
     I_z: float = Field(default=2000.0, gt=100.0, le=100000.0, description="Yaw moment of inertia [kg·m²]")
     h_cg: float = Field(default=0.4, gt=0.05, le=5.0, description="CG height [m]")
     roll_dist: float = Field(default=0.55, ge=0.0, le=1.0, description="Front roll stiffness fraction")

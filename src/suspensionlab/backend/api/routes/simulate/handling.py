@@ -64,7 +64,7 @@ class JobResponse(BaseModel):
 
 
 class HandlingDiagramRequest(BaseModel):
-    params: Dict[str, Any] = Field(default_factory=dict, description="Vehicle parameters dict")
+    params: Dict[str, Any] = Field(default_factory=dict, description="Vehicle parameters dict. m_uf and m_ur are PER AXLE (both corners together); m_s is the whole car.")
     speed_kph: float = Field(100.0, ge=10.0, le=400.0, description="Vehicle test speed (km/h)")
     max_ay_g: float = Field(1.30, ge=0.2, le=2.5, description="Maximum lateral acceleration to sweep (G)")
     setup_id: Optional[str] = Field("SETUP-001", description="Identifier of vehicle setup")
@@ -72,7 +72,7 @@ class HandlingDiagramRequest(BaseModel):
 
 
 class HandlingScenarioRequest(BaseModel):
-    params: Dict[str, Any] = Field(default_factory=dict, description="Vehicle parameters dict")
+    params: Dict[str, Any] = Field(default_factory=dict, description="Vehicle parameters dict. m_uf and m_ur are PER AXLE (both corners together); m_s is the whole car.")
     scenario_type: str = Field("step_steer", description="step_steer | ramp_steer | constant_radius | speed_sweep")
     v_kph: float = Field(100.0, ge=10.0, le=400.0, description="Initial vehicle speed (km/h)")
     steer_amplitude_deg: float = Field(3.0, ge=0.5, le=30.0, description="Steering input amplitude (deg)")
@@ -107,9 +107,96 @@ class InvestigateHandlingRequest(BaseModel):
     vehicle_id: Optional[str] = Field(None, description="Vehicle ID or setup identifier")
 
 
+# Unsprung mass belongs to the axles, so the route never derives it from the car's total mass. A
+# request that does not carry one gets this figure PER AXLE and the response says it was assumed.
+UNSPRUNG_DEFAULT_KG_PER_AXLE = 100.0
+
+
+def _unsprung_assumptions(pdump: Dict[str, Any]) -> list:
+    """One warning for each unsprung mass the request did not carry."""
+    warnings = []
+    for key, axle in (("m_uf", "front"), ("m_ur", "rear")):
+        if pdump.get(key) is None:
+            warnings.append(
+                f"Unsprung mass {key} was not supplied: {UNSPRUNG_DEFAULT_KG_PER_AXLE:.1f} kg "
+                f"per {axle} axle assumed, which is both {axle} corners together."
+            )
+    return warnings
+
+
+def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
+    """Put the sprung mass on the request and return the figure the caller asked for.
+
+    HandlingParams derives a sprung mass from a total mass too, but only through a default-value test
+    that also rescales all three masses by m / 1200 (physics/handling_model.py, a frozen file; the
+    re-certification that removes that rescale is its own change). Naming the sprung mass here keeps
+    that path unreached, so the unsprung mass the request carries is the unsprung mass the solver
+    runs. A total mass and a sprung mass that do not add up are refused rather than reconciled.
+    """
+    unsprung = float(pdump["m_uf"]) + float(pdump["m_ur"])
+    total = pdump.get("m")
+    sprung = pdump.get("m_s")
+    if sprung is not None:
+        if total is not None and abs(float(total) - (float(sprung) + unsprung)) > 1e-6:
+            raise HTTPException(
+                status_code=422,
+                detail=(
+                    f"mass does not add up: m {float(total):g} kg, m_s {float(sprung):g} kg, "
+                    f"m_uf {float(pdump['m_uf']):g} kg and m_ur {float(pdump['m_ur']):g} kg "
+                    f"per axle (both corners of each axle), so sprung plus unsprung is "
+                    f"{float(sprung) + unsprung:g} kg. m must equal m_s + m_uf + m_ur: send "
+                    f"m {float(sprung) + unsprung:g} kg with m_s {float(sprung):g} kg, or send m "
+                    "and drop m_s so the sprung mass is the remainder."
+                ),
+            )
+        return float(sprung)
+    if total is None:
+        return None
+    sprung_value = float(total) - unsprung
+    if sprung_value <= 0.1:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"a total mass of {float(total):g} kg cannot carry m_uf "
+                f"{float(pdump['m_uf']):g} kg + m_ur {float(pdump['m_ur']):g} kg per axle: "
+                f"{unsprung:g} kg of unsprung mass leaves no sprung mass. Send a total "
+                f"above {unsprung:g} kg, or send smaller per-axle unsprung masses."
+            ),
+        )
+    pdump["m_s"] = sprung_value
+    return sprung_value
+
+
+def _keep_the_split(params: HandlingParams, requested_sprung: Optional[float]) -> HandlingParams:
+    """Refuse a car the model rebuilt behind the request.
+
+    The frozen model rescales the masses when a request lands on its 1000 kg sprung-mass default with
+    a total mass other than 1200 kg, which would run a different car than the one asked for. Saying so
+    is better than returning numbers for a car nobody described; the re-certification that removes
+    the rescale lifts this refusal.
+    """
+    if requested_sprung is not None and abs(params.m_s - requested_sprung) > 1e-6:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"this car's sprung mass ({requested_sprung:g} kg) lands on the handling model's "
+                f"1000 kg default, and the model then rescales it to {params.m_s:g} kg. Send a "
+                "different sprung mass, or wait for the frozen-model re-certification that removes "
+                "the rescale."
+            ),
+        )
+    return params
+
+
 def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
     """Helper to instantiate HandlingParams safely from payload."""
     p_copy = pdump.copy()
+    # Name the unsprung mass explicitly rather than letting the dataclass default stand in for it,
+    # so the sprung mass is derived from a figure the response can point at.
+    for _key in ("m_uf", "m_ur"):
+        if p_copy.get(_key) is None:
+            p_copy[_key] = UNSPRUNG_DEFAULT_KG_PER_AXLE
+    requested_sprung = _resolve_masses(p_copy)
     if p_copy.get("tire_coeffs"):
         p_copy["tire_coeffs"] = TireCoeffs(**p_copy["tire_coeffs"])
     else:
@@ -137,11 +224,13 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
                 ),
             )
         filtered = {k: v for k, v in p_copy.items() if k in valid_keys and v is not None}
-        return HandlingParams.from_seat_rate(seat_f, mr_f, seat_r, mr_r, **filtered)
+        return _keep_the_split(
+            HandlingParams.from_seat_rate(seat_f, mr_f, seat_r, mr_r, **filtered), requested_sprung
+        )
 
     # Filter recognized parameters
     filtered = {k: v for k, v in p_copy.items() if k in valid_keys and v is not None}
-    return HandlingParams(**filtered)
+    return _keep_the_split(HandlingParams(**filtered), requested_sprung)
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -255,7 +344,7 @@ async def get_handling_diagram(
             setup_id=req.setup_id or "SETUP-001",
             kinematics_study_id=req.kinematics_study_id
         )
-        fallback_warnings = []
+        fallback_warnings = _unsprung_assumptions(req.params)
         if "C_l" not in req.params:
             fallback_warnings.append(f"Aero C_l defaulted to {p.C_l:.2f} (not specified in request).")
         if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
@@ -311,6 +400,7 @@ async def run_handling_scenario(
         )
         validity = assess_handling_validity(p, res.get("time_series"))
         res["validity"] = validity.to_dict()
+        res.setdefault("assumptions_warnings", _unsprung_assumptions(req.params))
         _SCENARIO_CACHE.record_compute()
         _SCENARIO_CACHE.put(cache_key_scenario, res)
         response.headers["X-Cache"] = "miss"
