@@ -53,6 +53,7 @@ SOFTWARE_BUILD = resolve_build_id()
 #: A reference the run does not carry is never replaced by an invented identifier: the
 #: artifact states the absence instead, so a reader can tell what the run did not supply.
 ABSENT_REFERENCE = "NOT_SUPPLIED"
+MODAL_PROPERTIES_UNAVAILABLE = "UNAVAILABLE (modal properties could not be computed)"
 
 # DEF-P2-01: Standard generic ENGINEER role is deliberately excluded from release approval
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}
@@ -758,16 +759,28 @@ async def hydrate_engineering_report(
     k_t = float(params.get("k_t", 200000.0))
     mr = float(params.get("MR", 1.0))
 
+    # The solver reports zeta as None once a coupled mode is overdamped, because no
+    # modal damping ratio is identifiable from a system whose poles are real. That
+    # absence is carried through: the report states the mode instead of computing a
+    # ratio from c and the spring rate, and the wheel-hop frequency is always the
+    # solver's own number, never a literal.
+    mode_status = None
     try:
         qc_params = QuarterCarParams(m_s=m_s, m_u=m_u, k_s=k_s, c=c, k_t=k_t, MR=mr)
         modes = compute_modal_properties(qc_params)
         f_n_s = round(float(modes["f_n_s"]), 3)
-        zeta_s = round(float(modes["zeta_s"]), 4)
         f_n_u = round(float(modes["f_n_u"]), 3)
-    except Exception:
-        f_n_s = round(math.sqrt(k_s / m_s) / (2 * math.pi), 3) if m_s > 0 and k_s > 0 else 1.38
-        zeta_s = round(c / (2 * math.sqrt(k_s * m_s)), 4) if m_s > 0 and k_s > 0 else 0.32
-        f_n_u = 11.2
+        _zeta = modes.get("zeta_s")
+        zeta_s = round(float(_zeta), 4) if _zeta is not None else None
+        mode_status = modes.get("mode_status_s")
+    except Exception as exc:
+        # Nothing modal could be computed from these parameters. No substitute formula
+        # and no default constant: the report says the block is unavailable.
+        logger.warning("Modal properties unavailable for report %s: %s", run_id_or_label, exc)
+        f_n_s = None
+        f_n_u = None
+        zeta_s = None
+        mode_status = "UNAVAILABLE"
 
     # 2. Real Telemetry & Vibration Assessment
     time_series = list(result.get("time") or [])
@@ -887,8 +900,18 @@ async def hydrate_engineering_report(
         "Telemetry Correlation": f"{correlation_pct:.1f} %" if correlation_pct is not None else "UNVALIDATED (No empirical dataset)",
         "Wk-Weighted RMS Accel": f"{rms_body_accel_wk:.4f} m/s²",
         "Vibration Dose Value (VDV)": f"{vdv:.2f} m/s^1.75",
-        "Heave Natural Frequency": f"{f_n_s:.2f} Hz",
-        "Damping Ratio": f"{zeta_s:.4f}",
+        "Heave Natural Frequency": (
+            f"{f_n_s:.2f} Hz" if f_n_s is not None else MODAL_PROPERTIES_UNAVAILABLE
+        ),
+        "Damping Ratio": (
+            f"{zeta_s:.4f}"
+            if zeta_s is not None
+            else (
+                "OVERDAMPED (no modal damping ratio identifiable)"
+                if mode_status == "OVERDAMPED_OR_UNIDENTIFIED"
+                else MODAL_PROPERTIES_UNAVAILABLE
+            )
+        ),
     }
 
     artifact_hash = build_canonical_artifact_hash(
@@ -982,6 +1005,9 @@ async def hydrate_engineering_report(
         # carry a weighted value and the raw RMS was used. The category above is only a
         # Wk-band verdict when this says Wk.
         "comfort_weighting": "Wk" if comfort_weighted else "UNWEIGHTED",
+        # The solver's own modal verdict, so a renderer can say "overdamped" instead
+        # of parsing the metric string above.
+        "modal_mode_status": mode_status,
         "input_hash": input_hash,
         "result_hash": result_hash,
         "artifact_hash": artifact_hash,
