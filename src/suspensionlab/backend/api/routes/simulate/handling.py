@@ -39,7 +39,7 @@ from suspensionlab.physics.handling_diagram_bounded import (
     compute_handling_diagram_bounded as compute_handling_diagram,
     roll_center_notice,
 )
-from suspensionlab.physics.handling_model import HandlingParams
+from suspensionlab.physics.handling_model import HandlingParams, SuspensionLUT
 from suspensionlab.physics.magic_formula import TireCoeffs
 from suspensionlab.shared.models import HandlingRequest
 
@@ -213,6 +213,25 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
     mr_f = p_copy.pop("MR_f", None)
     mr_r = p_copy.pop("MR_r", None)
     valid_keys = HandlingParams.__dataclass_fields__.keys()
+
+    # A JSON body carries a kinematics table as an object, so hand the sweep a table it can
+    # evaluate. Left as a dict it reached `p.kinematics_lut_f.evaluate(0.0)`, raised
+    # AttributeError inside a bare `except Exception: pass`, and the solve carried on with the
+    # model's default heights while the response still looked as though the caller's table had
+    # been used. Refuse an unusable table rather than defaulting behind it.
+    for _key in ("kinematics_lut_f", "kinematics_lut_r"):
+        _lut = p_copy.get(_key)
+        if isinstance(_lut, dict):
+            try:
+                p_copy[_key] = SuspensionLUT(_lut)
+            except Exception as exc:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"{_key} is not a usable kinematics table: {exc}. Send heave_z, camber, "
+                        "toe and rc_z arrays of equal length."
+                    ),
+                )
     if seat_f is not None or seat_r is not None:
         if None in (seat_f, seat_r, mr_f, mr_r):
             raise HTTPException(
@@ -363,6 +382,8 @@ async def get_handling_diagram(
         response.headers["X-Cache"] = "miss"
         return await _settle(db, user, run, result, response)
     except HTTPException:
+        # A refusal the caller can act on - an unusable kinematics table, an impossible mass -
+        # is not a server fault, and turning it into a 500 hides what they have to fix.
         raise
     except Exception as exc:
         logger.exception("Handling diagram generation failed: %s", exc)
