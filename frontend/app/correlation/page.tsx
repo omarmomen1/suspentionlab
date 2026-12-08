@@ -22,7 +22,8 @@ import {
 import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationReferenceIsSynthetic, correlationLegendLabel } from "../../lib/correlationReference";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
-import React, { useState, useEffect, useMemo } from "react";
+import { isNewSolve, modelComparisonSolveKey } from "../../lib/modelComparisonSolveKey";
+import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Activity,
   AlertOctagon,
@@ -101,6 +102,10 @@ function CorrelationCockpitContent() {
   const [loadingSampleId, setLoadingSampleId] = useState<string | null>(null);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [parsedTelemetry, setParsedTelemetry] = useState<Record<string, number[]> | null>(null);
+  // Bumped once per applied dataset, so loading the same file again solves again.
+  const [datasetSequence, setDatasetSequence] = useState<number>(0);
+  // The input set the model comparison was last solved for, so one dataset costs one solve.
+  const lastSolveKeyRef = useRef<string | null>(null);
   const [derivedChannels, setDerivedChannels] = useState<Record<string, string>>({});
   // Null until a dataset supplies the channel. A G peak the file does not contain reads as
   // "not available", never as 0 and never as a default.
@@ -172,8 +177,11 @@ function CorrelationCockpitContent() {
     setEventsStatus(null);
     loadDetectedEvents(parsed.channels, filename);
 
-    // Recompute model comparison & session delta directly with newly parsed CSV telemetry
-    loadModelComparison(selectedModel, parsed.channels);
+    // The model comparison is solved from the effect that watches the dataset and
+    // the vehicle, so this path does not call the endpoint a second time for the
+    // same telemetry. Bumping the sequence is what tells that effect this is a new
+    // dataset, including a reload of the same file.
+    setDatasetSequence((n) => n + 1);
     if (activeTab === "session_comparison" || sessionCompData) {
       runSessionComparison(parsed.channels);
     }
@@ -279,17 +287,16 @@ function CorrelationCockpitContent() {
   };
 
   // Load Model Comparison Data
-  const loadModelComparison = async (modelType: string, overrideTelemetry?: Record<string, number[]> | null) => {
+  const loadModelComparison = async (modelType: string) => {
     setLoading(true);
     try {
-      const telemPayload = overrideTelemetry ?? parsedTelemetry;
       const res = await CorrelationApi.compareModel({
         model_type: modelType,
         ...(correlationModelInputs(modelType, vehicle).modelParams
           ? { model_params: correlationModelInputs(modelType, vehicle).modelParams }
           : {}),
-        ...(telemPayload && telemPayload.time && telemPayload.time.length > 1
-          ? { telemetry_data: telemPayload }
+        ...(parsedTelemetry && parsedTelemetry.time && parsedTelemetry.time.length > 1
+          ? { telemetry_data: parsedTelemetry }
           : {}),
       });
       setModelComparisonData(res);
@@ -391,10 +398,23 @@ function CorrelationCockpitContent() {
     }
   };
 
+  // One solve per input set: the dataset, the model and the car. This effect used to
+  // fire once with telemetry and again when the vehicle record changed identity, and
+  // applying a CSV called the same endpoint directly, so one screen ran the full
+  // forward integration twice for the same numbers. The key decides, so a re-render
+  // that hands over an equal copy of the same telemetry does not solve again.
   useEffect(() => {
-    if (parsedTelemetry) loadModelComparison(selectedModel);
+    const key = modelComparisonSolveKey({
+      modelType: selectedModel,
+      telemetry: parsedTelemetry,
+      datasetSequence,
+      vehicle,
+    });
+    if (!isNewSolve(lastSolveKeyRef.current, key)) return;
+    lastSolveKeyRef.current = key;
+    loadModelComparison(selectedModel);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedModel, parsedTelemetry, vehicle?.id, vehicle?.mass_kg, vehicle?.track_width_m, vehicle?.cg_height_m, vehicle?.wheelbase_m]);
+  }, [selectedModel, parsedTelemetry, datasetSequence, vehicle]);
 
   const modelInputs = correlationModelInputs(selectedModel, vehicle);
 
