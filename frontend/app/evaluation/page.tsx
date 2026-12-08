@@ -1009,15 +1009,15 @@ export default function EvaluationPage() {
           </div>
         )}
 
-        {noTrialFreeAccount && (
+        {!trial && (
           <div role="status" className="rounded border-2 border-hairline bg-panel p-4">
             <div className="font-mono text-xs font-bold uppercase tracking-wider text-gray-400">
               No evaluation trial on this account
             </div>
             <p className="mt-1 text-sm text-zinc-300">
-              This is a Free account with no 7-day evaluation, so there is no run budget to show and the
-              solver buttons are disabled. A 7-day evaluation carries 50 solver runs; a licence unlocks
-              the solver outright.
+              {noTrialFreeAccount
+                ? "This is a Free account with no 7-day evaluation, so there is no run budget to show and the solver buttons are disabled. A 7-day evaluation carries 50 solver runs; a licence unlocks the solver outright."
+                : "This account runs on its licence, not on an evaluation trial, so there is no trial run budget to show here. Solver runs are governed by your plan."}
             </p>
             <div className="mt-2 flex flex-wrap gap-3 text-xs">
               <a href="/pricing" className="font-semibold text-signal hover:underline">
