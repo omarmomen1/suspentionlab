@@ -7,6 +7,7 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, ArrowRight, AlertCircle, RefreshCw, Sparkles } from "lucide-react";
 import NextStepLink from "../../components/NextStepLink";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { INVESTIGATE_VARIABLES, NO_RIDE_HEIGHT_NOTE } from "../../lib/investigateExperiment";
 import ApprovalState from "../../components/engineering/ApprovalState";
 import StudioShell from "../../components/studio/StudioShell";
 import PanelChips from "../../components/studio/PanelChips";
@@ -95,7 +96,6 @@ function InvestigateContent() {
   // Candidate Setup Experiment State
   const [rearLsc, setRearLsc] = useState<number>(2670); // Baseline 2800 Ns/m (-4.6%)
   const [rearSpring, setRearSpring] = useState<number>(37200); // Baseline 38000 N/m (-2.1%)
-  const [frontRh, setFrontRh] = useState<number>(27); // Baseline 28 mm (-1.0mm)
 
   // Simulation execution state
   const [simResult, setSimResult] = useState<any | null>(null);
@@ -338,7 +338,6 @@ function InvestigateContent() {
   const resetCandidate = () => {
     setRearLsc(2800);
     setRearSpring(38000);
-    setFrontRh(28);
   };
   const runExperiment = () => {
     handleRunExperiment().catch(() => undefined);
@@ -527,9 +526,11 @@ function InvestigateContent() {
       }
       numbersColumn={{
         rows: [
-          { label: "Rear low-speed damping", value: rearLsc.toLocaleString("en-US"), unit: "Ns/m" },
-          { label: "Rear spring stiffness", value: rearSpring.toLocaleString("en-US"), unit: "N/m" },
-          { label: "Front static ride height", value: String(frontRh), unit: "mm" },
+          ...INVESTIGATE_VARIABLES.map((v) => ({
+            label: v.label,
+            value: v.id === "rear_lsc" ? rearLsc.toLocaleString("en-US") : rearSpring.toLocaleString("en-US"),
+            unit: v.unit,
+          })),
           { label: "Sprung mass", value: vehicle.mass_kg ? String(vehicle.mass_kg / 4) : "Not available", unit: "kg" },
           { label: "Tire rate", value: (280000).toLocaleString("en-US"), unit: "N/m" },
           { label: "Run length", value: "3.0", unit: "s" },
@@ -540,8 +541,7 @@ function InvestigateContent() {
           <div className="space-y-2" data-testid="investigate-inputs">
             <ParamSlider testId="param-rear-lsc" label="Rear low-speed damping (c_rear)" unit="Ns/m" value={rearLsc} baseline={2800} min={2200} max={3400} step={10} onChange={setRearLsc} />
             <ParamSlider testId="param-rear-spring" label="Rear main spring (k_spring_rear)" unit="N/m" value={rearSpring} baseline={38000} min={30000} max={45000} step={100} onChange={setRearSpring} />
-            <ParamSlider testId="param-front-rh" label="Front static ride height" unit="mm" value={frontRh} baseline={28} min={20} max={35} step={0.5} onChange={setFrontRh} />
-            <p className="text-xs text-gray-500">Front ride height is recorded with the candidate but is not an input to the quarter-car run.</p>
+            <p className="text-xs text-gray-500" data-testid="investigate-no-ride-height">{NO_RIDE_HEIGHT_NOTE}</p>
             <div className="flex gap-2">
               <button type="button" onClick={runExperiment} className={BTN_PRIMARY}>
                 Run experiment
