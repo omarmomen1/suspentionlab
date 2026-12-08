@@ -152,3 +152,19 @@ def test_the_schema_states_the_per_axle_basis():
 
     assert "AXLE" in description.upper()
     assert "corner" in description.lower()
+
+
+def test_the_refusal_for_an_impossible_mass_reaches_the_caller_as_a_422_not_a_500():
+    """The guard was right and the route swallowed it.
+
+    m 150 with 100 kg per axle leaves no sprung mass, and _resolve_masses refuses it with a 422 that
+    names the numbers. The diagram endpoint's broad `except Exception` turned that refusal into a 500
+    reading "Handling diagram calculation failed.", so a caller could not tell an impossible car from
+    a broken solver. The refusal has to reach the caller.
+    """
+    with pytest.raises(HTTPException) as raised:
+        _diagram({"params": {**PAGE_CAR, "m": 150.0, "m_uf": 100.0, "m_ur": 100.0}})
+
+    assert raised.value.status_code == 422
+    assert "leaves no sprung mass" in raised.value.detail
+    assert "200 kg of unsprung mass" in raised.value.detail
