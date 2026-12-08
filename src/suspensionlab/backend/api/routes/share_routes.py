@@ -160,11 +160,14 @@ async def create_shared_report(
     if req.simulation_id:
         # ── Verified path: load artifact server-side (SimulationRun or JobRecord) ──
         from suspensionlab.backend.services import report_service
+        from suspensionlab.backend.services.report_service import TenantScopeError
         run = None
         try:
             run = await report_service.get_simulation_run(
                 db, req.simulation_id, str(user.user_id), getattr(user, "team_id", None)
             )
+        except TenantScopeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except LookupError:
             run = None
 
