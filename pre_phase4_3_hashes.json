@@ -2,11 +2,11 @@
     "manifests": {
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
         "docs/phase3e_frozen_phase3d_manifest.json": "360e546c23a89b8272a5459172eb12723a9da74f671abe60d976c2f8b3f97b09",
-        "docs/phase3g_frozen_phase3f1_manifest.json": "cf12041144244a73c99549a17f020353852baad293d3263484a96326a28e2462",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "b426e6987c6be6aeee334bf410333be84cc55802448f45b0d28aea891de98bdd",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e",
-        "docs/phase3o_preregistration_manifest.json": "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83",
-        "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
+        "docs/phase3g_frozen_phase3f1_manifest.json": "3da6a3b7eaa74a5c47dd01beae664c687bb78470b9a15b337795d75e7b2799c3",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "012d7007065f36720bf7cd7d3205107812fe8c47fd9a9652f5a5b211040e911f",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "ab62dd0456bd9eccd1e0552e18618078f66460ca2bc8033ccba6e0d7521a40cb",
+        "docs/phase3o_preregistration_manifest.json": "c5afac545b9432201196709cb40e17a81a9fac37791d8c3fdd3dea64dded527f",
+        "docs/phase3p_preregistration_manifest.json": "28af14c29e07ba1f52ba9be39d4778a3f897c08e9397df68b4bd8a90b65490b7"
     },
     "tests": {
         "tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc",
@@ -33,7 +33,7 @@
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
         "src/suspensionlab/physics/digital_twin.py": "e7ae267b2c6332033f0b6f0363502fe8cbd8797ef3994e50c1cc292aca969904",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "692da03510c625511fffffad48ac45e35388a2901456a8998295f535a35aa628",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -77,7 +77,7 @@
         "src/suspensionlab/physics/solver_contract.py": "12f5f5f75960882a49435fc40bf5871215a3b359071ce0d1ed999d593914c2c3",
         "src/suspensionlab/physics/solvers.py": "3f7ceb98455da0e1ef6e26b2a1e946651221166f19cbc1beb18d3abc87ddff79",
         "src/suspensionlab/physics/surrogate_models.py": "f5fa528a8ee793c980e25e05144389272ba37493e828d10e8d623404a1affac2",
-        "src/suspensionlab/physics/suspension_aero_coupling.py": "dbab6610f2483dc166ebf0d42cd9c8d62718cdeb2662cf50858c62df5f73591b",
+        "src/suspensionlab/physics/suspension_aero_coupling.py": "05f9ff837d5255d01b551e1566f9f9c03a956d5cab02a1edff928b35e38e4c2d",
         "src/suspensionlab/physics/telemetry_analysis.py": "54bea6c45bed3633a8a4a2f4b8b390267c46e0046924a9325c1eff3d4d041e4a",
         "src/suspensionlab/physics/telemetry_dataset.py": "599e84fc02a0597fb567c1244a713ed2e3345aae4370ec3fc7d83c4495a6d82e",
         "src/suspensionlab/physics/telemetry_decimation.py": "71a6532bb9ad691a865ff824d4d44ff8f16053d0c2b4b03e237e390d87b00cf3",
@@ -98,6 +98,8 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_arb_wheel_rate_convention_notes": "Re-certification, single-purpose: the ARB force law in dynamic_lap_sim.DynamicLapSimulator.compute_derivatives and the bar term in suspension_aero_coupling.roll_stiffness_front/rear and sensitivity_to_arb consumed k_arb_*_nm (documented as a wheel rate [N/m], the rate at one wheel in roll) as a differential wheel-to-wheel rate, so the bar ran at twice its stated stiffness: k_arb*track^2 instead of 0.5*k_arb*track^2. arb_units.py owns that conversion (k_differential = 0.5 * k_wheel) and every FullCarParams boundary already applies it; these two call sites did not. No other physics file, expected value or golden is retuned by this re-certification. Independent tests: tests/test_arb_wheel_rate_convention.py (4, all fail on master). The 14-DOF lap golden in tests/test_14dof_telemetry_channels.py moves on its speed sum and wheel-load sum only; lap time and peak speed are unchanged. dynamic_lap_sim.py is listed in the phase3g/3h/3h1/3o/3p manifests, so those records and the phase3o/phase3p case-service hashes are updated in the same re-certification. Previous hashes preserved in wave_arb_wheel_rate_convention_previous_hashes.",
+        "wave_arb_wheel_rate_convention_previous_hashes": {"src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af", "src/suspensionlab/physics/suspension_aero_coupling.py": "dbab6610f2483dc166ebf0d42cd9c8d62718cdeb2662cf50858c62df5f73591b"},
         "wave_lateral_transfer_convention_notes": "Re-certification, single-purpose: lap_sim.py LapSimVehicle.wheel_loads applied half of the axle lateral load transfer to each wheel (outer +dFz/2, inner -dFz/2), so the axle carried half the roll moment m*a_y*h. Fixed to the rigid-body convention (outer +dFz, inner -dFz). The same fix is in apexsim/lap_engine.py (not in the frozen set). Independent tests: tests/test_lap_sim_lateral_load_transfer_reference.py, tests/apexsim/test_apexsim_lateral_load_transfer_reference.py. lap_sim.py is not listed in the phase3g/3h/3h1/3o/3p manifests, so no manifest changed. Previous hash preserved in wave_lateral_transfer_convention_previous_hashes.",
         "wave_lateral_transfer_convention_previous_hashes": {"src/suspensionlab/physics/lap_sim.py": "097dbcff8d6e8a432f61b90c019558b33e50055608973be1128351cde8baa674"},
         "wave_lateral_transfer_wheel_lift_notes": "Re-certification, single-purpose (stacked after the lateral-transfer convention re-cert): lap_sim.py LapSimVehicle.wheel_loads gets a wheel-lift limit. An axle cannot move more than half its own vertical load; the roll moment it cannot carry goes to the other axle (new file src/suspensionlab/shared/lateral_transfer.py, not in the frozen set). The 10 N per-wheel floor is replaced by 0, since the limit already keeps every wheel at or above zero. Same limit in apexsim/lap_engine.py (not in the frozen set). Independent tests: tests/test_lateral_transfer_limit.py plus the wheel-lift tests in the two reference test files. Previous hash preserved in wave_lateral_transfer_wheel_lift_previous_hashes, which holds master's hash (edff5650...) because the hygiene guard compares against master; the hash after the convention commit alone was 0579a33f...",

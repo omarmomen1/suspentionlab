@@ -511,8 +511,8 @@ class SuspensionConfig:
 
     Attributes
     ----------
-    k_spring_front    : float  Front spring rate at the wheel [N/m]
-    k_spring_rear     : float  Rear spring rate at the wheel [N/m]
+    k_spring_front    : float  Front coil spring rate [N/m]; wheel rate = k * motion_ratio_front**2
+    k_spring_rear     : float  Rear coil spring rate [N/m]; wheel rate = k * motion_ratio_rear**2
     k_arb_front       : float  Front anti-roll bar rate at the wheel [N/m]
                                (effective roll stiffness contribution per wheel)
     k_arb_rear        : float  Rear anti-roll bar rate at the wheel [N/m]
@@ -525,8 +525,12 @@ class SuspensionConfig:
     Notes on roll stiffness
     -----------------------
     Per-axle roll stiffness [Nm/rad]:
-        K_phi_front = (k_spring_front + k_arb_front) * track_front² / 2
-        K_phi_rear  = (k_spring_rear  + k_arb_rear)  * track_rear²  / 2
+        K_phi_front = 0.5 * (k_spring_front * motion_ratio_front**2 + k_arb_front) * track_front²
+        K_phi_rear  = 0.5 * (k_spring_rear  * motion_ratio_rear**2  + k_arb_rear)  * track_rear²
+
+    The spring reaches the wheel through the motion ratio (wheel rate = k * MR²) and
+    k_arb is already a wheel rate, so the bar enters at 0.5 * k_arb (its differential
+    wheel-to-wheel rate, see arb_units.WHEEL_TO_DIFFERENTIAL).
 
     ARB balance = K_phi_front / (K_phi_front + K_phi_rear)
     This determines understeer/oversteer balance under cornering.
@@ -554,12 +558,12 @@ class SuspensionConfig:
         track_front : front track width [m]
         """
         k_wf = self.k_spring_front * (self.motion_ratio_front ** 2)
-        return 0.5 * k_wf * (track_front ** 2) + self.k_arb_front * (track_front ** 2)
+        return 0.5 * k_wf * (track_front ** 2) + 0.5 * self.k_arb_front * (track_front ** 2)
 
     def roll_stiffness_rear(self, track_rear: float) -> float:
         """Rear axle roll stiffness [Nm/rad]."""
         k_wr = self.k_spring_rear * (self.motion_ratio_rear ** 2)
-        return 0.5 * k_wr * (track_rear ** 2) + self.k_arb_rear * (track_rear ** 2)
+        return 0.5 * k_wr * (track_rear ** 2) + 0.5 * self.k_arb_rear * (track_rear ** 2)
 
     def roll_stiffness_total(self, track_front: float, track_rear: float) -> float:
         """Total roll stiffness [Nm/rad]."""
@@ -933,7 +937,7 @@ class CoupledVehicleModel:
         # Perturbed
         k_arb_f_new = sus_base.k_arb_front + delta_arb_front
         k_wf = sus_base.k_spring_front * (sus_base.motion_ratio_front ** 2)
-        K_phi_f_new = 0.5 * k_wf * (tf ** 2) + k_arb_f_new * (tf ** 2)
+        K_phi_f_new = 0.5 * k_wf * (tf ** 2) + 0.5 * k_arb_f_new * (tf ** 2)
         K_phi_new   = K_phi_f_new + K_phi_r_base
         lat_frac_f_new  = K_phi_f_new / max(K_phi_new, 1.0)
         dFz_lat_f_new   = lat_frac_f_new * m * ay * h / tf

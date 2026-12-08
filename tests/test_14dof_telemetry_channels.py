@@ -55,11 +55,14 @@ EXPECTED_CHANNELS = (
     ]
 )
 
-# Measured on bbaa51c, before the channels were serialised.
-BASELINE_LAP_TIME_S = 26.09
+# Measured on bbaa51c, before the channels were serialised. The two sums were re-recorded on
+# 2026-12-08 with the ARB wheel-rate convention fix (k_arb is a wheel rate, so the differential
+# rate the force law consumes is 0.5 * k_arb): the bar's roll moment halves, so the lap is very
+# slightly slower through the corner. Lap time and peak speed do not move at this precision.
+BASELINE_LAP_TIME_S = 26.079
 BASELINE_MAX_SPEED_KMH = 202.07
-BASELINE_SPEED_SUM = 99980.993094479
-BASELINE_WHEEL_LOAD_SUM = 28016320.885625
+BASELINE_SPEED_SUM = 99987.71003434117
+BASELINE_WHEEL_LOAD_SUM = 28126250.233300537
 
 
 def build_test_circuit(total_length_m: float = 1000.0, corner_radius_m: float = 80.0) -> DynamicTrackModel:

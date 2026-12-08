@@ -74,7 +74,7 @@ class Phase3PCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: ff3b8e10f1bc36bda4f5185088fc18a3191b188e565e8b82de8cf8c922bd4f8b
-    PROTOCOL_SHA256 = "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 6fde7b96...
+    PROTOCOL_SHA256 = "28af14c29e07ba1f52ba9be39d4778a3f897c08e9397df68b4bd8a90b65490b7"  # wave_arb_wheel_rate_convention re-certification (dynamic_lap_sim.py, suspension_aero_coupling.py); previous dd5471c67692... (was the wave_tyre_14dof_utilisation hash dd5471c67692...)
 
     MANIFEST_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_manifest.json"
     BLOCKERS_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_blockers.md"
@@ -90,7 +90,7 @@ class Phase3PCaseService:
     EXEC_REPORT_PATH = DOCS_DIR / "phase3p_execution_report.md"
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "692da03510c625511fffffad48ac45e35388a2901456a8998295f535a35aa628",  # ARB wheel-rate convention: k_arb is a wheel rate, so the force law and the axle roll stiffness now use the differential rate 0.5*k (previous 0a1968af44a1...); Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
         "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
@@ -335,7 +335,7 @@ class Phase3PCaseService:
         if not p3o_manifest.exists():
             raise FileNotFoundError(f"Phase 3O manifest missing")
         p3o_hash = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-        expected_p3o_hash = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification of docs/phase3o_preregistration_manifest.json; previous 407477e5...
+        expected_p3o_hash = "c5afac545b9432201196709cb40e17a81a9fac37791d8c3fdd3dea64dded527f"  # wave_arb_wheel_rate_convention re-certification of docs/phase3o_preregistration_manifest.json; previous d114c27b6600... (was the wave_tyre_14dof_utilisation hash d114c27b6600...)
         if p3o_hash != expected_p3o_hash:
             raise ValueError(f"Phase 3O manifest modified: {p3o_hash}")
 
