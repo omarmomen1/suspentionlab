@@ -73,6 +73,8 @@ function ReportContent() {
 
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState<string>("");
+  const [shareProvenance, setShareProvenance] = useState<string>("");
+  const [shareMessage, setShareMessage] = useState<string>("");
   const [sharing, setSharing] = useState(false);
 
   const reportRef = useRef<HTMLDivElement>(null);
@@ -210,6 +212,8 @@ function ReportContent() {
       const shareRes = await ReportsApi.shareReportToken(targetId);
       const fullUrl = `${window.location.origin}/report/${shareRes.token}`;
       setShareUrl(fullUrl);
+      setShareProvenance(typeof shareRes.provenance === "string" ? shareRes.provenance : "");
+      setShareMessage(typeof shareRes.message === "string" ? shareRes.message : "");
       if (typeof navigator !== "undefined") {
         await navigator.clipboard.writeText(fullUrl);
         setCopied(true);
@@ -871,8 +875,13 @@ function ReportContent() {
               Backend Share Token Generated
             </h3>
             <p className="text-xs text-gray-400">
-              This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:
+              {shareProvenance === "verified"
+                ? "This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:"
+                : "This link was created without a hash seal: the artifact hash could not be recorded for this report, so the file's integrity is not provable from this link. It still grants public read access to the report as it stands:"}
             </p>
+            {shareMessage && shareProvenance !== "verified" && (
+              <p className="text-xs text-gray-500">{shareMessage}</p>
+            )}
 
             <div className="p-3 rounded-xl bg-black/50 border border-[#222] flex items-center justify-between gap-2">
               <span className="text-xs font-mono text-signal truncate">{shareUrl}</span>
