@@ -273,23 +273,15 @@ async def traverse_endpoint(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="The requested resource was not found.")
     except (UnsupportedEntityTypeError, UnsupportedRelationshipError, ValueError, TraversalLimitError) as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
-    except Exception as exc:
-        # Never leak an unhandled 500 for graph reads; an unreadable graph is
-        # an empty graph with a logged error.
-        logger.exception("EvidenceGraph traversal failed unexpectedly: %s", exc)
-        return TraversalResponse(
-            root={"entity_type": root_type, "entity_id": root_id},
-            nodes=[],
-            edges=[],
-            traversal=TraversalMetadataDTO(
-                direction=direction,
-                max_depth=max_depth,
-                nodes_returned=0,
-                edges_returned=0,
-                limit_reached=False,
-                limit_type=None,
-            ),
-        )
+    # An unexpected failure is NOT an empty graph. It used to be caught here and
+    # returned as 200 with zero nodes, which told an engineer "nothing depends on
+    # this object" when the truth was "the query did not run" - the answer and the
+    # failure were indistinguishable. The application already answers unhandled
+    # exceptions with a shaped problem+json 500 carrying a request_id and no
+    # internals (api/exceptions.py, registered as the ServerErrorMiddleware
+    # handler), and EvidenceGraph.tsx already draws that as a Graph Service Error
+    # with a retry. Let the exception reach it: the user gets the truth, and the
+    # log gets a traceback with the same request_id the user can quote.
 
     elapsed_ms = (time.monotonic() - start_time) * 1000.0
     logger.info(
