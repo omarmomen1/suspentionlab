@@ -20,6 +20,7 @@ Enforces:
 """
 from __future__ import annotations
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import json
 import uuid
@@ -1045,7 +1046,7 @@ class TrialService:
                 "id": str(p.id),
                 "name": p.name,
                 "params": p.params,
-                "kpis": evaluate_simulation_kpis(p.params),
+                "kpis": await bounded_run(evaluate_simulation_kpis, p.params),
                 "description": FS_EV_SETUPS.get(p.name, {}).get("description", "Evaluation Setup"),
                 "specs": FS_EV_SETUPS.get(p.name, {}).get("specs", {}),
             }
@@ -1132,10 +1133,10 @@ class TrialService:
             )
         ).scalars().all()
 
-        base_kpis = evaluate_simulation_kpis(FS_EV_SETUPS["Setup A — Baseline"]["params"])
+        base_kpis = await bounded_run(evaluate_simulation_kpis, FS_EV_SETUPS["Setup A — Baseline"]["params"])
         results = []
         for p in profiles:
-            kpis = evaluate_simulation_kpis(p.params)
+            kpis = await bounded_run(evaluate_simulation_kpis, p.params)
             meta = FS_EV_SETUPS.get(p.name, {})
             results.append({
                 "id": str(p.id),
@@ -2123,13 +2124,13 @@ class TrialService:
         db.add(question)
         await db.flush()
 
-        baseline_kpis = evaluate_simulation_kpis(base_params)
+        baseline_kpis = await bounded_run(evaluate_simulation_kpis, base_params)
         repro_hash = compute_reproducibility_hash(base_params, baseline_kpis)
         run_label = f"RUN-{uuid.uuid4().hex[:8].upper()}"
 
         cand_params = dict(base_params)
         cand_params["k_arb_f"] = 4950.0
-        cand_kpis = evaluate_simulation_kpis(cand_params)
+        cand_kpis = await bounded_run(evaluate_simulation_kpis, cand_params)
         exp_hash = compute_reproducibility_hash(cand_params, cand_kpis)
 
         baseline_experiment = ExperimentRecord(
