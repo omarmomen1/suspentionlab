@@ -67,3 +67,31 @@ def test_interior_only_frontier_gives_no_corner_warning():
 
     rows = [{"params": {"k_s": 30000.0, "c": 2000.0}}]
     assert _grid_corner_warnings(rows, {"k_s": (15000.0, 55000.0, 6), "c": (900.0, 3900.0, 6)}) == []
+
+
+def test_batch_optimize_echoes_the_road_profile_it_used():
+    """The response has to say which road its numbers belong to.
+
+    The page sends only a speed, so the class comes from the service default. Before this the
+    response carried no road at all and the panel had nothing truthful to show.
+    """
+    from suspensionlab.backend.services.experiment_service import ExperimentService
+
+    base = {"m_s": 300.0, "m_u": 40.0, "k_s": 35000.0, "c": 2200.0, "k_t": 220000.0, "MR": 0.85}
+    ranges = {"k_s": [30000.0, 40000.0, 3], "c": [1800.0, 2600.0, 3]}
+
+    default_run = ExperimentService.batch_optimize_pareto(
+        base_params=dict(base), param_ranges=dict(ranges), road_profile={"speed_mps": 30.0}
+    )
+    road = default_run["road_profile"]
+    assert road["profile_type"] == "iso8608"
+    assert road["iso_class"] == "B", road
+    assert road["speed_mps"] == 30.0
+    assert road["duration"] == 1.0
+
+    class_a = ExperimentService.batch_optimize_pareto(
+        base_params=dict(base), param_ranges=dict(ranges), road_profile={"speed_mps": 30.0, "iso_class": "A"}
+    )
+    assert class_a["road_profile"]["iso_class"] == "A"
+    # A smoother road must read quieter than the default class B on the same car.
+    assert class_a["reference"]["rms_body_accel"] < default_run["reference"]["rms_body_accel"]

@@ -40,6 +40,9 @@ function OptimizeContent() {
   const [cSteps, setCSteps] = useState<number>(6);
 
   const [roadSpeed, setRoadSpeed] = useState<number>(30); // m/s (~108 km/h)
+  // ISO 8608 road class the sweep is optimised on. B is the service's own default, so leaving this
+  // alone changes nothing; picking a class sends it and the panel reports the class that came back.
+  const [isoClass, setIsoClass] = useState<string>("B");
 
   // Optimization state
   const [isRunning, setIsRunning] = useState<boolean>(false);
@@ -83,6 +86,7 @@ function OptimizeContent() {
         },
         road_profile: {
           speed_mps: roadSpeed,
+          iso_class: isoClass,
         },
       });
 
@@ -352,12 +356,27 @@ function OptimizeContent() {
               rows={[
                 { label: "Vehicle", value: vehicle ? String(vehicle.name ?? vehicle.id) : "None" },
                 { label: "Vehicle speed", value: `${(roadSpeed * 3.6).toFixed(0)} km/h` },
+                {
+                  label: "Road class",
+                  value: frontierData?.road_profile?.iso_class
+                    ? `ISO 8608 class ${frontierData.road_profile.iso_class}`
+                    : `ISO 8608 class ${isoClass} (not run)`,
+                },
                 { label: "Grid", value: `${ksSteps} x ${cSteps} = ${gridSize}` },
                 { label: "Objective 1", value: "Min ride RMS accel", mono: false },
                 { label: "Objective 2", value: "Min tire load var", mono: false },
               ]}
             />
           </StudioCard>
+          {frontierData ? (
+            <p className="text-xs text-gray-300" data-testid="road-class-used">
+              Optimising on ISO 8608 class {frontierData.road_profile?.iso_class ?? isoClass} road at{" "}
+              {((frontierData.road_profile?.speed_mps ?? roadSpeed) * 3.6).toFixed(0)} km/h.
+              {frontierData.road_profile?.iso_class
+                ? null
+                : " The response did not state a road class, so this is the class that was sent."}
+            </p>
+          ) : null}
           {cornerWarnings.length > 0 ? (
             <Callout title="Pareto-optimal points sit on the edge of the swept range" testId="corner-warnings">
               <p className="mb-1">
@@ -434,6 +453,21 @@ function OptimizeContent() {
             <label className="block text-gray-400">
               Vehicle speed: <span className="font-mono text-gray-100">{(roadSpeed * 3.6).toFixed(0)} km/h</span>
               <input type="range" min={15} max={60} value={roadSpeed} onChange={(e) => setRoadSpeed(Number(e.target.value))} className="mt-1 w-full accent-signal" />
+            </label>
+            <label className="block text-gray-400">
+              Road class (ISO 8608)
+              <select
+                id="optimize-iso-class"
+                value={isoClass}
+                onChange={(e) => setIsoClass(e.target.value)}
+                className="mt-1 w-full rounded border border-white/10 bg-black/30 px-2 py-1 font-mono text-gray-100"
+              >
+                {["A", "B", "C", "D"].map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
             </label>
             <button
               id="run-batch-optimize-btn"

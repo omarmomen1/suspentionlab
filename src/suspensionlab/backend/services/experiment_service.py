@@ -938,6 +938,17 @@ class ExperimentService:
         ) if best else "No feasible compromise point found within given constraints."
 
         return {
+            # The road this sweep was actually optimised on. The caller sends only a speed, so the
+            # class, amplitude, duration and frequency come from this service's defaults; without
+            # echoing them the response cannot say what road its numbers belong to.
+            "road_profile": {
+                "profile_type": prof.profile_type,
+                "iso_class": prof.iso_class,
+                "amplitude": prof.amplitude,
+                "frequency": prof.frequency,
+                "duration": prof.duration,
+                "speed_mps": prof.speed_mps,
+            },
             # Wave 16: the plot legend and every delta point at this reference.
             "reference": {
                 "source": "simulated_base",
