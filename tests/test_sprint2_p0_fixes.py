@@ -180,8 +180,22 @@ def test_p0_experiment_service_no_fabricated_regressions():
 
 
 @pytest.mark.asyncio
-async def test_p0_client_asserted_share_not_signed_and_email_redacted(authenticated_client):
+async def test_p0_client_asserted_share_not_signed_and_email_redacted(authenticated_client, app_instance):
     """Client-asserted share links must never get signature_valid=True or leak approver email."""
+    # Creating a share now writes an audit row, and that row has to be read back.
+    # Under sqlite a PG_UUID column takes NUMERIC affinity, so the all-zeros UUID that
+    # mock_user carries is stored as the integer 0 and cannot be read back as a UUID.
+    # Production has a real id here, so this test uses one.
+    from suspensionlab.backend.security.auth import UserContext, verify_api_key
+
+    app_instance.dependency_overrides[verify_api_key] = lambda: UserContext(
+        user_id="f47ac10b-58cc-4372-a567-0e02b2c3d479",
+        plan="pro",
+        email="test@suspensionlab.pro",
+        name="Test User",
+        onboarding_complete=True,
+        team_id=None,
+    )
     res = await authenticated_client.post(
         "/api/v1/reports/share",
         json={
