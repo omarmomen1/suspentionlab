@@ -607,21 +607,30 @@ class TrialService:
             parameter_changes=[{"parameter": "k_arb_f", "delta_pct": +10.0, "unit": "N/m"}],
             baseline_metrics=baseline_kpis,
             candidate_metrics=cand_kpis,
-            improvements=[
-                {"label": "Roll Angle Attenuation", "delta_pct": -6.4, "unit": "deg", "reason": "Higher front roll couple resists chassis roll moment"}
-            ],
-            regressions=[
-                {"label": "Tire Load Variation (Front Outer)", "delta_pct": +7.8, "unit": "N", "reason": "Stiffer roll resistance accelerates dynamic load transfer across front axle"}
-            ],
-            causal_chain=[
-                {"cause": "Increased Front ARB (+10%)", "effect": "Greater front roll couple percentage (54.2% -> 56.8%)"},
-                {"cause": "Dynamic Load Transfer Acceleration", "effect": "Contact patch transient normal force fluctuation spikes by +7.8%"},
-            ],
-            constraints_passed=True,
-            constraint_details=[{"constraint": "travel_envelope", "passed": True, "margin_mm": 6.8}],
+            # Nothing in this record is asserted that the model did not compute.
+            # The quarter-car path has no anti-roll stiffness term, so the two
+            # candidates return identical KPIs and there is no improvement, no
+            # regression and no causal chain to report. Those fields stay empty
+            # until the physics can answer the question the experiment asks.
+            improvements=[],
+            regressions=[],
+            causal_chain=[],
+            # Derived from the computed KPI, not asserted: 60 mm is the scoring
+            # reference travel window (score_routes.REFERENCE_TRAVEL_WINDOW_MM).
+            constraints_passed=float(baseline_kpis.get("peak_susp_travel_mm", 0.0)) <= 60.0,
+            constraint_details=[{
+                "constraint": "travel_envelope",
+                "limit": 60.0,
+                "actual": round(float(baseline_kpis.get("peak_susp_travel_mm", 0.0)), 3),
+                "unit": "mm",
+                "passed": float(baseline_kpis.get("peak_susp_travel_mm", 0.0)) <= 60.0,
+            }],
             validation_state="UNVALIDATED",
-            confidence=0.96,
-            recommendation="Front roll stiffness increase provides faster initial chassis set, but worsens front tire micro-slip on bumpy corner entry.",
+            confidence=0.0,
+            recommendation=(
+                "No recommendation is derived. The quarter-car model does not include anti-roll "
+                "stiffness (k_arb_f), so this comparison produces no difference in the computed KPIs."
+            ),
             status="COMPLETED",
             result_hash=exp_hash,
         )
@@ -2081,21 +2090,30 @@ class TrialService:
             parameter_changes=[{"parameter": "k_arb_f", "delta_pct": +10.0, "unit": "N/m"}],
             baseline_metrics=baseline_kpis,
             candidate_metrics=cand_kpis,
-            improvements=[
-                {"label": "Roll Angle Attenuation", "delta_pct": -6.4, "unit": "deg", "reason": "Higher front roll couple resists chassis roll moment"}
-            ],
-            regressions=[
-                {"label": "Tire Load Variation (Front Outer)", "delta_pct": +7.8, "unit": "N", "reason": "Stiffer roll resistance accelerates dynamic load transfer across front axle"}
-            ],
-            causal_chain=[
-                {"cause": "Increased Front ARB (+10%)", "effect": "Greater front roll couple percentage (54.2% -> 56.8%)"},
-                {"cause": "Dynamic Load Transfer Acceleration", "effect": "Contact patch transient normal force fluctuation spikes by +7.8%"},
-            ],
-            constraints_passed=True,
-            constraint_details=[{"constraint": "travel_envelope", "passed": True, "margin_mm": 6.8}],
+            # Nothing in this record is asserted that the model did not compute.
+            # The quarter-car path has no anti-roll stiffness term, so the two
+            # candidates return identical KPIs and there is no improvement, no
+            # regression and no causal chain to report. Those fields stay empty
+            # until the physics can answer the question the experiment asks.
+            improvements=[],
+            regressions=[],
+            causal_chain=[],
+            # Derived from the computed KPI, not asserted: 60 mm is the scoring
+            # reference travel window (score_routes.REFERENCE_TRAVEL_WINDOW_MM).
+            constraints_passed=float(baseline_kpis.get("peak_susp_travel_mm", 0.0)) <= 60.0,
+            constraint_details=[{
+                "constraint": "travel_envelope",
+                "limit": 60.0,
+                "actual": round(float(baseline_kpis.get("peak_susp_travel_mm", 0.0)), 3),
+                "unit": "mm",
+                "passed": float(baseline_kpis.get("peak_susp_travel_mm", 0.0)) <= 60.0,
+            }],
             validation_state="UNVALIDATED",
-            confidence=0.96,
-            recommendation="Front roll stiffness increase provides faster initial chassis set, but worsens front tire micro-slip on bumpy corner entry.",
+            confidence=0.0,
+            recommendation=(
+                "No recommendation is derived. The quarter-car model does not include anti-roll "
+                "stiffness (k_arb_f), so this comparison produces no difference in the computed KPIs."
+            ),
             status="COMPLETED",
             result_hash=exp_hash,
         )
