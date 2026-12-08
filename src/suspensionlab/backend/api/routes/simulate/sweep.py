@@ -323,5 +323,7 @@ async def simulate_sweep(
             result=job_res.get("result"),
             error=job_res.get("error"),
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail="Internal simulation error.")

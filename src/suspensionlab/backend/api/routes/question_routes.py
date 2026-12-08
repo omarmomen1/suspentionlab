@@ -101,6 +101,8 @@ async def create_question_endpoint(
             custom_question_id=req.question_id,
         )
         return created
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Failed creating question: %s", exc)
         raise HTTPException(status_code=500, detail="Failed creating question.")
@@ -131,6 +133,8 @@ async def list_questions_endpoint(
             limit=limit,
         )
         return {"total": len(questions), "questions": questions}
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Failed listing questions: %s", exc)
         raise HTTPException(status_code=500, detail="Failed listing questions.")
@@ -286,6 +290,8 @@ async def get_command_center_kpis(
             from suspensionlab.telemetry.hub import global_telemetry_hub
             latest = global_telemetry_hub.get_latest_snapshot("sess-live")
             lat_g = latest.get("lat_g") if latest else None
+        except HTTPException:
+            raise
         except Exception:
             lat_g = None
 
@@ -416,6 +422,8 @@ async def get_command_center_kpis(
                 "confidence": round(corr, 3),
             },
         }
+    except HTTPException:
+        raise
     except Exception:
         kpi_correlation = {
             "label": "Model Correlation",
@@ -469,6 +477,8 @@ async def get_question_endpoint(
         raise HTTPException(status_code=404, detail=str(exc))
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Error retrieving question %s: %s", id, exc)
         raise HTTPException(status_code=500, detail="Failed retrieving question.")
@@ -502,6 +512,8 @@ async def update_question_endpoint(
         raise HTTPException(status_code=404, detail=str(exc))
     except PermissionError as exc:
         raise HTTPException(status_code=403, detail=str(exc))
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Error updating question %s: %s", id, exc)
         raise HTTPException(status_code=500, detail="Failed updating question.")

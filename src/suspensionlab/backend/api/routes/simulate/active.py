@@ -32,6 +32,8 @@ async def simulate_active(
             db=db, team_id=getattr(user, "team_id", None)
         )
         return {"job_id": job_id, "status": "PENDING"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Unhandled error in /simulate/active: %s", e)
         raise HTTPException(status_code=500, detail="Internal simulation error.")

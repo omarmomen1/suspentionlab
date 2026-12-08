@@ -51,6 +51,8 @@ async def simulate(
         )
     except HTTPException:
         raise
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Unhandled error in /simulate: %s", e)
         raise HTTPException(status_code=500, detail="Internal simulation error.")

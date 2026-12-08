@@ -39,5 +39,7 @@ async def simulate_monte_carlo(
             team_id=getattr(user, "team_id", None)
         )
         return JobResponse(job_id=job_id, status="PENDING")
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail="Internal simulation error.")
