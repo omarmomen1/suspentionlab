@@ -60,6 +60,18 @@ def _seconds_from_env(name: str, default: float) -> float:
 INLINE_LEASE_STALE_SECONDS = _seconds_from_env("SL_INLINE_LEASE_STALE_SECONDS", 120.0)
 #: How often a holder refreshes its heartbeat.
 INLINE_LEASE_HEARTBEAT_SECONDS = _seconds_from_env("SL_INLINE_LEASE_HEARTBEAT_SECONDS", 15.0)
+#: No lease may outlive this, however recently it beat.
+#:
+#: The heartbeat proves liveness, not progress: a solve wedged in a loop keeps
+#: beating and would hold its slot forever, which turns the cap into a permanent
+#: lockout for that account. Nothing bounds a single solve's wall clock on the
+#: lease-holding routes (only the lap-sim family wraps itself in a compute
+#: budget), so the bound lives here.
+#:
+#: PROVISIONAL: 180 s is set from the slowest solve known today - the sensitivity
+#: tornado, 13 quarter-car solves, measured at 23.7 s in production - with room
+#: for a slower instance. Re-measure on the box before treating it as final.
+INLINE_LEASE_MAX_AGE_SECONDS = _seconds_from_env("SL_INLINE_LEASE_MAX_AGE_SECONDS", 180.0)
 
 
 def _session_factory():
@@ -82,7 +94,11 @@ def _stale_cutoff(now: Optional[datetime] = None) -> datetime:
     return (now or datetime.now(timezone.utc)) - timedelta(seconds=INLINE_LEASE_STALE_SECONDS)
 
 
-def _fresh_clause(cutoff: datetime):
+def _max_age_cutoff(now: Optional[datetime] = None) -> datetime:
+    return (now or datetime.now(timezone.utc)) - timedelta(seconds=INLINE_LEASE_MAX_AGE_SECONDS)
+
+
+def _fresh_clause(cutoff: datetime, max_age_cutoff: Optional[datetime] = None):
     """Rows heard from at or after `cutoff`.
 
     coalesce, not `last_heartbeat >= cutoff`: a row inserted by anything that did
@@ -93,13 +109,17 @@ def _fresh_clause(cutoff: datetime):
     """
     from sqlalchemy import and_, func, or_
 
-    return or_(
+    beating = or_(
         func.coalesce(InlineSolveLease.last_heartbeat, InlineSolveLease.started_at) >= cutoff,
         and_(
             InlineSolveLease.last_heartbeat.is_(None),
             InlineSolveLease.started_at.is_(None),
         ),
     )
+    if max_age_cutoff is None:
+        return beating
+    # Fresh enough to be alive, and young enough to be worth waiting for.
+    return and_(beating, InlineSolveLease.started_at >= max_age_cutoff)
 
 
 def plan_limit(plan: Any) -> int:
@@ -123,7 +143,10 @@ async def reap_stale_leases(session, user_id: Any = None) -> int:
     """Delete leases whose holder stopped heartbeating. Returns rows removed."""
     from sqlalchemy import delete, select
 
-    stale_ids = select(InlineSolveLease.id).where(~_fresh_clause(_stale_cutoff()))
+    now = datetime.now(timezone.utc)
+    stale_ids = select(InlineSolveLease.id).where(
+        ~_fresh_clause(_stale_cutoff(now), _max_age_cutoff(now))
+    )
     if user_id is not None:
         stale_ids = stale_ids.where(InlineSolveLease.user_id == _as_uuid(user_id))
     result = await session.execute(
@@ -140,7 +163,10 @@ async def active_lease_count(session, user_id: Any) -> int:
     result = await session.execute(
         select(func.count())
         .select_from(InlineSolveLease)
-        .where(InlineSolveLease.user_id == _as_uuid(user_id), _fresh_clause(_stale_cutoff()))
+        .where(
+            InlineSolveLease.user_id == _as_uuid(user_id),
+            _fresh_clause(_stale_cutoff(), _max_age_cutoff()),
+        )
     )
     return int(result.scalar_one() or 0)
 
@@ -168,7 +194,8 @@ async def acquire_lease(
         for attempt in (0, 1):
             now = datetime.now(timezone.utc)
             fresh = select(func.count()).select_from(InlineSolveLease).where(
-                InlineSolveLease.user_id == uid, _fresh_clause(_stale_cutoff(now))
+                InlineSolveLease.user_id == uid,
+                _fresh_clause(_stale_cutoff(now), _max_age_cutoff(now)),
             )
             stmt = insert(InlineSolveLease).from_select(
                 ["id", "user_id", "plan", "route", "started_at", "last_heartbeat"],
