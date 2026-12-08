@@ -8,6 +8,12 @@ import CorrelationVerdictRail, { correlationVerdictView } from "../../components
 import { derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
 import { parseTelemetryCsv } from "../../lib/telemetryCsv";
 import { resamplingGridLabel, timestampQualityDetail, timestampQualityLabel } from "../../lib/correlationTimeAxis";
+import {
+  describeDetectionFailure,
+  eventCountLabel,
+  eventDetectionNote,
+  type EventDetectionResult,
+} from "../../lib/eventDetectionStatus";
 import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationReferenceIsSynthetic, correlationLegendLabel } from "../../lib/correlationReference";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
@@ -115,6 +121,8 @@ function CorrelationCockpitContent() {
   // the backend deterministic detector. No hardcoded demonstration events:
   // an 80-bar CSV must never show a hardcoded 140-bar event.
   const [eventsList, setEventsList] = useState<any[]>([]);
+  // A refused detection request is not "no events": it is no answer at all.
+  const [eventsStatus, setEventsStatus] = useState<EventDetectionResult | null>(null);
   const [ggPoints, setGGPoints] = useState<{ latG: number[]; longG: number[] }>({ latG: [], longG: [] });
 
   const [selectedEvent, setSelectedEvent] = useState<any | null>(null);
@@ -154,7 +162,9 @@ function CorrelationCockpitContent() {
       ],
     }));
 
-    // Detect real vehicle-dynamics events from the uploaded channels.
+    // Detect real vehicle-dynamics events from the uploaded channels. A new
+    // dataset starts with no answer, never with a zero standing in for one.
+    setEventsStatus(null);
     loadDetectedEvents(parsed.channels, filename);
 
     // Recompute model comparison & session delta directly with newly parsed CSV telemetry
@@ -162,6 +172,26 @@ function CorrelationCockpitContent() {
     if (activeTab === "session_comparison" || sessionCompData) {
       runSessionComparison(parsed.channels);
     }
+  };
+
+  // Back to the empty state without asking the server anything: no solver run,
+  // no detector call, no meter charge. The dataset controls stay reachable once
+  // a file is loaded, so switching datasets is not a dead end.
+  const clearDataset = () => {
+    setActiveDatasetName("");
+    setIsSampleDataset(false);
+    setParsedTelemetry(null);
+    setDerivedChannels({});
+    setGCircleStats({ maxG: null, latG: null, longG: null });
+    setChannelHealthList([]);
+    setAuditTrail(null);
+    setEventsList([]);
+    setEventsStatus(null);
+    setSelectedEvent(null);
+    setGGPoints({ latG: [], longG: [] });
+    setModelComparisonData(null);
+    setSessionCompData(null);
+    setUploadError(null);
   };
 
   const handleLoadSampleDataset = async (ds: SampleTelemetryDataset) => {
@@ -227,6 +257,7 @@ function CorrelationCockpitContent() {
       const res = await CorrelationApi.detectEvents(channels);
       const mapped = (res.events ?? []).map(mapBackendEvent);
       setEventsList(mapped);
+      setEventsStatus({ state: "counted", count: mapped.length });
       setSelectedEvent(mapped[0] ?? null);
       if (res.gg_points && Array.isArray(res.gg_points.lat_g) && res.gg_points.lat_g.length > 0) {
         setGGPoints({ latG: res.gg_points.lat_g, longG: res.gg_points.long_g });
@@ -234,8 +265,9 @@ function CorrelationCockpitContent() {
         setGGPoints({ latG: [], longG: [] });
       }
     } catch (err) {
-      console.error("Event detection failed; showing no events for", sessionName, err);
+      console.error("Event detection failed; reporting it as unavailable for", sessionName, err);
       setEventsList([]);
+      setEventsStatus({ state: "unavailable", reason: describeDetectionFailure(err) });
       setSelectedEvent(null);
       setGGPoints({ latG: [], longG: [] });
     }
@@ -511,7 +543,12 @@ function CorrelationCockpitContent() {
         return { id, label: "Mapped Channels", value: `${auditTrail.identified_channels.length}`, tone: "plain" };
       case "correlation.number.events":
         if (!hasTelemetry) return null;
-        return { id, label: "Events Detected", value: `${eventsList.length}`, tone: eventsList.length > 0 ? "warn" : "plain" };
+        return {
+          id,
+          label: "Events Detected",
+          value: eventCountLabel(eventsStatus),
+          tone: eventsStatus?.state === "counted" && eventsStatus.count > 0 ? "warn" : "plain",
+        };
       case "correlation.number.max_g":
         if (!hasTelemetry) return null;
         return gPeakNumber(id, "Peak Combined G", gCircleStats.maxG);
@@ -552,7 +589,8 @@ function CorrelationCockpitContent() {
     row("Duration", auditTrail ? (datasetDuration === null ? "Not available" : datasetDuration.toFixed(1)) : null, datasetDuration === null ? undefined : "s"),
     row("Timestamp quality", timestampQualityLabel(datasetQuality)),
     row("Resampling grid", resamplingGridLabel(datasetQuality, datasetRateAssumed)),
-    row("Events detected", hasTelemetry ? `${eventsList.length}` : null),
+    row("Events detected", hasTelemetry ? eventCountLabel(eventsStatus) : null),
+    row("Event detection", eventDetectionNote(eventsStatus)),
     row("Peak combined G", hasTelemetry ? gPeakText(gCircleStats.maxG) : null, gCircleStats.maxG === null ? undefined : "G"),
     row("Peak lateral G", hasTelemetry ? gPeakText(gCircleStats.latG) : null, gCircleStats.latG === null ? undefined : "G"),
     row("Peak longitudinal G", hasTelemetry ? gPeakText(gCircleStats.longG) : null, gCircleStats.longG === null ? undefined : "G"),
@@ -742,6 +780,28 @@ function CorrelationCockpitContent() {
               </span>
             )}
             {isSampleDataset && <SampleDemoTelemetryBadge size="sm" />}
+            <label
+              className="flex cursor-pointer items-center gap-1.5 rounded border border-signal/40 bg-signal/10 px-2 py-0.5 font-mono text-xs text-signal hover:bg-signal/20"
+              data-testid="correlation-replace-csv-label"
+            >
+              <Upload size={11} />
+              <span>Load another CSV</span>
+              <input
+                type="file"
+                accept=".csv"
+                onChange={handleCsvUpload}
+                className="hidden"
+                data-testid="correlation-replace-csv"
+              />
+            </label>
+            <button
+              type="button"
+              onClick={clearDataset}
+              data-testid="correlation-clear-dataset"
+              className="rounded border border-hairline bg-carbon px-2 py-0.5 font-mono text-xs text-zinc-300 hover:border-signal hover:text-signal"
+            >
+              Clear dataset
+            </button>
           </div>
           <div className="flex items-center gap-2 font-mono text-xs text-zinc-400">
             <span className="font-bold text-zinc-200">MEASURED DATA</span>
@@ -1030,7 +1090,7 @@ function CorrelationCockpitContent() {
                 <div className="flex items-center justify-between">
                   <h2 className="text-base font-bold text-white flex items-center gap-2">
                     <Zap className="w-4 h-4 text-signal" />
-                    <span>Detected Events ({eventsList.length})</span>
+                    <span>Detected Events{eventsStatus?.state === "counted" ? ` (${eventsStatus.count})` : ""}</span>
                   </h2>
                   <span className="text-xs font-mono text-neutral-400">11 Categories</span>
                 </div>
@@ -1038,7 +1098,9 @@ function CorrelationCockpitContent() {
                 <div className="space-y-2 max-h-[500px] overflow-y-auto pr-1">
                   {eventsList.length === 0 && (
                     <div className="p-3 rounded-lg border border-neutral-800 bg-neutral-950 text-xs text-neutral-400 font-mono">
-                      No events detected in the loaded telemetry. Load a CSV to run the deterministic detector.
+                      {eventsStatus?.state === "unavailable"
+                        ? `Event detection is not available for this dataset: ${eventsStatus.reason}.`
+                        : "No events detected in the loaded telemetry. Load a CSV to run the deterministic detector."}
                     </div>
                   )}
                   {eventsList.map((ev, idx) => {
