@@ -558,7 +558,7 @@ function HandlingDashboard() {
         <div
           role="status"
           data-testid="unsolved-changes-note"
-          className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100/90"
+          className="mb-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           Nothing has been solved on this page yet. Press Solve Handling to run the analysis for this car.
         </div>
