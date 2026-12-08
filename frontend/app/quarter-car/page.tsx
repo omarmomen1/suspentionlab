@@ -11,6 +11,7 @@ import { Play, Settings2, AlertTriangle,
 } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
+import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { quarterCarExportMetrics } from "../../lib/exportMetrics";
 import { formatSimulationToast } from "../../lib/reportHonesty";
@@ -273,7 +274,7 @@ function QuarterCarDashboard() {
     setTimeout(() => document.getElementById("btn-run")?.click(), 800);
   };
 
-  // POST /api/v1/optimize/auto-tune: L-BFGS-B over this quarter-car model,
+  // POST AUTO_TUNE_ENDPOINT: L-BFGS-B over this quarter-car model,
   // minimising ISO 2631-1 Wk RMS body acceleration with a travel penalty.
   // It returns the optimal spring rate and damper; nothing else is invented.
   const runAutoTune = async () => {
@@ -281,7 +282,7 @@ function QuarterCarDashboard() {
     setIsTuning(true);
     setTuneProposal(null);
     try {
-      const res = await fetchWithAuth("/api/v1/optimize/auto-tune", {
+      const res = await fetchWithAuth(AUTO_TUNE_ENDPOINT, {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
         body:    JSON.stringify({ ...buildPayload(), max_travel: 0.08 }),
