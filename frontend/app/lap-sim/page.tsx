@@ -1153,6 +1153,12 @@ const GT3_BASELINE_PROFILE: CoupledVehicleConfig = {
   track_width_r: 1.60,
 };
 
+/** Provenance sentence for the vehicle this page actually runs by default. It reads the
+ *  profile, so the copy cannot drift away from the car again. */
+function defaultVehicleProvenance(p: CoupledVehicleConfig): string {
+  return `${p.mass} kg, CG ${p.h_cog.toFixed(2)} m, Cl ${p.cl.toFixed(2)}, Cd ${p.cd.toFixed(2)}, ${p.frontal_area.toFixed(2)} m2, ${p.power_kw} kW, brake bias ${p.brake_bias_front}% front, tyre peak grip mu ${p.tire_mu.toFixed(2)}`;
+}
+
 // ─── Main ApexSim Cockpit Component ───────────────────────────────────────────
 
 /** Model limit half-axes [g] from the solver envelope. Undefined when the envelope has no data (nothing is invented). */
@@ -2017,9 +2023,11 @@ export default function LapSimPage() {
             />
             <StudioCard title="Test conditions" testId="lapsim-test-conditions">
               <p className="mb-2 text-xs text-zinc-400" data-testid="lapsim-vehicle-provenance">
-                Assumed car. The default lap-sim vehicle is a class-typical assumption, not your car: 800 kg, CG 0.30 m,
-                Cl 2.20, Cd 0.90, 1.60 m2, a 320-430 N m torque curve and 28 kN of braking. Replace it with a vehicle
-                record and a logged lap before reading the lap time as yours.
+                {`Assumed car. The default lap-sim vehicle is a class-typical assumption, not your car: ${defaultVehicleProvenance(
+                  selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
+                    ? FSAE_EV_PROFILE
+                    : GT3_BASELINE_PROFILE,
+                )}. Replace it with a vehicle record and a logged lap before reading the lap time as yours.`}
               </p>
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
