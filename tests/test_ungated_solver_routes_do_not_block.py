@@ -10,10 +10,13 @@ They are wrapped in `bounded_run` now, the same way the guarded routes were in
 #396. These tests prove the loop stays free, with the solver replaced by a fixed
 sleep so the number measures blocking rather than solver speed.
 
-The route-level refusal assertion is deliberately absent: several of these
-handlers wrap their whole body in `except Exception` and turn an HTTPException
-from the service into a 500. That is a pre-existing swallow, not something this
-change introduces, and it is #393's class of defect rather than this one's.
+Two of these handlers (`/experiments/compare` and `/experiments/batch-optimize`)
+still wrap their whole body in `except Exception` and turn an HTTPException from
+the service into a 500. That swallow is pre-existing, it behaves identically
+before and after the wrap, and it is #393's class of defect rather than this
+one's, so it is named here and not changed. The routes that do re-raise a
+refusal are covered: `test_a_refusal_through_a_wrapped_route_keeps_its_status`
+proves one crosses the pool with its own status and its own sentence.
 """
 from __future__ import annotations
 
@@ -100,3 +103,84 @@ async def test_a_refusal_raised_inside_the_pool_keeps_its_status():
 
     assert raised.value.status_code == 402
     assert "Monthly simulation quota reached." in raised.value.detail
+
+
+@pytest.mark.asyncio
+async def test_the_trial_simulate_route_does_not_block_a_cheap_request(monkeypatch):
+    """POST /trials/simulate solved inline, in the one route file the wrap did not reach.
+
+    Called directly rather than over HTTP: the route's database session and rate limiter are not
+    what this test measures, and neither is needed to see whether the solve holds the loop.
+    """
+    from suspensionlab.backend.api.routes import trial_routes
+
+    async def access_granted(*args, **kwargs):
+        return SimpleNamespace(id=uuid.uuid4())
+
+    async def usage_recorded(*args, **kwargs):
+        return SimpleNamespace(id=uuid.uuid4(), simulation_run_count=1, simulation_run_limit=50)
+
+    monkeypatch.setattr(trial_routes.TrialService, "assert_trial_access", staticmethod(access_granted))
+    monkeypatch.setattr(trial_routes.TrialService, "record_trial_usage", staticmethod(usage_recorded))
+
+    def slow_solve(params, road_profile=None):
+        time.sleep(SOLVE_SECONDS)
+        return {"peak_transmissibility": 1.0}
+
+    monkeypatch.setattr(trial_routes, "evaluate_simulation_kpis", slow_solve)
+
+    request = trial_routes.TrialSimulateRequest(params=None, road_profile={"profile_type": "step"})
+
+    worst = 0.0
+    stop = asyncio.Event()
+    # Measured from before the solve starts, not from the ticker's first turn: an inline solve
+    # blocks the loop before the ticker ever gets scheduled, and that first gap is the whole point.
+    started = time.perf_counter()
+
+    async def ticker():
+        nonlocal worst
+        last = started
+        while True:
+            await asyncio.sleep(0.01)
+            now = time.perf_counter()
+            worst = max(worst, now - last)
+            last = now
+            if stop.is_set():
+                break
+
+    tick = asyncio.create_task(ticker())
+    result = await trial_routes.run_trial_simulation(request, user=FAKE_USER, db=None)
+    stop.set()
+    await tick
+
+    assert result["status"] == "COMPLETED", result
+    print(f"worst event-loop gap during a {SOLVE_SECONDS:.1f}s trial solve: {worst:.3f}s")
+    assert worst < MAX_CHEAP_SECONDS, (
+        f"the event loop stalled for {worst:.2f}s while a {SOLVE_SECONDS:.1f}s trial solve was in "
+        f"flight: run_trial_simulation is still solving inline"
+    )
+
+
+@pytest.mark.asyncio
+async def test_a_refusal_through_a_wrapped_route_keeps_its_status(app_client, monkeypatch):
+    """A refusal raised inside the pool callable must arrive as its own status and sentence.
+
+    #396 had to prove this for the guarded routes; an HTTPException crossing an executor future is
+    exactly where a refusal turns into a 500. /telemetry/channel-detail re-raises HTTPException, and
+    the wrapped service call is the only thing between the refusal and the response.
+    """
+    detail = "channel 'wheel_travel_fl' is not in session 'abc'"
+
+    def refuses(**kwargs):
+        raise HTTPException(status_code=404, detail=detail)
+
+    monkeypatch.setattr(TelemetryCorrelationService, "get_channel_detail", staticmethod(refuses))
+
+    transport = httpx.ASGITransport(app=app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+        response = await client.get(
+            "/api/v1/telemetry/channel-detail", params={"channel_key": "wheel_travel_fl"}
+        )
+
+    assert response.status_code == 404, response.text
+    assert response.json()["detail"] == detail
