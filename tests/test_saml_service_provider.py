@@ -361,3 +361,38 @@ def test_saml_missing_idp_cert_rejected():
             idp_x509_cert_pem=None,
         )
 
+
+
+def test_saml_sha1_signature_algorithm_is_refused():
+    """A SHA-1 SignatureMethod or DigestMethod is refused, not verified.
+
+    Bandit B324 (High/High) flagged the SHA-1 branch in verify_saml_xml_signature the first
+    time the security workflow ran on master. The algorithm a signer chooses is the
+    algorithm an attacker chooses, so the service refuses SHA-1 outright. The signature
+    below is re-labelled from SHA-256 to SHA-1: it must fail on the algorithm, before any
+    cryptographic verification happens.
+    """
+    xml = _build_test_saml_response_xml(
+        assertion_id=f"ASSERT_{uuid.uuid4().hex}",
+        issuer="https://idp.example.com",
+        audience="https://suspensionlab.pro/saml/metadata",
+        recipient="https://suspensionlab.pro/saml/acs",
+        name_id="user@example.com",
+        email="user@example.com",
+        sign=True,
+    )
+    sha1_xml = (
+        xml.replace("http://www.w3.org/2001/04/xmldsig-more#rsa-sha256",
+                    "http://www.w3.org/2000/09/xmldsig#rsa-sha1")
+           .replace("http://www.w3.org/2001/04/xmlenc#sha256",
+                    "http://www.w3.org/2000/09/xmldsig#sha1")
+    )
+    assert "rsa-sha1" in sha1_xml, "the fixture did not carry a SHA-256 SignatureMethod to relabel"
+    b64_resp = base64.b64encode(sha1_xml.encode()).decode()
+    with pytest.raises(ValueError, match="SHA-1"):
+        parse_and_validate_saml_response(
+            saml_response_b64=b64_resp,
+            expected_audience="https://suspensionlab.pro/saml/metadata",
+            expected_recipient="https://suspensionlab.pro/saml/acs",
+            idp_x509_cert_pem=TEST_IDP_CERT_PEM,
+        )
