@@ -113,4 +113,20 @@ FREE_SOLVER_ROUTES: dict[str, str] = {
         "a second trial run "
         "for the same click and then 403 the validity card on a page the user is still looking at."
     ),
+    "submit_score": (
+        "Scores an already-computed run: compute_setup_score is arithmetic over the numbers "
+        "the caller sent. frontend/components/SetupScoreBadge.tsx fires it from a badge after "
+        "every simulation, so gating it billed a second trial run for one click and then "
+        "refused the badge on a page the user was still reading."
+    ),
+    "run_decision": (
+        "Reads a stored run and renders its decision layer (GET /runs/{label}/decision). The "
+        "run was charged when it ran; a GET that bills again makes reading your own result "
+        "cost the same as computing it."
+    ),
+    "twin_dyno_report": (
+        "Renders the report of a stored twin (GET /twins/{id}/report) from the identification "
+        "and calibration earlier runs already paid for. assess_quarter_car is a static check "
+        "over stored parameters, so nothing is solved and nothing is charged."
+    ),
 }

@@ -661,3 +661,24 @@ def test_functools_partial_inside_a_wrapper_is_followed_too():
     route, modules = _probe_modules()
     reached = {label for _, _, label in _reached_functions(route, route.funcs["probe_route_through_partial"], modules)}
     assert any(label.endswith("probe_solve") for label in reached), reached
+def test_display_paths_are_free_and_say_why():
+    """Reading a result, or scoring one, must not spend a run.
+
+    Each of these renders or scores something an earlier run already paid for, and each
+    was behind `solver_gate`: the score badge on the quarter-car page billed a second
+    trial run for one click, and the two GET routes billed a run for looking at a stored
+    result. They are free on purpose, and this test is what keeps them that way.
+    """
+    endpoints = _solver_endpoints()
+    free = _free_routes()
+
+    for handler in ("submit_score", "run_decision", "twin_dyno_report"):
+        assert handler in free, f"{handler} is free and must say so in FREE_SOLVER_ROUTES"
+        assert handler not in LEGACY_GATED_SOLVER_ROUTES
+
+    for handler in ("submit_score", "twin_dyno_report"):
+        assert handler in endpoints, f"the route scan lost {handler}"
+        assert endpoints[handler]["gated"] is False, (
+            f"{handler} must not carry solver_gate: it solves nothing and is reached from a "
+            "page that is already showing the result it scores or reports"
+        )
