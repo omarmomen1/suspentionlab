@@ -53,6 +53,8 @@ SOFTWARE_BUILD = resolve_build_id()
 #: A reference the run does not carry is never replaced by an invented identifier: the
 #: artifact states the absence instead, so a reader can tell what the run did not supply.
 ABSENT_REFERENCE = "NOT_SUPPLIED"
+COMFORT_NOT_ASSESSED = "NOT ASSESSED (no Wk weighting in this run)"
+VDV_NOT_COMPUTED = "NOT COMPUTED (no acceleration time history)"
 
 # DEF-P2-01: Standard generic ENGINEER role is deliberately excluded from release approval
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}
@@ -771,26 +773,33 @@ async def hydrate_engineering_report(
     accel_series = list(result.get("ddz_s") or result.get("body_accel") or result.get("ddz_s_fl") or [])
 
     rms_body_accel = float(result.get("rms_body_accel") or 0.0)
-    # The Wk weighting is applied by the solver. When the run does not carry it, the
-    # unweighted value is reported as unweighted: this used to multiply it by 0.88 to
-    # stand in for the filter, which is a fitted number, not a weighting.
+    # The Wk weighting is applied by the solver, never by this module. When the run does
+    # not carry a weighted value there is no ISO 2631 number to report and no band to
+    # grade: the unweighted RMS is reported under its own name, and the category is not
+    # assessed. This used to multiply the raw RMS by 0.88 to stand in for the filter and
+    # then label the result Wk-weighted anyway.
     _wk = result.get("rms_body_accel_wk")
     comfort_weighted = _wk is not None
-    rms_body_accel_wk = float(_wk) if comfort_weighted else rms_body_accel
+    rms_body_accel_wk = float(_wk) if comfort_weighted else None
     rms_susp_travel = float(result.get("rms_susp_travel") or 0.0)
     peak_susp_travel = float(result.get("peak_susp_travel") or 0.0)
 
-    # Compute real VDV strictly from vertical body acceleration (never displacement z_s)
-    vdv = calculate_vdv(accel_series, time_series) if accel_series else 0.0
-    if vdv <= 0.0 and rms_body_accel_wk > 0.0:
-        duration_s = float(time_series[-1] - time_series[0]) if len(time_series) > 1 else 2.0
-        vdv = round(rms_body_accel_wk * 1.4 * (max(duration_s, 0.1) ** 0.25), 3)
+    # VDV is the fourth-power integral of the measured body acceleration (never the
+    # displacement z_s). It is computed from the time history or not at all: when the
+    # integral came back empty this used to multiply the Wk RMS by 1.4, a fitted number
+    # standing in for an integral, and printed it in m/s^1.75.
+    vdv = calculate_vdv(accel_series, time_series) if accel_series else None
+    if vdv is not None and vdv <= 0.0:
+        vdv = None
 
     # ISO 2631-1 Annex C, from the one shared table. This used to stop at
     # "UNCOMFORTABLE" for every value above 1.0 m/s2, so a genuinely rough run
     # and a merely uncomfortable one printed the same word.
-    _comfort_band = comfort_band(rms_body_accel_wk)
-    comfort_category = str(_comfort_band["label"] or "NO VALUE").upper()
+    if comfort_weighted:
+        _comfort_band = comfort_band(rms_body_accel_wk)
+        comfort_category = str(_comfort_band["label"] or "NO VALUE").upper()
+    else:
+        comfort_category = COMFORT_NOT_ASSESSED
 
     # 3. Real Validation Score & Correlation (NO DATA = NO CLAIM)
     correlation_pct = telemetry_correlation_pct(validity)
@@ -880,11 +889,19 @@ async def hydrate_engineering_report(
         "Front Turn-in Grip": front_grip_str,
         "Rear Platform Stability": rear_stability_str,
         "Telemetry Correlation": f"{correlation_pct:.1f} %" if correlation_pct is not None else "UNVALIDATED (No empirical dataset)",
-        "Wk-Weighted RMS Accel": f"{rms_body_accel_wk:.4f} m/s²",
-        "Vibration Dose Value (VDV)": f"{vdv:.2f} m/s^1.75",
+        "Vibration Dose Value (VDV)": (
+            f"{vdv:.2f} m/s^1.75" if vdv is not None else VDV_NOT_COMPUTED
+        ),
         "Heave Natural Frequency": f"{f_n_s:.2f} Hz",
         "Damping Ratio": f"{zeta_s:.4f}",
     }
+    # The acceleration is labelled by the filter that was actually applied. A run without
+    # the Wk weighting gets its own key, so nothing downstream can read an unweighted RMS
+    # under an ISO 2631 Wk heading.
+    if comfort_weighted:
+        metrics["Wk-Weighted RMS Accel"] = f"{rms_body_accel_wk:.4f} m/s²"
+    elif rms_body_accel > 0.0:
+        metrics["Unweighted RMS Accel"] = f"{rms_body_accel:.4f} m/s²"
 
     artifact_hash = build_canonical_artifact_hash(
         run_id=run_label,
