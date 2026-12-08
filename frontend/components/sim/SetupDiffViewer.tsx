@@ -41,7 +41,7 @@ const DEFAULT_BASELINE_SETUP: ActiveSetupSnapshot = {
   ride_height_rear: 60,
 };
 
-function computeLocalSetupDiff(
+export function computeLocalSetupDiff(
   runAName: string,
   runBName: string,
   base: ActiveSetupSnapshot,
@@ -112,7 +112,7 @@ function computeLocalSetupDiff(
             .slice(0, 3)
             .map((p) => `${p.parameter} ${p.delta > 0 ? "+" : ""}${p.delta} ${p.unit}`)
             .join(", ")}.`,
-          `Elastic Roll Balance: Front roll stiffness distribution shifted ${baseFrontPct.toFixed(1)}% -> ${candFrontPct.toFixed(1)}% (${deltaFrontPct >= 0 ? "+" : ""}${deltaFrontPct}%).`,
+          `Elastic Roll Balance: Front roll stiffness distribution shifted ${baseFrontPct.toFixed(1)}% -> ${candFrontPct.toFixed(1)}% (${deltaFrontPct >= 0 ? "+" : ""}${deltaFrontPct} points).`,
           `Aero Rake Platform: Rake changed from ${rakeBase.toFixed(0)} mm to ${rakeCand.toFixed(0)} mm (${deltaRake >= 0 ? "+" : ""}${deltaRake.toFixed(0)} mm).`,
         ];
 
@@ -128,6 +128,10 @@ function computeLocalSetupDiff(
           delta: deltaFrontPct,
           delta_pct: Number((deltaFrontPct / Math.max(1, baseFrontPct) * 100).toFixed(2)),
           unit: "%",
+          // A difference of two percentages is percentage points. Rendering it with the % sign
+          // said +8.57% for a change from 48.6% to 57.2%, which reads as a relative 8.57% when the
+          // relative change is 17.7%.
+          delta_unit: "points",
           beneficial: Math.abs(candFrontPct - 50) <= Math.abs(baseFrontPct - 50),
         },
         "Total Roll Stiffness Delta": {
@@ -460,7 +464,7 @@ export default function SetupDiffViewer({
                     <div className="text-sm font-extrabold font-mono text-signal mt-0.5 flex items-center gap-1">
                       {mVal.delta < 0 ? <TrendingDown size={14} /> : <TrendingUp size={14} />}
                       {mVal.delta > 0 ? "+" : ""}
-                      {mVal.delta} {mVal.unit}
+                      {mVal.delta} {mVal.delta_unit ?? mVal.unit}
                     </div>
                   </div>
                 ))}

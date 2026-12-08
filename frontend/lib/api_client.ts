@@ -158,6 +158,9 @@ export interface SetupDiffResponse {
     delta: number;
     delta_pct: number;
     unit: string;
+    // The delta's own unit, when it differs from the values' unit: a difference of two
+    // percentages is percentage points, and printing it with a % sign reads as a relative change.
+    delta_unit?: string;
     beneficial: boolean;
   }>;
 }
