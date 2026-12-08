@@ -5,27 +5,41 @@ declaration that a route runs a solver: trial expiry and run quota on entry, one
 trial run charged on success only, plus the monthly meter and inline concurrency
 cap through `inline_compute_guard`.
 
-Three explicit lists keep the gate from failing open:
+Four explicit lists keep the gate from failing open:
 
   FREE_SOLVER_ROUTES          routes that reach a physics import but run no solver
                               (declared in solver_gate.py, with a reason each).
   LEGACY_GATED_SOLVER_ROUTES  routes that already charge or meter through their own
                               path. Declared here so a new route cannot quietly join them.
+  KNOWN_UNGATED_SOLVER_ROUTES routes the scan can prove reach a solver with no gate,
+                              no meter and no charge. Each one is an open metering
+                              decision: listed here so it cannot be forgotten, and
+                              pinned so the list cannot grow silently.
   anything else               must carry `Depends(solver_gate)` on the handler, or
                               `Depends(solver_gate)` at its `include_router` call.
 
 A solver route that is in none of those fails this test, which is the point: a new
 solver endpoint cannot go live unmetered by accident. This test is a static scan
 (AST), so it needs no database, no Redis and no running app.
+
+The scan follows calls by symbol, not by name. A handler that hands the work to a
+service method is a solver route when that method, or anything it calls, runs a
+physics solver. Before this, the scan only saw helpers defined in the same route
+module, so every route that solved through a service class was invisible to it:
+`compare_model_endpoint` runs the quarter-car, half-car, full-car, handling and lap
+simulators through TelemetryCorrelationService.compare_measured_vs_model and the
+scan called it a non-solver.
 """
 from __future__ import annotations
 
 import ast
+import functools
 import re
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 ROUTES_DIR = REPO_ROOT / "src/suspensionlab/backend/api/routes"
+SERVICES_DIR = REPO_ROOT / "src/suspensionlab/backend/services"
 MAIN_PY = REPO_ROOT / "src/suspensionlab/backend/api/main.py"
 SOLVER_GATE_PY = ROUTES_DIR / "solver_gate.py"
 
@@ -34,6 +48,7 @@ HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 LEGACY_MARKERS = (
     "assert_trial_access",
     "record_trial_usage",
+    "charge_run_once",
     "open_run",
     "meter_simulation",
     "assert_can_run_job",
@@ -61,17 +76,89 @@ LEGACY_GATED_SOLVER_ROUTES: dict[str, str] = {
     "solve": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
     "submit_optimization": "job-orchestrated: assert_can_run_job admits it and the run unit bills it",
     "sweep_setup": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
+    # Found by following calls into the service layer. These were always charging;
+    # the old scan could not see them because the physics call was two hops away.
+    "run_experiment": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
+    "run_trial_experiment": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
+    "run_trial_handling_endpoint": "charges inside the service (TrialService.run_trial_handling asserts and records trial usage)",
+    "run_trial_kinematics_endpoint": "charges inside the service (TrialService.run_trial_kinematics asserts and records trial usage)",
+    "run_trial_lapsim_endpoint": "charges inside the service (TrialService.run_trial_lapsim asserts and records trial usage)",
+    "run_trial_pareto_optimization_endpoint": (
+        "charges inside the service (TrialService.run_trial_pareto_optimization asserts and records trial usage)"
+    ),
+}
+
+# Routes the scan can prove reach a physics solver with no gate, no meter and no
+# charge. Every entry is an open metering decision for the owner of the pricing
+# question, not an exemption: nothing here says the route should be free. The
+# reasons record the call chain the scan followed, so the decision starts from the
+# code rather than from a name.
+KNOWN_UNGATED_SOLVER_ROUTES: dict[str, str] = {
+    "compare_model_endpoint": (
+        "runs run_quarter_car_analysis, run_half_car_analysis, run_full_car_analysis, "
+        "simulate_lap and simulate_maneuver through "
+        "TelemetryCorrelationService.compare_measured_vs_model; no gate, no meter, no charge"
+    ),
+    "get_correlation_cockpit_endpoint": (
+        "GET that runs run_quarter_car_analysis through "
+        "TelemetryCorrelationService.get_correlation_cockpit; no gate, no meter, no charge"
+    ),
+    "get_channel_detail_endpoint": (
+        "GET that runs run_quarter_car_analysis and run_half_car_analysis through "
+        "TelemetryCorrelationService.get_channel_detail; no gate, no meter, no charge"
+    ),
+    "execute_simulation_endpoint": (
+        "runs run_quarter_car_analysis through "
+        "EngineeringDecisionLoopService.execute_simulation; no gate, no meter, no charge"
+    ),
+    "run_optimization_endpoint": (
+        "runs run_quarter_car_analysis through "
+        "EngineeringDecisionLoopService.run_optimization; no gate, no meter, no charge"
+    ),
+    "retry_experiment": (
+        "re-runs the model through ExperimentService.retry_experiment, which calls "
+        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
+    ),
+    "compare_setups": (
+        "runs run_quarter_car_analysis through ExperimentService.compare_setups -> "
+        "evaluate_simulation_kpis; no gate, no meter, no charge"
+    ),
+    "batch_optimize": (
+        "runs run_quarter_car_analysis and SuspensionParetoOptimizer through "
+        "ExperimentService.batch_optimize_pareto; no gate, no meter, no charge"
+    ),
+    "register_trial": (
+        "TrialService.create_trial_organization runs evaluate_simulation_kpis, which "
+        "calls run_quarter_car_analysis, while seeding a new trial; no gate, no meter, no charge"
+    ),
+    "get_evaluation_workspace": (
+        "GET that reaches TrialService.get_evaluation_workspace, which calls "
+        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
+    ),
+    "get_trial_setups_endpoint": (
+        "GET that reaches TrialService.get_trial_setups, which calls "
+        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
+    ),
+    "get_trial_telemetry_endpoint": (
+        "GET that reaches TrialService.get_evaluation_workspace, which calls "
+        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
+    ),
+    "import_cae_run_endpoint": (
+        "reaches resolve_corner_masses only, which resolves corner masses from the "
+        "caller's numbers and runs no ODE, through "
+        "CaeIntegrationService.import_and_normalize_external_run; no gate, no meter, no charge"
+    ),
 }
 
 
-def _module_physics_names(tree: ast.Module) -> set[str]:
+def _module_physics_names(tree: ast.Module, include_services: bool = True) -> set[str]:
     """Names imported from suspensionlab.physics* (or backend.services, whose
     helpers are scanned too because several solver wrappers live there)."""
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module:
-            if node.module.startswith("suspensionlab.physics") or node.module.startswith(
-                "suspensionlab.backend.services"
+            if node.module.startswith("suspensionlab.physics") or (
+                include_services and node.module.startswith("suspensionlab.backend.services")
             ):
                 for alias in node.names:
                     names.add(alias.asname or alias.name)
@@ -94,6 +181,7 @@ def _called_names(node: ast.AST) -> set[str]:
     return out
 
 
+@functools.lru_cache(maxsize=None)
 def _router_level_gated_modules() -> set[str]:
     """Route modules whose include_router call carries Depends(solver_gate)."""
     main_src = MAIN_PY.read_text()
@@ -117,6 +205,7 @@ def _router_level_gated_modules() -> set[str]:
     return gated
 
 
+@functools.lru_cache(maxsize=None)
 def _free_routes() -> dict[str, str]:
     """FREE_SOLVER_ROUTES read straight from source (no import side effects)."""
     tree = ast.parse(SOLVER_GATE_PY.read_text())
@@ -129,24 +218,154 @@ def _free_routes() -> dict[str, str]:
     raise AssertionError("FREE_SOLVER_ROUTES not found in solver_gate.py")
 
 
+class _Module:
+    """One parsed backend module: its imports, its functions, its classes."""
+
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.src = path.read_text()
+        self.tree = ast.parse(self.src)
+        self.imports: dict[str, tuple[str, str]] = {}
+        self.funcs: dict[str, ast.AST] = {}
+        self.classes: dict[str, dict[str, ast.AST]] = {}
+        for node in self.tree.body:
+            if isinstance(node, ast.ImportFrom) and node.module:
+                for alias in node.names:
+                    self.imports[alias.asname or alias.name] = (node.module, alias.name)
+            elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self.funcs[node.name] = node
+            elif isinstance(node, ast.ClassDef):
+                self.classes[node.name] = {
+                    member.name: member
+                    for member in node.body
+                    if isinstance(member, (ast.FunctionDef, ast.AsyncFunctionDef))
+                }
+
+    @property
+    def dotted(self) -> str:
+        return str(self.path.relative_to(REPO_ROOT / "src").with_suffix("")).replace("/", ".")
+
+
+@functools.lru_cache(maxsize=None)
+def _backend_modules() -> dict[str, _Module]:
+    """Route modules and service modules, keyed by dotted module path."""
+    modules: dict[str, _Module] = {}
+    for directory in (ROUTES_DIR, SERVICES_DIR):
+        for path in sorted(directory.rglob("*.py")):
+            if path.name == "solver_gate.py":
+                continue
+            try:
+                module = _Module(path)
+            except SyntaxError:  # pragma: no cover - a broken file fails its own tests
+                continue
+            modules[module.dotted] = module
+    return modules
+
+
+def _resolved_callees(
+    module: _Module,
+    call: ast.Call,
+    enclosing_class: str | None,
+    modules: dict[str, _Module],
+) -> list[tuple[_Module, ast.AST, str, str | None]]:
+    """What a call resolves to, by symbol rather than by name.
+
+    Two forms resolve: a bare name (a function in this module, or one imported from
+    another backend module) and an attribute on `self` or on an imported class (a
+    method). Anything else resolves to nothing, so the scan never guesses.
+    """
+    func = call.func
+    if isinstance(func, ast.Name):
+        if func.id in module.funcs:
+            return [(module, module.funcs[func.id], func.id, None)]
+        if func.id in module.imports:
+            module_name, original = module.imports[func.id]
+            target = modules.get(module_name)
+            if target is not None and original in target.funcs:
+                label = f"{target.path.stem}.{original}"
+                return [(target, target.funcs[original], label, None)]
+        return []
+    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
+        base = func.value
+        if base.id == "self" and enclosing_class:
+            member = module.classes.get(enclosing_class, {}).get(func.attr)
+            if member is not None:
+                return [(module, member, f"self.{func.attr}", enclosing_class)]
+            return []
+        if base.id in module.imports:
+            module_name, original = module.imports[base.id]
+            target = modules.get(module_name)
+            if target is not None and original in target.classes:
+                member = target.classes[original].get(func.attr)
+                if member is not None:
+                    return [(target, member, f"{original}.{func.attr}", original)]
+    return []
+
+
+def _reached_functions(
+    module: _Module,
+    node: ast.AST,
+    modules: dict[str, _Module],
+) -> list[tuple[_Module, ast.AST, str]]:
+    """Every function a handler can reach by following resolved calls, itself first."""
+    reached: list[tuple[_Module, ast.AST, str]] = []
+    queue: list[tuple[_Module, ast.AST, str, str | None]] = [(module, node, node.name, None)]
+    seen: set[int] = set()
+    while queue:
+        current_module, current, label, enclosing_class = queue.pop(0)
+        if id(current) in seen:
+            continue
+        seen.add(id(current))
+        reached.append((current_module, current, label))
+        for call in ast.walk(current):
+            if not isinstance(call, ast.Call):
+                continue
+            for target_module, target, target_label, target_class in _resolved_callees(
+                current_module, call, enclosing_class, modules
+            ):
+                if target is not current:
+                    queue.append((target_module, target, target_label, target_class))
+    return reached
+
+
+@functools.lru_cache(maxsize=None)
 def _solver_endpoints() -> dict[str, dict]:
-    """Every route handler that can reach a physics solver, one level of helper
-    indirection included."""
+    """Every route handler that can reach a physics solver.
+
+    A handler counts two ways:
+
+      * the original heuristic: a name it calls, one level of same-module helper
+        indirection included, is imported from suspensionlab.physics* or
+        suspensionlab.backend.services at module level;
+      * the resolved walk: following its calls by symbol into this module and into
+        backend/services reaches a function whose body calls a physics name.
+
+    The second is what catches a route that solves through a service class method.
+    """
+    modules = _backend_modules()
+    physics_cache: dict[str, set[str]] = {}
+    calls_cache: dict[int, set[str]] = {}
+
+    def physics_of(module: _Module, include_services: bool) -> set[str]:
+        key = f"{module.dotted}|{include_services}"
+        if key not in physics_cache:
+            physics_cache[key] = _module_physics_names(module.tree, include_services=include_services)
+        return physics_cache[key]
+
+    def calls_of(node: ast.AST) -> set[str]:
+        if id(node) not in calls_cache:
+            calls_cache[id(node)] = _called_names(node)
+        return calls_cache[id(node)]
+
     found: dict[str, dict] = {}
-    for path in sorted(ROUTES_DIR.rglob("*.py")):
-        if path.name == "solver_gate.py":
+    for module in modules.values():
+        if ROUTES_DIR not in module.path.parents:
             continue
-        src = path.read_text()
-        try:
-            tree = ast.parse(src)
-        except SyntaxError:  # pragma: no cover - a broken file fails its own tests
-            continue
-        physics = _module_physics_names(tree)
-        if not physics:
-            continue
+        src = module.src
+        physics = physics_of(module, include_services=True)
         funcs = {
             node.name: node
-            for node in ast.walk(tree)
+            for node in ast.walk(module.tree)
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
         }
         for node in funcs.values():
@@ -158,18 +377,35 @@ def _solver_endpoints() -> dict[str, dict]:
             )
             if not is_route:
                 continue
-            calls = _called_names(node)
+
+            calls = set(calls_of(node))
             for name in list(calls):
                 helper = funcs.get(name)
                 if helper is not None and helper is not node:
-                    calls |= _called_names(helper)
-            if not (calls & physics):
+                    calls |= calls_of(helper)
+            heuristic = bool(calls & physics) if physics else False
+
+            reached = _reached_functions(module, node, modules)
+            solver_call = ""
+            for reached_module, reached_node, label in reached:
+                hits = sorted(calls_of(reached_node) & physics_of(reached_module, include_services=False))
+                if hits:
+                    solver_call = f"{label} calls {', '.join(hits)}"
+                    break
+            if not (heuristic or solver_call):
                 continue
+
             segment = ast.get_source_segment(src, node) or ""
+            markers = {marker for marker in LEGACY_MARKERS if marker in segment}
+            for reached_module, reached_node, _label in reached:
+                reached_segment = ast.get_source_segment(reached_module.src, reached_node) or ""
+                markers |= {marker for marker in LEGACY_MARKERS if marker in reached_segment}
+
             found[node.name] = {
                 "gated": GATE_MARKER in segment,
-                "module": path.stem,
-                "legacy": [marker for marker in LEGACY_MARKERS if marker in segment],
+                "module": module.path.stem,
+                "legacy": sorted(markers),
+                "solver_call": solver_call or "physics import reached from the handler",
             }
     return found
 
@@ -187,12 +423,14 @@ def test_every_solver_route_is_gated_or_declared():
         and info["module"] not in router_gated
         and name not in free
         and name not in LEGACY_GATED_SOLVER_ROUTES
+        and name not in KNOWN_UNGATED_SOLVER_ROUTES
     )
     assert uncovered == [], (
         "These routes can reach a physics solver with no trial gate, no meter and no "
         "concurrency cap. Add `gate=Depends(solver_gate)` to the handler, "
         "`Depends(solver_gate)` to its include_router call, or declare it in "
-        f"FREE_SOLVER_ROUTES / LEGACY_GATED_SOLVER_ROUTES with a reason: {uncovered}"
+        "FREE_SOLVER_ROUTES / LEGACY_GATED_SOLVER_ROUTES / KNOWN_UNGATED_SOLVER_ROUTES "
+        f"with a reason: {uncovered}"
     )
 
 
@@ -219,8 +457,57 @@ def test_legacy_list_is_exactly_what_is_on_disk():
 def test_declared_lists_are_disjoint_and_reasons_are_real():
     free = _free_routes()
     assert not (set(free) & set(LEGACY_GATED_SOLVER_ROUTES))
-    for name, reason in {**free, **LEGACY_GATED_SOLVER_ROUTES}.items():
+    assert not (set(free) & set(KNOWN_UNGATED_SOLVER_ROUTES))
+    assert not (set(LEGACY_GATED_SOLVER_ROUTES) & set(KNOWN_UNGATED_SOLVER_ROUTES))
+    for name, reason in {**free, **LEGACY_GATED_SOLVER_ROUTES, **KNOWN_UNGATED_SOLVER_ROUTES}.items():
         assert isinstance(reason, str) and len(reason) >= 20, f"{name} has no real reason"
+
+
+def test_known_ungated_list_is_exactly_what_is_on_disk():
+    """The open-decision list cannot drift in either direction.
+
+    A route that gains the gate, the meter or a charge has to leave this list, and a
+    route that reaches a solver with nothing in front of it has to be named here
+    rather than appearing silently. This is the list the metering decision starts
+    from, so it has to describe the code as it is.
+    """
+    endpoints = _solver_endpoints()
+    router_gated = _router_level_gated_modules()
+    free = _free_routes()
+    actual = {
+        name
+        for name, info in endpoints.items()
+        if not info["gated"]
+        and info["module"] not in router_gated
+        and name not in free
+        and name not in LEGACY_GATED_SOLVER_ROUTES
+        and not info["legacy"]
+    }
+    assert actual == set(KNOWN_UNGATED_SOLVER_ROUTES), (
+        f"declared-but-not-found: {sorted(set(KNOWN_UNGATED_SOLVER_ROUTES) - actual)}; "
+        f"found-but-not-declared: {sorted(actual - set(KNOWN_UNGATED_SOLVER_ROUTES))}"
+    )
+
+
+def test_the_scan_follows_a_call_into_a_service_class():
+    """A route that delegates the solve to a service method is still a solver route.
+
+    compare_model_endpoint has no gate, no meter and no charge, and it runs the
+    quarter-car, half-car, full-car, handling and lap simulators inside
+    TelemetryCorrelationService.compare_measured_vs_model. The physics call is two
+    hops from the route, so the old scan, which only followed helpers defined in the
+    route module itself, classified it as a route that runs no solver. If this test
+    fails, the scan has gone back to looking one hop deep and every route that
+    delegates to a service is unmetered and unnoticed again.
+    """
+    endpoints = _solver_endpoints()
+    assert "compare_model_endpoint" in endpoints, "the scan lost the service-indirection route"
+    info = endpoints["compare_model_endpoint"]
+    assert info["gated"] is False
+    assert "compare_measured_vs_model" in info["solver_call"], (
+        f"the scan did not follow the call into the service: {info['solver_call']}"
+    )
+    assert "compare_model_endpoint" in KNOWN_UNGATED_SOLVER_ROUTES
 
 
 def test_sensitivity_tornado_is_gated():
