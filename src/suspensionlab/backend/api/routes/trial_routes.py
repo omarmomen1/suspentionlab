@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
 from suspensionlab.backend.security.jwt_utils import create_access_token, create_refresh_token, decode_refresh_token
@@ -289,7 +290,10 @@ async def run_trial_simulation(
         base_params.update(req.params)
 
     # 3. Compute Real Physics KPIs
-    kpis = evaluate_simulation_kpis(base_params, req.road_profile)
+    # On the compute pool, not inline: this route is a POST any trial account can hit, and a
+    # quarter-car solve on the event loop blocks every other request for its duration. Same
+    # class as #396; this was the one call site the ungated wrap did not reach.
+    kpis = await bounded_run(evaluate_simulation_kpis, base_params, req.road_profile)
 
     # 4. Record Quota Usage
     updated_trial = await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
