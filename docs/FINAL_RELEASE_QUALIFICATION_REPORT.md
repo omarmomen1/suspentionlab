@@ -40,7 +40,7 @@ All acceptance criteria mandated by the governing project charter (`ORIGINAL_REQ
 
 | Qualification Dimension | Target Specification | Achieved Result | Status |
 |:---|:---|:---|:---:|
-| **Physical Model Fidelity** | 81 physics files bit-for-bit frozen | 81 / 81 files SHA-256 match `pre_phase4_3_hashes.json` | **PASS** |
+| **Physical Model Fidelity** | 82 physics files bit-for-bit frozen | 82 / 82 files SHA-256 match `pre_phase4_3_hashes.json` | **PASS** |
 | **Protected Manifest Integrity** | 7 Phase 3 manifests bit-for-bit frozen | 7 / 7 manifests SHA-256 match `pre_phase4_3_hashes.json` | **PASS** |
 | **Evidence Graph Relational Types** | Exactly 17 canonical semantic types | 17 / 17 types active, verified, and insert-only | **PASS** |
 | **Database Migrations** | Linear DAG to head `z85a0b1c2d3e` | 37 Alembic migrations ending at single head | **PASS** |
@@ -124,9 +124,10 @@ Every service boundary enforces strict validation and governance checks. Bypassi
 ### 3.1 Protected Assets Ledger & Zero-Drift Certification
 Requirement R5 and the project charter strictly mandate that foundational physical models and historical validation manifests must remain frozen and unmodified.
 
-The cryptographic baseline is established by `pre_phase4_3_hashes.json`, recording SHA-256 digests for 88 protected files:
-- **81 Production Physics Files**: Located in `src/suspensionlab/physics/` encompassing suspension kinematics, quarter-car dynamics, damper curves, non-linear springs, anti-roll bars, tire models, brake systems, and aerodynamics.
+The cryptographic baseline is established by `pre_phase4_3_hashes.json`, recording SHA-256 digests for 92 protected files:
+- **82 Production Physics Files**: Located in `src/suspensionlab/physics/` encompassing suspension kinematics, quarter-car dynamics, damper curves, non-linear springs, anti-roll bars, tire models, brake systems, and aerodynamics.
 - **7 Phase 3 Frozen Manifests**: Located in `docs/` certifying baseline experimental correlation, residual isolation, actuator provenance, downshift reconciliation, and energy ledgers.
+- **3 Recorded-Output Files**: The ApexSim golden and the two tests that pin recorded values, held to the same drift gate so a recorded number cannot be edited silently.
 
 ### 3.2 Verification Methodology & Results
 Verification was performed via two independent mechanisms:
