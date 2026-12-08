@@ -49,15 +49,18 @@ describe("springRateHint", () => {
   it("names the seat basis and the wheel rate the solver uses", () => {
     const hint = springRateHint(25000, 0.85);
 
-    expect(hint).toContain("spring seat");
+    expect(hint).toContain("solver uses");
     expect(hint).toContain("at the wheel");
-    expect(hint).toContain("25000 × 0.85² = 18062.5 N/m");
+    expect(hint.toLowerCase()).not.toContain("spring seat");
+    expect(hint.replace(/\u00A0/g, " ")).toContain("25000 × 0.85² = 18062.5 N/m");
   });
 
   it("writes the square as a superscript, not as code", () => {
     const hint = springRateHint(25000, 0.85);
 
     expect(hint).toContain("0.85²");
+    // The value and its unit must not break across lines in the narrow column.
+    expect(hint).toContain("18062.5\u00A0N/m");
     expect(hint).not.toContain("^");
     expect(hint).not.toContain("_");
   });

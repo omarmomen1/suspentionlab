@@ -37,8 +37,8 @@ export function cornerBasisNotice(m_s: number, m_u: number): string {
   );
 }
 
-/** The hint on the spring rate field: what it is, and what the solver turns it into. */
+/** The hint on the spring rate field: what the solver turns the seat rate into. The label above it already says "at seat". */
 export function springRateHint(springRateNPerM: number, motionRatio: number): string {
   const wheel = wheelRateNPerM(springRateNPerM, motionRatio);
-  return `At the spring seat; the solver uses ${springRateNPerM} × ${motionRatio}² = ${wheel.toFixed(1)} N/m at the wheel.`;
+  return `The solver uses ${springRateNPerM} × ${motionRatio}² = ${wheel.toFixed(1)}\u00A0N/m at the wheel.`;
 }
