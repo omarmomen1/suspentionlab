@@ -30,11 +30,13 @@ module, so every route that solved through a service class was invisible to it:
 simulators through TelemetryCorrelationService.compare_measured_vs_model and the
 scan called it a non-solver.
 """
+
 from __future__ import annotations
 
 import ast
 import functools
 import re
+import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -194,10 +196,10 @@ def _router_level_gated_modules() -> set[str]:
 
     gated: set[str] = set()
     for match in re.finditer(r"include_router\(", main_src):
-        head = main_src[match.end(): match.end() + 600].split("app.include_router")[0]
+        head = main_src[match.end() : match.end() + 600].split("app.include_router")[0]
         if GATE_MARKER not in head:
             continue
-        token = re.match(r"\s*([\w\.]+)", main_src[match.end():])
+        token = re.match(r"\s*([\w\.]+)", main_src[match.end() :])
         if not token:
             continue
         name = token.group(1)
@@ -225,6 +227,19 @@ class _Module:
         self.path = path
         self.src = path.read_text()
         self.tree = ast.parse(self.src)
+        self._index()
+
+    @classmethod
+    def from_source(cls, source: str, path: Path) -> "_Module":
+        """A module built from a source string, for synthetic scan cases."""
+        module = cls.__new__(cls)
+        module.path = path
+        module.src = source
+        module.tree = ast.parse(source)
+        module._index()
+        return module
+
+    def _index(self) -> None:
         self.imports: dict[str, tuple[str, str]] = {}
         self.funcs: dict[str, ast.AST] = {}
         self.classes: dict[str, dict[str, ast.AST]] = {}
@@ -262,6 +277,48 @@ def _backend_modules() -> dict[str, _Module]:
     return modules
 
 
+#: Calls that run the callable they are handed. The scan follows the callable
+#: argument of these, because a solve handed to one of them still runs on the
+#: request path: `bounded_run(seeded_evaluation_kpis, ...)` reaches the solver
+#: exactly as `seeded_evaluation_kpis(...)` would, and before this the scan lost
+#: the edge at the wrapper boundary and called the route a non-solver route.
+INVOKES_CALLABLE_ARGUMENT = {"bounded_run", "run_in_executor", "partial", "run_locked"}
+
+
+def _resolve_symbol(
+    module: _Module,
+    expr: ast.expr,
+    enclosing_class: str | None,
+    modules: dict[str, _Module],
+) -> list[tuple[_Module, ast.AST, str, str | None]]:
+    """Resolve one name or attribute to the function it names, or to nothing."""
+    if isinstance(expr, ast.Name):
+        if expr.id in module.funcs:
+            return [(module, module.funcs[expr.id], expr.id, None)]
+        if expr.id in module.imports:
+            module_name, original = module.imports[expr.id]
+            target = modules.get(module_name)
+            if target is not None and original in target.funcs:
+                label = f"{target.path.stem}.{original}"
+                return [(target, target.funcs[original], label, None)]
+        return []
+    if isinstance(expr, ast.Attribute) and isinstance(expr.value, ast.Name):
+        base = expr.value
+        if base.id == "self" and enclosing_class:
+            member = module.classes.get(enclosing_class, {}).get(expr.attr)
+            if member is not None:
+                return [(module, member, f"self.{expr.attr}", enclosing_class)]
+            return []
+        if base.id in module.imports:
+            module_name, original = module.imports[base.id]
+            target = modules.get(module_name)
+            if target is not None and original in target.classes:
+                member = target.classes[original].get(expr.attr)
+                if member is not None:
+                    return [(target, member, f"{original}.{expr.attr}", original)]
+    return []
+
+
 def _resolved_callees(
     module: _Module,
     call: ast.Call,
@@ -274,32 +331,32 @@ def _resolved_callees(
     another backend module) and an attribute on `self` or on an imported class (a
     method). Anything else resolves to nothing, so the scan never guesses.
     """
+    return _resolve_symbol(module, call.func, enclosing_class, modules)
+
+
+def _call_name(call: ast.Call) -> str | None:
     func = call.func
     if isinstance(func, ast.Name):
-        if func.id in module.funcs:
-            return [(module, module.funcs[func.id], func.id, None)]
-        if func.id in module.imports:
-            module_name, original = module.imports[func.id]
-            target = modules.get(module_name)
-            if target is not None and original in target.funcs:
-                label = f"{target.path.stem}.{original}"
-                return [(target, target.funcs[original], label, None)]
+        return func.id
+    if isinstance(func, ast.Attribute):
+        return func.attr
+    return None
+
+
+def _invoked_callable_arguments(
+    module: _Module,
+    call: ast.Call,
+    enclosing_class: str | None,
+    modules: dict[str, _Module],
+) -> list[tuple[_Module, ast.AST, str, str | None]]:
+    """The callable a wrapper call runs, resolved. Empty for any other call."""
+    if _call_name(call) not in INVOKES_CALLABLE_ARGUMENT:
         return []
-    if isinstance(func, ast.Attribute) and isinstance(func.value, ast.Name):
-        base = func.value
-        if base.id == "self" and enclosing_class:
-            member = module.classes.get(enclosing_class, {}).get(func.attr)
-            if member is not None:
-                return [(module, member, f"self.{func.attr}", enclosing_class)]
-            return []
-        if base.id in module.imports:
-            module_name, original = module.imports[base.id]
-            target = modules.get(module_name)
-            if target is not None and original in target.classes:
-                member = target.classes[original].get(func.attr)
-                if member is not None:
-                    return [(target, member, f"{original}.{func.attr}", original)]
-    return []
+    resolved: list[tuple[_Module, ast.AST, str, str | None]] = []
+    for arg in list(call.args) + [kw.value for kw in call.keywords]:
+        if isinstance(arg, (ast.Name, ast.Attribute)):
+            resolved.extend(_resolve_symbol(module, arg, enclosing_class, modules))
+    return resolved
 
 
 def _reached_functions(
@@ -322,7 +379,7 @@ def _reached_functions(
                 continue
             for target_module, target, target_label, target_class in _resolved_callees(
                 current_module, call, enclosing_class, modules
-            ):
+            ) + _invoked_callable_arguments(current_module, call, enclosing_class, modules):
                 if target is not current:
                     queue.append((target_module, target, target_label, target_class))
     return reached
@@ -370,9 +427,7 @@ def _solver_endpoints() -> dict[str, dict]:
         }
         for node in funcs.values():
             is_route = any(
-                isinstance(dec, ast.Call)
-                and isinstance(dec.func, ast.Attribute)
-                and dec.func.attr in HTTP_METHODS
+                isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in HTTP_METHODS
                 for dec in node.decorator_list
             )
             if not is_route:
@@ -443,10 +498,7 @@ def test_legacy_list_is_exactly_what_is_on_disk():
     actual = {
         name
         for name, info in endpoints.items()
-        if not info["gated"]
-        and info["module"] not in router_gated
-        and name not in free
-        and info["legacy"]
+        if not info["gated"] and info["module"] not in router_gated and name not in free and info["legacy"]
     }
     assert actual == set(LEGACY_GATED_SOLVER_ROUTES), (
         f"declared-but-not-found: {sorted(set(LEGACY_GATED_SOLVER_ROUTES) - actual)}; "
@@ -542,3 +594,70 @@ def test_model_validity_is_free_and_never_charged():
         "the free declaration must record why: the page fires it after every simulation"
     )
     assert "model_validity" not in LEGACY_GATED_SOLVER_ROUTES
+
+
+# ── The wrapper boundary ──────────────────────────────────────────────────────
+#
+# A callable handed to a wrapper still runs. When #400 moved the trial seeds onto
+# bounded_run, the scan lost the edge at that boundary and a route that still
+# solves on a cold memo stopped being seen as a solver route. This case fails
+# before the wrapper following and passes after it, so the next wrapper cannot
+# reopen the hole silently.
+
+_PROBE_SOLVER = """
+from suspensionlab.physics.quarter_car import run_quarter_car_analysis
+
+
+def probe_solve():
+    return run_quarter_car_analysis({})
+"""
+
+_PROBE_ROUTE = """
+import functools
+
+from suspensionlab.backend.core.compute_governance import bounded_run
+from suspensionlab.backend.services.probe_solver import probe_solve
+
+
+async def probe_route():
+    return await bounded_run(probe_solve)
+
+
+async def probe_route_through_partial():
+    return await bounded_run(functools.partial(probe_solve))
+"""
+
+
+def _probe_modules():
+    service = _Module.from_source(
+        _PROBE_SOLVER,
+        REPO_ROOT / "src/suspensionlab/backend/services/probe_solver.py",
+    )
+    route = _Module.from_source(
+        _PROBE_ROUTE,
+        REPO_ROOT / "src/suspensionlab/backend/api/routes/probe_routes.py",
+    )
+    return route, {"suspensionlab.backend.services.probe_solver": service}
+
+
+def test_a_solver_reached_only_through_a_wrapper_is_still_followed():
+    route, modules = _probe_modules()
+    reached = {label for _, _, label in _reached_functions(route, route.funcs["probe_route"], modules)}
+    # probe_solve is the solver wrapper: it is imported from the services module,
+    # and its own body is where the physics call lives. Reaching it is the edge
+    # that bounded_run used to hide.
+    assert any(label.endswith("probe_solve") for label in reached), reached
+
+
+def test_the_same_route_is_invisible_without_the_wrapper_rule(monkeypatch):
+    """Negative control: remove the wrapper rule and the edge is gone again."""
+    monkeypatch.setattr(sys.modules[__name__], "INVOKES_CALLABLE_ARGUMENT", frozenset())
+    route, modules = _probe_modules()
+    reached = {label for _, _, label in _reached_functions(route, route.funcs["probe_route"], modules)}
+    assert not any(label.endswith("probe_solve") for label in reached), reached
+
+
+def test_functools_partial_inside_a_wrapper_is_followed_too():
+    route, modules = _probe_modules()
+    reached = {label for _, _, label in _reached_functions(route, route.funcs["probe_route_through_partial"], modules)}
+    assert any(label.endswith("probe_solve") for label in reached), reached
