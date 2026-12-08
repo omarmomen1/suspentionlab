@@ -7,7 +7,7 @@
  * which is a 1200 kg car's corner, and it never reads the workspace vehicle. Two numbers on it
  * can be mistaken for something they are not: the masses, which look like the user's car, and the
  * spring rate, which is a rate at the spring seat while the solver integrates the wheel rate
- * k_w = k_s * MR^2 (physics/quarter_car.py:16, 223). Both are named here so the page and its
+ * k_w = k_s * MR² (physics/quarter_car.py:16, 223). Both are named here so the page and its
  * tests read one source.
  */
 
@@ -40,5 +40,5 @@ export function cornerBasisNotice(m_s: number, m_u: number): string {
 /** The hint on the spring rate field: what it is, and what the solver turns it into. */
 export function springRateHint(springRateNPerM: number, motionRatio: number): string {
   const wheel = wheelRateNPerM(springRateNPerM, motionRatio);
-  return `At the spring seat, not at the wheel. The solver uses k_s x MR^2 = ${wheel.toFixed(1)} N/m at MR ${motionRatio}.`;
+  return `At the spring seat; the solver uses ${springRateNPerM} × ${motionRatio}² = ${wheel.toFixed(1)} N/m at the wheel.`;
 }

@@ -50,8 +50,15 @@ describe("springRateHint", () => {
     const hint = springRateHint(25000, 0.85);
 
     expect(hint).toContain("spring seat");
-    expect(hint).toContain("not at the wheel");
-    expect(hint).toContain("18062.5");
-    expect(hint).toContain("0.85");
+    expect(hint).toContain("at the wheel");
+    expect(hint).toContain("25000 × 0.85² = 18062.5 N/m");
+  });
+
+  it("writes the square as a superscript, not as code", () => {
+    const hint = springRateHint(25000, 0.85);
+
+    expect(hint).toContain("0.85²");
+    expect(hint).not.toContain("^");
+    expect(hint).not.toContain("_");
   });
 });
