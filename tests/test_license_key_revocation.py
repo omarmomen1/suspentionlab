@@ -157,3 +157,49 @@ def test_legacy_key_carrying_max_uses_still_verifies():
     assert verified.plan.value == "PRO"
     assert verified.jti == "legacy-jti"
     assert not hasattr(verified, "max_uses")
+
+
+@pytest.mark.asyncio
+async def test_durable_row_refuses_the_key_even_when_the_fast_path_says_no(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """Redis and the in-memory registry are optional; the table is not."""
+    user = await _user(db_session, "durable_only@example.com")
+    jti = f"durable-{uuid.uuid4().hex[:8]}"
+
+    with patch.object(settings, "jwt_secret_key", SECRET):
+        key = generate_license_key("PRO", days=30, jti=jti)
+        db_session.add(RevokedToken(jti=jti, reason="test"))
+        await db_session.commit()
+        _act_as(user)
+        httpx_mock, _ = _mock_gumroad()
+        with patch.object(gumroad_routes, "is_jti_revoked", AsyncMock(return_value=False)), patch.object(
+            gumroad_routes, "httpx", httpx_mock
+        ):
+            resp = await client.post("/api/v1/billing/verify-license", json={"license_key": key})
+
+    assert resp.status_code == 403, resp.text
+
+
+@pytest.mark.asyncio
+async def test_a_broken_revocation_check_upgrades_nothing(
+    client: AsyncClient, db_session: AsyncSession
+):
+    """If the revocation store cannot be read, the request dies before the upgrade."""
+    user = await _user(db_session, "fail_closed@example.com")
+
+    with patch.object(settings, "jwt_secret_key", SECRET):
+        key = generate_license_key("PRO", days=30)
+        _act_as(user)
+        httpx_mock, _ = _mock_gumroad()
+        with patch.object(
+            gumroad_routes,
+            "_license_jti_revoked",
+            AsyncMock(side_effect=RuntimeError("revocation store unavailable")),
+        ), patch.object(gumroad_routes, "httpx", httpx_mock):
+            resp = await client.post("/api/v1/billing/verify-license", json={"license_key": key})
+
+    assert resp.status_code >= 500, resp.text
+    await db_session.refresh(user)
+    assert user.plan == "FREE"
+    assert user.gumroad_license_key is None

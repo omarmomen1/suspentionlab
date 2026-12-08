@@ -274,8 +274,16 @@ async def _license_jti_revoked(db: AsyncSession, jti: str | None) -> bool:
     """True when this licence jti has been killed.
 
     The fast revocation paths (in-memory registry, Redis) are asked first, then
-    the durable revoked_tokens table, so a revocation written while Redis was
-    unreachable still refuses the key.
+    the durable revoked_tokens table through the request's own session. The
+    second read is not decoration: is_jti_revoked() answers False when its own
+    database fallback cannot be read, and a revocation check that fails open is
+    not a check.
+
+    Redis is optional here. With REDIS_URL unset the connection is None and the
+    durable row is what refuses the key. If that row cannot be read at all, the
+    request errors before anything is upgraded, which is the deliberate posture
+    for this route: a refused redemption can be retried by the customer, while
+    an account upgraded on a revoked key cannot be un-upgraded quietly.
     """
     if not jti:
         return False
