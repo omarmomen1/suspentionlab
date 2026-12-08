@@ -218,6 +218,23 @@ class CaeIntegrationService:
                 f"[{', '.join(raw_header)}]. Name one of them time, Time (s) or timestamp."
             )
 
+        # Body acceleration and suspension travel are not optional. Filling either with a
+        # constant would not degrade the answer, it would invent one: a trace with no
+        # acceleration column would come back with an rms body acceleration of 0.0, which
+        # reads as a perfectly quiet car rather than as a file we could not read. Tire load
+        # is the one channel that may be substituted, because the static load derived from
+        # the corner masses is a real quantity, and it is disclosed as DERIVED_STATIC_LOAD.
+        for missing_idx, missing_name, kpi in (
+            (accel_idx, "body acceleration", "rms_body_accel_mps2 and peak_body_accel_mps2"),
+            (travel_idx, "suspension travel", "peak_susp_travel_mm"),
+        ):
+            if missing_idx == -1:
+                raise ValueError(
+                    f"External CAE trace has no {missing_name} column: found columns "
+                    f"[{', '.join(raw_header)}]. That column feeds {kpi}, and a constant "
+                    "in its place would report a number the trace does not contain."
+                )
+
         tire_static_n: Optional[float] = None
         if tire_idx == -1:
             m_s, m_u = resolve_corner_masses(parameters, context="CAE tire load")
