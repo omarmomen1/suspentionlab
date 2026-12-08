@@ -58,6 +58,8 @@ async def get_correlation_cockpit_endpoint(
     if model_params_json:
         try:
             params = json.loads(model_params_json)
+        except HTTPException:
+            raise
         except Exception:
             raise HTTPException(status_code=400, detail="model_params_json must be valid JSON.")
 
@@ -71,6 +73,8 @@ async def get_correlation_cockpit_endpoint(
     except NonPhysicalCornerMass as exc:
         # A supplied mass that cannot be a mass is the caller's mistake, not a server fault.
         raise HTTPException(status_code=400, detail=str(exc))
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Correlation cockpit calculation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Correlation cockpit calculation failed.")
@@ -92,6 +96,8 @@ async def investigate_divergence_endpoint(
             parameters_diff=req.parameter_deltas,
         )
         return report
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Divergence investigation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Divergence investigation failed.")
@@ -115,6 +121,8 @@ async def get_channel_detail_endpoint(
             use_synthetic=synthetic,
         )
         return detail
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Channel detail extraction failed: %s", exc)
         raise HTTPException(status_code=500, detail="Channel detail extraction failed.")
@@ -201,6 +209,8 @@ async def compare_model_endpoint(
                 if ch.get("epistemic_label") == "CORRELATED":
                     ch["epistemic_label"] = "NO_VERDICT"
         return report
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Compare model failed: %s", exc)
         raise HTTPException(status_code=500, detail="Model comparison calculation failed.")
@@ -288,6 +298,8 @@ async def compare_sessions_endpoint(
             label_b=req.label_b,
         )
         return report.to_dict()
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Session comparison failed: %s", exc)
         raise HTTPException(status_code=500, detail="Session comparison failed.")
@@ -350,6 +362,8 @@ async def investigate_event_endpoint(
             "redirect_url": f"/investigate?id={q_id}",
             "question": created,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Investigate event failed: %s", exc)
         raise HTTPException(status_code=500, detail="Failed to create engineering question from event.")
@@ -415,6 +429,8 @@ async def investigate_residual_endpoint(
             "redirect_url": f"/investigate?id={q_id}",
             "question": created,
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.error("Investigate residual failed: %s", exc)
         raise HTTPException(status_code=500, detail="Failed to create engineering question from residual.")
