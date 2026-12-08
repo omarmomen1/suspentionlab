@@ -1238,7 +1238,7 @@ async def set_report_approval_status(
 
     # Audit logging
     try:
-        from suspensionlab.backend.security.audit import record_audit_event
+        from suspensionlab.backend.security.audit import AuditUnavailable, require_audit_event
         ev_data = {
             "report_id": str(report.id),
             "token": report.token,
@@ -1251,8 +1251,9 @@ async def set_report_approval_status(
             "authority_public_key": authority_pubkey,
             "governance_13_bound": True,
         }
-        await record_audit_event(
+        await require_audit_event(
             db=db,
+            site="report_approval_sign_off",
             event_type="REPORT_APPROVAL_SIGN_OFF",
             user_id=str(user_id),
             team_id=str(team_id) if team_id else None,
@@ -1261,8 +1262,9 @@ async def set_report_approval_status(
             metadata=ev_data,
             timestamp=now_utc,
         )
-    except Exception as e:
-        logger.warning("Audit logging warning during report approval: %s", e)
+    except AuditUnavailable:
+        # No audit record, no approval: the report is not signed and nothing is committed.
+        raise
 
     await db.commit()
     await db.refresh(report)

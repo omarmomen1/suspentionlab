@@ -865,3 +865,30 @@ verify_audit_merkle_chain = verify_audit_hash_chain
 
 
 
+
+
+class AuditUnavailable(RuntimeError):
+    """The governance audit record could not be written.
+
+    A signed report, an approval or a share with no audit row is a governance claim with no
+    record behind it, so the artifact is not issued.
+    """
+
+
+async def require_audit_event(db: AsyncSession, site: str = "unspecified", **kwargs: Any) -> None:
+    """Write an audit record or raise AuditUnavailable. Never swallow the failure.
+
+    ``site`` names the call site for the log line, so a refusal that starts firing daily is
+    visible in the logs before anyone reports it as a broken button.
+    """
+    try:
+        await record_audit_event(db=db, **kwargs)
+    except Exception as exc:  # noqa: BLE001 - any failure here means no record exists
+        logger.error(
+            "audit refusal at %s: %s could not be written (%s); the artifact was not issued",
+            site,
+            kwargs.get("event_type"),
+            exc,
+            exc_info=True,
+        )
+        raise AuditUnavailable(site) from exc
