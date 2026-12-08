@@ -1,0 +1,142 @@
+"""Metering: the trial simulation counter is incremented under a conditional UPDATE.
+
+Two solves arriving together used to both pass the quota check on the last remaining run and both
+record, because the check and the increment were separate statements over a row read-modify-write.
+These tests pin the invariant that replaced it: the unit that does not fit updates no row, so a
+burst can neither overshoot the limit nor lose an increment.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import uuid
+from datetime import datetime, timedelta, timezone
+
+import pytest
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import async_sessionmaker, AsyncSession
+
+from suspensionlab.backend.database.models.organization import Organization
+from suspensionlab.backend.database.models.trial import Trial
+from suspensionlab.backend.database.models.user import User
+from suspensionlab.backend.security.auth import UserContext
+from suspensionlab.backend.services.trial_service import (
+    TrialLimitExceededException,
+    TrialService,
+)
+
+USER_ID = "11111111-1111-1111-1111-111111111111"
+ORG_ID = "22222222-2222-2222-2222-222222222222"
+TRIAL_ID = "33333333-3333-3333-3333-333333333333"
+
+
+def _user() -> UserContext:
+    return UserContext(
+        user_id=USER_ID,
+        organization_id=ORG_ID,
+        plan="TRIAL",
+        email="meter-probe@suspensionlab.test",
+        name="Meter Probe",
+        onboarding_complete=True,
+    )
+
+
+def _trial(limit: int = 5, count: int = 4) -> Trial:
+    now = datetime.now(timezone.utc)
+    return Trial(
+        id=uuid.UUID(TRIAL_ID),
+        user_id=uuid.UUID(USER_ID),
+        organization_id=uuid.UUID(ORG_ID),
+        created_at=now,
+        expires_at=now + timedelta(days=5),
+        status="ACTIVE",
+        simulation_run_limit=limit,
+        simulation_run_count=count,
+        telemetry_storage_limit_bytes=50 * 1024 * 1024,
+        telemetry_storage_used_bytes=0,
+        vehicle_project_limit=1,
+        vehicle_project_count=0,
+        evaluation_title="Meter probe",
+        contact_email="meter-probe@suspensionlab.test",
+        metadata_json="{}",
+        updated_at=now,
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_unit_that_does_not_fit_is_refused_and_not_counted(db_engine):
+    Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
+    async with Session() as setup:
+        setup.add(Organization(id=uuid.UUID(ORG_ID), name="Meter Probe Org", slug="meter-probe-org"))
+        setup.add(
+            User(
+                id=uuid.UUID(USER_ID),
+                email="meter-probe@suspensionlab.test",
+                password_hash="not-a-real-hash",
+                organization_id=uuid.UUID(ORG_ID),
+                org_role="MEMBER",
+                plan="TRIAL",
+                onboarding_complete=True,
+            )
+        )
+        await setup.flush()
+        setup.add(_trial(limit=5, count=4))
+        await setup.commit()
+
+    async with Session() as session:
+        trial = await TrialService.record_trial_usage_atomic(session, _user(), action="simulate", delta=1)
+        assert trial is not None
+        assert trial.simulation_run_count == 5
+
+    async with Session() as session:
+        with pytest.raises(TrialLimitExceededException) as raised:
+            await TrialService.record_trial_usage_atomic(session, _user(), action="simulate", delta=1)
+        detail = raised.value.detail
+        assert detail["limit_type"] == "SIMULATION_LIMIT"
+        assert detail["message"] == "Trial simulation limit reached (5/5 runs used)."
+
+    async with Session() as session:
+        count = (await session.execute(select(Trial.simulation_run_count))).scalar_one()
+    assert count == 5, "a refused unit must not be counted"
+
+
+@pytest.mark.asyncio
+async def test_two_solves_at_once_on_the_last_run_charge_exactly_one(db_engine):
+    """The race the conditional UPDATE exists for.
+
+    On the single-connection sqlite test engine the two attempts may serialise; on the Postgres
+    engine CI uses they race for real. Either way the invariant is the same and it is what is
+    asserted: exactly one unit fits, the other is refused, and the counter ends at the limit.
+    """
+    Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
+    async with Session() as setup:
+        setup.add(Organization(id=uuid.UUID(ORG_ID), name="Meter Probe Org", slug="meter-probe-org"))
+        setup.add(
+            User(
+                id=uuid.UUID(USER_ID),
+                email="meter-probe@suspensionlab.test",
+                password_hash="not-a-real-hash",
+                organization_id=uuid.UUID(ORG_ID),
+                org_role="MEMBER",
+                plan="TRIAL",
+                onboarding_complete=True,
+            )
+        )
+        await setup.flush()
+        setup.add(_trial(limit=5, count=4))
+        await setup.commit()
+
+    async def attempt() -> str:
+        async with Session() as session:
+            try:
+                await TrialService.record_trial_usage_atomic(session, _user(), action="simulate", delta=1)
+                return "charged"
+            except TrialLimitExceededException:
+                return "refused"
+
+    results = await asyncio.gather(attempt(), attempt())
+    assert sorted(results) == ["charged", "refused"], results
+
+    async with Session() as session:
+        count = (await session.execute(select(Trial.simulation_run_count))).scalar_one()
+    assert count == 5, f"counter ended at {count}, limit is 5"

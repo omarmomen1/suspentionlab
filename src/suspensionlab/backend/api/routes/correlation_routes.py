@@ -217,7 +217,7 @@ async def compare_model_endpoint(
             for ch in report.get("channels", []):
                 if ch.get("epistemic_label") == "CORRELATED":
                     ch["epistemic_label"] = "NO_VERDICT"
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+        await TrialService.record_trial_usage_atomic(db, user, action="simulate", delta=1)
         return report
     except HTTPException:
         raise

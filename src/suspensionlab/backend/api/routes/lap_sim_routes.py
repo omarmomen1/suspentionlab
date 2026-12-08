@@ -775,7 +775,7 @@ async def simulate_lap_endpoint(
         },
     })
 
-    await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    await TrialService.record_trial_usage_atomic(db, user, action="simulate", delta=1)
 
     return response_payload
 
