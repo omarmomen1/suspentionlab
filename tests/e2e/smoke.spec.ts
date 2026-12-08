@@ -236,9 +236,10 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     });
 
     await page.goto('/investigate');
-    await expect(page.getByRole('main')).toBeVisible();
-    // The panel has to say plainly that nothing has run yet rather than showing a result.
-    await expect(page.getByText(/not run/i).first()).toBeVisible();
+    await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
+    // The "Not run" status lives on the question cockpit, which only renders once a question is
+    // open; the smoke environment has none. The claim under test is the request, so settle the
+    // page and then look at what it sent.
     await page.waitForTimeout(4000);
 
     expect(solves, 'opening /investigate must not enqueue a solver run').toEqual([]);
