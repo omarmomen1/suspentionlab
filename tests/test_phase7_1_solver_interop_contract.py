@@ -776,11 +776,11 @@ def test_32_alembic_topology_remains_valid():
     import alembic.config
     import alembic.script
 
+    from tests._alembic_topology import single_head
+
     cfg = alembic.config.Config(str(PROJECT_ROOT / "alembic.ini"))
     script_dir = alembic.script.ScriptDirectory.from_config(cfg)
-    heads = script_dir.get_heads()
-    assert len(heads) == 1, f"Expected exactly 1 Alembic head, got {heads}"
-    assert heads[0] in ("q7r8s9t0u1v2", "r8s9t0u1v2w3", "s9t0u1v2w3x4", "t0u1v2w3x4y5", "u1v2w3x4y5z6", "v6w6x6y6z6a6", "v2w3x4y5z6p74", "w7x7y7z7a7b7", "x7y8z9a0b1c2", "y8z9a0b1c2d3", "z9a0b1c2d3e4", "z86a0b1c2d3e", "z87a0b1c2d3e", "b1c2d3e4f5a1", "c1d2e3f4a5b6", "d2e3f4a5b6c7", "e3f4a5b6c7d8", "f4a5b6c7d8e9", "a5b6c7d8e9f0", "f1a2b3c4d5e6", "b6c7d8e9f0a1", "c9d1e2f3a4b5", "e4a7c1d9b2f6")
+    single_head(script_dir)
 
 
 

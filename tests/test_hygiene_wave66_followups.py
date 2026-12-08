@@ -137,10 +137,13 @@ def test_physics_hash_block_identical_to_merge_base_if_git_available():
 def test_outbox_fk_migration_is_the_single_head_after_wave53():
     from alembic.config import Config
     from alembic.script import ScriptDirectory
+
+    from tests._alembic_topology import single_head
     script = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini")))
-    # Exactly one head, and it is the newest migration. inline_solve_leases chains off the
-    # head that was there before it, so the tree stays linear.
-    assert script.get_heads() == ["e4a7c1d9b2f6"]
+    # Exactly one head, linear above the floor every later migration descends from. The head
+    # itself is not pinned here: alembic reports it (tests/_alembic_topology.py). What this
+    # test owns is the chain this wave is responsible for.
+    single_head(script)
     assert script.get_revision("e4a7c1d9b2f6").down_revision == "c9d1e2f3a4b5"
     assert script.get_revision("c9d1e2f3a4b5").down_revision == "b6c7d8e9f0a1"
     assert script.get_revision("e3f4a5b6c7d8").down_revision == "d2e3f4a5b6c7"
