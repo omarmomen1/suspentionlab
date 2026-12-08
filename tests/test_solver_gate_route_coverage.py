@@ -96,11 +96,6 @@ LEGACY_GATED_SOLVER_ROUTES: dict[str, str] = {
 # reasons record the call chain the scan followed, so the decision starts from the
 # code rather than from a name.
 KNOWN_UNGATED_SOLVER_ROUTES: dict[str, str] = {
-    "compare_model_endpoint": (
-        "runs run_quarter_car_analysis, run_half_car_analysis, run_full_car_analysis, "
-        "simulate_lap and simulate_maneuver through "
-        "TelemetryCorrelationService.compare_measured_vs_model; no gate, no meter, no charge"
-    ),
     "get_correlation_cockpit_endpoint": (
         "GET that runs run_quarter_car_analysis through "
         "TelemetryCorrelationService.get_correlation_cockpit; no gate, no meter, no charge"
@@ -555,11 +550,15 @@ def test_the_scan_follows_a_call_into_a_service_class():
     endpoints = _solver_endpoints()
     assert "compare_model_endpoint" in endpoints, "the scan lost the service-indirection route"
     info = endpoints["compare_model_endpoint"]
-    assert info["gated"] is False
+    # The scan still has to find it two hops away; what changed is that the route now
+    # carries the gate, so the find is reported as gated instead of free.
+    assert info["gated"] is True
     assert "compare_measured_vs_model" in info["solver_call"], (
         f"the scan did not follow the call into the service: {info['solver_call']}"
     )
-    assert "compare_model_endpoint" in KNOWN_UNGATED_SOLVER_ROUTES
+    assert "compare_model_endpoint" not in KNOWN_UNGATED_SOLVER_ROUTES, (
+        "the route is gated now; a stale entry here would declare a billed route free"
+    )
 
 
 def test_sensitivity_tornado_is_gated():
