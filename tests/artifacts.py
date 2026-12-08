@@ -48,6 +48,27 @@ _BINARY_REASON = re.compile(
 _DATA_HINT = re.compile(r"(data/|\.json|\.csv|artifact|deliverable|ledger|manifest)", re.IGNORECASE)
 
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Integrity guards are never silenceable.
+#
+# A guard whose purpose is to detect a frozen file moving must not be converted to a
+# skip because the manifest it compares against is absent. That absence is the thing it
+# exists to report, so the gate reports it as a failure naming the missing reference.
+# ─────────────────────────────────────────────────────────────────────────────
+_INTEGRITY_GUARD_RE = re.compile(
+    r"(hash|hashes|pinned|integrity|immutab|untouched|unchanged|fingerprint)",
+    re.IGNORECASE,
+)
+
+
+def is_integrity_guard(nodeid: str) -> bool:
+    """True when the test exists to detect a frozen file moving."""
+    if not nodeid:
+        return False
+    name = nodeid.rsplit("::", 1)[-1]
+    return bool(_INTEGRITY_GUARD_RE.search(name))
+
 def classify(reason: str):
     """Return the artifact class for a failure reason, or None for a real failure."""
     if not reason:

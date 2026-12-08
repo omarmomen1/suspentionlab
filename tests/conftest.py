@@ -306,8 +306,18 @@ async def authenticated_client(client, mock_user, app_instance):
 from collections import Counter as _Counter  # noqa: E402
 
 from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, classify as _classify_artifact  # noqa: E402
+from tests.artifacts import is_integrity_guard as _is_integrity_guard  # noqa: E402
 
 _ARTIFACT_SKIPS: list = []
+
+
+def _guard_reason(nodeid: str, kind: str) -> str:
+    """An integrity guard is never silenceable: say which reference is absent and stop."""
+    return (
+        f"integrity guard not silenceable: the reference artifact this guard checks is "
+        f"absent ({_artifact_reason(kind)}). A guard whose purpose is to detect a frozen "
+        f"file moving must fail here rather than skip. Node: {nodeid}"
+    )
 
 
 def _artifact_reason(kind: str) -> str:
@@ -326,7 +336,10 @@ def pytest_make_collect_report(collector):
     report = outcome.get_result()
     if getattr(report, "failed", False):
         kind = _classify_artifact(str(report.longrepr))
-        if kind:
+        if kind and _is_integrity_guard(collector.nodeid):
+            report.longrepr = (str(getattr(collector, "fspath", "")), 0, _guard_reason(collector.nodeid, kind))
+            outcome.force_result(report)
+        elif kind:
             _ARTIFACT_SKIPS.append((collector.nodeid, kind))
             report.outcome = "skipped"
             report.longrepr = (str(getattr(collector, "fspath", "")), 0, _artifact_reason(kind))
@@ -341,7 +354,10 @@ def pytest_runtest_makereport(item, call):
         _ARTIFACT_SKIPS.append((item.nodeid, "external_dataset"))
     if report.failed:
         kind = _classify_artifact(str(report.longrepr))
-        if kind:
+        if kind and _is_integrity_guard(item.nodeid):
+            report.longrepr = (item.nodeid, None, _guard_reason(item.nodeid, kind))
+            outcome.force_result(report)
+        elif kind:
             _ARTIFACT_SKIPS.append((item.nodeid, kind))
             report.outcome = "skipped"
             report.longrepr = (item.nodeid, None, _artifact_reason(kind))
