@@ -280,9 +280,16 @@ def perform_sweep_sync(payload_dict: dict) -> dict:
             })
 
     min_idx = np.unravel_index(np.argmin(Z), Z.shape)
+    # The winning cell's sprung ride frequency, from the model that produced the
+    # surface rather than a formula restated here: it is the one figure that says
+    # what kind of car the answer describes. The default box spans 0.96 to 1.66 Hz,
+    # which is a road car; an optimum below about 0.6 Hz is a sofa on springs.
+    from suspensionlab.physics.quarter_car import compute_modal_properties
+    winner = next(p for i, j, p in param_grid if (i, j) == min_idx)
     return {
         "X": X.tolist(), "Y": Y.tolist(), "Z": Z.tolist(),
-        "min_x": float(X[min_idx]), "min_y": float(Y[min_idx]), "min_z": float(Z[min_idx])
+        "min_x": float(X[min_idx]), "min_y": float(Y[min_idx]), "min_z": float(Z[min_idx]),
+        "min_f_n_hz": float(compute_modal_properties(winner)["f_n_s"]),
     }
 
 @router.post("/simulate/sweep", response_model=JobResponse, status_code=200)

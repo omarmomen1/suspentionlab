@@ -47,6 +47,27 @@ jobs:
       - name: Run mypy static type check
         run: mypy src/ --ignore-missing-imports
 
+  # ── 1b. Numeric assertion grounding ─────────────────────────────────────────
+  # This check used to live in its own workflow (numeric-grounding.yml). It ran on every pull
+  # request and nobody read it: six pull requests merged past a red run on 8 Dec 2026 and left
+  # master 6 assertions over the ceiling it declares for itself. It runs here, in the workflow that
+  # gates a merge, so a pull request that adds an ungrounded assertion has to either ground it or
+  # raise the ceiling inside its own diff, where the sentence that says why is visible to a
+  # reviewer. The job keeps the old check name so any branch-protection binding on it still holds.
+  numeric-grounding:
+    name: report-is-current
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: Check the tree against the declared ungrounded ceiling
+        run: python3 scripts/audit/numeric_assertions.py --check-ceiling docs/NUMERIC_ASSERTION_GROUNDING.md
+
   # ── 2. Python Unit Tests ────────────────────────────────────────────────────
   test-python:
     name: Python Unit Tests
@@ -79,6 +100,9 @@ jobs:
 
     env:
       DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      # The drift checks read this, not DATABASE_URL: a test module imported during
+      # collection overwrites DATABASE_URL with a sqlite path, which made the checks skip.
+      SL_TEST_PG_ADMIN_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
       SL_TEST_RELAX_FK: "1"
       REDIS_URL: redis://localhost:6379/0
       ENVIRONMENT: DEV

@@ -594,7 +594,10 @@ class ParameterTrustDecisionService:
                             "entity_id": sc_rec.setup_id,
                             "value": val,
                             "unit": unit,
-                            "provenance_hint": (sc_rec.parameter_provenance or {}).get(pname, "optimization"),
+                            # A parameter whose provenance the record does not state used to be
+                            # labelled "optimization", which is a claim about how the number was
+                            # produced that nothing in the record supports. Unstated stays unstated.
+                            "provenance_hint": (sc_rec.parameter_provenance or {}).get(pname),
                             "source_evidence_ids": [sc_rec.setup_id],
                             "source_artifact_hashes": [sc_rec.artifact_hash] if sc_rec.artifact_hash else [],
                             "operating_conditions": sc_rec.validity_domain or {},
