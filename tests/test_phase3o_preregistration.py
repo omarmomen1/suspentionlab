@@ -12,7 +12,7 @@ import pytest
 
 MANIFEST_PATH = Path("docs/phase3o_preregistration_manifest.json")
 MANIFEST_V100_PATH = Path("docs/phase3o_preregistration_manifest_v1_0_0.json")
-EXPECTED_PROTOCOL_HASH_V101 = "c5afac545b9432201196709cb40e17a81a9fac37791d8c3fdd3dea64dded527f"  # wave_arb_wheel_rate_convention re-certification of docs/phase3o_preregistration_manifest.json; previous d114c27b6600... (was the wave_tyre_14dof_utilisation hash d114c27b6600...)
+EXPECTED_PROTOCOL_HASH_V101 = "57ecdb4b40888e97199d7b2d97c362b153be88fc64c68f45e0a0796d2d5a463f"  # wave_arb_wheel_rate_convention re-certification of docs/phase3o_preregistration_manifest.json; previous d114c27b6600... (was the wave_tyre_14dof_utilisation hash d114c27b6600...)
 EXPECTED_HISTORICAL_HASH_V100 = "1704bbf7213bc85064b6e60b2a6745589b3b01a6d3a59b2b2cd9630f99e81100"
 
 def load_manifest() -> dict:

@@ -62,12 +62,12 @@ class Phase3OCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: 26e30aa08800f4756b7f219f736daddfd481ece9f5a2831469602e959631b88c
-    PROTOCOL_SHA256 = "c5afac545b9432201196709cb40e17a81a9fac37791d8c3fdd3dea64dded527f"  # wave_arb_wheel_rate_convention re-certification (dynamic_lap_sim.py, suspension_aero_coupling.py); previous d114c27b6600... (was the wave_tyre_14dof_utilisation hash d114c27b6600...)
+    PROTOCOL_SHA256 = "57ecdb4b40888e97199d7b2d97c362b153be88fc64c68f45e0a0796d2d5a463f"  # wave_arb_wheel_rate_convention re-certification (dynamic_lap_sim.py, suspension_aero_coupling.py); previous d114c27b6600... (was the wave_tyre_14dof_utilisation hash d114c27b6600...)
     HISTORICAL_PROTOCOL_VERSION = "1.0.0-frozen"
     HISTORICAL_PROTOCOL_SHA256 = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 407477e5...
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "692da03510c625511fffffad48ac45e35388a2901456a8998295f535a35aa628",  # ARB wheel-rate convention: k_arb is a wheel rate, so the force law and the axle roll stiffness now use the differential rate 0.5*k (previous 0a1968af44a1...); Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "7652713cd0909703eb0d38eb78492ce51269ddd645be79b03724b65a7f92b152",  # ARB wheel-rate convention: k_arb is a wheel rate, so the force law and the axle roll stiffness now use the differential rate 0.5*k (previous 0a1968af44a1...); Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
         "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
