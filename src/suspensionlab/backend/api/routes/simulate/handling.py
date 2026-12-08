@@ -302,6 +302,8 @@ async def simulate_handling(
             team_id=getattr(user, "team_id", None)
         )
         return {"job_id": job_id, "status": "PENDING"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Unhandled error in /simulate/handling: %s", e)
         raise HTTPException(status_code=500, detail="Internal simulation error.")
@@ -360,6 +362,8 @@ async def get_handling_diagram(
         _DIAGRAM_CACHE.put(cache_key_diagram, result)
         response.headers["X-Cache"] = "miss"
         return await _settle(db, user, run, result, response)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Handling diagram generation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Handling diagram calculation failed.")
@@ -405,6 +409,8 @@ async def run_handling_scenario(
         _SCENARIO_CACHE.put(cache_key_scenario, res)
         response.headers["X-Cache"] = "miss"
         return await _settle(db, user, run, res, response)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Handling scenario failed: %s", exc)
         raise HTTPException(status_code=500, detail="Handling scenario simulation failed.")
@@ -449,6 +455,8 @@ async def compare_setups_endpoint(
         _COMPARE_CACHE.put(cache_key_compare, report)
         response.headers["X-Cache"] = "miss"
         return await _settle(db, user, run, report, response)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Handling setup comparison failed: %s", exc)
         raise HTTPException(status_code=500, detail="Setup comparison failed.")
@@ -492,6 +500,8 @@ async def parameter_sweep_endpoint(
             "speed_kph": req.speed_kph,
             "sweep_results": sweep_results,
         }, response)
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Handling parameter sweep failed: %s", exc)
         raise HTTPException(status_code=500, detail="Parameter sweep failed.")
@@ -547,6 +557,8 @@ async def investigate_handling_finding(
             "status": "CREATED",
             "message": f"Successfully created Engineering Question #{created.id} from Handling Analysis.",
         }
+    except HTTPException:
+        raise
     except Exception as exc:
         logger.exception("Investigate handling question creation failed: %s", exc)
         raise HTTPException(status_code=500, detail="Question creation failed.")
