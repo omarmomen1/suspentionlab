@@ -44,6 +44,51 @@ The number above does not move. 1712 was always a cap rather than a count to hit
 not rewritten to match a fresh measurement - that would be the same tautology as setting the
 ceiling to whatever the tree happens to weigh today.
 
+### The four exit-code checks this reclassifies
+
+A shelled-out process returning 0 says the process succeeded, not that it did the right thing, so
+here is what each of the four asserts beyond the exit status.
+
+| site | what else it asserts |
+| --- | --- |
+| `tests/test_inline_lease_metadata_schema.py:136` `test_the_models_package_registers_the_lease_table` | **Nothing else in the test.** The assertion itself (`'inline_solve_leases' in Base.metadata.tables`) lives inside the `-c` program, so the test's only observation is the exit status and a failure reads as "returned 1" plus that program's stderr. The check is real; the channel is thin. **Follow-up:** have the program print a sentinel and assert it, as the two sites below already do. |
+| `tests/test_inline_lease_metadata_schema.py:143`, `:146` `test_the_cap_refuses_a_second_solve_against_a_metadata_built_schema` | `assert "cap enforced" in capped.stdout`, which the program prints only after acquiring a lease, being refused a second one, releasing, and acquiring again. |
+| `tests/test_swallowed_refusals_across_service_boundary.py:348` `test_the_hand_named_entitlement_tests_exist_and_are_collected` | `assert ENTITLEMENT_TESTS.exists()` and, for each of three node ids, `f"::{name}" in collected.stdout`: it checks that the collection output names the tests it pins, not only that pytest ran. |
+
+### The 26 assertions that move category
+
+These were counted when the ceiling was declared and are structural under the corrected classifier.
+All 26 are exit-code comparisons; nothing else moves, and nothing about them is new.
+
+| file:line | was | now |
+|---|---|---|
+| `tests/test_cloud_hardening.py:58` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:65` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:74` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:104` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:133` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:207` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:300` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:304` | ungrounded | structural |
+| `tests/test_cloud_hardening.py:312` | ungrounded | structural |
+| `tests/test_numba_cache_cpu_pin.py:61` | ungrounded | structural |
+| `tests/test_numba_cache_cpu_pin.py:65` | ungrounded | structural |
+| `tests/test_numba_cache_cpu_pin.py:73` | ungrounded | structural |
+| `tests/test_numba_cache_cpu_pin.py:76` | ungrounded | structural |
+| `tests/test_numba_cache_warm.py:65` | ungrounded | structural |
+| `tests/test_numba_cache_warm.py:70` | ungrounded | structural |
+| `tests/test_numba_cache_warm.py:94` | ungrounded | structural |
+| `tests/test_numba_cache_warm.py:154` | ungrounded | structural |
+| `tests/test_oem_wave4.py:30` | ungrounded | structural |
+| `tests/test_oem_wave4.py:53` | ungrounded | structural |
+| `tests/test_oem_wave8.py:44` | ungrounded | structural |
+| `tests/test_oem_wave8.py:67` | citation | structural |
+| `tests/test_oem_wave8.py:82` | citation | structural |
+| `tests/test_secret_linter.py:188` | ungrounded | structural |
+| `tests/test_secret_linter.py:220` | ungrounded | structural |
+| `tests/test_validation_metrics.py:35` | ungrounded | structural |
+| `tests/test_wave53_audit_log_append_only.py:52` | ungrounded | structural |
+
 The same pull request replaced two bounds in `tests/test_sweep_ride_frequency.py`
 (`modal["f_n_u"] > 5.0` and `out["min_f_n_hz"] < 5.0`) with a comparison against the model's own
 other frequency: the reported number is the sprung mode, so it must not equal the wheel-hop mode
