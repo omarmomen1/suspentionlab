@@ -12,12 +12,14 @@ and frees the loop.
 
 These tests drive the real app and the real route path through its middleware;
 only the auth dependency is overridden. The solver is replaced by a fixed sleep
-on purpose: the number being measured is how long a *cheap, unguarded* request
-waits while a solve is in flight, not how fast the solver is.
+on purpose: what is measured is whether a *cheap, unguarded* request can finish
+while a solve is in flight, not how fast the solver is, and not how fast the
+machine running the suite is.
 """
 from __future__ import annotations
 
 import asyncio
+import threading
 import time
 import uuid
 from types import SimpleNamespace
@@ -33,9 +35,12 @@ from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.security.auth import verify_api_key
 
 SOLVE_SECONDS = 2.0
-#: No cheap request may wait anything like the solve. Generous, because CI is
-#: slow; still far below SOLVE_SECONDS.
-MAX_CHEAP_SECONDS = 0.5
+#: A solve that owns the event loop lets no cheap request finish while it runs, so
+#: the property is counted rather than timed. A wall-clock bound measures the
+#: runner: on a loaded CI box one /health can take half a second for reasons that
+#: have nothing to do with the compute pool, and a literal threshold then fails on
+#: a tree that is correct.
+MIN_CHEAP_DURING_SOLVE = 3
 
 FAKE_USER = SimpleNamespace(
     user_id=uuid.uuid4(),
@@ -70,35 +75,59 @@ def app_client():
 
 @pytest.mark.asyncio
 async def test_a_solve_does_not_block_a_cheap_request(app_client, monkeypatch):
+    """Cheap requests finish while the solve is in flight: counted, not timed.
+
+    The solve announces that it has started and announces when it is done, and
+    the test counts the cheap requests that complete in between. A solve running
+    on the event loop lets none of them through, however slow or fast the machine
+    happens to be.
+    """
+    solve_running = threading.Event()
+    solve_finished = threading.Event()
+
     def slow_suite(model_filter=None):
+        solve_running.set()
         time.sleep(SOLVE_SECONDS)
+        solve_finished.set()
         return []
 
     monkeypatch.setattr(vnv_routes, "run_vnv_suite", slow_suite)
 
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
-        # Warm the cheap path: this measures the wait a solve imposes, not the
-        # cost of the first request through the stack.
+        # Warm the cheap path: this measures what a solve imposes, not the cost
+        # of the first request through the stack.
         await client.get("/health")
 
         solve = asyncio.create_task(client.get("/api/v1/vnv/run"))
-        waits: list[float] = []
-        deadline = time.perf_counter() + SOLVE_SECONDS
-        while time.perf_counter() < deadline:
-            started = time.perf_counter()
+
+        started_at = time.monotonic()
+        while not solve_running.is_set():
+            assert time.monotonic() - started_at < SOLVE_SECONDS + 5, (
+                "the solve never announced that it started, so nothing was in flight"
+            )
+            await asyncio.sleep(0.01)
+
+        completed_in_flight = 0
+        while not solve_finished.is_set():
             cheap = await client.get("/health")
-            waits.append(time.perf_counter() - started)
             assert cheap.status_code == 200
-            await asyncio.sleep(0.05)
+            # A request that finishes in the same instant the solve ends proves
+            # nothing either way, so it is not counted.
+            if not solve_finished.is_set():
+                completed_in_flight += 1
+            await asyncio.sleep(0.01)
         solved = await solve
 
     assert solved.status_code == 200, solved.text
-    worst = max(waits)
-    print(f"worst cheap-request wait during a {SOLVE_SECONDS:.1f}s solve: {worst:.3f}s")
-    assert worst < MAX_CHEAP_SECONDS, (
-        f"a cheap request waited {worst:.2f}s while a {SOLVE_SECONDS:.1f}s solve was in "
-        f"flight: the solve is running on the event loop, not on the compute pool"
+    print(
+        f"{completed_in_flight} cheap requests completed while a "
+        f"{SOLVE_SECONDS:.1f}s solve was in flight"
+    )
+    assert completed_in_flight >= MIN_CHEAP_DURING_SOLVE, (
+        f"only {completed_in_flight} cheap requests completed while a "
+        f"{SOLVE_SECONDS:.1f}s solve was in flight: the solve is holding the event "
+        f"loop, not the compute pool"
     )
 
 

@@ -1,6 +1,7 @@
 "use client";
 import React, { useState, useEffect, useRef } from "react";
 import { History, ChevronRight, Clock, X } from "lucide-react";
+import { historyZetaLabel } from "../lib/v2/historyZeta";
 
 
 interface HistoryEntry {
@@ -13,7 +14,8 @@ interface HistoryEntry {
     peak_transmissibility: number;
     peak_susp_travel: number;
     f_n_s: number;
-    zeta_s: number;
+    /** Null when the solver reported no ratio (overdamped); absent when the run has no such field. */
+    zeta_s?: number | null;
   };
 }
 
@@ -35,7 +37,7 @@ export function saveSimulationToHistory(
       peak_transmissibility:(results.peak_transmissibility as number) ?? 0,
       peak_susp_travel:     (results.peak_susp_travel as number) ?? 0,
       f_n_s:                (results.f_n_s as number) ?? 0,
-      zeta_s:               (results.zeta_s as number) ?? 0,
+      zeta_s:               typeof results.zeta_s === "number" ? results.zeta_s : results.zeta_s === null ? null : undefined,
     },
   };
   try {
@@ -181,7 +183,7 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
                         ["c",  entry.params.c],
                         ["RMS", entry.metrics.rms_body_accel],
                         ["TX",  entry.metrics.peak_transmissibility],
-                        ["ζ",   entry.metrics.zeta_s],
+                        ["ζ",   historyZetaLabel(entry.metrics.zeta_s)],
                         ["fₙ",  entry.metrics.f_n_s],
                       ]).map(([label, val]) => (
                         <div key={String(label)} className="flex items-center gap-1">

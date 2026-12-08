@@ -39,6 +39,7 @@ assert 'inline_solve_leases' in Base.metadata.tables, (
     'not import the model, so nothing that builds a schema from metadata '
     'creates the table'
 )
+print('lease table registered')
 """
 
 SCHEMA_PROGRAM = """
@@ -134,6 +135,10 @@ def _run(program: str, **extra_env: str) -> subprocess.CompletedProcess:
 def test_the_models_package_registers_the_lease_table():
     result = _run(REGISTRATION_PROGRAM)
     assert result.returncode == 0, result.stderr
+    # The exit status alone would only say "the program failed". The program prints this
+    # line after the metadata assertion above it passed, so the test observes the fact it
+    # is named for rather than a process that merely returned zero.
+    assert "lease table registered" in result.stdout
 
 
 def test_the_cap_refuses_a_second_solve_against_a_metadata_built_schema(tmp_path):

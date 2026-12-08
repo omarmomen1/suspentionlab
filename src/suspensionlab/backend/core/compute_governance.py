@@ -29,7 +29,7 @@ import logging
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from typing import Any, AsyncGenerator, Callable
+from typing import Any, AsyncGenerator, Callable, Optional
 
 from fastapi import Depends, HTTPException, Request
 from suspensionlab.backend.security.auth import UserContext, verify_api_key
@@ -290,11 +290,14 @@ def monthly_usage_key(user_id: str) -> str:
     return f"sim_usage:{user_id}:{_month_key()}"
 
 
-async def get_monthly_usage(user_id: str, db=None) -> int:
+async def get_monthly_usage(user_id: str, db=None) -> Optional[int]:
     """
     Current-month simulation count for a user. Redis first; when Redis is
     unavailable falls back to the durable usage_counters table (Pass B) so the
     meter reflects actual runs instead of sticking at 0/500.
+
+    Returns None when the count cannot be read at all. None is not 0: a user at
+    their limit whose counter is unreadable must not be shown an empty month.
     """
     try:
         from suspensionlab.backend.core.redis_client import get_async_redis_conn
@@ -307,8 +310,12 @@ async def get_monthly_usage(user_id: str, db=None) -> int:
     return await _get_monthly_usage_db(user_id, db)
 
 
-async def _get_monthly_usage_db(user_id: str, db=None) -> int:
-    """Durable monthly usage read from usage_counters."""
+async def _get_monthly_usage_db(user_id: str, db=None) -> Optional[int]:
+    """Durable monthly usage read from usage_counters. None when the read fails.
+
+    A missing row is a real zero (no runs this month). A failed read is not, and
+    returning 0 for it tells the user their quota is untouched when nobody knows.
+    """
     import uuid as _uuid
     from sqlalchemy import select
     from suspensionlab.backend.database.models.usage_counter import UsageCounter
@@ -327,8 +334,8 @@ async def _get_monthly_usage_db(user_id: str, db=None) -> int:
         val = result.scalar_one_or_none()
         return int(val or 0)
     except Exception:
-        logger.warning("get_monthly_usage: DB fallback failed for user %s", user_id)
-        return 0
+        logger.warning("get_monthly_usage: DB read failed for user %s; usage is unknown", user_id, exc_info=True)
+        return None
     finally:
         if owns_session:
             await db.close()
@@ -508,7 +515,14 @@ async def _meter_inline_solve(user: UserContext) -> None:
     except HTTPException:
         raise
     except Exception:
-        logger.warning("inline_compute_guard: DB metering fallback failed for user %s.", user.user_id)
+        # The solve is not blocked by a metering failure, but it is not silent either: an
+        # unmetered run is a run the quota does not know about, and the log is the only place
+        # that records it.
+        logger.error(
+            "inline_compute_guard: DB metering failed for user %s; this run was not counted",
+            user.user_id,
+            exc_info=True,
+        )
 
 
 async def inline_compute_guard(

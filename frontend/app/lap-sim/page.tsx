@@ -1206,6 +1206,9 @@ export default function LapSimPage() {
 
   // Simulation Results & View State
   const [running, setRunning] = useState<boolean>(false);
+  // Set when the server could not integrate a track for this run. The map panel shows the
+  // reason instead of an unexplained blank area.
+  const [trackMapUnavailable, setTrackMapUnavailable] = useState<string | null>(null);
   const [result, setResult] = useState<LapSimResponse | null>(null);
   // Optional setup-response surface ("Compute Setup Grid"): a second, cancellable request.
   // The core solve stays on the fast path (include_surface: false).
@@ -1405,6 +1408,7 @@ export default function LapSimPage() {
   ) => {
     setRunning(true);
     setError(null);
+    setTrackMapUnavailable(null);
 
     const currentTab = overrideTab ?? trackInputTab;
     const activeCfg = overrideCfg && typeof overrideCfg === "object" && "mass" in overrideCfg
@@ -1506,6 +1510,11 @@ export default function LapSimPage() {
       }
 
       const raw = await res.json();
+      setTrackMapUnavailable(
+        typeof raw.track_map_unavailable === "string" && raw.track_map_unavailable
+          ? raw.track_map_unavailable
+          : null
+      );
       const rawLapTime = raw.lap_time_s ?? raw.total_time_s ?? 0;
       let parsedSectors = Array.isArray(raw.sector_times) ? raw.sector_times : (Array.isArray(raw.sector_times_s) ? raw.sector_times_s : []);
       if (!parsedSectors || parsedSectors.length < 3 || parsedSectors[1] <= 0 || parsedSectors[2] <= 0) {
@@ -2264,7 +2273,11 @@ export default function LapSimPage() {
                 data-panel-state={visibility.shown.includes("lapsim.panel.trackmap") ? "shown" : "hidden"}
                 className={panelClassName(visibility, "lapsim.panel.trackmap")}
               >
-                {result ? (
+                {trackMapUnavailable ? (
+                  <p className="text-xs text-gray-400" role="status">
+                    Track map unavailable: {trackMapUnavailable}.
+                  </p>
+                ) : result ? (
                   <TrackMap
                     x_m={tel?.x_m ?? []}
                     y_m={tel?.y_m ?? []}
