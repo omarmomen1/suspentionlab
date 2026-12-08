@@ -221,3 +221,29 @@ def test_10_final_verdict_and_prohibited_terms():
     assert '"verdict": "VALIDATED"' not in json.dumps(case)
     assert '"final_classification": "VALIDATED"' not in json.dumps(res)
     assert "VALIDATED" not in rep_text.replace("PREDICTION_VALIDATED", "")
+
+
+def test_a_missing_dataset_is_reported_as_missing_not_as_a_hash_mismatch(monkeypatch, tmp_path):
+    """An absent dataset is not a SHA mismatch.
+
+    verify_pre_execution_integrity() used to hash whatever sat at DATASET_PATH and, when nothing
+    was there at all, report "Dataset SHA-256 violation". A missing file reported as a hash
+    mismatch is the same lie as a failure relabelled a skip: it hides that the dataset was never
+    in the clone. The failure must name the path that is missing.
+    """
+    absent = tmp_path / "absent_dataset.csv"
+    monkeypatch.setattr(Phase3PCaseService, "DATASET_PATH", absent)
+    with pytest.raises(FileNotFoundError) as excinfo:
+        Phase3PCaseService.verify_pre_execution_integrity()
+    assert str(absent) in str(excinfo.value)
+
+
+def test_a_tampered_dataset_is_still_a_hash_violation(monkeypatch, tmp_path):
+    """The hash check itself is not softened: a present file with the wrong bytes stays a violation."""
+    tampered = tmp_path / "tampered_dataset.csv"
+    tampered.write_text("this is not the licensed dataset\n")
+    monkeypatch.setattr(Phase3PCaseService, "DATASET_PATH", tampered)
+    with pytest.raises(ValueError) as excinfo:
+        Phase3PCaseService.verify_pre_execution_integrity()
+    assert "SHA-256 violation" in str(excinfo.value)
+    assert str(tampered) in str(excinfo.value)

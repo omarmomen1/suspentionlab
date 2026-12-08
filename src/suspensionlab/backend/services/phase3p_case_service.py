@@ -316,9 +316,13 @@ class Phase3PCaseService:
         if actual_manifest_hash != cls.PROTOCOL_SHA256:
             raise ValueError(f"Manifest SHA-256 violation: {actual_manifest_hash} != {cls.PROTOCOL_SHA256}")
 
-        # 2. Dataset hash
+        # 2. Dataset hash. A file that is not there is not a hash mismatch: name the absent path,
+        # or the caller cannot tell a tampered dataset from one that was never in the clone.
+        dataset_path = cls.PROJECT_ROOT / cls.DATASET_PATH
+        if not dataset_path.exists():
+            raise FileNotFoundError(f"Dataset missing: {dataset_path}")
         if not cls.verify_dataset_sha():
-            raise ValueError(f"Dataset SHA-256 violation")
+            raise ValueError(f"Dataset SHA-256 violation: {dataset_path}")
 
         # 3. Protected physics hashes
         phys_results = cls.verify_protected_physics_hashes()
