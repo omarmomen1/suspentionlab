@@ -80,10 +80,10 @@ def _snapshot(cur, row):
 
 
 def test_single_alembic_head():
-    from alembic.config import Config
-    from alembic.script import ScriptDirectory
-    heads = ScriptDirectory.from_config(Config(str(ROOT / "alembic.ini"))).get_heads()
-    assert heads == ["f1a2b3c4d5e6"], heads  # hygiene PR: audit_outbox FK drop sits on top of wave 53
+    from tests._alembic_topology import single_head
+    # Was pinned to "f1a2b3c4d5e6", the head at the time, and went stale silently because this
+    # module skips without Postgres. The head is what alembic reports, not a literal here.
+    single_head()
 
 def test_update_delete_truncate_are_rejected(migrated_db):
     url, name, _ = migrated_db

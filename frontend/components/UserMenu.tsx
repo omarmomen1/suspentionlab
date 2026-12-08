@@ -11,12 +11,16 @@ const PLAN_STYLES: Record<string, string> = {
 };
 
 interface UsageInfo {
+  /** Which counter the API reported. A trial is refused on its own runs, not the month. */
+  meter?: "trial" | "monthly";
   month: string;
   plan: string;
   sims_used: number;
   quota: number;
   remaining: number;
   utilization_pct: number;
+  trial_status?: string;
+  days_remaining?: number;
 }
 
 export default function UserMenu() {
@@ -112,14 +116,14 @@ export default function UserMenu() {
           {usage && (
             <div className="px-4 py-2.5 border-b border-[#1e1e1e]">
               <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
-                <span>Sims this month</span>
+                <span>{usage.meter === "trial" ? "Trial runs used" : "Sims this month"}</span>
                 <span className={usage.remaining === 0 ? "text-red-400 font-bold" : "text-gray-400"}>
                   {usage.sims_used}/{usage.quota}
                 </span>
               </div>
               <div className="h-1 rounded-full bg-[#252525] overflow-hidden" role="progressbar"
                 aria-valuenow={Math.round(usage.utilization_pct)} aria-valuemin={0} aria-valuemax={100}
-                aria-label="Monthly simulation quota usage">
+                aria-label={usage.meter === "trial" ? "Trial run budget usage" : "Monthly simulation quota usage"}>
                 <div
                   className={`h-full rounded-full transition-all ${usage.utilization_pct >= 100 ? "bg-red-500" : usage.utilization_pct >= 80 ? "bg-signal" : "bg-signal"}`}
                   style={{ width: `${Math.min(100, usage.utilization_pct)}%` }}

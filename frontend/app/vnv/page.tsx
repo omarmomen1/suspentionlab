@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import Link from "next/link";
 import {
   ShieldCheck,
@@ -89,9 +89,9 @@ export default function VnVPage() {
     }
   };
 
-  useEffect(() => {
-    runVnSuite();
-  }, [modelFilter]);
+  // The suite runs when someone asks for it, never on page load: opening this page used
+  // to spend a trial run before a single case had been read. The model filter chooses
+  // what the next run covers; changing it does not start one.
 
   const filteredCases = suite?.cases || [];
   const sm = suite?.summary;

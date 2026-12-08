@@ -3,6 +3,7 @@
 
 "use client";
 import { fullCarCornerLabel, FULL_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
+import { decideProfileLoad } from "../../lib/profileLoad";
 import { useState, useRef, Suspense, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
@@ -290,6 +291,13 @@ function FullCarDashboard() {
     fetchWithAuth(`/api/v1/profiles/${profileId}`)
       .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
       .then((data) => {
+        // A setup saved for another model describes a different car here: the same
+        // m_uf is an axle total on /half-car and one corner on this page.
+        const verdict = decideProfileLoad("full-car", data);
+        if (!verdict.load) {
+          showToast(verdict.message, "error");
+          return;
+        }
         if (data.params) {
           setParams((prev: any) => ({ ...prev, ...data.params }));
           showToast(`Loaded "${data.name}" from Garage`, "success");

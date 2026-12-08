@@ -9,7 +9,7 @@ import {
 } from "../lib/handlingRequests";
 
 const car: HandlingPageParams = {
-  m: 1320, h_cg: 0.42, K_spring_f: 30000, K_spring_r: 30000, K_arb_f: 20000, K_arb_r: 10000,
+  m: 1320, m_uf: 75, m_ur: 75, h_cg: 0.42, K_spring_f: 30000, K_spring_r: 30000, K_arb_f: 20000, K_arb_r: 10000,
   tw_f: 1.6, tw_r: 1.6, C_l: 1.65, C_d: 0.3, frontal_area: 2.2, tire_coeffs: { pCx1: 1.6 },
 };
 
@@ -40,6 +40,38 @@ describe("/handling Setup A and Setup B are one car", () => {
     const b2: any = handlingSetupB({ ...car, K_arb_f: 5000, K_arb_r: 1000 });
     expect(b2.K_arb_f).toBeGreaterThan(5000);
     expect(b2.K_arb_r).toBeGreaterThanOrEqual(0);
+  });
+});
+
+describe("/handling sends unsprung mass per axle, and only the total mass moves it", () => {
+  it("sends the page's own per-axle figures, unchanged by the car's total mass", () => {
+    const heavy: any = handlingSolverParams({ ...car, m: 1600 });
+    const light: any = handlingSolverParams({ ...car, m: 900 });
+
+    expect(heavy.m_uf).toBe(75);
+    expect(light.m_uf).toBe(75);
+    expect(heavy.m_ur).toBe(75);
+    expect(light.m_ur).toBe(75);
+    expect(heavy.m).toBe(1600);
+    expect(light.m).toBe(900);
+  });
+
+  it("keeps the unsprung mass fixed across the mass sweep", async () => {
+    const seen: any[] = [];
+    await massSweep(
+      async (params) => {
+        seen.push(params);
+        return { diagram: { kus_linear_deg_per_g: 1, ay_peak_g: 1.1, limiting_axle: "FRONT" } };
+      },
+      car,
+      [1000, 1200],
+    );
+
+    expect(seen.map((p) => p.m)).toEqual([1000, 1200]);
+    for (const p of seen) {
+      expect(p.m_uf).toBe(75);
+      expect(p.m_ur).toBe(75);
+    }
   });
 });
 

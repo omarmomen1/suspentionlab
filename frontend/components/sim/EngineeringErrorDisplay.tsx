@@ -15,7 +15,7 @@ import {
   LogIn,
 } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { NETWORK_CHARGE_NOTE, NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE } from "../../lib/apiProblem";
+import { NETWORK_CHARGE_NOTE, NETWORK_FAILURE_MESSAGE, SESSION_ENDED_MESSAGE, trialBudgetFrom, trialBudgetHeading, trialBudgetSentence } from "../../lib/apiProblem";
 import { signInHref } from "../../lib/signInHref";
 import { sessionSignInSurfaces } from "../../lib/sessionSurface";
 import { isUnansweredProblem } from "../../lib/apiProblem";
@@ -38,11 +38,15 @@ export interface ParsedEngineeringError {
   code?: string;
   requestId?: string;
   rawDetails?: string;
-  severity: "FATAL" | "DIVERGENCE" | "VALIDATION" | "SYSTEM" | "SESSION" | "ACCESS" | "NETWORK";
+  severity: "FATAL" | "DIVERGENCE" | "VALIDATION" | "SYSTEM" | "SESSION" | "ACCESS" | "NETWORK" | "BUDGET";
   /** The API refused the request because the sign-in session is gone. Never a solver fault. */
   sessionEnded?: boolean;
   /** The account is signed in but is not entitled to this run (403). */
   accessDenied?: boolean;
+  /** The trial's own budget is spent or expired: not access, not the session. */
+  trialBudget?: boolean;
+  budgetHeading?: string;
+  budgetBody?: string;
   /** The request never reached the server: no status exists, because nothing answered. */
   networkFailure?: boolean;
 }
@@ -154,6 +158,38 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
       rawDetails: detailText,
       severity: "SESSION",
       sessionEnded: true,
+    };
+  }
+
+  // A 403 whose detail is the trial's own budget is not an access answer and not a session
+  // one: the person is signed in, the plan includes the run, and the evaluation has used
+  // what it was given. "Sign in again" cannot add runs, so it is not offered here.
+  // The detail the API sent, whether it arrived inside a thrown problem string or on the
+  // ApiProblem object a page kept.
+  const budget = trialBudgetFrom(status, (err as any)?.detail ?? parsedJson?.detail);
+  if (budget) {
+    return {
+      cause: budget.expired
+        ? "The evaluation period for this account has ended."
+        : "The evaluation has used all of its solver runs.",
+      impact: "Nothing was simulated. The solver never ran, so no engineering result was lost.",
+      nextAction: "See the plans, or ask for the evaluation to be extended.",
+      what: "Evaluation budget",
+      where: "Trial runs and trial duration",
+      why: budget.message,
+      whatToDo: "Signing in again will not add runs. Upgrade, or ask for an extension.",
+      whatFailed: trialBudgetHeading(budget),
+      whyFailed: budget.message,
+      whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
+      whatCannotBeClaimed: "Any result from this run. The solver did not start.",
+      whatUserCanDoNext: "Signing in again will not add runs or time. Upgrade, or contact enterprise@suspensionlab.pro.",
+      code,
+      requestId,
+      rawDetails: detailText,
+      severity: "BUDGET",
+      trialBudget: true,
+      budgetHeading: trialBudgetHeading(budget),
+      budgetBody: trialBudgetSentence(budget),
     };
   }
 
@@ -409,35 +445,41 @@ export default function EngineeringErrorDisplay({
 
   // A session or access refusal is not an engineering failure. It gets one sentence, a
   // way back in, and no Retry button: the same call with the same session fails again.
-  if (diag.sessionEnded || diag.accessDenied) {
-    const access = Boolean(diag.accessDenied);
+  if (diag.sessionEnded || diag.accessDenied || diag.trialBudget) {
+    const budget = Boolean(diag.trialBudget);
+    const access = !budget && Boolean(diag.accessDenied);
     // One event, one sign-in surface: the modal that re-authenticates in place is the
     // surface when it is up, and this card then states what happened without offering a
-    // second, weaker route (its link navigates away and leaves the work behind).
-    const surfaces = sessionSignInSurfaces({
-      sessionProblem: !access,
-      modalOpen: Boolean(auth?.sessionExpired),
-    });
+    // second, weaker route (its link navigates away and leaves the work behind). A spent
+    // budget gets no sign-in surface at all: there is nothing to re-authenticate.
+    const surfaces = budget
+      ? { cardDismiss: Boolean(onDismiss), cardSignIn: false }
+      : sessionSignInSurfaces({
+          sessionProblem: !access,
+          modalOpen: Boolean(auth?.sessionExpired),
+        });
     return (
       <div
         role="alert"
         aria-live="assertive"
         data-testid="engineering-error-session"
-        className="p-5 rounded-2xl bg-[#111116] border border-amber-500/40 text-white shadow-2xl space-y-3 my-4 animate-in fade-in zoom-in-95 duration-150"
+        className="p-5 rounded-2xl bg-[#111116] border border-slate-500/40 text-white shadow-2xl space-y-3 my-4 animate-in fade-in zoom-in-95 duration-150"
       >
         <div className="flex items-start gap-2.5">
-          <div className="w-8 h-8 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center shrink-0">
-            <XCircle size={18} className="text-amber-400" />
+          <div className="w-8 h-8 rounded-xl bg-slate-500/20 border border-slate-500/40 flex items-center justify-center shrink-0">
+            <XCircle size={18} className="text-slate-300" />
           </div>
           <div>
             <h3 className="font-extrabold text-sm text-white tracking-tight">
-              {access
-                ? "This account does not have access to this run"
-                : "This run did not start: your session ended"}
+              {budget
+                ? diag.budgetHeading
+                : access
+                  ? "This account does not have access to this run"
+                  : "This run did not start: your session ended"}
             </h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-300">
               {/* The heading already says the session ended; repeating it here said it twice. */}
-              {access ? diag.whyFailed : diag.whatToDo}
+              {budget ? diag.budgetBody : access ? diag.whyFailed : diag.whatToDo}
             </p>
             {diag.requestId && (
               <div className="mt-1 text-xs font-mono text-gray-400">
@@ -455,11 +497,20 @@ export default function EngineeringErrorDisplay({
               Cancel
             </button>
           )}
+          {budget && (
+            <a
+              href="/pricing"
+              data-testid="engineering-error-plans"
+              className="px-4 py-1.5 bg-amber-400 text-carbon font-bold text-xs rounded-xl hover:bg-amber-300 flex items-center gap-1.5 transition-colors"
+            >
+              See plans
+            </a>
+          )}
           {surfaces.cardSignIn && (
             <a
               href={signInHref(pathname)}
               data-testid="engineering-error-signin"
-              className="px-4 py-1.5 bg-amber-400 text-carbon font-bold text-xs rounded-xl hover:bg-amber-300 flex items-center gap-1.5 transition-colors"
+              className="px-4 py-1.5 bg-slate-300 text-carbon font-bold text-xs rounded-xl hover:bg-slate-200 flex items-center gap-1.5 transition-colors"
             >
               <LogIn size={13} />
               Sign in again

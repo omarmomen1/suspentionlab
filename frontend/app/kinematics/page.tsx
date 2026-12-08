@@ -337,7 +337,7 @@ function plotLayout(
       x1: currentTravel,
       y0: 0,
       y1: 1,
-      line: { color: "#fbbf24", width: 2, dash: "dot" },
+      line: { color: "#e2e8f0", width: 2, dash: "dot" },
     },
   ];
 
@@ -377,7 +377,7 @@ function plotLayout(
       y: 0.98,
       text: "BUMP",
       showarrow: false,
-      font: { size: 9, color: "#fb923c" },
+      font: { size: 9, color: "#94A3B8" },
     },
     {
       xref: "x",
@@ -400,15 +400,18 @@ function plotLayout(
   };
 }
 
+// Dark surface, one lime accent (the signal colour in the theme), no orange.
+// violet, amber, orange and candidateAmber were all the same #F59E0B orange under four
+// names, so this page carried orange in its KPI cards and two chart traces.
 const COLORS = {
   cyan: "#06B6D4",
-  violet: "#F59E0B",
-  amber: "#F59E0B",
+  violet: "#8B5CF6",
+  neutral: "#E2E8F0", // warnings and secondary series read as neutral light, not a third hue
   emerald: "#10B981",
   rose: "#F43F5E",
   blue: "#06B6D4",
-  orange: "#F59E0B",
-  candidateAmber: "#F59E0B",
+  sky: "#38BDF8",
+  candidateB: "#10B981",
   candidateViolet: "#10B981",
 };
 
@@ -434,7 +437,7 @@ function KPICard({
   return (
     <div
       className={`bg-[#0b0c12] border rounded-xl p-2.5 flex flex-col gap-0.5 shadow-sm transition-colors ${
-        isOutOfBand ? "border-amber-500/60 bg-amber-950/10" : "border-[#1d202b] hover:border-[#2a2f42]"
+        isOutOfBand ? "border-slate-500/60 bg-slate-900/10" : "border-[#1d202b] hover:border-[#2a2f42]"
       }`}
     >
       <div className="flex items-center justify-between">
@@ -442,7 +445,7 @@ function KPICard({
           {label}
         </span>
         {isOutOfBand && (
-          <span className="text-xs font-mono px-1 py-0.2 rounded bg-amber-500/20 text-amber-300 font-bold">
+          <span className="text-xs font-mono px-1 py-0.2 rounded bg-slate-500/20 text-slate-200 font-bold">
             OUT
           </span>
         )}
@@ -1119,9 +1122,9 @@ export default function KinematicsPage() {
               type="button"
               onClick={() => setIsQuestionModalOpen(true)}
               title="Ask Design Engineering Question (Sensitivity-Based Recommendations)"
-              className="flex items-center gap-1.5 rounded-lg border border-[#222536] bg-[#10121a] px-2.5 py-1 text-xs font-semibold text-amber-300 transition hover:bg-[#181b28]"
+              className="flex items-center gap-1.5 rounded-lg border border-[#222536] bg-[#10121a] px-2.5 py-1 text-xs font-semibold text-slate-200 transition hover:bg-[#181b28]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-amber-400" />
+              <Sparkles className="h-3.5 w-3.5 text-slate-300" />
               <span>Ask Question</span>
             </button>
             <button
@@ -1367,7 +1370,7 @@ export default function KinematicsPage() {
                     className={`font-bold px-2 py-0.5 rounded text-xs ${
                       ((result?.active_backend || backendInfo.backend || "").toLowerCase().includes("cpp") || (result?.active_backend || backendInfo.backend || "").toLowerCase().includes("c++"))
                         ? "bg-cyan-950/60 text-cyan-300 border border-cyan-800/50"
-                        : "bg-amber-950/40 text-amber-300 border border-amber-800/50"
+                        : "bg-slate-900/40 text-slate-200 border border-slate-700/50"
                     }`}
                   >
                     {result?.active_backend || backendInfo.backend || "python_reference"}
@@ -1400,9 +1403,9 @@ export default function KinematicsPage() {
               (backendInfo.fallback || Boolean(result?.fallback_reason) || result?.requested_backend === "cpp" || result?.requested_backend === "auto" || !backendInfo.cpp_loaded)) && (
               <div
                 data-testid="solver-fallback-banner"
-                className="bg-amber-950/30 border border-amber-500/40 rounded-lg p-2.5 flex items-center gap-2.5 text-xs text-amber-200"
+                className="bg-slate-900/30 border border-slate-500/40 rounded-lg p-2.5 flex items-center gap-2.5 text-xs text-slate-100"
               >
-                <AlertTriangle className="w-4 h-4 text-amber-400 flex-shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-slate-300 flex-shrink-0" />
                 <span>Python reference solver active (C++ module not deployed on this host). Results identical, computation slower.</span>
               </div>
             )}
@@ -1497,14 +1500,14 @@ export default function KinematicsPage() {
               value={currentCaster}
               unit="°"
               sub="Steering axis caster angle"
-              color={COLORS.amber}
+              color={COLORS.neutral}
             />
             <KPICard
               label="8. KPI"
               value={currentKPI}
               unit="°"
               sub="Kingpin angle"
-              color={COLORS.orange}
+              color={COLORS.sky}
             />
             <KPICard
               label="9. Scrub Radius"
@@ -1532,7 +1535,7 @@ export default function KinematicsPage() {
               </div>
               <div>
                 <span className="text-gray-400">dToe/dz (Bump Steer): </span>
-                <span className="font-bold text-amber-300">{currentToeGain.toFixed(2)} °/100mm</span>
+                <span className="font-bold text-slate-200">{currentToeGain.toFixed(2)} °/100mm</span>
               </div>
               <div>
                 <span className="text-gray-400">dRC/dz (Migration Rate): </span>
@@ -1540,7 +1543,7 @@ export default function KinematicsPage() {
               </div>
               <div>
                 <span className="text-gray-400">RC Lateral (Y): </span>
-                <span className="font-bold text-amber-300">{currentRCLateral.toFixed(1)} mm</span>
+                <span className="font-bold text-slate-200">{currentRCLateral.toFixed(1)} mm</span>
               </div>
             </div>
           </div>
@@ -1762,7 +1765,7 @@ export default function KinematicsPage() {
                             name: "Setup B — Camber Angle",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                           {
                             x: dzB,
@@ -1842,7 +1845,7 @@ export default function KinematicsPage() {
                             name: "Setup B — RC Height (Z)",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                           {
                             x: dzB,
@@ -1927,7 +1930,7 @@ export default function KinematicsPage() {
                             name: "Setup B — Camber Gain [°/100mm]",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                         ]
                       : []),
@@ -2002,7 +2005,7 @@ export default function KinematicsPage() {
                               name: "Setup B — Motion Ratio",
                               type: "scatter" as const,
                               mode: "lines" as const,
-                              line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                              line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                             },
                           ]
                         : []),
@@ -2054,7 +2057,7 @@ export default function KinematicsPage() {
                       name: isComparisonMode ? "Setup A — Wheelbase Change" : "Wheelbase Change",
                       type: "scatter",
                       mode: "lines",
-                      line: { color: COLORS.orange, width: 2, dash: "dash" },
+                      line: { color: COLORS.sky, width: 2, dash: "dash" },
                     },
                     ...(isComparisonMode && resultB
                       ? [
@@ -2064,7 +2067,7 @@ export default function KinematicsPage() {
                             name: "Setup B — Track Width Change",
                             type: "scatter" as const,
                             mode: "lines" as const,
-                            line: { color: COLORS.candidateAmber, width: 2.5, dash: "dot" as const },
+                            line: { color: COLORS.candidateB, width: 2.5, dash: "dot" as const },
                           },
                         ]
                       : []),
@@ -2105,7 +2108,7 @@ export default function KinematicsPage() {
                       name: "Caster Angle",
                       type: "scatter",
                       mode: "lines",
-                      line: { color: COLORS.amber, width: 2.5 },
+                      line: { color: COLORS.neutral, width: 2.5 },
                     },
                     {
                       x: dz,
@@ -2113,7 +2116,7 @@ export default function KinematicsPage() {
                       name: "Kingpin Inclination (KPI)",
                       type: "scatter",
                       mode: "lines",
-                      line: { color: COLORS.orange, width: 2, dash: "dot" },
+                      line: { color: COLORS.sky, width: 2, dash: "dot" },
                     },
                     {
                       x: dz,

@@ -33,7 +33,7 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
 }
 
 export function ParameterInput({
-  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle
+  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false
 }: {
   label: string; val: number; unit: string;
   step?: number; min?: number; onChange: (v: number) => void;
@@ -44,6 +44,10 @@ export function ParameterInput({
    *  input beside it. hintTitle carries the full sentence as a tooltip. */
   hint?: string;
   hintTitle?: string;
+  /** Put the hint on its own line under the whole row, full width, instead of
+   *  in the label column. Use where the label column is too narrow to carry
+   *  both without wrapping into a narrow gutter. */
+  hintBelow?: boolean;
 }) {
   const [localVal, setLocalVal] = useState(val.toString());
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
@@ -78,11 +82,11 @@ export function ParameterInput({
     }
   };
 
-  return (
+  const row = (
     <div className="flex justify-between items-center gap-2">
       <label htmlFor={id} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight cursor-pointer hover:text-gray-200 transition-colors">
         {label}
-        {hint && (
+        {hint && !hintBelow && (
           <span
             className="block text-xs font-normal leading-snug text-zinc-500"
             title={hintTitle ?? hint}
@@ -111,6 +115,19 @@ export function ParameterInput({
           {unit}
         </span>
       </div>
+    </div>
+  );
+
+  if (!hintBelow) return row;
+
+  return (
+    <div>
+      {row}
+      {hint && (
+        <p className="mt-0.5 text-xs leading-snug text-zinc-500" title={hintTitle ?? hint}>
+          {hint}
+        </p>
+      )}
     </div>
   );
 }

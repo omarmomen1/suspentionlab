@@ -33,7 +33,7 @@ import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis } from "../../lib/handlingRun";
-import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange } from "../../lib/handlingRequests";
+import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
 import EnvelopePlot from "../../components/v2/instruments/EnvelopePlot";
@@ -148,6 +148,9 @@ function HandlingDashboard() {
   const [validityData, setValidityData] = useState<any | null>(null);
   const [provenanceData, setProvenanceData] = useState<any | null>(null);
   const [assumptionsWarnings, setAssumptionsWarnings] = useState<string[]>([]);
+  // Where the unsprung mass on screen came from. Nothing else on the page can reveal it, and the
+  // number decides the sprung mass the solver runs on.
+  const [unsprungSource, setUnsprungSource] = useState<"assumed" | "vehicle">("assumed");
   const [showValidityModal, setShowValidityModal] = useState(false);
   const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
 
@@ -159,6 +162,9 @@ function HandlingDashboard() {
     maneuver_type: "step_steer",
     v_init_kph: 100.0,
     m: 1200.0,
+    // Per axle, both corners together, which is the basis the handling model uses.
+    m_uf: UNSPRUNG_DEFAULT_KG_PER_AXLE,
+    m_ur: UNSPRUNG_DEFAULT_KG_PER_AXLE,
     h_cg: 0.40,
     roll_dist: 0.55,
     K_spring_f: 30000.0,
@@ -180,7 +186,7 @@ function HandlingDashboard() {
 
   // Seed mass/CoG/track from the shared Workspace vehicle when it changes, so
   // handling analysis never runs against a split-brain hardcoded car.
-  const { vehicle: workspaceVehicle, activeVehicleContext } = useWorkspace();
+  const { vehicle: workspaceVehicle, activeVehicleContext, setVehicle } = useWorkspace();
   const handlingSeededFor = useRef<string | null>(null);
   const handlingBaseline = useRef(createSolveBaseline());
   useEffect(() => {
@@ -208,6 +214,14 @@ function HandlingDashboard() {
         tw_f: workspaceVehicle.track_width_m ?? p.tw_f,
         tw_r: workspaceVehicle.track_width_m ?? p.tw_r,
       }));
+      // Unsprung mass is stored per corner on a vehicle and the handling model takes it per axle,
+      // so a vehicle's figure doubles on the way in. A vehicle that carries none leaves the stated
+      // default in place, and the notice above the panels says which of the two is in use.
+      const vehicleUnsprung = workspaceVehicle.unsprung_mass_kg;
+      if (typeof vehicleUnsprung === "number" && vehicleUnsprung > 0) {
+        setUnsprungSource("vehicle");
+        setParams((p: any) => ({ ...p, m_uf: 2 * vehicleUnsprung, m_ur: 2 * vehicleUnsprung }));
+      }
     }
   }, [workspaceVehicle]);
 
@@ -228,6 +242,14 @@ function HandlingDashboard() {
   const kRollRear = rollStiffnessRear(params);
   const computedRollDist = rollDistribution(params);
   const trackUsed = trackUsedLabel(params);
+
+  // Unsprung mass is the one number on this page that no workspace vehicle has supplied yet, so the
+  // page names the value it used and where it came from, beside the server's own assumption notices.
+  const unsprungNotice =
+    unsprungSource === "assumed"
+      ? `Unsprung mass assumed: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle (both corners together). No workspace vehicle carries an unsprung mass, so this is the stated default, not a measurement.`
+      : `Unsprung mass from the workspace vehicle: ${params.m_uf.toFixed(1)} kg front and ${params.m_ur.toFixed(1)} kg rear, per axle (its per-corner figure doubled). It is saved with the vehicle, so it is a saved figure rather than a measurement.`;
+  const shownAssumptions = [unsprungNotice, ...assumptionsWarnings];
 
   // Spend a run on mount only where the page policy allows it. Handling does
   // not: the workspace vehicle is seeded a tick after mount, so a mount run is
@@ -502,7 +524,7 @@ function HandlingDashboard() {
         <div
           role="status"
           data-testid="unsolved-changes-note"
-          className="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100/90"
+          className="mb-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           These results were solved for the previous parameters. Press Solve Handling to update them.
         </div>
@@ -698,6 +720,8 @@ function HandlingDashboard() {
             { label: "CG height", value: params.h_cg.toFixed(2), unit: "m" },
             { label: "Track width F", value: params.tw_f.toFixed(2), unit: "m" },
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
+            { label: "Unsprung mass F", value: params.m_uf.toFixed(1), unit: "kg/axle" },
+            { label: "Unsprung mass R", value: params.m_ur.toFixed(1), unit: "kg/axle" },
             { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
@@ -725,7 +749,8 @@ function HandlingDashboard() {
               Assumed vehicle. These parameters start from a generic car and are replaced when a workspace vehicle is
               loaded; anything not taken from your own car is an assumption, not a measurement. &quot;Roll
               distribution&quot; is computed from the spring and ARB rates below and only falls back to the 0.55 input
-              when both roll stiffnesses are zero.
+              when both roll stiffnesses are zero. Unsprung mass is per axle, both corners together, and the notice
+              above the panels names the value in use and where it came from.
             </p>
             <ParamSection title="Test Conditions">
               <ParameterInput
@@ -843,6 +868,36 @@ function HandlingDashboard() {
                 step={0.02}
                 onChange={(v) => setParams({ ...params, h_cg: v })}
               />
+              <ParameterInput
+                label="Unsprung Mass F"
+                hint="kg per axle (both corners)"
+                hintTitle="The handling model takes unsprung mass per axle, so this is both front corners together, not one corner."
+                val={params.m_uf}
+                unit="kg/axle"
+                step={5.0}
+                min={0.0}
+                onChange={(v) => {
+                  // Saved with the workspace vehicle, so the figure survives a reload and the notice
+                  // above the panels names it as a saved value rather than a measurement.
+                  setUnsprungSource("vehicle");
+                  setParams({ ...params, m_uf: v });
+                  setVehicle({ unsprung_mass_kg: v / 2 });
+                }}
+              />
+              <ParameterInput
+                label="Unsprung Mass R"
+                hint="kg per axle (both corners)"
+                hintTitle="The handling model takes unsprung mass per axle, so this is both rear corners together, not one corner."
+                val={params.m_ur}
+                unit="kg/axle"
+                step={5.0}
+                min={0.0}
+                onChange={(v) => {
+                  setUnsprungSource("vehicle");
+                  setParams({ ...params, m_ur: v });
+                  setVehicle({ unsprung_mass_kg: v / 2 });
+                }}
+              />
             </ParamSection>
 
             <ParamSection title="External Inputs">
@@ -874,12 +929,12 @@ function HandlingDashboard() {
       >
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
-          {assumptionsWarnings.length > 0 && (
+          {shownAssumptions.length > 0 && (
             <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
               <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
               <div className="space-y-0.5">
                 <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
-                <span>{assumptionsWarnings.join(" • ")}</span>
+                <span>{shownAssumptions.join(" • ")}</span>
               </div>
             </div>
           )}
@@ -1245,14 +1300,14 @@ function HandlingDashboard() {
                   )}
 
                   {tireState?.kind === "interpolated" && (
-                    <div className="text-xs text-amber-300/90">
+                    <div className="text-xs text-slate-200/90">
                       No solved row at {TIRE_STATE_AY_G.toFixed(2)} g. These values are interpolated between the
                       solved rows at {tireState.below_g.toFixed(3)} g and {tireState.above_g.toFixed(3)} g, so they are
                       derived, not solved.
                     </div>
                   )}
                   {tireState?.kind === "unreachable" && (
-                    <div className="text-xs text-amber-300/90">
+                    <div className="text-xs text-slate-200/90">
                       This sweep does not reach {TIRE_STATE_AY_G.toFixed(2)} g (rows run {tireState.min_g.toFixed(3)} to{" "}
                       {tireState.max_g.toFixed(3)} g), so there is no tire state to show at this operating point.
                     </div>

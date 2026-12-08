@@ -9,9 +9,22 @@ import CommandCenterWorkspace from "../components/CommandCenterWorkspace";
 import BenchmarkWall from "../components/v2/BenchmarkWall";
 import StatusPill from "../components/v2/StatusPill";
 
+// The 3D canvas is a client-side chunk. While it loads, the panel says what it is about to
+// show instead of sitting there as an empty bordered box, which reads as a broken page on a
+// cold start or a slow connection.
 const LandingHero3D = dynamic(() => import("../components/v2/LandingHero3D"), {
   ssr: false,
-  loading: () => <div className="h-[360px] border border-hairline bg-panel" />,
+  loading: () => (
+    <div data-testid="landing-hero-loading" className="h-[360px] border border-hairline bg-panel p-4">
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">
+        Loading the front-view schematic
+      </p>
+      <p className="mt-2 text-xs text-gray-400">
+        Schematic double-wishbone, front view, default formula-car hardpoints. Animated bump and droop
+        of about +/-50 mm. Not a solver output.
+      </p>
+    </div>
+  ),
 });
 
 // Claims ledger. Every row names its evidence.

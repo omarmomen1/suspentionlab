@@ -325,7 +325,7 @@ export default function DigitalTwinPage() {
       { label: "Track", value: operationalState.track_ref },
       { label: "Model version", value: operationalState.model_health.model_version },
       { label: "Solver", value: operationalState.model_health.parameter_lineage.solver },
-      { label: "Last telemetry", value: (() => { const d = new Date(operationalState.model_health.last_telemetry_update); return Number.isNaN(d.getTime()) ? String(operationalState.model_health.last_telemetry_update) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); })() },
+      { label: "Last telemetry", value: (() => { const raw = operationalState.model_health.last_telemetry_update; if (!raw) return "No telemetry connected"; const d = new Date(raw); return Number.isNaN(d.getTime()) ? String(raw) : d.toLocaleString(undefined, { year: "numeric", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); })() },
     );
     for (const st of operationalState.virtual_vehicle_belief.operational_states) {
       if (typeof st.estimated === "number") numberRows.push({ label: st.name, value: st.estimated.toFixed(1), unit: st.unit });

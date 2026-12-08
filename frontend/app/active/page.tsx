@@ -18,6 +18,7 @@ import PanelDeck, { usePanelDeck } from "../../components/records/PanelDeck";
 import { LIME, MUTED } from "../../lib/chartTheme";
 import { ACTIVE_PANELS as PANELS, ACTIVE_INVENTORY as INVENTORY } from "./inventory";
 import { hoverLabel } from "../../components/sim/theme";
+import { cornerBasisNotice, springRateHint, wheelRateNPerM } from "../../lib/activeBasis";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -65,17 +66,20 @@ function ParamSection({ title, children }: { title: string; children: React.Reac
   );
 }
 
-function ParameterInput({ label, val, unit, step = 1, min, onChange }: { label: string; val: number; unit: string; step?: number; min?: number; onChange: (v: number) => void; }) {
+function ParameterInput({ label, val, unit, step = 1, min, hint, onChange }: { label: string; val: number; unit: string; step?: number; min?: number; hint?: string; onChange: (v: number) => void; }) {
   const inputId = `active-param-${label.toLowerCase().replace(/[^a-z0-9]/g, "-")}`;
   return (
-    <div className="flex justify-between items-center gap-2">
-      <label htmlFor={inputId} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight">{label}</label>
-      <div className="relative shrink-0">
-        <input id={inputId} aria-label={`${label} (${unit})`} type="number" step={step} value={val} min={min} onChange={(e) => onChange(Number(e.target.value))}
-          className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none focus:border-signal/60 focus:ring-1 focus:ring-signal/15 transition-all"
-        />
-        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">{unit}</span>
+    <div className="space-y-0.5">
+      <div className="flex justify-between items-center gap-2">
+        <label htmlFor={inputId} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight">{label}</label>
+        <div className="relative shrink-0">
+          <input id={inputId} aria-label={`${label} (${unit})`} type="number" step={step} value={val} min={min} onChange={(e) => onChange(Number(e.target.value))}
+            className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none focus:border-signal/60 focus:ring-1 focus:ring-signal/15 transition-all"
+          />
+          <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">{unit}</span>
+        </div>
       </div>
+      {hint && <p className="text-xs leading-snug text-zinc-500">{hint}</p>}
     </div>
   );
 }
@@ -201,9 +205,10 @@ function ActiveSuspensionDashboard() {
   const rows = [
     { label: "Skyhook gain", value: String(params.c_sky), unit: "Ns/m" },
     { label: "MR base damping", value: String(params.c_min), unit: "Ns/m" },
-    { label: "Sprung mass", value: String(params.m_s), unit: "kg" },
-    { label: "Unsprung mass", value: String(params.m_u), unit: "kg" },
-    { label: "Spring rate", value: String(params.k_s), unit: "N/m" },
+    { label: "Sprung mass (per corner)", value: String(params.m_s), unit: "kg" },
+    { label: "Unsprung mass (per corner)", value: String(params.m_u), unit: "kg" },
+    { label: "Spring rate (at seat)", value: String(params.k_s), unit: "N/m" },
+    { label: "Wheel rate", value: wheelRateNPerM(params.k_s, params.MR).toFixed(1), unit: "N/m" },
     { label: "Tire stiffness", value: String(params.k_t), unit: "N/m" },
     { label: "Motion ratio", value: String(params.MR) },
     { label: "Bump height", value: String(params.bump_height), unit: "m" },
@@ -262,15 +267,18 @@ function ActiveSuspensionDashboard() {
     >
       <div className="flex flex-col gap-3">
         <StudioCard title="Parameters" testId="active-parameters">
+          <p className="mb-3 text-xs leading-relaxed text-zinc-400" data-testid="active-corner-basis">
+            {cornerBasisNotice(params.m_s, params.m_u)}
+          </p>
           <div className="grid gap-5 md:grid-cols-3">
             <ParamSection title="Skyhook Controller">
               <ParameterInput label="Skyhook Gain" val={params.c_sky} unit="Ns/m" step={100} onChange={(v) => setParams({ ...params, c_sky: v })} />
               <ParameterInput label="MR Base Damping" val={params.c_min} unit="Ns/m" step={50} onChange={(v) => setParams({ ...params, c_min: v })} />
             </ParamSection>
             <ParamSection title="Physical Plant">
-              <ParameterInput label="Sprung Mass" val={params.m_s} unit="kg" onChange={(v) => setParams({ ...params, m_s: v })} />
-              <ParameterInput label="Unsprung Mass" val={params.m_u} unit="kg" onChange={(v) => setParams({ ...params, m_u: v })} />
-              <ParameterInput label="Spring Rate" val={params.k_s} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_s: v })} />
+              <ParameterInput label="Sprung Mass (per corner)" val={params.m_s} unit="kg" onChange={(v) => setParams({ ...params, m_s: v })} />
+              <ParameterInput label="Unsprung Mass (per corner)" val={params.m_u} unit="kg" onChange={(v) => setParams({ ...params, m_u: v })} />
+              <ParameterInput label="Spring Rate (at seat)" val={params.k_s} unit="N/m" step={500} hint={springRateHint(params.k_s, params.MR)} onChange={(v) => setParams({ ...params, k_s: v })} />
               <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m" step={5000} onChange={(v) => setParams({ ...params, k_t: v })} />
               <ParameterInput label="Motion Ratio" val={params.MR} unit="" step={0.05} onChange={(v) => setParams({ ...params, MR: v })} />
             </ParamSection>

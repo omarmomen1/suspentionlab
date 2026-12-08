@@ -62,7 +62,7 @@ export default function KinematicsComparisonPanel({
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-mono font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40">
+      <span className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded font-mono font-bold bg-slate-500/20 text-slate-200 border border-slate-500/40">
         <HelpCircle className="w-3 h-3" /> [HYPOTHESIZED]
       </span>
     );
@@ -114,7 +114,7 @@ export default function KinematicsComparisonPanel({
 
           {/* Setup B */}
           <div className="flex items-center gap-1.5 bg-slate-800/80 px-2.5 py-1.5 rounded-lg border border-slate-700 text-xs">
-            <span className="text-amber-400 font-bold font-mono">B:</span>
+            <span className="text-slate-300 font-bold font-mono">B:</span>
             <select
               data-testid="setup-b-select"
               value={selectedSetupBId}
@@ -231,8 +231,8 @@ export default function KinematicsComparisonPanel({
             </div>
 
             {/* What got worse */}
-            <div className="bg-amber-950/20 border border-amber-800/40 rounded-lg p-3">
-              <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-400 mb-1.5">
+            <div className="bg-slate-900/20 border border-slate-700/40 rounded-lg p-3">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-300 mb-1.5">
                 <AlertTriangle className="w-3.5 h-3.5" /> Tradeoffs & Degradations in Setup B
               </div>
               {!comparison.what_got_worse || comparison.what_got_worse.length === 0 ? (
@@ -243,7 +243,7 @@ export default function KinematicsComparisonPanel({
                     const text = typeof item === "string" ? item : (item.explanation || item.metric || JSON.stringify(item));
                     return (
                       <li key={idx} className="flex items-start gap-1.5">
-                        <span className="text-amber-400 font-bold">•</span>
+                        <span className="text-slate-300 font-bold">•</span>
                         <span>{text}</span>
                       </li>
                     );
@@ -348,7 +348,7 @@ export default function KinematicsComparisonPanel({
                           ? "text-slate-400"
                           : deltaStatic > 0
                           ? "text-emerald-400"
-                          : "text-amber-400";
+                          : "text-slate-300";
 
                       return (
                         <tr key={idx} className="hover:bg-slate-800/40 transition">
@@ -418,7 +418,7 @@ export default function KinematicsComparisonPanel({
                         <td className="p-2.5 text-right font-bold">
                           {row.deltaZ >= 0 ? `+${row.deltaZ.toFixed(1)}` : row.deltaZ.toFixed(1)}
                         </td>
-                        <td className="p-2.5 text-right font-bold text-amber-400">
+                        <td className="p-2.5 text-right font-bold text-slate-300">
                           {row.magnitude.toFixed(2)}
                         </td>
                       </tr>

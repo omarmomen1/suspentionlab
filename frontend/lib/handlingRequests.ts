@@ -11,8 +11,16 @@
  * 1.65).
  */
 
+/** The unsprung mass /handling sends when no vehicle carries one: 100 kg per axle, named on screen so
+ *  it is never mistaken for a measurement. */
+export const UNSPRUNG_DEFAULT_KG_PER_AXLE = 100.0;
+
 export interface HandlingPageParams {
   m: number;
+  /** Unsprung mass, front AXLE: both front corners together (kg). The handling model is per axle. */
+  m_uf: number;
+  /** Unsprung mass, rear AXLE: both rear corners together (kg). */
+  m_ur: number;
   h_cg: number;
   K_spring_f: number;
   K_spring_r: number;
@@ -38,6 +46,11 @@ export function frontRollShare(p: Pick<HandlingPageParams, "K_spring_f" | "K_spr
 export function handlingSolverParams(p: HandlingPageParams): Record<string, unknown> {
   return {
     m: p.m,
+    // Sent explicitly, per axle, because unsprung mass is a property of the axles: the backend keeps
+    // it as given and takes the sprung mass out of the total, so this figure does not move when the
+    // car's total mass does.
+    m_uf: p.m_uf,
+    m_ur: p.m_ur,
     h_cg: p.h_cg,
     roll_dist: frontRollShare(p, p.roll_dist),
     K_spring_f: p.K_spring_f,

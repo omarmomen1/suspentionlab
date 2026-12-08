@@ -103,7 +103,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
           type="button"
           onClick={() => void retryEntitlement()}
           aria-label="The access check did not come back. Check access again"
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 text-xs font-semibold text-amber-200 hover:bg-amber-500/20"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-500/40 bg-slate-500/10 text-xs font-semibold text-slate-100 hover:bg-slate-500/20"
         >
           Check access again
         </button>
@@ -114,7 +114,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
         role="status"
         aria-live="polite"
         data-testid="plan-gate-retry"
-        className="my-8 mx-auto max-w-xl rounded-2xl bg-[#0e0f14] border border-amber-500/30 p-6 text-center space-y-3"
+        className="my-8 mx-auto max-w-xl rounded-2xl bg-[#0e0f14] border border-slate-500/30 p-6 text-center space-y-3"
       >
         <p className="text-sm font-semibold text-white">We could not confirm your plan just now</p>
         <p className="text-xs text-slate-300 leading-relaxed">
