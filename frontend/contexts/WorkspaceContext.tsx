@@ -10,6 +10,9 @@ export interface VehicleState {
   wheelbase_m: number;
   track_width_m: number;
   cg_height_m: number;
+  /** Unsprung mass per corner (kg), when the vehicle carries one. The handling model takes it per
+   *  axle, so a page using it doubles it. */
+  unsprung_mass_kg?: number;
 }
 
 export interface SetupState {
