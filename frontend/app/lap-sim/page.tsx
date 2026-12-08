@@ -1153,6 +1153,28 @@ const GT3_BASELINE_PROFILE: CoupledVehicleConfig = {
   track_width_r: 1.60,
 };
 
+/**
+ * Field-for-field description of a canonical baseline profile, read from the profile itself.
+ * The test-conditions card uses it so the prose always describes the car the run uses
+ * instead of a hard-coded copy of another page's defaults.
+ */
+function baselineDescription(p: CoupledVehicleConfig): string {
+  return [
+    `${p.mass} kg`,
+    `${p.power_kw} kW`,
+    `tire peak grip ${p.tire_mu.toFixed(2)}`,
+    `${p.brake_bias_front}% front brake bias`,
+    `Cl ${p.cl.toFixed(2)} / Cd ${p.cd.toFixed(2)} over ${p.frontal_area.toFixed(2)} m2 at ${p.aero_balance_front}% front aero balance`,
+    `${p.front_spring_rate}/${p.rear_spring_rate} N/mm springs`,
+    `${p.front_arb}/${p.rear_arb} N/mm anti-roll bars`,
+    `roll centres ${p.front_rc_height}/${p.rear_rc_height} mm`,
+    `static ride heights ${p.static_rh_front_mm}/${p.static_rh_rear_mm} mm`,
+    `${p.wheelbase.toFixed(2)} m wheelbase`,
+    `CG ${p.cog_dist_front.toFixed(2)} m behind the front axle at ${p.h_cog.toFixed(2)} m`,
+    `tracks ${p.track_width_f.toFixed(2)}/${p.track_width_r.toFixed(2)} m`,
+  ].join(", ");
+}
+
 // ─── Main ApexSim Cockpit Component ───────────────────────────────────────────
 
 /** Model limit half-axes [g] from the solver envelope. Undefined when the envelope has no data (nothing is invented). */
@@ -1918,6 +1940,10 @@ export default function LapSimPage() {
     kpiRow("Ride height R", num(cfg.static_rh_rear_mm, 0), "mm"),
   ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
 
+  const baselineProfile =
+    selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
+      ? FSAE_EV_PROFILE
+      : GT3_BASELINE_PROFILE;
   const vehicleLabel =
     selectedCircuitId === "fsae_michigan" || selectedCircuitId === "fsae_endurance"
       ? "Formula Student EV (295 kg / 80 kW)"
@@ -2017,9 +2043,9 @@ export default function LapSimPage() {
             />
             <StudioCard title="Test conditions" testId="lapsim-test-conditions">
               <p className="mb-2 text-xs text-zinc-400" data-testid="lapsim-vehicle-provenance">
-                Assumed car. The default lap-sim vehicle is a class-typical assumption, not your car: 800 kg, CG 0.30 m,
-                Cl 2.20, Cd 0.90, 1.60 m2, a 320-430 N m torque curve and 28 kN of braking. Replace it with a vehicle
-                record and a logged lap before reading the lap time as yours.
+                Assumed car. The Vehicle row below is a class-typical assumption, not your car and not a measured
+                vehicle: {baselineDescription(baselineProfile)}. The vehicle sliders override it for the current
+                run. Replace it with a vehicle record and a logged lap before reading the lap time as yours.
               </p>
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
