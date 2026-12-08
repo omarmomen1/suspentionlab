@@ -310,6 +310,14 @@ async def _load_session_record_db(
     return None
 
 
+class SessionListingUnavailable(RuntimeError):
+    """The stored telemetry sessions could not be read.
+
+    The caller may still hold file-backed sessions, so this is not a hard failure: the list is
+    returned as partial and labelled as partial.
+    """
+
+
 async def _list_session_records_db(
     db: Optional[AsyncSession],
     org_id: Any,
@@ -357,8 +365,10 @@ async def _list_session_records_db(
             })
         return rows
     except Exception as exc:
+        # An unreadable session table is not an empty session table. Returning [] here made a
+        # failed query look like an account that had never uploaded anything.
         logger.warning("Error listing telemetry sessions from database: %s", exc)
-        return []
+        raise SessionListingUnavailable(str(exc)) from exc
 
 
 @router.websocket("/live")
@@ -740,7 +750,13 @@ async def list_telemetry_sessions(
 ):
     """List the uploaded telemetry sessions kept for this organization (Wave 15 item 3)."""
     org_id = user.organization_id or user.user_id
-    db_rows = await _list_session_records_db(db, user.organization_id, user.user_id)
+    unavailable = None
+    try:
+        db_rows = await _list_session_records_db(db, user.organization_id, user.user_id)
+    except SessionListingUnavailable as exc:
+        logger.warning("Stored telemetry sessions unreadable; returning a partial list: %s", exc)
+        db_rows = []
+        unavailable = "stored sessions"
     file_rows = _list_session_records(org_id)
 
     seen_ids = set()
@@ -756,7 +772,19 @@ async def list_telemetry_sessions(
             seen_ids.add(sid)
             combined.append(r)
     combined.sort(key=lambda r: str(r.get("uploaded_at") or ""), reverse=True)
-    return {"count": len(combined), "sessions": combined}
+    return {
+        "count": len(combined),
+        "sessions": combined,
+        # complete=False means sessions may exist that this response does not list. A short list
+        # must not be readable as "you have uploaded nothing".
+        "complete": unavailable is None,
+        "unavailable": unavailable,
+        "warning": (
+            None
+            if unavailable is None
+            else "Some stored sessions could not be read, so this list may be incomplete."
+        ),
+    }
 
 
 @router.get(
