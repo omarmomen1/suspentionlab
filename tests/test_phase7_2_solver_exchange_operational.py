@@ -662,7 +662,7 @@ def test_wpg_01_all_81_protected_physics_files_remain_unchanged():
         data = json.load(f)
 
     physics_hashes = data.get("physics", {})
-    assert len(physics_hashes) == 81, f"Expected 81 physics files, found {len(physics_hashes)}"
+    assert len(physics_hashes) == 82, f"Expected 82 physics files, found {len(physics_hashes)}"
 
     for rel_path, expected_hash in physics_hashes.items():
         full_path = PROJECT_ROOT / rel_path

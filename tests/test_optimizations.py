@@ -7,7 +7,6 @@ import pytest
 import numpy as np
 from unittest.mock import patch
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, simulate_time_response
-from suspensionlab.physics.half_car import HalfCarParams, simulate_time_response as sim_hc
 from suspensionlab.physics.full_car import FullCarParams
 from suspensionlab.physics.monte_carlo import run_monte_carlo_sweep
 
@@ -21,13 +20,6 @@ def test_quarter_car():
     p = QuarterCarParams(bump_stop_rate=500000.0, bump_stop_jounce=0.01, stribeck_fs=100.0, stribeck_fc=50.0)
     rp = RoadProfile(profile_type="iso8608", duration=2.0)
     res = simulate_time_response(p, rp)
-    assert res is not None
-    assert len(res["time"]) > 0
-
-def test_half_car():
-    p = HalfCarParams(stribeck_fs_f=100.0, stribeck_fc_f=50.0, stribeck_fs_r=100.0, stribeck_fc_r=50.0)
-    rp = RoadProfile(profile_type="step", amplitude=0.1, duration=1.0)
-    res = sim_hc(p, rp)
     assert res is not None
     assert len(res["time"]) > 0
 

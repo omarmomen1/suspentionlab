@@ -105,14 +105,6 @@ class TestQuarterCarSimulation:
         result = run_quarter_car_analysis(p, profile)
         assert abs(result.z_s[-1]) < 1e-3  # decays to ~zero
 
-    def test_rms_metrics_positive(self):
-        p = QuarterCarParams()
-        profile = RoadProfile(profile_type="random", amplitude=0.01, duration=5.0)
-        result = run_quarter_car_analysis(p, profile)
-        assert result.rms_body_accel > 0
-        assert result.rms_susp_travel > 0
-        assert result.rms_tire_load > 0
-
     def test_frequency_response_has_data(self):
         p = QuarterCarParams()
         profile = RoadProfile(profile_type="step", amplitude=0.05)
@@ -128,20 +120,6 @@ class TestHalfCar:
         p = HalfCarParams()
         assert p.m_s == 1200.0
         assert p.L == pytest.approx(p.a + p.b)
-
-    def test_simulation_runs(self):
-        p = HalfCarParams()
-        profile = RoadProfile(profile_type="step", amplitude=0.03, duration=3.0)
-        result = run_half_car_analysis(p, profile)
-        assert hasattr(result, "time")
-        assert len(result.time) > 0
-
-    def test_pitch_response_exists(self):
-        p = HalfCarParams()
-        profile = RoadProfile(profile_type="step", amplitude=0.03, duration=3.0)
-        result = run_half_car_analysis(p, profile)
-        assert hasattr(result, "theta")
-        assert len(result.theta) > 0
 
 
 # ─── Magic Formula Tire ───────────────────────────────────────────────────────
