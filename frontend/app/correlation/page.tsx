@@ -91,10 +91,16 @@ function CorrelationCockpitContent() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [parsedTelemetry, setParsedTelemetry] = useState<Record<string, number[]> | null>(null);
   const [derivedChannels, setDerivedChannels] = useState<Record<string, string>>({});
-  const [gCircleStats, setGCircleStats] = useState<{ maxG: number; latG: number; longG: number }>({
-    maxG: 0,
-    latG: 0,
-    longG: 0,
+  // Null until a dataset supplies the channel. A G peak the file does not contain reads as
+  // "not available", never as 0 and never as a default.
+  const [gCircleStats, setGCircleStats] = useState<{
+    maxG: number | null;
+    latG: number | null;
+    longG: number | null;
+  }>({
+    maxG: null,
+    latG: null,
+    longG: null,
   });
 
   // Ingestion & Health State
@@ -481,6 +487,12 @@ function CorrelationCockpitContent() {
       : auditTrail.raw_line_count / datasetRate
     : 0;
 
+  // A peak the dataset does not contain says so; it never borrows a number.
+  const gPeakNumber = (id: string, label: string, value: number | null): CockpitNumber =>
+    value === null
+      ? { id, label, value: "Not available", tone: "plain" }
+      : { id, label, value: value.toFixed(2), unit: "G" };
+
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
       case "correlation.number.samples":
@@ -494,7 +506,7 @@ function CorrelationCockpitContent() {
         return { id, label: "Events Detected", value: `${eventsList.length}`, tone: eventsList.length > 0 ? "warn" : "plain" };
       case "correlation.number.max_g":
         if (!hasTelemetry) return null;
-        return { id, label: "Peak Combined G", value: gCircleStats.maxG.toFixed(2), unit: "G" };
+        return gPeakNumber(id, "Peak Combined G", gCircleStats.maxG);
       case "correlation.number.sample_rate":
         if (!auditTrail) return null;
         return { id, label: "Sample Rate", value: datasetRate.toFixed(0), unit: "Hz", tone: "plain" };
@@ -503,10 +515,10 @@ function CorrelationCockpitContent() {
         return { id, label: "Dataset Duration", value: datasetDuration.toFixed(1), unit: "s", tone: "plain" };
       case "correlation.number.max_lat_g":
         if (!hasTelemetry) return null;
-        return { id, label: "Peak Lateral G", value: gCircleStats.latG.toFixed(2), unit: "G", tone: "plain" };
+        return gPeakNumber(id, "Peak Lateral G", gCircleStats.latG);
       case "correlation.number.max_long_g":
         if (!hasTelemetry) return null;
-        return { id, label: "Peak Longitudinal G", value: gCircleStats.longG.toFixed(2), unit: "G", tone: "plain" };
+        return gPeakNumber(id, "Peak Longitudinal G", gCircleStats.longG);
       default:
         return null;
     }
@@ -517,6 +529,7 @@ function CorrelationCockpitContent() {
 
   const row = (label: string, value: string | null | undefined, unit?: string) =>
     value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
+  const gPeakText = (value: number | null) => (value === null ? "Not available" : value.toFixed(2));
   const correlationNumbersRows = [
     row("Active dataset", activeDatasetName),
     row("Dataset kind", activeDatasetName ? (isSampleDataset ? "Built-in sample" : "Uploaded CSV") : null),
@@ -528,9 +541,9 @@ function CorrelationCockpitContent() {
     row("Timestamp quality", auditTrail ? "Strictly monotonic" : null),
     row("Resampling grid", auditTrail ? "100.0 Hz PCHIP" : null),
     row("Events detected", hasTelemetry ? `${eventsList.length}` : null),
-    row("Peak combined G", hasTelemetry ? gCircleStats.maxG.toFixed(2) : null, "G"),
-    row("Peak lateral G", hasTelemetry ? gCircleStats.latG.toFixed(2) : null, "G"),
-    row("Peak longitudinal G", hasTelemetry ? gCircleStats.longG.toFixed(2) : null, "G"),
+    row("Peak combined G", hasTelemetry ? gPeakText(gCircleStats.maxG) : null, gCircleStats.maxG === null ? undefined : "G"),
+    row("Peak lateral G", hasTelemetry ? gPeakText(gCircleStats.latG) : null, gCircleStats.latG === null ? undefined : "G"),
+    row("Peak longitudinal G", hasTelemetry ? gPeakText(gCircleStats.longG) : null, gCircleStats.longG === null ? undefined : "G"),
     row("Physics model", modelLabel),
     row("Compared channel", activeChannelData?.name ?? null),
     row(
@@ -1344,7 +1357,12 @@ function CorrelationCockpitContent() {
                       </div>
                     ) : (
                       <div className="w-full h-full bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-xs font-mono text-neutral-400 flex items-center">
-                        Peak Resultant Grip Envelope ({activeDatasetName}): <strong className="text-white ml-2">{gCircleStats.maxG.toFixed(2)} G</strong>
+                        Peak Resultant Grip Envelope ({activeDatasetName}):{" "}
+                        <strong className="text-white ml-2">
+                          {gCircleStats.maxG === null
+                            ? "not available - this file has no lateral or longitudinal G channel"
+                            : `${gCircleStats.maxG.toFixed(2)} G`}
+                        </strong>
                       </div>
                     )}
                   </div>

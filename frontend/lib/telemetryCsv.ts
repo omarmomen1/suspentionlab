@@ -134,9 +134,14 @@ export interface ParsedCsvTelemetry {
   }>;
   synthesizedChannels?: string[];
   derivedChannels: Record<string, string>;
-  maxG: number;
-  latG: number;
-  longG: number;
+  /**
+   * Peak |lateral|, |longitudinal| and resultant acceleration in G, computed from the
+   * samples. Null when the file carries no such channel: a file with no G data has no
+   * peak, and a seeded default would read on the page as a measurement.
+   */
+  maxG: number | null;
+  latG: number | null;
+  longG: number | null;
 }
 
 export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
@@ -313,23 +318,34 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     });
   }
 
-  // Compute G-G circle point & peak envelope
-  const latArr = channels["lat_g"] || [];
-  const longArr = channels["long_g"] || [];
-  let maxG = 1.5;
-  let peakLat = 0;
-  let peakLong = 0;
-  const nG = Math.max(latArr.length, longArr.length);
+  // Compute the G-G peaks from the samples themselves. Each starts as null, never as a
+  // plausible number: this block used to start maxG at 1.5 and only raise it, so a file
+  // whose resultant never exceeded 1.5 g displayed "1.50 G" and left both component peaks
+  // at 0.00, which is a default wearing the clothes of a measurement.
+  const latArr = channels["lat_g"];
+  const longArr = channels["long_g"];
+  let maxG: number | null = null;
+  let peakLat: number | null = null;
+  let peakLong: number | null = null;
+  const nG = Math.max(latArr?.length ?? 0, longArr?.length ?? 0);
   for (let i = 0; i < nG; i++) {
-    const gx = latArr[i] ?? 0;
-    const gy = longArr[i] ?? 0;
+    const gx = latArr?.[i] ?? 0;
+    const gy = longArr?.[i] ?? 0;
+    if (!Number.isFinite(gx) || !Number.isFinite(gy)) continue;
     const mag = Math.hypot(gx, gy);
-    if (mag > maxG) {
-      maxG = mag;
-      peakLat = gx;
-      peakLong = gy;
-    }
+    if (maxG === null || mag > maxG) maxG = mag;
   }
+  // Each component peak is the largest magnitude of its own channel, and stays null when
+  // that channel is absent rather than borrowing the other channel's zero.
+  if (latArr) {
+    peakLat = 0;
+    for (const v of latArr) if (Number.isFinite(v) && Math.abs(v) > peakLat) peakLat = Math.abs(v);
+  }
+  if (longArr) {
+    peakLong = 0;
+    for (const v of longArr) if (Number.isFinite(v) && Math.abs(v) > peakLong) peakLong = Math.abs(v);
+  }
+  const round2 = (v: number | null) => (v === null ? null : Number(v.toFixed(2)));
 
   return {
     rawColumns,
@@ -342,8 +358,8 @@ export function parseTelemetryCsv(csvText: string): ParsedCsvTelemetry {
     healthRows,
     synthesizedChannels,
     derivedChannels,
-    maxG: Number(maxG.toFixed(2)),
-    latG: Number(peakLat.toFixed(2)),
-    longG: Number(peakLong.toFixed(2)),
+    maxG: round2(maxG),
+    latG: round2(peakLat),
+    longG: round2(peakLong),
   };
 }
