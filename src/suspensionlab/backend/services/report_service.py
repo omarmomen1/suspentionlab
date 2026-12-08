@@ -902,6 +902,12 @@ async def hydrate_engineering_report(
         "Front Turn-in Grip": front_grip_str,
         "Rear Platform Stability": rear_stability_str,
         "Telemetry Correlation": f"{correlation_pct:.1f} %" if correlation_pct is not None else "UNVALIDATED (No empirical dataset)",
+        # Only present when the run actually applied the Wk weighting. An unweighted RMS is not
+        # a Wk-weighted RMS, and printing one under this label would be the invented-label defect
+        # this pass exists to close; the row is removed below when there is no weighted value.
+        "Wk-Weighted RMS Accel": (
+            f"{rms_body_accel_wk:.4f} m/s²" if rms_body_accel_wk is not None else ""
+        ),
         "Vibration Dose Value (VDV)": (
             f"{vdv:.2f} m/s^1.75" if vdv is not None else VDV_NOT_COMPUTED
         ),
@@ -918,6 +924,8 @@ async def hydrate_engineering_report(
             )
         ),
     }
+    if rms_body_accel_wk is None:
+        metrics.pop("Wk-Weighted RMS Accel", None)
     # The acceleration is labelled by the filter that was actually applied. A run without
     # the Wk weighting gets its own key, so nothing downstream can read an unweighted RMS
     # under an ISO 2631 Wk heading.
