@@ -2,7 +2,7 @@
 
 <!-- BEGIN GENERATED TABLE -->
 
-Measured on `d16b6495` on 2026-12-08 by `scripts/audit/numeric_assertions.py`.
+Measured on `e1fce7b8` on 2026-12-08 by `scripts/audit/numeric_assertions.py`.
 
 A grounded assertion is one whose expected value is reproduced outside the code
 under test, inside the test itself: a closed-form expression, a value loaded from a
