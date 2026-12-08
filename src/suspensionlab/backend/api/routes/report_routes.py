@@ -74,6 +74,27 @@ class DecisionReportVerifyRequest(BaseModel):
     public_key_hex: Optional[str] = None
 
 
+async def _audit_report_generated(db, **kwargs) -> None:
+    """Write the REPORT_GENERATED record, or refuse to issue the report.
+
+    The audit row is the only record that this report was generated, with which hashes and
+    under which signature. A report handed to a customer with no row behind it is a governance
+    claim nobody can check afterwards, so the report is not returned.
+    """
+    from suspensionlab.backend.security.audit import AuditUnavailable, require_audit_event
+
+    try:
+        await require_audit_event(db=db, **kwargs)
+    except AuditUnavailable as exc:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "This report wasn't issued because its audit record couldn't be written. "
+                "Nothing was signed or shared. Try again in a moment."
+            ),
+        ) from exc
+
+
 @router.post("/iso2631", response_class=Response, dependencies=[Depends(require_plan(PlanTier.PRO))])
 async def generate_iso_report(
     request_data: SimulateRequest,
@@ -217,23 +238,20 @@ async def generate_iso_report(
     )
 
     if hasattr(db, "execute"):
-        try:
-            from suspensionlab.backend.security.audit import record_audit_event
-            await record_audit_event(
-                db=db,
-                event_type="REPORT_GENERATED",
-                user_id=getattr(user, "user_id", None),
-                team_id=getattr(user, "team_id", None),
-                artifact_id=result_hash,
-                metadata={
-                    "report_type": "ISO2631",
-                    "input_hash": input_hash,
-                    "result_hash": result_hash,
-                    "solver_version": solver_version,
-                }
-            )
-        except Exception:
-            pass
+        await _audit_report_generated(
+            db,
+            site="report_generation_iso2631",
+            event_type="REPORT_GENERATED",
+            user_id=getattr(user, "user_id", None),
+            team_id=getattr(user, "team_id", None),
+            artifact_id=result_hash,
+            metadata={
+                "report_type": "ISO2631",
+                "input_hash": input_hash,
+                "result_hash": result_hash,
+                "solver_version": solver_version,
+            }
+        )
 
     return Response(
         content=html_content,
@@ -604,28 +622,25 @@ async def generate_engineering_decision_report(
     )
 
     if hasattr(db, "execute"):
-        try:
-            from suspensionlab.backend.security.audit import record_audit_event
-            await record_audit_event(
-                db=db,
-                event_type="REPORT_GENERATED",
-                user_id=getattr(user, "user_id", None),
-                team_id=getattr(user, "team_id", None),
-                artifact_id=sim_id,
-                metadata={
-                    "report_type": "ENGINEERING_DECISION",
-                    "simulation_id": sim_id,
-                    "input_hash": input_hash,
-                    "result_hash": result_hash,
-                    "approval_decision": approval_decision,
-                    "approval_signature": approval_signature,
-                    "ed25519_signature": ed25519_sig,
-                    "authority_public_key": authority_pubkey,
-                    "governance_13_bound": True,
-                }
-            )
-        except Exception:
-            pass
+        await _audit_report_generated(
+            db,
+            site="report_generation_engineering_decision",
+            event_type="REPORT_GENERATED",
+            user_id=getattr(user, "user_id", None),
+            team_id=getattr(user, "team_id", None),
+            artifact_id=sim_id,
+            metadata={
+                "report_type": "ENGINEERING_DECISION",
+                "simulation_id": sim_id,
+                "input_hash": input_hash,
+                "result_hash": result_hash,
+                "approval_decision": approval_decision,
+                "approval_signature": approval_signature,
+                "ed25519_signature": ed25519_sig,
+                "authority_public_key": authority_pubkey,
+                "governance_13_bound": True,
+            }
+        )
 
     response_headers = {
         "Content-Disposition": "inline; filename=engineering_decision_report.html",
@@ -824,6 +839,8 @@ async def update_report_status_endpoint(
     urole = str(user.team_role or user.org_role or "ENGINEER").upper()
     tid = str(user.team_id) if getattr(user, "team_id", None) else None
 
+    from suspensionlab.backend.security.audit import AuditUnavailable
+
     try:
         result = await report_service.set_report_approval_status(
             db=db,
@@ -836,6 +853,14 @@ async def update_report_status_endpoint(
             team_id=tid,
         )
         return result
+    except AuditUnavailable:
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "This approval wasn't recorded because its audit record couldn't be written. "
+                "The report is still unsigned. Try again in a moment."
+            ),
+        )
     except PermissionError as e:
         raise HTTPException(status_code=403, detail=str(e))
     except ValueError as e:
