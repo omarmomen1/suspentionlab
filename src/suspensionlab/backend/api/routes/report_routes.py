@@ -16,6 +16,7 @@ from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.shared_report import SharedReport
 from suspensionlab.backend.services import report_service
+from suspensionlab.backend.services.report_service import TenantScopeError
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
 from suspensionlab.backend.core.compute_governance import bounded_run
 
@@ -293,6 +294,8 @@ async def generate_engineering_decision_report(
             run = await report_service.get_simulation_run(
                 db, str(run_label), str(user.user_id), getattr(user, "team_id", None)
             )
+        except TenantScopeError as e:
+            raise HTTPException(status_code=400, detail=str(e))
         except LookupError:
             raise HTTPException(
                 status_code=404,
@@ -709,6 +712,8 @@ async def hydrate_report_endpoint(
             db, target_id, uid, tid, baseline_run_id=baseline_run_id
         )
         return data
+    except TenantScopeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -761,6 +766,8 @@ async def create_from_run_endpoint(
             "share_url": f"/report/{rep.token}",
             "hydrated": hydrated,
         }
+    except TenantScopeError as e:
+        raise HTTPException(status_code=400, detail=str(e))
     except LookupError as e:
         raise HTTPException(status_code=404, detail=str(e))
     except Exception as e:
@@ -903,6 +910,10 @@ async def verify_decision_report_signature_endpoint(
                 if not val_state and run.model_validity:
                     mv = run.model_validity if isinstance(run.model_validity, dict) else {}
                     val_state = mv.get("status") or mv.get("validation_state")
+        except TenantScopeError as e:
+            # A malformed tenant identifier is a problem with the request, not a reason to
+            # fall back to default governance fields.
+            raise HTTPException(status_code=400, detail=str(e))
         except Exception:
             pass
 
