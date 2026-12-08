@@ -75,18 +75,19 @@ def test_ai_tune_requires_confirmation_before_apply():
     """
     page = open(os.path.join(os.path.dirname(__file__), "..", "frontend", "app", "quarter-car", "page.tsx"), encoding="utf-8").read()
 
-    start = page.index("const autoTune = async () => {")
+    start = page.index("const runAutoTune = async () => {")
     end = page.index("// ————————————————— Derived", start)
     auto_tune_body = page[start:end]
 
-    assert "setAiProposal(" in auto_tune_body
-    assert "setParams(" not in auto_tune_body, "autoTune must not write parameters itself"
-    assert "AI suggestion - unverified" in auto_tune_body
-    assert "AI suggestion - backed by a tool run" in auto_tune_body
+    assert "setTuneProposal(" in auto_tune_body
+    assert "setParams(" not in auto_tune_body, "runAutoTune must not write parameters itself"
+    # the determinism and honesty line the modal has to carry (the AI-chat
+    # provenance lines this used to pin went with the AI engineer)
+    assert "not a measurement" in page
 
-    # the apply path exists and is the only place params change from an AI answer
-    assert "const applyAiProposal = () => {" in page
-    apply_body = page[page.index("const applyAiProposal = () => {"):page.index("const autoTune = async () => {")]
+    # the apply path exists and is the only place params change from a proposal
+    assert "const applyTuneProposal = () => {" in page
+    apply_body = page[page.index("const applyTuneProposal = () => {"):page.index("const runAutoTune = async () => {")]
     assert "setParams(" in apply_body
     assert 'data-testid="ai-proposal-apply"' in page
     assert 'data-testid="ai-proposal-panel"' in page
