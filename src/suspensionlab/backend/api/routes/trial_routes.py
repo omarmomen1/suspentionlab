@@ -271,7 +271,9 @@ async def run_trial_simulation(
     Enforces server-authoritative 7-day expiration and 50-run simulation quota.
     """
     # 1. Assert Trial Access & Quota
-    trial = await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+    trial = await TrialService.assert_trial_access(
+        db, user, action="simulate", delta=1, free_requires_trial=True
+    )
 
     # 2. Extract baseline parameters or requested overrides
     base_params = {
@@ -323,7 +325,9 @@ async def run_trial_experiment(
     Enforces server-authoritative 7-day expiration and simulation run quota.
     """
     # 1. Assert Trial Access & Quota
-    await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+    await TrialService.assert_trial_access(
+        db, user, action="simulate", delta=1, free_requires_trial=True
+    )
 
     # Baseline setup
     parent_setup = req.parent_setup or {

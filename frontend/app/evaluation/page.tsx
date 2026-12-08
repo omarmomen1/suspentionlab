@@ -248,6 +248,7 @@ export default function EvaluationPage() {
 
   // Limit Exceeded / Error state
   const [limitError, setLimitError] = useState<{
+    limit_type?: string;
     what_limit_was_reached: string;
     current_usage: Record<string, any>;
     what_remains_available: string[];
@@ -590,6 +591,11 @@ export default function EvaluationPage() {
   const simsUsed = trial?.simulation_run_count ?? 0;
   const simsLimit = trial?.simulation_run_limit ?? 50;
   const daysLeft = trial?.days_remaining ?? 0;
+  // A FREE account with no trial record has no evaluation workspace at all: the
+  // numbers below have nothing to describe, so the page says so instead of
+  // rendering a limit it invented.
+  const isFreeAccount = (user?.plan || "").toUpperCase() === "FREE";
+  const noTrialFreeAccount = !trial && isFreeAccount;
 
   const setups = workspace?.setups || [];
   const setupA = setups.find((s) => s.name === selectedSetupA) || setups[0];
@@ -642,11 +648,13 @@ export default function EvaluationPage() {
           tone: !trial ? "plain" : daysLeft < 2 ? "warn" : "ok",
         };
       case "evaluation.number.simulations":
+        // No trial record means there is no run budget to report. Printing 0 of a
+        // hardcoded 50 described a meter that did not exist.
         return {
           id,
           label: "Simulations Left",
-          value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`,
-          tone: simsUsed >= simsLimit ? "bad" : "ok",
+          value: !trial ? "Not available" : `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`,
+          tone: !trial ? "plain" : simsUsed >= simsLimit ? "bad" : "ok",
         };
       case "evaluation.number.checklist":
         return {
@@ -687,7 +695,10 @@ export default function EvaluationPage() {
           ? "Trial expired"
           : `${workspace?.trial?.day_label || `Day ${Math.min(7, Math.max(1, 8 - Math.ceil(daysLeft)))} of 7`}${daysLeft > 0 ? ` (${daysLeft} days left)` : ""}`,
     ),
-    row("Simulations remaining", `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`),
+    row(
+      "Simulations remaining",
+      !trial ? "Not available" : `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`,
+    ),
     row("Checklist", `${checklistDone} / 6 completed`),
     row("Current stage", stageFull),
     row("Vehicle", workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"),
@@ -864,7 +875,7 @@ export default function EvaluationPage() {
             runId={workspace?.experiment_history?.[0]?.simulation_run_id ?? null}
             heroes={[
               { label: "Days Left", value: !trial ? null : daysLeft },
-              { label: "Simulations Left", value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}` },
+              { label: "Simulations Left", value: !trial ? "Not available" : `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}` },
               { label: "Checklist", value: `${checklistDone} / 6` },
             ]}
           />
@@ -883,7 +894,7 @@ export default function EvaluationPage() {
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Simulations</dt>
                 <dd className="font-mono text-gray-100">
-                  {Math.max(0, simsLimit - simsUsed)} / {simsLimit} remaining
+                  {!trial ? "Not available" : `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit} remaining`}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -953,7 +964,7 @@ export default function EvaluationPage() {
             <button
               type="button"
               onClick={handleRunSimulation}
-              disabled={simulating || isExpired || simsUsed >= simsLimit}
+              disabled={simulating || !trial || isExpired || simsUsed >= simsLimit}
               className="w-full rounded border border-signal bg-signal py-2 font-mono text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400"
             >
               {simulating ? "Executing ODE Solution..." : "Run Simulation"}
@@ -998,6 +1009,27 @@ export default function EvaluationPage() {
           </div>
         )}
 
+        {noTrialFreeAccount && (
+          <div role="status" className="rounded border-2 border-hairline bg-panel p-4">
+            <div className="font-mono text-xs font-bold uppercase tracking-wider text-gray-400">
+              No evaluation trial on this account
+            </div>
+            <p className="mt-1 text-sm text-zinc-300">
+              This is a Free account with no 7-day evaluation, so there is no run budget to show and the
+              solver buttons are disabled. A 7-day evaluation carries 50 solver runs; a licence unlocks
+              the solver outright.
+            </p>
+            <div className="mt-2 flex flex-wrap gap-3 text-xs">
+              <a href="/pricing" className="font-semibold text-signal hover:underline">
+                See the 7-day evaluation and PRO
+              </a>
+              <a href="https://suspensionlab.pro/pricing" className="font-semibold text-signal hover:underline">
+                Pricing page
+              </a>
+            </div>
+          </div>
+        )}
+
         {/* Limit reached or expired notification banner */}
         {limitError && (
           <div
@@ -1024,13 +1056,17 @@ export default function EvaluationPage() {
                       <Gauge size={12} className="text-signal" /> CURRENT USAGE
                     </div>
                     <div className="space-y-1 font-mono text-zinc-300">
-                      <div>
-                        Simulations:{" "}
-                        <span className="font-bold text-white">
-                          {limitError.current_usage?.simulations_used ?? simsUsed} /{" "}
-                          {limitError.current_usage?.simulations_limit ?? simsLimit}
-                        </span>
-                      </div>
+                      {limitError.limit_type === "NO_TRIAL_OR_LICENSE" ? (
+                        <div>No trial and no licence on this account</div>
+                      ) : (
+                        <div>
+                          Simulations:{" "}
+                          <span className="font-bold text-white">
+                            {limitError.current_usage?.simulations_used ?? simsUsed} /{" "}
+                            {limitError.current_usage?.simulations_limit ?? simsLimit}
+                          </span>
+                        </div>
+                      )}
                       <div>
                         Days Left:{" "}
                         <span className="font-bold text-white">
@@ -1623,7 +1659,7 @@ export default function EvaluationPage() {
 
             <button
               onClick={handleRunExperiment}
-              disabled={experimenting || isExpired || simsUsed >= simsLimit}
+              disabled={!trial || experimenting || isExpired || simsUsed >= simsLimit}
               className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {experimenting ? "Executing ODE Physics & Tradeoff Engine…" : "Run Prepared Experiment (Computes Real Tradeoffs)"}
@@ -1754,7 +1790,7 @@ export default function EvaluationPage() {
 
             <button
               onClick={handleRunParetoOptimization}
-              disabled={optimizing || isExpired || simsUsed >= simsLimit}
+              disabled={!trial || optimizing || isExpired || simsUsed >= simsLimit}
               className="py-3 px-6 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 transition-all disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed flex items-center gap-2"
             >
               {optimizing ? "Sweeping Candidate Setups via SciPy ODE..." : "Execute Pareto Optimizer (Live Grid Search)"}
