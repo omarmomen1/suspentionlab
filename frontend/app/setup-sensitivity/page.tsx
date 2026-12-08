@@ -17,7 +17,7 @@ import PlanGate from "../../components/PlanGate";
 import { KN_PER_M } from "../../lib/units";
 import SetupDiffViewer from "../../components/sim/SetupDiffViewer";
 import { INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
-import { createDebouncedRunner, solveDebounceMs, type DebouncedRunner } from "../../lib/solveSchedule";
+import { createAdoptedInputsGate, createDebouncedRunner, solveDebounceMs, type DebouncedRunner } from "../../lib/solveSchedule";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -134,8 +134,11 @@ function SetupSensitivityContent() {
   });
 
   // Follow the workspace when a different setup is selected, so the sliders always
-  // start from the setup the rest of the app is showing.
+  // start from the setup the rest of the app is showing. Adopting that setup is not an
+  // edit: it must not spend a trial run, so it is recorded as an adoption below.
+  const adoptedInputs = useRef(createAdoptedInputsGate());
   useEffect(() => {
+    adoptedInputs.current.adopt();
     setSetup({
       k_spring_front:    wsSetup.k_spring_front,
       k_spring_rear:     wsSetup.k_spring_rear,
@@ -215,9 +218,10 @@ function SetupSensitivityContent() {
     }
   }, [fetchWithAuth, vehicleBody]);
 
-  // One run per settled input change, and none on mount. This page used to
-  // fetch as soon as it rendered and again every 300 ms while a slider moved.
-  // "Run sensitivity" starts the first run, or the first input change does.
+  // One run per settled input change, and none on mount or when the page adopts the
+  // workspace setup. This page used to fetch as soon as it rendered and again every
+  // 300 ms while a slider moved. "Run sensitivity" starts the first run, or the first
+  // input change the user makes does.
   const latestInputs = useRef({ setup, operatingPoint, fetchSensitivity });
   latestInputs.current = { setup, operatingPoint, fetchSensitivity };
   const runnerRef = useRef<DebouncedRunner | null>(null);
@@ -227,12 +231,8 @@ function SetupSensitivityContent() {
       void latest.fetchSensitivity(latest.setup, latest.operatingPoint);
     }, solveDebounceMs("setup-sensitivity"));
   }
-  const firstRenderRef = useRef(true);
   useEffect(() => {
-    if (firstRenderRef.current) {
-      firstRenderRef.current = false;
-      return;
-    }
+    if (!adoptedInputs.current.allowRun()) return;
     runnerRef.current?.schedule();
   }, [setup, operatingPoint]);
   useEffect(() => () => runnerRef.current?.cancel(), []);

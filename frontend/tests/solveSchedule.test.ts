@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import {
   SOLVE_DEBOUNCE_MS,
+  createAdoptedInputsGate,
   createDebouncedRunner,
   createSolveBaseline,
   solveInputKey,
@@ -117,6 +118,37 @@ describe("createDebouncedRunner", () => {
 
     vi.advanceTimersByTime(1);
     expect(run).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("adopting inputs is not an edit (no run for a page load)", () => {
+  it("starts nothing on mount and nothing for the workspace sync that follows it", () => {
+    const gate = createAdoptedInputsGate();
+    // Mount: the effect that follows the workspace adopts the setup and sets state,
+    // which is what re-runs the change effect.
+    gate.adopt();
+    expect(gate.allowRun()).toBe(false); // the change effect on the first render
+    expect(gate.allowRun()).toBe(false); // the change effect after setSetup re-renders
+  });
+
+  it("starts a run for the first change the user makes", () => {
+    const gate = createAdoptedInputsGate();
+    gate.adopt();
+    expect(gate.allowRun()).toBe(false);
+    expect(gate.allowRun()).toBe(false);
+    expect(gate.allowRun()).toBe(true); // the slider the user just moved
+    expect(gate.allowRun()).toBe(true); // and every change after it
+  });
+
+  it("does not spend the next edit when the workspace car changes again", () => {
+    const gate = createAdoptedInputsGate();
+    gate.adopt();
+    expect(gate.allowRun()).toBe(false);
+    expect(gate.allowRun()).toBe(false);
+    expect(gate.allowRun()).toBe(true); // an edit
+    gate.adopt(); // another workspace vehicle is adopted
+    expect(gate.allowRun()).toBe(false);
+    expect(gate.allowRun()).toBe(true); // the edit after the adoption still solves
   });
 });
 
