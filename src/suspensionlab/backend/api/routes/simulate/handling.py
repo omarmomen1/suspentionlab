@@ -213,6 +213,20 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
     mr_f = p_copy.pop("MR_f", None)
     mr_r = p_copy.pop("MR_r", None)
     valid_keys = HandlingParams.__dataclass_fields__.keys()
+    # The aero figure belongs to physics/vehicle_aero.py. A request that does not carry
+    # C_d / C_l / frontal_area runs on the preset figure rather than on the dataclass's
+    # historical default, so the number the page shows is the number the run uses. The
+    # dataclass keeps its own defaults: that file is frozen and certified as it stands.
+    from suspensionlab.physics.vehicle_aero import aero_for_preset
+
+    _figure = aero_for_preset(None)
+    for _key, _value in (
+        ("C_d", _figure.cd),
+        ("C_l", _figure.cl),
+        ("frontal_area", _figure.reference_area_m2),
+    ):
+        if p_copy.get(_key) is None:
+            p_copy[_key] = _value
     if seat_f is not None or seat_r is not None:
         if None in (seat_f, seat_r, mr_f, mr_r):
             raise HTTPException(
@@ -236,6 +250,37 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
 # ─────────────────────────────────────────────────────────────────────────────
 # Endpoints
 # ─────────────────────────────────────────────────────────────────────────────
+
+def _aero_block(p, supplied: dict) -> dict:
+    """The aero figure this run used, and where it came from.
+
+    physics/vehicle_aero.py owns the figure. When the request carries its own
+    C_d / C_l / frontal_area those win, and the block says so rather than
+    presenting the page's number as the preset's.
+    """
+    from suspensionlab.physics.vehicle_aero import aero_for_preset
+
+    figure = aero_for_preset(None)
+    supplied_fields = [k for k in ("C_d", "C_l", "frontal_area") if k in supplied]
+    if not supplied_fields:
+        return figure.as_dict()
+    cda = p.C_d * p.frontal_area
+    return {
+        "cda_m2": round(cda, 3),
+        "cla_m2": round(p.C_l * p.frontal_area, 3),
+        "reference_area_m2": p.frontal_area,
+        "cd": round(p.C_d, 3),
+        "cl": round(p.C_l, 3),
+        "provenance": "USER_INPUT",
+        "reason": (
+            "the request supplied " + ", ".join(supplied_fields) +
+            "; nothing checked them against a published source"
+        ),
+        "preset_cda_m2": figure.cda_m2,
+        "preset_provenance": figure.provenance.value,
+        "preset_reason": figure.reason,
+    }
+
 
 def _header_run_id(value: Any) -> Optional[str]:
     """Read the run id a page sends back for the second and later calls of one action.
@@ -350,11 +395,22 @@ async def get_handling_diagram(
         if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
             fallback_warnings.append(roll_center_notice(diagram))
 
+        aero_used = _aero_block(p, req.params)
+        if aero_used["provenance"] == "USER_INPUT":
+            preset_cda = aero_used.get("preset_cda_m2")
+            sent_cda = aero_used["cda_m2"]
+            if preset_cda and abs(sent_cda - preset_cda) / preset_cda > 0.10:
+                fallback_warnings.append(
+                    f"Drag area {sent_cda:.2f} m2 came from this request; the compact-hatchback "
+                    f"figure is {preset_cda:.2f} m2 ({aero_used['preset_provenance']})."
+                )
+
         result = {
             "diagram": diagram,
             "validity": validity.to_dict(),
             "provenance": provenance,
             "assumptions_warnings": fallback_warnings,
+            "aero": aero_used,
         }
         _DIAGRAM_CACHE.record_compute()
         _DIAGRAM_CACHE.put(cache_key_diagram, result)

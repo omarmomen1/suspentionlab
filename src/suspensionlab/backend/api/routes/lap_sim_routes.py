@@ -276,6 +276,41 @@ def _as_list(values):
     return tolist() if callable(tolist) else list(values or [])
 
 
+def _aero_block_from_map(aero_map, request_data: Dict[str, Any]) -> Dict[str, Any]:
+    """The aero figure this lap ran, and where it came from.
+
+    physics/vehicle_aero.py owns the figure. When the request carried its own
+    cl / cd / frontal_area those win, and the block says so instead of
+    presenting the page's number as the preset's.
+    """
+    from suspensionlab.physics.vehicle_aero import aero_for_preset
+
+    figure = aero_for_preset("formula_sae")
+    supplied = isinstance(request_data.get("vehicle"), dict) and any(
+        k in request_data["vehicle"] for k in ("cl", "cd", "frontal_area", "aero_cl", "aero_cd")
+    )
+    if not supplied:
+        return figure.as_dict()
+    supplied_vehicle = request_data.get("vehicle") or {}
+    cd = float(getattr(aero_map, "cd_base", supplied_vehicle.get("cd", figure.cd)))
+    cl = float(getattr(aero_map, "cl_base", supplied_vehicle.get("cl", figure.cl)))
+    area = float(
+        getattr(aero_map, "frontal_area", supplied_vehicle.get("frontal_area", figure.reference_area_m2))
+    )
+    return {
+        "cda_m2": round(cd * area, 3),
+        "cla_m2": round(cl * area, 3),
+        "reference_area_m2": area,
+        "cd": round(cd, 3),
+        "cl": round(cl, 3),
+        "provenance": "USER_INPUT",
+        "reason": "the request supplied its own aero coefficients; nothing checked them against a source",
+        "preset_cda_m2": figure.cda_m2,
+        "preset_provenance": figure.provenance.value,
+        "preset_reason": figure.reason,
+    }
+
+
 def _result_to_dict(result) -> Dict:
     """Serialise LapSimResult to JSON-safe dict."""
     # Dynamic 14-DOF results carry their own honest serialiser: always expose
@@ -943,7 +978,9 @@ async def run_lap_sim(
         logger.error(f"Lap simulation failed: {e}")
         raise HTTPException(500, "Simulation failed due to numerical convergence or invalid input parameters.")
 
-    return _result_to_dict(result)
+    payload = _result_to_dict(result)
+    payload["aero"] = _aero_block_from_map(getattr(vehicle, "aero", None), request_data)
+    return payload
 
 
 @router.get("/lapsim/runs/{run_id}")

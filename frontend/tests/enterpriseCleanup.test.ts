@@ -90,7 +90,10 @@ describe("Enterprise Cleanup — Studio P1 Remediation", () => {
     expect(yaw).toContain('data-testid="yaw-infeasible-warning"');
 
     const handling = read("app/handling/page.tsx");
-    expect(handling).toContain("C_l: 1.65");
+    // The page no longer carries an aero figure of its own: it reads the one
+    // physics/vehicle_aero.py owns and labels it where the number is shown.
+    expect(handling).toContain("/api/v1/aero/figures");
+    expect(handling).not.toContain("C_l: 1.65");
     expect(handling).toContain("assumptionsWarnings");
     expect(handling).toContain("mu_util_f");
   });

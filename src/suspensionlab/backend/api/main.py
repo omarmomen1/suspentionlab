@@ -206,6 +206,9 @@ app.include_router(analytics.router, prefix="/api/v1", dependencies=[Depends(inl
 app.include_router(jobs.router, prefix="/api/v1", dependencies=protected)
 app.include_router(jobs.router, dependencies=protected)
 from suspensionlab.backend.api.routes import profiles
+from suspensionlab.backend.api.routes.aero_routes import router as aero_router
+app.include_router(aero_router, prefix="/api/v1")
+app.include_router(aero_router)
 app.include_router(profiles.router, prefix="/api/v1", dependencies=protected)
 app.include_router(profiles.router, dependencies=protected)
 

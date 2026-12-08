@@ -54,3 +54,26 @@ async def test_hostile_payloads_are_4xx_without_leaks(tenant):
                 if r.status_code >= 500 or "Traceback" in r.text:
                     bad.append((p, r.status_code))
     assert not bad, bad[:10]
+
+
+@pytest.mark.asyncio
+async def test_the_aero_figure_route_rejects_anonymous_callers(tenant):
+    """The aero figures are reference data for a signed-in page, not a public feed.
+
+    A new endpoint that answers anonymously is a security posture change, so this
+    route carries the same authentication dependency as every other one. Both
+    mounts are checked because api/main.py includes the router twice.
+    """
+    async with AsyncClient(transport=ASGITransport(app=app, raise_app_exceptions=False), base_url="http://t") as c:
+        for p in ("/api/v1/aero/figures", "/aero/figures"):
+            assert (await c.get(p)).status_code in (401, 403), p
+
+        signed_in = await c.get(
+            "/api/v1/aero/figures", headers={"Authorization": f"Bearer {tenant['token']}"}
+        )
+        assert signed_in.status_code == 200, signed_in.text
+        body = signed_in.json()
+        fsae = body["figures"]["formula_sae"]
+        assert fsae["provenance"] == "ASSUMED_DEFAULT"
+        assert fsae["cda_m2"] == 1.44 and fsae["cla_m2"] == 3.52
+        assert body["default_preset"] in body["figures"]

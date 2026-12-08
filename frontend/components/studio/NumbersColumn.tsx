@@ -6,6 +6,11 @@ export interface NumbersRow {
   label: string;
   value: string;
   unit?: string;
+  /**
+   * Where the value came from, shown beside it. A label in a tooltip or behind a
+   * panel is a label the reader has to go looking for; this one sits with the number.
+   */
+  badge?: ReactNode;
 }
 
 export interface NumbersColumnProps {
@@ -44,9 +49,12 @@ export default function NumbersColumn({
           {rows.map((r) => (
             <div key={r.label} className="flex items-baseline justify-between gap-2 px-3 py-1.5">
               <dt className="text-xs text-gray-400">{r.label}</dt>
-              <dd className="font-mono text-xs tabular-nums text-gray-100">
-                {r.value}
-                {r.unit ? <span className="ml-1 text-gray-500">{r.unit}</span> : null}
+              <dd className="flex items-baseline justify-end gap-1.5 font-mono text-xs tabular-nums text-gray-100">
+                <span>
+                  {r.value}
+                  {r.unit ? <span className="ml-1 text-gray-500">{r.unit}</span> : null}
+                </span>
+                {r.badge ?? null}
               </dd>
             </div>
           ))}

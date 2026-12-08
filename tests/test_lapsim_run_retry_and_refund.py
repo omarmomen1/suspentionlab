@@ -469,7 +469,33 @@ async def test_a_synchronous_lap_is_still_charged_once(monkeypatch):
 
     out = await lap_sim_routes.run_lap_sim({"distances": [0.0, 1.0], "curvatures": [0.0, 0.0]}, user=user, db=None)
 
-    assert out == {"total_time_s": 1.0}
+    # The lap response now carries the aero figure the run used, by design: a payload
+    # that grows silently is how a client breaks. The figure is the Formula SAE
+    # preset's, which is what this path falls back to when the request supplies no
+    # aero of its own, and it says on the response that it is a class-typical
+    # assumption rather than a measurement of the car.
+    assert out == {
+        "total_time_s": 1.0,
+        "aero": {
+            "cda_m2": 1.44,
+            "cla_m2": 3.52,
+            "reference_area_m2": 1.6,
+            "cd": 0.9,
+            "cl": 2.2,
+            "provenance": "ASSUMED_DEFAULT",
+            "reason": (
+                "Class-typical open-wheeler magnitudes: Cd 0.90 and CL 2.20 over 1.60 m2, the "
+                "figures physics/lap_sim.py AeroMap already carried. A Formula SAE car's aero "
+                "package varies too much between teams for a single published figure to exist."
+            ),
+            "corroboration": None,
+            "source": None,
+        },
+    }
+    assert out["aero"]["provenance"] == "ASSUMED_DEFAULT", (
+        "the label has to travel with the number: this figure is an assumption, not a measurement"
+    )
+    assert out["total_time_s"] == 1.0, "the aero block is additive; the lap time itself is untouched"
     assert events == ["assert", "record"], "a synchronous lap is charged, once"
 
 

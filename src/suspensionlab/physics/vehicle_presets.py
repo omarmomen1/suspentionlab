@@ -18,6 +18,7 @@ from suspensionlab.physics.half_car import HalfCarParams
 from suspensionlab.physics.arb_units import wheel_rate_to_differential
 from suspensionlab.physics.full_car import FullCarParams
 from suspensionlab.physics.handling_model import HandlingParams
+from suspensionlab.physics.vehicle_aero import AERO_BY_PRESET, AeroFigure
 
 
 @dataclass
@@ -58,6 +59,11 @@ class CanonicalVehicleSpec:
     # Tires
     k_tf: float = 220000.0    # Front tire vertical rate [N/m]
     k_tr: float = 220000.0    # Rear tire vertical rate [N/m]
+
+    # Aerodynamics. Required in spirit: every preset states one figure, from
+    # physics/vehicle_aero.py, so a preset cannot exist without saying what drag
+    # and downforce it carries or where they came from.
+    aero: Optional[AeroFigure] = None
 
     @property
     def total_mass(self) -> float:
@@ -171,6 +177,7 @@ CANONICAL_PRESETS: Dict[str, CanonicalVehicleSpec] = {
     "compact_hatchback": CanonicalVehicleSpec(
         name="Compact Hatchback",
         description="Everyday C-segment passenger hatchback with balanced comfort/handling compromise. Class-typical values, not measured from a specific car.",
+        aero=AERO_BY_PRESET["compact_hatchback"],
         m_s=1150.0,
         m_uf=40.0,
         m_ur=35.0,
@@ -197,6 +204,7 @@ CANONICAL_PRESETS: Dict[str, CanonicalVehicleSpec] = {
     "gt3_touring": CanonicalVehicleSpec(
         name="GT3 Touring",
         description="High-downforce GT3 sports race car with stiff springs, low CG, and high grip. Class-typical values, not measured from a specific car.",
+        aero=AERO_BY_PRESET["gt3_touring"],
         m_s=1250.0,
         m_uf=45.0,
         m_ur=48.0,
@@ -223,6 +231,7 @@ CANONICAL_PRESETS: Dict[str, CanonicalVehicleSpec] = {
     "formula_sae": CanonicalVehicleSpec(
         name="Formula SAE",
         description="Ultra-lightweight open-wheel competition race car with direct pullrod/pushrod suspension. Class-typical values, not measured from a specific car.",
+        aero=AERO_BY_PRESET["formula_sae"],
         m_s=200.0,
         m_uf=9.0,
         m_ur=10.0,

@@ -22,8 +22,10 @@ describe("/handling Setup A and Setup B are one car", () => {
     expect(changed).toEqual(["K_arb_f", "K_arb_r", "roll_dist"]);
   });
 
-  it("B carries A's mass, CG, springs, track, aero and tyres", () => {
-    for (const k of ["m", "h_cg", "K_spring_f", "K_spring_r", "tw_f", "tw_r", "C_l", "C_d", "frontal_area", "tire_coeffs"]) {
+  it("B carries A's mass, CG, springs, track and tyres", () => {
+    // Aero is not on this payload at all: physics/vehicle_aero.py owns it and the
+    // response reports the figure the run used.
+    for (const k of ["m", "h_cg", "K_spring_f", "K_spring_r", "tw_f", "tw_r", "tire_coeffs"]) {
       expect(b[k]).toEqual(a[k]);
     }
     expect(b.m).toBe(1320);
@@ -76,12 +78,16 @@ describe("/handling sends unsprung mass per axle, and only the total mass moves 
 });
 
 describe("/handling sweep sends the page's own car", () => {
-  it("includes aero, frontal area and tyre coefficients", () => {
+  it("sends the car and its tyres, and leaves aero to the figure that owns it", () => {
     const p: any = handlingSolverParams(car);
-    expect(p.C_l).toBe(1.65);
-    expect(p.C_d).toBe(0.3);
-    expect(p.frontal_area).toBe(2.2);
+    expect(p.m).toBe(1320);
+    expect(p.h_cg).toBe(0.42);
     expect(p.tire_coeffs).toEqual({ pCx1: 1.6 });
+    // The page used to send C_l 1.65 / C_d 0.3 / 2.2 m2 of its own. The figure in
+    // physics/vehicle_aero.py is now the only source, and the response says which.
+    expect(p.C_l).toBeUndefined();
+    expect(p.C_d).toBeUndefined();
+    expect(p.frontal_area).toBeUndefined();
   });
 
   it("mass sweep builds one car per mass and holds everything else", async () => {
@@ -96,7 +102,8 @@ describe("/handling sweep sends the page's own car", () => {
     );
     expect(seen.map((s) => s.m)).toEqual([1000, 1250, 1500]);
     for (const s of seen) {
-      expect(s.C_l).toBe(1.65);
+      // Aero is the figure's, not the sweep's: every point runs the same figure.
+      expect(s.C_l).toBeUndefined();
       expect(s.K_arb_f).toBe(20000);
       expect(s.h_cg).toBe(0.42);
     }
