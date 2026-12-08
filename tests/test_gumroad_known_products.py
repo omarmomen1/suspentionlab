@@ -24,6 +24,8 @@ The tests below are the behaviour the fix has to hold:
   6. A product re-created in the store (new id, same permalink) still maps.
   7. A cancellation notification for a known product is accepted even when the
      configured list has drifted.
+  8. The earlier $50 Pro listing, which still sells keys that tell the buyer to
+     paste them to unlock Pro, grants Pro rather than being refused.
 
 Product ids and permalinks in these tests are the live store's own values,
 read from suspendlab.gumroad.com on 2026-12-08.
@@ -44,6 +46,7 @@ from suspensionlab.shared.models import PlanTier
 PRO_ID = "n7Fkrczdx5j7Q7qFeY2irQ=="
 TEAM_PASS_ID = "kp5RZMFTS1F9vKa3wbEtVg=="
 LEGACY_TEN_SEAT_ID = "mq3mROfA_H8Ivwux9gYzLg=="
+EARLY_PRO_50_ID = "x-z05JyRsxJ_druSGL6fRQ=="
 
 # The list the deployed API was actually holding on 2026-12-08.
 DRIFTED_PRODUCTION_LIST = f"{LEGACY_TEN_SEAT_ID},{TEAM_PASS_ID}"
@@ -326,3 +329,27 @@ async def test_cancellation_for_known_product_is_accepted_when_not_configured(
     assert abs((stored_end - period_end).total_seconds()) < 2
     # The paid period runs to its end: the plan itself is untouched for now.
     assert owner.plan == PlanTier.ENTERPRISE.value
+
+# ── 8. the earlier $50 Pro listing also grants Pro ───────────────────────────
+
+@pytest.mark.asyncio
+async def test_earlier_50_dollar_pro_listing_grants_pro(client, db_session, app_instance, monkeypatch):
+    """The $50 "pro" product is a published Pro listing that issues keys.
+
+    It sits alongside the $79 Pro Engineer Pass, so its price undercuts the newer
+    one; that is a pricing question for the owner. What a buyer paid for is Pro,
+    and the content the product delivers tells them to paste the key to unlock
+    Pro, so Pro is what they get.
+    """
+    monkeypatch.setattr(settings, "gumroad_product_id", DRIFTED_PRODUCTION_LIST)
+    monkeypatch.setattr(settings, "gumroad_team_product_id", None)
+    user = await _mk_user(db_session, plan="FREE")
+
+    httpx_mock, http_client = _gumroad_router({"product_id": EARLY_PRO_50_ID})
+    resp = await _activate(client, app_instance, user, "FIFTY-DOLLAR-PRO-KEY", httpx_mock, monkeypatch)
+
+    assert resp.status_code == 200, resp.text
+    assert resp.json()["plan"] == "PRO"
+    assert EARLY_PRO_50_ID in _asked_about(http_client), "the $50 Pro product was never asked about"
+    await db_session.refresh(user)
+    assert user.plan == PlanTier.PRO.value
