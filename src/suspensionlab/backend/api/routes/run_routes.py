@@ -18,7 +18,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.services import run_artifacts
@@ -340,10 +339,13 @@ async def run_decision(
     label: str,
     user: dict = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
-    gate=Depends(solver_gate),
 ):
     """
     Layered decision (#36): GOOD/WARNING/CRITICAL verdict + why + evidence.
+
+    A read over a stored run. The run was charged when it ran, so looking at its verdict
+    costs nothing: a GET that bills a second run makes reading your own result as
+    expensive as computing it.
     Layer 4 (raw plots) renders client-side from GET /runs/{label}.
     """
     from suspensionlab.backend.services.decision_layer import build_decision
