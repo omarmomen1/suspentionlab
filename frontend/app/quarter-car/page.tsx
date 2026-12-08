@@ -13,6 +13,7 @@ import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
+import { stateSpaceRows } from "../../lib/v2/stateSpaceRows";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { quarterCarExportMetrics } from "../../lib/exportMetrics";
 import { formatSimulationToast } from "../../lib/reportHonesty";
@@ -108,18 +109,13 @@ const PANEL_FOR_TAB: string[] = [
 // ──────── Plotly dark-theme base ───────────
 type SimResult = 
   | { error: true; message: string; detail?: string }
-  | { error?: false; time: number[]; z_s: number[]; z_u: number[]; dz_s: number[]; dz_u: number[]; f_n_s: number; zeta_s: number; [key: string]: any };
+  | { error?: false; time: number[]; z_s: number[]; z_u: number[]; dz_s: number[]; dz_u: number[]; f_n_s: number; zeta_s: number | null; [key: string]: any };
 
 // ————————————————— Types ————————————————————————————————————————————————————————
 type Status = "good" | "warn" | "bad" | "neutral";
 type Toast  = { msg: string; type: "success" | "error" | "info" };
 
 // ————————————————— KPI helpers —————————————————————————————————————————————————
-function getDampingStatus(z: number): Status {
-  if (z >= 0.25 && z <= 0.6) return "good";
-  if (z >= 0.1  && z <= 0.8) return "warn";
-  return "bad";
-}
 function getTXStatus(tx: number): Status {
   if (tx < 2.0) return "good";
   if (tx < 3.5) return "warn";
@@ -375,7 +371,7 @@ function QuarterCarDashboard() {
     freq_hz: number[]; transmissibility_body: number[];
     transmissibility_wheel: number[]; bode_magnitude_db: number[];
     bode_phase_deg: number[];
-    f_n_s: number; f_n_u: number; zeta_s: number; zeta_u: number;
+    f_n_s: number; f_n_u: number; zeta_s: number | null; zeta_u: number | null;
     omega_n_s: number; c_crit_s: number;
     peak_transmissibility: number; freq_at_peak_tx: number;
     rms_body_accel: number; rms_body_accel_wk: number;
@@ -1232,14 +1228,7 @@ function QuarterCarDashboard() {
                       <div className="h-full p-5 flex flex-col justify-center gap-4">
                         <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">State-Space Summary (Coupled 4-State Eigenvalues)</p>
                         <div className="space-y-3 font-mono text-xs">
-                          {[
-                            { label: "Sprung ωₙ (coupled)",   val: `${r.omega_n_s.toFixed(4)} rad/s`, color: "#C8F04B" },
-                            { label: "Sprung ζ (coupled)",    val: typeof r.zeta_s === "number" ? r.zeta_s.toFixed(4) : "Not available (overdamped)", color: typeof r.zeta_s === "number" && getDampingStatus(r.zeta_s) === "good" ? "#C8F04B" : "#C8F04B" },
-                            { label: "Sprung ωd (coupled)",   val: typeof r.zeta_s === "number" ? `${(r.omega_n_s * Math.sqrt(Math.max(0, 1 - r.zeta_s**2))).toFixed(4)} rad/s` : "Not available (overdamped)", color: "#D4D4D8" },
-                            { label: "Unsprung ωₙ (coupled)", val: `${(r.f_n_u * 2 * Math.PI).toFixed(4)} rad/s`, color: "#C8F04B" },
-                            { label: "Unsprung ζ (coupled)",  val: (r.zeta_u as number).toFixed(4),  color: "#D4D4D8" },
-                            { label: "k_w",          val: `${r.k_w.toFixed(0)} N/m`,        color: "#D4D4D8" },
-                          ].map(({ label, val, color }) => (
+                          {stateSpaceRows(r).map(({ label, val, color }) => (
                             <div key={label} className="flex justify-between items-center border-b border-[#1a1a1a] pb-2">
                               <span className="text-zinc-300">{label}</span>
                               <span style={{ color }}>{val}</span>
