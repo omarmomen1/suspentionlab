@@ -28,6 +28,7 @@ from suspensionlab.backend.database.models.organization import Organization
 from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.trial import Trial
 from suspensionlab.backend.database.models.user import User
+from suspensionlab.backend.security.audit import record_audit_event
 from suspensionlab.backend.security.auth import verify_api_key, PlanTier
 from suspensionlab.backend.security.license_keys import (
     LicenseConfigError,
@@ -46,6 +47,20 @@ router = APIRouter(prefix="/billing", tags=["billing-gumroad"])
 # seat, so a single-seat purchase must activate; the minimum only refuses a seat count
 # that is zero or negative.
 TEAM_PASS_MIN_SEATS = 1
+
+# Audit event written when a license key grants a plan. The audit ledger names its
+# events NOUN_VERB (TEAM_ROLE_CHANGED, EXPORT_GENERATED, API_KEY_CREATED), so a
+# completed plan grant is PLAN_GRANTED.
+_GRANT_AUDIT_EVENT = "PLAN_GRANTED"
+
+# Characters of the license key kept in the audit record: enough to match a key to a
+# support conversation, not enough to reuse it. The full key is never recorded.
+_LICENSE_KEY_SUFFIX_CHARS = 6
+
+
+def _license_key_suffix(license_key: str) -> str:
+    return license_key[-_LICENSE_KEY_SUFFIX_CHARS:]
+
 
 # How far the X-Gumroad-Signature timestamp may drift from our clock before the
 # ping is refused. Gumroad re-signs every retry with a fresh timestamp, so this
@@ -79,63 +94,114 @@ async def _apply_license_upgrade(
     target_plan: PlanTier,
     license_key: str,
     seats: int | None = None,
+    product_id: str | None = None,
 ) -> LicenseVerificationResponse:
-    """Persist plan upgrade, license key binding, and convert any active/expired trial."""
+    """Persist plan upgrade, license key binding, and convert any active/expired trial.
+
+    The grant and its audit record commit in one transaction, and the grant still
+    commits when the audit record cannot be written.
+    """
     raw_uid = user_data.get("user_id") if isinstance(user_data, dict) else getattr(user_data, "user_id", None)
     user_id = _uuid.UUID(str(raw_uid))
-    result = await db.execute(select(User).where(User.id == user_id).with_for_update())
-    user_model = result.scalar_one_or_none()
 
-    if not user_model:
-        raise HTTPException(status_code=404, detail="User not found.")
+    async def _stage_grant() -> User:
+        """Apply the whole grant to the session without committing it."""
+        result = await db.execute(select(User).where(User.id == user_id).with_for_update())
+        user_model = result.scalar_one_or_none()
 
-    user_model.plan = target_plan.value
-    user_model.gumroad_license_key = license_key
-    # Pass B: record entitlement provenance so a later Stripe subscription.deleted
-    # can never downgrade a Gumroad/SLPRO entitlement.
-    user_model.plan_source = "gumroad" if not license_key.startswith("SLPRO-") else "license_key"
-    # A fresh activation clears any recorded end-of-period from an earlier,
-    # cancelled subscription under a different license key.
-    user_model.plan_ends_at = None
+        if not user_model:
+            raise HTTPException(status_code=404, detail="User not found.")
 
-    if target_plan == PlanTier.ENTERPRISE:
-        # The seat count bought with a Gumroad Team Pass becomes the cap on the
-        # user's team (copied onto the team at creation in teams_routes.py).
-        if seats is not None:
-            user_model.team_pass_seats = seats
-        # A new Team Pass restores teams this user owns that a previous refund or
-        # cancellation already ended, mirroring the organization handling below.
-        owned_teams = await db.execute(select(Team).where(Team.owner_id == user_model.id))
-        for team in owned_teams.scalars().all():
-            team.plan = PlanTier.ENTERPRISE.value
-            team.plan_ends_at = None
+        user_model.plan = target_plan.value
+        user_model.gumroad_license_key = license_key
+        # Pass B: record entitlement provenance so a later Stripe subscription.deleted
+        # can never downgrade a Gumroad/SLPRO entitlement.
+        user_model.plan_source = "gumroad" if not license_key.startswith("SLPRO-") else "license_key"
+        # A fresh activation clears any recorded end-of-period from an earlier,
+        # cancelled subscription under a different license key.
+        user_model.plan_ends_at = None
+
+        if target_plan == PlanTier.ENTERPRISE:
+            # The seat count bought with a Gumroad Team Pass becomes the cap on the
+            # user's team (copied onto the team at creation in teams_routes.py).
             if seats is not None:
-                team.seat_count = seats
+                user_model.team_pass_seats = seats
+            # A new Team Pass restores teams this user owns that a previous refund or
+            # cancellation already ended, mirroring the organization handling below.
+            owned_teams = await db.execute(select(Team).where(Team.owner_id == user_model.id))
+            for team in owned_teams.scalars().all():
+                team.plan = PlanTier.ENTERPRISE.value
+                team.plan_ends_at = None
+                if seats is not None:
+                    team.seat_count = seats
 
-    if user_model.organization_id:
-        org_res = await db.execute(
-            select(Organization).where(Organization.id == user_model.organization_id)
+        if user_model.organization_id:
+            org_res = await db.execute(
+                select(Organization).where(Organization.id == user_model.organization_id)
+            )
+            org = org_res.scalar_one_or_none()
+            if org and org.plan in (PlanTier.TRIAL.value, PlanTier.FREE.value, PlanTier.PRO.value):
+                if org.plan != PlanTier.ENTERPRISE.value or target_plan == PlanTier.ENTERPRISE:
+                    org.plan = target_plan.value
+                    org.subscription_status = "active"
+
+        trial_cond = Trial.user_id == user_model.id
+        if user_model.organization_id:
+            trial_cond = or_(trial_cond, Trial.organization_id == user_model.organization_id)
+        trials_res = await db.execute(
+            select(Trial).where(trial_cond, Trial.deleted_at.is_(None))
         )
-        org = org_res.scalar_one_or_none()
-        if org and org.plan in (PlanTier.TRIAL.value, PlanTier.FREE.value, PlanTier.PRO.value):
-            if org.plan != PlanTier.ENTERPRISE.value or target_plan == PlanTier.ENTERPRISE:
-                org.plan = target_plan.value
-                org.subscription_status = "active"
+        for trial in trials_res.scalars().all():
+            trial.status = "CONVERTED"
 
-    trial_cond = Trial.user_id == user_model.id
-    if user_model.organization_id:
-        trial_cond = or_(trial_cond, Trial.organization_id == user_model.organization_id)
-    trials_res = await db.execute(
-        select(Trial).where(trial_cond, Trial.deleted_at.is_(None))
-    )
-    for trial in trials_res.scalars().all():
-        trial.status = "CONVERTED"
+        return user_model
 
+    user_model = await _stage_grant()
+    organization_id = str(user_model.organization_id) if user_model.organization_id else None
+
+    # A key already bound to another account is refused here, before the audit is
+    # attempted, so a refused redemption never reaches the ledger or its outbox.
     try:
-        await db.commit()
+        await db.flush()
     except IntegrityError:
         await db.rollback()
         raise HTTPException(status_code=409, detail="License key already redeemed.")
+
+    # record_audit_event commits this session, so the grant staged above and its
+    # audit row land in one transaction: a grant cannot be written without the
+    # record of it.
+    try:
+        await record_audit_event(
+            db=db,
+            event_type=_GRANT_AUDIT_EVENT,
+            user_id=str(user_id),
+            organization_id=organization_id,
+            artifact_id=str(user_id),
+            metadata={
+                "plan": target_plan.value,
+                "seats": seats,
+                "product_id": product_id,
+                "license_key_suffix": _license_key_suffix(license_key),
+            },
+        )
+    except Exception as audit_error:
+        # The grant must never fail because its audit record could not be written:
+        # re-apply it on a fresh transaction and commit it on its own. The failure
+        # is logged, and record_audit_event has already queued the event in the
+        # audit outbox for a retry.
+        logger.warning(
+            "Plan %s granted to user %s without an audit row: %s",
+            target_plan.value,
+            user_id,
+            audit_error,
+        )
+        await db.rollback()
+        await _stage_grant()
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            raise HTTPException(status_code=409, detail="License key already redeemed.")
 
     return LicenseVerificationResponse(
         success=True,
@@ -337,7 +403,14 @@ async def verify_gumroad_license(
     # sends increment_uses_count=false). Reuse is enforced atomically by the
     # uq_users_gumroad_license_key constraint -> 409 above.
 
-    return await _apply_license_upgrade(db, user_data, target_plan, license_key, seats=seats)
+    return await _apply_license_upgrade(
+        db,
+        user_data,
+        target_plan,
+        license_key,
+        seats=seats,
+        product_id=purchase.get("product_id"),
+    )
 
 
 def _ping_signature_valid(raw_body: bytes, header: str, secret: str) -> bool:
