@@ -7,6 +7,7 @@ import SuggestedTuningCard from "../../components/correlation/SuggestedTuningCar
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
 import { derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
 import { parseTelemetryCsv } from "../../lib/telemetryCsv";
+import { resamplingGridLabel, timestampQualityDetail, timestampQualityLabel } from "../../lib/correlationTimeAxis";
 import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationReferenceIsSynthetic, correlationLegendLabel } from "../../lib/correlationReference";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
@@ -68,7 +69,6 @@ function fmtNum(val: number | null | undefined, digits = 2, withPlus = false): s
   return withPlus && val > 0 ? `+${formatted}` : formatted;
 }
 
-
 type CockpitTab = "ingestion" | "health" | "events" | "model_comparison" | "residuals" | "session_comparison";
 
 function CorrelationCockpitContent() {
@@ -91,10 +91,16 @@ function CorrelationCockpitContent() {
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [parsedTelemetry, setParsedTelemetry] = useState<Record<string, number[]> | null>(null);
   const [derivedChannels, setDerivedChannels] = useState<Record<string, string>>({});
-  const [gCircleStats, setGCircleStats] = useState<{ maxG: number; latG: number; longG: number }>({
-    maxG: 0,
-    latG: 0,
-    longG: 0,
+  // Null until a dataset supplies the channel. A G peak the file does not contain reads as
+  // "not available", never as 0 and never as a default.
+  const [gCircleStats, setGCircleStats] = useState<{
+    maxG: number | null;
+    latG: number | null;
+    longG: number | null;
+  }>({
+    maxG: null,
+    latG: null,
+    longG: null,
   });
 
   // Ingestion & Health State
@@ -136,9 +142,15 @@ function CorrelationCockpitContent() {
       rejected_channels: parsed.rejectedColumns,
       sample_rate_hz: parsed.sampleRateHz,
       duration_s: parsed.durationSec,
+      sample_rate_assumed: parsed.sampleRateAssumed,
+      timestamp_quality: parsed.timestampQuality,
+      duplicate_timestamps: parsed.duplicateTimestamps,
+      backwards_steps: parsed.backwardsSteps,
       modifications_log: [
         `Loaded ${filename} (${parsed.sampleCount.toLocaleString()} frames, ${parsed.rawColumns.length} columns)`,
-        `Estimated sampling rate ${parsed.sampleRateHz.toFixed(1)} Hz (${parsed.durationSec.toFixed(1)} s duration)`,
+        parsed.sampleRateHz === null || parsed.durationSec === null
+          ? "Time axis: no usable rate or duration - the sampling rate and duration are not reported for this file"
+          : `Sampling rate ${parsed.sampleRateHz.toFixed(1)} Hz from the time column (${parsed.durationSec.toFixed(1)} s duration)`,
       ],
     }));
 
@@ -474,12 +486,20 @@ function CorrelationCockpitContent() {
       { id: "digital_twin", label: "Digital Twin (observer-estimated)" },
     ].find((m) => m.id === selectedModel)?.label ?? selectedModel;
 
-  const datasetRate = Number(auditTrail?.sample_rate_hz) || 100;
-  const datasetDuration = auditTrail
-    ? typeof auditTrail.duration_s === "number"
-      ? auditTrail.duration_s
-      : auditTrail.raw_line_count / datasetRate
-    : 0;
+  // Every one of these comes from the parse. A file whose time column cannot give a rate
+  // or a span reports null, and the page says "Not available" rather than a seed.
+  const datasetRate: number | null =
+    auditTrail && typeof auditTrail.sample_rate_hz === "number" ? auditTrail.sample_rate_hz : null;
+  const datasetDuration: number | null =
+    auditTrail && typeof auditTrail.duration_s === "number" ? auditTrail.duration_s : null;
+  const datasetRateAssumed: boolean = Boolean(auditTrail?.sample_rate_assumed);
+  const datasetQuality: string | null = auditTrail ? (auditTrail.timestamp_quality ?? null) : null;
+
+  // A peak the dataset does not contain says so; it never borrows a number.
+  const gPeakNumber = (id: string, label: string, value: number | null): CockpitNumber =>
+    value === null
+      ? { id, label, value: "Not available", tone: "plain" }
+      : { id, label, value: value.toFixed(2), unit: "G" };
 
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
@@ -494,19 +514,23 @@ function CorrelationCockpitContent() {
         return { id, label: "Events Detected", value: `${eventsList.length}`, tone: eventsList.length > 0 ? "warn" : "plain" };
       case "correlation.number.max_g":
         if (!hasTelemetry) return null;
-        return { id, label: "Peak Combined G", value: gCircleStats.maxG.toFixed(2), unit: "G" };
+        return gPeakNumber(id, "Peak Combined G", gCircleStats.maxG);
       case "correlation.number.sample_rate":
         if (!auditTrail) return null;
-        return { id, label: "Sample Rate", value: datasetRate.toFixed(0), unit: "Hz", tone: "plain" };
+        return datasetRate === null
+          ? { id, label: "Sample Rate", value: "Not available", tone: "plain" }
+          : { id, label: "Sample Rate", value: datasetRate.toFixed(0), unit: "Hz", tone: "plain" };
       case "correlation.number.duration":
         if (!auditTrail) return null;
-        return { id, label: "Dataset Duration", value: datasetDuration.toFixed(1), unit: "s", tone: "plain" };
+        return datasetDuration === null
+          ? { id, label: "Dataset Duration", value: "Not available", tone: "plain" }
+          : { id, label: "Dataset Duration", value: datasetDuration.toFixed(1), unit: "s", tone: "plain" };
       case "correlation.number.max_lat_g":
         if (!hasTelemetry) return null;
-        return { id, label: "Peak Lateral G", value: gCircleStats.latG.toFixed(2), unit: "G", tone: "plain" };
+        return gPeakNumber(id, "Peak Lateral G", gCircleStats.latG);
       case "correlation.number.max_long_g":
         if (!hasTelemetry) return null;
-        return { id, label: "Peak Longitudinal G", value: gCircleStats.longG.toFixed(2), unit: "G", tone: "plain" };
+        return gPeakNumber(id, "Peak Longitudinal G", gCircleStats.longG);
       default:
         return null;
     }
@@ -517,20 +541,21 @@ function CorrelationCockpitContent() {
 
   const row = (label: string, value: string | null | undefined, unit?: string) =>
     value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
+  const gPeakText = (value: number | null) => (value === null ? "Not available" : value.toFixed(2));
   const correlationNumbersRows = [
     row("Active dataset", activeDatasetName),
     row("Dataset kind", activeDatasetName ? (isSampleDataset ? "Built-in sample" : "Uploaded CSV") : null),
     row("Raw samples", auditTrail ? `${auditTrail.raw_line_count}` : null),
     row("Mapped channels", auditTrail ? `${auditTrail.identified_channels.length}` : null),
     row("Rejected channels", auditTrail ? `${auditTrail.rejected_channels?.length ?? 0}` : null),
-    row("Sample rate", auditTrail ? datasetRate.toFixed(1) : null, "Hz"),
-    row("Duration", auditTrail ? datasetDuration.toFixed(1) : null, "s"),
-    row("Timestamp quality", auditTrail ? "Strictly monotonic" : null),
-    row("Resampling grid", auditTrail ? "100.0 Hz PCHIP" : null),
+    row("Sample rate", auditTrail ? (datasetRate === null ? "Not available" : datasetRate.toFixed(1)) : null, datasetRate === null ? undefined : "Hz"),
+    row("Duration", auditTrail ? (datasetDuration === null ? "Not available" : datasetDuration.toFixed(1)) : null, datasetDuration === null ? undefined : "s"),
+    row("Timestamp quality", timestampQualityLabel(datasetQuality)),
+    row("Resampling grid", resamplingGridLabel(datasetQuality, datasetRateAssumed)),
     row("Events detected", hasTelemetry ? `${eventsList.length}` : null),
-    row("Peak combined G", hasTelemetry ? gCircleStats.maxG.toFixed(2) : null, "G"),
-    row("Peak lateral G", hasTelemetry ? gCircleStats.latG.toFixed(2) : null, "G"),
-    row("Peak longitudinal G", hasTelemetry ? gCircleStats.longG.toFixed(2) : null, "G"),
+    row("Peak combined G", hasTelemetry ? gPeakText(gCircleStats.maxG) : null, gCircleStats.maxG === null ? undefined : "G"),
+    row("Peak lateral G", hasTelemetry ? gPeakText(gCircleStats.latG) : null, gCircleStats.latG === null ? undefined : "G"),
+    row("Peak longitudinal G", hasTelemetry ? gPeakText(gCircleStats.longG) : null, gCircleStats.longG === null ? undefined : "G"),
     row("Physics model", modelLabel),
     row("Compared channel", activeChannelData?.name ?? null),
     row(
@@ -600,7 +625,11 @@ function CorrelationCockpitContent() {
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Samples</dt>
                 <dd className="font-mono text-gray-100">
-                  {auditTrail ? `${auditTrail.raw_line_count} (${datasetDuration.toFixed(1)}s @ ${datasetRate.toFixed(0)} Hz)` : "Not available"}
+                  {auditTrail
+                    ? datasetDuration === null && datasetRate === null
+                      ? `${auditTrail.raw_line_count} (time axis unusable)`
+                      : `${auditTrail.raw_line_count} (${datasetDuration === null ? "duration not available" : `${datasetDuration.toFixed(1)}s`} @ ${datasetRate === null ? "rate not available" : `${datasetRate.toFixed(0)} Hz`})`
+                    : "Not available"}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
@@ -785,12 +814,10 @@ function CorrelationCockpitContent() {
                   <div className="text-lg font-bold font-mono text-white mt-0.5">{auditTrail.raw_line_count}</div>
                   <div className="text-xs font-mono text-zinc-400">
                     {(() => {
-                      const rate = Number(auditTrail.sample_rate_hz) || 100;
-                      const dur =
-                        typeof auditTrail.duration_s === "number"
-                          ? auditTrail.duration_s
-                          : auditTrail.raw_line_count / rate;
-                      return `${dur.toFixed(1)}s @ ${rate.toFixed(0)} Hz`;
+                      const parts: string[] = [];
+                      if (datasetDuration !== null) parts.push(`${datasetDuration.toFixed(1)}s`);
+                      if (datasetRate !== null) parts.push(`@ ${datasetRate.toFixed(0)} Hz`);
+                      return parts.length > 0 ? parts.join(" ") : "time axis unusable";
                     })()}
                   </div>
                 </div>
@@ -803,13 +830,21 @@ function CorrelationCockpitContent() {
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase font-mono text-neutral-400">Timestamp Quality</div>
-                  <div className="text-lg font-bold font-mono text-signal mt-0.5">Strictly Monotonic</div>
-                  <div className="text-xs font-mono text-zinc-400">0 duplicate timestamps</div>
+                  <div className="text-lg font-bold font-mono text-signal mt-0.5">{timestampQualityLabel(datasetQuality) ?? "Not available"}</div>
+                  <div className="text-xs font-mono text-zinc-400">
+                    {timestampQualityDetail(datasetQuality, auditTrail.duplicate_timestamps ?? 0, auditTrail.backwards_steps ?? 0) ?? "no usable time column"}
+                  </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase font-mono text-neutral-400">Resampling Grid</div>
-                  <div className="text-lg font-bold font-mono text-signal mt-0.5">100.0 Hz PCHIP</div>
-                  <div className="text-xs font-mono text-zinc-400">Uniform &Delta;t = 10 ms</div>
+                  <div className="text-lg font-bold font-mono text-signal mt-0.5">
+                    {datasetRateAssumed ? "assumed 100.0 Hz PCHIP" : "100.0 Hz PCHIP"}
+                  </div>
+                  <div className="text-xs font-mono text-zinc-400">
+                    {datasetRate === null
+                      ? "no usable time axis in this file"
+                      : `Uniform \u0394t = ${(1000 / datasetRate).toFixed(0)} ms`}
+                  </div>
                 </div>
               </div>
 
@@ -1336,7 +1371,7 @@ function CorrelationCockpitContent() {
                       <div className="self-start bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-xs font-mono space-y-2">
                         <div className="text-signal font-bold uppercase text-xs">Sensor Alignment Manifest</div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-neutral-300">
-                          <div>Resampling: {Number(auditTrail.sample_rate_hz || 100).toFixed(1)} Hz (PCHIP Monotonic Interpolation)</div>
+                          <div>Resampling: {datasetRate === null ? "assumed 100.0 Hz" : `${datasetRate.toFixed(1)} Hz`} (PCHIP Monotonic Interpolation)</div>
                           <div>Spatial Resolution: 1.0 m grid</div>
                           <div>Coordinate Frame: {frameLabelFor(auditTrail?.coordinate_frame)}</div>
                           <div>Anti-Tautology: Independent ODE Forward Integration</div>
@@ -1344,7 +1379,12 @@ function CorrelationCockpitContent() {
                       </div>
                     ) : (
                       <div className="w-full h-full bg-neutral-950 border border-neutral-800 rounded-xl p-4 text-xs font-mono text-neutral-400 flex items-center">
-                        Peak Resultant Grip Envelope ({activeDatasetName}): <strong className="text-white ml-2">{gCircleStats.maxG.toFixed(2)} G</strong>
+                        Peak Resultant Grip Envelope ({activeDatasetName}):{" "}
+                        <strong className="text-white ml-2">
+                          {gCircleStats.maxG === null
+                            ? "not available - this file has no lateral or longitudinal G channel"
+                            : `${gCircleStats.maxG.toFixed(2)} G`}
+                        </strong>
                       </div>
                     )}
                   </div>
