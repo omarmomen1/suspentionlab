@@ -260,14 +260,30 @@ def _build_vehicle(vehicle_input: Optional[VehicleInput]) -> LapSimVehicle:
     )
 
 
-def _get_track_coordinates(distances, curvatures) -> Dict[str, Any]:
-    """Numerically integrate track coordinates for 2D map visualization."""
+def _get_track_coordinates(distances, curvatures):
+    """Numerically integrate track coordinates for 2D map visualization.
+
+    Returns None when the integration fails. An empty coordinate set with closure_error_m=0.0
+    was worse than no coordinates: it told the map the loop closed perfectly while drawing
+    nothing.
+    """
     try:
         from suspensionlab.physics.track_geometry import integrate_track_coordinates
         coords = integrate_track_coordinates(distances, curvatures)
         return coords.to_dict()
-    except Exception:
-        return {"x": [], "y": [], "heading_rad": [], "is_closed": False, "closure_error_m": 0.0}
+    except Exception as exc:
+        logger.warning("Track coordinates could not be integrated: %s", exc)
+        return None
+
+
+def _track_coordinates_or_reason(distances, curvatures):
+    """(coordinates, unavailable_reason) for the response, never a fake empty track."""
+    if len(distances) < 2 or len(curvatures) < 2:
+        return None, "the run produced fewer than two samples, so there is no track to draw"
+    coords = _get_track_coordinates(distances, curvatures)
+    if coords is None:
+        return None, "track coordinates could not be integrated for this run"
+    return coords, None
 
 
 def _as_list(values):
@@ -299,6 +315,7 @@ def _result_to_dict(result) -> Dict:
     # Wave 14 item 1: never let a non-converged or incomplete closed-loop solve
     # read as a lap time. lap_completed / solver_converged come from the solver.
     if not getattr(result, "lap_completed", True) or not getattr(result, "solver_converged", True):
+        _coords, _unavailable = _track_coordinates_or_reason(result.distances, result.curvatures)
         d = {
             "status": "terminated" if not getattr(result, "lap_completed", True) else "not_converged",
             "model_version": result.model_version,
@@ -322,10 +339,12 @@ def _result_to_dict(result) -> Dict:
                 "curvatures": _as_list(result.curvatures),
             },
             "ggv": {},
-            "track_coordinates": _get_track_coordinates(result.distances, result.curvatures),
+            "track_coordinates": _coords,
+            "track_map_unavailable": _unavailable,
         }
         return d
 
+    _coords, _unavailable = _track_coordinates_or_reason(result.distances, result.curvatures)
     d = {
         "status": "success",
         "model_version": result.model_version,
@@ -385,11 +404,8 @@ def _result_to_dict(result) -> Dict:
         "model_assumptions":   result.model_assumptions.to_dict() if hasattr(result, "model_assumptions") and hasattr(result.model_assumptions, "to_dict") else {},
         "simulation_metadata": result.simulation_metadata.to_dict() if hasattr(result, "simulation_metadata") and hasattr(result.simulation_metadata, "to_dict") else {},
         # 2D Circuit Track Coordinates (Phase 3)
-        "track_coordinates": (
-            _get_track_coordinates(result.distances, result.curvatures)
-            if len(result.distances) >= 2 and len(result.curvatures) >= 2
-            else {"x": [], "y": [], "heading_rad": [], "is_closed": False, "closure_error_m": 0.0}
-        ),
+        "track_coordinates": _coords,
+        "track_map_unavailable": _unavailable,
     }
     # ERS telemetry (only if ERS was active — i.e. arrays are non-zero)
     import numpy as _np

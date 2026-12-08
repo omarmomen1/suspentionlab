@@ -41,6 +41,7 @@ from suspensionlab.calibration.observability import (
     ObservabilitySummary,
 )
 from suspensionlab.calibration.optimizer import (
+    NoEvaluableOptimumError,
     DerivativeFreeSolver,
     MultiStartConvergenceStatus,
     MultiStartConvergenceSummary,
@@ -389,7 +390,14 @@ class ParameterIdentificationEngine:
             nominal_dict=nominal_dict,
         )
 
-        # Merge optimized parameters
+        # Merge optimized parameters. There is nothing to merge when no starting point
+        # produced an evaluable optimum: merging a starting vector and then evaluating metrics
+        # against it would report the nominal point as a calibrated fit.
+        if convergence_summary.best_parameters is None:
+            raise NoEvaluableOptimumError(
+                "Multi-start optimisation produced no evaluable optimum: "
+                + "; ".join(convergence_summary.rejection_reasons or ["no evaluable candidate"])
+            )
         fitted_params_dict.update(convergence_summary.best_parameters)
 
         # Evaluate training metrics after calibration
