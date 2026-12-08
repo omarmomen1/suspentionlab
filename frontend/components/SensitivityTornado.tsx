@@ -14,11 +14,14 @@ interface SensitivityResult {
   sensitivities: Array<{
     param_key: string;
     param_label: string;
-    sensitivity: Record<string, number>;
-    magnitude: number;
+    sensitivity: Record<string, number | null>;
+    magnitude: number | null;
+    status?: string;
+    unavailable_deltas_pct?: number[];
   }>;
   perturbation_pct: number;
   n_simulations: number;
+  n_perturbations_not_computed?: number;
 }
 
 interface Props {
@@ -46,13 +49,23 @@ export function sensitivityColor(v: number): string {
 // Rank by |sensitivity| of the KPI on screen, largest first. The sign is the
 // direction the bar points; the magnitude is what ranks it. The server's own
 // order is a composite across all KPIs, so it cannot rank a single KPI.
-export function rankByMagnitude<T extends { sensitivity: Record<string, number> }>(
+export function rankByMagnitude<T extends { sensitivity: Record<string, number | null> }>(
   rows: T[],
   kpi: string,
 ): T[] {
-  return [...rows].sort(
-    (a, b) => Math.abs(b.sensitivity[kpi] ?? 0) - Math.abs(a.sensitivity[kpi] ?? 0),
-  );
+  const value = (row: T) => {
+    const v = row.sensitivity[kpi];
+    return v === null || v === undefined ? null : Math.abs(v);
+  };
+  return [...rows].sort((a, b) => {
+    const av = value(a);
+    const bv = value(b);
+    // A parameter with no computed sensitivity has no place in the ranking. It is
+    // listed after the ones that do, never treated as zero sensitivity.
+    if (av === null) return bv === null ? 0 : 1;
+    if (bv === null) return -1;
+    return bv - av;
+  });
 }
 
 const KPI_COLORS: Record<string, string> = {
@@ -95,9 +108,18 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
   const buildTornadoTraces = () => {
     if (!data) return [];
     const ranked = rankByMagnitude(data.sensitivities, activeKpi);
-    const labels = ranked.map((s) => s.param_label);
+    const isComputed = (s: (typeof ranked)[number]) => {
+      const v = s.sensitivity[activeKpi];
+      return v !== null && v !== undefined;
+    };
+    const labels = ranked.map((s) => (isComputed(s) ? s.param_label : `${s.param_label} (not computed)`));
+    // A parameter whose perturbation never ran has no bar. It is drawn as zero length in
+    // grey and named in its label, so it cannot be read as "this parameter does not matter".
     const values = ranked.map((s) => s.sensitivity[activeKpi] ?? 0);
-    const colors = values.map((v) => sensitivityColor(v));
+    const colors = ranked.map((s) => {
+      const v = s.sensitivity[activeKpi];
+      return v === null || v === undefined ? "#3a3a3a" : sensitivityColor(v);
+    });
 
     return [{
       type: "bar" as const,
@@ -275,15 +297,20 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
                 </thead>
                 <tbody>
                   {rankByMagnitude(data.sensitivities, activeKpi).map((s) => {
-                    const val = s.sensitivity[activeKpi] ?? 0;
+                    const raw = s.sensitivity[activeKpi];
+                    const val = raw === null || raw === undefined ? null : raw;
                     return (
                       <tr key={s.param_key} className="border-b border-[#18181a] text-gray-300">
                         <td className="py-2 px-3 font-semibold text-white">{s.param_label}</td>
-                        <td className="py-2 px-3 text-right font-bold" style={{ color: sensitivityColor(val) }}>
-                          {val.toFixed(4)}
+                        <td className="py-2 px-3 text-right font-bold" style={{ color: val === null ? "#8a8a8a" : sensitivityColor(val) }}>
+                          {val === null ? "not computed" : val.toFixed(4)}
                         </td>
                         <td className="py-2 px-3 text-right text-xs text-gray-400">
-                          {val > 0 ? "Increasing param increases KPI" : "Increasing param reduces KPI"}
+                          {val === null
+                            ? `No central difference (${s.status ?? "not run"})`
+                            : val > 0
+                            ? "Increasing param increases KPI"
+                            : "Increasing param reduces KPI"}
                         </td>
                       </tr>
                     );
