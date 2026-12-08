@@ -15,6 +15,7 @@ import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell"
 import StudioCard from "../../components/studio/StudioCard";
 import { sweepVehicleNote } from "../../lib/sweepAssumption";
 import { detectGridEdgeOptimum } from "../../lib/gridEdgeOptimum";
+import { SWEEP_MAX_GRID_RES } from "../../lib/sweepLimits";
 import VerdictRail from "../../components/v2/VerdictRail";
 import PanelChips from "../../components/studio/PanelChips";
 import { FormField, fieldClass } from "../../components/studio/analysis/FormField";
@@ -248,8 +249,8 @@ function SensitivitySweepDashboard() {
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">Grid Density</span>
                 <span className="font-mono text-xs text-signal">{params.grid_res}x{params.grid_res}</span>
               </div>
-              <input aria-label="Grid density" type="range" min="10" max="40" step="1" value={params.grid_res} onChange={(e) => setParams({ ...params, grid_res: Number(e.target.value) })} className="w-full accent-signal" />
-              <p className="mt-1 text-xs text-gray-500">Higher resolution increases solve time as {params.grid_res * params.grid_res} ODE simulations are executed.</p>
+              <input aria-label="Grid density" type="range" min="10" max={SWEEP_MAX_GRID_RES} step="1" value={params.grid_res} onChange={(e) => setParams({ ...params, grid_res: Number(e.target.value) })} className="w-full accent-signal" />
+              <p className="mt-1 text-xs text-gray-500">Higher resolution increases solve time as {params.grid_res * params.grid_res} ODE simulations are executed. The sweep route accepts up to {SWEEP_MAX_GRID_RES} per axis.</p>
             </div>
           </div>
         </StudioCard>
