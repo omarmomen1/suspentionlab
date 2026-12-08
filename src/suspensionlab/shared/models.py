@@ -535,6 +535,9 @@ class SweepResultSchema(BaseModel):
     min_x: float
     min_y: float
     min_z: float
+    # Sprung ride frequency of the winning cell, from compute_modal_properties.
+    # Optional because a backend deployed before this field existed does not send it.
+    min_f_n_hz: Optional[float] = None
 
 class MonteCarloRequest(BaseModel):
     params: QuarterCarParamsSchema

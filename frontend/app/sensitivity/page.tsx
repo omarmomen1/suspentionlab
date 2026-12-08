@@ -45,6 +45,8 @@ interface SensitivityResults {
   min_x?: number;
   min_y?: number;
   min_z?: number;
+  /** Sprung ride frequency at the winning cell, computed by the route. Absent on a backend deployed before this field existed. */
+  min_f_n_hz?: number;
 }
 
 function SensitivitySweepDashboard() {
@@ -123,6 +125,7 @@ function SensitivitySweepDashboard() {
   const numbers: CockpitNumber[] = solved && r ? [
     ...(finite(r.min_x) ? [{ id: "sensitivity.number.best_x", label: `Best ${params.var_x}`, value: nf(r.min_x, 0) }] : []),
     ...(finite(r.min_y) ? [{ id: "sensitivity.number.best_y", label: `Best ${params.var_y}`, value: nf(r.min_y, 0) }] : []),
+    ...(finite(r.min_f_n_hz) ? [{ id: "sensitivity.number.ride_freq", label: "Ride frequency at best point", value: nf(r.min_f_n_hz, 2), unit: "Hz" }] : []),
     ...(finite(r.min_z) ? [{ id: "sensitivity.number.score", label: "Objective score at minimum", value: nf(r.min_z, 4) }] : []),
     { id: "sensitivity.number.points", label: "Grid points solved", value: String((r.X?.length ?? 0) * (Array.isArray(r.X?.[0]) ? (r.X[0] as number[]).length : (r.Y?.length ?? 0))) },
   ] : [];
