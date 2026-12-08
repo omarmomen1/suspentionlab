@@ -142,3 +142,98 @@ async def test_two_solves_at_once_on_the_last_run_charge_exactly_one(db_engine):
     async with Session() as session:
         count = (await session.execute(select(Trial.simulation_run_count))).scalar_one()
     assert count == 5, f"counter ended at {count}, limit is 5"
+
+
+# ─── The gate: one unit per completed solve, refused before compute, refunded on failure ───
+
+from suspensionlab.backend.api.routes.solver_gate import solver_gate  # noqa: E402
+
+
+async def _seed(Session, limit: int = 5, count: int = 4):
+    async with Session() as setup:
+        setup.add(Organization(id=ORG_ID, name="Meter Probe Org", slug="meter-probe-org"))
+        setup.add(
+            User(
+                id=USER_ID,
+                email="meter-probe@suspensionlab.test",
+                password_hash="not-a-real-hash",
+                organization_id=ORG_ID,
+                org_role="MEMBER",
+                plan="TRIAL",
+                onboarding_complete=True,
+            )
+        )
+        await setup.flush()
+        setup.add(_trial(limit=limit, count=count))
+        await setup.commit()
+
+
+async def _stored_count(Session) -> int:
+    async with Session() as session:
+        return (await session.execute(select(Trial.simulation_run_count))).scalar_one()
+
+
+@pytest.mark.asyncio
+async def test_one_completed_solve_charges_exactly_one_unit(db_engine):
+    """The double-count guard: one request through the gate bills one run, not two.
+
+    The route that was billed by hand in the first cut of this change carried this gate
+    as well, so a single click charged twice. The gate is the only place that charges now,
+    and this pins the arithmetic: one entry, one unit.
+    """
+    Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
+    await _seed(Session, limit=5, count=4)
+
+    async with Session() as session:
+        gen = solver_gate(user=_user(), db=session)
+        await gen.__anext__()  # enters the route: the unit is reserved
+        try:
+            await gen.__anext__()  # route returned: the reservation stands
+        except StopAsyncIteration:
+            pass
+
+    assert await _stored_count(Session) == 5
+
+
+@pytest.mark.asyncio
+async def test_a_solve_that_raises_hands_the_reserved_unit_back(db_engine):
+    Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
+    await _seed(Session, limit=5, count=4)
+
+    async with Session() as session:
+        gen = solver_gate(user=_user(), db=session)
+        await gen.__anext__()
+        with pytest.raises(RuntimeError):
+            await gen.athrow(RuntimeError("solver blew up"))
+
+    assert await _stored_count(Session) == 4, "a failed solve must not cost a run"
+
+
+@pytest.mark.asyncio
+async def test_two_solves_at_once_on_the_last_run_let_exactly_one_through(db_engine):
+    """The race, at the gate rather than at the counter.
+
+    Both requests arrive with one unit left. The reservation is the admission decision, so
+    one enters and the other is refused before any compute: the counter ends at the limit
+    and only one of the two solves ran. Charging after the solve would let both run and both
+    record, which is the bug this replaces.
+    """
+    Session = async_sessionmaker(bind=db_engine, expire_on_commit=False, class_=AsyncSession)
+    await _seed(Session, limit=5, count=4)
+
+    async def attempt() -> str:
+        async with Session() as session:
+            gen = solver_gate(user=_user(), db=session)
+            try:
+                await gen.__anext__()
+            except TrialLimitExceededException:
+                return "refused"
+            try:
+                await gen.__anext__()
+            except StopAsyncIteration:
+                pass
+            return "entered"
+
+    results = await asyncio.gather(attempt(), attempt())
+    assert sorted(results) == ["entered", "refused"], results
+    assert await _stored_count(Session) == 5

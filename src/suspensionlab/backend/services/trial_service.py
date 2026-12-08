@@ -927,6 +927,39 @@ class TrialService:
             )
         return trial
 
+    @staticmethod
+    async def release_trial_usage_atomic(
+        db: AsyncSession,
+        user: Any,
+        action: str = "simulate",
+        delta: int = 1,
+    ) -> Optional[Trial]:
+        """Hand a reserved unit back after a solve that did not complete.
+
+        The decrement is the same conditional UPDATE shape as the reservation, so it cannot
+        drive the counter below zero and cannot lose a concurrent increment: a refund that
+        used read-modify-write would put back a stale count and undo another solve's charge.
+        """
+        u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
+        o_id = getattr(user, "organization_id", None)
+        trial = await TrialService.get_trial_for_user(db, user_id=u_id, organization_id=o_id)
+        if not trial:
+            return None
+
+        if action != "simulate":
+            return await TrialService.record_trial_usage(db, user, action=action, delta=-delta)
+
+        stmt = (
+            update(Trial)
+            .where(Trial.id == trial.id)
+            .where(Trial.simulation_run_count - delta >= 0)
+            .values(simulation_run_count=Trial.simulation_run_count - delta)
+        )
+        await db.execute(stmt)
+        await db.commit()
+        await db.refresh(trial)
+        return trial
+
     # A single studio action fans out into a handful of computations: the handling
     # page sends diagram, scenario, compare, and one more diagram for the bar-step
     # card that follows the first. Eight leaves room for the largest of them and

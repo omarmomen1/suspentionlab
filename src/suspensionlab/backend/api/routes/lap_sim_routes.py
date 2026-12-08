@@ -570,7 +570,6 @@ async def simulate_lap_endpoint(
     user: UserContext = Depends(verify_api_key),
     _limiter: Any = Depends(RateLimiter("rate_limit_simulate")),
     gate: Any = Depends(solver_gate),
-    db: AsyncSession = Depends(get_db_dependency),
 ):
     """
     Locked JSON Contract endpoint for Coupled 3-Pass GGV & Closed-Loop QSS Lap Solver.
@@ -580,14 +579,6 @@ async def simulate_lap_endpoint(
       - Telemetry CSV / data: [{time_s, speed_ms, lat_g}]
       - Vehicle & Suspension parameters
     """
-    # Metering: this endpoint runs the coupled lap solver, the same work /lap-sim/run bills one
-    # unit for, and it used to bill nothing at all. Access is checked before the solve so a
-    # refusal never costs compute, and the unit is recorded only after the payload exists so a
-    # solve that fails is not charged.
-    from suspensionlab.backend.services.trial_service import TrialService
-
-    await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-
     # 1. Track resolution
     mode_arg = str(request_data.get("mode", "")).lower().strip()
     track_arg = request_data.get("track", "spa")
@@ -774,8 +765,6 @@ async def simulate_lap_endpoint(
             "y": sim_res.trace["y_m"],
         },
     })
-
-    await TrialService.record_trial_usage_atomic(db, user, action="simulate", delta=1)
 
     return response_payload
 
