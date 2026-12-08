@@ -72,6 +72,8 @@ def test_a_total_mass_that_cannot_carry_the_unsprung_mass_is_refused():
 
     assert raised.value.status_code == 422
     assert "unsprung mass" in raised.value.detail
+    assert "m_uf" in raised.value.detail and "m_ur" in raised.value.detail
+    assert "per-axle unsprung masses" in raised.value.detail
 
 
 def test_a_total_that_does_not_match_its_parts_is_refused_rather_than_reconciled():
@@ -80,6 +82,8 @@ def test_a_total_that_does_not_match_its_parts_is_refused_rather_than_reconciled
 
     assert raised.value.status_code == 422
     assert "does not add up" in raised.value.detail
+    assert "m_uf" in raised.value.detail and "m_ur" in raised.value.detail
+    assert "m must equal m_s + m_uf + m_ur" in raised.value.detail
 
 
 def test_a_sprung_mass_the_frozen_model_would_rescale_is_refused_by_name():

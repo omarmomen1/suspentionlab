@@ -141,9 +141,12 @@ def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
             raise HTTPException(
                 status_code=422,
                 detail=(
-                    f"mass does not add up: m {float(total):g} kg, m_s {float(sprung):g} kg and "
-                    f"unsprung {unsprung:g} kg (m_uf + m_ur, per axle). Send m and let the sprung "
-                    "mass be the remainder, or send a total that equals m_s + m_uf + m_ur."
+                    f"mass does not add up: m {float(total):g} kg, m_s {float(sprung):g} kg, "
+                    f"m_uf {float(pdump['m_uf']):g} kg and m_ur {float(pdump['m_ur']):g} kg "
+                    f"per axle (both corners of each axle), so sprung plus unsprung is "
+                    f"{float(sprung) + unsprung:g} kg. m must equal m_s + m_uf + m_ur: send "
+                    f"m {float(sprung) + unsprung:g} kg with m_s {float(sprung):g} kg, or send m "
+                    "and drop m_s so the sprung mass is the remainder."
                 ),
             )
         return float(sprung)
@@ -154,9 +157,10 @@ def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
         raise HTTPException(
             status_code=422,
             detail=(
-                f"a total mass of {float(total):g} kg cannot carry {float(pdump['m_uf']):g} + "
-                f"{float(pdump['m_ur']):g} kg of unsprung mass: no sprung mass is left. Send the "
-                "unsprung mass per axle, or a heavier car."
+                f"a total mass of {float(total):g} kg cannot carry m_uf "
+                f"{float(pdump['m_uf']):g} kg + m_ur {float(pdump['m_ur']):g} kg per axle: "
+                f"{unsprung:g} kg of unsprung mass leaves no sprung mass. Send a total "
+                f"above {unsprung:g} kg, or send smaller per-axle unsprung masses."
             ),
         )
     pdump["m_s"] = sprung_value
