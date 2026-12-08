@@ -33,6 +33,8 @@ module that imports the lease model, would see a registered table no matter what
 """
 from __future__ import annotations
 
+import asyncio
+
 import json
 import os
 import subprocess
@@ -161,34 +163,60 @@ def _admin_url():
     return make_url(raw)
 
 
-def _connect(url, dbname):
-    import psycopg2
+def _dsn(url, dbname) -> str:
+    """A libpq DSN for asyncpg.
 
-    q = dict(url.query)
-    return psycopg2.connect(
-        host=q.get("host") or url.host,
-        port=url.port,
-        user=url.username,
-        password=url.password,
-        dbname=dbname,
-    )
+    asyncpg rejects SQLAlchemy's ``postgresql+asyncpg`` drivername, so the driver suffix
+    comes off before the URL is handed over. asyncpg is a real dependency of this package,
+    which is why the checks use it rather than psycopg2: psycopg2 is in no requirements
+    file here, so a psycopg2-guarded check skips in CI and passes only on a machine that
+    happens to have it installed.
+    """
+    return url.set(drivername="postgresql", database=dbname).render_as_string(hide_password=False)
+
+
+def _execute(url, dbname, sql: str) -> list:
+    """Run one statement against the server that owns ``dbname``, and return its rows."""
+    import asyncpg
+
+    async def go():
+        conn = await asyncpg.connect(_dsn(url, dbname))
+        try:
+            return await conn.fetch(sql)
+        finally:
+            await conn.close()
+
+    return asyncio.run(go())
 
 
 @pytest.fixture(scope="module")
 def migrated_database():
     """A throwaway database built by the real chain, the way deploy runs it."""
-    pytest.importorskip("psycopg2", reason=_POSTGRES_ONLY_REASON)
-
     url = _admin_url()
     if url is None:
         pytest.skip(_POSTGRES_ONLY_REASON)
+
+    # A URL is set, so this machine is claiming it can run the check. From here nothing
+    # skips: a missing driver, an unreachable server or a refused CREATE DATABASE is a
+    # failure with the reason attached. A check that skips on the machine that was supposed
+    # to run it is how a real drift stays invisible for months.
+    try:
+        import asyncpg  # noqa: F401
+    except ImportError as exc:  # pragma: no cover - asyncpg is a package dependency
+        pytest.fail(
+            f"{_POSTGRES_ONLY_REASON} A PostgreSQL URL is set, but asyncpg could not be "
+            f"imported ({exc}). This fails rather than skips: a postgres URL means the "
+            "check was meant to run here."
+        )
+
     name = "drift_" + uuid.uuid4().hex[:8]
     try:
-        admin = _connect(url, url.database or "postgres")
-    except Exception as exc:  # pragma: no cover - depends on the machine
-        pytest.skip(f"{_POSTGRES_ONLY_REASON} PostgreSQL not reachable: {exc}")
-    admin.autocommit = True
-    admin.cursor().execute(f'CREATE DATABASE "{name}"')
+        _execute(url, url.database or "postgres", f'CREATE DATABASE "{name}"')
+    except Exception as exc:
+        pytest.fail(
+            f"{_POSTGRES_ONLY_REASON} A PostgreSQL URL is set, but the server did not "
+            f"accept a connection or refused CREATE DATABASE: {exc}"
+        )
     env = dict(
         os.environ,
         DATABASE_URL=url.set(database=name).render_as_string(hide_password=False),
@@ -209,25 +237,21 @@ def migrated_database():
         )
         yield url, name
     finally:
-        admin.cursor().execute(f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
-        admin.close()
+        _execute(url, url.database or "postgres", f'DROP DATABASE IF EXISTS "{name}" WITH (FORCE)')
 
 
 def _chain_schema(migrated) -> dict:
     url, name = migrated
-    conn = _connect(url, name)
-    try:
-        cur = conn.cursor()
-        cur.execute(
-            "SELECT table_name, column_name FROM information_schema.columns "
-            "WHERE table_schema = 'public'"
-        )
-        schema: dict = {}
-        for table, column in cur.fetchall():
-            schema.setdefault(table, set()).add(column)
-        return schema
-    finally:
-        conn.close()
+    rows = _execute(
+        url,
+        name,
+        "SELECT table_name, column_name FROM information_schema.columns "
+        "WHERE table_schema = 'public'",
+    )
+    schema: dict = {}
+    for row in rows:
+        schema.setdefault(row["table_name"], set()).add(row["column_name"])
+    return schema
 
 
 def test_startup_schema_exists_in_the_migration_chain(migrated_database):
