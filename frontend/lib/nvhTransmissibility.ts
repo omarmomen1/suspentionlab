@@ -105,12 +105,27 @@ export function nvhTransmissibility(params: NvhParams): NvhCurve {
     if (freqs[i] >= 100 && freqs[i] <= 200) maxRoar = Math.max(maxRoar, aWeightedDb[i]);
   }
 
+  let peakIdx = 0;
+  for (let i = 1; i < NVH_SAMPLES; i++) {
+    if (txMag[i] > txMag[peakIdx]) peakIdx = i;
+  }
+
+  // The curve is 500 linear samples over 250 Hz, so the nearest sample to a 1.3 Hz
+  // resonance is up to 0.5 Hz away: reading the peak off the grid reported 2.11 at
+  // 1.10 Hz where the mount actually peaks at 2.47 near 1.31 Hz. The peak is located
+  // between samples instead, over one grid step either side of the highest sample.
+  const step = (NVH_MAX_HZ - NVH_MIN_HZ) / (NVH_SAMPLES - 1);
+  const lo = Math.max(NVH_MIN_HZ, freqs[peakIdx] - step);
+  const hi = Math.min(NVH_MAX_HZ, freqs[peakIdx] + step);
+  const refineSteps = 400;
   let peakTx = -Infinity;
-  let peakFreq = freqs[0];
-  for (let i = 0; i < NVH_SAMPLES; i++) {
-    if (txMag[i] > peakTx) {
-      peakTx = txMag[i];
-      peakFreq = freqs[i];
+  let peakFreq = freqs[peakIdx];
+  for (let i = 0; i <= refineSteps; i++) {
+    const f = lo + ((hi - lo) * i) / refineSteps;
+    const tx = transmissibilityAt(params, 2 * Math.PI * f);
+    if (tx > peakTx) {
+      peakTx = tx;
+      peakFreq = f;
     }
   }
 

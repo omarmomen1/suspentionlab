@@ -124,9 +124,13 @@ describe("NVH peak transmissibility", () => {
     expect(curve.freqs[NVH_SAMPLES - 1]).toBeCloseTo(NVH_MAX_HZ, 6);
     expect(Number.isFinite(curve.maxBoom)).toBe(true);
     expect(Number.isFinite(curve.maxRoar)).toBe(true);
-    // The peak it reports is the peak of the curve it returns.
+    // The reported peak is the model's peak, not the highest of the 500 drawn samples:
+    // the curve is too coarse to land on a 1.3 Hz resonance, so the peak is located
+    // between samples and must not be below the best sample either.
     const sampled = Math.max(...Array.from(curve.txMag));
-    expect(curve.peakTx).toBeCloseTo(sampled, 10);
+    expect(curve.peakTx).toBeGreaterThanOrEqual(sampled);
     expect(transmissibilityAt(DEFAULT, 2 * Math.PI * curve.peakFreq)).toBeCloseTo(curve.peakTx, 6);
+    // A grid-limited peak was 15% low and at the wrong frequency (2.11 at 1.10 Hz).
+    expect(curve.peakTx).toBeGreaterThan(sampled * 1.05);
   });
 });
