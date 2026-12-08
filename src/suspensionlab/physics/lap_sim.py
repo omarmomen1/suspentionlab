@@ -444,9 +444,11 @@ class LapSimVehicleParams:
         self.track_front_m = 1.62
         self.track_rear_m = 1.60
 
-        self.cl_total = 1.65
-        self.cd_total = 0.70
-        self.frontal_area_m2 = 2.02
+        # Same GT3 figure as the dataclass defaults above, read from one owner
+        # rather than re-typed, so the two cannot drift apart.
+        self.cl_total = _GT3_AERO.cl
+        self.cd_total = _GT3_AERO.cd
+        self.frontal_area_m2 = _GT3_AERO.reference_area_m2
         self.aero_balance_front = 0.46
         self.rho_air = 1.225
 
