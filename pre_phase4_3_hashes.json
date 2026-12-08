@@ -2,11 +2,11 @@
     "manifests": {
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
         "docs/phase3e_frozen_phase3d_manifest.json": "360e546c23a89b8272a5459172eb12723a9da74f671abe60d976c2f8b3f97b09",
-        "docs/phase3g_frozen_phase3f1_manifest.json": "3da6a3b7eaa74a5c47dd01beae664c687bb78470b9a15b337795d75e7b2799c3",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "012d7007065f36720bf7cd7d3205107812fe8c47fd9a9652f5a5b211040e911f",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "ab62dd0456bd9eccd1e0552e18618078f66460ca2bc8033ccba6e0d7521a40cb",
-        "docs/phase3o_preregistration_manifest.json": "c5afac545b9432201196709cb40e17a81a9fac37791d8c3fdd3dea64dded527f",
-        "docs/phase3p_preregistration_manifest.json": "28af14c29e07ba1f52ba9be39d4778a3f897c08e9397df68b4bd8a90b65490b7"
+        "docs/phase3g_frozen_phase3f1_manifest.json": "8ecf59d3787f27bc05647d71c177cfc18f39775bffc4446d68a57fc4a8dc3e0f",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "279e4e353dd23de477cbc7edc3a0599d16d77013ce614f76c49b7141f2343c60",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "8ccfbb55e674016d96eec5eec12865ddb0d705337e8e377eb9eeabb136d777de",
+        "docs/phase3o_preregistration_manifest.json": "57ecdb4b40888e97199d7b2d97c362b153be88fc64c68f45e0a0796d2d5a463f",
+        "docs/phase3p_preregistration_manifest.json": "2bd6354fa2abb6407ce7afdf766dd0a3bee64dc21c3f4d125f97e4cd14da5d9a"
     },
     "physics": {
         "src/suspensionlab/physics/__init__.py": "acb5ac6fd887feb88d4ce5793658690f11c2c644a890f31e54bc493f8f93cfce",
@@ -28,7 +28,7 @@
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
         "src/suspensionlab/physics/digital_twin.py": "e7ae267b2c6332033f0b6f0363502fe8cbd8797ef3994e50c1cc292aca969904",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "692da03510c625511fffffad48ac45e35388a2901456a8998295f535a35aa628",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "7652713cd0909703eb0d38eb78492ce51269ddd645be79b03724b65a7f92b152",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -71,7 +71,7 @@
         "src/suspensionlab/physics/solver_contract.py": "12f5f5f75960882a49435fc40bf5871215a3b359071ce0d1ed999d593914c2c3",
         "src/suspensionlab/physics/solvers.py": "3f7ceb98455da0e1ef6e26b2a1e946651221166f19cbc1beb18d3abc87ddff79",
         "src/suspensionlab/physics/surrogate_models.py": "f5fa528a8ee793c980e25e05144389272ba37493e828d10e8d623404a1affac2",
-        "src/suspensionlab/physics/suspension_aero_coupling.py": "05f9ff837d5255d01b551e1566f9f9c03a956d5cab02a1edff928b35e38e4c2d",
+        "src/suspensionlab/physics/suspension_aero_coupling.py": "ff2abc6a5bbf169ba235e7da270cc022ae3124af00a6992ae7dff29a8fab7829",
         "src/suspensionlab/physics/telemetry_analysis.py": "54bea6c45bed3633a8a4a2f4b8b390267c46e0046924a9325c1eff3d4d041e4a",
         "src/suspensionlab/physics/telemetry_dataset.py": "599e84fc02a0597fb567c1244a713ed2e3345aae4370ec3fc7d83c4495a6d82e",
         "src/suspensionlab/physics/telemetry_decimation.py": "71a6532bb9ad691a865ff824d4d44ff8f16053d0c2b4b03e237e390d87b00cf3",
