@@ -24,7 +24,8 @@ export const KUS_AT_LIMIT_LABEL = "Understeer at 1 G";
 
 /**
  * The same reading while the solve runs on defaulted roll centre heights. Until a K&C LUT
- * supplies rc_f / rc_r, the 1 G number inherits 0.10 m front / 0.12 m rear, so the label says so
+ * supplies a K&C table, the 1 G number inherits the model's canonical default kinematics, whose
+ * static roll centre heights are 0.05 m front / 0.06 m rear, so the label says so
  * where the number is quoted instead of leaving it to the notice above the panel.
  */
 export const KUS_AT_LIMIT_DEFAULT_RC_LABEL = "Understeer at 1 G, default RC";
