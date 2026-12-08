@@ -7,7 +7,7 @@ guard that becomes unproven without being pinned fails the run.
 import pathlib
 import re
 
-from tests.artifacts import LICENSED, NO_PRODUCER, judge, load_ledger
+from tests.artifacts import EXTERNAL_DATASET, LICENSED, NO_PRODUCER, judge, load_ledger, named_paths
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 
@@ -93,3 +93,31 @@ def test_every_written_reason_belongs_to_a_pinned_guard():
     pinned = set(ledger["unproven_guards"])
     for nodeid in ledger.get("guard_reasons", {}):
         assert nodeid in pinned, f"{nodeid} carries a reason but is not pinned"
+
+
+# The licensed dataset, built by concatenation for the same reason as the probes above.
+CSV = "data/" + "external/stanford_vw_golf_thunderhill_2023_11" + ".csv"
+
+
+def test_a_bare_manifest_name_in_a_traceback_is_not_invented_as_a_data_artifact(tmp_path):
+    """A `docs/` file named on its own line is not evidence of a `data/` artifact.
+
+    `phase3o_case_service` builds its manifest path as `PROJECT_ROOT / "docs" / "phase3o_...json"`,
+    so the traceback carries the bare filename with no directory in front of it. Rewriting that
+    name to `data/phase3o_...json` invents an artifact nobody declared and fails the run for a file
+    that never existed. The gate may not fabricate the evidence it then judges.
+    """
+    ledger = _ledger({CSV: LICENSED})
+    reason = (
+        '        manifest_path = cls.PROJECT_ROOT / "docs" / "phase3o_preregistration_manifest.json"\n'
+        '>       raise FileNotFoundError(f"Dataset missing: {ds_path}")\n'
+        "E       FileNotFoundError: Dataset missing: /w/suspentionlab/" + CSV
+    )
+    assert "data/phase3o_preregistration_manifest.json" not in named_paths(reason, ledger["artifacts"])
+    assert judge(reason, root=tmp_path, ledger=ledger) == (EXTERNAL_DATASET, LICENSED)
+
+
+def test_a_bare_name_still_resolves_when_the_ledger_declares_it(tmp_path):
+    """The declared-bare-name case is not lost: a pinned artifact still matches its short mention."""
+    ledger = _ledger({"data/" + BARE: NO_PRODUCER})
+    assert named_paths(f"AssertionError: {BARE} must exist", ledger["artifacts"]) == ["data/" + BARE]

@@ -57,14 +57,22 @@ NO_PRODUCER = "no_producer"        # nothing in the repo can generate it
 _PATH = re.compile(r"((?:[A-Za-z0-9_.~/-]*?/)?(?:data/)?[A-Za-z0-9_.-]+\.(?:json|csv|db))")
 
 
-def named_paths(reason: str) -> List[str]:
-    """Repo-relative `data/...` paths a failure message names. Bare phase filenames resolve under data/."""
+def named_paths(reason: str, declared: dict | None = None) -> List[str]:
+    """Repo-relative `data/...` paths a failure message names.
+
+    A bare `phase*.json` mention resolves under `data/` only when the ledger declares that exact
+    path. A name on its own is not evidence of a `data/` artifact: a traceback line such as
+    `PROJECT_ROOT / "docs" / "phase3o_preregistration_manifest.json"` mentions the bare filename,
+    and inventing `data/phase3o_preregistration_manifest.json` from it would fail the run for a
+    file that never existed anywhere. The gate may not fabricate the evidence it then judges.
+    """
+    known = declared if declared is not None else {}
     out: List[str] = []
     for raw in _PATH.findall(reason or ""):
         raw = raw.replace("\\", "/")
         if "data/" in raw:
             rel = "data/" + raw.split("data/", 1)[1]
-        elif "/" not in raw and raw.startswith("phase"):
+        elif "/" not in raw and raw.startswith("phase") and ("data/" + raw) in known:
             rel = "data/" + raw
         else:
             continue
@@ -83,7 +91,7 @@ def judge(reason: str, root: pathlib.Path = ROOT, ledger: dict | None = None):
 
     A failure is only ever turned into a skip when ALL of these hold:
       * its message is an artifact message (or a missing host binary),
-      * it names at least one artifact path,
+      * it names at least one artifact path (a bare name counts only when declared),
       * every artifact it names is ABSENT on disk,
       * every artifact it names is on the declared unprovable list.
     If a named artifact exists, the guard ran against it and the failure stands. If the message
@@ -95,10 +103,10 @@ def judge(reason: str, root: pathlib.Path = ROOT, ledger: dict | None = None):
         return BINARY_RUNTIME, "host binary missing"
     if not (_ARTIFACT_REASON.search(reason) and _DATA_HINT.search(reason)):
         return None
-    paths = named_paths(reason)
+    declared = (ledger if ledger is not None else load_ledger())["artifacts"]
+    paths = named_paths(reason, declared)
     if not paths:
         return None
-    declared = (ledger if ledger is not None else load_ledger())["artifacts"]
     whys = []
     for rel in paths:
         if (root / rel).exists() or rel not in declared:

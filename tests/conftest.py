@@ -417,8 +417,10 @@ def pytest_sessionfinish(session, exitstatus):
     tr = config.pluginmanager.get_plugin("terminalreporter")
     if tr is None:
         return
-    v = _gate_verdict(config, _gate_entries(tr))
+    entries = _gate_entries(tr)
+    v = _gate_verdict(config, entries)
     config._artifact_gate_verdict = v
+    config._artifact_gate_entries = entries
     # A guard that becomes unproven and is not in the pinned set is a breach on any run: a subset
     # run cannot see the whole suite, but it can still see a new guard. Losing a pinned guard, or
     # exceeding the recorded budget, is only judged on a full run, where the whole set is visible.
@@ -447,6 +449,13 @@ def pytest_terminal_summary(terminalreporter, exitstatus, config):
         )
     for n in v["new"]:
         terminalreporter.write_line(f"  BUDGET BREACH, unproven guard not in tests/unproven_artifacts.json: {n}")
+    if v["full"]:
+        # The ledger is regenerated from this line, never typed: a full run's observed set, one
+        # [nodeid, kind, why] triple each. It rides in the summary so a clean-runner full run is
+        # the only thing needed to rebuild tests/unproven_artifacts.json.
+        terminalreporter.write_line(
+            "artifact gate observed set: " + _json.dumps(getattr(config, "_artifact_gate_entries", []))
+        )
     if v["full"]:
         for n in v["gone"]:
             terminalreporter.write_line(f"  BUDGET RATCHET, pinned guard no longer unproven (remove it from the ledger): {n}")
