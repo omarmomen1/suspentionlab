@@ -50,5 +50,20 @@ jobs:
           python -m pip install --upgrade pip
           pip install -e ".[dev,prod]"
 
+      - name: Build native kinematics_core extension
+        # The gate selects tests/test_native_solver_production.py::test_native_vs_python_numerical_parity,
+        # and tests/test_native*.py more generally, all of which assert against
+        # CppKinematicsBackend(strict_mode=True). Without the extension this job can only ever see
+        # those guards skip as unproven binary artifacts, which is why they were pinned in
+        # tests/unproven_artifacts.json while a full run proved them. Building it here means the pin
+        # can be the full run's measurement rather than the union of two different environments.
+        # Same recipe as the unit-test job in ci.yml.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
       - name: Run the physics deploy gate
         run: bash scripts/run_deploy_gate.sh
