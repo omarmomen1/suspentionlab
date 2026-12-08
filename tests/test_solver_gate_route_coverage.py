@@ -96,10 +96,6 @@ LEGACY_GATED_SOLVER_ROUTES: dict[str, str] = {
 # reasons record the call chain the scan followed, so the decision starts from the
 # code rather than from a name.
 KNOWN_UNGATED_SOLVER_ROUTES: dict[str, str] = {
-    "get_correlation_cockpit_endpoint": (
-        "GET that runs run_quarter_car_analysis through "
-        "TelemetryCorrelationService.get_correlation_cockpit; no gate, no meter, no charge"
-    ),
     "get_channel_detail_endpoint": (
         "GET that runs run_quarter_car_analysis and run_half_car_analysis through "
         "TelemetryCorrelationService.get_channel_detail; no gate, no meter, no charge"

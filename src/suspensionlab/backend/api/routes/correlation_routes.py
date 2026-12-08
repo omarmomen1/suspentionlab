@@ -49,6 +49,7 @@ async def get_correlation_cockpit_endpoint(
     synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),
     model_params_json: Optional[str] = Query(None, description="Optional JSON string of setup parameters"),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Primary interface for: 'How well does our virtual vehicle match the real vehicle?' (Section 1).
