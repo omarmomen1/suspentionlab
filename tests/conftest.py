@@ -309,6 +309,21 @@ from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, classify as _class
 
 _ARTIFACT_SKIPS: list = []
 
+def _failure_message(report) -> str:
+    """The failure itself, not the traceback around it.
+
+    ``str(report.longrepr)`` carries every frame's source line, so a genuine
+    failure inside a module that also raises FileNotFoundError for a missing
+    artifact reads as an artifact problem. Only the crash message ("E ...") is
+    evidence of why the test failed.
+    """
+    crash = getattr(getattr(report, "longrepr", None), "reprcrash", None)
+    message = getattr(crash, "message", None)
+    if message is None:
+        return ""
+    return str(message)
+
+
 
 def _artifact_reason(kind: str) -> str:
     if kind == BINARY_RUNTIME:
@@ -325,7 +340,7 @@ def pytest_make_collect_report(collector):
     outcome = yield
     report = outcome.get_result()
     if getattr(report, "failed", False):
-        kind = _classify_artifact(str(report.longrepr))
+        kind = _classify_artifact(_failure_message(report))
         if kind:
             _ARTIFACT_SKIPS.append((collector.nodeid, kind))
             report.outcome = "skipped"
@@ -340,7 +355,7 @@ def pytest_runtest_makereport(item, call):
     if report.skipped and "dataset not present in clean clone" in str(report.longrepr):
         _ARTIFACT_SKIPS.append((item.nodeid, "external_dataset"))
     if report.failed:
-        kind = _classify_artifact(str(report.longrepr))
+        kind = _classify_artifact(_failure_message(report))
         if kind:
             _ARTIFACT_SKIPS.append((item.nodeid, kind))
             report.outcome = "skipped"
