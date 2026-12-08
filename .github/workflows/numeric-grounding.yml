@@ -1,0 +1,20 @@
+name: numeric grounding report
+
+# The committed bucket table (docs/NUMERIC_ASSERTION_GROUNDING.md) must describe the tree.
+# This fails only when the numbers on the page no longer match the code. It never fails
+# because the ratio is low: that is a finding for a person, not a gate on the suite.
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  report-is-current:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Regenerate the numeric-assertion grounding report and compare it
+        run: python3 scripts/audit/numeric_assertions.py --check-doc docs/NUMERIC_ASSERTION_GROUNDING.md

@@ -356,9 +356,55 @@ def classify(rec):
     return "ungrounded"
 
 
+DOC_HEADER = "Measured on"
+
+
+def render_doc(recs, files, commit, date):
+    """The committed copy of the bucket table. Deterministic apart from its header line."""
+    c = Counter(r["cls"] for r in recs)
+    order = ("structural", "echo", "self-consistency", "grounded-computed",
+             "grounded-dataset", "grounded-arithmetic", "citation", "circular", "ungrounded")
+    out = [
+        "# What the numeric assertions in this suite actually rest on",
+        "",
+        f"{DOC_HEADER} `{commit}` on {date} by `scripts/audit/numeric_assertions.py`.",
+        "",
+        "A grounded assertion is one whose expected value is reproduced outside the code",
+        "under test, inside the test itself: a closed-form expression, a value loaded from a",
+        "data file, or plain arithmetic over the inputs. Everything else is a band, a",
+        "threshold, a recording, or a named source that nothing checks.",
+        "",
+        "| class | assertions |",
+        "|---|---|",
+    ]
+    for k in order:
+        out.append(f"| {k} | {c.get(k, 0)} |")
+    out += ["", f"Test files scanned: {files}. Total numeric assertions: {len(recs)}.", ""]
+    return "\n".join(out)
+
+
+def _body(text):
+    return "\n".join(l for l in text.splitlines() if not l.startswith(DOC_HEADER))
+
+
+def check_doc(recs, files, path):
+    """True when the committed table still describes this tree. The header line is not compared."""
+    p = Path(path)
+    if not p.exists():
+        print(f"{path} is missing; run --write-doc {path}")
+        return False
+    fresh = render_doc(recs, files, "x", "x")
+    if _body(fresh) != _body(p.read_text()):
+        print(f"{path} is stale: it does not match this tree. Run --write-doc {path} and commit the result.")
+        return False
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--json", action="store_true", help="dump every record")
+    ap.add_argument("--write-doc", metavar="PATH", help="write the committed bucket table")
+    ap.add_argument("--check-doc", metavar="PATH", help="fail when the committed table is stale")
     args = ap.parse_args()
 
     recs = []
@@ -383,6 +429,21 @@ def main():
 
     if args.json:
         json.dump(recs, open("/tmp/numeric_assertions.json", "w"), indent=1)
+
+    if args.write_doc or args.check_doc:
+        import subprocess
+        from datetime import datetime, timezone
+        try:
+            commit = subprocess.run(["git", "rev-parse", "--short", "HEAD"], cwd=ROOT,
+                                    capture_output=True, text=True).stdout.strip() or "unknown"
+        except Exception:
+            commit = "unknown"
+        date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+        if args.write_doc:
+            Path(args.write_doc).write_text(render_doc(recs, files, commit, date))
+            print(f"wrote {args.write_doc}")
+        if args.check_doc and not check_doc(recs, files, args.check_doc):
+            raise SystemExit(1)
 
     phys = [r for r in recs if r["physics"]]
     c = Counter(r["cls"] for r in recs)
