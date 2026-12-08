@@ -34,7 +34,7 @@ from suspensionlab.backend.core.redis_client import get_async_redis_conn
 from suspensionlab.backend.security.auth import _effective_user_plan
 from suspensionlab.shared.models import PlanTier
 
-from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry, is_jti_revoked
+from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry, is_jti_revoked, revoke_jti
 from suspensionlab.backend.security.rate_limit import RateLimiter
 from suspensionlab.backend.security.permissions import Permission, get_role_permissions
 from suspensionlab.backend.config import settings
@@ -46,23 +46,8 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
     jti = payload.get("jti")
     exp = payload.get("exp")
     if not jti or not exp: return
-    TokenRevocationRegistry.revoke_jti(jti)
-    # Pass B: durable DB record so revocation survives Redis loss.
-    try:
-        from suspensionlab.backend.security.jwt_utils import record_revoked_jti
-        await record_revoked_jti(jti, exp, reason)
-    except Exception:
-        pass
-    now = datetime.now(timezone.utc).timestamp()
-    ttl = int(exp - now)
-    if ttl > 0:
-        val = json.dumps({"jti": jti, "user_id": payload.get("sub"), "exp": exp, "reason": reason, "revoked_at": now})
-        try:
-            async_redis = get_async_redis_conn()
-            if async_redis:
-                await async_redis.setex(f"revoked:{jti}", ttl, val)
-        except Exception:
-            pass  # Handle redis failure gracefully
+    # One path for every revocation: memory, the durable table, and Redis.
+    await revoke_jti(jti, exp, reason, user_id=payload.get("sub"))
 
 async def _is_revoked(jti: str) -> bool:
     return await is_jti_revoked(jti)
