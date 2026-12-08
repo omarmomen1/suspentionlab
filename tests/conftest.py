@@ -246,6 +246,39 @@ async def db_session(db_engine):
     async with TestingSessionLocal() as session:
         yield session
 
+@pytest.fixture
+async def pg_session():
+    """A session on the configured database, skipped unless it is PostgreSQL.
+
+    The Evidence Graph suites used to build their own in-memory SQLite engine.
+    SQLite applies type affinity, so it silently coerces an integer/varchar
+    comparison that PostgreSQL rejects at parse time - the defect that took the
+    traversal endpoint down in production on 2026-12-08 (see
+    tests/test_evidence_graph_integer_key_resolution.py). Those suites now run
+    against DATABASE_URL, which is PostgreSQL in CI, and state the reason when
+    it is not. Each test runs inside a transaction that is rolled back, so the
+    seeded rows never survive the test that made them.
+    """
+    from suspensionlab.backend.database.core import engine
+
+    if not str(engine.url).startswith("postgresql"):
+        pytest.skip(
+            "requires PostgreSQL: this suite exists to catch an integer/varchar "
+            f"mismatch that SQLite coerces away; DATABASE_URL is {engine.url.drivername}"
+        )
+
+    async with engine.connect() as conn:
+        transaction = await conn.begin()
+        session = AsyncSession(
+            bind=conn, join_transaction_mode="create_savepoint", expire_on_commit=False
+        )
+        try:
+            yield session
+        finally:
+            await session.close()
+            await transaction.rollback()
+
+
 from httpx import AsyncClient, ASGITransport
 
 @pytest.fixture

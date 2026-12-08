@@ -57,7 +57,7 @@ from typing import Any, Dict, List
 import pytest
 from httpx import AsyncClient, ASGITransport
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.api.main import app
 from suspensionlab.backend.database.core import Base, get_db_dependency
@@ -108,14 +108,9 @@ PHASE3H_MANIFEST = DATA_DIR / "phase3h_final_validity_manifest.json"
 
 
 @pytest.fixture
-async def async_test_db():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    async with session_factory() as session:
-        yield session
+async def async_test_db(pg_session: AsyncSession):
+    """Runs on DATABASE_URL; see pg_session for why this cannot be SQLite."""
+    yield pg_session
 
 
 @pytest.fixture

@@ -40,7 +40,7 @@ import uuid
 from pathlib import Path
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import create_async_engine, async_sessionmaker, AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import Base
 from suspensionlab.backend.database.models.evidence_graph import (
@@ -90,15 +90,21 @@ PHASE3L_MANIFEST = PROJECT_ROOT / "data" / "phase3l_setup_engineering_manifest.j
 PHASE3M_MANIFEST = PROJECT_ROOT / "data" / "phase3m_engineering_case.json"
 
 
-@pytest.fixture
-async def async_test_db():
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+def _require_postgres() -> None:
+    """Skip where the database cannot reject an integer/varchar comparison."""
+    from suspensionlab.backend.database.core import engine
 
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    async with session_factory() as session:
-        yield session
+    if not str(engine.url).startswith("postgresql"):
+        pytest.skip(
+            "requires PostgreSQL: this suite exists to catch an integer/varchar "
+            f"mismatch that SQLite coerces away; DATABASE_URL is {engine.url.drivername}"
+        )
+
+
+@pytest.fixture
+async def async_test_db(pg_session: AsyncSession):
+    """Runs on DATABASE_URL; see pg_session for why this cannot be SQLite."""
+    yield pg_session
 
 
 # ── REQUIREMENT 01: TABLE EXISTS ──────────────────────────────────────────────
@@ -1069,11 +1075,12 @@ async def test_true_adversarial_cycle_concurrency():
       3. The competing transaction is rejected with CycleDetectedError.
       4. The final committed graph contains exactly 3 edges and remains strictly a DAG.
     """
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    _require_postgres()
+    from suspensionlab.backend.database.core import SessionLocal
 
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
+    # Independent sessions on DATABASE_URL: the point of this test is that two
+    # transactions race, which a single rolled-back session cannot express.
+    session_factory = SessionLocal
     user_id = uuid.uuid4()
     team_id = uuid.uuid4()
 
