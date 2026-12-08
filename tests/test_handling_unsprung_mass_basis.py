@@ -152,3 +152,14 @@ def test_the_schema_states_the_per_axle_basis():
 
     assert "AXLE" in description.upper()
     assert "corner" in description.lower()
+
+
+def test_provenance_names_a_kinematics_study_only_when_the_run_carried_one():
+    """No study means no study. It does not mean a literal string that looks like one."""
+    from suspensionlab.physics.handling_analysis import build_handling_provenance
+
+    assert build_handling_provenance()["kinematics_study_id"] is None
+    assert (
+        build_handling_provenance(kinematics_study_id="KIN-2026-014")["kinematics_study_id"]
+        == "KIN-2026-014"
+    )
