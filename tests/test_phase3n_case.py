@@ -493,3 +493,18 @@ def test_20_all_persisted_phase3n_artifacts_exist():
         c = json.load(f)
     assert c["phase"] == "PHASE_3N"
     assert c["final_classification"] == "EFFECT_UNRESOLVED"
+
+
+def test_the_missing_simulation_audit_is_a_stated_outcome(monkeypatch, tmp_path):
+    """An absent audit says the bootstrap did not run, and names the file it needs.
+
+    Nothing in this repository produces data/phase3n_sim_audit.json, so in a clean clone the
+    bootstrap cannot run. The old failure said only "Simulation audit data missing", which reads
+    like a local file that went astray; the guard needs to state the outcome and name the artifact.
+    """
+    monkeypatch.chdir(tmp_path)  # a tree with no data/ directory at all
+    with pytest.raises(FileNotFoundError) as excinfo:
+        Phase3NCaseService.compute_block_bootstrap_analysis(b_reps=10, seed=1)
+    message = str(excinfo.value)
+    assert "phase3n_sim_audit.json" in message
+    assert "did not run" in message
