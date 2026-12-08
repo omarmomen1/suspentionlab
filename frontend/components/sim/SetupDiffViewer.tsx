@@ -2,6 +2,12 @@
 
 import React, { useState, useEffect } from "react";
 import {
+  CLASS_TYPICAL_GEOMETRY,
+  frontRollStiffness,
+  rearRollStiffness,
+  type RollGeometry,
+} from "../../lib/rollStiffness";
+import {
   GitCompare,
   ArrowRight,
   TrendingUp,
@@ -45,7 +51,8 @@ export function computeLocalSetupDiff(
   runAName: string,
   runBName: string,
   base: ActiveSetupSnapshot,
-  cand: ActiveSetupSnapshot
+  cand: ActiveSetupSnapshot,
+  geometry: RollGeometry = CLASS_TYPICAL_GEOMETRY
 ): {
   diff: SetupDiffResponse;
   whatChanged: WhatChangedResponse;
@@ -81,10 +88,10 @@ export function computeLocalSetupDiff(
     };
   });
 
-  const baseRollF = 0.5 * (base.k_spring_front + base.k_arb_front) * 1.55 * 1.55;
-  const baseRollR = 0.5 * (base.k_spring_rear + base.k_arb_rear) * 1.52 * 1.52;
-  const candRollF = 0.5 * (cand.k_spring_front + cand.k_arb_front) * 1.55 * 1.55;
-  const candRollR = 0.5 * (cand.k_spring_rear + cand.k_arb_rear) * 1.52 * 1.52;
+  const baseRollF = frontRollStiffness(base, geometry);
+  const baseRollR = rearRollStiffness(base, geometry);
+  const candRollF = frontRollStiffness(cand, geometry);
+  const candRollR = rearRollStiffness(cand, geometry);
 
   const baseFrontPct = (baseRollF / Math.max(1, baseRollF + baseRollR)) * 100;
   const candFrontPct = (candRollF / Math.max(1, candRollF + candRollR)) * 100;
