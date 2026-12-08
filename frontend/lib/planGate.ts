@@ -2,10 +2,32 @@ export const PLAN_LEVELS: Record<string, number> = {
   FREE: 0,
   PRO: 1,
   TRIAL: 1,
-  // SL-04: the $499/yr Team Pass is its own tier with ENTERPRISE privilege.
+  // The top tier. It is sold as Team Pass and stored as ENTERPRISE, because that is the
+  // key existing licence keys and existing accounts carry; TEAM is the same tier. Two
+  // keys, one tier, one name a customer ever sees: see PLAN_DISPLAY_NAMES.
   TEAM: 2,
   ENTERPRISE: 2,
 };
+
+/**
+ * The name of each stored plan key where a customer reads it.
+ *
+ * Three tiers are sold: Starter (free), Pro Engineer ($79/month) and Team Pass ($499 per
+ * seat per year). A stored key is not a product name: showing "ENTERPRISE" to someone who
+ * bought a Team Pass tells them they are on a plan the pricing page does not sell.
+ */
+export const PLAN_DISPLAY_NAMES: Record<string, string> = {
+  FREE: "Starter",
+  PRO: "Pro Engineer",
+  TRIAL: "Trial",
+  TEAM: "Team Pass",
+  ENTERPRISE: "Team Pass",
+};
+
+export function planDisplayName(plan?: string | null): string {
+  const key = (plan ?? "FREE").toUpperCase();
+  return PLAN_DISPLAY_NAMES[key] ?? key;
+}
 
 export interface PlanGateUser {
   plan?: string | null;
