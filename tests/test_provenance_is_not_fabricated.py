@@ -55,8 +55,13 @@ DECLARED_DEFECTS: dict[str, str] = {
         "Frozen file: rides with the same re-certification.",
     "backend/workers/unified_worker.py::_run_job_async":
         "MODEL_VERSIONS.get(family, 'v2.0') reports a model version that is not in the registry at "
-        "all. Not frozen; the follow-up needs its own read of the confidence banner, which is why "
-        "it is declared rather than changed here.",
+        "all, so an unknown family claims a version nobody shipped. Not frozen, and still declared: "
+        "the consumer fabricates too. ConfidenceProvenance.model_version is typed str and defaults "
+        "to 'quarter-car-v2', and SimulationConfidenceBanner.evaluate's parameter does the same, so "
+        "passing None today would be replaced by the contract's own claim. The follow-up must first "
+        "make that field and that parameter Optional with no version-shaped default, and confirm "
+        "each reader renders an absent version as unknown (EngineeringDecisionCard already uses "
+        "`?? null`), and only then can unified_worker stop inventing 'v2.0'.",
 }
 
 # Declared legitimate, with the reason, and checked below rather than trusted.
