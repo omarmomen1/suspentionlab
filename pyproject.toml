@@ -52,6 +52,7 @@ dev = [
     "hypothesis>=6.0.0",
     "pytest-timeout>=2.3.0",
     "locust>=2.15.0",
+    "testcontainers[postgres]>=4.8.0",
 ]
 
 [tool.setuptools.dynamic]

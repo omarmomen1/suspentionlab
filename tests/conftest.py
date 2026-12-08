@@ -235,6 +235,11 @@ async def db_engine(postgres_container):
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
     yield engine
+    # drop_all is the reset on both engines, and it only compiles once every
+    # use_alter foreign key carries a name - which is why the three in the models
+    # are named now. TRUNCATE was tried first and is wrong here even on
+    # PostgreSQL: the audit_logs append-only trigger (migration d2e3f4a5b6c7)
+    # raises on TRUNCATE, so a migrated database rejects it outright.
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()

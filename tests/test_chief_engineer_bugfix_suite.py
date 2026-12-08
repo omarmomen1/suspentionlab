@@ -99,7 +99,6 @@ def test_bug2_benchmark_presets_physical_geometry():
 
 # ── Bug 3: /api/v1/kinematics/export accepts hardpoints OR sweep_data ────────
 
-@pytest.mark.anyio
 async def test_bug3_kinematics_export_accepts_hardpoints_and_sweep_data(authenticated_client: AsyncClient):
     payload_hp = {
         "hardpoints": BENCHMARK_PRESETS["gt3_touring"]["hardpoints"],
@@ -229,7 +228,6 @@ def test_bug6_arb_sensitivity_sign_and_true_dynamic_pressure():
     assert math.isclose(rh["delta_downforce_total_n"], expected_delta_df, abs_tol=0.2)
 
 
-@pytest.mark.anyio
 async def test_bug6_lapsim_sensitivity_q_dynamic_pa(authenticated_client: AsyncClient):
     resp = await authenticated_client.post(
         "/api/v1/lapsim/sensitivity",
@@ -337,7 +335,6 @@ async def enterprise_client(client, app_instance):
     app_instance.dependency_overrides.pop(verify_api_key, None)
 
 
-@pytest.mark.anyio
 async def test_bug10_timeline_compare_supports_get_and_post(enterprise_client: AsyncClient):
     ev1 = await enterprise_client.post(
         "/api/v1/timeline/events",
@@ -363,7 +360,6 @@ async def test_bug10_timeline_compare_supports_get_and_post(enterprise_client: A
 
 # ── Bug 11: Empty DB /reports/hydrate/latest & create_from_run return 200 ────
 
-@pytest.mark.anyio
 async def test_bug11_reports_hydrate_latest_and_create_from_empty_db(authenticated_client: AsyncClient):
     hydrate_resp = await authenticated_client.get("/api/v1/reports/hydrate/latest")
     assert hydrate_resp.status_code == 200
