@@ -524,7 +524,10 @@ export interface HardpointSensitivityMatrixResponse {
   axes: string[];
   step_size_mm: number;
   baseline_metrics: Record<string, number>;
-  jacobian_matrix: Record<string, Record<string, number>>;
+  jacobian_matrix: Record<string, Record<string, number | null>>;
+  cell_status_matrix?: Record<string, Record<string, string>>;
+  cells_total?: number;
+  cells_not_computed?: number;
   metric_units: Record<string, string>;
   total_solver_runs: number;
   timestamp: string;

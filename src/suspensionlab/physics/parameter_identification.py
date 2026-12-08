@@ -689,13 +689,42 @@ def identify_suspension_parameters(
     try:
         cov_matrix = sigma_e2 * np.linalg.inv(F_reg)
         std_errors = np.sqrt(np.maximum(np.diag(cov_matrix), 0.0))
-        # Wave 56: Fisher SE covers measurement noise only. Floor at 1% of the
-        # value for ODE tolerance (rtol 1e-4) and regulariser/optimiser bias.
-        if excitation_measured:
-            std_errors = np.maximum(std_errors, 0.01 * np.abs(np.asarray(p_opt, dtype=float)))
-    except Exception:
-        cov_matrix = np.eye(n_p) * (0.05 ** 2)
-        std_errors = np.array([0.05 * abs(p) for p in p_opt])
+    except Exception as exc:  # noqa: BLE001 - an inversion that fails is a refusal, not a number
+        return _build_unidentifiable_report(
+            nominal_params=nominal_params,
+            param_keys=param_keys,
+            reason=(
+                "Fisher information matrix could not be inverted "
+                f"(cond={cond_num:.3g}, {type(exc).__name__}), so no parameter "
+                "uncertainty exists to report. The data cannot identify these parameters."
+            ),
+            evidence_sessions=evidence_sessions,
+            detected_events=detected_events,
+            n_samples=n_samples,
+            split_idx=split_idx,
+            state=IdentifiabilityState.CALIBRATION_FAILED,
+            mse_initial=mse_initial,
+        )
+    if not (np.all(np.isfinite(cov_matrix)) and np.all(np.isfinite(std_errors))):
+        return _build_unidentifiable_report(
+            nominal_params=nominal_params,
+            param_keys=param_keys,
+            reason=(
+                "Fisher information matrix is not finite "
+                f"(cond={cond_num:.3g}), so no parameter uncertainty exists to report. "
+                "The data cannot identify these parameters."
+            ),
+            evidence_sessions=evidence_sessions,
+            detected_events=detected_events,
+            n_samples=n_samples,
+            split_idx=split_idx,
+            state=IdentifiabilityState.CALIBRATION_FAILED,
+            mse_initial=mse_initial,
+        )
+    # Wave 56: Fisher SE covers measurement noise only. Floor at 1% of the
+    # value for ODE tolerance (rtol 1e-4) and regulariser/optimiser bias.
+    if excitation_measured:
+        std_errors = np.maximum(std_errors, 0.01 * np.abs(np.asarray(p_opt, dtype=float)))
 
     identified_list: List[IdentifiedParameter] = []
     conf_list = []

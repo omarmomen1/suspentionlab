@@ -373,13 +373,26 @@ def evaluate_sweep_metrics(
 # 1. Hardpoint Sensitivity Engine & Jacobian Matrix
 # ─────────────────────────────────────────────────────────────────────────────
 
+# Per-cell status vocabulary for the sensitivity matrix. A cell whose perturbation did
+# not run is reported as None with one of the not-computed statuses, never as 0.0: a
+# zero sensitivity is a result (this hardpoint does not move this metric), and the
+# matrix renderer paints zero as the neutral "no effect" cell.
+CELL_COMPUTED_CENTRAL = "COMPUTED_CENTRAL"
+CELL_COMPUTED_FORWARD = "COMPUTED_FORWARD"
+CELL_COMPUTED_BACKWARD = "COMPUTED_BACKWARD"
+CELL_SOLVER_FAILED = "SOLVER_FAILED"
+CELL_PERTURBATION_REJECTED = "PERTURBATION_REJECTED"
+CELL_NOT_COMPUTED = frozenset({CELL_SOLVER_FAILED, CELL_PERTURBATION_REJECTED})
+
+
 @dataclass
 class HardpointSensitivityResult:
     hardpoint: str
     axis: str  # 'X', 'Y', or 'Z'
     delta_mm: float
-    output_sensitivities: Dict[str, float]  # dOutput / dHardpoint
+    output_sensitivities: Dict[str, Optional[float]]  # dOutput / dHardpoint, None if not computed
     units: Dict[str, str]
+    cell_status: Dict[str, str] = field(default_factory=dict)
 
 
 def compute_hardpoint_sensitivity(
@@ -395,7 +408,10 @@ def compute_hardpoint_sensitivity(
     Computes real central finite-difference Jacobian matrix:
         J[metric, (hardpoint, axis)] = (f(p + dh) - f(p - dh)) / (2 * dh)
 
-    Guarantees every cell derives directly from solver executions.
+    Every cell marked COMPUTED_* derives directly from solver executions. A cell whose
+    perturbation could not run is returned as None with a per-cell status of
+    SOLVER_FAILED or PERTURBATION_REJECTED in ``cell_status_matrix``, so it can never be
+    read as a measured zero sensitivity.
     """
     clean_hp = {k: (float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) else [float(c) for c in v]) for k, v in hardpoints.items()}
 
@@ -415,7 +431,8 @@ def compute_hardpoint_sensitivity(
     # Baseline evaluation
     base_metrics = evaluate_sweep_metrics(clean_hp, z_min_mm=z_min_mm, z_max_mm=z_max_mm, n_steps=n_steps)
 
-    jacobian_matrix: Dict[str, Dict[str, float]] = {}  # row: f"{hp}.{ax}", col: metric
+    jacobian_matrix: Dict[str, Dict[str, Optional[float]]] = {}  # row: f"{hp}.{ax}", col: metric
+    cell_status_matrix: Dict[str, Dict[str, str]] = {}
     unit_matrix: Dict[str, str] = {}
     detailed_results: List[Dict[str, Any]] = []
 
@@ -428,6 +445,7 @@ def compute_hardpoint_sensitivity(
             coord_idx = axis_to_idx[ax]
             row_key = f"{hp_name}_{ax}"
             jacobian_matrix[row_key] = {}
+            cell_status_matrix[row_key] = {}
 
             # Perturb +dh
             hp_plus = copy.deepcopy(clean_hp)
@@ -448,28 +466,36 @@ def compute_hardpoint_sensitivity(
                     sens_dict = {
                         k: (m_plus[k] - m_minus[k]) / denom for k in base_metrics
                     }
+                    row_status = CELL_COMPUTED_CENTRAL
                 except Exception as e:
                     logger.warning("Central difference failed for %s.%s: %s", hp_name, ax, e)
-                    sens_dict = {k: 0.0 for k in base_metrics}
+                    sens_dict = {k: None for k in base_metrics}
+                    row_status = CELL_SOLVER_FAILED
             elif valid_plus:
                 # Forward difference
                 try:
                     m_plus = evaluate_sweep_metrics(hp_plus, z_min_mm=z_min_mm, z_max_mm=z_max_mm, n_steps=n_steps)
                     sens_dict = {k: (m_plus[k] - base_metrics[k]) / dh for k in base_metrics}
+                    row_status = CELL_COMPUTED_FORWARD
                 except Exception:
-                    sens_dict = {k: 0.0 for k in base_metrics}
+                    sens_dict = {k: None for k in base_metrics}
+                    row_status = CELL_SOLVER_FAILED
             elif valid_minus:
                 # Backward difference
                 try:
                     m_minus = evaluate_sweep_metrics(hp_minus, z_min_mm=z_min_mm, z_max_mm=z_max_mm, n_steps=n_steps)
                     sens_dict = {k: (base_metrics[k] - m_minus[k]) / dh for k in base_metrics}
+                    row_status = CELL_COMPUTED_BACKWARD
                 except Exception:
-                    sens_dict = {k: 0.0 for k in base_metrics}
+                    sens_dict = {k: None for k in base_metrics}
+                    row_status = CELL_SOLVER_FAILED
             else:
-                sens_dict = {k: 0.0 for k in base_metrics}
+                sens_dict = {k: None for k in base_metrics}
+                row_status = CELL_PERTURBATION_REJECTED
 
             for metric_key, s_val in sens_dict.items():
-                jacobian_matrix[row_key][metric_key] = float(s_val)
+                jacobian_matrix[row_key][metric_key] = None if s_val is None else float(s_val)
+                cell_status_matrix[row_key][metric_key] = row_status
                 spec = METRIC_DIMENSIONAL_SPEC.get(metric_key)
                 if spec:
                     unit_matrix[metric_key] = spec["derivative_unit"]
@@ -489,11 +515,21 @@ def compute_hardpoint_sensitivity(
                 "description": HARDPOINT_DESCRIPTIONS.get(hp_name, hp_name),
                 "step_size_mm": dh,
                 "sensitivities": sens_dict,
+                "status": row_status,
+                "cell_status": {k: row_status for k in base_metrics},
             })
+
+    n_cells_not_computed = sum(
+        1 for row in cell_status_matrix.values() for st in row.values() if st in CELL_NOT_COMPUTED
+    )
+    n_cells_total = sum(len(row) for row in cell_status_matrix.values())
 
     return {
         "baseline_metrics": base_metrics,
         "jacobian_matrix": jacobian_matrix,
+        "cell_status_matrix": cell_status_matrix,
+        "cells_total": n_cells_total,
+        "cells_not_computed": n_cells_not_computed,
         "metric_units": unit_matrix,
         "metric_labels": METRIC_LABELS,
         "metric_dimensional_spec": METRIC_DIMENSIONAL_SPEC,
@@ -617,13 +653,19 @@ def evaluate_engineering_question(
     axis_map = {"X": 0, "Y": 1, "Z": 2}
 
     evaluated_candidates = []
+    # Rows whose Jacobian cell was never computed (perturbation rejected or solver failed).
+    # They are skipped and named, not ranked as if they had zero sensitivity.
+    skipped_not_computed: List[str] = []
 
     for hp_name in candidates:
         if hp_name not in clean_hp:
             continue
         for ax in ["X", "Y", "Z"]:
             row_key = f"{hp_name}_{ax}"
-            sensitivity = jac.get(row_key, {}).get(obj_metric, 0.0)
+            sensitivity = jac.get(row_key, {}).get(obj_metric)
+            if sensitivity is None:
+                skipped_not_computed.append(row_key)
+                continue
 
             # Skip tiny sensitivities
             if abs(sensitivity) < 1e-4:
@@ -737,6 +779,7 @@ def evaluate_engineering_question(
         "best_candidate": best_candidate,
         "evaluated_candidates": evaluated_candidates[:12],  # Top 12 candidates
         "total_evaluated": len(evaluated_candidates),
+        "rows_not_computed": skipped_not_computed,
     }
 
 
