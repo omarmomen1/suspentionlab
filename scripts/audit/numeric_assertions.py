@@ -76,7 +76,7 @@ RECORDING_NAME = re.compile(r"^(BASELINE|GOLDEN|RECORDED|PINNED)_", re.I)
 STRUCTURAL = re.compile(
     r"\blen\(|\.shape|\.dtype|isnan|isinf|isnull|hasattr|is None|is not None|"
     r"isinstance\(|startswith|endswith|\.keys\(\)|in \[|== \[|!= \[|"
-    r"status_code|n_samples|n_points|_count\b|tests_total|num_\w+\s*==|"
+    r"status_code|returncode|n_samples|n_points|_count\b|tests_total|num_\w+\s*==|"
     r"\.ndim|\.size\b|\.empty\b|\.columns\b|\.index\b",
 )
 FORMULA_CALLS = re.compile(
