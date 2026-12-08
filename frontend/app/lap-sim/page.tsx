@@ -1260,7 +1260,10 @@ export default function LapSimPage() {
         setCfg(GT3_BASELINE_PROFILE);
       }
     }
-    handleSimulate(nextCfg);
+    // The circuit decides which car this page is set up for, so the workspace vehicle still follows
+    // it. The solve does not: it used to run here, which meant opening /lap-sim spent a lap before
+    // the user asked for one, and every circuit change spent another. The panel shows the setup
+    // that would be sent and stays at "NOT RUN" until the user presses Run Lap Simulation.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCircuitId, manualOverridesLocked, setVehicle]);
 
@@ -1705,15 +1708,8 @@ export default function LapSimPage() {
 
   useEffect(() => () => surfaceAbortRef.current?.abort(), []);
 
-  const tabMountedRef = useRef(false);
-  useEffect(() => {
-    if (!tabMountedRef.current) {
-      tabMountedRef.current = true;
-      return;
-    }
-    handleSimulate();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [trackInputTab]);
+  // Switching the track-input tab changes the inputs, not the answer: it used to spend a lap on
+  // every tab switch. The user's Run Lap Simulation is what produces a new result.
 
   const handlePinBaseline = () => {
     if (!result) return;
