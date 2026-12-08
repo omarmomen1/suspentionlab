@@ -283,3 +283,20 @@ export function isWakeGated(pathname: string | null | undefined): boolean {
   if (!path || path === "/") return false;
   return !UNGATED_PREFIXES.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
 }
+
+export type WakeGatePhase = "checking" | "starting" | "awake";
+
+/**
+ * A warm visit never sees the gate.
+ *
+ * The overlay is shown only while the service is known not to be answering, so the
+ * first probe's outcome decides it: a probe that succeeds moves the phase straight to
+ * "awake" without ever passing through "starting", and the gate renders nothing at all.
+ *
+ * That is the rule, not an implementation detail. The cost of getting it wrong is a
+ * banner telling every healthy visitor the app is broken, which is worse than the
+ * broken page it replaced.
+ */
+export function wakeGateVisible(input: { gated: boolean; phase: WakeGatePhase }): boolean {
+  return input.gated && input.phase === "starting";
+}

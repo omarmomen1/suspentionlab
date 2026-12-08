@@ -39,6 +39,7 @@ import {
   wakeSlowNote,
   wakeStages,
   type WakeStageStatus,
+  wakeGateVisible,
 } from "../lib/wake";
 
 export interface WakePanelProps {
@@ -154,7 +155,7 @@ export default function WakeGate({ children }: { children: React.ReactNode }) {
   // The panel appears only after the service has actually failed to answer, so a
   // warm visit never sees it.
   useEffect(() => {
-    if (!gated || phase !== "starting" || visible) return;
+    if (visible || !wakeGateVisible({ gated, phase })) return;
     wasWaiting.current = true;
     setVisible(true);
   }, [gated, phase, visible]);

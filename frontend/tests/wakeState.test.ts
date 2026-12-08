@@ -20,6 +20,7 @@ import {
   wakeShowsStatusLink,
   wakeSlowNote,
   wakeStages,
+  wakeGateVisible,
 } from "../lib/wake";
 import { WakePanel } from "../components/WakeGate";
 
@@ -257,5 +258,23 @@ describe("how long the panel may hold the page", () => {
 
   it("sets the limit well after the panel has said the wait is running long", () => {
     expect(WAKE_HOLD_LIMIT_SECONDS).toBeGreaterThan(WAKE_STALLED_AFTER_SECONDS);
+  });
+});
+
+describe("a warm visit never sees the gate", () => {
+  it("shows nothing while the first probe is still out", () => {
+    expect(wakeGateVisible({ gated: true, phase: "checking" })).toBe(false);
+  });
+
+  it("shows nothing when the first probe answers, however fast", () => {
+    expect(wakeGateVisible({ gated: true, phase: "awake" })).toBe(false);
+  });
+
+  it("shows only once the service has actually failed to answer", () => {
+    expect(wakeGateVisible({ gated: true, phase: "starting" })).toBe(true);
+  });
+
+  it("never shows on a page that does not need the API", () => {
+    expect(wakeGateVisible({ gated: false, phase: "starting" })).toBe(false);
   });
 });
