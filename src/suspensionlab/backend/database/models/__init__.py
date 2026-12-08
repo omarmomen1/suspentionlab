@@ -261,3 +261,5 @@ from suspensionlab.backend.database.models.cosim_contract import (
 
 
 from suspensionlab.backend.database.models.run_registry import ApexRunRecord, ApexBudgetRecord  # noqa: F401
+
+from suspensionlab.backend.database.models.inline_solve_lease import InlineSolveLease  # noqa: F401
