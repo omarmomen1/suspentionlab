@@ -127,7 +127,7 @@ export default function UserMenu() {
               </div>
               {typeof usage.sims_used !== "number" && (
                 <p className="text-xs text-zinc-400">
-                  Usage can't be read right now. Your limit hasn't changed.
+                  {"Usage can't be read right now. Your limit hasn't changed."}
                 </p>
               )}
               {typeof usage.sims_used === "number" && (
