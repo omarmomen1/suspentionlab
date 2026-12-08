@@ -250,7 +250,12 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     await loginAsEnterpriseAdmin(page);
 
     const solves: string[] = [];
+    // Every API call the page makes, so the "no solve" assertions below can prove they were
+    // observed rather than merely unopposed. A listener pointed at a path the page never calls
+    // passes every negative assertion for free; this is what makes that impossible to miss.
+    const apiCalls: string[] = [];
     page.on('request', (req) => {
+      if (new URL(req.url()).pathname.startsWith('/api/')) apiCalls.push(req.url());
       if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/telemetry/compare-model')) {
         solves.push(req.url());
       }
@@ -259,6 +264,10 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     await page.goto('/correlation');
     await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
     await page.waitForTimeout(6000);
+    expect(
+      apiCalls.length,
+      'the page made no API call at all: the listener below proves nothing about what it did not send',
+    ).toBeGreaterThan(0);
     expect(solves, 'opening /correlation must not run a model comparison').toEqual([]);
     // Nothing has run, and the page has to say so rather than look broken.
     await expect(page.getByText(/no data/i).first()).toBeVisible();
