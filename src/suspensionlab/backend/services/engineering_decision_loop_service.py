@@ -38,6 +38,7 @@ Zero mock relationships. Complete provenance preservation.
 """
 from __future__ import annotations
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import copy
 import hashlib
@@ -585,7 +586,7 @@ class EngineeringDecisionLoopService:
         prof = RoadProfile(profile_type="step", amplitude=0.035, duration=2.5)
 
         t_start = datetime.now()
-        qcar_res = run_quarter_car_analysis(p, prof)
+        qcar_res = await bounded_run(run_quarter_car_analysis, p, prof)
         compute_secs = (datetime.now() - t_start).total_seconds()
 
         result_payload = {
@@ -807,7 +808,7 @@ class EngineeringDecisionLoopService:
         for combo in itertools.product(*grids):
             solver_call_count += 1
             trial = {**{k: float(base_params[k]) for k in required}, **{v: float(x) for v, x in zip(variables, combo)}}
-            res = run_quarter_car_analysis(QuarterCarParams(**trial), prof)
+            res = await bounded_run(run_quarter_car_analysis, QuarterCarParams(**trial), prof)
             entry = {
                 **{v: round(float(x), 3) for v, x in zip(variables, combo)},
                 "peak_transmissibility": round(res.peak_transmissibility, 3),
