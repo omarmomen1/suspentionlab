@@ -14,6 +14,7 @@ import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailur
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
 import StudioCard from "../../components/studio/StudioCard";
 import { sweepVehicleNote } from "../../lib/sweepAssumption";
+import { detectGridEdgeOptimum } from "../../lib/gridEdgeOptimum";
 import VerdictRail from "../../components/v2/VerdictRail";
 import PanelChips from "../../components/studio/PanelChips";
 import { FormField, fieldClass } from "../../components/studio/analysis/FormField";
@@ -25,6 +26,14 @@ import { GRID, INK, LIME, limeLayout } from "../../lib/chartTheme";
 const nf = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const LIME_SCALE: [number, string][] = [[0, "#10140a"], [1, LIME]];
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+
+/** Units for the axis names, so the edge warning can name the bound it sits on. */
+const VAR_UNITS: Record<string, string> = {
+  "Spring Rate (ks)": "N/m",
+  "Damping (c)": "Ns/m",
+  "Tire Stiffness (kt)": "N/m",
+};
+const axisLabel = (raw: string) => (VAR_UNITS[raw] ? `${raw} [${VAR_UNITS[raw]}]` : raw);
 
 interface SensitivityResults {
   error?: boolean;
@@ -147,12 +156,36 @@ function SensitivitySweepDashboard() {
   );
 
   const plotCfg = { displayModeBar: false, responsive: true };
+  // The sweep reports the lowest cell it solved. When that cell is on the edge
+  // of the grid, the number is a bound rather than a valley, and the user has
+  // to be told which bound so they can widen the range and re-run.
+  const edge = solved && r
+    ? detectGridEdgeOptimum({
+        x: r.X,
+        y: r.Y,
+        minX: r.min_x,
+        minY: r.min_y,
+        xLabel: axisLabel(params.var_x),
+        yLabel: axisLabel(params.var_y),
+      })
+    : null;
   const verdictBody = results?.error && (isSessionProblem(asProblem(results)) || isAccessProblem(asProblem(results))) ? (
     <SessionEndedNotice problem={results} />
   ) : results?.error ? (
     <p role="alert" className="break-words text-xs text-fault">{results.message as string}</p>
   ) : solved ? (
-    <p className="text-xs leading-relaxed text-gray-300">Minimum valley coordinate found on the objective surface. It is the lowest point on the grid you solved, not a proven global optimum.</p>
+    <>
+      {edge?.onEdge ? (
+        <p
+          role="status"
+          data-testid="sensitivity-edge-warning"
+          className="mb-1 break-words border-l-2 border-warning pl-2 text-xs leading-relaxed text-gray-100"
+        >
+          {edge.message}
+        </p>
+      ) : null}
+      <p className="text-xs leading-relaxed text-gray-300">Minimum valley coordinate found on the objective surface. It is the lowest point on the grid you solved, not a proven global optimum.</p>
+    </>
   ) : (
     <p className="text-xs leading-relaxed text-gray-400">Not run. Pick two different variables and an objective, then generate the surface.</p>
   );
