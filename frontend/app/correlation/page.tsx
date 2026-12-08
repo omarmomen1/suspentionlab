@@ -5,7 +5,12 @@ import { frameLabelFor } from "../../lib/frameConvention";
 import { correlationTuningView } from "../../lib/correlationTuning";
 import SuggestedTuningCard from "../../components/correlation/SuggestedTuningCard";
 import CorrelationVerdictRail, { correlationVerdictView } from "../../components/correlation/CorrelationVerdictRail";
-import { derivedChannelList, isDerivedChannel } from "../../lib/correlationDerivedChannels";
+import {
+  derivedChannelList,
+  derivedChannelScoreNote,
+  isDerivedChannel,
+  NO_MEASURED_VERTICAL_G,
+} from "../../lib/correlationDerivedChannels";
 import { parseTelemetryCsv } from "../../lib/telemetryCsv";
 import { resamplingGridLabel, timestampQualityDetail, timestampQualityLabel } from "../../lib/correlationTimeAxis";
 import {
@@ -402,7 +407,33 @@ function CorrelationCockpitContent() {
   // local sample flag. A verdict requires uploaded telemetry, never the canned trace.
   const referenceSource: string | undefined = (modelComparisonData as any)?.reference_source;
   const referenceIsSynthetic = correlationReferenceIsSynthetic(referenceSource, isSampleDataset);
-  const verdictView = correlationVerdictView({ data: modelComparisonData, activeR2, referenceIsSynthetic });
+
+  // A channel this page built in the browser is never scored. It stays in the chart and is
+  // labelled as derived; it gets no R-squared, no RMSE and no verdict, because a score for a
+  // proxy is a calculation about a calculation presented as if it were about the car.
+  const activeChannelKey: string | undefined = activeChannelData?.channel_key;
+  const derivedVertGClipped = useMemo(() => {
+    const series = (parsedTelemetry as any)?.channels?.["vert_g"];
+    if (!Array.isArray(series) || series.length === 0) return false;
+    let hi = -Infinity;
+    let lo = Infinity;
+    for (const v of series) {
+      if (typeof v !== "number" || !Number.isFinite(v)) continue;
+      if (v > hi) hi = v;
+      if (v < lo) lo = v;
+    }
+    return hi >= 3.999 || lo <= -3.999;
+  }, [parsedTelemetry]);
+  const derivedScoreNote = derivedChannelScoreNote(activeChannelKey, derivedChannels, derivedVertGClipped);
+  const noMeasuredVertGNote =
+    !activeChannelData && derivedChannels["vert_g"] ? NO_MEASURED_VERTICAL_G : null;
+  const scoreNote = derivedScoreNote ?? noMeasuredVertGNote;
+  const verdictView = correlationVerdictView({
+    data: modelComparisonData,
+    activeR2,
+    referenceIsSynthetic,
+    derivedScoreNote,
+  });
   const scoreState = verdictView.scoreState;
   const r2Ok = scoreState === "good";
   const verdictAllowed = verdictView.verdictAllowed;
@@ -598,16 +629,22 @@ function CorrelationCockpitContent() {
     row("Compared channel", activeChannelData?.name ?? null),
     row(
       "R2",
-      activeChannelData?.metrics?.r_squared != null ? `${activeChannelData.metrics.r_squared}` : null,
+      scoreNote
+        ? "Not scored"
+        : activeChannelData?.metrics?.r_squared != null
+        ? `${activeChannelData.metrics.r_squared}`
+        : null,
     ),
     row(
       "RMSE",
-      activeChannelData?.metrics?.rmse != null
+      scoreNote
+        ? "Not scored"
+        : activeChannelData?.metrics?.rmse != null
         ? `${activeChannelData.metrics.rmse} ${activeChannelData.unit}`
         : null,
     ),
-    row("Bias diagnosis", activeChannelData?.metrics?.systematic_bias?.status ?? null),
-    row("Epistemic label", displayEpistemicLabel ?? null),
+    row("Bias diagnosis", scoreNote ? null : activeChannelData?.metrics?.systematic_bias?.status ?? null),
+    row("Epistemic label", scoreNote ? "NOT SCORED" : displayEpistemicLabel ?? null),
   ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
 
   return (
@@ -633,19 +670,22 @@ function CorrelationCockpitContent() {
             data={modelComparisonData}
             activeR2={activeR2}
             referenceIsSynthetic={referenceIsSynthetic}
+            derivedScoreNote={derivedScoreNote}
             heroes={[
               {
                 label: "R2",
                 value:
-                  activeChannelData?.metrics?.r_squared != null
+                  derivedScoreNote
+                    ? null
+                    : activeChannelData?.metrics?.r_squared != null
                     ? Number(activeChannelData.metrics.r_squared)
                     : null,
                 decimals: 4,
               },
               {
                 label: "RMSE",
-                value: activeChannelData?.metrics?.rmse ?? null,
-                unit: activeChannelData?.unit,
+                value: derivedScoreNote ? null : activeChannelData?.metrics?.rmse ?? null,
+                unit: derivedScoreNote ? undefined : activeChannelData?.unit,
               },
               { label: "Peak Combined", value: hasTelemetry ? gCircleStats.maxG : null, unit: "G", decimals: 2 },
             ]}
@@ -1293,13 +1333,21 @@ function CorrelationCockpitContent() {
                             : "bg-signal/20 text-signal border border-signal/40"
                         }`}
                       >
-                        {displayEpistemicLabel}
+                        {scoreNote ? "NOT SCORED" : displayEpistemicLabel}
                       </span>
                     </div>
                     <h3 className="text-xl font-bold text-white mt-0.5">{activeChannelData.name}</h3>
                     {isDerivedChannel(activeChannelData.channel_key, derivedChannels) && (
                       <p className="text-xs text-neutral-300 mt-1" data-testid="correlation-derived-active">
                         The measured trace here is derived, not measured: {derivedChannels[activeChannelData.channel_key]}
+                      </p>
+                    )}
+                    {scoreNote && (
+                      <p
+                        className="text-xs text-signal mt-1 max-w-3xl leading-relaxed"
+                        data-testid="correlation-derived-score-note"
+                      >
+                        {scoreNote}
                       </p>
                     )}
                   </div>
@@ -1348,10 +1396,16 @@ function CorrelationCockpitContent() {
                       )}
                     </div>
                     <div className="text-neutral-400">
-                      R² = <strong className={r2Ok ? "text-signal" : "text-signal"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
-                      <strong className="text-signal">
-                        {activeChannelData.metrics.rmse} {activeChannelData.unit}
-                      </strong>
+                      {derivedScoreNote ? (
+                        <span data-testid="correlation-derived-chart-score">NOT SCORED &mdash; derived channel</span>
+                      ) : (
+                        <>
+                          R² = <strong className={r2Ok ? "text-signal" : "text-signal"}>{activeChannelData.metrics.r_squared}</strong> &bull; RMSE ={" "}
+                          <strong className="text-signal">
+                            {activeChannelData.metrics.rmse} {activeChannelData.unit}
+                          </strong>
+                        </>
+                      )}
                     </div>
                   </div>
 
@@ -1498,13 +1552,15 @@ function CorrelationCockpitContent() {
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Residual RMSE</div>
                   <div className="text-lg font-bold text-signal mt-0.5">
-                    {activeChannelData.metrics.rmse} {activeChannelData.unit}
+                    {derivedScoreNote ? "Not scored" : `${activeChannelData.metrics.rmse} ${activeChannelData.unit}`}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
                   <div className="text-xs uppercase text-neutral-400">Mean Bias Offset</div>
                   <div className="text-lg font-bold text-signal mt-0.5">
-                    {activeChannelData.metrics.systematic_bias?.offset} {activeChannelData.unit}
+                    {derivedScoreNote
+                      ? "Not scored"
+                      : `${activeChannelData.metrics.systematic_bias?.offset} ${activeChannelData.unit}`}
                   </div>
                 </div>
                 <div className="bg-neutral-950 border border-neutral-800 rounded-lg p-3">
