@@ -9,6 +9,7 @@
 
 import React, { useState, useEffect } from "react";
 import { NumberProvenance } from "../../lib/numberProvenance";
+import { formatInputNumber } from "../../lib/inputNumber";
 import ProvenanceBadge from "./ProvenanceBadge";
 
 export function ParamSection({ title, children, defaultOpen = true }: { title: string; children: React.ReactNode; defaultOpen?: boolean }) {
@@ -35,7 +36,8 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
 }
 
 export function ParameterInput({
-  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false, provenance, provenanceReason
+  label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false,
+  provenance, provenanceReason, onPreview
 }: {
   label: string; val: number; unit: string;
   step?: number; min?: number; onChange: (v: number) => void;
@@ -46,6 +48,10 @@ export function ParameterInput({
   provenance?: NumberProvenance;
   /** The full sentence behind the badge, shown on hover. */
   provenanceReason?: string;
+  /** Called with the number currently typed, before it is committed. Display only:
+   *  a page uses it to keep derived numbers level with the field on screen, and must
+   *  never let it reach a solver, because nothing has been asked to run yet. */
+  onPreview?: (v: number) => void;
   /** One line under the label saying what the number physically is, when the
    *  unit alone cannot say it (two different quantities share a field name).
    *  Keep it short: the label column is narrow and a long hint wraps into the
@@ -57,11 +63,11 @@ export function ParameterInput({
    *  both without wrapping into a narrow gutter. */
   hintBelow?: boolean;
 }) {
-  const [localVal, setLocalVal] = useState(val.toString());
+  const [localVal, setLocalVal] = useState(formatInputNumber(val));
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   useEffect(() => {
-    setLocalVal(val.toString());
+    setLocalVal(formatInputNumber(val));
   }, [val]);
 
   const flush = (overrideVal?: number) => {
@@ -120,7 +126,10 @@ export function ParameterInput({
           min={min}
           aria-invalid={hasError ? "true" : undefined}
           title={`${label}: ${val} ${unit} (↑/↓: ${step}, Shift+↑/↓: ${step * 10}, Ctrl+↑/↓: ${step * 100})`}
-          onChange={(e) => setLocalVal(e.target.value)}
+          onChange={(e) => {
+            setLocalVal(e.target.value);
+            onPreview?.(parseFloat(e.target.value));
+          }}
           onBlur={() => flush()}
           onKeyDown={handleKeyDown}
           className={`bg-[#0d0d0d] border text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none transition-all ${

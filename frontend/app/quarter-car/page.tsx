@@ -2,7 +2,7 @@
 
 "use client";
 import SolverBadge from "../../components/SolverBadge";
-import { useState, useEffect, Suspense, useMemo, useCallback } from "react";
+import { useState, useEffect, useRef, Suspense, useMemo, useCallback } from "react";
 import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { Play, Settings2, AlertTriangle,
@@ -51,7 +51,15 @@ import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
-import { QCAR_DEFAULT_ORIGIN_REASON, QCAR_OUTPUT_ORIGIN_REASON, type QCarParams } from "../../lib/qcarParams";
+import {
+  createHistory,
+  currentValue,
+  pushHistory,
+  redoHistory,
+  undoHistory,
+  type ParamsHistory,
+} from "../../lib/paramsHistory";
+import { DEFAULT_QCAR_PARAMS, QCAR_DEFAULT_ORIGIN_REASON, QCAR_OUTPUT_ORIGIN_REASON, type QCarParams } from "../../lib/qcarParams";
 import { useQuarterCarSimulation } from "../../hooks/useQuarterCarSimulation";
 import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 import SmartInsights from "../../components/SmartInsights";
@@ -185,14 +193,64 @@ function QuarterCarDashboard() {
   // preset by name. Nothing here is labelled MEASURED, because nothing on this
   // page is a measurement.
   const fieldOrigin = useFieldProvenance(QCAR_DEFAULT_ORIGIN_REASON);
+  // What the fields show while they are being typed. ParameterInput commits on blur or
+  // Enter, so the Derived block below used to trail one edit behind the screen: type a
+  // new spring rate and the wheel rate still read the old one until the next field was
+  // left. The typed value is held here for display only; params, and every request
+  // built from it, keep the committed value, so no keystroke can spend a run.
+  const [typed, setTyped] = useState<Partial<Record<QCarNumberKey, number>>>({});
   const paramProps = (key: QCarNumberKey) => ({
     provenance: fieldOrigin.origin(key).kind,
     provenanceReason: fieldOrigin.origin(key).reason,
+    onPreview: (v: number) => setTyped((prev) => ({ ...prev, [key]: v })),
     onChange: (v: number) => {
       fieldOrigin.markEdited(key);
+      setTyped((prev) => {
+        const next = { ...prev };
+        delete next[key];
+        return next;
+      });
       setParams((prev) => ({ ...prev, [key]: v } as QCarParams));
     },
   });
+
+  // The numbers on screen, for the Derived block only: the committed car with anything
+  // currently typed laid over it, ignoring a field left empty mid-edit.
+  const shownParams: QCarParams = useMemo(() => {
+    const overlay: Partial<QCarParams> = {};
+    (Object.keys(typed) as QCarNumberKey[]).forEach((key) => {
+      const v = typed[key];
+      if (typeof v === "number" && Number.isFinite(v)) (overlay as Record<string, number>)[key] = v;
+    });
+    return { ...params, ...overlay };
+  }, [params, typed]);
+
+  // Undo and redo over the committed car. The shell's buttons were disabled on this page
+  // because nothing was behind them.
+  // Save must write the car the fields show, not the one captured when the button was
+  // rendered: a click lands after the input's blur, and the handler that ran was made
+  // before that commit.
+  const paramsRef = useRef<QCarParams>(params);
+  paramsRef.current = params;
+
+  const histRef = useRef<ParamsHistory<QCarParams>>(createHistory(params));
+  const applyingHistory = useRef(false);
+  useEffect(() => {
+    if (applyingHistory.current) {
+      applyingHistory.current = false;
+      return;
+    }
+    histRef.current = pushHistory(histRef.current, params);
+  }, [params]);
+
+  const applyHistory = (next: ParamsHistory<QCarParams>) => {
+    if (next === histRef.current) return;
+    histRef.current = next;
+    applyingHistory.current = true;
+    setParams(currentValue(next));
+  };
+  const undoParams = () => applyHistory(undoHistory(histRef.current));
+  const redoParams = () => applyHistory(redoHistory(histRef.current));
 
   const { cursorTime, setTelemetryCursor } = useSyncChart();
   const cursorShape = useMemo(() => {
@@ -260,7 +318,7 @@ function QuarterCarDashboard() {
       const r = await apiFetch("/api/v1/profiles/", {
         method:  "POST",
         headers: { "Content-Type": "application/json" },
-        body:    JSON.stringify({ name, vehicle_type: "QUARTER_CAR", params }),
+        body:    JSON.stringify({ name, vehicle_type: "QUARTER_CAR", params: paramsRef.current }),
       });
       if (r.ok) {
         showToast("Setup saved to Garage!", "success");
@@ -706,13 +764,16 @@ function QuarterCarDashboard() {
             {/* Derived params display */}
             <ParamSection title="Derived">
               {(() => {
-                const validGeom = params.k_s > 0 && params.MR > 0 && params.m_s > 0 && params.m_u > 0 && params.k_t > 0;
-                const kw = validGeom ? params.k_s * params.MR * params.MR : 0;
-                const cw = params.c > 0 && params.MR > 0 ? params.c * params.MR * params.MR : 0;
-                const fs = kw > 0 ? (1 / (2 * Math.PI)) * Math.sqrt(kw / params.m_s) : null;
-                const fu = validGeom ? (1 / (2 * Math.PI)) * Math.sqrt((kw + params.k_t) / params.m_u) : null;
-                const zeta = kw > 0 && cw > 0 ? cw / (2 * Math.sqrt(kw * params.m_s)) : null;
-                const staticDeflMm = kw > 0 ? (params.m_s * 9.81) / kw * 1000 : null;
+                // Derived from what the fields show, so the numbers here never trail
+                // the input being edited. Display only: the solver gets `params`.
+                const d = shownParams;
+                const validGeom = d.k_s > 0 && d.MR > 0 && d.m_s > 0 && d.m_u > 0 && d.k_t > 0;
+                const kw = validGeom ? d.k_s * d.MR * d.MR : 0;
+                const cw = d.c > 0 && d.MR > 0 ? d.c * d.MR * d.MR : 0;
+                const fs = kw > 0 ? (1 / (2 * Math.PI)) * Math.sqrt(kw / d.m_s) : null;
+                const fu = validGeom ? (1 / (2 * Math.PI)) * Math.sqrt((kw + d.k_t) / d.m_u) : null;
+                const zeta = kw > 0 && cw > 0 ? cw / (2 * Math.sqrt(kw * d.m_s)) : null;
+                const staticDeflMm = kw > 0 ? (d.m_s * 9.81) / kw * 1000 : null;
                 return (
                   <div className="space-y-1.5 font-mono text-xs">
                     <div className="flex justify-between text-zinc-400">
@@ -733,7 +794,7 @@ function QuarterCarDashboard() {
                     </div>
                     <div className="flex justify-between text-zinc-300">
                       <span>Mass Ratio μ</span>
-                      <span className="text-gray-400">{params.m_s > 0 ? (params.m_u / params.m_s).toFixed(3) : "Not available"}</span>
+                      <span className="text-gray-400">{d.m_s > 0 ? (d.m_u / d.m_s).toFixed(3) : "Not available"}</span>
                     </div>
                     <div className="flex justify-between text-zinc-300">
                       <span>Static Defl.</span>
@@ -760,6 +821,10 @@ function QuarterCarDashboard() {
         onModeChange={layers.setMode}
         pinned={layers.pinned}
         onPin={layers.pin}
+        onUndo={undoParams}
+        onRedo={redoParams}
+        onReset={() => setParams(DEFAULT_QCAR_PARAMS)}
+        onSave={saveProfile}
         inventory={QCAR_INVENTORY}
       >
         <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
