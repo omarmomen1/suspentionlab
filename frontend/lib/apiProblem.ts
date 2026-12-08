@@ -17,6 +17,80 @@ export interface ApiProblem {
   requestId?: string;
   /** The request never reached the server. No status exists, because nothing answered. */
   network?: boolean;
+  /** A 403 that is the trial's own budget, not an access or session refusal. */
+  trialBudget?: TrialBudget;
+  /** The server's own detail document, kept as sent so a reader can quote its counts. */
+  detail?: unknown;
+}
+
+/**
+ * What a trial refusal actually says, read from the API's own detail document.
+ *
+ * `TrialLimitExceededException` answers 403 with a detail object carrying the limit that
+ * was hit and the counts behind it. The page used to read only a string detail, so the
+ * object was dropped and the refusal fell through to the generic 403 branch: "This
+ * account does not have access to this run" plus "Sign in again", on an account that was
+ * signed in fine and whose trial budget was simply spent. Signing in again cannot add
+ * runs, so that was the one instruction that could not help.
+ */
+export interface TrialBudget {
+  /** "SIMULATION_LIMIT" when the runs are spent, "TRIAL_EXPIRED" when the days are. */
+  limitType: string;
+  /** The server's own sentence, or one built from its counts when it sent none. */
+  message: string;
+  used?: number;
+  limit?: number;
+  remaining?: number;
+  expired: boolean;
+}
+
+function countOf(value: unknown): number | undefined {
+  return typeof value === "number" && Number.isFinite(value) ? value : undefined;
+}
+
+/** Reads a trial refusal out of a 403 body's detail. Null for every other refusal. */
+export function trialBudgetFrom(status: number | undefined, detail: unknown): TrialBudget | null {
+  if (status !== 403 || !detail || typeof detail !== "object") return null;
+  const doc = detail as Record<string, unknown>;
+  if (doc.error !== "TRIAL_LIMIT_EXCEEDED") return null;
+  const usage = (doc.current_usage && typeof doc.current_usage === "object"
+    ? doc.current_usage
+    : {}) as Record<string, unknown>;
+  const limitType = typeof doc.limit_type === "string" ? doc.limit_type : "TRIAL_LIMIT_EXCEEDED";
+  const used = countOf(usage.simulation_run_count);
+  const limit = countOf(usage.simulation_run_limit);
+  const remaining =
+    countOf(usage.simulations_remaining) ??
+    (used !== undefined && limit !== undefined ? Math.max(0, limit - used) : undefined);
+  const expired = limitType === "TRIAL_EXPIRED" || usage.is_expired === true;
+  const counts = used !== undefined && limit !== undefined ? ` (${used}/${limit} runs used)` : "";
+  const message =
+    typeof doc.message === "string" && doc.message
+      ? doc.message
+      : expired
+        ? "Your 7-day evaluation period has ended."
+        : `Your trial has used all of its solver runs${counts}.`;
+  return { limitType, message, used, limit, remaining, expired };
+}
+
+/** True when the refusal is the trial's own budget rather than an access or session fault. */
+export function isTrialBudgetProblem(
+  p: { status?: number; trialBudget?: TrialBudget } | null | undefined,
+): boolean {
+  return Boolean(p?.trialBudget);
+}
+
+/** The heading a spent budget gets. Never "no access", never "sign in again". */
+export function trialBudgetHeading(budget: TrialBudget): string {
+  return budget.expired ? "Your trial has ended" : "Your trial has no runs left";
+}
+
+/**
+ * What a spent budget says, in full: what ran out, and that signing in does not refill it.
+ * The server's sentence comes first because it carries the account's own counts.
+ */
+export function trialBudgetSentence(budget: TrialBudget): string {
+  return `${budget.message} Signing in again will not add runs or time: the evaluation budget belongs to the account.`;
 }
 
 /** Shared wording: a 401 is a session problem, never a solver problem. */
@@ -47,12 +121,35 @@ export function problemFromResponse(
 ): ApiProblem {
   const b: Record<string, unknown> =
     body && typeof body === "object" ? (body as Record<string, unknown>) : {};
-  const detail = typeof b.detail === "string" ? b.detail : undefined;
-  const message = typeof b.message === "string" ? b.message : detail ?? fallback;
+  const detailValue = b.detail;
+  const detail = typeof detailValue === "string" ? detailValue : undefined;
+  // The API answers a structured refusal with a detail OBJECT (problem+json keeps it as
+  // sent). Reading only the string form threw away the server's own sentence and every
+  // count in it, which is how a spent trial reached the page as an access refusal.
+  const detailDoc =
+    detailValue && typeof detailValue === "object" ? (detailValue as Record<string, unknown>) : undefined;
+  const detailError = typeof detailDoc?.error === "string" ? detailDoc.error : undefined;
+  const detailMessage =
+    typeof detailDoc?.message === "string" && detailDoc.message ? detailDoc.message : undefined;
+  const serverMessage = typeof b.message === "string" && b.message ? b.message : undefined;
+  const trialBudget = trialBudgetFrom(res.status, detailValue);
+  // The budget's own sentence is the account's answer when the body carried no string
+  // message: it is built from the counts the server sent, never from a template alone.
+  const message = serverMessage ?? detail ?? detailMessage ?? trialBudget?.message ?? fallback;
   const type = typeof b.type === "string" ? b.type : undefined;
   const requestId = typeof b.request_id === "string" ? b.request_id : undefined;
-  const code = typeof b.code === "string" ? b.code : codeFromType(type);
-  return { message, status: res.status, type, code, requestId };
+  // A structured refusal names itself in detail.error ("TRIAL_LIMIT_EXCEEDED"), which is
+  // more specific than the problem type's tail ("http_403").
+  const code = typeof b.code === "string" ? b.code : detailError ?? codeFromType(type);
+  return {
+    message,
+    status: res.status,
+    type,
+    code,
+    requestId,
+    ...(detailValue === undefined ? {} : { detail: detailValue }),
+    ...(trialBudget ? { trialBudget } : {}),
+  };
 }
 
 /**
@@ -93,6 +190,11 @@ export function asProblem(value: unknown): ApiProblem | null {
         code: typeof v.code === "string" ? v.code : undefined,
         requestId: typeof v.requestId === "string" ? v.requestId : undefined,
         network: v.network === true ? true : undefined,
+        detail: v.detail,
+        trialBudget:
+          v.trialBudget && typeof v.trialBudget === "object" && typeof (v.trialBudget as TrialBudget).message === "string"
+            ? (v.trialBudget as TrialBudget)
+            : undefined,
       };
     }
   }
@@ -151,9 +253,10 @@ export function isUnansweredProblem(
  * X-API-Key header"), so those three cases get plain words instead. Anything else keeps
  * the server's sentence: a real refusal may name a parameter the person must fix.
  */
-export function plainRunFailure(p: { message?: string; status?: number; requestId?: string; code?: string; network?: boolean } | null | undefined): string | null {
+export function plainRunFailure(p: { message?: string; status?: number; requestId?: string; code?: string; network?: boolean; trialBudget?: TrialBudget } | null | undefined): string | null {
   if (!p) return null;
   if (isSessionProblem(p)) return SESSION_ENDED_MESSAGE;
+  if (isTrialBudgetProblem(p)) return p.trialBudget!.message;
   if (isAccessProblem(p)) return "This account does not have access to this run.";
   if (isUnansweredProblem(p)) return NETWORK_FAILURE_MESSAGE;
   return null;
