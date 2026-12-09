@@ -1014,7 +1014,7 @@ the badge for where its current value came from. &quot;Roll
             <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
               <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
+                <span className="font-semibold text-signal">Assumption Notice: </span>
                 <span>{shownAssumptions.join(" • ")}</span>
                 {assumptionNotices.map((n, i) => (
                   <p key={i} data-testid="handling-assumption-notice">
