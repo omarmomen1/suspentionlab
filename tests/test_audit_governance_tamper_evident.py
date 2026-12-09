@@ -558,7 +558,12 @@ async def test_audit_api_routes_end_to_end(test_db: AsyncSession):
     json_resp = await export_audit_logs(format="json", user=mock_user, db=test_db)
     body = json.loads(json_resp.body.decode("utf-8"))
     assert body["chain_integrity"] == "VERIFIED_VALID"
-    assert body["total_records"] == 3
+    # The export body's total_records was renamed to records_exported when it turned out to
+    # mean "rows in this file" rather than "rows in the ledger"; rows_in_ledger now carries the
+    # other number. This test was the only reader of the old name.
+    assert body["records_exported"] == 3
+    assert body["rows_in_ledger"] == 3
+    assert body["truncated"] is False
     assert body["verification_algorithm"] == "SHA-256 Tamper-Evident Hash Chain"
 
 
@@ -777,3 +782,81 @@ async def test_verify_says_what_a_valid_chain_does_not_attest(test_db):
     assert str(result.total_records) in result.attestation, (
         "the sentence must name how many records the verification covered"
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 11. AN EXPORT MUST SAY WHAT IT LEFT OUT
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _export_user():
+    from unittest.mock import MagicMock
+    from suspensionlab.shared.models import PlanTier
+
+    user = MagicMock()
+    user.user_id = str(uuid.uuid4())
+    user.team_id = str(uuid.uuid4())
+    user.plan = PlanTier.ENTERPRISE
+    user.can = lambda perm: True
+    return user
+
+
+@pytest.mark.asyncio
+async def test_export_reports_the_rows_it_did_not_include(test_db, monkeypatch):
+    """The export is capped and ordered oldest first, so it drops the newest rows.
+
+    It used to report `total_records: len(logs)` - the exported count, labelled as the total -
+    next to VERIFIED_VALID, with nothing saying the cap had bitten. Nothing read that field
+    (the audit page downloads the JSON as a file), so it is now records_exported and the body
+    carries rows_in_ledger and truncated beside it.
+    """
+    from suspensionlab.backend.api.routes import audit_routes
+
+    user = await _export_user()
+    for i in range(5):
+        await record_audit_event(
+            db=test_db, event_type="SIMULATION_RUN_CREATED", user_id=user.user_id,
+            team_id=user.team_id, artifact_id=f"RUN-EXP-{i}", metadata={"i": i},
+        )
+
+    monkeypatch.setattr(audit_routes, "_EXPORT_ROW_CAP", 3)
+    resp = await audit_routes.export_audit_logs(format="json", user=user, db=test_db)
+    body = json.loads(resp.body.decode("utf-8"))
+
+    assert body["records_exported"] == 3
+    assert body["rows_in_ledger"] == 5
+    assert body["truncated"] is True, "the cap bit, so the file must say so"
+    assert "total_records" not in body, (
+        "total_records said the exported count while reading as the ledger's size"
+    )
+    assert "whole scope" in body["chain_verified_scope"], (
+        "the stamp must name what it verified, not imply per-row provenance"
+    )
+    assert [r["sequence_number"] for r in body["records"]] == [1, 2, 3]
+
+
+@pytest.mark.asyncio
+async def test_export_csv_carries_the_counts_and_names_its_scope(test_db, monkeypatch):
+    """The CSV has no room for a body, so the truth goes in headers and in the column name."""
+    from suspensionlab.backend.api.routes import audit_routes
+
+    user = await _export_user()
+    for i in range(2):
+        await record_audit_event(
+            db=test_db, event_type="SIMULATION_RUN_CREATED", user_id=user.user_id,
+            team_id=user.team_id, artifact_id=f"RUN-CSV-{i}", metadata={"i": i},
+        )
+
+    monkeypatch.setattr(audit_routes, "_EXPORT_ROW_CAP", 10)
+    resp = await audit_routes.export_audit_logs(format="csv", user=user, db=test_db)
+    text = ""
+    async for chunk in resp.body_iterator:
+        text += chunk.decode("utf-8") if isinstance(chunk, (bytes, bytearray)) else chunk
+
+    assert resp.headers["X-Audit-Rows-Exported"] == "2"
+    assert resp.headers["X-Audit-Rows-In-Ledger"] == "2"
+    assert resp.headers["X-Audit-Truncated"] == "false"
+    header_line = text.splitlines()[0]
+    assert "Chain Integrity (scope)" in header_line, (
+        "a per-row column called Chain Integrity implies per-row provenance it does not have"
+    )
+    assert "in-scope records" in text, "each row must name the scope the stamp covers"
