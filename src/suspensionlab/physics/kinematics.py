@@ -2172,8 +2172,11 @@ def backend_info() -> dict:
         "selected_backend": active_b,
         "active_backend": active_b,
         "fallback_reason": None if _HAVE_CPP else "cpp_extension_not_loaded",
-        "version": cpp_ver or "python-reference-v3.0",
-        "solver_version": cpp_ver or "python-reference-v3.0",
+        # None when the extension did not report a version. The old fallback named the
+        # Python reference build even when the C++ backend had just run, so a reader was
+        # told which solver produced the numbers and the answer was a constant.
+        "version": cpp_ver,
+        "solver_version": cpp_ver,
         "native_library_version": cpp_ver,
         "build_identifier": build_id,
         "build_hash": build_id,
@@ -2634,8 +2637,10 @@ def compare_kinematic_setups(
         "sweep_range_mm": [z_min, z_max],
         "step_count": n_steps,
         "step_size_mm": round((z_max - z_min) / max(1, n_steps - 1), 2),
-        "solver_backend": curves_b.get("backend", "C++ (kinematics_core)"),
-        "solver_version": curves_b.get("solver_version", "2.1.0-simd"),
+        # Both report what the curve actually carries. The fallbacks named a backend and a
+        # build that nobody had checked, which reads as provenance and is a guess.
+        "solver_backend": curves_b.get("backend"),
+        "solver_version": curves_b.get("solver_version"),
         "timestamp": now_iso,
     }
 

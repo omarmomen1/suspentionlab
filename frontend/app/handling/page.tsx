@@ -78,6 +78,7 @@ import PlotBox from "../../components/sim/PlotBox";
 import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
+import { kinematicsChipLabel } from "../../lib/handlingProvenance";
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
@@ -575,8 +576,15 @@ function HandlingDashboard() {
               </button>
             ) : null}
             {provenanceData ? (
-              <span className="flex items-center gap-1.5 rounded border border-hairline bg-panel px-2 py-1 font-mono text-xs text-gray-400">
-                LUT {provenanceData.kinematics_study_id} | {provenanceData.solver_versions.handling_dynamics}
+              <span
+                className="flex items-center gap-1.5 rounded border border-hairline bg-panel px-2 py-1 font-mono text-xs text-gray-400"
+                title={
+                  provenanceData.kinematics_study_id
+                    ? "Kinematics study linked to this run"
+                    : "No kinematics study was supplied: the model ran its canonical default kinematics, and the roll centre heights were not measured"
+                }
+              >
+                {kinematicsChipLabel(provenanceData)}
               </span>
             ) : null}
             <SimHistory

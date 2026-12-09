@@ -12,8 +12,8 @@ defaults and integrator zeros (`or 0.0` inside a solver step is not a fabricated
 general rule over `except ...: return value` finds 46, most of them legitimate control flow -
 rate-limit parsing, JWT revocation, RSS sampling, cache probes. Neither is a rule; both would be
 a register of everything we decided not to look at. A fabricated *named* value is the part that
-lies to a reader, and there are seven of them in the tree: two fixed here, four declared with an
-owner, one declared legitimate with a check that keeps the declaration honest.
+lies to a reader, and there are none left in the tree: the seven this rule was written against are fixed
+here or in the re-certification that carried the frozen ones, and the register is empty.
 """
 from __future__ import annotations
 
@@ -43,27 +43,12 @@ PROVENANCE_KEY_HINTS = (
 # Known fabrications that this PR does not fix, each with why. Frozen files cannot be edited in a
 # feature wave: their fix is a Baseline Re-Certification PR with the owner's sign-off, and it
 # rides with #406. The entry comes out in the same commit that removes the literal.
-DECLARED_DEFECTS: dict[str, str] = {
-    "physics/handling_analysis.py::build_handling_provenance":
-        "KIN-DEFAULT-LUT names a kinematics study the run did not use. Frozen file: fix rides with "
-        "#406 and the owner's re-certification sign-off.",
-    "physics/kinematics.py::backend_info":
-        "solver_version falls back to 'python-reference-v3.0' even when the C++ backend ran. "
-        "Frozen file: rides with the same re-certification.",
-    "physics/kinematics.py::compare_kinematic_setups":
-        "solver_backend and solver_version fall back to literals that name a build nobody checked. "
-        "Frozen file: rides with the same re-certification.",
-    "backend/workers/unified_worker.py::_run_job_async":
-        "MODEL_VERSIONS.get(family, 'v2.0') reports a model version that is not in the registry at "
-        "all, so an unknown family claims a version nobody shipped. Not frozen, and still declared: "
-        "the consumer fabricates too. ConfidenceProvenance.model_version is typed str and defaults "
-        "to 'quarter-car-v2', and SimulationConfidenceBanner.evaluate's parameter does the same, so "
-        "passing None today would be replaced by the contract's own claim. The fix for that half is "
-        "written and parked: it is the confidence_banner change described in #419's description, "
-        "held back because confidence_banner.py sits in the frozen physics hash set and moving that "
-        "pin is a re-certification. Land it there first, then this entry comes out with the "
-        "worker's 'v2.0'.",
-}
+DECLARED_DEFECTS: dict[str, str] = {}
+# Empty: every fabrication this register named has been fixed. The dict stays because the
+# rule needs somewhere to declare a site that cannot be fixed in the wave that finds it, and
+# the two tests below keep it honest - an undeclared site fails, and a declaration that no
+# longer matches anything fails.
+
 
 # Declared legitimate, with the reason, and checked below rather than trusted.
 DECLARED_LEGITIMATE: dict[str, str] = {
