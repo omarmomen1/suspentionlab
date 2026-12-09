@@ -244,4 +244,64 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
 
     expect(solves, 'opening /investigate must not enqueue a solver run').toEqual([]);
   });
+
+  test('/correlation does not solve on arrival, a model change or a telemetry change', async ({ page }) => {
+    test.setTimeout(180000);
+    await loginAsEnterpriseAdmin(page);
+
+    const solves: string[] = [];
+    // Every call the browser makes to a server, so the "no solve" assertions below can prove they
+    // were observed rather than merely unopposed. A listener pointed at a path the page never
+    // calls passes every negative assertion for free; this is what makes that impossible to miss.
+    // Match on the request kind and the endpoint, never on a path prefix: in CI the app calls the
+    // API on its own origin (http://localhost:8000/auth/me), while the local harness proxies the
+    // same calls through /api/v1. A prefix is right in one environment and silently wrong in the
+    // other, which is how this guard passed for a while by catching a refresh call by luck.
+    const apiCalls: string[] = [];
+    page.on('request', (req) => {
+      if (req.resourceType() !== 'fetch' && req.resourceType() !== 'xhr') return;
+      apiCalls.push(req.url());
+      if (req.method() === 'POST' && /\/compare-model$/.test(new URL(req.url()).pathname)) {
+        solves.push(req.url());
+      }
+    });
+
+    await page.goto('/correlation');
+    await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
+    await page.waitForTimeout(6000);
+    // Wait for the first API call rather than sampling a fixed window: on a cold Next start
+    // /auth/me can land after six seconds, and a listener that has not seen anything yet is
+    // indistinguishable from a listener aimed at the wrong path.
+    await expect
+      .poll(() => apiCalls.length, {
+        message:
+          'the page made no server call at all: the listener below proves nothing about what it did not send',
+        timeout: 30000,
+      })
+      .toBeGreaterThan(0);
+    expect(solves, 'opening /correlation must not run a model comparison').toEqual([]);
+    // Nothing has run, and the page has to say so rather than look broken.
+    await expect(page.getByText(/no data/i).first()).toBeVisible();
+
+    // Choosing a different model is reading, not running. The model list sits in a studio panel
+    // that is collapsed in the default view, so this step runs when it is on screen.
+    const modelBtn = page.getByRole('button', { name: /half car \(4-dof pitch\)/i }).first();
+    if (await modelBtn.isVisible().catch(() => false)) {
+      await modelBtn.click();
+      await page.waitForTimeout(5000);
+      expect(solves, 'selecting a model must not run a comparison').toEqual([]);
+    }
+
+    // Loading a dataset changes the telemetry; it must not run one either.
+    const loadSample = page.getByRole('button', { name: /^load /i }).first();
+    if (await loadSample.isVisible().catch(() => false)) {
+      await loadSample.click();
+      await page.waitForTimeout(6000);
+      expect(solves, 'loading telemetry must not run a comparison').toEqual([]);
+    }
+
+    // The user's own press is what runs it, exactly once.
+    await page.getByRole('button', { name: /recalculate models/i }).first().click();
+    await expect.poll(() => solves.length, { timeout: 90000 }).toBe(1);
+  });
 });
