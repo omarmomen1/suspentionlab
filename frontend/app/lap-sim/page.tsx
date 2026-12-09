@@ -52,6 +52,7 @@ import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { LAPSIM_INVENTORY, LAPSIM_NUMBERS, LAPSIM_PANELS } from "../../components/studio/inventories";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
+import { ReferenceLapDisclosure } from "../../components/sim/ReferenceLapDisclosure";
 import VerdictRail from "../../components/v2/VerdictRail";
 
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
@@ -2043,6 +2044,7 @@ export default function LapSimPage() {
                 vehicle: {baselineDescription(baselineProfile)}. The vehicle sliders override it for the current
                 run. Replace it with a vehicle record and a logged lap before reading the lap time as yours.
               </p>
+              <ReferenceLapDisclosure />
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Vehicle</dt>
