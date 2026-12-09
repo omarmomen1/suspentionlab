@@ -531,20 +531,26 @@ async def test_trial_user_blocked_from_admin_and_org_mutations(client: AsyncClie
 @pytest.mark.asyncio
 async def test_existing_enterprise_user_regression_free_flow(client: AsyncClient, db_session: AsyncSession):
     """
-    Verify that enterprise/pro users are unaffected by trial logic:
+    Verify that an account that already exists (created before signup provisioned
+    trials) is unaffected by trial logic:
     - is_trial is False
     - redirect_url is /quarter-car
     - No 50-simulation limit applies
+    - logging in does not create or grant a trial
     """
-    # Standard user registration
-    reg_resp = await client.post(
-        "/api/v1/auth/register",
-        json={"email": "pro_engineer@enterprise.com", "password": "Password123!", "name": "Enterprise Pro"},
-    )
-    assert reg_resp.status_code == 201
-    data = reg_resp.json()
-    assert data["is_trial"] is False
-    assert data["redirect_url"] == "/quarter-car"
+    from suspensionlab.backend.database.models.user import User
+    from suspensionlab.backend.database.models.trial import Trial
+    from suspensionlab.backend.security.jwt_utils import hash_password
+    from sqlalchemy import select, func
+
+    db_session.add(User(
+        email="pro_engineer@enterprise.com",
+        password_hash=hash_password("Password123!"),
+        name="Enterprise Pro",
+        plan="FREE",
+        onboarding_complete=True,
+    ))
+    await db_session.commit()
 
     # Login check
     login_resp = await client.post(
@@ -563,6 +569,9 @@ async def test_existing_enterprise_user_regression_free_flow(client: AsyncClient
     me_data = me_resp.json()
     assert me_data["is_trial"] is False
     assert me_data["redirect_url"] == "/quarter-car"
+    assert me_data["plan"] == "FREE"
+    trials = (await db_session.execute(select(func.count()).select_from(Trial))).scalar()
+    assert not trials, "login must not grant a trial to an existing account"
 
 
 @pytest.mark.asyncio
