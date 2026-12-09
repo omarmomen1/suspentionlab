@@ -33,7 +33,7 @@ describe("Sprint 2 Visuals & P0/P1 Frontend Fixes", () => {
   it("Kinematics surfaces Motion Ratio heatmap in primary workspace tab and first in MR tab", () => {
     const kinSrc = readFrontend("app/kinematics/page.tsx");
     expect(kinSrc).toContain('data-testid="workspace-mr-field-card"');
-    expect(kinSrc).toContain("computeMrField();");
+    expect(kinSrc).toContain("computeMrField(run);");
     expect(kinSrc.indexOf('data-testid="mr-field-card"')).toBeLessThan(
       kinSrc.indexOf('"Damper Motion Ratio (Spring / Wheel Deflection Rate) vs Wheel Travel"')
     );

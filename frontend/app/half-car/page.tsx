@@ -71,7 +71,7 @@ function HalfCarDashboard() {
   const layers = useStudioLayers("half-car");
   const [activePanel, setActivePanel] = useState(HALF_CAR_PANELS[0].id);
 
-  const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo(DEFAULT_PARAMS);
+  const [params, setParams, { undo, redo, reset }] = useUndoRedo(DEFAULT_PARAMS);
 
   const showToast = (msg: string, type: Toast["type"]) => { setToast({ msg, type }); setTimeout(() => setToast(null), 3500); };
 
@@ -259,8 +259,8 @@ function HalfCarDashboard() {
           />
         </>
       }
-      onUndo={canUndo ? undo : undefined}
-      onRedo={canRedo ? redo : undefined}
+      onUndo={undo}
+      onRedo={redo}
       onReset={reset}
       mode={layers.mode}
       onModeChange={layers.setMode}

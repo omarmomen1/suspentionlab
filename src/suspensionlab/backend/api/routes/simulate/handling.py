@@ -29,6 +29,11 @@ from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.engineering_question_service import EngineeringQuestionService
 from suspensionlab.backend.services.simulation_service import SimulationService
 from suspensionlab.backend.api.route_cache import RouteCache, cache_key
+from suspensionlab.backend.api.routes.run_unit import (
+    header_run_id as _header_run_id,
+    open_run as _open_run,
+    settle as _settle,
+)
 from suspensionlab.physics.handling_analysis import (
     assess_handling_validity,
     build_handling_provenance,
@@ -255,49 +260,6 @@ def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
 # ─────────────────────────────────────────────────────────────────────────────
 # Endpoints
 # ─────────────────────────────────────────────────────────────────────────────
-
-def _header_run_id(value: Any) -> Optional[str]:
-    """Read the run id a page sends back for the second and later calls of one action.
-
-    FastAPI resolves the Header default before the handler runs; a test that calls the
-    handler directly passes the default object itself, which is not a run id.
-    """
-    return value if isinstance(value, str) and value else None
-
-
-async def _open_run(db: AsyncSession, user: Any, run_id: Any):
-    """Ask whether this account may run at all, then join or open the run it is charged to.
-
-    The access check is a read: it refuses an expired or exhausted trial before any
-    work is done. The charge itself is recorded later, once the work has succeeded.
-    """
-    if not (user and getattr(user, "is_trial", False)):
-        return None
-    from suspensionlab.backend.services.trial_service import TrialService
-
-    await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-    return await TrialService.claim_run_call(
-        db, user, action="simulate", run_id=_header_run_id(run_id)
-    )
-
-
-async def _settle(db: AsyncSession, user: Any, run: Any, payload: Any, response: Optional[Response] = None):
-    """Charge the run now that the work succeeded, and name the run in the answer.
-
-    Nothing is charged when the computation raised, so a request that fails bills
-    nothing. The run id travels in a response header, not the body: the body is the
-    physics answer and stays byte-identical between two identical requests, which is
-    what the route cache promises.
-    """
-    if run is not None or (user and getattr(user, "is_trial", False)):
-        from suspensionlab.backend.services.trial_service import TrialService
-
-        # With no run to hang the charge on (no session to record it in) the service
-        # charges the call itself, which is what it did before runs existed.
-        await TrialService.charge_run_once(db, user, run, action="simulate")
-        if run is not None and response is not None:
-            response.headers["X-Run-Id"] = str(run.id)
-    return payload
 
 
 @router.post("/simulate/handling", response_model=JobResponse, status_code=status.HTTP_202_ACCEPTED, dependencies=_PRO_ONLY)

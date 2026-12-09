@@ -141,7 +141,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
       })
     );
     expect(entHtml).not.toContain("ENT_SECRET");
-    expect(entHtml).toContain("ENTERPRISE REQUIRED");
+    expect(entHtml).toContain("TEAM PASS REQUIRED");
 
     expect(renderWithAuth(activeTrial, React.createElement(HookProbe, { required: "PRO" }))).toContain("ALLOWED");
     expect(renderWithAuth(activeTrial, React.createElement(HookProbe, { required: "ENTERPRISE" }))).toContain("BLOCKED");
@@ -286,8 +286,8 @@ describe("Free Hook + Pro/Enterprise Paywalls Across Studio Tools", () => {
   });
 
   it("gates /engineering-memory and TeamSettings to ENTERPRISE", () => {
-    expect(renderWithAuth(proUser, React.createElement(EngineeringMemoryPage))).toContain("ENTERPRISE REQUIRED");
-    expect(renderWithAuth(proUser, React.createElement(TeamSettings))).toContain("ENTERPRISE REQUIRED");
+    expect(renderWithAuth(proUser, React.createElement(EngineeringMemoryPage))).toContain("TEAM PASS REQUIRED");
+    expect(renderWithAuth(proUser, React.createElement(TeamSettings))).toContain("TEAM PASS REQUIRED");
     expect(renderWithAuth(entUser, React.createElement(TeamSettings))).toContain("Loading team workspace");
   });
 });

@@ -18,7 +18,8 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import VerdictRail from "../../components/v2/VerdictRail";
 import LedgerDock from "../../components/v2/instruments/LedgerDock";
 import { verdictStatus } from "../../lib/v2/status";
-import { solveDebounceMs } from "../../lib/solveSchedule";
+import { solveOnMount } from "../../lib/solveSchedule";
+import { KinematicsRun, adoptRunId, newKinematicsRun, runHeaders } from "../../lib/kinematicsRun";
 import MotionRatioField from "../../components/v2/instruments/MotionRatioField";
 import type { SteerGridResponse } from "../../lib/v2/phase4";
 import SuspensionKinematics3D, { KinematicsGeometryMap } from "../../components/kinematics/SuspensionKinematics3D";
@@ -401,8 +402,8 @@ function plotLayout(
 }
 
 // Dark surface, one lime accent (the signal colour in the theme), no orange.
-// violet, amber, orange and candidateAmber were all the same #F59E0B orange under four
-// names, so this page carried orange in its KPI cards and two chart traces.
+// The palette used to carry four names (violet, amber, orange, candidateAmber) for one
+// single amber colour, so this page showed orange in its KPI cards and two chart traces.
 const COLORS = {
   cyan: "#06B6D4",
   violet: "#8B5CF6",
@@ -541,6 +542,9 @@ export default function KinematicsPage() {
 
   // Solvers outputs
   const [result, setResult] = useState<KinematicsSolveResponse | null>(null);
+  // True while the sweep on screen was solved for hardpoints or bounds that have since
+  // changed. It is the page saying it is behind its inputs, not a solve in progress.
+  const [sweepStale, setSweepStale] = useState(false);
   const [backendInfo, setBackendInfo] = useState<{
     backend: string;
     cpp_loaded?: boolean;
@@ -643,13 +647,13 @@ export default function KinematicsPage() {
   }, []);
 
   // MR(bump, steer): real 2-D solve, python 5-DOF solver on the backend.
-  const computeMrField = useCallback(async () => {
+  const computeMrField = useCallback(async (run?: KinematicsRun) => {
     setMrFieldBusy(true);
     setMrFieldError(null);
     try {
       const res = await fetchWithAuth("/api/v1/kinematics/mr-field", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...runHeaders(run) },
         body: JSON.stringify({
           hardpoints: withStaticAlignment(hp, staticA),
           ...(Number.isFinite(Number(mrWheelbase)) && Number(mrWheelbase) > 500 && Number(mrWheelbase) < 6000 && mrWheelbase.trim() !== ""
@@ -660,6 +664,7 @@ export default function KinematicsPage() {
         const d = await res.json().catch(() => ({}));
         throw new Error(typeof d.detail === "string" ? d.detail : `HTTP ${res.status}`);
       }
+      adoptRunId(run, res.headers.get("x-run-id"));
       setMrField((await res.json()) as SteerGridResponse);
     } catch (err: any) {
       setMrField(null);
@@ -669,15 +674,16 @@ export default function KinematicsPage() {
     }
   }, [fetchWithAuth, hp, staticA, mrWheelbase]);
 
-  // Solve Sweep Function for Setup A
-  const solve = useCallback(async () => {
+  // Solve Sweep Function for Setup A. One press is one run: this call opens it, and the
+  // motion-ratio field that follows carries the same id instead of opening a second one.
+  const solve = useCallback(async (run?: KinematicsRun) => {
     setLoading(true);
     setError(null);
     const startTime = performance.now();
     try {
       const res = await fetchWithAuth("/api/v1/kinematics/solve", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...runHeaders(run) },
         body: JSON.stringify({
           hardpoints: withStaticAlignment(hp, staticA),
           z_min_mm: zMin,
@@ -695,6 +701,7 @@ export default function KinematicsPage() {
       }
 
       const data: KinematicsSolveResponse = await res.json();
+      adoptRunId(run, res.headers.get("x-run-id"));
       const elapsedMs = performance.now() - startTime;
 
       setResult(data);
@@ -712,8 +719,11 @@ export default function KinematicsPage() {
       // Find neutral static step (closest to dz = 0)
       const zeroIdx = data.wheel_travel_mm.findIndex((z) => Math.abs(z) < 1.0);
       setTravelIdx(zeroIdx >= 0 ? zeroIdx : Math.floor(data.n_points / 2));
-      // Surface Motion Ratio heatmap directly in primary workspace after solve
-      computeMrField();
+      // The sweep on screen now agrees with the hardpoints it was solved for.
+      setSweepStale(false);
+      // Surface Motion Ratio heatmap directly in primary workspace after solve. It is part
+      // of this press, so it rides this run rather than opening one of its own.
+      computeMrField(run);
     } catch (err: any) {
       setError(formatApiError(err, "Failed to solve suspension kinematics"));
     } finally {
@@ -722,11 +732,11 @@ export default function KinematicsPage() {
   }, [fetchWithAuth, hp, staticA, zMin, zMax, nSteps, computeMrField, selectedPreset]);
 
   // Solve Sweep for Setup B (for comparison overlay)
-  const solveSetupB = useCallback(async () => {
+  const solveSetupB = useCallback(async (run?: KinematicsRun) => {
     try {
       const res = await fetchWithAuth("/api/v1/kinematics/solve", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...runHeaders(run) },
         body: JSON.stringify({
           hardpoints: withStaticAlignment(hpB, staticB),
           z_min_mm: zMin,
@@ -739,6 +749,7 @@ export default function KinematicsPage() {
       });
       if (res.ok) {
         const data: KinematicsSolveResponse = await res.json();
+        adoptRunId(run, res.headers.get("x-run-id"));
         setResultB(data);
       }
     } catch (err) {
@@ -747,22 +758,28 @@ export default function KinematicsPage() {
   }, [fetchWithAuth, hpB, staticB, zMin, zMax, nSteps, selectedPresetB]);
 
   // Run full physics comparison between Setup A and Setup B
-  const runComparison = useCallback(async () => {
+  // Comparison mode is one action and two requests: the comparison opens the run and the
+  // Setup B sweep that feeds the overlay joins it.
+  const runComparison = useCallback(async (run?: KinematicsRun) => {
     setComparisonLoading(true);
     try {
       const nameA = BENCHMARK_CATALOG[selectedPreset]?.name || "Setup A";
       const nameB = BENCHMARK_CATALOG[selectedPresetB]?.name || "Setup B";
 
-      const compData = await KinematicsApi.compareSetups({
-        setup_a: { name: nameA, hardpoints: withStaticAlignment(hp, staticA) },
-        setup_b: { name: nameB, hardpoints: withStaticAlignment(hpB, staticB) },
-        z_min_mm: zMin,
-        z_max_mm: zMax,
-        n_steps: nSteps,
-      });
+      const compData = await KinematicsApi.compareSetups(
+        {
+          setup_a: { name: nameA, hardpoints: withStaticAlignment(hp, staticA) },
+          setup_b: { name: nameB, hardpoints: withStaticAlignment(hpB, staticB) },
+          z_min_mm: zMin,
+          z_max_mm: zMax,
+          n_steps: nSteps,
+        },
+        run?.id ?? null,
+      );
+      adoptRunId(run, compData.run_id);
 
       setComparisonResult(compData);
-      await solveSetupB();
+      await solveSetupB(run);
     } catch (err: any) {
       console.error("Comparison failed:", err);
     } finally {
@@ -806,7 +823,9 @@ export default function KinematicsPage() {
     setStaticB(tempStatic);
   };
 
-  // Solve automatically on initial mount
+  // Opening the page does not spend a run. This page used to solve on mount, which charged
+  // the trial for the app's own decision to fill the screen before anyone asked for a
+  // sweep; the sweep now opens in its unsolved state and "Recompute Sweep" runs it.
   useEffect(() => {
     fetchWithAuth("/api/v1/kinematics/info")
       .then((res) => (res.ok ? res.json() : null))
@@ -822,36 +841,42 @@ export default function KinematicsPage() {
         }
       })
       .catch(() => {});
-    solve();
+    if (solveOnMount("kinematics")) solve(newKinematicsRun());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Solve when preset A changes
+  // Choosing a preset for Setup A is a press, so it runs the sweep once. The ref keeps the
+  // first render (the page opening on its default preset) from spending a run.
+  const presetMountedRef = useRef(false);
   useEffect(() => {
+    if (!presetMountedRef.current) {
+      presetMountedRef.current = true;
+      return;
+    }
     if (selectedPreset !== "custom") {
-      solve();
+      solve(newKinematicsRun());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedPreset]);
 
-  // Auto-recompute sweep (debounced, see lib/solveSchedule) when hardpoints or sweep bounds are edited
-  const didInitAutoSolveRef = useRef<boolean>(false);
+  // An edit does not spend a run. This page used to re-solve on a debounce after every
+  // hardpoint edit and every sweep-bound change, which charged the trial for the app's own
+  // decision to recompute while someone was still typing. The sweep now says it is behind
+  // the hardpoints and waits for "Recompute Sweep".
+  const sweepMountedRef = useRef(false);
   useEffect(() => {
-    if (!didInitAutoSolveRef.current) {
-      didInitAutoSolveRef.current = true;
+    if (!sweepMountedRef.current) {
+      sweepMountedRef.current = true;
       return;
     }
-    const timer = setTimeout(() => {
-      solve();
-    }, solveDebounceMs("kinematics"));
-    return () => clearTimeout(timer);
+    setSweepStale(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hp, zMin, zMax, nSteps]);
 
   // Automatically solve Setup B and run comparison when comparison mode is enabled
   useEffect(() => {
     if (isComparisonMode) {
-      runComparison();
+      runComparison(newKinematicsRun());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isComparisonMode, selectedPresetB]);
@@ -1074,6 +1099,26 @@ export default function KinematicsPage() {
 
   return (
     <div className="min-h-screen bg-[#07080c] text-gray-200 font-['Inter',sans-serif]">
+      {!result && !loading && (
+        <div
+          role="status"
+          data-testid="kinematics-unsolved-note"
+          className="mx-5 mt-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
+        >
+          Nothing has been solved on this page yet. Press Recompute Sweep to run the sweep for these hardpoints.
+        </div>
+      )}
+
+      {result && sweepStale && !loading && (
+        <div
+          role="status"
+          data-testid="kinematics-stale-note"
+          className="mx-5 mt-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
+        >
+          This sweep was solved for the previous hardpoints. Press Recompute Sweep to update it.
+        </div>
+      )}
+
       <StudioCockpit
         pageId="kinematics"
         title="Suspension Kinematics & 3D CAE Study"
@@ -1092,7 +1137,7 @@ export default function KinematicsPage() {
         numbers={cockpitNumbers}
         primaryAction={{
           label: loading ? "Solving…" : "Recompute Sweep",
-          onClick: () => solve(),
+          onClick: () => solve(newKinematicsRun()),
           loading,
         }}
         onReset={() => {
@@ -1713,7 +1758,7 @@ export default function KinematicsPage() {
                 <div className="bg-[#13181D] border border-white/10 p-4" data-testid="workspace-mr-field-card">
                   <div className="flex flex-wrap items-center gap-3 mb-2">
                     <h3 className="text-xs uppercase tracking-wide text-[#8a909a] m-0">Motion-ratio field MR(bump, steer)</h3>
-                    <button type="button" onClick={computeMrField} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:bg-[#d6f56e] disabled:opacity-40">
+                    <button type="button" onClick={() => computeMrField(newKinematicsRun())} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:bg-[#d6f56e] disabled:opacity-40">
                       {mrFieldBusy ? "Computing" : "Compute MR Field"}
                     </button>
                     <label className="text-xs text-[#8a909a] flex items-center gap-1">
@@ -1974,7 +2019,7 @@ export default function KinematicsPage() {
                 <div className="bg-[#13181D] border border-white/10 p-4" data-testid="mr-field-card">
                   <div className="flex flex-wrap items-center gap-3 mb-2">
                     <h3 className="text-xs uppercase tracking-wide text-[#8a909a] m-0">Motion-ratio field MR(bump, steer)</h3>
-                    <button type="button" onClick={computeMrField} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:bg-[#d6f56e] disabled:opacity-40">
+                    <button type="button" onClick={() => computeMrField(newKinematicsRun())} disabled={mrFieldBusy} className="text-xs px-2.5 py-1 border border-signal bg-signal text-carbon font-semibold hover:bg-[#d6f56e] disabled:opacity-40">
                       {mrFieldBusy ? "Computing" : "Compute MR Field"}
                     </button>
                     <label className="text-xs text-[#8a909a] flex items-center gap-1">
@@ -2170,7 +2215,7 @@ export default function KinematicsPage() {
                 onSelectSetupA={(id) => applyPreset(id)}
                 onSelectSetupB={(id) => applyPresetB(id)}
                 onSwapSetups={handleSwapSetups}
-                onRunComparison={runComparison}
+                onRunComparison={() => runComparison(newKinematicsRun())}
               />
             </section>
 
@@ -2214,7 +2259,7 @@ export default function KinematicsPage() {
                   setSelectedPresetB("custom");
                   setIsComparisonMode(true);
                   setActiveTab("comparison");
-                  runComparison();
+                  runComparison(newKinematicsRun());
                 }}
               />
             </section>
