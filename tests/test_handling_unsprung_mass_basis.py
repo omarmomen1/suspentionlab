@@ -168,3 +168,14 @@ def test_the_refusal_for_an_impossible_mass_reaches_the_caller_as_a_422_not_a_50
     assert raised.value.status_code == 422
     assert "leaves no sprung mass" in raised.value.detail
     assert "200 kg of unsprung mass" in raised.value.detail
+
+
+def test_provenance_names_a_kinematics_study_only_when_the_run_carried_one():
+    """No study means no study. It does not mean a literal string that looks like one."""
+    from suspensionlab.physics.handling_analysis import build_handling_provenance
+
+    assert build_handling_provenance()["kinematics_study_id"] is None
+    assert (
+        build_handling_provenance(kinematics_study_id="KIN-2026-014")["kinematics_study_id"]
+        == "KIN-2026-014"
+    )
