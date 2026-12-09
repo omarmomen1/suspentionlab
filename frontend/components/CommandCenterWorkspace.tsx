@@ -114,7 +114,12 @@ export default function CommandCenterWorkspace() {
   const [createError, setCreateError] = useState<string | null>(null);
 
   // Fetch real backend health, KPIs, questions, proposals, and runs
-  const refreshBackendData = async () => {
+  /**
+   * includeMetered is false for every automatic refresh: POST /api/v1/models/validity and
+   * GET /api/v1/vnv/run each bill a solver run on the backend, so a render effect that fired them
+   * charged a run per page load. They now run only when someone presses Sync APIs.
+   */
+  const refreshBackendData = async (includeMetered = false) => {
     setHealthLoading(true);
     setKpisLoading(true);
     setQuestionsLoading(true);
@@ -130,7 +135,7 @@ export default function CommandCenterWorkspace() {
           },
           telemetryCorrelation: validation.correlation_pct ? validation.correlation_pct / 100 : undefined,
           activeRunLabel: simulation.activeRunId || undefined,
-        }).catch(() => null),
+        }, { includeMetered }).catch(() => null),
         QuestionsApi.getCommandCenterKpis(activeVehicleContext.vehicle, activeVehicleContext.setup).catch((err) => {
           console.warn("Could not load command center KPIs:", err);
           return null;
@@ -164,7 +169,8 @@ export default function CommandCenterWorkspace() {
   };
 
   useEffect(() => {
-    refreshBackendData();
+    // Never the metered path on mount: opening the front door must not spend a run.
+    refreshBackendData(false);
   }, [vehicle.id, setup.id, simulation.activeRunId]);
 
   const handleCreateQuestion = async (e: React.FormEvent) => {
@@ -241,10 +247,10 @@ export default function CommandCenterWorkspace() {
 
             <div className="flex flex-wrap items-center gap-2.5 shrink-0">
               <button
-                onClick={refreshBackendData}
+                onClick={() => refreshBackendData(true)}
                 disabled={healthLoading}
                 className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-mono text-gray-300 flex items-center gap-1.5 transition-all disabled:opacity-50 cursor-pointer"
-                title="Refresh real vehicle telemetry & solver states"
+                title="Refresh telemetry states and re-run the model-validity and V&amp;V checks. Those two checks are metered: pressing this spends one solver run for each."
               >
                 <RefreshCw size={12} className={healthLoading ? "animate-spin" : ""} />
                 <span>Sync APIs</span>

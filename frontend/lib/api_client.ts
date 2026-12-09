@@ -1692,15 +1692,28 @@ export interface VehicleHealthSummary {
 }
 
 export class VehicleHealthApi {
+  /**
+   * Aggregate health for the command center.
+   *
+   * Two of the calls it makes are metered: POST /api/v1/models/validity and GET /api/v1/vnv/run
+   * each record a solver run on the backend, and both sit behind a compute guard that meters on
+   * entry, before the handler runs. A page that fires them from a render effect therefore spends
+   * a run per page load whether or not anyone asked for one, so they are opt-in here: the caller
+   * passes includeMetered: true only from an explicit user action. Everything else in this
+   * aggregate (telemetry stats, run decision, twin) is unmetered and always runs.
+   */
   static async assessAggregateHealth(context: {
     modelParams: Record<string, any>;
     telemetryCorrelation?: number;
     activeRunLabel?: string;
-  }): Promise<VehicleHealthSummary> {
+  }, options: { includeMetered?: boolean } = {}): Promise<VehicleHealthSummary> {
+    const metered = options.includeMetered === true;
     try {
       const [valRes, vnvRes, telemStats, runData] = await Promise.all([
-        ModelValidityApi.assessValidity("quarter_car", context.modelParams, context.telemetryCorrelation).catch(() => null),
-        VnApi.runVnSuite().catch(() => null),
+        metered
+          ? ModelValidityApi.assessValidity("quarter_car", context.modelParams, context.telemetryCorrelation).catch(() => null)
+          : null,
+        metered ? VnApi.runVnSuite().catch(() => null) : null,
         TelemetryApi.getStats().catch(() => null),
         context.activeRunLabel ? OptimizationApi.getRunDecision(context.activeRunLabel).catch(() => null) : null,
       ]);
