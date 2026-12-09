@@ -6,6 +6,7 @@ import { hasSessionHint } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
+import { API_AWAKE_EVENT } from "../lib/wake";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -199,6 +200,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoading(false);
     }
   }, [fetchMe]);
+
+  // A cold start ends the moment the solver service answers, and the session check that
+  // ran while it was asleep is the one thing this provider knows went unanswered: it
+  // lands as entitlement "failed", which is not a refusal but leaves every gate behind
+  // it on a retry state. Ask once more, and only when the earlier answer really was
+  // missing — a check that came back late is already an answer.
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onAwake = () => {
+      if (entitlement === "failed") void retryEntitlement();
+    };
+    window.addEventListener(API_AWAKE_EVENT, onAwake);
+    return () => window.removeEventListener(API_AWAKE_EVENT, onAwake);
+  }, [entitlement, retryEntitlement]);
 
   // A page loaded with a dead cookie never held a session *in this tab*, but the browser
   // did: the readable sl_authed / csrf_token cookies are written on login and deleted on

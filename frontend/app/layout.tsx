@@ -12,6 +12,7 @@ import MobileNav from "../components/MobileNav";
 import PromptModalHost from "../components/sim/ModalHost";
 import NavigationProgressBar from "../components/NavigationProgressBar";
 import Navbar from "../components/Navbar";
+import WakeGate from "../components/WakeGate";
 
 // V2 type system. Archivo for headings (variable width axis is not requested, so the
 // standard Archivo face is the fallback for "Archivo Expanded"), Inter for UI text,
@@ -60,7 +61,10 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                 className="flex-1 overflow-y-auto bg-black custom-scrollbar relative focus:outline-none"
               >
                 <div className="relative z-10 w-full min-h-full">
-                  {children}
+                  {/* Cold start: while the solver service is booting, the page says so
+                      instead of looking hung. Marketing, legal and /status routes opt out
+                      (see lib/wake.ts) because they do not need the API to be useful. */}
+                  <WakeGate>{children}</WakeGate>
                 </div>
               </main>
               <footer role="contentinfo" aria-label="Site Footer" className="border-t border-[#1a1a1a] py-4 px-6 flex flex-wrap items-center justify-center gap-4 text-xs text-zinc-300 leading-relaxed shrink-0">

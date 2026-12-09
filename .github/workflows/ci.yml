@@ -857,6 +857,10 @@ jobs:
       ENVIRONMENT: DEV
       JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
       NEXT_PUBLIC_API_URL: http://localhost:8000
+      # The studio's /api/wake probe prefers the baked backend origin over a runtime
+      # value, so without this the smoke gate judges production's mood instead of the
+      # backend this job just started. With it the gate measures the PR.
+      BACKEND_URL: http://localhost:8000
       PLAYWRIGHT_BASE_URL: http://localhost:3000
 
     steps:

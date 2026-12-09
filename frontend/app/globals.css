@@ -288,6 +288,42 @@
   }
 }
 
+/* Waking state (components/WakeGate.tsx): one slow lime segment crossing an empty
+   track. It shows that something is happening without claiming how far along it is:
+   the studio cannot see inside a boot. Calm on purpose — 2.6 s per pass, no glow. */
+.sl-wake-sweep {
+  position: relative;
+  overflow: hidden;
+}
+.sl-wake-sweep::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 34%;
+  background: var(--color-signal);
+  animation: sl-wake-sweep 2.6s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+}
+@keyframes sl-wake-sweep {
+  0% {
+    transform: translateX(-110%);
+  }
+  100% {
+    transform: translateX(300%);
+  }
+}
+
+/* Reduced motion keeps a still lime segment in the track instead of an empty one:
+   the global rule above freezes the sweep at its end position, which is off-screen. */
+@media (prefers-reduced-motion: reduce) {
+  .sl-wake-sweep::after {
+    animation: none !important;
+    transform: none !important;
+    width: 40%;
+  }
+}
+
 /* Accessibility: WCAG 1.4.3 Contrast Remediation (≥4.5:1 normal text on #0C0F12 / #13181D) */
 .text-gray-500, .text-slate-500, .text-zinc-500, .text-neutral-500 {
   color: #A1A1AA;
