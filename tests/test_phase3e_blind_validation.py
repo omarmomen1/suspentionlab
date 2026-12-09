@@ -73,6 +73,13 @@ def test_phase3d_manifest_integrity(manifest_data):
         assert file_path.exists(), f"Frozen file missing: {rel_path}"
         expected_hash = meta["sha256"]
         actual_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        if "sha256_normalized" in meta:
+            # The artifact writes its own generation timestamp, so its bytes cannot be pinned: the
+            # raw digest changes on every rerun while the content does not. The pin is over the
+            # normalized content, with the declared timestamp fields excluded from the preimage.
+            from scripts.artifact_digest import normalized_json_digest
+            actual_hash = normalized_json_digest(file_path, meta.get("normalized_excludes", []))
+            expected_hash = meta["sha256_normalized"]
         if actual_hash != expected_hash and p3f_baseline is not None and rel_path in p3f_baseline["file_integrity_ledger"]:
             frozen_baseline_hash = p3f_baseline["file_integrity_ledger"][rel_path]["sha256"]
             assert frozen_baseline_hash == expected_hash, (
