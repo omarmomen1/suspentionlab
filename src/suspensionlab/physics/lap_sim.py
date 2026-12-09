@@ -86,12 +86,28 @@ class MassProperties:
     track_rear:     float = 1.55     # m
 
     def __post_init__(self):
+        self.validate()
+
+    def validate(self) -> None:
+        """Check the mass and geometry invariants.
+
+        Called from ``__post_init__`` and again by any code path that mutates the
+        fields afterwards, so a request override cannot leave the object in a state
+        the constructor would have refused.
+        """
         if self.total_mass <= 0.0:
             raise ValueError("Vehicle total mass must be strictly positive.")
         if self.wheelbase <= 0.0:
             raise ValueError("Vehicle wheelbase must be strictly positive.")
         if self.track_front <= 0.0 or self.track_rear <= 0.0:
             raise ValueError("Track widths must be strictly positive.")
+        if not 0.0 < self.cog_dist_front < self.wheelbase:
+            raise ValueError(
+                f"cog_dist_front must lie strictly between 0 and the wheelbase "
+                f"({self.wheelbase:g} m), got {self.cog_dist_front:g} m. "
+                f"A centre of gravity outside the wheelbase has no weight on one "
+                f"axle, so it is not a vehicle."
+            )
 
     @property
     def a(self) -> float:

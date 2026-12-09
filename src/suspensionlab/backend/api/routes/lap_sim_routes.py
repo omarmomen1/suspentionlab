@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query
 from fastapi.responses import JSONResponse
 import uuid
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 import defusedxml.ElementTree as ET
 import gpxpy
 import logging
@@ -86,12 +86,29 @@ PRODUCT_TIRE_CALIBRATION_PROVENANCE = (
 
 class MassPropertiesInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    total_mass:     Optional[float] = None   # kg
-    h_cog:          Optional[float] = None   # m
-    wheelbase:      Optional[float] = None   # m
-    cog_dist_front: Optional[float] = None   # m
-    track_front:    Optional[float] = None   # m
-    track_rear:     Optional[float] = None   # m
+    total_mass:     Optional[float] = Field(None, gt=0.0)   # kg
+    h_cog:          Optional[float] = None                  # m
+    wheelbase:      Optional[float] = Field(None, gt=0.0)   # m
+    cog_dist_front: Optional[float] = Field(None, gt=0.0)   # m
+    track_front:    Optional[float] = Field(None, gt=0.0)   # m
+    track_rear:     Optional[float] = Field(None, gt=0.0)   # m
+
+    @field_validator("cog_dist_front")
+    @classmethod
+    def _cog_inside_wheelbase(cls, v, info):
+        """The centre of gravity has to sit between the axles.
+
+        When both distances are in the payload the bound is checked here, so the
+        caller gets a 422 naming the field instead of a solve on a car with no
+        weight on one axle. When the wheelbase is left out, the vehicle's own
+        wheelbase applies and the route checks the pair after the override.
+        """
+        wheelbase = info.data.get("wheelbase")
+        if v is not None and wheelbase is not None and not v < wheelbase:
+            raise ValueError(
+                f"cog_dist_front ({v:g} m) must be less than the wheelbase ({wheelbase:g} m)."
+            )
+        return v
 
 
 class AeroMapInput(BaseModel):
@@ -166,9 +183,31 @@ class VehicleInput(BaseModel):
     tire_coeffs:  Optional[TireCoeffsInput]     = None
     suspension:   Optional[SuspensionInput]     = None
     differential: Optional[DifferentialInput]   = None
+
+
     use_coupling: bool = False   # enable ride-height/aero coupling iteration
     tire_model:   Optional[str]  = None   # QUASI_STEADY or DYNAMIC
     tire_model_type: Optional[str] = None
+
+
+def _parse_vehicle_input(payload: Dict[str, Any]) -> VehicleInput:
+    """Parse the request's vehicle block, answering a bad field with a 422 that names it.
+
+    The block is parsed inside the handler rather than by FastAPI, so a validation
+    failure here used to leave as a 500. The aero fields reach the same answer through
+    FastAPI's own validation; this keeps the vehicle block in step with them.
+    """
+    from pydantic import ValidationError
+    from suspensionlab.backend.api.validation_messages import explain_all
+
+    try:
+        return VehicleInput(**payload)
+    except ValidationError as exc:
+        errors = [
+            {"field": item["field"], "code": item["code"], "msg": item["msg"]}
+            for item in explain_all(exc.errors())
+        ]
+        raise HTTPException(422, {"errors": errors})
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -209,6 +248,10 @@ def _build_vehicle(vehicle_input: Optional[VehicleInput]) -> LapSimVehicle:
         if m.cog_dist_front is not None: mp.cog_dist_front = m.cog_dist_front
         if m.track_front    is not None: mp.track_front    = m.track_front
         if m.track_rear     is not None: mp.track_rear     = m.track_rear
+        try:
+            mp.validate()
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
 
     if v.aero:
         a = v.aero
@@ -481,7 +524,7 @@ def _build_dynamic_vehicle_params(
         mass_kg=mp.total_mass,
         wheelbase_m=mp.wheelbase,
         a_m=mp.cog_dist_front,
-        b_m=max(0.5, mp.wheelbase - mp.cog_dist_front),
+        b_m=mp.b,
         tw_f_m=mp.track_front,
         tw_r_m=mp.track_rear,
         cg_height_m=mp.h_cog,
@@ -815,7 +858,7 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     v_input = None
     if "vehicle" in request_data:
         try:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         except Exception as e:
             raise ValueError(f"Invalid vehicle parameters: {e}")
     vehicle = _build_vehicle(v_input)
@@ -946,7 +989,7 @@ async def run_lap_sim(
         v_input = None
         if "vehicle" in request_data:
             try:
-                v_input = VehicleInput(**request_data["vehicle"])
+                v_input = _parse_vehicle_input(request_data["vehicle"])
             except Exception as e:
                 raise HTTPException(422, f"Invalid vehicle parameters: {e}")
         vehicle = _build_vehicle(v_input)
@@ -1005,7 +1048,7 @@ async def cross_validate_lap_sim(
     v_input = None
     if "vehicle" in request_data:
         try:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1065,7 +1108,7 @@ async def run_handling_maneuver(
     v_input = None
     if "vehicle" in request_data:
         try:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1109,7 +1152,7 @@ async def compare_handling_maneuver_endpoint(
     v_input = None
     if "vehicle" in request_data:
         try:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1270,7 +1313,7 @@ async def setup_sensitivity(
     v_input = None
     if "vehicle" in request_data:
         try:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1368,7 +1411,7 @@ async def get_lap_corners(
     if not speeds or not lat_g or not long_g:
         v_input = None
         if "vehicle" in request_data:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         vehicle = _build_vehicle(v_input)
         segments = parse_track_from_curvature(distances, curvatures, sectors=sectors)
         result = solve_lap(vehicle, segments)
@@ -1435,7 +1478,7 @@ async def compare_lap_setups(
     if "vehicle_a" in request_data:
         v_input_a = VehicleInput(**request_data["vehicle_a"])
     elif "vehicle" in request_data:
-        v_input_a = VehicleInput(**request_data["vehicle"])
+        v_input_a = _parse_vehicle_input(request_data["vehicle"])
 
     v_input_b = None
     if "vehicle_b" in request_data:
@@ -1527,7 +1570,7 @@ async def sweep_setup(
 
     v_input = None
     if "vehicle" in request_data:
-        v_input = VehicleInput(**request_data["vehicle"])
+        v_input = _parse_vehicle_input(request_data["vehicle"])
     baseline_vehicle = _build_vehicle(v_input)
 
     track = parse_track_from_curvature(
@@ -1598,7 +1641,7 @@ async def correlate_telemetry(
 
         v_input = None
         if "vehicle" in request_data:
-            v_input = VehicleInput(**request_data["vehicle"])
+            v_input = _parse_vehicle_input(request_data["vehicle"])
         vehicle = _build_vehicle(v_input)
         track = parse_track_from_curvature(
             distances, curvatures, elevations=elevations, bank_angles=bank_angles, sectors=sectors
@@ -1651,7 +1694,7 @@ async def race_engineer_decision_endpoint(
     if "vehicle_a" in request_data:
         v_input_a = VehicleInput(**request_data["vehicle_a"])
     elif "vehicle" in request_data:
-        v_input_a = VehicleInput(**request_data["vehicle"])
+        v_input_a = _parse_vehicle_input(request_data["vehicle"])
     baseline_vehicle = _build_vehicle(v_input_a)
 
     v_input_b = None
