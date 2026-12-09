@@ -52,23 +52,43 @@
     },
     "docs/phase3d_comparison.md": {
       "sha256": "633a40f91d51e269334109c1965915c0effcc08125ffff9a10be600b6b537bbe",
-      "size_bytes": 7106
+      "size_bytes": 7106,
+      "sha256_at_freeze_2026_09_22": "633a40f91d51e269334109c1965915c0effcc08125ffff9a10be600b6b537bbe",
+      "sha256_lf_normalized": "5eb7fc2f3859059776229b2f4c797515dfa3f0946a51a758b33f2aab22b415e4",
+      "pin": "sha256_lf_normalized",
+      "pin_note": "Pinned over the content with line endings normalized to LF. The recorded digest was taken over a CRLF rendering, which exists only on a checkout that converts line endings, so it could never verify on a clone. The recorded value is kept as sha256_at_freeze_2026_09_22."
     },
     "docs/phase3d_parameter_governance.md": {
       "sha256": "4230c200fc119619cca9ee25fdec4d42d78198825c341b865c19d2f60cbf47e3",
-      "size_bytes": 1530
+      "size_bytes": 1530,
+      "sha256_at_freeze_2026_09_22": "4230c200fc119619cca9ee25fdec4d42d78198825c341b865c19d2f60cbf47e3",
+      "sha256_lf_normalized": "b28f65dea89a3f94c085fd7a20cc6555ce542ca23ff56a17b3b4997580d41701",
+      "pin": "sha256_lf_normalized",
+      "pin_note": "Pinned over the content with line endings normalized to LF. The recorded digest was taken over a CRLF rendering, which exists only on a checkout that converts line endings, so it could never verify on a clone. The recorded value is kept as sha256_at_freeze_2026_09_22."
     },
     "docs/phase3d_change_log.md": {
       "sha256": "91bd5384e1a0e514cf127f4015c7367a63ab1ed53c9ea8e9227f024679d0688e",
-      "size_bytes": 2136
+      "size_bytes": 2136,
+      "sha256_at_freeze_2026_09_22": "91bd5384e1a0e514cf127f4015c7367a63ab1ed53c9ea8e9227f024679d0688e",
+      "sha256_lf_normalized": "471bc61b80a4728e0c37d3f86e6aec42b9d75bf9d83f51053c9c50725f870551",
+      "pin": "sha256_lf_normalized",
+      "pin_note": "Pinned over the content with line endings normalized to LF. The recorded digest was taken over a CRLF rendering, which exists only on a checkout that converts line endings, so it could never verify on a clone. The recorded value is kept as sha256_at_freeze_2026_09_22."
     },
     "docs/phase3d_validation_report.md": {
       "sha256": "fbe71d07af7ed91b2d4c5b713c72305d12ccdb41b1d5a1d8305017ca77b298ba",
-      "size_bytes": 2691
+      "size_bytes": 2691,
+      "sha256_at_freeze_2026_09_22": "fbe71d07af7ed91b2d4c5b713c72305d12ccdb41b1d5a1d8305017ca77b298ba",
+      "sha256_lf_normalized": "d4c553d8892072209a64562dcace5091b0c42ccc6c433b673932ad06fa3068b7",
+      "pin": "sha256_lf_normalized",
+      "pin_note": "Pinned over the content with line endings normalized to LF. The recorded digest was taken over a CRLF rendering, which exists only on a checkout that converts line endings, so it could never verify on a clone. The recorded value is kept as sha256_at_freeze_2026_09_22."
     },
     "docs/phase3d_prechange_baseline.json": {
       "sha256": "55f13a5c34d62125001ececc5d8807c7b48df1efe718a56b3bce2b3ad60a2aeb",
-      "size_bytes": 4923
+      "size_bytes": 4923,
+      "sha256_at_freeze_2026_09_22": "55f13a5c34d62125001ececc5d8807c7b48df1efe718a56b3bce2b3ad60a2aeb",
+      "sha256_lf_normalized": "a58f87134dac9ffd17182868be167f373f0edca68e843def27773dd966e52169",
+      "pin": "sha256_lf_normalized",
+      "pin_note": "Pinned over the content with line endings normalized to LF. The recorded digest was taken over a CRLF rendering, which exists only on a checkout that converts line endings, so it could never verify on a clone. The recorded value is kept as sha256_at_freeze_2026_09_22."
     }
   },
   "phase3d_calibrated_parameters": {
