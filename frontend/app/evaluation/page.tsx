@@ -659,8 +659,22 @@ export default function EvaluationPage() {
         return { id, label: "Current Stage", value: stageShort, hint: stageFull, tone: "plain" };
       case "evaluation.number.storage":
         return { id, label: "Telemetry Storage Used", value: "Not available", tone: "plain" };
-      case "evaluation.number.projects":
-        return { id, label: "Vehicle Projects", value: "Not available", tone: "plain" };
+      case "evaluation.number.projects": {
+        // The evaluation includes a vehicle, and the seeded setup is it, so this row must not
+        // tell a new user the account has none. The note is the same sentence the backend copy
+        // on this screen carries.
+        const included = trial?.vehicle_project_limit;
+        const includesVehicle = typeof included === "number" && included > 0;
+        return {
+          id,
+          label: "Vehicle Projects",
+          value: includesVehicle ? `${included} included` : "Not available",
+          hint: includesVehicle
+            ? "Your evaluation includes one vehicle. Open a seeded setup and enter your own numbers in it."
+            : undefined,
+          tone: "plain",
+        };
+      }
       default:
         return null;
     }
