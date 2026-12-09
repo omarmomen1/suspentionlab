@@ -99,7 +99,7 @@
     "data/phase3h_counterfactuals.json": "licensed_dataset",
     "data/phase3h_dependency_graph.json": "licensed_dataset",
     "data/phase3h_energy_balance.json": "licensed_dataset",
-    "data/phase3h_final_validity_manifest.json": "licensed_dataset",
+    "data/phase3h_final_validity_manifest.json": "no_producer",
     "data/phase3h_frozen_phase3g1_manifest.json": "licensed_dataset",
     "data/phase3h_longitudinal_ledger.json": "licensed_dataset",
     "data/phase3j1_identification_robustness.json": "licensed_dataset",
