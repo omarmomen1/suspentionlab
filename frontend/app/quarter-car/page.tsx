@@ -13,7 +13,7 @@ import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
-import { stateSpaceRows } from "../../lib/v2/stateSpaceRows";
+import StateSpaceCard from "../../components/v2/StateSpaceCard";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { quarterCarExportMetrics } from "../../lib/exportMetrics";
 import { formatSimulationToast } from "../../lib/reportHonesty";
@@ -1225,20 +1225,7 @@ function QuarterCarDashboard() {
 
                     {/* State-space eigenvalue info card */}
                     <PlotBox>
-                      <div className="h-full p-5 flex flex-col justify-center gap-4">
-                        <p className="text-xs font-bold tracking-widest text-zinc-300 uppercase">State-Space Summary (Coupled 4-State Eigenvalues)</p>
-                        <div className="space-y-3 font-mono text-xs">
-                          {stateSpaceRows(r).map(({ label, val, color }) => (
-                            <div key={label} className="flex justify-between items-center border-b border-[#1a1a1a] pb-2">
-                              <span className="text-zinc-300">{label}</span>
-                              <span style={{ color }}>{val}</span>
-                            </div>
-                          ))}
-                        </div>
-                        <p className="text-xs text-zinc-400 mt-2">
-                          Coupled 4-state eigenvalues from matrix A (matches MATLAB export; differs from uncoupled k_w/m_s preview above).
-                        </p>
-                      </div>
+                      <StateSpaceCard results={r} />
                     </PlotBox>
 
                     {/* Body accel vs susp travel cross-plot */}

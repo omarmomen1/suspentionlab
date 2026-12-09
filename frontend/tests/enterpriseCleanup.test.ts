@@ -63,7 +63,11 @@ describe("Enterprise Cleanup — Studio P1 Remediation", () => {
   it("distinguishes uncoupled preview from coupled 4-state eigenvalues in quarter-car & DataExport", () => {
     const qc = read("app/quarter-car/page.tsx");
     expect(qc).toContain("Analytical Preview (Uncoupled 1-DOF: k_w / m_s)");
-    expect(qc).toContain("State-Space Summary (Coupled 4-State Eigenvalues)");
+    // The coupled rows live in the card the page renders, so the heading is checked there.
+    expect(qc).toContain("<StateSpaceCard results={r} />");
+    expect(read("components/v2/StateSpaceCard.tsx")).toContain(
+      "State-Space Summary (Coupled 4-State Eigenvalues)",
+    );
     expect(qc).toContain("Sprung ƒₙ (coupled)");
     expect(qc).toContain('apiFetch("/api/v1/profiles/"');
     // The note moved into the writer, where only a quarter-car bag earns it.
