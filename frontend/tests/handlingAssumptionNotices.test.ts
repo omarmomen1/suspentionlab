@@ -28,6 +28,25 @@ describe("assumptionNoticeLines", () => {
     ]);
   });
 
+  it("draws no chip for a notice that names no figure and carries an empty unit", () => {
+    // An ignored input has no figure to name, so the server sends assumed_value null and
+    // unit "". The row must read as the server's sentence, with no empty chip before it.
+    const lines = assumptionNoticeLines([
+      {
+        code: "IGNORED_INPUT",
+        message: "K_arb_r was sent but this model has no rear bar: it was ignored.",
+        assumed_value: null,
+        unit: "",
+        affects: ["points"],
+        assumed_values: null,
+      },
+    ]);
+
+    expect(lines).toEqual([
+      { figure: "", message: "K_arb_r was sent but this model has no rear bar: it was ignored." },
+    ]);
+  });
+
   it("still shows a notice that names no figure", () => {
     const lines = assumptionNoticeLines([{ message: "Roll center heights defaulted." }]);
 
