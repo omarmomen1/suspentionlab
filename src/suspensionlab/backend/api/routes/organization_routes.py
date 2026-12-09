@@ -484,18 +484,20 @@ async def add_organization_member(
         existing_user.deleted_at = None
         target_user = existing_user
     else:
-        target_user = User(
-            email=email,
-            name=req.name,
-            password_hash=hash_password(secrets.token_urlsafe(24)),
-            organization_id=org_uuid,
-            org_role=req.org_role,
-            team_id=team_uuid,
-            team_role=req.team_role,
-            plan="ENTERPRISE",
-            onboarding_complete=True,
+        # Nothing in this application sends email, so an address with no account cannot be
+        # invited from here. This branch used to create a full user row with a random password and
+        # onboarding marked complete, then return 201: the admin was told the person was added, the
+        # person was never told anything, and a plan=ENTERPRISE account existed for an address
+        # nobody had proved they own. POST /organizations/{org_id}/invitations creates a real
+        # PENDING invitation with a token the admin can pass on; this endpoint now says so.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                f"No account uses {email}. Nothing was sent and no account was created. "
+                "Create an invitation for that address instead, so they sign up themselves "
+                "and accept it."
+            ),
         )
-        db.add(target_user)
 
     await db.commit()
     await db.refresh(target_user)
