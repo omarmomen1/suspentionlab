@@ -44,6 +44,23 @@ The number above does not move. 1712 was always a cap rather than a count to hit
 not rewritten to match a fresh measurement - that would be the same tautology as setting the
 ceiling to whatever the tree happens to weigh today.
 
+### The one counted assertion the phase3h42 conclusion fix adds
+
+`tests/test_phase3h42_numerical_convergence.py::test_distinction_verdict` compares the first-order
+limit of the three committed residuals against 382.90 J, the limit the five-step audit measures in
+`docs/phase3h_final_scientific_record.md` section 3.1. The classifier charges it to `ungrounded`
+because it reads the literal and not its source: a document's number inside an assert has no bucket
+of its own, and the `citation` bucket is charged to this ceiling too. It is a citation, deliberately,
+and it is the only assertion this ceiling gained on 9 Dec 2026: ungrounded 1199 to 1200, total 1709
+to 1710 against 1712.
+
+Removing it from the count would mean holding the number in a name, which changes the label and not
+the check: the classifier would then read the assertion as self-consistent, which is the opposite of
+what it does. The honest cure is for the phase3h42 deliverable JSON to carry the five-step audit's
+own figures, so the test loads them instead of quoting them and the assertion becomes
+`grounded-dataset`. That waits on the licensed Stanford dataset, so this is a known ceiling on the
+fix rather than the finished shape.
+
 ### The four exit-code checks this reclassifies
 
 A shelled-out process returning 0 says the process succeeded, not that it did the right thing, so

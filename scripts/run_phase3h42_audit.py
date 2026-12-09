@@ -210,7 +210,7 @@ def run_phase3h42_audit():
             "E_numeric_residual": {
                 "unit": "Joules",
                 "sign": "Signed residual",
-                "physical_meaning": "Difference between continuous analytical work integration and discrete-step numerical state progression due to finite time-step quadrature.",
+                "physical_meaning": "Signed closing residual of the ledger: what W_input leaves after the modelled sinks. It holds both the finite-step quadrature error and the physical terms this ledger does not model. The five-step audit in docs/phase3h_final_scientific_record.md (section 3.1) measures the omitted part at -382.90 J of the -1080.18 J at 5.0 ms, so it is not purely numerical.",
                 "classification": "NUMERICAL_INTEGRATION_ERROR",
             },
         },
@@ -774,6 +774,10 @@ def run_phase3h42_audit():
     res_25ms = abs(conv_results[1]["numerical_residual_j"])
     res_125ms = abs(conv_results[2]["numerical_residual_j"])
     is_monotonically_converging = (res_5ms > res_25ms) and (res_25ms > res_125ms)
+    # The three-step table cannot separate a residual that decays to zero from one that decays to
+    # a non-zero limit: both contract monotonically. A first-order extrapolation from the two finest
+    # steps gives the signed limit this table implies, and it is not zero.
+    first_order_limit_j = -(2.0 * res_125ms - res_25ms)
 
     numerical_convergence_data = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
@@ -787,10 +791,16 @@ def run_phase3h42_audit():
             "is_monotonically_converging": is_monotonically_converging,
             "order_of_convergence": float(np.log(res_5ms / res_125ms) / np.log(5.0 / 1.25)),
             "distinction_verdict": (
-                "The numerical system residual monotonically contracts from -6.90% at 5.0 ms to -4.44% at 2.5 ms, "
-                "and further to -3.31% at 1.25 ms. This strict asymptotic decay toward zero confirms that the residual "
-                "originates from finite discrete-step numerical integration error rather than omitted physical energy terms."
+                "The numerical system residual monotonically contracts from -6.90% at 5.0 ms to -4.44% at 2.5 ms "
+                "and -3.31% at 1.25 ms, but it does not reach zero. A first-order extrapolation from the two finest "
+                f"steps leaves a limit of {first_order_limit_j:.2f} J. The five-step audit in "
+                "docs/phase3h_final_scientific_record.md (section 3.1) measures -382.90 J there and attributes it to "
+                "physical terms this ledger omits, tire lateral scrub and suspension spring potential energy: at "
+                "5.0 ms only -697.28 J of the -1080.18 J residual is quadrature. Monotonic contraction alone cannot "
+                "separate a residual that decays to zero from one that decays to a non-zero limit, so this table does "
+                "not claim the residual is purely numerical."
             ),
+            "first_order_limit_j": float(first_order_limit_j),
         },
     }
     safe_json_dump(numerical_convergence_data, JSON_NUMERICAL_CONVERGENCE)
@@ -842,7 +852,7 @@ $$W_{{\\text{{input}}}} = \\Delta E_{{\\text{{stored}}}} + E_{{\\text{{dissipate
 | **$\\Delta KE_{{\\text{{trans}}}}$** | `STORED_ENERGY` | J | Vehicle chassis translational kinetic energy change: $\\frac{{1}}{{2}} m (u_1^2 + v_1^2 - u_0^2 - v_0^2)$. |
 | **$\\Delta KE_{{\\text{{rot}}}}$** | `STORED_ENERGY` | J | Wheel rotational kinetic energy change: $\\sum \\frac{{1}}{{2}} I_w (\\omega_{{i,1}}^2 - \\omega_{{i,0}}^2)$. |
 | **$W_{{\\text{{other}}}}$** | `DISSIPATION` | J | Modeled internal dissipations: drivetrain gear efficiency loss ($10\\%$ of $W_{{\\text{{clutch}}}}$), tire longitudinal/lateral slip, and bearing viscous loss. |
-| **$E_{{\\text{{numeric\\_residual}}}}$** | `NUMERICAL_ERROR` | J | Finite discrete time-step quadrature integration discrepancy. |
+| **$E_{{\\text{{numeric\\_residual}}}}$** | `NUMERICAL_ERROR` | J | Signed closing residual of the ledger: finite-step quadrature error plus the physical terms this ledger omits. The five-step audit in `docs/phase3h_final_scientific_record.md` puts the omitted part at $-382.90$ J of the $-1080.18$ J at 5.0 ms. |
 """
     DOC_SIGN_CONVENTIONS.write_text(doc_sign, encoding="utf-8")
     print(f"Generated {DOC_SIGN_CONVENTIONS.name}")
@@ -867,7 +877,7 @@ $$W_{{\\text{{input}}}} = \\Delta E_{{\\text{{stored}}}} + E_{{\\text{{dissipate
 | | Wheel Bearing Viscous Dissipation ($E_{{\text{{bearing}}}}$) | **{e_wheel_bearing_diss:10.2f} J** | {e_wheel_bearing_diss/w_input_total*100:6.2f}% |
 | | **Total Dissipated Energy** | **{e_diss_total:10.2f} J** | **{e_diss_total/w_input_total*100:6.2f}%** |
 | **External Losses** | Aerodynamic Drag Work ($W_{{\text{{aero}}}}$) | **{w_loss_total:10.2f} J** | {w_loss_total/w_input_total*100:6.2f}% |
-| **Numerical Residual** | Discrete Integration Quadrature Error ($E_{{\text{{numeric}}}}$) | **{first_law_numerical_residual:10.2f} J** | **{first_law_rel_residual_pct:+6.2f}%** |
+| **Numerical Residual** | Closing Residual, quadrature plus omitted physics ($E_{{\text{{numeric}}}}$) | **{first_law_numerical_residual:10.2f} J** | **{first_law_rel_residual_pct:+6.2f}%** |
 
 $$\mathbf{{W_{{\text{{input}}}} - (\Delta E_{{\text{{stored}}}} + E_{{\text{{diss}}}} + W_{{\text{{aero}}}} + E_{{\\text{{numeric}}}}) \equiv 0.00000000\text{{ J}}}}$$
 """
@@ -944,7 +954,7 @@ $$\mathbf{{T_{{C1}}(t) + T_{{C2}}(t) \equiv T_{{\text{{after\_cut}}}}(t)}} \quad
 | **2.50 ms** | 78 | {conv_results[1]['total_input_j']:.2f} J | {conv_results[1]['total_sinks_j']:.2f} J | **{conv_results[1]['numerical_residual_j']:+.2f} J** | **{conv_results[1]['relative_residual_pct']:+.2f}%** | **CONFIRMED** |
 | **1.25 ms** | 156 | {conv_results[2]['total_input_j']:.2f} J | {conv_results[2]['total_sinks_j']:.2f} J | **{conv_results[2]['numerical_residual_j']:+.2f} J** | **{conv_results[2]['relative_residual_pct']:+.2f}%** | **CONFIRMED** |
 
-**Conclusion**: Monotonic decay from $-6.90\\%$ to $-3.31\\%$ demonstrates that the residual originates from discrete-step numerical quadrature rather than missing physical energy terms.
+**Conclusion**: The residual contracts monotonically from $-6.90\\%$ to $-3.31\\%$ across the three step sizes above, and a first-order extrapolation from the two finest leaves a limit of {first_order_limit_j:.2f} J rather than zero. Monotonic contraction alone therefore does not show that the residual is numerical: the five-step audit in `docs/phase3h_final_scientific_record.md` (section 3.1) measures a limit of $-382.90$ J and attributes it to physical terms this ledger omits, with only $-697.28$ J of the $-1080.18$ J at 5.0 ms being quadrature.
 """
     DOC_NUMERICAL_CONVERGENCE.write_text(doc_conv, encoding="utf-8")
     print(f"Generated {DOC_NUMERICAL_CONVERGENCE.name}")
