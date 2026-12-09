@@ -104,6 +104,11 @@ arguments either, so without this the process has nothing to read and every repo
 it names exactly the code going up. `/health` publishes the same value (`build.commit`),
 and a report and `/health` are pinned to agree by `tests/test_wave67b_report_build_identity.py`.
 
+The resolver reads the commit the image records at build time (`/app/BUILD_COMMIT`) first and
+then GIT_COMMIT, RENDER_GIT_COMMIT, SOURCE_COMMIT, COMMIT_SHA and GITHUB_SHA. It does not read
+VERCEL_GIT_COMMIT_SHA, and a value that is not a hex SHA is dropped from any of these variables
+rather than printed in a report.
+
 On a Hugging Face Space there is no equivalent build argument. Set the same variable in
 Space, Settings, Variables at each push, or build the image in CI (which passes
 `GIT_COMMIT=${{ github.sha }}`) and deploy that image instead of pushing the repo.
