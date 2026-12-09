@@ -35,7 +35,7 @@ from suspensionlab.backend.api.routes import simulate, optimize, analytics, user
 from suspensionlab.backend.config import settings
 from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
-from suspensionlab.backend.core.compute_governance import inline_compute_guard
+from suspensionlab.backend.core.compute_governance import inline_cap_only_guard, inline_compute_guard
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.logging_config import logging_middleware
 
@@ -320,8 +320,12 @@ app.include_router(durability_router, prefix="/api/v1", dependencies=[Depends(in
 app.include_router(durability_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
 
 from suspensionlab.backend.api.routes.model_validity_routes import router as model_validity_router
-app.include_router(model_validity_router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
-app.include_router(model_validity_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
+# Model validity runs no solver (range checks and a static assessment), and FREE_SOLVER_ROUTES
+# declares it free. It still holds an inline slot, so it gets the cap-only guard: same auth, same
+# per-plan concurrency lease, no monthly charge. inline_compute_guard here billed a paying
+# customer one simulation per page load and one extra per solve.
+app.include_router(model_validity_router, prefix="/api/v1", dependencies=[Depends(inline_cap_only_guard), Depends(RateLimiter("rate_limit_simulate"))])
+app.include_router(model_validity_router, dependencies=[Depends(inline_cap_only_guard), Depends(RateLimiter("rate_limit_simulate"))])
 
 from suspensionlab.backend.api.routes.vnv_routes import router as vnv_router
 app.include_router(vnv_router, prefix="/api/v1")

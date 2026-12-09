@@ -640,6 +640,43 @@ def test_model_validity_is_free_and_never_charged():
     assert "model_validity" not in LEGACY_GATED_SOLVER_ROUTES
 
 
+def test_model_validity_mount_carries_no_metering_guard():
+    """Free has to mean free at the mount too, not only in the free list.
+
+    The handler carried no solver_gate, so the test above passed while api/main.py mounted the
+    router with inline_compute_guard, which meters a monthly simulation on entry. The mount must
+    use the cap-only guard (see tests/test_free_route_costs_nothing_keeps_cap.py for the
+    behavioural proof that monthly usage does not move).
+    """
+    import ast
+    import inspect
+
+    from suspensionlab.backend.api import main as api_main
+
+    tree = ast.parse(inspect.getsource(api_main))
+    mounts = []
+    for node in ast.walk(tree):
+        if (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "include_router"
+            and node.args
+            and isinstance(node.args[0], ast.Name)
+            and node.args[0].id == "model_validity_router"
+        ):
+            guards = set()
+            for kw in node.keywords:
+                if kw.arg == "dependencies":
+                    for dep in ast.walk(kw.value):
+                        if isinstance(dep, ast.Call) and getattr(dep.func, "id", "") == "Depends" and dep.args:
+                            guards.add(ast.unparse(dep.args[0]))
+            mounts.append(guards)
+    assert len(mounts) == 2, "the validity router is mounted twice (prefixed and bare)"
+    for guards in mounts:
+        assert "inline_compute_guard" not in guards, "the validity mount is metered by the inline guard"
+        assert "inline_cap_only_guard" in guards, "the validity mount lost its concurrency cap"
+
+
 # ── The wrapper boundary ──────────────────────────────────────────────────────
 #
 # A callable handed to a wrapper still runs. When #400 moved the trial seeds onto
