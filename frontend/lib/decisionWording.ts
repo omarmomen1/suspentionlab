@@ -231,3 +231,88 @@ export function decisionTexts(f: DecisionFacts): DecisionTexts {
     },
   };
 }
+
+/** The solver response as the page receives it, plus the params the run was made with. */
+export interface DecisionFactSource {
+  results: any;
+  params: { k_s: number; c: number; m_s: number; MR?: number | null; road_profile?: string };
+  /** Validity tier after gating: the caller holds the report, so it decides the tier. */
+  validityTier: string;
+  validityScore: number | null;
+}
+
+/** The intermediate quantities the card also displays, computed once beside the facts. */
+export interface DecisionDerived {
+  mr: number;
+  k_wheel: number;
+  c_wheel: number;
+  omega_n: number;
+  f_n_analytical: number;
+  f_n: number;
+  c_crit: number;
+  zeta_analytical: number;
+  zeta: number;
+}
+
+/**
+ * Build the facts the copy is written from, out of a real solver response.
+ *
+ * This is the one place the numbers behind the card are read, so the card and the test that
+ * checks its wording cannot drift apart: the test calls this with a solver response instead of
+ * typing the numbers it expects the copy to contain.
+ */
+export function buildDecisionFacts(source: DecisionFactSource): {
+  facts: DecisionFacts;
+  derived: DecisionDerived;
+} {
+  const { results, params, validityTier, validityScore } = source;
+
+  const mr = params.MR ?? 1.0;
+  const k_wheel = params.k_s * mr * mr;
+  const c_wheel = params.c * mr * mr;
+  const omega_n = Math.sqrt(k_wheel / Math.max(1, params.m_s));
+  const f_n_analytical = omega_n / (2 * Math.PI);
+  const f_n = results.f_n_s ?? results.kpis?.fn_hz ?? f_n_analytical;
+  const c_crit = 2 * Math.sqrt(k_wheel * Math.max(1, params.m_s));
+  const zeta_analytical = c_wheel / Math.max(1e-6, c_crit);
+  const zeta = results.zeta_s ?? results.kpis?.zeta ?? zeta_analytical;
+
+  const accelRms =
+    results.rms_body_accel_wk ??
+    results.rms_body_accel ??
+    results.kpis?.accel_rms ??
+    (results.ddz_s
+      ? Math.sqrt(results.ddz_s.reduce((acc: number, v: number) => acc + v * v, 0) / results.ddz_s.length)
+      : null);
+  const travelMaxMm =
+    results.peak_susp_travel != null
+      ? Number(results.peak_susp_travel) * 1000
+      : (results.kpis?.travel_max_mm ??
+        (results.susp_travel ? Math.max(...results.susp_travel.map(Math.abs)) * 1000 : null));
+
+  const facts: DecisionFacts = {
+    accelRms,
+    accelIsIsoWeighted: results.rms_body_accel_wk != null,
+    travelMaxMm,
+    zeta,
+    zetaFromSolver: results.zeta_s != null || results.kpis?.zeta != null,
+    fNHz: f_n,
+    fNFromSolver: results.f_n_s != null || results.kpis?.fn_hz != null,
+    damperRateNPerM: params.c,
+    criticalDampingNPerM: c_crit,
+    motionRatio: mr,
+    validityTier,
+    validityScore,
+    roadProfile: params.road_profile ?? "step",
+    modelLabel: results.backend || "QuarterCar 2-DOF Lumped Parameter Core",
+    modelVersion: results.provenance?.model_version ?? null,
+    solverLabel: results.solver ?? results.provenance?.solver ?? results.observability?.solver ?? null,
+    buildLabel: results.build?.git_commit ?? results.solver_version ?? null,
+    runId: results.run_id ?? null,
+  };
+
+  return {
+    facts,
+    derived: { mr, k_wheel, c_wheel, omega_n, f_n_analytical, f_n, c_crit, zeta_analytical, zeta },
+  };
+}
