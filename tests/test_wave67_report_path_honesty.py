@@ -7,6 +7,7 @@ Pins, one commit each:
 4. The PDF footer marks its truncated result hash instead of presenting 16 characters as the hash.
 """
 
+import base64
 import re
 import uuid
 import zlib
@@ -36,7 +37,14 @@ def _pdf_text(content: bytes) -> str:
     """
     chunks = []
     for match in re.finditer(rb"stream\r?\n(.*?)endstream", content, re.S):
-        raw = match.group(1)
+        raw = match.group(1).strip()
+        body = raw[2:] if raw.startswith(b"<~") else raw
+        body = body[:-2] if body.endswith(b"~>") else body
+        try:  # reportlab writes ASCII85 + Flate
+            chunks.append(zlib.decompress(base64.a85decode(re.sub(rb"\s", b"", body))))
+            continue
+        except Exception:
+            pass
         try:
             chunks.append(zlib.decompress(raw))
         except zlib.error:
@@ -122,3 +130,24 @@ async def test_validated_state_still_renders_in_a_pass_badge(w67_env):
     badge_class, badge_text = _badge(resp.text)
     assert badge_text == "VALIDATED"
     assert badge_class == "badge-pass"
+
+
+@pytest.mark.asyncio
+async def test_run_without_a_tyre_reference_prints_no_tyre_model(w67_env):
+    """No tyre referenced means no tyre model named, in the HTML and in the PDF."""
+    html = await _post(w67_env, {"run_label": w67_env["bare_label"], "format": "html"})
+    assert html.status_code == 200, html.text
+    assert "Pacejka" not in html.text, "a run with no tyre printed a tyre model name"
+    pdf = await _post(w67_env, {"run_label": w67_env["bare_label"], "format": "pdf"})
+    assert pdf.status_code == 200
+    assert "Pacejka" not in _pdf_text(pdf.content), "the PDF named a tyre model for a run with no tyre"
+
+
+@pytest.mark.asyncio
+async def test_run_with_a_tyre_reference_still_names_the_tyre_model(w67_env):
+    """The fix must not delete the model name from a run that does reference a tyre."""
+    html = await _post(w67_env, {"run_label": w67_env["unvalidated_label"], "format": "html"})
+    assert html.status_code == 200, html.text
+    assert "TIRE-SOFT-C3 (Pacejka MF 5.2 / Similarity)" in html.text
+    pdf = await _post(w67_env, {"run_label": w67_env["unvalidated_label"], "format": "pdf"})
+    assert "Pacejka MF 5.2 / Similarity" in _pdf_text(pdf.content)

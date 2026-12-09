@@ -315,7 +315,10 @@ async def generate_engineering_decision_report(
         aero_ver = html.escape(str(report_data.get("aero_version") or "NOT SET"))
         dataset_ref = html.escape(run.telemetry_ref or "NOT SET")
         vehicle_model_ver = html.escape(run.physics_version or "7-DOF Full Car / 2-DOF Quarter Car Suite")
-        tire_model_ver = "Pacejka MF 5.2 / Similarity"
+        # Wave 67: the tyre model is only a fact about this run when the run names a tyre. Three
+        # lines above, this block already refuses to invent vehicle, setup, track and tyre refs;
+        # the model name was the one invented value left in the table.
+        tire_model_ver = "Pacejka MF 5.2 / Similarity" if run.tire_ref else "NOT SET"
         solver_ver = html.escape(run.solver_version or "RK45 / BDF Adaptive Stiff")
         software_build = html.escape(run.git_build_id or resolve_build_id())
         input_hash = run.params_hash
@@ -529,7 +532,7 @@ async def generate_engineering_decision_report(
                 <table class="meta-table">
                     <tr><td class="label">Simulation ID:</td><td class="val">{{ sim_id }}</td></tr>
                     <tr><td class="label">Vehicle Model:</td><td class="val">{{ vehicle_model_ver }}</td></tr>
-                    <tr><td class="label">Tire Spec / Model:</td><td class="val">{{ tire }} ({{ tire_model_ver }})</td></tr>
+                    <tr><td class="label">Tire Spec / Model:</td><td class="val">{{ tire }}{% if tire_model_ver != 'NOT SET' %} ({{ tire_model_ver }}){% endif %}</td></tr>
                     <tr><td class="label">Aero Package:</td><td class="val">{{ aero_ver }}</td></tr>
                     <tr><td class="label">Solver / Build:</td><td class="val">{{ solver_ver }} / {{ software_build }}</td></tr>
                 </table>
