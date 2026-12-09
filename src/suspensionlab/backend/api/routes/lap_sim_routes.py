@@ -10,7 +10,7 @@ POST /lapsim/upload_gpx  Parse a GPX file → lat/lon/elev arrays
 GET  /lapsim/ggv         Pre-compute and return the GGV envelope for a vehicle
 """
 
-from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
+from fastapi import APIRouter, Depends, UploadFile, File, HTTPException, Query
 from fastapi.responses import JSONResponse
 import uuid
 from typing import List, Dict, Any, Optional
@@ -1183,7 +1183,7 @@ async def upload_gpx(
 async def get_ggv_envelope(
     mass: float = 800.0,
     aero_cl: float = 1.8,
-    aero_cd: float = 0.95,
+    aero_cd: float = Query(0.95, gt=0.0, description="Drag coefficient; a car with none has no terminal velocity."),
     n_speeds: int = 40,
     user=Depends(verify_api_key),
     gate: Any = Depends(solver_gate),
@@ -1208,6 +1208,13 @@ async def get_ggv_envelope(
         logging.getLogger(__name__).exception("GGV computation failed")
         raise HTTPException(500, "GGV computation failed. See server logs with the request id.")
 
+    try:
+        terminal_velocity_kmh = float(vehicle.terminal_velocity() * 3.6)
+    except ValueError as exc:
+        # A configuration with no drag area has no terminal velocity. Refusing with the
+        # reason is the answer; a 500 would hide it and a floored number would be fiction.
+        raise HTTPException(422, f"Cannot report a terminal velocity: {exc}")
+
     return {
         "speeds_ms":          vehicle._ggv_speeds.tolist(),
         "speeds_kmh":         (vehicle._ggv_speeds * 3.6).tolist(),
@@ -1218,7 +1225,7 @@ async def get_ggv_envelope(
         "ax_accel_surface":   vehicle._ggv_ax_accel.tolist() if vehicle._ggv_ax_accel is not None else [],
         "ax_brake_surface":   vehicle._ggv_ax_brake.tolist() if vehicle._ggv_ax_brake is not None else [],
         "ggv_type":           "INTERPOLATED_PRE_COMPUTED",
-        "terminal_velocity_kmh": float(vehicle.terminal_velocity() * 3.6),
+        "terminal_velocity_kmh": terminal_velocity_kmh,
     }
 
 

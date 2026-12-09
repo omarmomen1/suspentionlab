@@ -52,6 +52,29 @@ SOLVER_MODE_FAST_QUASI_STEADY = FAST_QUASI_STEADY
 # Sub-model dataclasses
 # ─────────────────────────────────────────────────────────────────────────────
 
+def terminal_velocity_from_drag_area(
+    power_w: float, rho_air: float, cd: float, frontal_area: float
+) -> float:
+    """Terminal velocity [m/s] from a drag area, refusing one that has no answer.
+
+    Both terminal-velocity properties in this module go through here, so they cannot
+    disagree. A drag area of zero or less has no terminal velocity: dividing by it raised
+    ZeroDivisionError, and a negative one made the cube root return a complex number,
+    which float() then rejected. Returning a floored number instead would print a finite
+    speed that no car can reach, which is worse than refusing, so this refuses and names
+    the three inputs. A drag area that is positive but vanishingly small keeps the floor
+    the older implementation used, so a legitimate low-drag case still returns a number.
+    """
+    drag_area = rho_air * cd * frontal_area
+    if not math.isfinite(drag_area) or drag_area <= 0.0:
+        raise ValueError(
+            "terminal velocity needs a positive drag area "
+            f"(rho_air * cd * frontal_area); got rho_air={rho_air}, cd={cd}, "
+            f"frontal_area={frontal_area}, drag_area={drag_area}"
+        )
+    return float((2.0 * power_w / max(drag_area, 1e-4)) ** (1.0 / 3.0))
+
+
 @dataclass
 class MassProperties:
     """Vehicle mass and geometric properties."""
@@ -726,8 +749,9 @@ class LapSimVehicleParams:
             p_max = self.max_power_kw * 1000.0 * self.drivetrain_efficiency
 
         c_rr = getattr(self, "c_rr", 0.015)
-        denom = max(self.rho_air * self.cd_total * self.frontal_area_m2, 1e-4)
-        v = float((2.0 * p_max / denom) ** (1.0 / 3.0))
+        v = terminal_velocity_from_drag_area(
+            p_max, self.rho_air, self.cd_total, self.frontal_area_m2
+        )
         for _ in range(12):
             f_drag = 0.5 * self.rho_air * self.cd_total * self.frontal_area_m2 * (v**2)
             f_down = 0.5 * self.rho_air * self.cl_total * self.frontal_area_m2 * (v**2)
@@ -2994,11 +3018,12 @@ class LapSimVehicle:
         return self.aero.cd_base
 
     def terminal_velocity(self) -> float:
-        P_max = self.powertrain.max_power_w()
-        rho   = self.aero.rho_air
-        Cd    = self.aero.cd_base
-        A     = self.aero.frontal_area
-        return float((2.0 * P_max / (rho * Cd * A)) ** (1.0 / 3.0))
+        return terminal_velocity_from_drag_area(
+            self.powertrain.max_power_w(),
+            self.aero.rho_air,
+            self.aero.cd_base,
+            self.aero.frontal_area,
+        )
 
     def ay_max(self, v: float, bank_rad: float = 0.0) -> float:
         """Maximum lateral acceleration [m/s²] at speed v."""
