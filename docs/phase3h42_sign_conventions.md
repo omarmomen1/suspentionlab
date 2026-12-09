@@ -15,4 +15,4 @@ $$W_{\text{input}} = \Delta E_{\text{stored}} + E_{\text{dissipated}} + W_{\text
 | **$\Delta KE_{\text{trans}}$** | `STORED_ENERGY` | J | Vehicle chassis translational kinetic energy change: $\frac{1}{2} m (u_1^2 + v_1^2 - u_0^2 - v_0^2)$. |
 | **$\Delta KE_{\text{rot}}$** | `STORED_ENERGY` | J | Wheel rotational kinetic energy change: $\sum \frac{1}{2} I_w (\omega_{i,1}^2 - \omega_{i,0}^2)$. |
 | **$W_{\text{other}}$** | `DISSIPATION` | J | Modeled internal dissipations: drivetrain gear efficiency loss ($10\%$ of $W_{\text{clutch}}$), tire longitudinal/lateral slip, and bearing viscous loss. |
-| **$E_{\text{numeric\_residual}}$** | `NUMERICAL_ERROR` | J | Finite discrete time-step quadrature integration discrepancy. |
+| **$E_{\text{numeric\_residual}}$** | `NUMERICAL_ERROR` | J | Signed closing residual of the ledger: finite-step quadrature error plus the physical terms this ledger omits. The five-step audit in `docs/phase3h_final_scientific_record.md` puts the omitted part at $-382.90$ J of the $-1080.18$ J at 5.0 ms. |
