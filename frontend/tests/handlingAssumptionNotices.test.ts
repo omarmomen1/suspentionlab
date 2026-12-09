@@ -3,7 +3,7 @@ import {
   assumptionNoticeLines,
   createRunGate,
   runHandlingAnalysis,
-  warningsNotRepeatedByNotices,
+  warningsToShow,
 } from "../lib/handlingRun";
 
 // The /handling notice box shows the server's own sentence for each assumption. The page
@@ -108,25 +108,26 @@ describe("assumptionNoticeLines", () => {
   });
 });
 
-describe("warningsNotRepeatedByNotices", () => {
+describe("warningsToShow", () => {
   const notice = { figure: "0.05 m front / 0.06 m rear", message: "Roll center heights defaulted." };
 
-  it("drops a warning the notice already says, so the page does not say it twice", () => {
-    expect(warningsNotRepeatedByNotices(["Roll center heights defaulted.", "Aero C_l defaulted."], [notice])).toEqual([
+  it("drops the whole warnings list when the server sent structured notices", () => {
+    // The two lists are the same assumptions written twice. A warning whose text happens
+    // to differ from every notice is still the same assumption, so it goes too.
+    expect(warningsToShow(["Roll center heights defaulted.", "Aero C_l defaulted."], [notice])).toEqual([]);
+  });
+
+  it("keeps a repeated assumption rather than matching on text", () => {
+    // Two identical sentences in the warnings list are two real warnings until a notice
+    // says otherwise; a text match would silently delete one of them.
+    expect(warningsToShow(["Aero C_l defaulted.", "Aero C_l defaulted."], [])).toEqual([
+      "Aero C_l defaulted.",
       "Aero C_l defaulted.",
     ]);
   });
 
-  it("keeps every warning when the server sends no notices", () => {
-    expect(warningsNotRepeatedByNotices(["Roll center heights defaulted."], [])).toEqual([
-      "Roll center heights defaulted.",
-    ]);
-  });
-
-  it("keeps a warning whose wording differs from the notice, rather than assuming it is the same", () => {
-    expect(warningsNotRepeatedByNotices(["Roll center heights defaulted (both axles)."], [notice])).toEqual([
-      "Roll center heights defaulted (both axles).",
-    ]);
+  it("shows every warning when the server sends no notices at all", () => {
+    expect(warningsToShow(["Roll center heights defaulted."], [])).toEqual(["Roll center heights defaulted."]);
   });
 });
 
