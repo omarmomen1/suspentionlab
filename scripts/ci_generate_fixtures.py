@@ -45,6 +45,27 @@ def report(artifacts) -> int:
     return missing_non_external
 
 
+# A producer that reads another producer's output has to run after it. A plain alphabetical sort
+# put run_phase3c1_integrity_audit.py before run_phase3c_multimaneuver_validation.py ("1" sorts
+# before "_"), so the audit died on data/phase3c_validation_results.json before anything wrote it.
+PRODUCER_DEPENDENCIES = {
+    "run_phase3c1_integrity_audit.py": "run_phase3c_multimaneuver_validation.py",
+}
+
+
+def respect_producer_dependencies(scripts: list) -> list:
+    """Keep the alphabetical order, then move a dependent producer after the one it reads."""
+    order = list(scripts)
+    for dependent, dependency in PRODUCER_DEPENDENCIES.items():
+        dep = next((s for s in order if Path(s).name == dependency), None)
+        child = next((s for s in order if Path(s).name == dependent), None)
+        if dep is None or child is None or order.index(child) > order.index(dep):
+            continue
+        order.remove(child)
+        order.insert(order.index(dep) + 1, child)
+    return order
+
+
 def run_producers(artifacts) -> None:
     missing = [a for a in artifacts if a.producer and not a.exists]
     blocked = sorted({a.producer for a in missing if not a.generatable})
@@ -56,6 +77,7 @@ def run_producers(artifacts) -> None:
     for script in refused:
         print(f"-> refusing {script}: freeze scripts overwrite tracked docs/ manifests and never run here")
     scripts = [x for x in scripts if x not in refused]
+    scripts = respect_producer_dependencies(scripts)
     if not scripts:
         print("nothing to generate: no missing artifact has a producer that can run from a clean clone")
         return
