@@ -31,6 +31,8 @@ from suspensionlab.backend.services.engineering_decision_loop_service import (
 
 logger = logging.getLogger(__name__)
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
+
 router = APIRouter(prefix="/decision-loop", tags=["engineering-decision-loop"])
 
 
@@ -285,6 +287,7 @@ async def execute_simulation_endpoint(
     req: ExecuteLoopSimulationRequest,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     db: AsyncSession = Depends(get_db_dependency),
+    gate: Any = Depends(solver_gate),
 ):
     """Stage 8: Execute real physics solver (quarter-car ODE & handling model)."""
     try:
@@ -338,6 +341,7 @@ async def run_optimization_endpoint(
     req: RunLoopOptimizationRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
     db: AsyncSession = Depends(get_db_dependency),
+    gate: Any = Depends(solver_gate),
 ):
     """Stage 10: Run simulation-driven optimization calling the real simulation engine."""
     try:

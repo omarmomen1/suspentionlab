@@ -127,4 +127,27 @@ FREE_SOLVER_ROUTES: dict[str, str] = {
         "a second trial run "
         "for the same click and then 403 the validity card on a page the user is still looking at."
     ),
+    "import_cae_run_endpoint": (
+        "Reaches resolve_corner_masses only, which resolves corner masses from the numbers the "
+        "caller supplied and runs no ODE: importing an external CAE run normalises data, it does "
+        "not solve anything."
+    ),
+    "register_trial": (
+        "Signup. Seeding the evaluation computes KPIs from the seeded vehicle through "
+        "evaluate_simulation_kpis, and that computation belongs to provisioning: charging it "
+        "would spend a trial run before the user has seen the app or asked for a solve."
+    ),
+    "get_evaluation_workspace": (
+        "A display read. It recomputes the evaluation KPIs from inputs already stored on the "
+        "account; a page the user opens must not spend a run, which is the defect class this "
+        "whole pass exists to close."
+    ),
+    "get_trial_setups_endpoint": (
+        "A display read over the seeded setups, recomputing KPIs from stored inputs. Opening a "
+        "page must not spend a trial run."
+    ),
+    "get_trial_telemetry_endpoint": (
+        "A display read of the trial telemetry workspace; the KPI recomputation is over stored "
+        "inputs, not a new solve. Opening a page must not spend a trial run."
+    ),
 }

@@ -109,6 +109,7 @@ async def investigate_divergence_endpoint(
 
 @router.get("/channel-detail")
 async def get_channel_detail_endpoint(
+    gate: Any = Depends(solver_gate),
     channel_key: str = Query("ride_accel", description="Channel key: ride_accel | pitch_angle | roll_angle | tire_load_fl | susp_travel | damper_velocity"),
     sample_rate_hz: float = Query(100.0, ge=10.0, le=1000.0),
     synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),

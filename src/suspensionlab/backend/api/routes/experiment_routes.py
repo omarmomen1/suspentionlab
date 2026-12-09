@@ -28,6 +28,8 @@ from suspensionlab.backend.security.auth import require_plan, verify_api_key
 from suspensionlab.backend.services.experiment_service import ExperimentService
 from suspensionlab.shared.models import PlanTier
 
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
+
 router = APIRouter(prefix="/experiments", tags=["engineering-experiments"])
 
 # Deep comparison is a Pro capability in the UI (app/compare/page.tsx). The
@@ -151,6 +153,7 @@ async def retry_experiment(
     id: str,
     user: dict = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
+    gate: Any = Depends(solver_gate),
 ):
     """Re-executes an experiment from its stored definition and verifies mathematical reproducibility."""
     user_id = getattr(user, "user_id", str(user))
@@ -172,6 +175,7 @@ async def retry_experiment(
 async def compare_setups(
     req: CompareSetupsRequest,
     user: dict = Depends(verify_api_key),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Performs deep comparative analysis: 'WHY IS B BETTER THAN A?'.
@@ -195,6 +199,7 @@ async def compare_setups(
 async def batch_optimize(
     req: BatchOptimizeRequest,
     user: dict = Depends(verify_api_key),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Executes multi-objective optimization across candidate setups and returns the Pareto frontier.

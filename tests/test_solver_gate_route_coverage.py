@@ -96,51 +96,10 @@ LEGACY_GATED_SOLVER_ROUTES: dict[str, str] = {
 # reasons record the call chain the scan followed, so the decision starts from the
 # code rather than from a name.
 KNOWN_UNGATED_SOLVER_ROUTES: dict[str, str] = {
-    "get_channel_detail_endpoint": (
-        "GET that runs run_quarter_car_analysis and run_half_car_analysis through "
-        "TelemetryCorrelationService.get_channel_detail; no gate, no meter, no charge"
-    ),
-    "execute_simulation_endpoint": (
-        "runs run_quarter_car_analysis through "
-        "EngineeringDecisionLoopService.execute_simulation; no gate, no meter, no charge"
-    ),
-    "run_optimization_endpoint": (
-        "runs run_quarter_car_analysis through "
-        "EngineeringDecisionLoopService.run_optimization; no gate, no meter, no charge"
-    ),
-    "retry_experiment": (
-        "re-runs the model through ExperimentService.retry_experiment, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "compare_setups": (
-        "runs run_quarter_car_analysis through ExperimentService.compare_setups -> "
-        "evaluate_simulation_kpis; no gate, no meter, no charge"
-    ),
-    "batch_optimize": (
-        "runs run_quarter_car_analysis and SuspensionParetoOptimizer through "
-        "ExperimentService.batch_optimize_pareto; no gate, no meter, no charge"
-    ),
-    "register_trial": (
-        "TrialService.create_trial_organization runs evaluate_simulation_kpis, which "
-        "calls run_quarter_car_analysis, while seeding a new trial; no gate, no meter, no charge"
-    ),
-    "get_evaluation_workspace": (
-        "GET that reaches TrialService.get_evaluation_workspace, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "get_trial_setups_endpoint": (
-        "GET that reaches TrialService.get_trial_setups, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "get_trial_telemetry_endpoint": (
-        "GET that reaches TrialService.get_evaluation_workspace, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "import_cae_run_endpoint": (
-        "reaches resolve_corner_masses only, which resolves corner masses from the "
-        "caller's numbers and runs no ODE, through "
-        "CaeIntegrationService.import_and_normalize_external_run; no gate, no meter, no charge"
-    ),
+    # Empty on purpose. Every route the scan used to find ungated is now either gated or
+    # declared solver-free in FREE_SOLVER_ROUTES with its reason. A new entry here means a
+    # route reaches a solver with nothing in front of it, and the test below fails until it
+    # is gated or argued free.
 }
 
 
