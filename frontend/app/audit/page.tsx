@@ -56,6 +56,9 @@ interface VerificationResult {
   head_hash: string | null;
   error_details: Record<string, any> | null;
   verified_at: string;
+  /** One sentence on what a valid chain proves and what it does not: it cannot attest that
+   *  every issued artifact has a record. Rendered whenever the server sends it. */
+  attestation?: string | null;
   /** What the verification covered: rows read, sequence span, other accounts' rows in between. */
   scope?: {
     kind?: string;
@@ -353,6 +356,11 @@ export default function AuditPage() {
             <p className="text-xs text-gray-400">
               {verifyError ? verifyError : verification === null ? "Checking sequential SHA-256 blocks..." : emptyLedger ? "Nothing to verify until the first event is recorded." : verification.is_valid ? (verification.scope?.interleaved_records ? `All sequential SHA-256 blocks are cryptographically valid. ${verification.scope.interleaved_records} sequence numbers between your records belong to other accounts.` : "All sequential SHA-256 blocks are cryptographically valid.") : "Tamper or sequence break detected in the ledger."}
             </p>
+            {verification?.attestation && (
+              <p className="mt-2 text-xs text-gray-400" data-testid="chain-attestation">
+                {verification.attestation}
+              </p>
+            )}
             {headHash && (
               <div className="mt-2">
                 <div className="text-xs uppercase tracking-wider text-gray-400">Chain head hash</div>
