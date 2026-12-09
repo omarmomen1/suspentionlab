@@ -1,5 +1,5 @@
 export const REFERENCE_LAP_DISCLOSURE =
-  "Across the three circuits with published GT3 qualifying times, this model laps about 3-4 seconds " +
+  "Across the three circuits with published GT3 qualifying times, this model laps about 3\u20114 seconds " +
   "under a real qualifying lap at Spa and Silverstone, and about a second over at Monza. It carries no " +
   "thermal, wear, fuel-burn or driver modelling, so it runs optimistic wherever grip is the limit.";
 

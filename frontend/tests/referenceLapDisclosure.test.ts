@@ -26,7 +26,9 @@ describe("reference-lap disclosure", () => {
     const text = visibleText(renderToStaticMarkup(React.createElement(ReferenceLapDisclosure)));
 
     // The under direction, with its circuits.
-    expect(text).toMatch(/3-4 seconds under/i);
+    expect(text).toMatch(/3\u20114 seconds under/i);
+    // The hyphen is non-breaking so the figure cannot be split from its unit at a wrap.
+    expect(text).not.toMatch(/3-4 seconds/);
     expect(text).toMatch(/Spa and Silverstone/i);
     // The over direction must be present: naming only the unflattering side is selective.
     expect(text).toMatch(/about a second over at Monza/i);
