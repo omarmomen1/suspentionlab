@@ -221,4 +221,27 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     // No preset library on this page: its presets are per corner with a motion ratio.
     await expect(page.getByRole('button', { name: /vehicle library/i })).toHaveCount(0);
   });
+
+  test('/investigate does not spend a solve just by being opened', async ({ page }) => {
+    test.setTimeout(120000);
+    await loginAsEnterpriseAdmin(page);
+
+    // The run is metered: opening a page to read it must not enqueue one. This page used to
+    // POST /api/v1/simulate on mount and again whenever the workspace vehicle changed.
+    const solves: string[] = [];
+    page.on('request', (req) => {
+      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/simulate')) {
+        solves.push(req.url());
+      }
+    });
+
+    await page.goto('/investigate');
+    await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
+    // The "Not run" status lives on the question cockpit, which only renders once a question is
+    // open; the smoke environment has none. The claim under test is the request, so settle the
+    // page and then look at what it sent.
+    await page.waitForTimeout(4000);
+
+    expect(solves, 'opening /investigate must not enqueue a solver run').toEqual([]);
+  });
 });
