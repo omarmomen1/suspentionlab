@@ -32,7 +32,7 @@ import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
-import { createRunGate, runHandlingAnalysis } from "../../lib/handlingRun";
+import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
@@ -181,6 +181,8 @@ function HandlingDashboard() {
   const [validityData, setValidityData] = useState<any | null>(null);
   const [provenanceData, setProvenanceData] = useState<any | null>(null);
   const [assumptionsWarnings, setAssumptionsWarnings] = useState<string[]>([]);
+  // The server's structured assumption notices, one line each, beside the warnings above.
+  const [assumptionNotices, setAssumptionNotices] = useState<AssumptionNoticeLine[]>([]);
   // Where the unsprung mass on screen came from. Nothing else on the page can reveal it, and the
   // number decides the sprung mass the solver runs on.
   const [unsprungSource, setUnsprungSource] = useState<"assumed" | "vehicle">("assumed");
@@ -394,6 +396,7 @@ function HandlingDashboard() {
         validity: setValidityData,
         provenance: setProvenanceData,
         warnings: setAssumptionsWarnings,
+        notices: setAssumptionNotices,
         scenario: setScenarioData,
         comparison: setComparisonData,
       },
@@ -1013,6 +1016,14 @@ the badge for where its current value came from. &quot;Roll
               <div className="space-y-0.5">
                 <span className="font-semibold text-signal">Geometry Assumption Notice: </span>
                 <span>{shownAssumptions.join(" • ")}</span>
+                {assumptionNotices.map((n, i) => (
+                  <p key={i} data-testid="handling-assumption-notice">
+                    {n.figure && (
+                      <span className="mr-1.5 rounded bg-signal/10 px-1 font-mono text-xs leading-4 text-signal">{n.figure}</span>
+                    )}
+                    {n.message}
+                  </p>
+                ))}
               </div>
             </div>
           )}

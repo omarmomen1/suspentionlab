@@ -33,6 +33,39 @@ export function createRunGate(): RunGate {
   };
 }
 
+/** One server assumption notice, as the /handling notice box shows it. */
+export interface AssumptionNoticeLine {
+  /** The assumed figure the server named, e.g. "18000 N/m". Empty when it named none. */
+  figure: string;
+  /** The server's own sentence. The page does not author this text. */
+  message: string;
+}
+
+/**
+ * Read the server's structured assumption notices into lines for the notice box.
+ *
+ * The sentence is the server's, unchanged. The assumed figure is kept beside it rather
+ * than folded in, so the number that was assumed is on screen even when the sentence
+ * leaves it implicit. A notice that carries neither is dropped instead of leaving a blank.
+ */
+export function assumptionNoticeLines(raw: unknown): AssumptionNoticeLine[] {
+  if (!Array.isArray(raw)) return [];
+  const lines: AssumptionNoticeLine[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const notice = item as { message?: unknown; assumed_value?: unknown; unit?: unknown };
+    const message = typeof notice.message === "string" ? notice.message.trim() : "";
+    const value =
+      typeof notice.assumed_value === "number" && Number.isFinite(notice.assumed_value)
+        ? notice.assumed_value
+        : null;
+    const unit = typeof notice.unit === "string" ? notice.unit.trim() : "";
+    const figure = value === null ? "" : `${value.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`;
+    if (message || figure) lines.push({ figure, message });
+  }
+  return lines;
+}
+
 export interface HandlingRunDeps<P> {
   gate: RunGate;
   params: P;
@@ -47,6 +80,8 @@ export interface HandlingRunDeps<P> {
     validity(v: any): void;
     provenance(v: any): void;
     warnings(v: string[]): void;
+    /** The server's structured assumption notices, one line each. */
+    notices?(lines: AssumptionNoticeLine[]): void;
     scenario(v: any): void;
     comparison(v: any): void;
   };
@@ -70,6 +105,7 @@ export async function runHandlingAnalysis<P>(d: HandlingRunDeps<P>): Promise<voi
     d.set.validity(diagRes.validity);
     d.set.provenance(diagRes.provenance);
     d.set.warnings(Array.isArray(diagRes.assumptions_warnings) ? diagRes.assumptions_warnings : []);
+    d.set.notices?.(assumptionNoticeLines(diagRes.assumption_notices));
 
     const scenRes = await d.api.scenario(d.params, runId);
     if (!d.gate.isLatest(id)) return;
