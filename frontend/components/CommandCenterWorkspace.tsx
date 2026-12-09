@@ -282,7 +282,7 @@ export default function CommandCenterWorkspace() {
               value={kpiLapDelta?.value ?? null}
               unit={kpiLapDelta?.unit || "s"}
               state={kpiLapDelta?.state || "UNVALIDATED"}
-              emptyReason={healthError ? "SYSTEM OFFLINE / STALE" : kpiLapDelta?.empty_reason}
+              emptyReason={healthError ?? kpiLapDelta?.empty_reason}
               delta={kpiLapDelta?.delta}
               provenance={kpiLapDelta?.provenance}
               loading={kpisLoading}
@@ -293,7 +293,7 @@ export default function CommandCenterWorkspace() {
               value={kpiLateralGrip?.value ?? null}
               unit={kpiLateralGrip?.unit || "G"}
               state={kpiLateralGrip?.state || "UNVALIDATED"}
-              emptyReason={healthError ? "SYSTEM OFFLINE / STALE" : kpiLateralGrip?.empty_reason}
+              emptyReason={healthError ?? kpiLateralGrip?.empty_reason}
               delta={kpiLateralGrip?.delta}
               provenance={kpiLateralGrip?.provenance}
               loading={kpisLoading}
@@ -304,7 +304,7 @@ export default function CommandCenterWorkspace() {
               value={kpiRearStability?.value ?? null}
               unit={kpiRearStability?.unit || "%"}
               state={kpiRearStability?.state || "UNVALIDATED"}
-              emptyReason={healthError ? "SYSTEM OFFLINE / STALE" : kpiRearStability?.empty_reason}
+              emptyReason={healthError ?? kpiRearStability?.empty_reason}
               delta={kpiRearStability?.delta}
               provenance={kpiRearStability?.provenance}
               loading={kpisLoading}
@@ -315,7 +315,7 @@ export default function CommandCenterWorkspace() {
               value={kpiAeroVariance?.value ?? null}
               unit={kpiAeroVariance?.unit || "mm"}
               state={kpiAeroVariance?.state || "UNVALIDATED"}
-              emptyReason={healthError ? "SYSTEM OFFLINE / STALE" : kpiAeroVariance?.empty_reason}
+              emptyReason={healthError ?? kpiAeroVariance?.empty_reason}
               delta={kpiAeroVariance?.delta}
               provenance={kpiAeroVariance?.provenance}
               loading={kpisLoading}
@@ -326,7 +326,7 @@ export default function CommandCenterWorkspace() {
               value={kpiCorrelation?.value ?? null}
               unit={kpiCorrelation?.unit || "%"}
               state={kpiCorrelation?.state || "UNVALIDATED"}
-              emptyReason={healthError ? "SYSTEM OFFLINE / STALE" : kpiCorrelation?.empty_reason}
+              emptyReason={healthError ?? kpiCorrelation?.empty_reason}
               delta={kpiCorrelation?.delta}
               provenance={kpiCorrelation?.provenance}
               loading={kpisLoading}
