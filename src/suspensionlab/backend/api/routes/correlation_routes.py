@@ -64,10 +64,13 @@ async def get_correlation_cockpit_endpoint(
             raise HTTPException(status_code=400, detail="model_params_json must be valid JSON.")
 
     try:
-        report = TelemetryCorrelationService.get_correlation_cockpit(
-            session_id=session_id,
-            model_params=params,
-            use_synthetic=synthetic,
+        report = await bounded_run(
+            functools.partial(
+                TelemetryCorrelationService.get_correlation_cockpit,
+                session_id=session_id,
+                model_params=params,
+                use_synthetic=synthetic,
+            )
         )
         return report
     except NonPhysicalCornerMass as exc:
@@ -115,10 +118,13 @@ async def get_channel_detail_endpoint(
     Raw, filtered, independently simulated model signal, residual, FFT frequency spectrum, and events.
     """
     try:
-        detail = TelemetryCorrelationService.get_channel_detail(
-            channel_key=channel_key,
-            sample_rate_hz=sample_rate_hz,
-            use_synthetic=synthetic,
+        detail = await bounded_run(
+            functools.partial(
+                TelemetryCorrelationService.get_channel_detail,
+                channel_key=channel_key,
+                sample_rate_hz=sample_rate_hz,
+                use_synthetic=synthetic,
+            )
         )
         return detail
     except HTTPException:
