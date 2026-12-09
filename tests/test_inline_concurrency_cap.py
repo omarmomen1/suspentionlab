@@ -285,5 +285,25 @@ def test_the_guard_no_longer_claims_the_cap_is_unenforced():
 def test_the_refusal_tells_the_person_what_to_do():
     message = inline_leases.limit_message("FREE", 1, 1)
     assert "the FREE plan allows 1 concurrent simulation" in message
-    assert "Wait for the current solve to finish" in message
+    assert "A solve from an earlier request is still finishing" in message
+    assert "this request was not started" in message
+    assert "Trying again shortly will work" in message
     assert "upgrade your plan" in message
+
+
+def test_the_refusal_does_not_accuse_the_person_or_promise_a_duration():
+    """The holder is another request by definition; say so, and promise nothing.
+
+    Production read "you have 1 running" while nothing was running on the
+    customer's screen, and the lockout lasted about 90 s, which no message could
+    have promised.
+    """
+    message = inline_leases.limit_message("TRIAL", 1, 1)
+    assert "you have" not in message
+    assert "90" not in message
+    assert "seconds" not in message.lower()
+    assert "1 run in flight" in message
+
+    many = inline_leases.limit_message("PRO", 4, 4)
+    assert "4 runs in flight" in many
+    assert "you have" not in many
