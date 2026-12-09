@@ -53,6 +53,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from suspensionlab.apexsim.aero_map import AeroMapEvaluator, AeroMapRangeError
+from suspensionlab.apexsim.spring_axis import at_the_wheel
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
 from suspensionlab.apexsim.tire_model import TireModel
 from suspensionlab.shared.lateral_transfer import limit_lateral_transfer
@@ -306,10 +307,18 @@ class ApexLapEngine:
         rear = 0.5 * weight * (1.0 - c["wdf"])
         return np.array([front, front, rear, rear], dtype=float)
 
+    def static_motion_ratios(self) -> Tuple[float, float]:
+        """Motion ratio at zero wheel travel, front and rear.
+
+        The manifest's spring and damper rates are authored at the spring seat, so a
+        consumer that needs the same wheel axis this engine solves on asks for the
+        ratios here rather than reaching into the travel sweep.
+        """
+        return self._travel.motion_ratio_at("FR", 0.0), self._travel.motion_ratio_at("RR", 0.0)
+
     def _wheel_rates(self, c: dict) -> Tuple[float, float]:
-        mr_f = self._travel.motion_ratio_at("FR", 0.0)
-        mr_r = self._travel.motion_ratio_at("RR", 0.0)
-        return c["k_spring_f"] * mr_f * mr_f, c["k_spring_r"] * mr_r * mr_r
+        mr_f, mr_r = self.static_motion_ratios()
+        return at_the_wheel(c["k_spring_f"], mr_f), at_the_wheel(c["k_spring_r"], mr_r)
 
     def _top_speed(self, c: dict) -> float:
         """Power- and thrust-limited top speed on a straight, from the manifest."""

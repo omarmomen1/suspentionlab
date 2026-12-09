@@ -406,7 +406,10 @@ def simulate(payload: SimulateRequest) -> dict:
     payload_out = _run_payload(result, manifest, track, tire_front, tire_rear)
     payload_out["ggv_envelope"] = engine.compute_ggv_envelope(manifest)
     payload_out["damper_work_loop"] = _damper_work_loop(result, manifest, track)
-    payload_out["conservation"] = run_vehicle_damper_pulse_check(manifest)
+    mr_f, mr_r = engine.static_motion_ratios()
+    payload_out["conservation"] = run_vehicle_damper_pulse_check(
+        manifest, motion_ratio_front=mr_f, motion_ratio_rear=mr_r
+    )
     payload_out["conservation_note"] = (
         "time-domain heave/damper impulse check parameterized by the active vehicle's corner "
         "mass, spring rates, and damper coefficients (scope: TIME_DOMAIN_DAMPER_PULSE_CHECK)"
