@@ -45,17 +45,27 @@ def report(artifacts) -> int:
     return missing_non_external
 
 
-def run_producers(artifacts) -> None:
+def plan_producers(artifacts) -> tuple[list[str], list[str], list[str]]:
+    """Decide what to run, without running it: (declined, refused, ordered).
+
+    Separated from execution so the decision can be checked without spending the minutes the
+    producer chain costs. The decision depends on exactly one environmental fact, whether the
+    licensed dataset is in the checkout, and that is the variable a test should be able to vary.
+    """
     missing = [a for a in artifacts if a.producer and not a.exists]
-    blocked = sorted({a.producer for a in missing if not a.generatable})
-    for script in blocked:
-        print(f"-> not running {script}: it needs {STANFORD_CSV}, which is not in the repo (the freeze scripts would also rewrite tracked docs/ manifests without it)")
+    declined = sorted({a.producer for a in missing if not a.generatable})
     scripts = sorted({a.producer for a in missing if a.generatable})
     # freeze_* scripts rewrite tracked docs/ manifests, so CI never runs them, with or without the dataset.
     refused = [x for x in scripts if Path(x).name.startswith("freeze_")]
+    return declined, refused, [x for x in scripts if x not in refused]
+
+
+def run_producers(artifacts) -> None:
+    declined, refused, scripts = plan_producers(artifacts)
+    for script in declined:
+        print(f"-> not running {script}: it needs {STANFORD_CSV}, which is not in the repo (the freeze scripts would also rewrite tracked docs/ manifests without it)")
     for script in refused:
         print(f"-> refusing {script}: freeze scripts overwrite tracked docs/ manifests and never run here")
-    scripts = [x for x in scripts if x not in refused]
     if not scripts:
         print("nothing to generate: no missing artifact has a producer that can run from a clean clone")
         return

@@ -65,14 +65,35 @@ def test_every_missing_artifact_states_why_it_cannot_be_generated():
         assert a.generatable or a.blocker, a.path
 
 
-def test_run_does_not_execute_producers_that_need_the_dataset(tmp_path):
-    result = subprocess.run(
-        [sys.executable, "scripts/ci_generate_fixtures.py", "--run"],
-        cwd=ROOT, capture_output=True, text=True,
-    )
-    assert result.returncode == 0, result.stderr[-400:]
-    assert "stanford_vw_golf_thunderhill_2023_11.csv" in result.stdout
-    assert "-> running" not in result.stdout or not (ROOT / "data" / "external").exists()
+def test_the_plan_never_runs_a_producer_whose_dataset_is_missing():
+    """The generator's decision, against the real producer list, with dataset presence as the variable.
+
+    The old test asserted that no producer ran at all, which is only true on a clean clone and is
+    false in the one job that fetches the dataset. What must hold in both states is that the plan
+    matches the dataset: absent means every producer that reads it is declined, present means none
+    is declined for that reason. The plan is checked without executing the chain, which the job
+    that fetches the dataset already runs for real.
+    """
+    from scripts.ci_generate_fixtures import plan_producers
+    from tests.artifacts import STANFORD_CSV, discover
+
+    declined, refused, planned = plan_producers(discover())
+    dataset_present = (ROOT / STANFORD_CSV).exists()
+
+    def needs_dataset(script: str) -> bool:
+        text = (ROOT / script).read_text(encoding="utf-8", errors="ignore")
+        return "data/external" in text or "stanford_vw_golf" in text
+
+    assert not [x for x in planned if x in refused], "a refused script was planned anyway"
+    assert not [x for x in declined if x in planned], "a declined producer was also planned"
+    if dataset_present:
+        assert not declined, f"the dataset is present, yet these were declined for it: {declined}"
+    else:
+        run = [x for x in planned if needs_dataset(x)]
+        assert not run, f"the dataset is absent, yet these producers were planned: {run}"
+        assert [x for x in declined if needs_dataset(x)], (
+            "the dataset is absent and nothing was declined for it, so the decline rule never fired"
+        )
 
 
 def test_ci_runs_the_fixture_step_before_pytest():
