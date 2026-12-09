@@ -298,8 +298,11 @@ function SetupSensitivityContent() {
     { label: "Pitch stiffness", value: fmt(si.pitch_stiffness_nmrad, 0), unit: "N m/rad" },
     ...(finite(ab?.delta_lat_transfer_rear_n) ? [{ label: "Rear load-transfer delta", value: `${(ab!.delta_lat_transfer_rear_n > 0 ? "+" : "")}${fmt(ab!.delta_lat_transfer_rear_n, 0)}`, unit: "N" }] : []),
     ...(ab?.understeer_tendency ? [{ label: "Understeer tendency", value: ab.understeer_tendency === "more" ? "More understeer" : ab.understeer_tendency === "less" ? "Less understeer" : "Balanced" }] : []),
-    { label: "Front spring rate", value: fmt(si.k_spring_front_nm / 1000, 1), unit: "kN/m" },
-    { label: "Rear spring rate", value: fmt(si.k_spring_rear_nm / 1000, 1), unit: "kN/m" },
+    // Wheel rate: dynamic_lap_sim.py forms the corner force as k_spring_front_nm * wheel deflection
+    // and adds k_spring + k_arb in the same N/m before the track term, so this is a rate at the
+    // wheel. The handling page's spring input is the same axis, named there as such.
+    { label: "Front spring rate (at the wheel)", value: fmt(si.k_spring_front_nm / 1000, 1), unit: "kN/m" },
+    { label: "Rear spring rate (at the wheel)", value: fmt(si.k_spring_rear_nm / 1000, 1), unit: "kN/m" },
     // Wheel rate: the backend builds roll stiffness as 0.5*k*track^2 + k_arb*track^2,
     // so this field is N/m, shown here in kN/m. Not the handling model's Nm/rad term.
     { label: "Front ARB rate", value: fmt(si.k_arb_front_nm / 1000, 1), unit: KN_PER_M },
@@ -411,11 +414,11 @@ function SetupSensitivityContent() {
           <StudioCard title="Setup and operating point" testId="setup-sensitivity-inputs">
             <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2 xl:grid-cols-4">
               <div className="space-y-4">
-                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Spring rates (kN/m)</p>
-                <Slider label="Front spring" unit="kN/m" value={setup.k_spring_front}
+                <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Spring rates (kN/m at the wheel)</p>
+                <Slider label="Front spring (at the wheel)" unit="kN/m" value={setup.k_spring_front}
                   min={10_000} max={80_000} step={500} onChange={setS("k_spring_front")}
                   fmt={v => (v/1000).toFixed(1)} />
-                <Slider label="Rear spring" unit="kN/m" value={setup.k_spring_rear}
+                <Slider label="Rear spring (at the wheel)" unit="kN/m" value={setup.k_spring_rear}
                   min={10_000} max={80_000} step={500} onChange={setS("k_spring_rear")}
                   fmt={v => (v/1000).toFixed(1)} />
               </div>
@@ -624,8 +627,8 @@ function SetupSensitivityContent() {
                   <div className="p-2">
                     <dl className="grid grid-cols-1 gap-x-8 text-xs md:grid-cols-2">
                       {[
-                        { label: "Front spring rate", value: `${(si.k_spring_front_nm / 1000).toFixed(1)} kN/m` },
-                        { label: "Rear spring rate", value: `${(si.k_spring_rear_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "Front spring rate (at the wheel)", value: `${(si.k_spring_front_nm / 1000).toFixed(1)} kN/m` },
+                        { label: "Rear spring rate (at the wheel)", value: `${(si.k_spring_rear_nm / 1000).toFixed(1)} kN/m` },
                         { label: "Front ARB rate", value: `${(si.k_arb_front_nm / 1000).toFixed(1)} ${KN_PER_M}` },
                         { label: "Rear ARB rate", value: `${(si.k_arb_rear_nm / 1000).toFixed(1)} ${KN_PER_M}` },
                         { label: "ARB balance (front)", value: `${(si.arb_balance_fraction * 100).toFixed(1)}%`, ok: si.arb_balance_fraction >= 0.44 && si.arb_balance_fraction <= 0.54 },

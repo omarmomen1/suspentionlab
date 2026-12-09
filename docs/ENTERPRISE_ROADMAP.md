@@ -57,6 +57,7 @@ problem is never lost by being out of scope for a release.
 | B-6 | 2026-12-09 | The audit export stops at 2000 rows and reports the file as the ledger | a product decision, then a declared cap or a streamed export | ⬜ OPEN - decision needed; until then the export names what it left out |
 | B-7 | 2026-12-09 | Opening a studio page bills a monthly run: the landing page POSTs `/models/validity` on mount, behind `inline_compute_guard` | a router-level gate decision plus a per-route audit | ⬜ OPEN - measured on production 02:19-02:21Z |
 | B-8 | 2026-12-09 | The serial suite never runs the live Postgres check: `tests/test_integration_e2e.py` rewrites `DATABASE_URL` to sqlite at import | one line in that module, plus a re-read of what it changes | ⬜ OPEN - named from the shard proof on 2026-12-09 |
+| B-9 | 2026-12-09 | Two screens quote "ARB rate" in different units: /handling means a roll stiffness (Nm/rad), /setup-sensitivity means a rate at the wheel (kN/m) | a schema decision, then one canonical field per quantity | ⬜ OPEN - logged under Decision 6; the axis labels land now on both screens, the unification waits for after the release |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
 itself with `resolve_build_id()` (`src/suspensionlab/backend/services/build_id.py:10`), which
