@@ -339,7 +339,11 @@ async def record_audit_event(
                 user_agent=user_agent[:255] if user_agent else None,
                 artifact_id=artifact_id,
                 event_data=ev_data,
-                status="FAILED",
+                # A refusal-gated event that could not be written IS the refusal: the caller
+                # answered 503 and the artifact was never issued. It gets its own status so the
+                # flush cannot confuse it with a row whose replay merely failed (see
+                # process_audit_outbox).
+                status="REFUSED" if event_type in REFUSAL_GATED_EVENTS else "FAILED",
                 last_error=str(e),
                 retry_count=1,
             )
@@ -432,11 +436,17 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
 
     * PENDING, written by enqueue_audit_event inside a transaction that committed. The event
       happened and the row is owed to the chain; replaying it is the point of the outbox.
-    * FAILED, written by record_audit_event's fail-safe after the audit write itself failed.
-      For a refusal-gated event that failure is a refusal: the caller answered 503 and the
-      artifact was never issued. Replaying it would put an issuance in the ledger for
-      something nobody received, so it is dead-lettered with the reason and the refusal stays
-      a refusal.
+    * REFUSED, written by record_audit_event's fail-safe after the audit write itself failed
+      for a refusal-gated event. That failure IS the refusal: the caller answered 503 and the
+      artifact was never issued. Replaying it would put an issuance in the ledger for something
+      nobody received, so it is dead-lettered with the reason and the refusal stays a refusal.
+    * FAILED, written by this flush when a replay threw. It means "try again", never "refused".
+      Before this, the flush also wrote FAILED, so a genuine PENDING entry whose replay hit a
+      transient error was indistinguishable from a refusal on the next pass and was dead-lettered
+      as one: no audit row was ever written for an artifact that had been issued, and the reason
+      recorded was false. The status is captured when the entry is read, and a replay failure now
+      leaves a gated entry PENDING, so the two writers can no longer be confused. Rows written by
+      the old fail-safe (FAILED, refusal-gated) keep their old meaning and are still dead-lettered.
 
     Before either path writes anything, an issuance row that already exists for the same
     artifact and event counts as covering the entry, so a retry that succeeded through the
@@ -444,7 +454,7 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
     """
     stmt = (
         select(AuditOutbox)
-        .where(AuditOutbox.status.in_(["PENDING", "FAILED"]))
+        .where(AuditOutbox.status.in_(["PENDING", "FAILED", "REFUSED"]))
         .where(AuditOutbox.retry_count < AuditOutbox.max_retries)
         .order_by(asc(AuditOutbox.created_at))
         .limit(max_batch)
@@ -459,6 +469,9 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
     duplicate_count = 0
 
     for item in entries:
+        # Read once, before anything in this pass can write to it. A refusal is a fact about the
+        # row as it was found; what this pass does to it must not turn a retry into a refusal.
+        status_on_entry = item.status
         try:
             if item.event_type in REFUSAL_GATED_EVENTS:
                 covered_by = await _existing_issuance_row(db, item)
@@ -473,8 +486,10 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
                     duplicate_count += 1
                     await db.commit()
                     continue
-                if item.status == "FAILED":
-                    # The artifact was refused, so there is nothing to attest to.
+                if status_on_entry in ("REFUSED", "FAILED"):
+                    # The artifact was refused, so there is nothing to attest to. FAILED is the
+                    # old fail-safe's spelling of the same fact, kept for rows written before
+                    # the two writers were separated; this pass never sets it on a gated entry.
                     item.status = "DEAD_LETTER"
                     item.last_error = (
                         f"refused: {item.event_type} for artifact {item.artifact_id!r} was never "
@@ -506,6 +521,12 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
             if item.retry_count >= item.max_retries:
                 item.status = "DEAD_LETTER"
                 dead_letter_count += 1
+            elif item.event_type in REFUSAL_GATED_EVENTS:
+                # A gated entry that failed here failed to replay; it was not refused. Leaving it
+                # PENDING keeps it out of the refusal branch on the next pass, which is the whole
+                # bug: FAILED used to mean both "try again" and "never issued".
+                item.status = "PENDING"
+                failed_count += 1
             else:
                 item.status = "FAILED"
                 failed_count += 1

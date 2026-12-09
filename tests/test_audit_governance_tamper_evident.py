@@ -646,3 +646,57 @@ async def test_a_failed_non_issuance_event_still_replays(test_db):
     assert len(rows) == 1
     await test_db.refresh(entry)
     assert entry.status == "PROCESSED"
+
+
+@pytest.mark.asyncio
+async def test_a_pending_gated_entry_that_fails_in_the_flush_is_retried_not_refused(test_db, monkeypatch):
+    """A share that WAS issued must not be dead-lettered as refused when a replay hiccups.
+
+    The entry here is the good case: a genuine PENDING REPORT_SHARED, written inside the
+    caller's committed transaction, for a share that really went out. The replay throws once on
+    a transient error. The flush used to record that as FAILED, which is the same status the
+    fail-safe writes for a refusal, so the next pass read it as "refused, never issued" and
+    dead-lettered it. The share stayed issued, no audit row was ever written for it, and the
+    reason recorded was false.
+    """
+    from suspensionlab.backend.security import audit as audit_module
+
+    token = "share-real-1"
+    entry = await enqueue_audit_event(
+        db=test_db, event_type="REPORT_SHARED", artifact_id=token, metadata={"token": token}
+    )
+    assert entry.status == "PENDING"
+
+    real_record = audit_module.record_audit_event
+    state = {"calls": 0}
+
+    async def flaky_record(**kwargs):
+        state["calls"] += 1
+        if state["calls"] == 1:
+            raise RuntimeError("connection reset by peer")
+        return await real_record(**kwargs)
+
+    monkeypatch.setattr(audit_module, "record_audit_event", flaky_record)
+
+    first = await process_audit_outbox(test_db, max_batch=10)
+
+    assert not first["processed"], "the replay threw, so nothing can have been written"
+    assert first["failed"], "a replay failure is a retry, not a refusal"
+    assert not first["refused"]
+    await test_db.refresh(entry)
+    assert entry.status == "PENDING", (
+        f"a gated entry that failed to replay was marked {entry.status!r}, which is the status "
+        "the next pass reads as a refusal"
+    )
+
+    monkeypatch.setattr(audit_module, "record_audit_event", real_record)
+    second = await process_audit_outbox(test_db, max_batch=10)
+
+    assert second["processed"], "the second pass must replay the entry that failed the first"
+    assert not second["refused"]
+    await test_db.refresh(entry)
+    assert entry.status == "PROCESSED"
+    rows = (
+        await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == token))
+    ).scalars().all()
+    assert rows, "the share was issued, so its issuance row must exist"
