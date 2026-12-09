@@ -271,10 +271,61 @@ def _backend_modules() -> dict[str, _Module]:
                 continue
             try:
                 module = _Module(path)
-            except SyntaxError:  # pragma: no cover - a broken file fails its own tests
-                continue
+            except SyntaxError as exc:
+                # A file the scan cannot read must stop the scan. Skipping it used to
+                # shrink the list in silence, and a route module that drops out of the
+                # list is a route nothing here protects any more.
+                raise AssertionError(f"the route scan cannot parse {path}: {exc}") from exc
             modules[module.dotted] = module
     return modules
+
+
+def _route_modules() -> list["_Module"]:
+    """The modules in the route package that the scan enumerates."""
+    return [module for module in _backend_modules().values() if ROUTES_DIR in module.path.parents]
+
+
+def _module_functions(module: "_Module") -> dict[str, ast.AST]:
+    return {
+        node.name: node
+        for node in ast.walk(module.tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def _is_route_handler(node: ast.AST) -> bool:
+    return any(
+        isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in HTTP_METHODS
+        for dec in getattr(node, "decorator_list", [])
+    )
+
+
+def _route_handlers_with_nodes() -> list[tuple["_Module", ast.AST]]:
+    """Every route handler the scan enumerates, as (module, node).
+
+    One per module and handler name, which is how `_solver_endpoints` walks them, so a
+    test can compare this list against the files on disk.
+    """
+    return [
+        (module, node)
+        for module in _route_modules()
+        for node in _module_functions(module).values()
+        if _is_route_handler(node)
+    ]
+
+
+def _handed_to_wrapper(node: ast.AST) -> set[str]:
+    """Names handed to a wrapper that runs them: `bounded_run(solve, ...)`."""
+    out: set[str] = set()
+    for sub in ast.walk(node):
+        if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)):
+            continue
+        if sub.func.id not in INVOKES_CALLABLE_ARGUMENT:
+            continue
+        for arg in list(sub.args) + [keyword.value for keyword in sub.keywords]:
+            if isinstance(arg, ast.Name):
+                out.add(arg.id)
+    return out
 
 
 #: Calls that run the callable they are handed. The scan follows the callable
@@ -415,22 +466,12 @@ def _solver_endpoints() -> dict[str, dict]:
         return calls_cache[id(node)]
 
     found: dict[str, dict] = {}
-    for module in modules.values():
-        if ROUTES_DIR not in module.path.parents:
-            continue
+    for module in _route_modules():
         src = module.src
         physics = physics_of(module, include_services=True)
-        funcs = {
-            node.name: node
-            for node in ast.walk(module.tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
+        funcs = _module_functions(module)
         for node in funcs.values():
-            is_route = any(
-                isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in HTTP_METHODS
-                for dec in node.decorator_list
-            )
-            if not is_route:
+            if not _is_route_handler(node):
                 continue
 
             calls = set(calls_of(node))
@@ -438,7 +479,10 @@ def _solver_endpoints() -> dict[str, dict]:
                 helper = funcs.get(name)
                 if helper is not None and helper is not node:
                     calls |= calls_of(helper)
-            heuristic = bool(calls & physics) if physics else False
+            # A solver handed to a wrapper still runs on the request path, and the
+            # handler may have imported it inside its own body rather than at module
+            # level. `physics_of` reads imports anywhere in the tree, so this sees it.
+            heuristic = bool((calls | _handed_to_wrapper(node)) & physics) if physics else False
 
             reached = _reached_functions(module, node, modules)
             solver_call = ""
@@ -661,6 +705,93 @@ def test_functools_partial_inside_a_wrapper_is_followed_too():
     route, modules = _probe_modules()
     reached = {label for _, _, label in _reached_functions(route, route.funcs["probe_route_through_partial"], modules)}
     assert any(label.endswith("probe_solve") for label in reached), reached
+
+def test_the_scan_sees_every_route_module_and_handler():
+    """A module the scan cannot see is a route nothing here protects.
+
+    The scan reads the route package from disk. A file it cannot parse fails the scan
+    rather than dropping out of it, and every handler the package declares has to be
+    one the scan enumerates: a smaller list is not an answer.
+    """
+    on_disk = {path for path in ROUTES_DIR.rglob("*.py") if path.name != "solver_gate.py"}
+    scanned = {module.path for module in _route_modules()}
+    assert on_disk == scanned, (
+        f"the route scan cannot see {sorted(str(path) for path in on_disk - scanned)}"
+    )
+
+    declared = {
+        (module.path, node.name)
+        for module in _route_modules()
+        for node in ast.walk(module.tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_route_handler(node)
+    }
+    enumerated = {(module.path, node.name) for module, node in _route_handlers_with_nodes()}
+    assert declared == enumerated, (
+        f"the scan enumerates handlers the files do not declare, or misses some: "
+        f"{sorted(enumerated ^ declared)}"
+    )
+
+
+def _solver_names_handed_to_a_wrapper(node: ast.AST) -> set[str]:
+    """The wrapper rule, restated here on purpose.
+
+    These guards must not ask the scan what to look for: a scan that has gone blind
+    would then decide its own test passes. This reads the handler the same way a
+    reviewer would, from the source, and the scan has to agree with it.
+    """
+    out: set[str] = set()
+    for sub in ast.walk(node):
+        if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)):
+            continue
+        if sub.func.id not in INVOKES_CALLABLE_ARGUMENT:
+            continue
+        for arg in list(sub.args) + [keyword.value for keyword in sub.keywords]:
+            if isinstance(arg, ast.Name):
+                out.add(arg.id)
+    return out
+
+
+def test_a_solver_handed_to_a_wrapper_is_never_silently_missed():
+    """A handler that hands a physics or services name to bounded_run, partial or
+    run_in_executor runs that solver on the request path, whether it imported the name
+    at module level or inside its own body.
+
+    twin_dyno_report was lost exactly this way: the handler imported assess_quarter_car
+    inside the function and handed it to bounded_run, so the scan called the route a
+    non-solver route and the guard that exists to stop ungated solver routes could not
+    see it. This test fails if that blindness comes back for any route.
+    """
+    endpoints = _solver_endpoints()
+    missed = sorted(
+        f"{module.path.stem}.{node.name}"
+        for module, node in _route_handlers_with_nodes()
+        if _solver_names_handed_to_a_wrapper(node) & _module_physics_names(module.tree, include_services=True)
+        and node.name not in endpoints
+    )
+    assert missed == [], (
+        f"the route scan went blind to {missed}: each of these hands a solver to a "
+        "wrapper, so each runs one, and none of them is in the scan"
+    )
+
+
+def test_a_route_declared_free_does_not_hand_a_solver_to_the_meter():
+    """FREE_SOLVER_ROUTES says a route charges nothing, and bounded_run is what charges.
+
+    A free route that hands its solver to bounded_run is billing a run while the list
+    says it does not, and no dependency check can see that from the signature.
+    """
+    free = _free_routes()
+    charged = sorted(
+        f"{module.path.stem}.{node.name}"
+        for module, node in _route_handlers_with_nodes()
+        if node.name in free
+        and _solver_names_handed_to_a_wrapper(node) & _module_physics_names(module.tree, include_services=True)
+    )
+    assert charged == [], (
+        f"{charged} are declared free but hand their solver to a wrapper that meters it"
+    )
+
+
 def test_display_paths_are_free_and_say_why():
     """Reading a result, or scoring one, must not spend a run.
 
