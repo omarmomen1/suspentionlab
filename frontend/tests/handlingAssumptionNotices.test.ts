@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { assumptionNoticeLines, createRunGate, runHandlingAnalysis } from "../lib/handlingRun";
+import {
+  assumptionNoticeLines,
+  createRunGate,
+  runHandlingAnalysis,
+  warningsNotRepeatedByNotices,
+} from "../lib/handlingRun";
 
 // The /handling notice box shows the server's own sentence for each assumption. The page
 // must not author that sentence, and it must not lose the assumed figure when the server
@@ -81,6 +86,28 @@ describe("assumptionNoticeLines", () => {
     expect(assumptionNoticeLines(null)).toEqual([]);
     expect(assumptionNoticeLines({ message: "not an array" })).toEqual([]);
     expect(assumptionNoticeLines([])).toEqual([]);
+  });
+});
+
+describe("warningsNotRepeatedByNotices", () => {
+  const notice = { figure: "0.05 m front / 0.06 m rear", message: "Roll center heights defaulted." };
+
+  it("drops a warning the notice already says, so the page does not say it twice", () => {
+    expect(warningsNotRepeatedByNotices(["Roll center heights defaulted.", "Aero C_l defaulted."], [notice])).toEqual([
+      "Aero C_l defaulted.",
+    ]);
+  });
+
+  it("keeps every warning when the server sends no notices", () => {
+    expect(warningsNotRepeatedByNotices(["Roll center heights defaulted."], [])).toEqual([
+      "Roll center heights defaulted.",
+    ]);
+  });
+
+  it("keeps a warning whose wording differs from the notice, rather than assuming it is the same", () => {
+    expect(warningsNotRepeatedByNotices(["Roll center heights defaulted (both axles)."], [notice])).toEqual([
+      "Roll center heights defaulted (both axles).",
+    ]);
   });
 });
 

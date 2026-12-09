@@ -86,6 +86,25 @@ export function assumptionNoticeLines(raw: unknown): AssumptionNoticeLine[] {
   return lines;
 }
 
+/**
+ * The warnings the notices do not already say.
+ *
+ * The server sends the same assumptions twice: a list of sentences in
+ * `assumptions_warnings` and the same sentences as objects in `assumption_notices`.
+ * Rendering both puts every assumption on the page twice, which reads as two separate
+ * problems. A notice carries the sentence, so the notice is shown and the sentence it
+ * repeats is dropped. A warning with no matching notice is kept, so nothing the server
+ * said is lost if the two lists ever diverge.
+ */
+export function warningsNotRepeatedByNotices(
+  warnings: string[],
+  notices: AssumptionNoticeLine[],
+): string[] {
+  if (!notices.length) return warnings;
+  const said = new Set(notices.map((n) => n.message.trim()));
+  return warnings.filter((w) => !said.has(w.trim()));
+}
+
 export interface HandlingRunDeps<P> {
   gate: RunGate;
   params: P;
@@ -124,8 +143,10 @@ export async function runHandlingAnalysis<P>(d: HandlingRunDeps<P>): Promise<voi
     d.set.diagram(diagRes.diagram);
     d.set.validity(diagRes.validity);
     d.set.provenance(diagRes.provenance);
-    d.set.warnings(Array.isArray(diagRes.assumptions_warnings) ? diagRes.assumptions_warnings : []);
-    d.set.notices?.(assumptionNoticeLines(diagRes.assumption_notices));
+    const notices = assumptionNoticeLines(diagRes.assumption_notices);
+    const warnings = Array.isArray(diagRes.assumptions_warnings) ? diagRes.assumptions_warnings : [];
+    d.set.warnings(warningsNotRepeatedByNotices(warnings, notices));
+    d.set.notices?.(notices);
 
     const scenRes = await d.api.scenario(d.params, runId);
     if (!d.gate.isLatest(id)) return;
