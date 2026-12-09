@@ -119,6 +119,18 @@ describe("a request that never reached the server is not a solver failure", () =
     );
   });
 
+  it("the other two screens say the same thing, because the person reads them too", () => {
+    // Three screens can meet a cold API: the studio, the sweep and the experiment. A
+    // product that is honest on one and blames the visitor on the next is not honest.
+    const sweep = readFrontend("app/sensitivity/page.tsx");
+    expect(sweep).toContain("networkProblem()");
+    expect(sweep.toLowerCase()).not.toContain("check your connection");
+
+    const experiment = readFrontend("app/experiment/errorMessage.ts");
+    expect(experiment).toContain("NETWORK_FAILURE_MESSAGE");
+    expect(experiment.toLowerCase()).not.toContain("check your connection");
+  });
+
   it("puts the cost of a retry on the card itself, where the customer reads it", () => {
     const html = render(networkProblem(), { onRetry: () => {} });
     // Rendered text, not the diagnostic object. A sentence that lives in the

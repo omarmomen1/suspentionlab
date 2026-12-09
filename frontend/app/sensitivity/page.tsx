@@ -112,7 +112,7 @@ function SensitivitySweepDashboard() {
       }
     } catch (err) {
       console.error(err);
-      setResults({ error: true, ...(isNetworkFailure(err) ? networkProblem("The sweep request did not come back from the server, so there is no result. Check your connection and retry.") : { message: "The sweep request failed. Check your connection and try again." }) });
+      setResults({ error: true, ...(isNetworkFailure(err) ? networkProblem() : { message: "The sweep request failed, so there is no result." }) });
       setIsRunning(false);
     }
   };
