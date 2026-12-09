@@ -58,6 +58,7 @@ problem is never lost by being out of scope for a release.
 | B-7 | 2026-12-09 | Opening a studio page bills a monthly run: the landing page POSTs `/models/validity` on mount, behind `inline_compute_guard` | a router-level gate decision plus a per-route audit | ⬜ OPEN - measured on production 02:19-02:21Z |
 | B-8 | 2026-12-09 | The serial suite never runs the live Postgres check: `tests/test_integration_e2e.py` rewrites `DATABASE_URL` to sqlite at import | one line in that module, plus a re-read of what it changes | ⬜ OPEN - named from the shard proof on 2026-12-09 |
 | B-9 | 2026-12-09 | Two screens quote "ARB rate" in different units: /handling means a roll stiffness (Nm/rad), /setup-sensitivity means a rate at the wheel (kN/m) | a schema decision, then one canonical field per quantity | ⬜ OPEN - logged under Decision 6; the axis labels land now on both screens, the unification waits for after the release |
+| B-10 | 2026-12-09 | The handling model caps total brake torque at 3,000 Nm (`handling_model.py:192`), so a 3 s full-brake test from 30 m/s can only reach about 7.3 m/s² and leaves 8.07 m/s | raise the cap, then re-certify every golden that depends on the braking path | ⬜ OPEN - logged under Decision 13; the cap is labelled a model cap in the report until then |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
 itself with `resolve_build_id()` (`src/suspensionlab/backend/services/build_id.py:10`), which
