@@ -105,6 +105,11 @@ import { arbRateLabel } from "../../lib/arbRateAxis";
 /** The handling model forms axle roll stiffness as 0.5 * K_spring * track^2 + K_arb
  *  (physics/handling_model.py), so this page's bar is the roll-stiffness term in Nm/rad,
  *  not the wheel rate the setup diff and the sensitivity page quote. */
+/** The two spring-rate rows. The words come from the shared axis constant so the page cannot
+ *  drift from the other screens that print the same quantity. */
+export const HANDLING_SPRING_F_LABEL = `Spring F (${SPRING_RATE_AXIS_TEXT.wheel})`;
+export const HANDLING_SPRING_R_LABEL = `Spring R (${SPRING_RATE_AXIS_TEXT.wheel})`;
+
 export const HANDLING_ARB_F_LABEL = arbRateLabel("roll", "F");
 export const HANDLING_ARB_R_LABEL = arbRateLabel("roll", "R");
 export const HANDLING_ARB_FRONT_INPUT_LABEL = arbRateLabel("roll", "front");
@@ -786,8 +791,8 @@ function HandlingDashboard() {
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
             { label: "Unsprung mass F", value: params.m_uf.toFixed(1), unit: "kg/axle" },
             { label: "Unsprung mass R", value: params.m_ur.toFixed(1), unit: "kg/axle" },
-            { label: `Spring F (${SPRING_RATE_AXIS_TEXT.wheel})`, value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
-            { label: "Spring R (wheel)", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: HANDLING_SPRING_F_LABEL, value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: HANDLING_SPRING_R_LABEL, value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: HANDLING_ARB_F_LABEL, value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: HANDLING_ARB_R_LABEL, value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },

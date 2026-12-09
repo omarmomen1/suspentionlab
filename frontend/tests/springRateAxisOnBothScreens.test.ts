@@ -2,6 +2,8 @@ import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { SPRING_RATE_AXIS_TEXT } from "../lib/springRateAxis";
+
 /** Decision 6: one spring rate, one meaning, and both screens say which axis it is on.
  *
  * Two pages show a spring rate and an anti-roll bar rate, and the two pages do NOT mean the same
@@ -44,12 +46,16 @@ describe("the spring rate's axis is stated wherever a screen shows the number", 
     }
   });
 
-  it("both screens use the same words for it, so a reader moving between them is not guessing", () => {
+  it("both screens use the same words for it, so a reader moving between them is not guessing", async () => {
     const handling = handlingPage();
     const setup = setupPage();
-    // The handling page already names its axis; the setup page must name it the same way.
+    // Assert the labels the page exports, not the source text that spells them: a page that
+    // hard-codes the words can drift from the shared constant while still reading correctly here.
+    const { HANDLING_SPRING_F_LABEL, HANDLING_SPRING_R_LABEL } = await import("../app/handling/page");
+    expect(SPRING_RATE_AXIS_TEXT.wheel).toBe("at the wheel");
+    expect(HANDLING_SPRING_F_LABEL).toBe(`Spring F (${SPRING_RATE_AXIS_TEXT.wheel})`);
+    expect(HANDLING_SPRING_R_LABEL).toBe(`Spring R (${SPRING_RATE_AXIS_TEXT.wheel})`);
     expect(handling).toContain("Front Spring Rate (at the wheel)");
-    expect(handling).toContain("Spring F (wheel)");
     const setupLines = springRateLabelLines(setup);
     expect(setupLines.length).toBeGreaterThan(0);
     for (const line of setupLines) {
