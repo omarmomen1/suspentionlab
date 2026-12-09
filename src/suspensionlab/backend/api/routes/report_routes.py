@@ -405,7 +405,10 @@ async def generate_engineering_decision_report(
         approval_state = "REJECTED"
     else:
         approval_state = "PROPOSED"
-    approval_comment = html.escape(approval.get("comment") or "Signed off with server-authenticated cryptographic identity.")
+    # Wave 67: a default comment is a quotation from nobody. When no approval carries a comment
+    # the report prints none, rather than putting a signing sentence in quotation marks above
+    # the sentence that says nothing here is signed.
+    approval_comment = html.escape(approval.get("comment") or "")
     approval_time = html.escape(datetime.datetime.now(datetime.timezone.utc).isoformat())
 
     # Invariant: Never approve an unvalidated or failing physics run
@@ -561,7 +564,9 @@ async def generate_engineering_decision_report(
                 <span>CHIEF ENGINEER DECISION SIGN-OFF</span>
                 <span style="font-size:13px; font-weight:bold; color:#15803d;">{{ approval_decision }}</span>
             </div>
+            {% if approval_comment %}
             <p style="margin:12px 0 6px 0; font-size:14px; color:#14532d;"><em>"{{ approval_comment }}"</em></p>
+            {% endif %}
             <div style="margin-top:14px; font-size:13px; color:#166534;">
                 Approved by <strong>{{ approver_name }}</strong> ({{ approver_role }}) on <strong>{{ approval_time }}</strong>
             </div>
@@ -579,7 +584,9 @@ async def generate_engineering_decision_report(
                 <span>CHIEF ENGINEER DECISION</span>
                 <span style="font-size:13px; font-weight:bold; color:#b91c1c;">{{ approval_decision }}</span>
             </div>
+            {% if approval_comment %}
             <p style="margin:12px 0 6px 0; font-size:14px; color:#7f1d1d;"><em>"{{ approval_comment }}"</em></p>
+            {% endif %}
             <div style="margin-top:14px; font-size:13px; color:#991b1b;">
                 Rejected by <strong>{{ approver_name }}</strong> ({{ approver_role }}) on <strong>{{ approval_time }}</strong>
             </div>
@@ -590,7 +597,9 @@ async def generate_engineering_decision_report(
                 <span>CHIEF ENGINEER DECISION SIGN-OFF</span>
                 <span style="font-size:13px; font-weight:bold; color:#b45309;">PROPOSED - AWAITING CHIEF ENGINEER DECISION</span>
             </div>
+            {% if approval_comment %}
             <p style="margin:12px 0 6px 0; font-size:14px; color:#334155;"><em>"{{ approval_comment }}"</em></p>
+            {% endif %}
             <div style="margin-top:14px; font-size:12px; color:#64748b;">
                 No approval has been recorded for this report. Nothing here is signed.
             </div>

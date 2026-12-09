@@ -151,3 +151,23 @@ async def test_run_with_a_tyre_reference_still_names_the_tyre_model(w67_env):
     assert "TIRE-SOFT-C3 (Pacejka MF 5.2 / Similarity)" in html.text
     pdf = await _post(w67_env, {"run_label": w67_env["unvalidated_label"], "format": "pdf"})
     assert "Pacejka MF 5.2 / Similarity" in _pdf_text(pdf.content)
+
+
+@pytest.mark.asyncio
+async def test_proposed_report_prints_no_signoff_sentence(w67_env):
+    """No approval exists, so nothing may be quoted as if it were one."""
+    resp = await _post(w67_env, {"run_label": w67_env["unvalidated_label"],
+                                 "approval": {"decision": "PROPOSED"}, "format": "html"})
+    assert resp.status_code == 200, resp.text
+    assert "Signed off with server-authenticated cryptographic identity." not in resp.text
+    assert "Nothing here is signed." in resp.text
+
+
+@pytest.mark.asyncio
+async def test_a_real_approver_comment_still_prints(w67_env):
+    """Deleting the fabricated sentence must not delete the ability to show a real comment."""
+    resp = await _post(w67_env, {"run_label": w67_env["unvalidated_label"],
+                                 "approval": {"decision": "PROPOSED", "comment": "Draft for review."},
+                                 "format": "html"})
+    assert resp.status_code == 200, resp.text
+    assert "Draft for review." in resp.text
