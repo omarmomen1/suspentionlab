@@ -238,7 +238,16 @@ function HandlingDashboard() {
       }
       handlingSeededFor.current = workspaceVehicle.id;
       const vehicleName = workspaceVehicle.name ?? workspaceVehicle.id;
-      for (const key of ["m", "h_cg", "tw_f", "tw_r"] as HandlingNumberKey[]) {
+      // Only the fields the vehicle actually carries become the user's own. A vehicle with no
+      // mass on it leaves the stated default in place, and that default is not the user's number.
+      const seededFromVehicle: Array<[HandlingNumberKey, unknown]> = [
+        ["m", workspaceVehicle.mass_kg],
+        ["h_cg", workspaceVehicle.cg_height_m],
+        ["tw_f", workspaceVehicle.track_width_m],
+        ["tw_r", workspaceVehicle.track_width_m],
+      ];
+      for (const [key, value] of seededFromVehicle) {
+        if (typeof value !== "number" || !Number.isFinite(value)) continue;
         fieldOrigin.markFromUserRecord(key, `taken from your vehicle "${vehicleName}" in the workspace`);
       }
       setParams((p: any) => ({

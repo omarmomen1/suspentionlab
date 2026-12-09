@@ -12,6 +12,7 @@ import { promptModal } from "../../components/sim/ModalHost";
 import { FULL_CAR_MASS_INPUT_LABEL, fullCarMassNote, fullCarTotalMassKg } from "../../lib/fullCarMass";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
+import { keysCarriedBy } from "../../lib/numberProvenance";
 
 /** The full-car inputs that carry a provenance badge. */
 type FullCarNumberKey =
@@ -336,7 +337,10 @@ function FullCarDashboard() {
         }
         if (data.params) {
           setParams((prev: any) => ({ ...prev, ...data.params }));
-          for (const key of FULL_CAR_KEYS) {
+          // Only the fields the saved setup actually carried are the user's own. A profile
+          // saved before a field existed leaves that field on its default, and marking it
+          // YOURS would claim a number the record never held.
+          for (const key of keysCarriedBy(data.params, FULL_CAR_KEYS)) {
             fieldOrigin.markFromUserRecord(key, `loaded from your saved setup "${data.name}" in the Garage`);
           }
           showToast(`Loaded "${data.name}" from Garage`, "success");

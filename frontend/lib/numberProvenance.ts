@@ -57,3 +57,19 @@ export function userInput(reason: string): NumberOrigin {
 export function derived(reason: string): NumberOrigin {
   return { kind: "DERIVED", reason };
 }
+
+/**
+ * The keys a loaded record actually carried.
+ *
+ * A field the record did not carry keeps whatever it had, so it must not be marked as the
+ * user's own: a profile saved before a field existed would otherwise badge a default with
+ * YOURS, which is a false claim about where the number came from. A carried value of 0 is a
+ * real value and counts as carried; only a missing or null field does not.
+ */
+export function keysCarriedBy<K extends string>(
+  record: Record<string, unknown> | null | undefined,
+  keys: readonly K[],
+): K[] {
+  if (!record) return [];
+  return keys.filter((k) => record[k] !== undefined && record[k] !== null);
+}

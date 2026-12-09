@@ -7,6 +7,7 @@ import {
   PROVENANCE_TONE,
   assumedDefault,
   derived,
+  keysCarriedBy,
   userInput,
 } from "../lib/numberProvenance";
 
@@ -164,5 +165,44 @@ describe("result readouts say they are derived", () => {
 
   it("puts the reason on the badge element, not only the badge word", () => {
     expect(badge).toContain("title={reason ?");
+  });
+});
+
+describe("a loaded setup only claims the fields it actually carried", () => {
+  it("excludes keys the record did not carry", () => {
+    // A profile saved before a field existed carries the older set only. The missing keys
+    // keep their default, and a default is not the user's own number.
+    const carried = keysCarriedBy({ m_s: 1298, I_x: 480 }, ["m_s", "I_x", "k_arb_f", "tw_f"]);
+    expect(carried).toEqual(["m_s", "I_x"]);
+  });
+
+  it("counts a carried zero as carried, because zero is a value the user saved", () => {
+    expect(keysCarriedBy({ c_f: 0 }, ["c_f"])).toEqual(["c_f"]);
+  });
+
+  it("treats a null field as not carried", () => {
+    expect(keysCarriedBy({ c_f: null }, ["c_f"])).toEqual([]);
+  });
+
+  it("returns nothing for a record that is absent", () => {
+    expect(keysCarriedBy(undefined, ["m_s"])).toEqual([]);
+    expect(keysCarriedBy(null, ["m_s"])).toEqual([]);
+  });
+
+  it("returns every key for a complete record", () => {
+    const keys = ["m_s", "I_x", "k_arb_f"] as const;
+    expect(keysCarriedBy({ m_s: 1, I_x: 2, k_arb_f: 3 }, keys)).toEqual([...keys]);
+  });
+
+  it("is what the full-car Garage load marks from, so a partial profile cannot badge a default YOURS", () => {
+    const page = readFileSync(path.resolve(process.cwd(), "app/full-car/page.tsx"), "utf8");
+    expect(page).toContain("keysCarriedBy(data.params, FULL_CAR_KEYS)");
+    expect(page).not.toContain("for (const key of FULL_CAR_KEYS) {\n            fieldOrigin.markFromUserRecord");
+  });
+
+  it("is what the handling workspace seed marks from, so a vehicle with no mass cannot badge a default YOURS", () => {
+    const page = readFileSync(path.resolve(process.cwd(), "app/handling/page.tsx"), "utf8");
+    expect(page).toContain("seededFromVehicle");
+    expect(page).toContain('if (typeof value !== "number" || !Number.isFinite(value)) continue;');
   });
 });
