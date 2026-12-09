@@ -107,7 +107,10 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   // solver's diagnostics. What it must NOT say is that nothing ran: a dropped
   // connection is also what a request that reached the API and was still solving
   // looks like, and the page cannot tell those apart.
-  if ((err as any)?.network === true || isUnansweredProblem({ status, requestId, code })) {
+  // A page that stored the sentence as a string has still got a request that never got
+  // an answer, not a solver failure. The sentence is ours, so it can be recognised.
+  const storedAsSentence = typeof err === "string" && err.trim() === NETWORK_FAILURE_MESSAGE;
+  if ((err as any)?.network === true || storedAsSentence || isUnansweredProblem({ status, requestId, code })) {
     return {
       cause: "The page received no answer from the server, so this request has no result.",
       impact:
@@ -121,7 +124,7 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
       whyFailed: "The connection dropped, or the request never left the browser.",
       whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
       whatCannotBeClaimed: "Any result from this request. The page never received one.",
-      whatUserCanDoNext: "Check the connection, then retry. A retry is a new run.",
+      whatUserCanDoNext: "Try again in a few seconds. A retry is a new run.",
       requestId,
       rawDetails: detailText,
       severity: "NETWORK",
@@ -412,7 +415,7 @@ export default function EngineeringErrorDisplay({
             <AlertTriangle size={18} className="text-gray-300" />
           </div>
           <div>
-            <h3 className="font-extrabold text-sm text-white tracking-tight">The server could not be reached</h3>
+            <h3 className="font-extrabold text-sm text-white tracking-tight">The server is not answering yet</h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-300">{NETWORK_FAILURE_MESSAGE}</p>
             <p data-testid="engineering-error-network-charge" className="mt-1 text-xs leading-relaxed text-gray-400">
               {NETWORK_CHARGE_NOTE}
