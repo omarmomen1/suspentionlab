@@ -61,10 +61,38 @@ def test_reference_circuits_are_closed_monotonic_and_non_intersecting():
         assert len(track.sector_splits) >= 3
 
 
-# The Spa solve costs about 0.46 s of process time on an idle box. The budget is roughly three
-# times that, so it catches a solver that has become several times slower, which is the only
-# change worth a red test here.
+# The Spa solve costs about 0.37 s of process time on an idle development box and about 1.9 s on
+# a shared CI runner, so a fixed number of seconds cannot tell "this machine is slower" from "the
+# solver got slower": it reds at random and teaches everyone to ignore the red. The budget is
+# derived instead from a calibration workload measured on the same machine, in the same process,
+# immediately before the solve.
+CALIBRATION_REPS = 2000
+# The solve costs about 4.3 calibration units on an idle box (0.37 s against 0.086 s). The budget
+# is 12 units, roughly three times that, so it still catches a solver that has become several
+# times slower while tolerating a slower CPU. On a fast machine the floor below keeps the budget
+# at the 1.5 s this guard has used since #496, so the guard is never looser there than it was.
 SOLVE_CPU_BUDGET_S = 1.5
+SOLVE_CPU_BUDGET_CALIBRATION_UNITS = 12.0
+
+
+def _calibration_cpu_s(reps: int = CALIBRATION_REPS) -> float:
+    """A fixed numpy workload, identical on every machine, timed in process time.
+
+    Its cost tracks the CPU the solve uses, so solve time expressed in these units is a property
+    of the solver rather than of the runner it landed on.
+    """
+    a = np.arange(1200, dtype=float).reshape(40, 30)
+    b = np.arange(900, dtype=float).reshape(30, 30)
+    eye = np.eye(30) * 30.0
+    acc = 0.0
+    t0 = time.process_time()
+    for _ in range(reps):
+        c = a @ b
+        acc += float(np.linalg.solve(b + eye, c[0]).sum())
+        acc += float(np.sqrt(np.abs(np.sin(c))).sum())
+    if acc == 0.0:  # keep the work observable to the interpreter
+        raise AssertionError("calibration workload produced no result")
+    return time.process_time() - t0
 # Liveness only. If a solve cannot finish inside this much wall clock it is hung, not slow, and
 # the shard should fail rather than wait. This is deliberately far above any real solve time so
 # that a busy runner cannot cross it: a co-tenant can stretch wall clock by several times, and
@@ -100,11 +128,19 @@ def test_gt3_on_spa_converges_with_realistic_lap_time(record_property):
     record_property("spa_solve_wall_s", f"{wall_s:.3f}")
     record_property("spa_lap_time_s", f"{res.lap_time_s:.3f}")
 
-    assert cpu_s < SOLVE_CPU_BUDGET_S, (
-        f"the Spa solve used {cpu_s:.3f} s of process time, over the {SOLVE_CPU_BUDGET_S:g} s "
-        f"budget (wall {wall_s:.3f} s, lap time {res.lap_time_s:.3f} s). Process time is CPU this "
-        f"process actually consumed, so a loaded runner does not move it: this is the solver "
-        f"getting slower. On an idle box the solve costs about 0.46 s."
+    calibration_s = _calibration_cpu_s()
+    budget_s = max(SOLVE_CPU_BUDGET_S, SOLVE_CPU_BUDGET_CALIBRATION_UNITS * calibration_s)
+    record_property("spa_calibration_cpu_s", f"{calibration_s:.4f}")
+    record_property("spa_solve_budget_s", f"{budget_s:.3f}")
+
+    assert cpu_s < budget_s, (
+        f"the Spa solve used {cpu_s:.3f} s of process time, over the {budget_s:.3f} s budget "
+        f"(wall {wall_s:.3f} s, lap time {res.lap_time_s:.3f} s). The budget is the larger of "
+        f"{SOLVE_CPU_BUDGET_S:g} s and {SOLVE_CPU_BUDGET_CALIBRATION_UNITS:g} calibration units, "
+        f"and this machine's calibration unit measured {calibration_s:.4f} s, so the solve cost "
+        f"{cpu_s / calibration_s:.1f} units against a budget of "
+        f"{budget_s / calibration_s:.1f}. Expressed in units, a slower CPU does not move the "
+        f"number: this is the solver getting slower."
     )
     assert wall_s < SOLVE_WALL_CEILING_S, (
         f"the Spa solve took {wall_s:.1f} s of wall clock, past the {SOLVE_WALL_CEILING_S:g} s "
