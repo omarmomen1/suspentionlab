@@ -53,7 +53,11 @@ export default function EngineeringMetric({
       className={`p-4 rounded-2xl bg-[#111116] border border-white/[0.08] relative flex flex-col justify-between transition-all hover:border-white/15 ${className}`}
     >
       {/* Top Header: Label, State Badge, Why Button */}
-      <div className="flex items-center justify-between gap-2 mb-2">
+      {/* Title on its own line, badge cluster below it, at every width. Wrapping
+          the row only when a label does not fit would put the badge beside the
+          title on some cards and below it on others as soon as the container
+          width changes or a card is added, and the row would go ragged. */}
+      <div className="flex flex-col items-start gap-2 mb-2">
         <div className="text-xs font-semibold text-gray-400 uppercase tracking-wider truncate font-sans">
           {label}
         </div>
