@@ -11,6 +11,7 @@ import dataclasses
 
 import pytest
 
+from suspensionlab.apexsim.presets import fsae_preset
 from suspensionlab.apexsim.truth_registry import SI_UNITS, Provenance
 from suspensionlab.physics.vehicle_presets import (
     ASSUMED_DEFAULT_PROVENANCE,
@@ -60,13 +61,26 @@ def test_the_units_are_the_units_the_manifest_uses_for_the_same_kind_of_quantity
 
 
 def test_an_uncertainty_is_stated_only_where_the_manifest_states_one(spec):
-    """Springs and dampers carry the manifest's class-typical figures; the rest carry none."""
+    """Springs and dampers carry the manifest's own figures; the rest carry none.
+
+    The figures are read from the manifest rather than retyped, so this checks the claim the source
+    refs make: the spec's spring and damper uncertainties are the manifest's class-typical ones.
+    """
+    quantities = fsae_preset().quantities
     described = spec.rate_quantities()
 
-    assert described["k_sf"].uncertainty_rel == pytest.approx(0.25)
-    assert described["k_sr"].uncertainty_rel == pytest.approx(0.25)
-    assert described["c_f"].uncertainty_rel == pytest.approx(0.35)
-    assert described["c_r"].uncertainty_rel == pytest.approx(0.35)
+    assert described["k_sf"].uncertainty_rel == pytest.approx(
+        quantities["spring_rate_front_n_per_m"].uncertainty_rel
+    )
+    assert described["k_sr"].uncertainty_rel == pytest.approx(
+        quantities["spring_rate_rear_n_per_m"].uncertainty_rel
+    )
+    assert described["c_f"].uncertainty_rel == pytest.approx(
+        quantities["damper_bump_front_n_s_per_m"].uncertainty_rel
+    )
+    assert described["c_r"].uncertainty_rel == pytest.approx(
+        quantities["damper_bump_rear_n_s_per_m"].uncertainty_rel
+    )
     for name in ("MR_f", "MR_r", "k_arb_f", "k_arb_r", "k_tf", "k_tr"):
         assert described[name].uncertainty_rel is None, name
 
