@@ -85,6 +85,13 @@ import FourFootprintsSVG from "../../components/v2/instruments/FourFootprintsSVG
 import type { FullCarLoadParams } from "../../lib/v2/phase4";
 import { springRateLabel } from "../../lib/springRateAxis";
 
+import { arbRateLabel } from "../../lib/arbRateAxis";
+
+/** The full-car solver takes k_arb_f and k_arb_r at the wheel, and the field is quoted in
+ *  ARB_WHEEL_RATE_UNIT; lib/units.ts documents the other quantity that also travels as an
+ *  "ARB rate" (roll stiffness, Nm/rad), which this page does not take. */
+export const FULL_CAR_ARB_LABEL = arbRateLabel("wheel");
+
 /** full_car.py models four corners and applies the motion ratio (its heave stiffness is
  *  2(k_sf + k_sr) MR^2), so the spring field is a rate at the spring seat, per corner. */
 export const FULL_CAR_SPRING_RATE_LABEL = springRateLabel("seat", FULL_CAR_BASIS);
@@ -649,14 +656,14 @@ function FullCarDashboard() {
               <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_uf} unit="kg" {...paramProps("m_uf")} />
               <ParameterInput label={FULL_CAR_SPRING_RATE_LABEL} val={params.k_sf} unit="N/m" step={500} {...paramProps("k_sf")} />
               <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_f} unit="N·s/m" step={50} {...paramProps("c_f")} />
-              <ParameterInput label="Anti-Roll Bar" val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_f")} />
+              <ParameterInput label={FULL_CAR_ARB_LABEL} val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_f")} />
               <ParameterInput label="Track Width" val={params.tw_f} unit="m" step={0.05} {...paramProps("tw_f")} />
             </ParamSection>
             <ParamSection title="Rear Axle">
               <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_ur} unit="kg" {...paramProps("m_ur")} />
               <ParameterInput label={FULL_CAR_SPRING_RATE_LABEL} val={params.k_sr} unit="N/m" step={500} {...paramProps("k_sr")} />
               <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_r} unit="N·s/m" step={50} {...paramProps("c_r")} />
-              <ParameterInput label="Anti-Roll Bar" val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_r")} />
+              <ParameterInput label={FULL_CAR_ARB_LABEL} val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_r")} />
               <ParameterInput label="Track Width" val={params.tw_r} unit="m" step={0.05} {...paramProps("tw_r")} />
             </ParamSection>
             <ParamSection title="Environment">

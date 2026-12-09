@@ -56,6 +56,13 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import { ReferenceLapDisclosure } from "../../components/sim/ReferenceLapDisclosure";
 import VerdictRail from "../../components/v2/VerdictRail";
 
+import { springRateLabel } from "../../lib/springRateAxis";
+
+/** The lap engine multiplies this field by the motion ratio squared
+ *  (apexsim/lap_engine.py:309-312, _wheel_rates), so the number typed here is a rate at the
+ *  spring seat and the wheel rate is what the solver uses. */
+export const LAP_SIM_SPRING_RATE_LABEL = springRateLabel("seat");
+
 const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
 // ─── Types & Contracts ────────────────────────────────────────────────────────
@@ -2190,8 +2197,8 @@ export default function LapSimPage() {
                 <ParamSlider label="Aero Balance (% Front)" unit="%" value={cfg.aero_balance_front} min={35} max={65} step={1} onChange={(v) => updateCfg("aero_balance_front", v)} />
               </Section>
               <Section title="Coupled Suspension & Kinematics">
-                <ParamSlider label="Front Spring Rate" unit="N/mm" value={cfg.front_spring_rate} min={30} max={250} step={1} onChange={(v) => updateCfg("front_spring_rate", v)} />
-                <ParamSlider label="Rear Spring Rate" unit="N/mm" value={cfg.rear_spring_rate} min={30} max={250} step={1} onChange={(v) => updateCfg("rear_spring_rate", v)} />
+                <ParamSlider label={LAP_SIM_SPRING_RATE_LABEL} unit="N/mm" value={cfg.front_spring_rate} min={30} max={250} step={1} onChange={(v) => updateCfg("front_spring_rate", v)} />
+                <ParamSlider label={LAP_SIM_SPRING_RATE_LABEL} unit="N/mm" value={cfg.rear_spring_rate} min={30} max={250} step={1} onChange={(v) => updateCfg("rear_spring_rate", v)} />
                 <ParamSlider label="Front ARB Wheel Rate" unit="N/mm" value={cfg.front_arb} min={5} max={150} step={1} onChange={(v) => updateCfg("front_arb", v)} highlight />
                 <ParamSlider label="Rear ARB Wheel Rate" unit="N/mm" value={cfg.rear_arb} min={5} max={120} step={1} onChange={(v) => updateCfg("rear_arb", v)} highlight />
                 <ParamSlider label="Front Roll Center Height" unit="mm" value={cfg.front_rc_height} min={-20} max={150} step={1} onChange={(v) => updateCfg("front_rc_height", v)} />

@@ -100,6 +100,16 @@ import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisatio
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
 
+import { arbRateLabel } from "../../lib/arbRateAxis";
+
+/** The handling model forms axle roll stiffness as 0.5 * K_spring * track^2 + K_arb
+ *  (physics/handling_model.py), so this page's bar is the roll-stiffness term in Nm/rad,
+ *  not the wheel rate the setup diff and the sensitivity page quote. */
+export const HANDLING_ARB_F_LABEL = arbRateLabel("roll", "F");
+export const HANDLING_ARB_R_LABEL = arbRateLabel("roll", "R");
+export const HANDLING_ARB_FRONT_INPUT_LABEL = arbRateLabel("roll", "front");
+export const HANDLING_ARB_REAR_INPUT_LABEL = arbRateLabel("roll", "rear");
+
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
   const l = darkLayout(spec as any) as any;
@@ -778,8 +788,8 @@ function HandlingDashboard() {
             { label: "Unsprung mass R", value: params.m_ur.toFixed(1), unit: "kg/axle" },
             { label: `Spring F (${SPRING_RATE_AXIS_TEXT.wheel})`, value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: "Spring R (wheel)", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
-            { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
-            { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
+            { label: HANDLING_ARB_F_LABEL, value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
+            { label: HANDLING_ARB_R_LABEL, value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
             { label: HANDLING_AERO_LABEL, value: params.C_l.toFixed(2), unit: "" },
             { label: "Drag coefficient Cd", value: params.C_d.toFixed(2), unit: "" },
@@ -871,7 +881,7 @@ the badge for where its current value came from. &quot;Roll
                 {...paramProps("K_spring_r")}
               />
               <ParameterInput
-                label="Front ARB Stiffness"
+                label={HANDLING_ARB_FRONT_INPUT_LABEL}
                 hint="Nm/rad (roll moment, not wheel rate)"
                 hintTitle="Roll moment per radian, Nm/rad: this is already a roll stiffness, not a rate measured at the wheel."
                 val={params.K_arb_f}
@@ -881,7 +891,7 @@ the badge for where its current value came from. &quot;Roll
                 {...paramProps("K_arb_f")}
               />
               <ParameterInput
-                label="Rear ARB Stiffness"
+                label={HANDLING_ARB_REAR_INPUT_LABEL}
                 hint="Nm/rad (roll moment, not wheel rate)"
                 hintTitle="Roll moment per radian, Nm/rad: this is already a roll stiffness, not a rate measured at the wheel."
                 val={params.K_arb_r}
