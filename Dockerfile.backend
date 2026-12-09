@@ -77,12 +77,20 @@ COPY --chown=appuser:appgroup alembic/ /app/alembic/
 COPY --chown=appuser:appgroup alembic.ini /app/
 
 # Environment
-# Image build time, published by /health and /ready (no secrets, UTC).
-RUN date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
+# Image build identity, published by /health and /ready and printed in every report
+# (no secrets, UTC). The commit and the build time are written in one step, so a new
+# commit re-runs it and the two can never describe different builds. CI passes
+# GIT_COMMIT=${{ github.sha }} as a build arg; a Render build passes RENDER_GIT_COMMIT
+# to the build environment, so either name carries it.
+ARG GIT_COMMIT=""
+ARG RENDER_GIT_COMMIT=""
+RUN stamp="${GIT_COMMIT:-${RENDER_GIT_COMMIT:-}}"; \
+    printf '%s\n' "$stamp" > /app/BUILD_COMMIT \
+    && date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
 ENV PYTHONPATH="/app/src"
 ENV ENVIRONMENT="PROD"
 # Real build id for reports and signed records (wave 54). Empty means the app reports UNSET.
-ARG GIT_COMMIT=""
+# Declared above, next to the stamp it keys, so the value is not reset here.
 ENV GIT_COMMIT=${GIT_COMMIT}
 # Ensure Python output is not buffered (critical for log streaming in K8s)
 ENV PYTHONUNBUFFERED=1
