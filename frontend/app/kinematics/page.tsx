@@ -402,8 +402,8 @@ function plotLayout(
 }
 
 // Dark surface, one lime accent (the signal colour in the theme), no orange.
-// violet, amber, orange and candidateAmber were all the same #F59E0B orange under four
-// names, so this page carried orange in its KPI cards and two chart traces.
+// The palette used to carry four names (violet, amber, orange, candidateAmber) for one
+// single amber colour, so this page showed orange in its KPI cards and two chart traces.
 const COLORS = {
   cyan: "#06B6D4",
   violet: "#8B5CF6",

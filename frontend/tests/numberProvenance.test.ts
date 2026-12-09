@@ -21,6 +21,7 @@ const controls = readFileSync(
 );
 const qcarPage = readFileSync(path.resolve(process.cwd(), "app/quarter-car/page.tsx"), "utf8");
 const handlingPage = readFileSync(path.resolve(process.cwd(), "app/handling/page.tsx"), "utf8");
+const fullCarPage = readFileSync(path.resolve(process.cwd(), "app/full-car/page.tsx"), "utf8");
 const qcarParams = readFileSync(path.resolve(process.cwd(), "lib/qcarParams.ts"), "utf8");
 const cockpitCard = readFileSync(path.resolve(process.cwd(), "components/studio/CockpitCard.tsx"), "utf8");
 const badge = readFileSync(path.resolve(process.cwd(), "components/sim/ProvenanceBadge.tsx"), "utf8");
@@ -112,6 +113,33 @@ describe("handling labels what it can and claims nothing it cannot", () => {
 
   it("never calls a typed or default input measured", () => {
     expect(handlingPage).not.toContain('"MEASURED"');
+  });
+});
+
+describe("the 7-DOF full-car page labels its numbers like the other studios", () => {
+  it("badges every editable vehicle input", () => {
+    for (const key of [
+      "m_s", "I_x", "I_y", "L", "weight_dist",
+      "m_uf", "k_sf", "c_f", "k_arb_f", "tw_f",
+      "m_ur", "k_sr", "c_r", "k_arb_r", "tw_r",
+      "speed_kph", "p_amp",
+    ]) {
+      expect(fullCarPage).toContain(`{...paramProps("${key}")}`);
+    }
+  });
+
+  it("records a saved setup as the source of the values", () => {
+    expect(fullCarPage).toContain("loaded from your saved setup");
+    expect(fullCarPage).toContain("markFromUserRecord");
+  });
+
+  it("records a preset as an example rather than the user's car", () => {
+    expect(fullCarPage).toContain("example preset");
+    expect(fullCarPage).toContain("markAssumed");
+  });
+
+  it("never calls a typed or default input measured", () => {
+    expect(fullCarPage).not.toContain('"MEASURED"');
   });
 });
 
