@@ -12,6 +12,13 @@ import { CockpitNumber, panelClassName, panelVisibility } from "../../components
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
 import { nvhTransmissibility } from "../../lib/nvhTransmissibility";
+import { springRateLabel } from "../../lib/springRateAxis";
+
+/** The page passes the rate through unchanged: lib/nvhTransmissibility.ts documents its k_s as
+ *  "suspension spring rate at the wheel" and models no motion ratio, and the note beside the
+ *  input says the same. So neither "at the spring seat" nor "at the wheel" describes the number
+ *  the user typed; the label states the gap rather than picking one. */
+export const NVH_SPRING_RATE_LABEL = springRateLabel("unresolved");
 
 const DEFAULT_PARAMS = {
   m_s: 300.0,
@@ -71,7 +78,7 @@ function NVHDashboard() {
   const rows = [
     { label: "Sprung mass", value: fmtInt(params.m_s), unit: "kg" },
     { label: "Unsprung mass", value: fmtInt(params.m_u), unit: "kg" },
-    { label: "Spring rate", value: fmtInt(params.k_s), unit: "N/m" },
+    { label: NVH_SPRING_RATE_LABEL, value: fmtInt(params.k_s), unit: "N/m" },
     { label: "Damping", value: fmtInt(params.c), unit: "Ns/m" },
     { label: "Tire stiffness", value: fmtInt(params.k_t), unit: "N/m" },
     { label: "Bushing stiffness (in series with the spring)", value: fmtInt(params.bushing_stiffness), unit: "N/m" },
@@ -117,7 +124,7 @@ function NVHDashboard() {
             <ParamGroup title="Mass and stiffness">
               <ParamInput id="nvh-m-s" label="Sprung mass" unit="kg" value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />
               <ParamInput id="nvh-m-u" label="Unsprung mass" unit="kg" value={params.m_u} onChange={(v) => setParams({ ...params, m_u: v })} />
-              <ParamInput id="nvh-k-s" label="Spring rate, at the spring" unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
+              <ParamInput id="nvh-k-s" label={NVH_SPRING_RATE_LABEL} unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
               <ParamInput id="nvh-c" label="Damping" unit="Ns/m" step={50} value={params.c} onChange={(v) => setParams({ ...params, c: v })} />
               <ParamInput id="nvh-k-t" label="Tire stiffness" unit="N/m" step={10000} value={params.k_t} onChange={(v) => setParams({ ...params, k_t: v })} />
             </ParamGroup>

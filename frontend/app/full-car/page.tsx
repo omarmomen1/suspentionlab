@@ -2,7 +2,7 @@
 // Full Car Page
 
 "use client";
-import { fullCarCornerLabel, FULL_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
+import { FULL_CAR_BASIS, fullCarCornerLabel, FULL_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { useState, useRef, Suspense, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
@@ -83,6 +83,19 @@ import { maxOf, minOf } from "../../lib/array";
 import EmptyState from "../../components/v2/EmptyState";
 import FourFootprintsSVG from "../../components/v2/instruments/FourFootprintsSVG";
 import type { FullCarLoadParams } from "../../lib/v2/phase4";
+import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
+
+import { arbRateLabel } from "../../lib/arbRateAxis";
+
+/** The full-car solver takes k_arb_f and k_arb_r at the wheel, and the field is quoted in
+ *  ARB_WHEEL_RATE_UNIT; lib/units.ts documents the other quantity that also travels as an
+ *  "ARB rate" (roll stiffness, Nm/rad), which this page does not take. */
+export const fullCarArbLabel = (axle: "Front" | "Rear") => `${axle} ${arbRateLabel("wheel")}`;
+
+/** full_car.py models four corners and applies the motion ratio (its heave stiffness is
+ *  2(k_sf + k_sr) MR^2), so the spring field is a rate at the spring seat, per corner. */
+export const fullCarSpringRateLabel = (axle: "Front" | "Rear") =>
+  `${axle} Spring Rate (${FULL_CAR_BASIS}, ${SPRING_RATE_AXIS_TEXT.seat})`;
 
 // One WebGL canvas on this route, loaded only in the browser.
 const AttitudeModel3D = dynamic(() => import("../../components/v2/instruments/AttitudeModel3D"), {
@@ -642,16 +655,16 @@ function FullCarDashboard() {
             <ParamSection title="Front Axle">
               <p className="text-xs text-gray-400" data-testid="full-car-basis-note">{FULL_CAR_BASIS_NOTE}</p>
               <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_uf} unit="kg" {...paramProps("m_uf")} />
-              <ParameterInput label={fullCarCornerLabel("Spring Rate")} val={params.k_sf} unit="N/m" step={500} {...paramProps("k_sf")} />
+              <ParameterInput label={fullCarSpringRateLabel("Front")} val={params.k_sf} unit="N/m" step={500} {...paramProps("k_sf")} />
               <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_f} unit="N·s/m" step={50} {...paramProps("c_f")} />
-              <ParameterInput label="Anti-Roll Bar" val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_f")} />
+              <ParameterInput label={fullCarArbLabel("Front")} val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_f")} />
               <ParameterInput label="Track Width" val={params.tw_f} unit="m" step={0.05} {...paramProps("tw_f")} />
             </ParamSection>
             <ParamSection title="Rear Axle">
               <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_ur} unit="kg" {...paramProps("m_ur")} />
-              <ParameterInput label={fullCarCornerLabel("Spring Rate")} val={params.k_sr} unit="N/m" step={500} {...paramProps("k_sr")} />
+              <ParameterInput label={fullCarSpringRateLabel("Rear")} val={params.k_sr} unit="N/m" step={500} {...paramProps("k_sr")} />
               <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_r} unit="N·s/m" step={50} {...paramProps("c_r")} />
-              <ParameterInput label="Anti-Roll Bar" val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_r")} />
+              <ParameterInput label={fullCarArbLabel("Rear")} val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_r")} />
               <ParameterInput label="Track Width" val={params.tw_r} unit="m" step={0.05} {...paramProps("tw_r")} />
             </ParamSection>
             <ParamSection title="Environment">

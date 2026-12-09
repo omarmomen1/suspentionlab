@@ -19,6 +19,7 @@ import { LIME, MUTED } from "../../lib/chartTheme";
 import { ACTIVE_PANELS as PANELS, ACTIVE_INVENTORY as INVENTORY } from "./inventory";
 import { hoverLabel } from "../../components/sim/theme";
 import { cornerBasisNotice, springRateHint, wheelRateNPerM } from "../../lib/activeBasis";
+import { springRateLabel } from "../../lib/springRateAxis";
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 
@@ -207,7 +208,7 @@ function ActiveSuspensionDashboard() {
     { label: "MR base damping", value: String(params.c_min), unit: "Ns/m" },
     { label: "Sprung mass (per corner)", value: String(params.m_s), unit: "kg" },
     { label: "Unsprung mass (per corner)", value: String(params.m_u), unit: "kg" },
-    { label: "Spring rate (at seat)", value: String(params.k_s), unit: "N/m" },
+    { label: springRateLabel("seat"), value: String(params.k_s), unit: "N/m" },
     { label: "Wheel rate", value: wheelRateNPerM(params.k_s, params.MR).toFixed(1), unit: "N/m" },
     { label: "Tire stiffness", value: String(params.k_t), unit: "N/m" },
     { label: "Motion ratio", value: String(params.MR) },

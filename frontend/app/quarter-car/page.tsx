@@ -50,6 +50,7 @@ import KPIRibbon from "../../components/quarter-car/KPIRibbon";
 import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
+import { springRateLabel } from "../../lib/springRateAxis";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
 import {
   createHistory,
@@ -125,6 +126,10 @@ type SimResult =
 type Status = "good" | "warn" | "bad" | "neutral";
 type Toast  = { msg: string; type: "success" | "error" | "info" };
 /** The quarter-car inputs that carry a provenance badge. */
+/** k_s is the rate at the spring seat; the page multiplies it by MR^2 to show the wheel
+ *  rate two rows below, so the label says which one the input takes. */
+export const QUARTER_CAR_SPRING_RATE_LABEL = springRateLabel("seat");
+
 type QCarNumberKey = "m_s" | "m_u" | "k_s" | "c" | "k_t" | "MR";
 
 // ————————————————— KPI helpers —————————————————————————————————————————————————
@@ -660,7 +665,7 @@ function QuarterCarDashboard() {
           rows: [
             { label: "Sprung mass", value: Number(params.m_s).toFixed(0), unit: "kg" },
             { label: "Unsprung mass", value: Number(params.m_u).toFixed(0), unit: "kg" },
-            { label: "Spring rate", value: Number(params.k_s).toFixed(0), unit: "N/m" },
+            { label: QUARTER_CAR_SPRING_RATE_LABEL, value: Number(params.k_s).toFixed(0), unit: "N/m" },
             { label: "Damping (at damper)", value: Number(params.c).toFixed(0), unit: "Ns/m" },
             { label: "Wheel damping", value: wheelDampingNPerM(Number(params.c), Number(params.MR)).toFixed(1), unit: "Ns/m" },
             { label: "Tire stiffness", value: Number(params.k_t).toFixed(0), unit: "N/m" },
@@ -692,7 +697,7 @@ function QuarterCarDashboard() {
               <ParameterInput label="Unsprung Mass" val={params.m_u} unit="kg"    min={1}    hasError={params.m_u <= 0} {...paramProps("m_u")} />
             </ParamSection>
             <ParamSection title="Suspension">
-              <ParameterInput label="Spring Rate"    val={params.k_s} unit="N/m"   step={500} hasError={params.k_s <= 0} {...paramProps("k_s")} />
+              <ParameterInput label={QUARTER_CAR_SPRING_RATE_LABEL} val={params.k_s} unit="N/m"   step={500} hasError={params.k_s <= 0} {...paramProps("k_s")} />
               <ParameterInput label="Damper rate" val={params.c} unit="N·s/m" step={50} hasError={params.c <= 0} hint={dampingBasisHint(params.c, params.MR)} hintTitle={dampingBasisTitle(params.c, params.MR)} hintBelow {...paramProps("c")} />
               <ParameterInput label="Tire Stiffness" val={params.k_t} unit="N/m"   step={5000} hasError={params.k_t <= 0} {...paramProps("k_t")} />
               <ParameterInput label="Motion Ratio (spring/wheel)"   val={params.MR}  unit="—"     step={0.01} min={0.1} hasError={params.MR <= 0} {...paramProps("MR")} />

@@ -20,6 +20,14 @@ import { batchRunPolicy, browserStorage, loadLastRun, optimizeRunKey, saveLastRu
 import { describeBaseParamsProvenance, optimizeBaseParams } from "../../lib/optimizeBaseParams";
 import { useBatchRunControl } from "../../lib/useBatchRunControl";
 import { OPTIMIZE_INVENTORY, OPTIMIZE_NUMBERS, OPTIMIZE_PANELS } from "./inventory";
+import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
+
+/**
+ * The optimiser derives the wheel rate as k_s * MR^2 (lib/optimizeBaseParams.ts:38-39), so the
+ * number is a rate at the spring seat. The KPI keeps its own name: it is the best compromise,
+ * not just any spring rate, so it takes the axis words and supplies the name itself.
+ */
+export const OPTIMIZE_SPRING_RATE_LABEL = `Best compromise spring rate (${SPRING_RATE_AXIS_TEXT.seat})`;
 
 const isOptimal = (c: ParetoCandidate) => c.pareto_rank === 0 || c.is_pareto_optimal;
 const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
@@ -207,7 +215,7 @@ function OptimizeContent() {
       case "optimize.number.feasible_count":
         return { id, label: "Feasible designs", value: String(frontierData.feasible_count), tone: "plain" };
       case "optimize.number.best_ks":
-        return best && finite(best.params.k_s) ? { id, label: "Best compromise spring rate", value: best.params.k_s.toLocaleString("en-US"), unit: "N/m" } : null;
+        return best && finite(best.params.k_s) ? { id, label: OPTIMIZE_SPRING_RATE_LABEL, value: best.params.k_s.toLocaleString("en-US"), unit: "N/m" } : null;
       case "optimize.number.best_c":
         return best && finite(best.params.c) ? { id, label: "Best compromise damping", value: best.params.c.toLocaleString("en-US"), unit: "Ns/m" } : null;
       case "optimize.number.evaluated":
