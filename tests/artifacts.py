@@ -10,6 +10,7 @@ Nothing here invents data. An artifact is only satisfied by a real producer run.
 """
 from __future__ import annotations
 
+import os
 import pathlib
 import re
 from dataclasses import dataclass
@@ -159,15 +160,37 @@ class Artifact:
 
 
 def _producer_for(path: str):
+    """The script that produces an artifact: the one that names the file, and repeats most of its name.
+
+    A phase prefix alone is not an identity. `phase3c_validation_results` and `phase3c1_*` share
+    `phase3c`, so the first script in sorted order that merely mentions the prefix was chosen as the
+    producer even when it only reads the file. That is what mapped the phase 3C results JSON to
+    `run_phase3c1_integrity_audit.py`, which reads it and never writes it: `--run` executed a
+    consumer, the producer never ran, and the chain stopped on a FileNotFoundError with the cause
+    invisible. The same rule mis-mapped 32 of the 125 declared artifacts.
+
+    A producer must therefore name the artifact's file in its own source. Among the scripts that do,
+    the one whose name repeats the longest run of the artifact's name wins, and sorted order breaks
+    ties. When no script names the file, nothing in the repository produces it and the honest answer
+    is None, not a guess.
+    """
     stem = pathlib.Path(path).stem
+    name = pathlib.Path(path).name
     match = re.match(r"(phase[0-9a-z]+)", stem)
     if not match:
         return None
     prefix = match.group(1)
+    best = None
     for script in sorted((ROOT / "scripts").glob("*.py")):
-        if prefix in script.stem:
-            return str(script.relative_to(ROOT))
-    return None
+        script_stem = script.stem[4:] if script.stem.startswith("run_") else script.stem
+        if prefix not in script_stem:
+            continue
+        if name not in script.read_text(encoding="utf-8", errors="ignore"):
+            continue
+        shared = os.path.commonprefix([stem, script_stem])
+        if best is None or len(shared) > best[0]:
+            best = (len(shared), script)
+    return str(best[1].relative_to(ROOT)) if best else None
 
 
 def discover() -> List[Artifact]:
