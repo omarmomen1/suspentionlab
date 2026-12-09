@@ -320,8 +320,14 @@ app.include_router(durability_router, prefix="/api/v1", dependencies=[Depends(in
 app.include_router(durability_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
 
 from suspensionlab.backend.api.routes.model_validity_routes import router as model_validity_router
-app.include_router(model_validity_router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
-app.include_router(model_validity_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
+# Model validity runs no solver: POST /validity is range checks and dict checks over the
+# parameters the caller sent, and GET /validity/meta returns three band descriptions. The
+# inline guard meters one monthly simulation on entry, so mounting it here charged a run for
+# the validity card the quarter-car page fetches after every solve - one click, two runs - and
+# charged one for a GET that computes nothing. solver_gate already declares this route free
+# for the same reason. The rate limiter stays: cheap does not mean unlimited.
+app.include_router(model_validity_router, prefix="/api/v1", dependencies=[Depends(RateLimiter("rate_limit_simulate"))])
+app.include_router(model_validity_router, dependencies=[Depends(RateLimiter("rate_limit_simulate"))])
 
 from suspensionlab.backend.api.routes.vnv_routes import router as vnv_router
 app.include_router(vnv_router, prefix="/api/v1")
