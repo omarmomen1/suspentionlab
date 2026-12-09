@@ -495,13 +495,15 @@ def run_apexsim(car: Civic) -> List[Check]:
     ref = car.M * ay * car.h / car.tmean
     out.append(Check("apexsim", "AX.llt", f"side-to-side load transfer at the node of peak lateral g ({ay / G:.2f} g) (N)", one_side, ref,
                      _rel(one_side, ref), "one-side transfer = M a_y h / t (static equilibrium; tol 2%)", MEASURED_ONLY, judge(one_side, ref, 0.02),
-                     note=("peak lateral g itself depends on assumed tyre coefficients and is not checked here. This check fails "
-                           "for a physical reason, not an arithmetic one: the Civic static rollover threshold is "
-                           "t/(2h) = 1.43 g, ApexSim's peak node is 1.50 g because a_y carries no rollover cap, and with both "
-                           "axles at wheel lift the tyres can hold at most 5608 N of transfer against this 5890 N reference, "
-                           "-4.8%. The reference is a measured-car number and the limiter drops the unreactable remainder "
-                           "rather than inventing it. Before the convention fix the same check read -50%, with the rollover "
-                           "limit not reached, because each wheel carried half of dFz")))
+                     note=("peak lateral g itself depends on assumed tyre coefficients and is not checked here. The node now "
+                           "sits at 1.43 g, the Civic's static rollover threshold t/(2h), because a_y is capped there: above "
+                           "the threshold the inside wheels lift, and no tyre can react more transfer than it carries. With "
+                           "the cap in place the axle transfer agrees with M a_y h / t to 0.06 percent, 5601.5 N against "
+                           "5604.6 N. Before the cap the node sat at 1.50 g, above the threshold, and the tyres could hold "
+                           "only 5608 N of a 5890 N reference, -4.8 percent. The cap is a physical limit computed from the "
+                           "measured track and CG height, not a number chosen to make this check agree. Before the "
+                           "convention fix the same check read -50 percent, with the rollover limit never reached, because "
+                           "each wheel carried half of dFz")))
     out.append(Check("apexsim", "AX.confidence_tier", "solver's own confidence tier", r.confidence_tier, None, None,
                      "the solver labels this run by input provenance", ASSUMED_DEPENDENT, "INFO", ["tyres", "spring/damper rates", "aero", "powertrain"]))
     return out
@@ -575,7 +577,7 @@ COVERAGE = {
         "ApexSim skidpad and circuit lap times, all four presets: no measured lap or skidpad time exists for any preset or for the Civic, and the FSAE and GT3 presets are synthetic. A change there is the same model re-run with corrected arithmetic.",
         "ApexSim corner loads at its own peak lateral g: the reference uses the solver's own a_y. The only measured bound in it is the rollover threshold t / (2h) = 1.43 g.",
         "anything downstream of wheel loads inside the QSS lap sim (grip margin, lap times): no measured counterpart for the Civic.",
-        "the wheel-lift limiter: not exercised by any measured check at the level it acts. At 1 g the Civic is below its 1.43 g rollover threshold, so nothing lifts; its only engagement here is AX.llt at the model's own 1.50 g, where it caps the transfer the tyres cannot hold rather than matching a measured number.",
+        "the wheel-lift limiter: at 1 g the Civic is below its 1.43 g rollover threshold, so nothing lifts. Its only engagement in this harness is AX.llt, and there the rollover cap is what holds the node at the measured 1.43 g threshold, so the check passes on a measured bound rather than on a fitted number.",
         "the Golf replay not moving when the load-transfer convention changed (0 of 96 channel-horizon metrics) is not evidence the fix is right: it only shows the 14-DOF path does not call the fixed functions.",
     ],
 }
