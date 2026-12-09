@@ -87,22 +87,20 @@ export function assumptionNoticeLines(raw: unknown): AssumptionNoticeLine[] {
 }
 
 /**
- * The warnings the notices do not already say.
+ * The sentences to show when the server sent no structured notices.
  *
  * The server sends the same assumptions twice: a list of sentences in
- * `assumptions_warnings` and the same sentences as objects in `assumption_notices`.
- * Rendering both puts every assumption on the page twice, which reads as two separate
- * problems. A notice carries the sentence, so the notice is shown and the sentence it
- * repeats is dropped. A warning with no matching notice is kept, so nothing the server
- * said is lost if the two lists ever diverge.
+ * `assumptions_warnings` and the same sentences as objects in `assumption_notices`. The
+ * structured field is the one with the figure attached, so it is shown when it is there
+ * and the warnings list is dropped whole.
+ *
+ * Dropping by text match was the first attempt and it is the wrong rule: two equal
+ * strings are a coincidence of dual-writing, so a page that leans on the match will
+ * quietly delete a real repeated assumption the day one arrives. Presence of the field
+ * is the honest test.
  */
-export function warningsNotRepeatedByNotices(
-  warnings: string[],
-  notices: AssumptionNoticeLine[],
-): string[] {
-  if (!notices.length) return warnings;
-  const said = new Set(notices.map((n) => n.message.trim()));
-  return warnings.filter((w) => !said.has(w.trim()));
+export function warningsToShow(warnings: string[], notices: AssumptionNoticeLine[]): string[] {
+  return notices.length ? [] : warnings;
 }
 
 export interface HandlingRunDeps<P> {
@@ -145,7 +143,7 @@ export async function runHandlingAnalysis<P>(d: HandlingRunDeps<P>): Promise<voi
     d.set.provenance(diagRes.provenance);
     const notices = assumptionNoticeLines(diagRes.assumption_notices);
     const warnings = Array.isArray(diagRes.assumptions_warnings) ? diagRes.assumptions_warnings : [];
-    d.set.warnings(warningsNotRepeatedByNotices(warnings, notices));
+    d.set.warnings(warningsToShow(warnings, notices));
     d.set.notices?.(notices);
 
     const scenRes = await d.api.scenario(d.params, runId);
