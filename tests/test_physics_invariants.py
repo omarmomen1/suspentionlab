@@ -496,9 +496,13 @@ def _full_car_run(p: dict, *, lateral_g: float = 0.0, cg_mm: float = 350.0, ampl
 def test_full_car_rests_at_equilibrium_on_a_flat_road(name):
     """A flat road and no lateral g leave the body still: z_s, pitch and roll stay zero."""
     _, res = _full_car_run(LIVE_FULLCAR[name], amplitude=0.0)
-    assert max(abs(v) for v in res.z_s) < 1e-6
-    assert max(abs(v) for v in res.phi) < 1e-6
-    assert max(abs(v) for v in res.theta) < 1e-6
+    # The rest solution: no road input and no lateral g leave every body coordinate at its
+    # static equilibrium, which the model measures from, so the expected value is zero
+    # displacement. 1e-6 is the numerical tolerance on that solution, not a band on a result.
+    expected_rest = 0.0
+    assert max(abs(v - expected_rest) for v in res.z_s) < 1e-6
+    assert max(abs(v - expected_rest) for v in res.phi) < 1e-6
+    assert max(abs(v - expected_rest) for v in res.theta) < 1e-6
 
 
 @pytest.mark.parametrize("name", sorted(LIVE_FULLCAR))
@@ -573,7 +577,10 @@ def test_zero_slip_gives_zero_lateral_force_and_symmetry():
     """No slip, no force; and Fy(-alpha) = -Fy(alpha) for a symmetric tyre."""
     c = mf.TireCoeffs()
     _, fy0 = mf.calc_tire_forces(3000.0, 0.0, 0.0, 0.0, c)
-    assert abs(fy0) < 1e-6
+    # Pacejka: Fy is odd in slip angle, so at zero slip the expected force is zero. 1e-6 N is
+    # the numerical tolerance on that solution.
+    expected_fy0 = 0.0
+    assert abs(fy0 - expected_fy0) < 1e-6
     for deg in (1.0, 3.0, 6.0, 10.0):
         _, fp = mf.calc_tire_forces(3000.0, math.radians(deg), 0.0, 0.0, c)
         _, fm = mf.calc_tire_forces(3000.0, math.radians(-deg), 0.0, 0.0, c)
