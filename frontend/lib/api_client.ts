@@ -2892,6 +2892,35 @@ async function kinematicsPost<T>(
   return chargedRun ? { ...payload, run_id: chargedRun } : payload;
 }
 
+/**
+ * One figure the handling route supplied on the caller's behalf, as the server sends it.
+ *
+ * Shape taken from the backend model, `AssumptionNotice` in
+ * `src/suspensionlab/backend/api/routes/simulate/handling.py`, not from a stub: `code`,
+ * `message`, `assumed_value`, `unit`, `affects` and `assumed_values`. `assumed_value` is a
+ * required float there today; it is typed nullable here because an ignored-input notice is
+ * announced to carry null with an empty unit, and the reader must take both.
+ */
+export interface HandlingAssumptionNotice {
+  code: string;
+  message: string;
+  assumed_value: number | null;
+  unit: string;
+  affects: string[];
+  assumed_values?: Record<string, number> | null;
+}
+
+/** The keys the server's notice object carries. A captured response is checked against this
+ *  list, so a field the server adds or renames fails the suite until the type catches up. */
+export const HANDLING_ASSUMPTION_NOTICE_KEYS = [
+  "code",
+  "message",
+  "assumed_value",
+  "unit",
+  "affects",
+  "assumed_values",
+] as const;
+
 export class HandlingApi {
   static async getHandlingDiagram(data: {
     params?: Record<string, any>;
@@ -2906,6 +2935,8 @@ export class HandlingApi {
     validity: any;
     provenance: any;
     assumptions_warnings?: string[];
+    /** The same assumptions as objects. Absent from responses written before the field existed. */
+    assumption_notices?: HandlingAssumptionNotice[];
     /** The run the server charged, or opened, for this action. */
     run_id?: string | null;
   }> {

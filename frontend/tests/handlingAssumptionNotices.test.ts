@@ -131,7 +131,15 @@ describe("warningsToShow", () => {
   });
 });
 
-function deps(diagramPayload: any, seen: { notices: any[] }) {
+// Everything below runs against a response captured from the real route, not a shape written
+// here. The request that produced it is the page's car with the wheel rates and the unsprung
+// masses omitted, which is the case the field exists for:
+//   POST /api/v1/handling/diagram  {"params": {"m": 1320, "h_cg": 0.42, "tw_f": 1.62, "tw_r": 1.62}}
+// The fixture is the whole response as the server sent it; the test reads the field from it.
+import capturedDiagram from "./fixtures/handling-diagram-assumption-notices.json";
+import { HANDLING_ASSUMPTION_NOTICE_KEYS } from "../lib/api_client";
+
+function deps(diagramPayload: any, seen: { notices: any[]; warnings: string[][] }) {
   return {
     gate: createRunGate(),
     params: {},
@@ -145,8 +153,8 @@ function deps(diagramPayload: any, seen: { notices: any[] }) {
       diagram: () => {},
       validity: () => {},
       provenance: () => {},
-      warnings: () => {},
-      notices: (lines: any) => seen.notices.push(lines),
+      warnings: (w: string[]) => seen.warnings.push(w),
+      notices: (n: any) => seen.notices.push(n),
       scenario: () => {},
       comparison: () => {},
     },
@@ -155,28 +163,44 @@ function deps(diagramPayload: any, seen: { notices: any[] }) {
   };
 }
 
-describe("runHandlingAnalysis notices", () => {
-  it("hands the server's notices to the page", async () => {
-    const seen = { notices: [] as any[] };
-    await runHandlingAnalysis(
-      deps(
-        {
-          diagram: {},
-          validity: {},
-          provenance: {},
-          assumption_notices: [{ message: "Rear wheel rate assumed.", assumed_value: 18000, unit: "N/m" }],
-        },
-        seen,
-      ),
-    );
+describe("the captured response", () => {
+  const notices = (capturedDiagram as any).assumption_notices as any[];
 
-    expect(seen.notices).toEqual([[{ figure: "18,000 N/m", message: "Rear wheel rate assumed." }]]);
+  it("carries exactly the notice keys the response type declares", () => {
+    // If the server adds or renames a field, this fails until the type in api_client.ts does
+    // too. That is the check the hand-written stub could not make.
+    expect(notices.length).toBeGreaterThan(0);
+    for (const notice of notices) {
+      expect(Object.keys(notice).sort()).toEqual([...HANDLING_ASSUMPTION_NOTICE_KEYS].sort());
+    }
   });
 
-  it("clears the notices on a run the server sends none for, so a stale one cannot linger", async () => {
-    const seen = { notices: [] as any[] };
-    await runHandlingAnalysis(deps({ diagram: {}, validity: {}, provenance: {} }, seen));
+  it("gives every notice a figure that came out of the payload", () => {
+    const lines = assumptionNoticeLines(notices);
+    expect(lines).toHaveLength(notices.length);
+    const wheelRate = lines.find((l) => l.message.includes("K_wheel_f"));
+    expect(wheelRate?.figure).toBe("30,000 N/m");
+    const rollCentre = lines.find((l) => l.message.includes("Roll center"));
+    expect(rollCentre?.figure).toBe("0.05 m front / 0.06 m rear");
+    expect(wheelRate?.message).toBe(notices.find((n) => n.code === "WHEEL_RATE_ASSUMED")!.message);
+  });
+
+  it("hands the captured notices to the page and drops the warnings that repeat them", async () => {
+    const seen = { notices: [] as any[], warnings: [] as string[][] };
+    await runHandlingAnalysis(deps(capturedDiagram, seen));
+
+    expect(seen.notices[0]).toHaveLength(notices.length);
+    expect((capturedDiagram as any).assumptions_warnings).toHaveLength(notices.length);
+    expect(seen.warnings).toEqual([[]]);
+  });
+
+  it("falls back to the captured warnings when the response has no notices at all", async () => {
+    const withoutField: any = { ...(capturedDiagram as any) };
+    delete withoutField.assumption_notices;
+    const seen = { notices: [] as any[], warnings: [] as string[][] };
+    await runHandlingAnalysis(deps(withoutField, seen));
 
     expect(seen.notices).toEqual([[]]);
+    expect(seen.warnings[0]).toEqual((capturedDiagram as any).assumptions_warnings);
   });
 });
