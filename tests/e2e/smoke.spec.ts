@@ -250,13 +250,18 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     await loginAsEnterpriseAdmin(page);
 
     const solves: string[] = [];
-    // Every API call the page makes, so the "no solve" assertions below can prove they were
-    // observed rather than merely unopposed. A listener pointed at a path the page never calls
-    // passes every negative assertion for free; this is what makes that impossible to miss.
+    // Every call the browser makes to a server, so the "no solve" assertions below can prove they
+    // were observed rather than merely unopposed. A listener pointed at a path the page never
+    // calls passes every negative assertion for free; this is what makes that impossible to miss.
+    // Match on the request kind and the endpoint, never on a path prefix: in CI the app calls the
+    // API on its own origin (http://localhost:8000/auth/me), while the local harness proxies the
+    // same calls through /api/v1. A prefix is right in one environment and silently wrong in the
+    // other, which is how this guard passed for a while by catching a refresh call by luck.
     const apiCalls: string[] = [];
     page.on('request', (req) => {
-      if (new URL(req.url()).pathname.startsWith('/api/')) apiCalls.push(req.url());
-      if (req.method() === 'POST' && new URL(req.url()).pathname.endsWith('/api/v1/telemetry/compare-model')) {
+      if (req.resourceType() !== 'fetch' && req.resourceType() !== 'xhr') return;
+      apiCalls.push(req.url());
+      if (req.method() === 'POST' && /\/compare-model$/.test(new URL(req.url()).pathname)) {
         solves.push(req.url());
       }
     });
@@ -270,7 +275,7 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     await expect
       .poll(() => apiCalls.length, {
         message:
-          'the page made no API call at all: the listener below proves nothing about what it did not send',
+          'the page made no server call at all: the listener below proves nothing about what it did not send',
         timeout: 30000,
       })
       .toBeGreaterThan(0);
