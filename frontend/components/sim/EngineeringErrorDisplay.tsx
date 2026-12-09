@@ -294,8 +294,36 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
     };
   }
 
-  // 3. Rate Limit / Quota Exceeded
-  if (detail.toLowerCase().includes("rate limit") || detail.toLowerCase().includes("quota") || detail.toLowerCase().includes("429")) {
+  // 3. Monthly quota. This is a counter over a month, not concurrency, and the two used to
+  // arrive here as one case: a monthly refusal was explained as a compute worker queue and
+  // sent people looking for a queue problem that did not exist. The server's own sentence
+  // carries the real numbers - used, cap, plan and month - so it is the cause here.
+  if (detail.toLowerCase().includes("monthly simulation quota")) {
+    const quotaCause = detail.trim();
+    const quotaImpact = "Further simulation runs are refused until the plan is upgraded or credits are bought.";
+    const quotaNext = "Upgrade the plan or buy simulation credits; the monthly counter resets at the start of next month.";
+    return {
+      cause: quotaCause,
+      impact: quotaImpact,
+      nextAction: quotaNext,
+      what: "Monthly Simulation Quota",
+      where: "Monthly usage counter for this plan",
+      why: quotaCause,
+      whatToDo: quotaNext,
+      whatFailed: "Monthly simulation allowance",
+      whyFailed: quotaCause,
+      whatRemainsValid: "All completed simulation runs, their results and their reports.",
+      whatCannotBeClaimed: "Any further run on this plan until the quota is raised or the month turns.",
+      whatUserCanDoNext: quotaNext,
+      code: "MONTHLY_QUOTA_EXCEEDED",
+      requestId,
+      rawDetails: detail,
+      severity: "BUDGET",
+    };
+  }
+
+  // 4. Concurrency / rate limit
+  if (detail.toLowerCase().includes("rate limit") || detail.toLowerCase().includes("concurrency") || detail.toLowerCase().includes("429")) {
     const cause = "Concurrent simulation limit for your workspace plan tier has been reached.";
     const impact = "Simulation compute job rejected or throttled by API gateway / Redis worker queue.";
     const nextAction = "Wait for active simulation jobs to complete or cancel stale jobs in the Workspace.";

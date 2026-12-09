@@ -380,6 +380,21 @@ async def record_monthly_usage_db(db, user_id: str) -> int:
     return int(row.count)
 
 
+def monthly_quota_exceeded_detail(used: int, quota: int, plan: str) -> str:
+    """The one sentence a person sees when the monthly counter is over the cap.
+
+    It states the real numbers: what the counter reached and what the cap is. The message
+    this replaces printed the cap twice - "(500/500 on the PRO plan)" for a counter at 517 -
+    because it was built from the quota rather than from the usage, so it could never show a
+    number above the limit and was structurally incapable of being true once the counter
+    passed the cap.
+    """
+    return (
+        f"Monthly simulation quota reached ({used}/{quota} on the {plan} plan "
+        f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
+    )
+
+
 async def meter_simulation(db, user_id: str, plan: str) -> int:
     """
     Record one simulation run against the user's monthly quota and enforce it.
@@ -411,10 +426,7 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
     if used > quota:
         raise HTTPException(
             status_code=402,
-            detail=(
-                f"Monthly simulation quota reached ({quota}/{quota} on the {plan} plan "
-                f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
-            ),
+            detail=monthly_quota_exceeded_detail(used, quota, str(plan)),
         )
     return used
 
@@ -595,10 +607,7 @@ async def inline_compute_guard(
             pass
         raise HTTPException(
             status_code=402,
-            detail=(
-                f"Monthly simulation quota reached ({quota}/{quota} on the {user.plan} plan "
-                f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
-            ),
+            detail=monthly_quota_exceeded_detail(used, quota, str(user.plan)),
         )
 
     try:
