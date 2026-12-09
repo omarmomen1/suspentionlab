@@ -87,7 +87,7 @@ last request 04:21:16 → "Shutting down" 04:36:16; 05:14:32 → 05:29:32. A vis
 who arrives cold waits about 57 seconds on Render's "Application loading" page
 before the first real page. Collapsing two services into one does not change that.
 
-Keeping it awake does, and the window matters more than the idea:
+Keeping it awake would fix it, and the window matters more than the idea:
 
 | Kept awake | Hours a month | Left of 750 | Risk |
 | --- | --- | --- | --- |
@@ -105,8 +105,15 @@ covers the UK shops; the same nine hours placed over US Pacific hours covers the
 shops (Radical Northwest, EV West, Crown Concepts, Team Stradale) instead. Same cost
 either way.
 
-Decided: the window is kept on UK business hours, if it is kept at all. Not set up,
-and no account created.
+**Decided 9 December 2026: no pinger for now.** The app has almost no visitors, so
+keeping it warm would cost about 1,200 scheduled runs a month to shorten a wait
+nobody is making. This is a post-switch option, not part of the switch.
+
+**The trigger for turning one on is the first week with real visitors, not a date.**
+When a reply turns into traffic and the cold start starts costing replies, the first
+answer is a paid instance: $7 a month for 512 MB and less than one CPU
+(render.com/pricing, read 9 December 2026), which removes the spin-down completely. A
+pinger is the fallback if he will not pay, and then the choice is one of these four.
 
 **GitHub Actions is out, measured rather than assumed.** This repo's own two
 scheduled workflows are the evidence. `security.yml` (`0 6 * * 1`) has started
@@ -116,11 +123,12 @@ about 7 h 30 m. `audit-evidence.yml` (`0 4 * * 1`): three out of three, 9 h 45 m
 window needs, so a GitHub ping would let the service sleep through the whole window
 it was meant to hold.
 
-What is left, by how much it costs him:
+If one is ever turned on, the four routes, by what they cost him. The window is UK
+business hours, Mon-Fri 09:00-18:00:
 
 | Option | Account he owns | Cost | Verdict |
 | --- | --- | --- | --- |
-| A scheduled ping run by Instinct | none | about 1,000-1,250 short runs a month; holds only while the platform is up, and if it is down the app sleeps, which is no worse than today | smallest footprint, recommended |
+| A scheduled ping run by Instinct | none | about 1,000-1,250 short runs a month; holds only while the platform is up, and if it is down the app sleeps, which is no worse than today | smallest footprint, the one to use if it is ever turned on |
 | Cloudflare Workers Cron Trigger | a Cloudflare account, plus a Worker to keep | free plan, no card, 5 cron triggers per account, `*/10 9-17 * * 1-5` in UTC | the only free third-party option that holds a window |
 | UptimeRobot | an UptimeRobot account | free plan, but monitors run 24/7, so it cannot hold a window | not suitable |
 | GitHub Actions `schedule` | none new, uses his existing account | about 1,175 minutes a month on the free allowance | measured unusable, above |
