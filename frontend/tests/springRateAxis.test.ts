@@ -99,19 +99,22 @@ describe("pages whose model converts through the motion ratio say so", () => {
 
   it("lap sim", async () => {
     const m: any = await import("../app/lap-sim/page");
-    expect(m.LAP_SIM_SPRING_RATE_LABEL).toBe("Spring rate (at the spring seat)");
+    expect(m.lapSimSpringRateLabel("Front")).toBe("Front Spring Rate (at the spring seat)");
+    expect(m.lapSimSpringRateLabel("Rear")).toBe("Rear Spring Rate (at the spring seat)");
   });
 
   it("full car", async () => {
     const m: any = await import("../app/full-car/page");
-    expect(m.FULL_CAR_SPRING_RATE_LABEL).toBe("Spring rate (per corner, at the spring seat)");
+    expect(m.fullCarSpringRateLabel("Front")).toBe("Front Spring Rate (per corner, at the spring seat)");
+    expect(m.fullCarSpringRateLabel("Rear")).toBe("Rear Spring Rate (per corner, at the spring seat)");
   });
 });
 
 describe("pages whose model takes the rate at the wheel say so", () => {
   it("half car", async () => {
     const m: any = await import("../app/half-car/page");
-    expect(m.HALF_CAR_SPRING_RATE_LABEL).toBe("Spring rate (axle total, both wheels, at the wheel)");
+    expect(m.halfCarSpringRateLabel("Front")).toBe("Front Spring rate (axle total, both wheels, at the wheel)");
+    expect(m.halfCarSpringRateLabel("Rear")).toBe("Rear Spring rate (axle total, both wheels, at the wheel)");
   });
 });
 

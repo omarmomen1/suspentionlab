@@ -18,7 +18,8 @@ describe("an anti-roll bar number says which quantity it is", () => {
 
   it("full-car labels its bar on the wheel basis, which is the unit it is quoted in", async () => {
     const page: any = await import("../app/full-car/page");
-    expect(page.FULL_CAR_ARB_LABEL).toBe("Anti-roll bar (at the wheel)");
+    expect(page.fullCarArbLabel("Front")).toBe("Front Anti-roll bar (at the wheel)");
+    expect(page.fullCarArbLabel("Rear")).toBe("Rear Anti-roll bar (at the wheel)");
     expect(ARB_WHEEL_RATE_UNIT).toBe("N/m");
   });
 

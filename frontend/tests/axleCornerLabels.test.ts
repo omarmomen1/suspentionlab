@@ -29,13 +29,15 @@ describe("axle total vs per corner labels", () => {
     expect(h).toContain("HALF_CAR_BASIS_NOTE");
     expect(h).not.toMatch(/label="Spring rate"/);
     const halfPage: any = await import("../app/half-car/page");
-    expect(halfPage.HALF_CAR_SPRING_RATE_LABEL).toBe("Spring rate (axle total, both wheels, at the wheel)");
+    expect(halfPage.halfCarSpringRateLabel("Front")).toBe("Front Spring rate (axle total, both wheels, at the wheel)");
+    expect(halfPage.halfCarSpringRateLabel("Rear")).toBe("Rear Spring rate (axle total, both wheels, at the wheel)");
     const f = app("full-car");
     for (const n of ["Unsprung Mass", "Damping"]) expect(f).toContain(`fullCarCornerLabel("${n}")`);
     expect(f).toContain("FULL_CAR_BASIS_NOTE");
     expect(f).not.toMatch(/label="Spring Rate"/);
     const fullPage: any = await import("../app/full-car/page");
-    expect(fullPage.FULL_CAR_SPRING_RATE_LABEL).toBe("Spring rate (per corner, at the spring seat)");
+    expect(fullPage.fullCarSpringRateLabel("Front")).toBe("Front Spring Rate (per corner, at the spring seat)");
+    expect(fullPage.fullCarSpringRateLabel("Rear")).toBe("Rear Spring Rate (per corner, at the spring seat)");
   });
   it("each note points at the other page", () => {
     expect(HALF_CAR_BASIS_NOTE).toMatch(/full-car/);
