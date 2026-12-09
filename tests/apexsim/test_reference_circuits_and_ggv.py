@@ -69,10 +69,15 @@ def test_reference_circuits_are_closed_monotonic_and_non_intersecting():
 CALIBRATION_REPS = 2000
 # The solve costs about 4.3 calibration units on an idle box (0.37 s against 0.086 s). The budget
 # is 12 units, roughly three times that, so it still catches a solver that has become several
-# times slower while tolerating a slower CPU. On a fast machine the floor below keeps the budget
-# at the 1.5 s this guard has used since #496, so the guard is never looser there than it was.
-SOLVE_CPU_BUDGET_S = 1.5
+# times slower while tolerating a slower CPU.
 SOLVE_CPU_BUDGET_CALIBRATION_UNITS = 12.0
+# A sanity floor, not the old number. If the calibration itself collapses to near zero - a broken
+# clock, an empty loop, a machine that finishes it in microseconds - then 12 units would be a near
+# zero budget and a perfectly good solve would red. The floor keeps that degenerate case sane. It
+# is deliberately below what 12 units costs on real hardware (about 1.03 s on an idle box), so the
+# calibration governs wherever the measurement is real, and this guard is stricter than the fixed
+# 1.5 s it replaces on fast hardware and looser on slow hardware.
+SOLVE_CPU_BUDGET_S = 0.5
 
 
 def _calibration_cpu_s(reps: int = CALIBRATION_REPS) -> float:
