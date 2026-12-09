@@ -40,6 +40,8 @@ from typing import TYPE_CHECKING, Dict, Optional, Sequence
 
 import numpy as np
 
+from suspensionlab.apexsim.spring_axis import at_the_wheel
+
 if TYPE_CHECKING:
     from suspensionlab.apexsim.truth_registry import VehicleTruthManifest
 
@@ -287,6 +289,8 @@ class ConservationEngine:
 def run_vehicle_damper_pulse_check(
     manifest: "VehicleTruthManifest",
     *,
+    motion_ratio_front: Optional[float] = None,
+    motion_ratio_rear: Optional[float] = None,
     initial_velocity_ms: float = 0.25,
     duration_s: float = 0.8,
     steps: int = 4000,
@@ -297,7 +301,22 @@ def run_vehicle_damper_pulse_check(
     corner mass distribution, front/rear spring rates, and asymmetric
     bump/rebound damper coefficients, then audits the resulting time-domain
     trace with :class:`ConservationEngine`.
+
+    The trace is a wheel-displacement trace, so the stiffness and damping in it
+    must be rates at the wheel. The manifest authors them at the spring seat, and
+    the two motion ratios are what convert them. They are required rather than
+    defaulted: a missing ratio is a caller that has not said which axis the car is
+    on, and guessing one would put this check on a different axis from the lap
+    engine, which is the disagreement this parameter exists to close.
     """
+    if motion_ratio_front is None or motion_ratio_rear is None:
+        raise ValueError(
+            "run_vehicle_damper_pulse_check needs motion_ratio_front and "
+            "motion_ratio_rear: the manifest's spring and damper rates are authored at "
+            "the spring seat and this check runs on wheel displacement, so it converts "
+            "with the motion ratio squared the same way the lap engine does. Pass the "
+            "engine's static_motion_ratios()."
+        )
     mass_total = float(manifest.value("mass_kg"))
     unsprung = float(manifest.value("unsprung_mass_kg"))
     sprung_mass = max(1.0, mass_total - unsprung)
@@ -308,12 +327,12 @@ def run_vehicle_damper_pulse_check(
         "RL": 0.5 * (1.0 - weight_front) * sprung_mass,
         "RR": 0.5 * (1.0 - weight_front) * sprung_mass,
     }
-    k_f = float(manifest.value("spring_rate_front_n_per_m"))
-    k_r = float(manifest.value("spring_rate_rear_n_per_m"))
-    c_bf = float(manifest.value("damper_bump_front_n_s_per_m"))
-    c_rf = float(manifest.value("damper_rebound_front_n_s_per_m"))
-    c_br = float(manifest.value("damper_bump_rear_n_s_per_m"))
-    c_rr = float(manifest.value("damper_rebound_rear_n_s_per_m"))
+    k_f = at_the_wheel(float(manifest.value("spring_rate_front_n_per_m")), motion_ratio_front)
+    k_r = at_the_wheel(float(manifest.value("spring_rate_rear_n_per_m")), motion_ratio_rear)
+    c_bf = at_the_wheel(float(manifest.value("damper_bump_front_n_s_per_m")), motion_ratio_front)
+    c_rf = at_the_wheel(float(manifest.value("damper_rebound_front_n_s_per_m")), motion_ratio_front)
+    c_br = at_the_wheel(float(manifest.value("damper_bump_rear_n_s_per_m")), motion_ratio_rear)
+    c_rr = at_the_wheel(float(manifest.value("damper_rebound_rear_n_s_per_m")), motion_ratio_rear)
 
     k_total = 2.0 * k_f + 2.0 * k_r
     n = steps + 1
