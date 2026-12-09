@@ -338,7 +338,7 @@ def main():
         anti_dive_front=0.20, anti_lift_rear=0.15, anti_squat_rear=0.15, anti_lift_front=0.10,
     )
     # Identified cornering stiffness multiplier from Turn 1 calibration
-    p_cal.tire_coeffs.pKy1 *= 1.3161
+    p_cal.tire_coeffs.pKy1 *= 1.16  # declared base 15.0 x the shipped 1.16 setup calibration = 17.4
     sim = DynamicLapSimulator(params=p_cal, dt_fixed_s=dt)
 
     # Static offsets [cm]
@@ -701,7 +701,7 @@ def main():
             'subsystem': 'tire_cornering_stiffness',
             'pattern': 'Nominal literature passenger tire cornering stiffness was ~24% too compliant for high-performance track tires.',
             'measured_impact': 'Yaw rate under-prediction and delayed phase response at high slip angles (> 4 deg).',
-            'recommended_fix': 'Retain calibrated track tire scale factor s_tire = 1.3161 in high-performance vehicle profile.',
+            'recommended_fix': 'Ship the declared 15.0 base with the 1.16 setup calibration (pKy1 = 17.4).',
         },
         {
             'rank': 4,
@@ -727,7 +727,7 @@ def main():
     full_phase3c_data = {
         'input_independence_matrix': independence_matrix,
         'fixed_calibration_parameters': {
-            's_tire': 1.3161,
+            's_tire': 1.16,
             's_susp': 0.9807,
             'k_steer_compliance': 0.000451,
             'phi_mount_bias_deg': -1.68,
@@ -802,9 +802,9 @@ Raw physical accelerometer telemetry preserves high-frequency structural acousti
 
 ## 3. Independent Multi-Maneuver Holdout Results (Fully Blind Mode)
 
-All models evaluated with the declared calibration base ($pKy1 = 15.0$, $s_{tire} = 1.0$ nominal, $s_{susp} = 0.9807$, $k_\\delta = 0.000451$, $\\phi_{bias} = -1.68^\\circ$).
+All models evaluated with the declared calibration base ($pKy1 = 15.0$) carrying the shipped 1.16 setup calibration ($pKy1 = 17.4$), with $s_{susp} = 0.9807$, $k_\\delta = 0.000451$, $\\phi_{bias} = -1.68^\\circ$).
 
-> **Superseded calibration.** $s_{tire} = 1.3161$ was the base these producers applied until 3 December 2026, when PR #129 moved every audit producer to the declared 15.0 base at $s_{tire} = 1.0$. 1.3161 remains the Phase 3C.1 identified calibration recorded in `docs/phase3c1_calibration_provenance.md`, which is still accurate. The table below is the record from that earlier base, kept as history rather than as the current model's output.
+> **Superseded calibration.** $s_{tire} = 1.3161$ was the scale these producers applied until 3 December 2026. It was fitted while the pKy1 base was 20.0, a literal in two Phase 3C scripts with no recorded source, so it cannot be carried onto the declared 15.0 base: on that base it would mean 19.74, not the 26.32 the published 3C tables were produced at. PR #157 moves the Phase 3C producers onto the declared 15.0 base and keeps the setup calibration at 1.16 ($pKy1 = 17.4$), which is what `validation/pipeline.py` and the Phase 3G/3H family already apply. 1.3161 remains the Phase 3C.1 identified calibration recorded in `docs/phase3c1_calibration_provenance.md`, which is still accurate as a record of that fit. The table below is the record from the earlier base, kept as history rather than as the current model's output.
 
 Results from the superseded 1.3161 base:
 
@@ -852,7 +852,7 @@ Results from the superseded 1.3161 base:
 
 1. **Potentiometer Unit Mislabeling [Sensor Issue]**: Apply explicit $0.01\\times$ conversion in telemetry ingestion gateway.
 2. **Inertial Pitch vs. Chassis Pitch [Coordinate Transform]**: Calculate chassis suspension pitch via $(z_f - z_r) / L$ to isolate track elevation grade.
-3. **Passenger vs. Track Tire Stiffness [Parameter Error]**: Retain calibrated track tire scale factor $s_{tire} = 1.3161$ in high-performance vehicle profile.
+3. **Passenger vs. Track Tire Stiffness [Parameter Error]**: Ship the declared 15.0 base with the 1.16 setup calibration ($pKy1 = 17.4$).
 4. **Steering Linkage Compliance [Missing Physics]**: Incorporate linear compliance term $\\delta_{eff} = \\delta_{rack} - k_{\\delta} a_y$ in vehicle kinematics.
 5. **Acoustic Accelerometer Vibration [Model-Form Error]**: Explicitly report raw and 10 Hz filtered metrics; apply 10 Hz low-pass filter for lumped-chassis comparisons.
 """
