@@ -55,6 +55,7 @@ problem is never lost by being out of scope for a release.
 | B-4 | 2026-12-09 | The audit outbox has no worker, so its rows move only when a human flushes | one scheduled job | ⬜ OPEN - not built |
 | B-5 | 2026-12-09 | Nothing reconciles issued artifacts against ledger rows | needs a definition first | ⬜ OPEN - question stated below |
 | B-6 | 2026-12-09 | The audit export stops at 2000 rows and reports the file as the ledger | a product decision, then a declared cap or a streamed export | ⬜ OPEN - decision needed; until then the export names what it left out |
+| B-7 | 2026-12-09 | Opening a studio page bills a monthly run: the landing page POSTs `/models/validity` on mount, behind `inline_compute_guard` | a router-level gate decision plus a per-route audit | ⬜ OPEN - measured on production 02:19-02:21Z |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
 itself with `resolve_build_id()` (`src/suspensionlab/backend/services/build_id.py:10`), which
@@ -154,6 +155,28 @@ the JSON body, the same three as `X-Audit-Rows-In-Ledger`, `X-Audit-Rows-Exporte
 `Chain Integrity (scope)` so a filtered or truncated export names the scope it verified rather
 than implying per-row provenance. `total_records` is gone from the export body and stays on
 `GET /audit/verify`, where it means what it says.
+
+**B-7 - a page view is billed as a run.** `model_validity_router` is mounted with
+`Depends(inline_compute_guard)` (`api/main.py:323-324`), and that guard meters one monthly
+simulation *on entry*, before the handler runs (`core/compute_governance.py:552-557` ->
+`_meter_inline_solve` -> `meter_simulation` -> `usage_counters`). The studio landing page fires
+`POST /api/v1/models/validity` from a render effect, so every load of the front door costs one
+run. Measured on production 2026-12-09: `sims_used` 9 at 02:21:03Z -> 10 at 02:21:16Z, one page
+load, no click, on `omarmomen685+sldrive` (FREE, 50/month). The same router's
+`GET /validity/meta` is static metadata and is billed the same way.
+
+`solver_gate`'s `FREE_SOLVER_ROUTES` already declares model validity free of solver work, which
+is why the solver gate does not charge it. The inline compute guard does, and the two
+declarations do not know about each other.
+
+The landing page also fires `GET /api/v1/vnv/run` on every load. On a FREE plan that request
+403s inside the handler and `solver_gate` bills nothing, because it charges only when the
+handler returns. On a PRO or TRIAL account the same request runs the whole V&V suite and bills
+a run per page load.
+
+Until this is decided, a page view is not distinguishable from a run: `usage_counters` holds one
+integer per user-month, with no route, timestamp or run id, so a charge cannot be attributed
+after the fact.
 
 ## 2. Explicitly NOT building yet
 
