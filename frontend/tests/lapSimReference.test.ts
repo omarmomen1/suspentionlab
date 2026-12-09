@@ -3,9 +3,12 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   CIRCUIT_REFERENCES,
+  MODEL_NOTE,
   NO_REFERENCE_COPY,
-  QUASI_STEADY_NOTE,
+  REFERENCE_NOTE,
   formatReferenceTime,
+  noteFor,
+  referenceCardFor,
   referenceFor,
 } from "../lib/lapSimReference";
 
@@ -57,26 +60,78 @@ describe("reference lap times", () => {
 
 describe("the quasi-steady note", () => {
   it("says what the number is not: quasi-steady, no wear, no thermals, no variation, no driver judgement", () => {
-    expect(QUASI_STEADY_NOTE).toContain("quasi-steady");
-    expect(QUASI_STEADY_NOTE).toContain("no tyre wear");
-    expect(QUASI_STEADY_NOTE).toContain("no tyre thermals");
-    expect(QUASI_STEADY_NOTE).toContain("no lap-to-lap variation");
-    expect(QUASI_STEADY_NOTE).toContain("What is missing is the driver");
+    expect(MODEL_NOTE).toContain("quasi-steady");
+    expect(MODEL_NOTE).toContain("no tyre wear");
+    expect(MODEL_NOTE).toContain("no tyre thermals");
+    expect(MODEL_NOTE).toContain("no lap-to-lap variation");
+    expect(MODEL_NOTE).toContain("What is missing is the driver");
   });
 
   it("does not say the sim has no driver at all, which reads as a missing model rather than missing judgement", () => {
-    expect(QUASI_STEADY_NOTE).not.toMatch(/\bno driver\b/);
+    expect(MODEL_NOTE).not.toMatch(/\bno driver\b/);
   });
 
   it("claims nothing about accuracy or about how far off the reference it lands", () => {
-    expect(QUASI_STEADY_NOTE).not.toMatch(/accura/i);
-    expect(QUASI_STEADY_NOTE).not.toMatch(/\bwithin\b/i);
-    expect(QUASI_STEADY_NOTE).not.toMatch(/\bpercent\b|%/i);
-    expect(QUASI_STEADY_NOTE).not.toMatch(/\bclose to\b|\brealistic\b|\bvalidat/i);
+    for (const note of [MODEL_NOTE, noteFor(true)]) {
+      expect(note).not.toMatch(/accura/i);
+      expect(note).not.toMatch(/\bwithin\b/i);
+      expect(note).not.toMatch(/\bpercent\b|%/i);
+      expect(note).not.toMatch(/\bclose to\b|\brealistic\b|\bvalidat/i);
+    }
   });
 
-  it("names the reference time's own nature, so the two numbers are never read as like for like", () => {
-    expect(QUASI_STEADY_NOTE).toContain("set by a driver on the real circuit");
+  it("names the reference time's own nature when there is one to name", () => {
+    expect(REFERENCE_NOTE).toContain("set by a driver on the real circuit");
+  });
+
+  // The case that slipped through: the note told a Monza reader that "the reference time
+  // beside it" was set by a driver, on a card where no reference time exists. A card with no
+  // reference must carry no sentence about a reference at all.
+  it("never mentions a reference time on a card that has none", () => {
+    const note = noteFor(false);
+    expect(note).not.toMatch(/reference/i);
+    expect(note).not.toMatch(/beside it/i);
+    expect(note).not.toMatch(/driver on the real circuit/i);
+  });
+
+  it("does carry the reference caveat when a reference exists", () => {
+    expect(noteFor(true)).toContain(REFERENCE_NOTE);
+    expect(noteFor(true)).toContain(MODEL_NOTE);
+  });
+});
+
+describe("what the card renders, per circuit", () => {
+  it("renders no reference sentence for any circuit without a published lap", () => {
+    for (const id of ["monza", "fsae_michigan"]) {
+      const card = referenceCardFor(id);
+      expect(card.hasReference).toBe(false);
+      expect(card.timeText).toBe(NO_REFERENCE_COPY);
+      expect(card.label).toBe("");
+      expect(card.source).toBe("");
+      expect(card.note, `${id} must not talk about a reference it does not have`).not.toMatch(/reference/i);
+    }
+  });
+
+  it("renders no reference sentence on a custom circuit either", () => {
+    const card = referenceCardFor("spa", true);
+    expect(card.hasReference).toBe(false);
+    expect(card.note).not.toMatch(/reference/i);
+  });
+
+  it("renders the full note, reference caveat included, on a circuit that has a lap", () => {
+    for (const id of ["spa", "silverstone"]) {
+      const card = referenceCardFor(id);
+      expect(card.hasReference).toBe(true);
+      expect(card.label.trim()).not.toBe("");
+      expect(card.source.trim()).not.toBe("");
+      expect(card.note).toContain(REFERENCE_NOTE);
+    }
+  });
+
+  it("keeps the model caveat on every card, reference or not", () => {
+    for (const id of ["spa", "silverstone", "monza", "fsae_michigan"]) {
+      expect(referenceCardFor(id).note).toContain("quasi-steady");
+    }
   });
 });
 
@@ -95,9 +150,10 @@ describe("the lap-sim page renders the reference card", () => {
     }
   });
 
-  it("renders the note inside the reference card, beside the time rather than at the foot of the page", () => {
+  it("renders the note from the card model, inside the card, beside the time", () => {
     const card = read("components/lapSim/ReferenceLapCard.tsx");
-    expect(card).toContain("QUASI_STEADY_NOTE");
+    expect(card).toContain("referenceCardFor");
+    expect(card).toContain("{card.note}");
     expect(card).toContain('data-testid="lap-sim-reference-note"');
     expect(card).toContain('data-testid="lap-sim-reference-time"');
   });

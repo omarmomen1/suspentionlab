@@ -23,15 +23,25 @@ export interface CircuitReference {
 export const NO_REFERENCE_COPY = "No reference time published";
 
 /**
- * The disclosure that sits beside the reference time. It says what the simulated number is
- * not: quasi-steady, no tyre wear, no tyre thermals, no lap-to-lap variation, and no driver
- * judgement about braking, tyre loading or kerbs. It makes no claim about accuracy and no
- * claim about how far from the reference the simulation lands.
+ * The disclosure that sits beside the reference time, in two halves.
+ *
+ * The first half is about the simulated number and is true whether or not a reference lap
+ * exists for the circuit. The second half is about the reference lap, so it may only render
+ * when there is one: telling a reader that "the reference time beside it" was set by a driver
+ * on Monza, where no reference time exists, points at nothing in the same paragraph that
+ * promises the page does not overstate.
  */
-export const QUASI_STEADY_NOTE =
+export const MODEL_NOTE =
   "Simulated lap time from a quasi-steady model: no tyre wear, no tyre thermals, no lap-to-lap variation. " +
-  "What is missing is the driver: where they brake, how hard they lean on the tyres, how they use the kerbs. " +
+  "What is missing is the driver: where they brake, how hard they lean on the tyres, how they use the kerbs.";
+
+export const REFERENCE_NOTE =
   "The reference time beside it was set by a driver on the real circuit, in conditions this model does not represent.";
+
+/** The note for a card: the model caveat always, the reference caveat only when one exists. */
+export function noteFor(hasReference: boolean): string {
+  return hasReference ? `${MODEL_NOTE} ${REFERENCE_NOTE}` : MODEL_NOTE;
+}
 
 const NONE: CircuitReference = { seconds: null, label: "", source: "" };
 
@@ -66,4 +76,33 @@ export function formatReferenceTime(seconds: number | null): string {
   const m = Math.floor(seconds / 60);
   const s = seconds - m * 60;
   return `${m}:${s.toFixed(3).padStart(6, "0")}`;
+}
+
+export interface ReferenceCardModel {
+  /** True when a published reference lap exists for this circuit. */
+  hasReference: boolean;
+  /** The formatted lap, or the honest line that no reference is published. */
+  timeText: string;
+  /** What the lap was, empty when there is no reference. */
+  label: string;
+  /** Who published it, empty when there is no reference. */
+  source: string;
+  /** The note, with the reference caveat only when there is a reference to caveat. */
+  note: string;
+}
+
+/**
+ * Everything the card renders, decided here rather than in JSX, so the test can assert on the
+ * strings a reader actually sees: a card with no reference time must not mention one.
+ */
+export function referenceCardFor(circuitId: string, custom = false): ReferenceCardModel {
+  const ref = custom ? NONE : referenceFor(circuitId);
+  const hasReference = ref.seconds != null;
+  return {
+    hasReference,
+    timeText: formatReferenceTime(ref.seconds),
+    label: hasReference ? ref.label : "",
+    source: hasReference ? ref.source : "",
+    note: noteFor(hasReference),
+  };
 }
