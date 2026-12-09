@@ -89,7 +89,8 @@ describe("pages whose model converts through the motion ratio say so", () => {
 
   it("optimizer", async () => {
     const m: any = await import("../app/optimize/page");
-    expect(m.OPTIMIZE_SPRING_RATE_LABEL).toBe("Spring rate (at the spring seat)");
+    // The KPI keeps its own name and takes only the axis words from the shared constant.
+    expect(m.OPTIMIZE_SPRING_RATE_LABEL).toBe("Best compromise spring rate (at the spring seat)");
   });
 
   it("quarter car", async () => {
