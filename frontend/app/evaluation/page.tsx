@@ -665,8 +665,8 @@ export default function EvaluationPage() {
         return { id, label: "Telemetry Storage Used", value: "Not available", tone: "plain" };
       case "evaluation.number.projects": {
         // The evaluation includes a vehicle, and the seeded setup is it, so this row must not
-        // tell a new user the account has none. The note is the same sentence the backend copy
-        // on this screen carries.
+        // tell a new user the account has none. The note is new frontend copy for this screen:
+        // it is not a mirror of a backend string, because no backend string says this.
         return {
           id,
           label: "Vehicle Projects",

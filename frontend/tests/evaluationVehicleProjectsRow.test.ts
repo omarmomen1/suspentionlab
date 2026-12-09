@@ -1,7 +1,8 @@
 /**
  * The evaluation cockpit told a brand-new user "Vehicle Projects: Not available" while the
  * account held seeded setups they could open and edit. The row now reports what the trial
- * actually includes, with the same note the backend copy on this screen carries.
+ * actually includes, with a note written for this screen. The note is new frontend copy; it
+ * does not mirror a backend string, and nothing in the backend says this sentence.
  *
  * The row is built inside the page component, so this reads the source rather than rendering
  * the page: nothing in this suite renders app/evaluation/page.tsx.
@@ -31,7 +32,7 @@ describe("the evaluation cockpit says the vehicle is included", () => {
     expect(page).toContain("${vehicleProjectLimit} included");
   });
 
-  it("carries the same note as the backend copy on the screen", () => {
+  it("carries the note the page shows, which is frontend copy rather than a backend string", () => {
     expect(page).toContain(NOTE);
   });
 
