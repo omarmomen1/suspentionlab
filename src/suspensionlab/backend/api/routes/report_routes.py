@@ -490,6 +490,8 @@ async def generate_engineering_decision_report(
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 40px; color: #1e293b; background: #fff; }
             .header-banner { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 24px; }
             .badge-pass { background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; }
+            .badge-warn { background: #fef3c7; color: #92400e; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; }
+            .badge-fail { background: #fee2e2; color: #991b1b; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; }
             .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
             .card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; background: #f8fafc; }
             .card h3 { margin-top: 0; font-size: 14px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
@@ -512,7 +514,11 @@ async def generate_engineering_decision_report(
         <div class="header-banner">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <h1 style="margin:0; font-size:22px; color:#0f172a;">Engineering Decision &amp; Compliance Report</h1>
-                <span class="badge-pass">{{ validation_state }}</span>
+                {# Wave 67: the pass badge is the VALIDATED state's badge and nothing else. A state the run
+                   has not earned must not be drawn in the colour of one it has. #}
+                {% set badge_class = 'badge-pass' if validation_state == 'VALIDATED'
+                     else ('badge-fail' if validation_state in ('FAILED', 'DATA_MISSING') else 'badge-warn') %}
+                <span class="{{ badge_class }}">{{ validation_state }}</span>
             </div>
             <p style="color:#64748b; margin:6px 0 0 0; font-size:14px;">Sim ID: <strong>{{ sim_id }}</strong> &middot; Vehicle: <strong>{{ vehicle }}</strong> &middot; Setup: <strong>{{ setup }}</strong> &middot; Track: <strong>{{ track }}</strong></p>
         </div>
