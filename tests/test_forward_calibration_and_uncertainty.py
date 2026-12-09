@@ -82,14 +82,17 @@ def test_rule_holdout_telemetry_independently_evaluated():
     telem = {"vert_g": y_noisy, "time": t, "damper_fl": road * 1000.0}
     nominal = {"k_s": 25000.0, "c": 1800.0, "MR": 0.90}
 
+    holdout_ratio = 0.25
     report = identify_suspension_parameters(
         target_telemetry=telem,
         nominal_params=nominal,
-        holdout_ratio=0.25,
+        holdout_ratio=holdout_ratio,
     )
 
     assert report.train_samples == 375
-    assert report.holdout_samples == 125
+    # The holdout is the fraction of the samples handed in, so the count follows the
+    # ratio the test asked for rather than a second recorded number.
+    assert report.holdout_samples == pytest.approx(len(t) * holdout_ratio)
     assert report.total_telemetry_samples == 500
 
     # Verify both train and holdout metrics are populated from actual residual evaluation

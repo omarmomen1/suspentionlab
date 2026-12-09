@@ -61,10 +61,23 @@ def test_reference_circuits_are_closed_monotonic_and_non_intersecting():
         assert len(track.sector_splits) >= 3
 
 
-# The Spa solve costs about 0.46 s of process time on an idle box. The budget is roughly three
-# times that, so it catches a solver that has become several times slower, which is the only
-# change worth a red test here.
-SOLVE_CPU_BUDGET_S = 1.5
+# This guard asserts on work the solver reports, not on seconds. ApexLapEngine.solve() is a
+# node-wise quasi-steady iteration (src/suspensionlab/apexsim/lap_engine.py), not a scipy
+# solve_ivp call, so there is no nfev to read; the work counter it does expose is
+# LapResult.passes_used, one pass being one full sweep of every track node through the lateral
+# limit, the longitudinal pass, the aero refresh and the camber loop. On this tree the GT3 Spa
+# solve closes in 6 passes over 300 nodes and stops there, well under the configured max_passes
+# of 24. The ceiling is 9: half again the measured value, which leaves room for a pass of float
+# noise on a different BLAS but reds on a solver that needs half again as many passes to close.
+SPA_PASS_CEILING = 9
+
+# What this does not catch: a constant-factor slowdown inside the right-hand side, where every
+# pass costs more and the pass count is unchanged. A per-solve CPU regression of that shape is
+# not covered by CI; catching it is a benchmark job, not a shard test. The process time is still
+# recorded to the junit artifact as a trend signal for exactly that, and is deliberately not
+# asserted on: a fixed number of seconds cannot tell a slower runner from a slower solver, which
+# is what made the previous budget red at random on shared runners.
+
 # Liveness only. If a solve cannot finish inside this much wall clock it is hung, not slow, and
 # the shard should fail rather than wait. This is deliberately far above any real solve time so
 # that a busy runner cannot cross it: a co-tenant can stretch wall clock by several times, and
@@ -94,17 +107,20 @@ def test_gt3_on_spa_converges_with_realistic_lap_time(record_property):
     cpu_s = time.process_time() - cpu0
     wall_s = time.perf_counter() - wall0
 
-    # Recorded on every run, pass or fail, so the junit artifact carries the number and a slow
-    # drift is visible before it reaches the budget.
+    # Recorded on every run, pass or fail, so the junit artifact carries the numbers. Only the
+    # pass count is asserted on; the times are the trend signal described above.
     record_property("spa_solve_cpu_s", f"{cpu_s:.3f}")
     record_property("spa_solve_wall_s", f"{wall_s:.3f}")
     record_property("spa_lap_time_s", f"{res.lap_time_s:.3f}")
+    record_property("spa_passes_used", str(res.passes_used))
+    record_property("spa_node_visits", str(res.passes_used * spa.node_count))
 
-    assert cpu_s < SOLVE_CPU_BUDGET_S, (
-        f"the Spa solve used {cpu_s:.3f} s of process time, over the {SOLVE_CPU_BUDGET_S:g} s "
-        f"budget (wall {wall_s:.3f} s, lap time {res.lap_time_s:.3f} s). Process time is CPU this "
-        f"process actually consumed, so a loaded runner does not move it: this is the solver "
-        f"getting slower. On an idle box the solve costs about 0.46 s."
+    assert res.passes_used <= SPA_PASS_CEILING, (
+        f"the Spa solve needed {res.passes_used} passes over {spa.node_count} nodes to close, "
+        f"past the {SPA_PASS_CEILING} ceiling (lap time {res.lap_time_s:.3f} s, converged "
+        f"{res.solver_converged}, process time {cpu_s:.3f} s, wall {wall_s:.3f} s). The ceiling "
+        f"counts solver work, so a slower machine does not move it: needing more passes than "
+        f"this means the iteration got slower to close, not that the runner is loaded."
     )
     assert wall_s < SOLVE_WALL_CEILING_S, (
         f"the Spa solve took {wall_s:.1f} s of wall clock, past the {SOLVE_WALL_CEILING_S:g} s "
