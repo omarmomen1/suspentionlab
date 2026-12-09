@@ -1,0 +1,112 @@
+# Single-service hosting (docs/hosting-single-service.md).
+#
+# One image, one free Render instance: the studio is built to static files
+# (NEXT_OUTPUT=export) and the API serves them from its own origin, so there is no
+# second service to keep awake and no second service burning instance-hours.
+#
+# Not used by anything today. The live deployment still builds Dockerfile.backend
+# for the API and the Next server for the studio; render.yaml is untouched.
+#
+# The backend stages are Dockerfile.backend with no changes, so the solver in this
+# image is byte-for-byte the solver that ships now. Only the frontend stage and the
+# static files at the end are new.
+
+# ── Frontend: static export ──────────────────────────────────────────────────
+FROM node:20-bookworm-slim AS frontend
+
+WORKDIR /build
+
+COPY frontend/package.json frontend/package-lock.json ./
+RUN if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+
+COPY frontend/ ./
+COPY deploy/prepare-export.sh /build/deploy/prepare-export.sh
+
+# Export mode is a build flag, not a source change: see frontend/next.config.mjs.
+ENV NEXT_OUTPUT="export" \
+    NEXT_TELEMETRY_DISABLED="1"
+
+RUN sh /build/deploy/prepare-export.sh \
+    && npm run build \
+    && test -f out/index.html \
+    && test -f out/report/_/index.html \
+    && echo "export: $(find out -name '*.html' | wc -l) pages, $(du -sh out | cut -f1)"
+
+# ── Builder stage (Dockerfile.backend, unchanged) ────────────────────────────
+FROM python:3.11-slim AS builder
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    build-essential \
+    cmake \
+    libeigen3-dev \
+    curl \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="/usr/local/bin" sh
+
+COPY pyproject.toml ./
+COPY requirements-lock.txt ./
+COPY src/ ./src/
+
+RUN uv venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+RUN uv pip install --require-hashes -r requirements-lock.txt \
+    && uv pip install -e . --no-deps
+
+ENV NUMBA_CPU_NAME="x86-64-v3"
+ENV NUMBA_CPU_FEATURES=""
+
+ENV NUMBA_CACHE_DIR="/app/.numba_cache"
+RUN mkdir -p /app/.numba_cache \
+    && python -m suspensionlab.physics.warm_numba_cache \
+    && find /app/.numba_cache -name '*.nbi' | wc -l
+
+RUN rm -f src/suspensionlab/physics/kinematics_core*.so \
+    && cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF \
+    && cmake --build /tmp/kinematics_build --config Release \
+    && ls -la src/suspensionlab/physics/kinematics_core*.so
+
+# ── Runtime stage ────────────────────────────────────────────────────────────
+FROM python:3.11-slim
+
+WORKDIR /app
+
+RUN groupadd --gid 1001 appgroup \
+    && useradd --uid 1001 --gid appgroup --shell /bin/false --no-create-home appuser
+
+COPY --from=builder /opt/venv /opt/venv
+ENV PATH="/opt/venv/bin:$PATH"
+
+COPY --chown=appuser:appgroup --from=builder /app/src/ /app/src/
+COPY --chown=appuser:appgroup --from=builder /app/.numba_cache /app/.numba_cache
+COPY --chown=appuser:appgroup --from=builder /app/src/suspensionlab/physics/kinematics_core*.so /app/src/suspensionlab/physics/
+COPY --chown=appuser:appgroup alembic/ /app/alembic/
+COPY --chown=appuser:appgroup alembic.ini /app/
+
+# The studio, as static files the API serves itself.
+COPY --chown=appuser:appgroup --from=frontend /build/out /app/static
+
+RUN date -u +%Y-%m-%dT%H:%M:%SZ > /app/BUILD_TIME
+ENV PYTHONPATH="/app/src"
+ENV ENVIRONMENT="PROD"
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=${GIT_COMMIT}
+ENV PYTHONUNBUFFERED=1
+ENV NUMBA_CACHE_DIR="/app/.numba_cache"
+ENV NUMBA_CPU_NAME="x86-64-v3"
+ENV NUMBA_CPU_FEATURES=""
+
+# Serve the pages from this process (src/suspensionlab/backend/api/static_site.py)
+# and answer /healthz only when the process is up and the solver imports.
+ENV SERVE_STATIC_SITE="1"
+ENV STATIC_SITE_DIR="/app/static"
+
+EXPOSE 7860 8000
+
+USER appuser
+
+# One process. No supervisor: if uvicorn dies the container dies and Render's
+# restart policy brings it back, which is the cheapest restart that exists.
+CMD ["sh", "-c", "exec python -m uvicorn suspensionlab.backend.api.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1"]

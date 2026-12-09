@@ -1,0 +1,36 @@
+# Reference spec for the single-service deployment (docs/hosting-single-service.md).
+#
+# NOT applied by anything. The live blueprint is render.yaml, which still describes
+# the two-service deployment; this file is here so the service that the runbook
+# creates by hand has a written shape to match and nothing has to be remembered on
+# switch day.
+#
+# Why one service: Render's free plan gives 750 instance-hours per calendar month
+# and bills every awake instance, so two free services awake around the clock is
+# 1488 hours - twice the allowance. One service awake around the clock is 744.
+#
+# Create it by hand in the dashboard (New > Web Service > this repo > Docker >
+# Dockerfile.unified). Do not point a blueprint at this file: a blueprint also
+# tries to reconcile the services that already exist.
+
+services:
+  - type: web
+    name: suspensionlab-unified # renamed to suspensionlab-studio at switch time (runbook step 6)
+    runtime: docker
+    plan: free
+    region: frankfurt # match the current studio service's region, or share links get slower
+    dockerfilePath: ./Dockerfile.unified
+    dockerContext: .
+    # Proves the process is up and the solver package imports. /ready would also
+    # need the database and Redis on every check; /health alone would pass with a
+    # broken solver.
+    healthCheckPath: /healthz
+    envVars:
+      - key: SERVE_STATIC_SITE
+        value: "1"
+      - key: STATIC_SITE_DIR
+        value: /app/static
+      # Copy every other variable from the api-docker service on switch day. Never
+      # write a secret into this file; the runbook lists which keys to carry over.
+      - key: STATIC_GUARD
+        sync: false # 0 or 1 only if the two hosts disagree about JWT_SECRET (step 4)

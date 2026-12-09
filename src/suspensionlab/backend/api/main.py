@@ -581,3 +581,15 @@ if not is_prod_or_trial:
     from suspensionlab.backend.api.docs import router as docs_router
     app.include_router(docs_router)
 
+
+
+# ── Single-service hosting (docs/hosting-single-service.md) ──────────────────
+# With SERVE_STATIC_SITE=1 the studio's static export is served from this origin,
+# so one free instance serves the pages and the API together. Off by default: with
+# the flag unset nothing below runs and this module behaves exactly as before.
+# Registered last, so the route guard is the outermost middleware.
+from suspensionlab.backend.api import static_site as _static_site  # noqa: E402
+
+if _static_site.enabled():
+    _static_site.register_healthz(app)
+    _static_site.install(app)

@@ -27,7 +27,7 @@ interface ProvenanceInfo {
   tamper_detected?: boolean;
 }
 
-interface ReportData {
+export interface ReportData {
   token: string;
   simulation_type: string;
   params: Record<string, unknown>;

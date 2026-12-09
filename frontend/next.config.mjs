@@ -1,6 +1,20 @@
+/**
+ * Two build shapes from one tree (docs/hosting-single-service.md):
+ *
+ *   NEXT_OUTPUT unset  -> "standalone" Next server, the current two-service
+ *                         deployment. Nothing below changes for it.
+ *   NEXT_OUTPUT=export -> static files in out/, served by the API itself from one
+ *                         free instance. Export mode has no server, so the four
+ *                         redirects, the /api rewrites and the header rules move
+ *                         into src/suspensionlab/backend/api/static_site.py, and
+ *                         the image optimizer is off.
+ */
+const EXPORT = process.env.NEXT_OUTPUT === "export";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   async redirects() {
+    if (EXPORT) return []; // served by static_site.py in export builds
     return [
       {
         // The page lives at /lap-sim; /lapsim was a 404 with nothing in the app
@@ -31,6 +45,7 @@ const nextConfig = {
 
   // Rewrites: /api/* -> backend (avoids CORS issues in same-origin deployments)
   async rewrites() {
+    if (EXPORT) return []; // /api is the same origin as the API in export builds
     const rawBase = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
     const apiOrigin = rawBase.replace(/\/api(?:\/v\d+)?$/, "");
     return [
@@ -49,6 +64,7 @@ const nextConfig = {
   // FIXED: Wildcard hostname "**" was an SSRF vector — the Next.js image optimizer
   // would proxy requests to any HTTPS host including internal network addresses.
   images: {
+    unoptimized: EXPORT, // no image optimizer without a server
     remotePatterns: [
       { protocol: "https", hostname: "avatars.githubusercontent.com" },
       { protocol: "https", hostname: "lh3.googleusercontent.com" },
@@ -62,7 +78,8 @@ const nextConfig = {
 
   // Zero Source Map Exposure in production builds
   productionBrowserSourceMaps: false,
-  output: "standalone",
+  output: EXPORT ? "export" : "standalone",
+  trailingSlash: EXPORT ? true : undefined,
 
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion", "three"],
@@ -71,6 +88,7 @@ const nextConfig = {
   },
 
   async headers() {
+    if (EXPORT) return []; // static_site.py sets the same headers on every page
     return [
       {
         source: "/:path*",
