@@ -1,6 +1,6 @@
 "use client";
 
-import { halfCarAxleLabel, HALF_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
+import { HALF_CAR_BASIS, halfCarAxleLabel, HALF_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { useState, useEffect, useMemo, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
@@ -33,6 +33,10 @@ import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
 import { computePsd } from "../../lib/fft";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
+import { springRateLabel } from "../../lib/springRateAxis";
+
+/** half_car.py has no motion ratio: the field is used as the axle spring rate at the wheel. */
+export const HALF_CAR_SPRING_RATE_LABEL = springRateLabel("wheel", HALF_CAR_BASIS);
 
 interface HalfCarResults {
   f_n_heave: number;
@@ -320,14 +324,14 @@ function HalfCarDashboard() {
             <ParamGroup title="Front axle">
               <p className="text-xs text-gray-400" data-testid="half-car-basis-note">{HALF_CAR_BASIS_NOTE}</p>
               <ParamInput id="hc-m-uf" label={halfCarAxleLabel("Unsprung mass")} unit="kg" step={1} value={params.m_uf} onChange={(v) => setParams({ ...params, m_uf: v })} />
-              <ParamInput id="hc-k-sf" label={halfCarAxleLabel("Spring rate")} unit="N/m" step={500} value={params.k_sf} onChange={(v) => setParams({ ...params, k_sf: v })} />
+              <ParamInput id="hc-k-sf" label={HALF_CAR_SPRING_RATE_LABEL} unit="N/m" step={500} value={params.k_sf} onChange={(v) => setParams({ ...params, k_sf: v })} />
               <ParamInput id="hc-c-f" label={halfCarAxleLabel("Damping")} unit="Ns/m" step={50} value={params.c_f} onChange={(v) => setParams({ ...params, c_f: v })} />
               <ParamInput id="hc-k-tf" label={halfCarAxleLabel("Tire stiffness")} unit="N/m" step={5000} value={params.k_tf} onChange={(v) => setParams({ ...params, k_tf: v })} />
               <DamperLUTInput label="Non-linear front damper" isActive={params.damper_curve_v_f !== null} onApply={(v, f) => setParams({ ...params, damper_curve_v_f: v, damper_curve_f_f: f })} onClear={() => setParams({ ...params, damper_curve_v_f: null, damper_curve_f_f: null })} />
             </ParamGroup>
             <ParamGroup title="Rear axle">
               <ParamInput id="hc-m-ur" label={halfCarAxleLabel("Unsprung mass")} unit="kg" step={1} value={params.m_ur} onChange={(v) => setParams({ ...params, m_ur: v })} />
-              <ParamInput id="hc-k-sr" label={halfCarAxleLabel("Spring rate")} unit="N/m" step={500} value={params.k_sr} onChange={(v) => setParams({ ...params, k_sr: v })} />
+              <ParamInput id="hc-k-sr" label={HALF_CAR_SPRING_RATE_LABEL} unit="N/m" step={500} value={params.k_sr} onChange={(v) => setParams({ ...params, k_sr: v })} />
               <ParamInput id="hc-c-r" label={halfCarAxleLabel("Damping")} unit="Ns/m" step={50} value={params.c_r} onChange={(v) => setParams({ ...params, c_r: v })} />
               <ParamInput id="hc-k-tr" label={halfCarAxleLabel("Tire stiffness")} unit="N/m" step={5000} value={params.k_tr} onChange={(v) => setParams({ ...params, k_tr: v })} />
               <DamperLUTInput label="Non-linear rear damper" isActive={params.damper_curve_v_r !== null} onApply={(v, f) => setParams({ ...params, damper_curve_v_r: v, damper_curve_f_r: f })} onClear={() => setParams({ ...params, damper_curve_v_r: null, damper_curve_f_r: null })} />

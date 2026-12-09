@@ -98,6 +98,7 @@ const HANDLING_DEFAULT_ORIGIN_REASON =
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
+import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
 
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
@@ -775,7 +776,7 @@ function HandlingDashboard() {
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
             { label: "Unsprung mass F", value: params.m_uf.toFixed(1), unit: "kg/axle" },
             { label: "Unsprung mass R", value: params.m_ur.toFixed(1), unit: "kg/axle" },
-            { label: "Spring F (wheel)", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: `Spring F (${SPRING_RATE_AXIS_TEXT.wheel})`, value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: "Spring R (wheel)", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
