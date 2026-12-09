@@ -1,6 +1,6 @@
 # Hosting on one free service
 
-Written 9 December 2026. Branch `feat/single-service-hosting`, commit `988d8bc`.
+Written 9 December 2026. Branch `feat/single-service-hosting`.
 **Nothing here is applied**: `render.yaml` still describes the two-service
 deployment, no service was touched, nothing was deployed, nothing was spent, no
 pull request is open.
@@ -15,7 +15,7 @@ So: one service, serving the studio's static export and the API from the same
 origin. That keeps the session cookie first-party (the reason the frontend is a
 Next server today), and it is the only shape that fits the allowance.
 
-## The one decision: the address
+## The address: `suspensionlab.onrender.com` (decided 9 December 2026)
 
 A service's runtime cannot be changed in place, so the unified image needs a new
 service, and a new service gets a new `onrender.com` name. A deleted `onrender.com`
@@ -24,8 +24,8 @@ approach would be to use a Custom Domain",
 [community.render.com](https://community.render.com/t/reusing-old-url/26327)). So
 `suspensionlab-studio.onrender.com` cannot be carried onto the new service.
 
-**The question, in a form that takes one word:** take `suspensionlab.onrender.com`
-as the app's address from switch day? It is free on Render as of 9 December 2026
+**Decided: yes.** `suspensionlab.onrender.com` is the app's address from switch day.
+It is free on Render as of 9 December 2026
 (`https://suspensionlab.onrender.com/` answers 404 from Render's edge, which means
 no service is attached to the name). `suspendlab`, `suspensionlab-app` and
 `suspensionlab-unified` are free too; `suspensionlab` is the one I would take.
@@ -105,14 +105,28 @@ covers the UK shops; the same nine hours placed over US Pacific hours covers the
 shops (Radical Northwest, EV West, Crown Concepts, Team Stradale) instead. Same cost
 either way.
 
-A free cron with a time window, no card: Cloudflare Workers Cron Triggers on the
-Workers Free plan (5 cron triggers per account, expressions like
-`*/10 9-17 * * 1-5`, UTC, no card required; verified on Cloudflare's limits page
-9 December 2026). GitHub Actions `schedule` also works and needs no card, but its
-cron is delayed under load and a gap over 15 minutes lets the service sleep; it is
-the fallback, not the first choice.
+Decided: the window is kept on UK business hours, if it is kept at all. Not set up,
+and no account created.
 
-Not set up. It changes how the app is kept alive, so it waits for his word.
+**GitHub Actions is out, measured rather than assumed.** This repo's own two
+scheduled workflows are the evidence. `security.yml` (`0 6 * * 1`) has started
+between 1 h 00 m and 12 h 46 m after its slot, twenty weeks out of twenty, median
+about 7 h 30 m. `audit-evidence.yml` (`0 4 * * 1`): three out of three, 9 h 45 m to
+10 h 38 m late. Not one run in twenty-three started inside the 15 minutes a warm
+window needs, so a GitHub ping would let the service sleep through the whole window
+it was meant to hold.
+
+What is left, by how much it costs him:
+
+| Option | Account he owns | Cost | Verdict |
+| --- | --- | --- | --- |
+| A scheduled ping run by Instinct | none | about 1,000-1,250 short runs a month; holds only while the platform is up, and if it is down the app sleeps, which is no worse than today | smallest footprint, recommended |
+| Cloudflare Workers Cron Trigger | a Cloudflare account, plus a Worker to keep | free plan, no card, 5 cron triggers per account, `*/10 9-17 * * 1-5` in UTC | the only free third-party option that holds a window |
+| UptimeRobot | an UptimeRobot account | free plan, but monitors run 24/7, so it cannot hold a window | not suitable |
+| GitHub Actions `schedule` | none new, uses his existing account | about 1,175 minutes a month on the free allowance | measured unusable, above |
+
+A health check does not keep it awake: the studio already has `healthCheckPath: /`
+and still spun down twice, to the second, on 9 December.
 
 ## Switch day
 
