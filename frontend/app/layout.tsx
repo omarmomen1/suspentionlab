@@ -12,6 +12,7 @@ import MobileNav from "../components/MobileNav";
 import PromptModalHost from "../components/sim/ModalHost";
 import NavigationProgressBar from "../components/NavigationProgressBar";
 import Navbar from "../components/Navbar";
+import PreviewNotice from "../components/PreviewNotice";
 
 // V2 type system. Archivo for headings (variable width axis is not requested, so the
 // standard Archivo face is the fallback for "Archivo Expanded"), Inter for UI text,
@@ -63,6 +64,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   {children}
                 </div>
               </main>
+              <PreviewNotice />
               <footer role="contentinfo" aria-label="Site Footer" className="border-t border-[#1a1a1a] py-4 px-6 flex flex-wrap items-center justify-center gap-4 text-xs text-zinc-300 leading-relaxed shrink-0">
                 <span>© {new Date().getFullYear()} SuspensionLab. All rights reserved.</span>
                 <Link href="/legal/terms" className="hover:text-gray-300 transition-colors">Terms of Service</Link>
