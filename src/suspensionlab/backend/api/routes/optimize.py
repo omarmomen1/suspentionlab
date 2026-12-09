@@ -359,6 +359,33 @@ async def auto_tune_suspension(
     x0 = np.array([req.params.k_s, req.params.c], dtype=float)
     bounds = [(5_000, 200_000), (500, 20_000)]
 
+    # Reporting tolerance, not a solver tolerance: nothing here is passed to L-BFGS-B and
+    # nothing here decides the verdict. It only decides how the point that came back is
+    # described - whether the optimiser actually moved off the start, and whether the answer
+    # sits on the edge of the box.
+    _REL = 1e-6
+
+    def bound_hits_at(point) -> dict:
+        """Which variables the returned point sits on the edge of the box for."""
+        hits = {}
+        for name, value, (lo, hi) in zip(
+            ("k_s", "c"), (float(point[0]), float(point[1])), bounds
+        ):
+            span = float(hi - lo)
+            if value <= lo + _REL * span:
+                hits[name] = "lower"
+            elif value >= hi - _REL * span:
+                hits[name] = "upper"
+        return hits
+
+    def moved_from_start(point) -> bool:
+        """Whether the optimiser came back with anything other than where it started."""
+        for i, (lo, hi) in enumerate(bounds):
+            span = float(hi - lo)
+            if abs(float(point[i]) - float(x0[i])) > _REL * span:
+                return True
+        return False
+
     import asyncio
     try:
         res = await asyncio.to_thread(
@@ -377,12 +404,36 @@ async def auto_tune_suspension(
         }
 
     if res.success:
-        return {
+        hits = bound_hits_at(res.x)
+        moved = moved_from_start(res.x)
+        payload = {
             "status": "success",
             "optimal_ks": float(res.x[0]),
             "optimal_c":  float(res.x[1]),
             "message": f"Converged in {res.nit} iterations. Cost: {res.fun:.4f}",
+            "no_improvement": not moved,
+            "bound_hits": hits,
         }
+        if not moved:
+            # Converged and did not move: the start is the answer. Saying so is the whole
+            # point - a converged search that returned the starting spring rate and damper
+            # has no improvement to propose, and calling that "the optimum" without saying
+            # it is the start leaves the caller to work out that nothing changed.
+            payload["reason"] = (
+                "the optimiser converged without moving from the starting spring rate and "
+                "damper, so the start is already at the optimum for this model"
+            )
+            payload["message"] = (
+                f"No improvement proposed: converged in {res.nit} iterations at the starting "
+                f"point (cost {res.fun:.4f}), so there is nothing to change from here."
+            )
+        if hits:
+            where = ", ".join(f"{name} at its {side} bound" for name, side in hits.items())
+            payload["message"] += (
+                f" The optimum sits on the box bound ({where}), so the best point inside the "
+                "range Auto-Tune searches may not be the best point overall."
+            )
+        return payload
 
     # Not converged. A cost under a threshold is not a verdict: the search stopped where it
     # stopped, and nothing showed that the point it stopped at is a minimum. L-BFGS-B reports
@@ -405,4 +456,5 @@ async def auto_tune_suspension(
         "best_cost_reached": float(res.fun),
         "best_ks_reached": float(res.x[0]),
         "best_c_reached": float(res.x[1]),
+        "bound_hits": bound_hits_at(res.x),
     }
