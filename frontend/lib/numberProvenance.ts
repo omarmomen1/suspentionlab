@@ -42,8 +42,8 @@ export const PROVENANCE_TONE: Record<NumberProvenance, string> = {
   DERIVED: "border-sky-500/40 text-sky-300",
   PUBLISHED_REF: "border-violet-500/40 text-violet-300",
   USER_INPUT: "border-emerald-500/40 text-emerald-300",
-  ASSUMED_DEFAULT: "border-amber-500/50 text-amber-300",
-  REFERENCE_ESTIMATE: "border-amber-500/40 text-amber-200",
+  ASSUMED_DEFAULT: "border-slate-500/50 text-slate-200",
+  REFERENCE_ESTIMATE: "border-slate-500/40 text-slate-300",
 };
 
 export function assumedDefault(reason: string): NumberOrigin {

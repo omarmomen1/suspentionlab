@@ -1103,7 +1103,7 @@ export default function KinematicsPage() {
         <div
           role="status"
           data-testid="kinematics-unsolved-note"
-          className="mx-5 mt-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100/90"
+          className="mx-5 mt-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           Nothing has been solved on this page yet. Press Recompute Sweep to run the sweep for these hardpoints.
         </div>
@@ -1113,7 +1113,7 @@ export default function KinematicsPage() {
         <div
           role="status"
           data-testid="kinematics-stale-note"
-          className="mx-5 mt-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 text-sm text-amber-100/90"
+          className="mx-5 mt-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           This sweep was solved for the previous hardpoints. Press Recompute Sweep to update it.
         </div>
