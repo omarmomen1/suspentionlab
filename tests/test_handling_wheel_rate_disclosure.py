@@ -95,14 +95,21 @@ def test_one_axle_supplied_by_its_alias_is_not_called_assumed():
     """K_spring_f means exactly what K_wheel_f means, so the front axle has a rate the caller sent."""
     pdump = {**BARE_CAR, "K_spring_f": 45000.0}
 
-    notices = " ".join(handling_routes._assumption_notices(pdump))
+    notices = " ".join(
+        n.message for n in handling_routes._assumption_notices(pdump, handling_routes._DIAGRAM_AFFECTS)
+    )
 
     assert "K_wheel_f was not supplied" not in notices
     assert "K_wheel_r was not supplied" in notices
 
 
 def test_a_partial_wheel_rate_is_named_on_the_axle_that_is_missing():
-    notices = " ".join(handling_routes._assumption_notices({**BARE_CAR, "K_wheel_f": 45000.0}))
+    notices = " ".join(
+        n.message
+        for n in handling_routes._assumption_notices(
+            {**BARE_CAR, "K_wheel_f": 45000.0}, handling_routes._DIAGRAM_AFFECTS
+        )
+    )
 
     assert "K_wheel_f was not supplied" not in notices
     assert "K_wheel_r was not supplied" in notices
