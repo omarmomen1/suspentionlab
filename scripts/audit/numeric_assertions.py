@@ -42,6 +42,16 @@ DEFINITIONS (the whole audit is these four rules, applied mechanically)
       A computed value compared to a literal with no computation, dataset or
       recording behind it: a band, a threshold, a semantic zero, or a config value.
 
+  one record per assertion per class
+      A chained comparison (``0.0 < x < 1.0``) is one source assertion, and it is
+      counted once in each class it lands in. It used to be counted once per
+      comparison in the chain, so the same assertion was counted twice whenever both
+      of its comparisons landed in the same class. That is a counting bug, not a
+      judgement: collapsing the duplicates changes no assertion's class and moves
+      nothing between classes, it only stops an identical (assertion, class) pair
+      being counted more than once. Assertions whose two comparisons land in
+      different classes keep one record in each, because those are different claims.
+
 Every count printed below is produced by this file alone, from the working tree.
 """
 from __future__ import annotations
@@ -312,6 +322,7 @@ class FileScan(ast.NodeVisitor):
             "file": str(self.path.relative_to(ROOT)),
             "func": func.name,
             "line": lineno,
+            "col": getattr(test, "col_offset", -1),
             "kind": kind,
             "role": role,
             "literals": lits,
@@ -469,6 +480,20 @@ def main():
     for r in recs:
         r["cls"] = classify(r)
         r["physics"] = r["file"] in phys_files
+
+    # One record per assertion per class. A chained comparison is a single source assertion, but
+    # the roles loop emits one record per comparison in the chain, so `0.0 < x < 1.0` was counted
+    # twice whenever both comparisons landed in the same class. Records of different classes for
+    # the same assertion are kept: those are different claims about it. This changes no record's
+    # class and moves nothing between classes.
+    deduped, seen = [], set()
+    for r in recs:
+        key = (r["file"], r["func"], r["line"], r["col"], r["cls"])
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(r)
+    recs = deduped
 
     if args.json:
         json.dump(recs, open("/tmp/numeric_assertions.json", "w"), indent=1)
