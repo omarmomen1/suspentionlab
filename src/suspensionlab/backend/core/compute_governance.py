@@ -380,6 +380,38 @@ async def record_monthly_usage_db(db, user_id: str) -> int:
     return int(row.count)
 
 
+async def _refund_monthly_usage(db, user_id: str, redis_conn) -> None:
+    """Hand back the unit meter_simulation took for a run it then refused.
+
+    Both counters are incremented before the quota is compared, and both increments are
+    committed, so a refusal that returns without this leaves the unit spent. An account at its
+    ceiling that keeps pressing the button then digs itself deeper: on the live API five failed
+    clicks moved the counter from 506 to 511 against a ceiling of 500.
+    """
+    if redis_conn is not None:
+        try:
+            await redis_conn.decr(monthly_usage_key(user_id))
+            return
+        except Exception:
+            logger.warning("meter_simulation: Redis decr failed for %s, using DB fallback", user_id)
+
+    try:
+        import uuid as _uuid
+        from sqlalchemy import update as _update
+        from suspensionlab.backend.database.models.usage_counter import UsageCounter
+
+        await db.execute(
+            _update(UsageCounter)
+            .where(UsageCounter.user_id == _uuid.UUID(str(user_id)))
+            .where(UsageCounter.month == _month_key())
+            .where(UsageCounter.count > 0)
+            .values(count=UsageCounter.count - 1)
+        )
+        await db.commit()
+    except Exception:  # pragma: no cover - a failed refund must not change the refusal
+        logger.exception("meter_simulation: could not hand back the unit for %s", user_id)
+
+
 async def meter_simulation(db, user_id: str, plan: str) -> int:
     """
     Record one simulation run against the user's monthly quota and enforce it.
@@ -409,6 +441,10 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
 
     quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
     if used > quota:
+        # A refused run is not a run. The increment above is already committed, so it is handed
+        # back here before the refusal: the trial counter refunds a solve that did not complete,
+        # and the monthly meter has to do the same for a request it never let run.
+        await _refund_monthly_usage(db, user_id, redis_conn)
         raise HTTPException(
             status_code=402,
             detail=(
@@ -580,11 +616,22 @@ async def inline_compute_guard(
 
     # ── Monthly quota metering (Tier A4) ─────────────────────────────────
     usage_key = monthly_usage_key(user.user_id)
+    used: int | float | None
     try:
         used = await _maybe_await(redis_conn.incr(usage_key), default=1)
         await _maybe_await(redis_conn.expire(usage_key, MONTHLY_USAGE_TTL_S))
     except Exception:
-        used = 1
+        # Redis is configured but not answering. Treating that as "used = 1" counted the run
+        # nowhere and let the quota never be reached, on every inline solver route, silently.
+        # Fall back to the durable counter the lease path uses; it writes the month's row and
+        # raises 402 itself when the plan is spent.
+        logger.warning(
+            "inline_compute_guard: Redis meter unavailable for user %s, "
+            "falling back to the durable counter",
+            user.user_id,
+        )
+        used = None
+        await _meter_inline_solve(user)
 
     quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
     if isinstance(used, (int, float)) and used > quota:

@@ -20,6 +20,7 @@ Enforces:
 """
 from __future__ import annotations
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import json
 import uuid
@@ -877,6 +878,89 @@ class TrialService:
         await db.refresh(trial)
         return trial
 
+    @staticmethod
+    async def record_trial_usage_atomic(
+        db: AsyncSession,
+        user: Any,
+        action: str = "simulate",
+        delta: int = 1,
+    ) -> Optional[Trial]:
+        """Record one simulation unit with a single conditional UPDATE.
+
+        ``record_trial_usage`` reads the row, adds, and writes it back, which is a lost-update
+        race: two solves arriving together both pass ``assert_trial_access`` on the last remaining
+        run, both increment, and the counter either overshoots the limit or loses an increment.
+        This does the increment inside the UPDATE with the limit in the WHERE clause, so the
+        database decides: exactly one of the two fits, the other updates no row and is refused.
+        """
+        u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
+        o_id = getattr(user, "organization_id", None)
+        trial = await TrialService.get_trial_for_user(db, user_id=u_id, organization_id=o_id)
+        if not trial:
+            return None
+
+        if action != "simulate":
+            # Only the simulation counter is incremented this way; the others are not on a
+            # concurrent solve path.
+            return await TrialService.record_trial_usage(db, user, action=action, delta=delta)
+
+        stmt = (
+            update(Trial)
+            .where(Trial.id == trial.id)
+            .where(Trial.simulation_run_count + delta <= Trial.simulation_run_limit)
+            .values(simulation_run_count=Trial.simulation_run_count + delta)
+        )
+        result = await db.execute(stmt)
+        await db.commit()
+        await db.refresh(trial)
+
+        if result.rowcount != 1:
+            raise TrialLimitExceededException(
+                limit_type="SIMULATION_LIMIT",
+                what_limit_was_reached=(
+                    f"Simulation / Experiment Executions ({trial.simulation_run_limit} runs limit)"
+                ),
+                current_usage=trial.to_dict(datetime.now(timezone.utc)),
+                message=(
+                    f"Trial simulation limit reached "
+                    f"({trial.simulation_run_count}/{trial.simulation_run_limit} runs used)."
+                ),
+            )
+        return trial
+
+    @staticmethod
+    async def release_trial_usage_atomic(
+        db: AsyncSession,
+        user: Any,
+        action: str = "simulate",
+        delta: int = 1,
+    ) -> Optional[Trial]:
+        """Hand a reserved unit back after a solve that did not complete.
+
+        The decrement is the same conditional UPDATE shape as the reservation, so it cannot
+        drive the counter below zero and cannot lose a concurrent increment: a refund that
+        used read-modify-write would put back a stale count and undo another solve's charge.
+        """
+        u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
+        o_id = getattr(user, "organization_id", None)
+        trial = await TrialService.get_trial_for_user(db, user_id=u_id, organization_id=o_id)
+        if not trial:
+            return None
+
+        if action != "simulate":
+            return await TrialService.record_trial_usage(db, user, action=action, delta=-delta)
+
+        stmt = (
+            update(Trial)
+            .where(Trial.id == trial.id)
+            .where(Trial.simulation_run_count - delta >= 0)
+            .values(simulation_run_count=Trial.simulation_run_count - delta)
+        )
+        await db.execute(stmt)
+        await db.commit()
+        await db.refresh(trial)
+        return trial
+
     # A single studio action fans out into a handful of computations: the handling
     # page sends diagram, scenario, compare, and one more diagram for the bar-step
     # card that follows the first. Eight leaves room for the largest of them and
@@ -1045,7 +1129,7 @@ class TrialService:
                 "id": str(p.id),
                 "name": p.name,
                 "params": p.params,
-                "kpis": evaluate_simulation_kpis(p.params),
+                "kpis": await bounded_run(evaluate_simulation_kpis, p.params),
                 "description": FS_EV_SETUPS.get(p.name, {}).get("description", "Evaluation Setup"),
                 "specs": FS_EV_SETUPS.get(p.name, {}).get("specs", {}),
             }
@@ -1132,10 +1216,10 @@ class TrialService:
             )
         ).scalars().all()
 
-        base_kpis = evaluate_simulation_kpis(FS_EV_SETUPS["Setup A — Baseline"]["params"])
+        base_kpis = await bounded_run(evaluate_simulation_kpis, FS_EV_SETUPS["Setup A — Baseline"]["params"])
         results = []
         for p in profiles:
-            kpis = evaluate_simulation_kpis(p.params)
+            kpis = await bounded_run(evaluate_simulation_kpis, p.params)
             meta = FS_EV_SETUPS.get(p.name, {})
             results.append({
                 "id": str(p.id),
@@ -2123,13 +2207,13 @@ class TrialService:
         db.add(question)
         await db.flush()
 
-        baseline_kpis = evaluate_simulation_kpis(base_params)
+        baseline_kpis = await bounded_run(evaluate_simulation_kpis, base_params)
         repro_hash = compute_reproducibility_hash(base_params, baseline_kpis)
         run_label = f"RUN-{uuid.uuid4().hex[:8].upper()}"
 
         cand_params = dict(base_params)
         cand_params["k_arb_f"] = 4950.0
-        cand_kpis = evaluate_simulation_kpis(cand_params)
+        cand_kpis = await bounded_run(evaluate_simulation_kpis, cand_params)
         exp_hash = compute_reproducibility_hash(cand_params, cand_kpis)
 
         baseline_experiment = ExperimentRecord(

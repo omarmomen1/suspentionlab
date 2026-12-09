@@ -15,6 +15,7 @@ Principles:
 """
 from __future__ import annotations
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import math
 import uuid
@@ -681,8 +682,8 @@ class ExperimentService:
         existing = await ExperimentService.get_experiment(db, exp_id, user_id, team_id)
         
         # Re-execute using exact stored inputs
-        re_base = evaluate_simulation_kpis(existing["parent_setup"])
-        re_cand = evaluate_simulation_kpis(existing["candidate_setup"])
+        re_base = await bounded_run(evaluate_simulation_kpis, existing["parent_setup"])
+        re_cand = await bounded_run(evaluate_simulation_kpis, existing["candidate_setup"])
         re_hash = compute_reproducibility_hash(existing["candidate_setup"], re_cand)
 
         is_identical = (re_hash == existing["result_hash"])
