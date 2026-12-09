@@ -653,6 +653,103 @@ async def test_a_failed_non_issuance_event_still_replays(test_db):
     assert entry.status == "PROCESSED"
 
 
+async def _parked_pending_entry(test_db, event_type: str, artifact_id: str, metadata=None) -> AuditOutbox:
+    """The row enqueue_audit_event leaves behind for an event that is owed to the chain."""
+    entry = AuditOutbox(
+        idempotency_key=str(uuid.uuid4()),
+        event_type=event_type,
+        artifact_id=artifact_id,
+        event_data=metadata or {},
+        status="PENDING",
+        retry_count=0,
+    )
+    test_db.add(entry)
+    await test_db.commit()
+    await test_db.refresh(entry)
+    return entry
+
+
+@pytest.mark.asyncio
+async def test_a_replay_whose_status_update_was_lost_does_not_write_the_row_twice(test_db):
+    """The flush writes the row and marks the entry in two commits; only the second may be lost.
+
+    A flush that dies between the ledger commit and the status commit leaves a PENDING entry
+    whose row is already in the chain. The next pass replayed it and wrote the row a second
+    time, for every event type, so one event could be counted twice in a log that still
+    verified. The row an entry produces is identified by the timestamp the replay stamps on
+    it, which is the entry's own created_at.
+    """
+    artifact = "vnv-all"
+    metadata = {"passed_cases": 12, "failed_cases": 0}
+    entry = await _parked_pending_entry(test_db, "VALIDATION_EXECUTED", artifact, metadata)
+    # Exactly the row the replay writes, written before the replay gets to mark the entry.
+    seeded = [
+        await record_audit_event(
+            db=test_db,
+            event_type="VALIDATION_EXECUTED",
+            artifact_id=artifact,
+            metadata=metadata,
+            timestamp=entry.created_at,
+        )
+    ]
+    parked = [entry]
+    # The entries this pass owes a row to: the ones whose row is not already in the chain.
+    seeded_at = {row.timestamp for row in seeded}
+    needing_a_row = [e for e in parked if e.created_at not in seeded_at]
+
+    metrics = await process_audit_outbox(test_db, max_batch=10)
+
+    rows = (await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == artifact))).scalars().all()
+    assert len(rows) == len(seeded), (
+        "an entry whose row is already in the chain must not write it again: "
+        f"{len(seeded)} row(s) were seeded and the chain holds {len(rows)}"
+    )
+    assert metrics["duplicate"] == len(parked)
+    assert metrics["processed"] == len(needing_a_row)
+    await test_db.refresh(entry)
+    assert entry.status == "PROCESSED"
+    assert "duplicate" in (entry.last_error or "")
+
+
+@pytest.mark.asyncio
+async def test_a_second_genuine_validation_run_still_gets_its_own_row(test_db):
+    """Two real runs of the same case are two events, not a replay.
+
+    VALIDATION_EXECUTED carries a label that repeats ("vnv-all" for a run over every model),
+    and so do EXPORT_GENERATED and the blind-session events. A duplicate test that matched on
+    artifact and event alone would treat the second run as a replay and never write its row,
+    which is a lost event in a log that is supposed to be tamper evident. The entry's
+    timestamp is its own, so the second run still gets a row of its own.
+    """
+    artifact = "vnv-all"
+    seeded = [
+        await record_audit_event(
+            db=test_db,
+            event_type="VALIDATION_EXECUTED",
+            artifact_id=artifact,
+            metadata={"passed_cases": 12, "failed_cases": 0},
+        )
+    ]
+    entry = await _parked_pending_entry(
+        test_db, "VALIDATION_EXECUTED", artifact, {"passed_cases": 13, "failed_cases": 0}
+    )
+    parked = [entry]
+    seeded_at = {row.timestamp for row in seeded}
+    needing_a_row = [e for e in parked if e.created_at not in seeded_at]
+
+    metrics = await process_audit_outbox(test_db, max_batch=10)
+
+    rows = (await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == artifact))).scalars().all()
+    assert len(rows) == len(seeded) + len(parked), (
+        "a second genuine run must get its own row: "
+        f"{len(seeded)} seeded plus {len(parked)} replayed, and the chain holds {len(rows)}"
+    )
+    assert metrics["processed"] == len(needing_a_row)
+    assert metrics["duplicate"] == len(parked) - len(needing_a_row)
+    await test_db.refresh(entry)
+    assert entry.status == "PROCESSED"
+
+
 @pytest.mark.asyncio
 async def test_a_pending_gated_entry_that_fails_in_the_flush_is_retried_not_refused(test_db, monkeypatch):
     """A share that WAS issued must not be dead-lettered as refused when a replay hiccups.
