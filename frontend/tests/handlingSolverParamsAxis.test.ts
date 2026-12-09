@@ -58,3 +58,40 @@ describe("the handling request body names the spring rate's axis", () => {
     expect(frontRollShare(CAR as any)).toBeCloseTo(f / (f + r), 12);
   });
 });
+
+/** The page's typed 30000 N/m is the model's own default (handling_model.py:
+ *  K_wheel_f = K_wheel_r = 30000.0), so a rate nobody typed can be left out: the model
+ *  applies the same figure and the response carries the notice that says it assumed one.
+ *  Sending the page default instead would tell the solver nothing new and tell the person
+ *  nothing at all. */
+describe("the wheel rate is only sent when somebody supplied it", () => {
+  it("sends both rates when the person typed them", () => {
+    const body = handlingSolverParams(CAR as any, { wheelRateSupplied: { front: true, rear: true } });
+    expect(body.K_wheel_f).toBe(30000);
+    expect(body.K_wheel_r).toBe(30000);
+  });
+
+  it("leaves both rates out when nobody touched them, and says nothing else", () => {
+    const body = handlingSolverParams(CAR as any, { wheelRateSupplied: { front: false, rear: false } });
+    expect("K_wheel_f" in body).toBe(false);
+    expect("K_wheel_r" in body).toBe(false);
+    // Everything else is still sent: the unsprung mass, the bars, the tracks, the aero.
+    expect(body.m_uf).toBe(100);
+    expect(body.m_ur).toBe(100);
+    expect(body.K_arb_f).toBe(20000);
+    expect(body.tw_f).toBe(1.6);
+    expect(body.frontal_area).toBe(2.2);
+  });
+
+  it("leaves out only the axle nobody supplied", () => {
+    const body = handlingSolverParams(CAR as any, { wheelRateSupplied: { front: false, rear: true } });
+    expect("K_wheel_f" in body).toBe(false);
+    expect(body.K_wheel_r).toBe(30000);
+  });
+
+  it("keeps sending both when the caller says nothing, so other callers are unchanged", () => {
+    const body = handlingSolverParams(CAR as any);
+    expect(body.K_wheel_f).toBe(30000);
+    expect(body.K_wheel_r).toBe(30000);
+  });
+});

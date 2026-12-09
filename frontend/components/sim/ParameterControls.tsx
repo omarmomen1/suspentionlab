@@ -37,7 +37,7 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
 
 export function ParameterInput({
   label, val, unit, step = 1, min, onChange, hasError, hint, hintTitle, hintBelow = false,
-  provenance, provenanceReason, onPreview
+  provenance, provenanceReason, onPreview, unset = false, unsetPlaceholder = "not set"
 }: {
   label: string; val: number; unit: string;
   step?: number; min?: number; onChange: (v: number) => void;
@@ -62,13 +62,19 @@ export function ParameterInput({
    *  in the label column. Use where the label column is too narrow to carry
    *  both without wrapping into a narrow gutter. */
   hintBelow?: boolean;
+  /** The person has not supplied this number. The field shows the placeholder instead of a
+   *  figure, so the number on screen is not mistaken for one they typed, and the request
+   *  leaves the field out so the model's own default applies and says so in the response. */
+  unset?: boolean;
+  /** What the empty field says. Defaults to "not set". */
+  unsetPlaceholder?: string;
 }) {
-  const [localVal, setLocalVal] = useState(formatInputNumber(val));
+  const [localVal, setLocalVal] = useState(unset ? "" : formatInputNumber(val));
   const id = label.toLowerCase().replace(/[^a-z0-9]+/g, '-');
 
   useEffect(() => {
-    setLocalVal(formatInputNumber(val));
-  }, [val]);
+    setLocalVal(unset ? "" : formatInputNumber(val));
+  }, [val, unset]);
 
   const flush = (overrideVal?: number) => {
     const parsed = overrideVal !== undefined ? overrideVal : parseFloat(localVal);
@@ -124,15 +130,20 @@ export function ParameterInput({
           step={step}
           value={localVal}
           min={min}
+          placeholder={unset ? unsetPlaceholder : undefined}
           aria-invalid={hasError ? "true" : undefined}
-          title={`${label}: ${val} ${unit} (↑/↓: ${step}, Shift+↑/↓: ${step * 10}, Ctrl+↑/↓: ${step * 100})`}
+          title={
+            unset
+              ? `${label}: not supplied, so the model uses its own default. Type a figure to use yours.`
+              : `${label}: ${val} ${unit} (↑/↓: ${step}, Shift+↑/↓: ${step * 10}, Ctrl+↑/↓: ${step * 100})`
+          }
           onChange={(e) => {
             setLocalVal(e.target.value);
             onPreview?.(parseFloat(e.target.value));
           }}
           onBlur={() => flush()}
           onKeyDown={handleKeyDown}
-          className={`bg-[#0d0d0d] border text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none transition-all ${
+          className={`bg-[#0d0d0d] border text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 placeholder:text-zinc-500 placeholder:text-left focus:outline-none transition-all ${
             hasError ? "border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/50 text-red-100" : "border-[#252525] focus:border-signal/60 focus:ring-1 focus:ring-signal/50"
           }`}
         />

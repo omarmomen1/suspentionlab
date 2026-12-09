@@ -227,6 +227,19 @@ function HandlingDashboard() {
     },
   });
 
+  // The wheel rate is the one number on this page the model also has a default for
+  // (handling_model.py: K_wheel_f = K_wheel_r = 30000 N/m). A rate the person never typed is
+  // therefore left out of the request: the model's own default applies, the diagram is
+  // unchanged, and the response says a figure was assumed. The page keeps its starting value
+  // for the numbers it derives on screen.
+  const wheelRateSupplied = useMemo(
+    () => ({
+      front: fieldOrigin.origin("K_spring_f").kind === "USER_INPUT",
+      rear: fieldOrigin.origin("K_spring_r").kind === "USER_INPUT",
+    }),
+    [fieldOrigin],
+  );
+
   const showToast = (msg: string, type: Toast["type"]) => {
     setToast({ msg, type });
     setTimeout(() => setToast(null), 3500);
@@ -363,7 +376,7 @@ function HandlingDashboard() {
       api: {
         diagram: (p) =>
           HandlingApi.getHandlingDiagram({
-            params: handlingSolverParams(p),
+            params: handlingSolverParams(p, { wheelRateSupplied }),
             speed_kph: p.v_init_kph,
             max_ay_g: HANDLING_MAX_AY_G,
             setup_id: HANDLING_SETUP_ID,
@@ -373,7 +386,7 @@ function HandlingDashboard() {
         // page exists to prove fixed.
         scenario: (p, runId) =>
           HandlingApi.runHandlingScenario({
-            params: handlingSolverParams(p),
+            params: handlingSolverParams(p, { wheelRateSupplied }),
             scenario_type: p.maneuver_type,
             v_kph: p.v_init_kph,
             steer_amplitude_deg: HANDLING_STEER_DEG,
@@ -382,7 +395,7 @@ function HandlingDashboard() {
           }),
         compare: (p, runId) =>
           HandlingApi.compareHandlingSetups({
-            setup_a: handlingSolverParams(p),
+            setup_a: handlingSolverParams(p, { wheelRateSupplied }),
             setup_b: handlingSetupB(p),
             name_a: "Setup A (Active)",
             name_b: "Setup B (Stiffer Front ARB)",
@@ -419,7 +432,7 @@ function HandlingDashboard() {
     let live = true;
     setBarStepDiagram(null);
     HandlingApi.getHandlingDiagram({
-      params: handlingSolverParams({ ...params, K_arb_f: params.K_arb_f + BAR_STEP_NM_PER_RAD, roll_dist: undefined }),
+      params: handlingSolverParams({ ...params, K_arb_f: params.K_arb_f + BAR_STEP_NM_PER_RAD, roll_dist: undefined }, { wheelRateSupplied }),
       speed_kph: params.v_init_kph,
       max_ay_g: HANDLING_MAX_AY_G,
       setup_id: HANDLING_SETUP_ID,
@@ -451,7 +464,7 @@ function HandlingDashboard() {
         res = { parameter_name: "m", speed_kph: params.v_init_kph, sweep_results: points };
       } else {
         res = await HandlingApi.runParameterSweep({
-          base_params: handlingSolverParams(params),
+          base_params: handlingSolverParams(params, { wheelRateSupplied }),
           parameter_name: sweepParamName,
           min_val: minVal,
           max_val: maxVal,
@@ -878,6 +891,7 @@ the badge for where its current value came from. &quot;Roll
                 unit="N/m"
                 step={1000.0}
                 min={1000.0}
+                unset={!wheelRateSupplied.front}
                 {...paramProps("K_spring_f")}
               />
               <ParameterInput
@@ -886,6 +900,7 @@ the badge for where its current value came from. &quot;Roll
                 unit="N/m"
                 step={1000.0}
                 min={1000.0}
+                unset={!wheelRateSupplied.rear}
                 {...paramProps("K_spring_r")}
               />
               <ParameterInput
