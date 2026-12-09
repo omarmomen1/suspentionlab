@@ -40,7 +40,13 @@ def _image_commit() -> str | None:
     return value.lower() if _COMMIT_RE.match(value) else None
 
 
-def _commit() -> str:
+def build_commit() -> str | None:
+    """The commit this build came from, or None when nothing recorded one.
+
+    The image's own record wins over the environment, for the reason _image_commit gives.
+    This is the single resolver for the whole app: /health, /ready and every report call it,
+    so two surfaces can never name two different builds for the same process.
+    """
     recorded = _image_commit()
     if recorded:
         return recorded
@@ -49,7 +55,11 @@ def _commit() -> str:
         # A value that is not a hex SHA is dropped, never echoed.
         if _COMMIT_RE.match(value):
             return value.lower()
-    return UNKNOWN
+    return None
+
+
+def _commit() -> str:
+    return build_commit() or UNKNOWN
 
 
 def _build_time() -> str:
