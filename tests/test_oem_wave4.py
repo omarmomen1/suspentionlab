@@ -4,6 +4,7 @@ from __future__ import annotations
 import asyncio
 import json
 import pathlib
+import re
 import subprocess
 import sys
 
@@ -36,7 +37,31 @@ def test_manifest_runtime_is_honest():
     # Next 16.5.1 (deps audit refresh; Wave 67 was 15.5.29) and React 19, pinned exactly in frontend/package.json and recorded here.
     assert manifest["runtime"]["next"].lstrip("^").startswith(("14.", "15.", "16."))
     assert manifest["runtime"]["react"].lstrip("^").startswith("19.")
-    assert manifest["git_commit"] != "UNKNOWN"
+    # A manifest is a claim about what was built, so its commit has to be one a reader of
+    # this release can look up. The old assertion here was `!= "UNKNOWN"`, which any 40 hex
+    # characters satisfied: a sha from a branch that was never merged passed while naming a
+    # build nobody could reach. Resolvable and in this history, or the manifest is wrong.
+    commit = manifest["git_commit"]
+    assert commit != "UNKNOWN"
+    assert re.fullmatch(r"[0-9a-f]{40}", commit), f"not a commit sha: {commit!r}"
+    if not (ROOT / ".git").exists():
+        pytest.skip("not a git checkout: the recorded commit cannot be resolved here")
+    exists = subprocess.run(
+        ["git", "cat-file", "-e", f"{commit}^{{commit}}"],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    assert exists.returncode == 0, f"release_manifest names a commit that does not exist: {commit}"
+    in_history = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", commit, "HEAD"],
+        cwd=ROOT,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    assert in_history.returncode == 0, (
+        f"release_manifest names a commit outside this history: {commit}"
+    )
 
 
 def test_readme_no_longer_claims_sqlite():
