@@ -250,6 +250,9 @@ async def test_06_attack_evaluator_error_messages_contain_zero_secret_data(red_d
         err_msg = str(err)
         assert "VAL-P3K1-01" not in err_msg
         assert "gate_verdict" not in err_msg
+        # The withheld outcome's holdout_r2 is 0.7902 (test_phase5_5_historical_blind_case.py:247);
+        # 0.7664 is the pre-recalibration value this guard was first written against. Both must stay out.
+        assert "0.7902" not in err_msg
         assert "0.7664" not in err_msg
 
 
