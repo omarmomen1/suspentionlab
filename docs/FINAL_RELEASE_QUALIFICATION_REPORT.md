@@ -128,6 +128,8 @@ The cryptographic baseline is established by `pre_phase4_3_hashes.json`, recordi
 - **81 Production Physics Files**: Located in `src/suspensionlab/physics/` encompassing suspension kinematics, quarter-car dynamics, damper curves, non-linear springs, anti-roll bars, tire models, brake systems, and aerodynamics.
 - **7 Phase 3 Frozen Manifests**: Located in `docs/` certifying baseline experimental correlation, residual isolation, actuator provenance, downshift reconciliation, and energy ledgers.
 
+Current ledger as of 8 Dec 2026: 92 hashed entries - 82 physics, 7 manifests, 3 recorded-output - after #340. The 82nd physics entry and the recorded-output block postdate the Phase 8.6 verification summarised in 3.2, which checked the 88 files that existed at this release.
+
 ### 3.2 Verification Methodology & Results
 Verification was performed via two independent mechanisms:
 1. **Automated Pytest Suite**: Running `tests/test_phase4_3_historical_backfill.py` targeting `test_27_protected_phase3_artifacts_unchanged` and `test_28_production_physics_unchanged`.

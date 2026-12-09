@@ -19,7 +19,7 @@ cd "$(dirname "$0")/.."
 export PYTHONPATH="${PYTHONPATH:-src}"
 
 SELECTORS=(
-  # --- Frozen v1 physics: the 81 protected files and the Phase 3O/4.3 manifests.
+  # --- Frozen v1 physics: the 82 protected files and the Phase 3O/4.3 manifests.
   tests/test_phase3p_preregistration.py::test_14_production_physics_hashes_unaltered
   tests/test_phase4_3_historical_backfill.py::test_28_production_physics_unchanged
   tests/test_wave9_audit_gate.py
