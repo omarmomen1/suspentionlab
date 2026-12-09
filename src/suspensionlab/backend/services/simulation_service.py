@@ -2,6 +2,7 @@ import uuid
 import time
 import json
 import asyncio
+import logging
 try:
     import redis.exceptions
 except ImportError:
@@ -191,6 +192,41 @@ class SimulationService:
         return job_id
 
     @classmethod
+    async def find_by_client_run_id(cls, db, user_id: str, client_run_id: str) -> dict | None:
+        """The job this client run id already produced, if any.
+
+        The id belongs to the client, never to the server: the server only records what it
+        was sent and answers with what that id already produced. A lookup that fails returns
+        None, so a broken index degrades to today's behaviour (a new job) rather than to an
+        error in front of the user.
+        """
+        if not client_run_id:
+            return None
+        try:
+            row = (
+                await db.execute(
+                    select(JobRecord).where(
+                        JobRecord.user_id == uuid.UUID(str(user_id)),
+                        JobRecord.client_run_id == client_run_id,
+                    )
+                )
+            ).scalars().first()
+        except Exception:
+            logging.getLogger(__name__).warning(
+                "client_run_id lookup failed for user %s", user_id, exc_info=True
+            )
+            return None
+        if row is None:
+            return None
+        return {
+            "job_id": str(row.id),
+            "status": row.status,
+            "result": row.result,
+            "error": row.error,
+            "reused": True,
+        }
+
+    @classmethod
     async def execute_or_enqueue(
         cls,
         user_id: str,
@@ -200,6 +236,7 @@ class SimulationService:
         db,
         team_id: str | None = None,
         organization_id: str | None = None,
+        client_run_id: str | None = None,
     ) -> dict:
         """
         Executes ODE solver synchronously on Vercel Serverless (ENVIRONMENT=PROD or REDIS_URL unset)
@@ -208,6 +245,10 @@ class SimulationService:
         """
         import os
         from suspensionlab.backend.core.compute_governance import assert_user_concurrency
+        if client_run_id:
+            existing = await cls.find_by_client_run_id(db, user_id, client_run_id)
+            if existing:
+                return existing
         await assert_user_concurrency(db, user_id, plan)
         record_customer_job(plan)
 
@@ -241,6 +282,7 @@ class SimulationService:
             id=uuid.UUID(job_id),
             user_id=uuid.UUID(str(user_id)),
             team_id=uuid.UUID(str(team_id)) if team_id else None,
+            client_run_id=client_run_id,
             job_type=job_type,
             status="PENDING",
             params=payload.get("params", {}),
