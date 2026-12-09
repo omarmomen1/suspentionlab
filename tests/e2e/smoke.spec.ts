@@ -264,10 +264,16 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     await page.goto('/correlation');
     await expect(page.locator('main, [role="main"], body').first()).toBeVisible();
     await page.waitForTimeout(6000);
-    expect(
-      apiCalls.length,
-      'the page made no API call at all: the listener below proves nothing about what it did not send',
-    ).toBeGreaterThan(0);
+    // Wait for the first API call rather than sampling a fixed window: on a cold Next start
+    // /auth/me can land after six seconds, and a listener that has not seen anything yet is
+    // indistinguishable from a listener aimed at the wrong path.
+    await expect
+      .poll(() => apiCalls.length, {
+        message:
+          'the page made no API call at all: the listener below proves nothing about what it did not send',
+        timeout: 30000,
+      })
+      .toBeGreaterThan(0);
     expect(solves, 'opening /correlation must not run a model comparison').toEqual([]);
     // Nothing has run, and the page has to say so rather than look broken.
     await expect(page.getByText(/no data/i).first()).toBeVisible();
@@ -292,6 +298,5 @@ test.describe('E2E Smoke Gate: half-car inputs', () => {
     // The user's own press is what runs it, exactly once.
     await page.getByRole('button', { name: /recalculate models/i }).first().click();
     await expect.poll(() => solves.length, { timeout: 90000 }).toBe(1);
-  });
   });
 });
