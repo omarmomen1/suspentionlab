@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import { gateValidatedTier } from "../lib/v2/status";
+import { backendStateCopy } from "../lib/serviceStatus";
 import {
   Car,
   Wrench,
@@ -149,8 +150,16 @@ export default function CommandCenterWorkspace() {
       setProposals(propRes?.proposals || []);
       setRecentRuns(runsRes?.runs || []);
 
-      if (!kpiRes && !hRes) {
-        setHealthError("Engineering services unavailable. Displaying unvalidated telemetry states.");
+      // Three different facts, three different sentences. A cold landing-page
+      // load used to read "Engineering services unavailable" when the free
+      // instance was only asleep after idle, and the same sentence appeared when
+      // a 402 meant the account had no solve runs left. The summary now carries
+      // which of them happened; the generic sentence is left for the case it
+      // describes.
+      if (hRes?.failure) {
+        setHealthError(backendStateCopy(hRes.failure.state));
+      } else if (!kpiRes && !hRes) {
+        setHealthError(backendStateCopy("unavailable"));
       }
     } catch (err: any) {
       setHealthError(err?.message || "Failed connecting to engineering services");
