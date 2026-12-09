@@ -1093,8 +1093,8 @@ function ParamSlider({
 }) {
   return (
     <div className="py-1">
-      <div className="flex items-center justify-between text-xs mb-1">
-        <span className="text-zinc-400 font-sans truncate">{label}</span>
+      <div className="mb-1 flex items-start justify-between gap-2 text-xs">
+        <span className="min-w-0 text-zinc-400 font-sans leading-snug">{label}</span>
         <div className="flex items-center gap-1 font-mono">
           <span className={`font-bold ${highlight ? "text-signal" : "text-white"}`}>
             {step < 0.1 ? value.toFixed(2) : value}
