@@ -62,3 +62,16 @@ def _all_keys(value):
     elif isinstance(value, list):
         for v in value:
             yield from _all_keys(v)
+
+
+def normalized_text_digest(path: str | Path) -> str:
+    """SHA-256 of a text file with its line endings normalized to LF.
+
+    A digest over working-tree bytes pins the checkout, not the file: the same committed content
+    hashes differently on a Windows checkout that converts line endings on the way out. That is how
+    every doc entry in the phase 3E freeze came to be pinned over a CRLF rendering that exists on no
+    Linux clone. Normalizing to LF makes the pin a statement about content, and a CRLF copy and an
+    LF copy then verify identically, which is the point.
+    """
+    raw = Path(path).read_bytes()
+    return hashlib.sha256(raw.replace(b"\r\n", b"\n")).hexdigest()
