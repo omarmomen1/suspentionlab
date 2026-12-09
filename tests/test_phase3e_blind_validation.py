@@ -72,6 +72,12 @@ def test_phase3d_manifest_integrity(manifest_data):
         assert file_path.exists(), f"Frozen file missing: {rel_path}"
         expected_hash = meta["sha256"]
         actual_hash = hashlib.sha256(file_path.read_bytes()).hexdigest()
+        if "sha256_lf_normalized" in meta:
+            # The pin was taken over a CRLF rendering, which exists only on a checkout that converts
+            # line endings. Hashing the content with LF endings makes it verify on any OS.
+            from scripts.artifact_digest import normalized_text_digest
+            actual_hash = normalized_text_digest(file_path)
+            expected_hash = meta["sha256_lf_normalized"]
         if "sha256_normalized" in meta:
             # The artifact writes its own generation timestamp, so its bytes cannot be pinned: the
             # raw digest changes on every rerun while the content does not. The pin is over the
