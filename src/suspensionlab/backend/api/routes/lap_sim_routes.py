@@ -14,7 +14,7 @@ from fastapi import APIRouter, Depends, UploadFile, File, HTTPException
 from fastapi.responses import JSONResponse
 import uuid
 from typing import List, Dict, Any, Optional
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 import defusedxml.ElementTree as ET
 import gpxpy
 import logging
@@ -114,6 +114,28 @@ class PowertrainInput(BaseModel):
     shift_time_s:      Optional[float]       = None
     max_brake_force_n: Optional[float]       = None
     brake_front_bias:  Optional[float]       = None
+
+    @model_validator(mode="after")
+    def _refuse_impossible_powertrain(self):
+        """Refuse values that cannot describe a car, naming the field.
+
+        These are input bounds, not modelling choices: a wheel of zero radius, a rev limit at or
+        below zero, and a drivetrain loss outside [0, 1) are not configurations. Past 1.0 the loss
+        term inverts and a larger loss makes the car faster, which is why the upper bound is here.
+        Nothing in src/suspensionlab/physics is touched: that module is frozen and input validation
+        does not belong in it.
+        """
+        if self.rev_limit is not None and self.rev_limit <= 0.0:
+            raise ValueError(
+                f"powertrain.rev_limit must be greater than 0 rpm, got {self.rev_limit!r}")
+        if self.wheel_radius is not None and self.wheel_radius <= 0.0:
+            raise ValueError(
+                f"powertrain.wheel_radius must be greater than 0 m, got {self.wheel_radius!r}")
+        if self.drivetrain_loss is not None and not (0.0 <= self.drivetrain_loss < 1.0):
+            raise ValueError(
+                "powertrain.drivetrain_loss must be in [0, 1), got "
+                f"{self.drivetrain_loss!r}")
+        return self
 
 
 class TireCoeffsInput(BaseModel):
@@ -253,6 +275,20 @@ def _build_vehicle(vehicle_input: Optional[VehicleInput]) -> LapSimVehicle:
         if s.motion_ratio_rear  is not None: sc.motion_ratio_rear  = s.motion_ratio_rear
         if s.ride_height_front  is not None: sc.ride_height_front  = s.ride_height_front
         if s.ride_height_rear   is not None: sc.ride_height_rear   = s.ride_height_rear
+
+    # A drag area is the product of the two aero numbers, and the solver divides by it. Check it
+    # here so a vehicle problem is reported as a vehicle problem: before this, a negative frontal
+    # area reached the solver and either produced a plausible lap time or was reported as invalid
+    # track or telemetry input.
+    drag_area = float(ae.cd_base) * float(ae.frontal_area)
+    if not drag_area > 0.0:
+        # Raised as the vehicle envelope, not a ValueError: the routes wrap ValueError from the
+        # solve step as "Invalid track or telemetry input", and a bad frontal area is not a track
+        # problem. HTTPException is not a ValueError, so it passes through untouched.
+        raise HTTPException(
+            422,
+            "Invalid vehicle parameters: aero.frontal_area and aero.cd_base must both be "
+            f"positive (cd_base * frontal_area = {drag_area!r} m^2)")
 
     return LapSimVehicle(
         mass_props=mp, aero=ae, powertrain=pt, tire_coeffs=tc,
