@@ -543,6 +543,27 @@ async def inline_compute_guard(
     not enforced" and let the request through, so no plan was capped at all on
     those routes.
     """
+    # The registry owns "does this route run a solver", not this guard. solver_gate lists every
+    # endpoint it lets through without a solver, each with a written reason, keyed by handler
+    # name - and `model_validity` is in that list saying in so many words that the quarter-car
+    # page fires it after every simulation. The guard never asked, so every route on a guarded
+    # router was billed a monthly run: the validity card fetched after a solve, the kinematics
+    # page's /info call on mount, the durability reads. Asking the registry means a route is
+    # free when it is declared free, not when someone remembers to unmount this guard.
+    _endpoint = getattr(request, "scope", {}).get("endpoint") if request is not None else None
+    _handler = getattr(_endpoint, "__name__", None)
+    if _handler is not None:
+        from suspensionlab.backend.api.routes.solver_gate import FREE_SOLVER_ROUTES
+
+        if _handler in FREE_SOLVER_ROUTES:
+            logger.debug(
+                "inline_compute_guard: %s is declared solver-free in FREE_SOLVER_ROUTES; "
+                "no run billed, no concurrency slot taken",
+                _handler,
+            )
+            yield user
+            return
+
     try:
         from suspensionlab.backend.core.redis_client import get_async_redis_conn
         redis_conn = get_async_redis_conn()
