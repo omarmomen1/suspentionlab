@@ -126,6 +126,27 @@ class ReportResponse(BaseModel):
 
 
 
+def _share_message(provenance: str) -> str:
+    """The sentence the caller reads about what they just shared. Three states, not two.
+
+    The two-branch version put every non-verified share in the client-asserted branch, so a run
+    the server executed itself, whose only defect was a missing artifact hash, told the caller
+    its contents came from the client.
+    """
+    if provenance == "verified":
+        return "Report shared with hash-sealed engine provenance."
+    if provenance == "unverified_no_artifact":
+        return (
+            "Report shared from a run this server executed, but without a hash seal: no "
+            "artifact hash is on record for it, so the file's integrity is not provable from "
+            "this link. The contents are not client-supplied."
+        )
+    return (
+        "Report shared. Note: contents were supplied by the client and are labelled "
+        "'client-asserted' — they are NOT verified engine output."
+    )
+
+
 @router.post("/share", response_model=ShareResponse)
 async def create_shared_report(
     req: ShareRequest,
@@ -198,8 +219,15 @@ async def create_shared_report(
                 artifact_hash = hydrated.get("artifact_hash")
                 correlation_pct = hydrated.get("correlation_pct")
                 validation_status = hydrated.get("validation_status", "UNVALIDATED")
-            except Exception:
-                pass
+            except Exception as exc:
+                # No artifact hash, so there is nothing to seal. The share is still created (the
+                # params and result are real), but it must not claim a seal it does not have.
+                logger.warning(
+                    "Shared report for simulation %s could not be hydrated; it will not be "
+                    "sealed: %s",
+                    req.simulation_id,
+                    exc,
+                )
         else:
             try:
                 job_uuid = uuid.UUID(req.simulation_id)
@@ -243,6 +271,15 @@ async def create_shared_report(
         result = req.result
         params_hash = canonical_hash(params)
         result_hash = canonical_hash(result)
+
+    # A share is "verified" only when its artifact hash is actually recorded: the job-record
+    # path above never hydrates, and the hydration path leaves it None when hydration throws.
+    # Both used to keep provenance "verified" and receive an HMAC over params and result while
+    # the artifact the reader is told is "provably unchanged" had no hash at all. The rule lives
+    # in one helper so the create response, the read response and the public page agree.
+    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+
+    provenance = reported_share_provenance(provenance, artifact_hash)
 
     # Only server-executed verified reports receive a valid HMAC attestation;
     # client-asserted shares are never cryptographically endorsed as engine output.
@@ -317,10 +354,7 @@ async def create_shared_report(
         token=token,
         url=f"/report/{token}",
         provenance=provenance,
-        message=("Report shared with hash-sealed engine provenance."
-                 if provenance == "verified"
-                 else "Report shared. Note: contents were supplied by the client and are "
-                      "labelled 'client-asserted' — they are NOT verified engine output."),
+        message=_share_message(provenance),
     )
 
 
@@ -358,15 +392,30 @@ async def get_shared_report(
     payload_verified = params_match and result_match
     tamper_detected = not payload_verified
 
+    # The stored column can still say "verified" for a share with no artifact hash, written
+    # before the rule above existed. Report what the row can actually back rather than what it
+    # was labelled, and log it so the count of such rows is visible without a migration.
+    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+
+    reported_provenance = reported_share_provenance(report.provenance, report.artifact_hash)
+    if reported_provenance != report.provenance:
+        logger.warning(
+            "share %s reports itself unsealed: provenance is stored as verified but no "
+            "artifact hash is on record",
+            report.token,
+        )
+
+    # signature_valid answers a different question from the seal: does the stored HMAC match the
+    # hashes it covers? An unsealed share can still carry a valid signature over its params and
+    # result, and a sealed one can fail it, so this is computed from the signature alone. The
+    # seal claim lives in provenance, not here.
     signature_valid: bool | None = None
-    if report.provenance == "verified" and report.signature and report.params_hash and report.result_hash:
+    if report.signature and report.params_hash and report.result_hash:
         if payload_verified:
             expected = _sign(report.token, report.params_hash, report.result_hash)
             signature_valid = _hmac.compare_digest(expected, report.signature)
         else:
             signature_valid = False
-    elif report.provenance != "verified":
-        signature_valid = False if report.signature else None
 
     return ReportResponse(
         token=report.token,
@@ -390,7 +439,7 @@ async def get_shared_report(
         metrics=report.metrics,
         plot_data=report.plot_data,
         provenance=ProvenanceBlock(
-            status=report.provenance,
+            status=reported_provenance,
             simulation_id=str(report.simulation_id) if report.simulation_id else None,
             software_version=report.software_version,
             physics_version=report.physics_version,

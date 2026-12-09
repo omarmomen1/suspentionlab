@@ -1031,12 +1031,25 @@ async def share_report_endpoint(
     await db.commit()
     await db.refresh(rep)
 
+    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+
+    share_provenance = reported_share_provenance(
+        rep.provenance, getattr(rep, "artifact_hash", None)
+    )
     return {
         "token": rep.token,
         "url": f"/report/{rep.token}",
         "status": rep.status,
-        "provenance": rep.provenance,
-        "message": "Report shared with verified backend token.",
+        # Derived, not echoed: this route used to report the stored column, so a share written
+        # before the rule existed told the caller "verified" while the public page reported it
+        # unsealed. One rule, both surfaces.
+        "provenance": share_provenance,
+        "message": (
+            "Report shared with verified backend token."
+            if share_provenance == "verified"
+            else "Report shared without a hash seal: no artifact hash is on record for this "
+                 "report, so the file's integrity is not provable from the link."
+        ),
     }
 
 
