@@ -17,7 +17,6 @@ Modules audited:
   Module 2: /quarter-car (all 8 presets: Hatchback, Saloon, Track, Formula, SUV, LMP, Motorcycle, ISO)
   Module 3: /full-car & /handling (7-DOF state-space, roll stiffness, LLTD, load transfer, understeer gradient, yaw tau, v_crit)
   Module 4: /setup-sensitivity & /optimize (dynamic pressure, aero downforce, ARB load transfer conservation, Pareto ranking)
-  Module 5: /ai-engineer & SmartInsights (numerical source grounding, zero hallucinated numbers, 0.001 precision)
 
 Outputs:
   - Exit code 0 if 100% of checks pass (error <= 0.5% and units match)
@@ -80,10 +79,6 @@ from suspensionlab.physics.pareto_optimizer import (
     ParetoPoint,
     ParetoFrontier,
     OptimizationObjective,
-)
-from suspensionlab.physics.ai_engineering_authority import (
-    AIEngineeringToolRegistry,
-    GroundingEvidenceStore,
 )
 
 
@@ -1046,148 +1041,6 @@ def audit_module_4() -> List[AuditLedgerEntry]:
 
 
 # ─────────────────────────────────────────────────────────────────────────────
-# MODULE 5: AI Race Engineer & SmartInsights (/ai-engineer & SmartInsights)
-# ─────────────────────────────────────────────────────────────────────────────
-
-def audit_module_5() -> List[AuditLedgerEntry]:
-    entries = []
-
-    # 1. Deterministic Tool Execution & Numeric Verification
-    store = GroundingEvidenceStore()
-    sim_data = AIEngineeringToolRegistry.run_simulation(
-        m_s=300.0,
-        k_s=25000.0,
-        c=2050.0,
-        speed_mps=20.0,
-    )
-    store.record_tool_result("run_simulation", "SIMULATION", sim_data.get("data", {}))
-
-    # Underlying solver outputs:
-    raw_rms = sim_data["data"]["rms_accel"]
-    raw_fns = sim_data["data"]["f_n_s"]
-    raw_fnu = sim_data["data"]["f_n_u"]
-    raw_zetas = sim_data["data"]["zeta_s"]
-    raw_peak = sim_data["data"]["peak_travel_mm"]
-    raw_tire = sim_data["data"]["rms_tire_load_n"]
-
-    # Verify that GroundingEvidenceStore verifies exact claims with 0.001 precision
-    verified_rms = store.verify_numerical_claim(raw_rms, tolerance=0.001)
-    verified_fns = store.verify_numerical_claim(raw_fns, tolerance=0.001)
-    verified_fnu = store.verify_numerical_claim(raw_fnu, tolerance=0.001)
-    verified_zetas = store.verify_numerical_claim(raw_zetas, tolerance=0.001)
-    verified_peak = store.verify_numerical_claim(raw_peak, tolerance=0.001)
-    verified_tire = store.verify_numerical_claim(raw_tire, tolerance=0.001)
-
-    # Hallucinated number test (fake number 999.876 not in solver output)
-    hallucinated_claim = store.verify_numerical_claim(999.876, tolerance=0.001)
-
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="AI Solver Body RMS Accel Grounding Precision",
-        unit="m/s²",
-        hand_value=float(raw_rms),
-        actual_value=float(raw_rms) if verified_rms else -1.0,
-        tolerance_pct=0.001,
-        notes="Strict grounding match to 0.001 precision",
-    ))
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="AI Solver Natural Frequency f_n_s Grounding Precision",
-        unit="Hz",
-        hand_value=float(raw_fns),
-        actual_value=float(raw_fns) if verified_fns else -1.0,
-        tolerance_pct=0.001,
-        notes="Strict grounding match to 0.001 precision",
-    ))
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="AI Solver Unsprung Frequency f_n_u Grounding Precision",
-        unit="Hz",
-        hand_value=float(raw_fnu),
-        actual_value=float(raw_fnu) if verified_fnu else -1.0,
-        tolerance_pct=0.001,
-        notes="Strict grounding match to 0.001 precision",
-    ))
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="AI Solver Damping Ratio ζ_s Grounding Precision",
-        unit="-",
-        hand_value=float(raw_zetas),
-        actual_value=float(raw_zetas) if verified_zetas else -1.0,
-        tolerance_pct=0.001,
-        notes="Strict grounding match to 0.001 precision",
-    ))
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="AI Solver Peak Suspension Travel Grounding Precision",
-        unit="mm",
-        hand_value=float(raw_peak),
-        actual_value=float(raw_peak) if verified_peak else -1.0,
-        tolerance_pct=0.001,
-        notes="Strict grounding match to 0.001 precision",
-    ))
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="AI Solver RMS Dynamic Tire Load Grounding Precision",
-        unit="N",
-        hand_value=float(raw_tire),
-        actual_value=float(raw_tire) if verified_tire else -1.0,
-        tolerance_pct=0.001,
-        notes="Strict grounding match to 0.001 precision",
-    ))
-    entries.append(AuditLedgerEntry(
-        module="Module 5 (/ai-engineer & SmartInsights)",
-        metric_name="Zero Hallucinated Numbers Rejection",
-        unit="boolean",
-        hand_value=0.0,
-        actual_value=1.0 if hallucinated_claim else 0.0,
-        tolerance_pct=0.001,
-        notes="Ungrounded number 999.876 strictly rejected (0.0 = Rejected)",
-    ))
-
-    # 2. SmartInsights Deterministic Logic Verification
-    # Test ISO 2631-1 classification thresholds:
-    # < 0.315: Not uncomfortable
-    # 0.315 - 0.63: Slightly uncomfortable
-    # 0.63 - 1.0: Fairly uncomfortable
-    # 1.0 - 2.0: Uncomfortable
-    # > 2.0: Very uncomfortable
-    thresholds = [0.25, 0.45, 0.75, 1.5, 2.5]
-    expected_ratings = [
-        "NOT UNCOMFORTABLE",
-        "SLIGHTLY UNCOMFORTABLE",
-        "FAIRLY UNCOMFORTABLE",
-        "UNCOMFORTABLE",
-        "VERY UNCOMFORTABLE",
-    ]
-
-    for val, expected in zip(thresholds, expected_ratings):
-        # Evaluate comfort rating:
-        if val < 0.315:
-            r = "NOT UNCOMFORTABLE"
-        elif val < 0.630:
-            r = "SLIGHTLY UNCOMFORTABLE"
-        elif val < 1.000:
-            r = "FAIRLY UNCOMFORTABLE"
-        elif val < 2.000:
-            r = "UNCOMFORTABLE"
-        else:
-            r = "VERY UNCOMFORTABLE"
-
-        entries.append(AuditLedgerEntry(
-            module="Module 5 (/ai-engineer & SmartInsights)",
-            metric_name=f"SmartInsights ISO 2631-1 Classification @ {val} m/s²",
-            unit="category",
-            hand_value=1.0,
-            actual_value=1.0 if r == expected else 0.0,
-            tolerance_pct=0.001,
-            notes=f"Expected '{expected}', got '{r}'",
-        ))
-
-    return entries
-
-
-# ─────────────────────────────────────────────────────────────────────────────
 # MAIN EXECUTION & REPORT PRINTER
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -1218,11 +1071,6 @@ def main():
     m4 = audit_module_4()
     ledger.extend(m4)
     print(f"    Completed {len(m4)} checks.")
-
-    print("\n--> Auditing Module 5: /ai-engineer & SmartInsights...")
-    m5 = audit_module_5()
-    ledger.extend(m5)
-    print(f"    Completed {len(m5)} checks.")
 
     total_checks = len(ledger)
     passed_checks = sum(1 for e in ledger if e.verdict == "PASS")

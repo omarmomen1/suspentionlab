@@ -1,9 +1,9 @@
 """Stale provenance records, the reconciliation fallback, and which of the two the guard uses.
 
-Twelve of the 81 frozen files carry a provenance ``*_previous_hashes`` entry written by an
+Eleven of the 81 frozen files carry a provenance ``*_previous_hashes`` entry written by an
 older wave that names a hash master has long since moved past. Every PR that legitimately
 re-certifies one of those files needs the guard to know what the file was certified at before,
-and ``provenance.frozen_hash_reconciliation_previous_hashes`` answers that for the twelve.
+and ``provenance.frozen_hash_reconciliation_previous_hashes`` answers that for the eleven.
 
 The precedence between that key and the blocks a PR writes itself is the whole point of this
 file. The key is a snapshot of master at one commit, so every later re-certification makes it
@@ -30,10 +30,11 @@ from test_hygiene_wave66_followups import (
 ROOT = Path(__file__).resolve().parents[1]
 HANDLING_MODEL = "src/suspensionlab/physics/handling_model.py"
 
-#: The twelve files the key was written for. A file added to the key later would be a file
+#: The eleven files the key was written for. It held twelve until ai_engineering_authority.py
+#: was retired with the AI Engineer feature (see provenance.retired_frozen_files). A file
+#: added to the key later would be a file
 #: somebody decided to bless without the decision being visible anywhere else.
 RECONCILED = {
-    "src/suspensionlab/physics/ai_engineering_authority.py",
     "src/suspensionlab/physics/dynamic_lap_sim.py",
     "src/suspensionlab/physics/full_car.py",
     "src/suspensionlab/physics/half_car.py",
@@ -117,7 +118,7 @@ def test_without_its_own_block_the_same_pr_cannot_be_rescued_by_the_stale_entry(
 
 
 def test_a_pr_with_no_block_falls_back_to_the_reconciliation_entry():
-    """The twelve files' ordinary case: the PR says nothing, the key holds master's hash.
+    """The eleven files' ordinary case: the PR says nothing, the key holds master's hash.
 
     Master is reconstructed at the state the key was written against, so this does not depend on
     whether master has since re-certified the file - that is the case the fallback is for, and
@@ -191,7 +192,7 @@ def test_the_recorded_hash_for_each_file_is_the_same_under_every_order():
 
 # ── the key itself ──────────────────────────────────────────────────────────────────────────
 
-def test_the_key_covers_exactly_the_twelve_files_it_was_written_for():
+def test_the_key_covers_exactly_the_eleven_files_it_was_written_for():
     assert set(_manifest()["provenance"][RECONCILIATION_KEY]) == RECONCILED
 
 

@@ -1538,7 +1538,7 @@ def test_44_phase3_artifacts_and_manifests_unchanged():
 
 def test_45_production_physics_81_files_unchanged():
     """
-    Test 45: Hard Boundary: All 82 protected production physics files match authoritative SHA-256 hashes.
+    Test 45: Hard Boundary: All 81 protected production physics files match authoritative SHA-256 hashes.
     Quarter-car production solver executes successfully.
     """
     hash_file = PROJECT_ROOT / "pre_phase4_3_hashes.json"
@@ -1548,7 +1548,7 @@ def test_45_production_physics_81_files_unchanged():
         data = json.load(f)
 
     physics_hashes = data.get("physics", {})
-    assert len(physics_hashes) == 82, f"Expected 82 physics files, found {len(physics_hashes)}"
+    assert len(physics_hashes) == 81, f"Expected 81 physics files, found {len(physics_hashes)}"
 
     for rel_path, expected_hash in physics_hashes.items():
         full_path = PROJECT_ROOT / rel_path
@@ -1847,7 +1847,7 @@ async def test_55_tenant_isolation_and_protected_artifacts_intact(seeded_fleet_e
     """
     Test 55: Hardening: Cross-tenant data isolation is strictly enforced;
     17 canonical Evidence Graph relationships remain frozen;
-    82 protected production physics files match authoritative hashes.
+    81 protected production physics files match authoritative hashes.
     """
     data = seeded_fleet_env
     user_b_unauthorized = uuid.uuid4()
@@ -1868,7 +1868,7 @@ async def test_55_tenant_isolation_and_protected_artifacts_intact(seeded_fleet_e
     with open(hash_file, "r", encoding="utf-8") as f:
         stored = json.load(f)
     physics_hashes = stored.get("physics", {})
-    assert len(physics_hashes) == 82
+    assert len(physics_hashes) == 81
     for rel_path, expected_hash in physics_hashes.items():
         actual_hash = hashlib.sha256((PROJECT_ROOT / rel_path).read_bytes()).hexdigest()
         assert actual_hash == expected_hash
