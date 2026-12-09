@@ -47,6 +47,8 @@ import RoadProfileUpload from "../../components/RoadProfileUpload";
 import { useAuth } from "../../contexts/AuthContext";
 import SuspensionRig3D from "../../components/SuspensionRig3D";
 import KPIRibbon from "../../components/quarter-car/KPIRibbon";
+import StaleRunNotice, { StaleRunChip } from "../../components/sim/StaleRunNotice";
+import { staleReason } from "../../lib/runStaleness";
 import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
@@ -363,6 +365,19 @@ function QuarterCarDashboard() {
     !paramValidationError && results && !results.error && Array.isArray(results.time) && results.time.length > 0
   );
 
+  // The numbers on screen belong to the run that solved them, and the inputs stay editable
+  // beside them. Nothing said so when an input moved after a run: the verdict, the KPI cards
+  // and the plots went on describing the car as it was set up for that run, which is true of
+  // that run and not of the car on screen. This is the one place that decides, and the marker
+  // it feeds is labelling only - no number, colour or layout changes.
+  const stale = useMemo(
+    () =>
+      hasResults
+        ? staleReason({ isHistorical: Boolean((results as any)?.isHistorical), current: params, run: simParams })
+        : null,
+    [hasResults, results, params, simParams],
+  );
+
   const r = results as Record<string, unknown> & {
     time: number[]; z_s: number[]; z_u: number[]; z_r: number[];
     dz_s: number[]; dz_u: number[];
@@ -562,6 +577,7 @@ function QuarterCarDashboard() {
               solverVersion={(hasResults ? (results as any)?.solver_version : null)}
               runId={(hasResults ? (results as any)?.run_id : null)}
               inputSha256={(hasResults ? (results as any)?.input_sha256 : null)}
+              stale={Boolean(stale)}
             />
             <StudioCard title="Test conditions" testId="qcar-test-conditions">
               <dl className="space-y-1 text-xs">
@@ -859,6 +875,9 @@ function QuarterCarDashboard() {
                 />
               )}
 
+              {/* Numbers that belong to an earlier run than the inputs on screen */}
+              <StaleRunNotice reason={stale} />
+
               {/* Issue 16: MODEL VALIDITY — how much to trust this result */}
               <ModelValidity report={validity} />
 
@@ -874,7 +893,7 @@ function QuarterCarDashboard() {
               <TraceManager currentResult={r as any} currentParams={params} traces={traces} setTraces={setTraces} deltaMode={deltaMode} setDeltaMode={setDeltaMode} />
 
               {/* KPI Ribbon — 8 cards */}
-              <KPIRibbon r={r} MR={params.MR} />
+              <KPIRibbon r={r} MR={params.MR} stale={Boolean(stale)} />
               <SetupScoreBadge
                 rmsBodyAccel={r.rms_body_accel}
                 rmsTireLoadN={r.rms_tire_load}
@@ -887,7 +906,13 @@ function QuarterCarDashboard() {
               <PlotTabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
 
               {/* Plot area */}
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-[480px]">
+              <div className="relative flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-[480px]">
+
+                {stale ? (
+                  <div className="pointer-events-none absolute right-2 top-2 z-10">
+                    <StaleRunChip />
+                  </div>
+                ) : null}
 
                 {/* ── TAB 0: TIME DOMAIN — 2×2 grid ── */}
 
