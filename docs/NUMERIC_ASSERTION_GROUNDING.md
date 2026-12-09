@@ -51,8 +51,8 @@ limit of the three committed residuals against 382.90 J, the limit the five-step
 `docs/phase3h_final_scientific_record.md` section 3.1. The classifier charges it to `ungrounded`
 because it reads the literal and not its source: a document's number inside an assert has no bucket
 of its own, and the `citation` bucket is charged to this ceiling too. It is a citation, deliberately,
-and it is the only assertion this ceiling gained on 9 Dec 2026: ungrounded 1198 to 1199, total 1707
-to 1708 against 1712.
+and it is the only assertion this ceiling gained on 9 Dec 2026: ungrounded 1199 to 1200, total 1709
+to 1710 against 1712.
 
 Removing it from the count would mean holding the number in a name, which changes the label and not
 the check: the classifier would then read the assertion as self-consistent, which is the opposite of
