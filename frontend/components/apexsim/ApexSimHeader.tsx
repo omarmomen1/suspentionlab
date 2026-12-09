@@ -78,6 +78,18 @@ export default function ApexSimHeader({
   const epistemicWarnings = run?.epistemic_warnings ?? validation?.epistemic_warnings ?? [];
   const solverWarnings = run?.solver_warnings ?? [];
   const aeroBasis = validation?.aero_basis ?? null;
+  // The aero chip is part of rule 4: it must never be absent on an ApexSim surface, so a
+  // run that reports no basis gets the unmeasured label rather than no label at all.
+  const aeroBadge = aeroBasis?.badge ?? "UNMEASURED_REFERENCE_ESTIMATE";
+  const aeroLabel =
+    aeroBadge === "UNMEASURED_REFERENCE_ESTIMATE"
+      ? "Aero: unmeasured reference estimate"
+      : aeroBadge === "MEASURED_MAP"
+        ? "Aero: measured map"
+        : "Aero: supplied, not verified";
+  const aeroNote =
+    aeroBasis?.note ??
+    "This run reported no aerodynamics basis. ApexSim ships no measured aero map, so the aerodynamics are an unmeasured estimate.";
 
   return (
     <header className="rounded border border-hairline bg-panel p-4">
@@ -102,26 +114,20 @@ export default function ApexSimHeader({
                 {tier}
               </span>
             )}
-            {aeroBasis && (
-              <span
-                data-testid="aero-basis-pill"
-                title={aeroBasis.note}
-                aria-label={`Aerodynamics basis: ${aeroBasis.badge.replace(/_/g, " ").toLowerCase()}. ${aeroBasis.note}`}
-                className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wider ${
-                  aeroBasis.badge === "MEASURED_MAP"
-                    ? "border-verified/40 bg-verified/10 text-verified"
-                    : aeroBasis.badge === "SUPPLIED_NOT_VERIFIED"
-                      ? "border-measured/40 bg-measured/10 text-measured"
-                      : "border-warning/40 bg-warning/10 text-warning"
-                }`}
-              >
-                {aeroBasis.badge === "UNMEASURED_REFERENCE_ESTIMATE"
-                  ? "Aero: unmeasured reference estimate"
-                  : aeroBasis.badge === "MEASURED_MAP"
-                    ? "Aero: measured map"
-                    : "Aero: supplied, not verified"}
-              </span>
-            )}
+            <span
+              data-testid="aero-basis-pill"
+              title={aeroNote}
+              aria-label={`Aerodynamics basis: ${aeroBadge.replace(/_/g, " ").toLowerCase()}. ${aeroNote}`}
+              className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wider ${
+                aeroBadge === "MEASURED_MAP"
+                  ? "border-verified/40 bg-verified/10 text-verified"
+                  : aeroBadge === "SUPPLIED_NOT_VERIFIED"
+                    ? "border-measured/40 bg-measured/10 text-measured"
+                    : "border-warning/40 bg-warning/10 text-warning"
+              }`}
+            >
+              {aeroLabel}
+            </span>
           </div>
           <h2 className="font-[var(--font-display)] text-2xl font-bold tracking-tight text-white">
             Coupled 3D Lap, Kinematics &amp; Conservation Studio
