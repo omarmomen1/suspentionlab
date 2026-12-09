@@ -26,6 +26,9 @@ from suspensionlab.backend.database.models.webhook import WebhookEndpoint  # noq
 from suspensionlab.backend.database.models.vehicle_twin import VehicleTwin, CalibrationObservation  # noqa: F401
 from suspensionlab.backend.database.models.billing import LemonEvent, StripeEvent  # noqa: F401
 
+# Autogenerate must not be run against this database: the models and the
+# migration chain have never been kept in step, and the migration it writes
+# drops tables that production carries. See alembic/README.
 target_metadata = Base.metadata
 
 def get_url() -> str:
