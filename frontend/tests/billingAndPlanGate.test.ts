@@ -124,6 +124,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const proHtml = renderWithAuth(
       activeTrial,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "PRO",
         children: React.createElement("span", null, "PRO_SECRET"),
@@ -133,6 +134,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const entHtml = renderWithAuth(
       activeTrial,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "ENTERPRISE",
         children: React.createElement("span", null, "ENT_SECRET"),
@@ -158,6 +160,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const proHtml = renderWithAuth(
       expiredByStatus,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "PRO",
         children: React.createElement("span", null, "PRO_SECRET"),
@@ -183,6 +186,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const proHtml = renderWithAuth(
       expiredByDate,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "PRO",
         overlay: true,

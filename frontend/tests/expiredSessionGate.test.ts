@@ -30,7 +30,7 @@ const never = () => new Promise<never>(() => {});
 function render(path: string) {
   nav.path = path;
   return renderToStaticMarkup(
-    React.createElement(PlanGate, { required: "PRO" as const, feature: "x", children: React.createElement("div", null, "cockpit") }),
+    React.createElement(PlanGate, { required: "PRO" as const, feature: "x", children: React.createElement("div", null, "cockpit") }),  // eslint-disable-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
   );
 }
 

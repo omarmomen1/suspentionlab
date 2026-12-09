@@ -29,6 +29,7 @@ const FREE = { plan: "FREE" };
 
 function render(props: { compact?: boolean } = {}) {
   return renderToStaticMarkup(
+    // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
     React.createElement(PlanGate, {
       required: "PRO" as const,
       feature: "Handling Dynamics & Bicycle Model",

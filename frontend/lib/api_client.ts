@@ -1186,7 +1186,9 @@ export class ReportsApi {
     });
   }
 
-  static async shareReportToken(reportIdOrToken: string): Promise<{ token: string; share_url: string }> {
+  static async shareReportToken(
+    reportIdOrToken: string
+  ): Promise<{ token: string; share_url: string; provenance?: string; message?: string }> {
     return apiJson(`/api/v1/reports/${encodeURIComponent(reportIdOrToken)}/share`, {
       method: "POST",
     });
