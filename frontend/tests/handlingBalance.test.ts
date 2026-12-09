@@ -2,6 +2,8 @@
  * The headline Kus is a mean over 0.08-0.35 G, where an anti-roll bar barely acts. These tests pin
  * the reading the page now quotes beside it, and the comparison of two solves of the same car.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,7 +11,7 @@ import {
   kusAtG,
   kusAtLimitLabel,
   KUS_AT_LIMIT_DEFAULT_RC_LABEL,
-  KUS_AT_LIMIT_LABEL,
+  KUS_AT_LIMIT_KC_LABEL,
   KUS_LIMIT_READING_G,
 } from "../lib/handlingBalance";
 
@@ -66,22 +68,36 @@ describe("barStepRows", () => {
 
 describe("kusAtLimitLabel", () => {
   // The sentence the handling diagram route emits when no K&C LUT supplies rc_f / rc_r.
-  const defaulted = ["Roll center heights defaulted (0.10 m front / 0.12 m rear) without a K&C LUT."];
+  const defaulted = ["Roll center heights defaulted (0.05 m front / 0.06 m rear) without a K&C LUT."];
 
-  it("qualifies the 1 G label when the heights behind it were defaulted", () => {
+  it("quotes the approved wording when the heights behind the 1 G number were the defaults", () => {
     expect(kusAtLimitLabel(defaulted)).toBe(KUS_AT_LIMIT_DEFAULT_RC_LABEL);
+    expect(KUS_AT_LIMIT_DEFAULT_RC_LABEL).toBe("Understeer at 1 G, RC 0.05/0.06 m default");
   });
 
-  it("leaves the label alone when a K&C source supplied the heights", () => {
-    expect(kusAtLimitLabel([])).toBe(KUS_AT_LIMIT_LABEL);
-    expect(kusAtLimitLabel(null)).toBe(KUS_AT_LIMIT_LABEL);
+  it("names the user's own table when a K&C source supplied the heights", () => {
+    expect(kusAtLimitLabel([])).toBe(KUS_AT_LIMIT_KC_LABEL);
+    expect(kusAtLimitLabel(null)).toBe(KUS_AT_LIMIT_KC_LABEL);
   });
 
   it("is not triggered by an unrelated assumption warning", () => {
-    expect(kusAtLimitLabel(["Aero C_l defaulted to 1.20 (not specified in request)."])).toBe(KUS_AT_LIMIT_LABEL);
+    expect(kusAtLimitLabel(["Aero C_l defaulted to 1.20 (not specified in request)."])).toBe(KUS_AT_LIMIT_KC_LABEL);
   });
 
-  it("keeps the plain reading when the notice mentions roll centre but not defaulting", () => {
-    expect(kusAtLimitLabel(["Roll center migration not modeled."])).toBe(KUS_AT_LIMIT_LABEL);
+  it("keeps the K&C reading when the notice mentions roll centre but not defaulting", () => {
+    expect(kusAtLimitLabel(["Roll center migration not modeled."])).toBe(KUS_AT_LIMIT_KC_LABEL);
+  });
+
+  it("never returns an unqualified label, whatever the warnings say", () => {
+    for (const warnings of [defaulted, [], null, undefined, ["Roll center migration not modeled."], ["Roll center heights defaulted (0.05 m front / 0.06 m rear) without a K&C LUT.", "x"]]) {
+      const label = kusAtLimitLabel(warnings as string[] | null | undefined);
+      expect(label.startsWith("Understeer at 1 G, ")).toBe(true);
+      expect(label).not.toBe("Understeer at 1 G");
+    }
+  });
+
+  it("does not export a bare 1 G label for a page to reach for", () => {
+    const source = readFileSync(path.resolve(process.cwd(), "lib/handlingBalance.ts"), "utf8");
+    expect(source).not.toContain('"Understeer at 1 G";');
   });
 });
