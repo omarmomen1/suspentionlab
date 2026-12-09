@@ -36,13 +36,11 @@ STATUSES = {"PASS", "FAIL", "INFO"}
 # ("lap_sim.qss", "LS.llt_1g") was here until the per-wheel convention fix: it read 1959 N against a
 # 3917 N reference because lap_sim gave each wheel half of dFz. It now passes at 3917 N, so it is
 # no longer a documented failure; the check itself stays and still fails if the convention regresses.
+# ("apexsim", "AX.llt") was here until the rollover cap: it failed because ApexSim's peak node sat at 1.50 g,
+# above the Civic's t/(2h) = 1.43 g threshold, so the tyres could hold only 5608 N of a 5890 N reference. With the
+# cap the node sits at the threshold and the check reads 5601.5 N against 5604.6 N, -0.06%, which is a pass. The
+# check itself stays and fails again if the cap regresses.
 KNOWN_FAILURES = {
-    ("apexsim", "AX.llt"): (
-        "side-to-side transfer at the peak-lateral-g node fails for a physical reason: ApexSim's 1.50 g peak exceeds "
-        "the Civic rollover threshold t/(2h) = 1.43 g and a_y has no rollover cap, so at wheel lift the tyres hold at "
-        "most 5608 N against a 5890 N reference (-4.8%). It read -50% (3046 N vs 6095 N) before the per-wheel "
-        "convention fix, when each wheel carried half of dFz and the rollover limit was never reached"
-    ),
     ("handling_diagram", "HD.front_share"): (
         "static front weight fraction 0.5895 vs measured 0.604 (-2.4%): HandlingParams takes a single "
         "a/b pair from the wheelbase, so it cannot reproduce the measured 0.604 distribution"

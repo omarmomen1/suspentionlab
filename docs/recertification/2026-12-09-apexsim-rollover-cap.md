@@ -115,12 +115,25 @@ constant-radius skidpad, with `LATERAL_G_LIMIT` reported and the lap time 8.9516
 - `compute_ggv_envelope` caps `max_lat_g` per slice and returns `rollover_limited`, so the
   G-G plot cannot show a lateral g the car cannot hold without saying so. The key is
   additive; the router passes the envelope dict through unchanged.
+- The measured-validation finding for `AX.llt` is restated, because the reason it was a
+  documented failure no longer exists. It read: the check fails because ApexSim's peak node
+  sits at 1.50 g, above the Civic's static rollover threshold t/(2h) = 1.43 g, and `a_y`
+  carries no cap, so at wheel lift the tyres hold at most 5608 N of a 5890 N reference,
+  -4.8 percent. With the cap the node sits at the threshold and the same check reads
+  5601.5 N against 5604.6 N, -0.06 percent, which passes. Nothing was retuned: the
+  threshold is computed from the measured track 1.4695 m and CG height 0.513 m, the check
+  keeps its 2 percent tolerance and its reference, and it stays in the harness so a
+  regression fails again, the same way `LS.llt_1g` stays after its own fix. The harness's
+  coverage note no longer describes the node as 1.50 g.
 
 ## Test proof
 
 - `tests/apexsim`: **118 passed**, including the golden gate on the unchanged golden file.
+- `tests/validation/test_measured_vehicle_check.py`: **8 passed**, including the check that
+  a documented failure may only start passing deliberately. The harness's own AX.llt record
+  goes from FAIL at -4.78 percent to PASS at -0.055 percent.
 - Fail-before: the new file `tests/apexsim/test_apexsim_rollover_limit.py` run against
-  master `52c5b21a` fails 5 of its 7 tests (the two that pass there are the guards that
+  master `e7924d71`, the base this branch is now built on, fails 5 of its 7 tests (the two that pass there are the guards that
   assert nothing moves: no preset reaches its threshold, and the winged car passes its
   static threshold without rolling over).
 - Guards: `test_frozen_test_hashes.py`, `test_hygiene_wave66_followups.py`,
