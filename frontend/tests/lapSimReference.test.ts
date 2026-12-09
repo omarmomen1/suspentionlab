@@ -19,6 +19,7 @@ describe("reference lap times", () => {
   it("formats the published laps the way the page formats a simulated lap", () => {
     expect(formatReferenceTime(133.718)).toBe("2:13.718");
     expect(formatReferenceTime(116.569)).toBe("1:56.569");
+    expect(formatReferenceTime(105.0)).toBe("1:45.000");
   });
 
   it("says so in words when there is no published time, rather than showing a blank or a zero", () => {
@@ -35,13 +36,11 @@ describe("reference lap times", () => {
     }
   });
 
-  it("gives Monza and FSAE Michigan the honest empty state, not a remembered number", () => {
-    for (const id of ["monza", "fsae_michigan"]) {
-      const ref = referenceFor(id);
-      expect(ref.seconds).toBeNull();
-      expect(ref.label).toBe("");
-      expect(ref.source).toBe("");
-    }
+  it("gives FSAE Michigan the honest empty state, not a remembered number", () => {
+    const ref = referenceFor("fsae_michigan");
+    expect(ref.seconds).toBeNull();
+    expect(ref.label).toBe("");
+    expect(ref.source).toBe("");
   });
 
   it("does not invent a time for a circuit it does not know", () => {
@@ -56,37 +55,35 @@ describe("reference lap times", () => {
     expect(referenceFor("silverstone").seconds).toBeCloseTo(116.569, 3);
     expect(referenceFor("silverstone").label).toContain("2025");
   });
+
+  it("carries the Monza individual qualifying lap, not the three-driver pole average", () => {
+    // The official GTWC Monza 2025 classification lists car 17 with a 1:45.235 average and
+    // a fastest individual lap of 1:45.000 in Q2. The other two circuits are single laps, so
+    // the average must not be the figure here: it would understate the gap.
+    expect(referenceFor("monza").seconds).toBeCloseTo(105.0, 3);
+    expect(referenceFor("monza").label).toContain("2025");
+    expect(referenceFor("monza").label).not.toMatch(/average/i);
+    expect(referenceFor("monza").source).not.toBe("");
+  });
 });
 
-describe("the quasi-steady note", () => {
-  it("says what the number is not: quasi-steady, no wear, no thermals, no variation, no driver judgement", () => {
+describe("the note beside the reference time", () => {
+  it("says what the simulated number comes from", () => {
     expect(MODEL_NOTE).toContain("quasi-steady");
-    expect(MODEL_NOTE).toContain("no tyre wear");
-    expect(MODEL_NOTE).toContain("no tyre thermals");
-    expect(MODEL_NOTE).toContain("no lap-to-lap variation");
-    expect(MODEL_NOTE).toContain("What is missing is the driver");
   });
 
-  it("does not say the sim has no driver at all, which reads as a missing model rather than missing judgement", () => {
-    expect(MODEL_NOTE).not.toMatch(/\bno driver\b/);
-  });
-
-  it("claims nothing about accuracy or about how far off the reference it lands", () => {
-    for (const note of [MODEL_NOTE, noteFor(true)]) {
-      expect(note).not.toMatch(/accura/i);
-      expect(note).not.toMatch(/\bwithin\b/i);
-      expect(note).not.toMatch(/\bpercent\b|%/i);
-      expect(note).not.toMatch(/\bclose to\b|\brealistic\b|\bvalidat/i);
-    }
+  // The mechanism (no thermal, wear, fuel-burn or driver modelling, and which way that errs)
+  // is stated once on the page, in the test-conditions card. This card does not repeat it.
+  it("does not repeat the mechanism the page states once elsewhere", () => {
+    expect(noteFor(false)).not.toMatch(/tyre wear|thermal|fuel|driver modelling|optimistic/i);
   });
 
   it("names the reference time's own nature when there is one to name", () => {
     expect(REFERENCE_NOTE).toContain("set by a driver on the real circuit");
   });
 
-  // The case that slipped through: the note told a Monza reader that "the reference time
-  // beside it" was set by a driver, on a card where no reference time exists. A card with no
-  // reference must carry no sentence about a reference at all.
+  // The case that slipped through: the note told a reader that "the reference time beside it"
+  // was set by a driver, on a card where no reference time exists.
   it("never mentions a reference time on a card that has none", () => {
     const note = noteFor(false);
     expect(note).not.toMatch(/reference/i);
@@ -98,18 +95,25 @@ describe("the quasi-steady note", () => {
     expect(noteFor(true)).toContain(REFERENCE_NOTE);
     expect(noteFor(true)).toContain(MODEL_NOTE);
   });
+
+  it("claims nothing about accuracy or about how far off the reference it lands", () => {
+    for (const note of [MODEL_NOTE, noteFor(true)]) {
+      expect(note).not.toMatch(/accura/i);
+      expect(note).not.toMatch(/\bwithin\b/i);
+      expect(note).not.toMatch(/\bpercent\b|%/i);
+      expect(note).not.toMatch(/\bclose to\b|\brealistic\b|\bvalidat/i);
+    }
+  });
 });
 
 describe("what the card renders, per circuit", () => {
-  it("renders no reference sentence for any circuit without a published lap", () => {
-    for (const id of ["monza", "fsae_michigan"]) {
-      const card = referenceCardFor(id);
-      expect(card.hasReference).toBe(false);
-      expect(card.timeText).toBe(NO_REFERENCE_COPY);
-      expect(card.label).toBe("");
-      expect(card.source).toBe("");
-      expect(card.note, `${id} must not talk about a reference it does not have`).not.toMatch(/reference/i);
-    }
+  it("renders no reference sentence for a circuit without a published lap", () => {
+    const card = referenceCardFor("fsae_michigan");
+    expect(card.hasReference).toBe(false);
+    expect(card.timeText).toBe(NO_REFERENCE_COPY);
+    expect(card.label).toBe("");
+    expect(card.source).toBe("");
+    expect(card.note, "fsae_michigan must not talk about a reference it does not have").not.toMatch(/reference/i);
   });
 
   it("renders no reference sentence on a custom circuit either", () => {
@@ -118,8 +122,8 @@ describe("what the card renders, per circuit", () => {
     expect(card.note).not.toMatch(/reference/i);
   });
 
-  it("renders the full note, reference caveat included, on a circuit that has a lap", () => {
-    for (const id of ["spa", "silverstone"]) {
+  it("renders the full note, reference caveat included, on every circuit that has a lap", () => {
+    for (const id of ["spa", "silverstone", "monza"]) {
       const card = referenceCardFor(id);
       expect(card.hasReference).toBe(true);
       expect(card.label.trim()).not.toBe("");

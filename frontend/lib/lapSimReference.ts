@@ -31,9 +31,7 @@ export const NO_REFERENCE_COPY = "No reference time published";
  * on Monza, where no reference time exists, points at nothing in the same paragraph that
  * promises the page does not overstate.
  */
-export const MODEL_NOTE =
-  "Simulated lap time from a quasi-steady model: no tyre wear, no tyre thermals, no lap-to-lap variation. " +
-  "What is missing is the driver: where they brake, how hard they lean on the tyres, how they use the kerbs.";
+export const MODEL_NOTE = "Simulated lap time from a quasi-steady model.";
 
 export const REFERENCE_NOTE =
   "The reference time beside it was set by a driver on the real circuit, in conditions this model does not represent.";
@@ -58,10 +56,13 @@ export const CIRCUIT_REFERENCES: Record<string, CircuitReference> = {
       "GT3 qualifying lap, British GT Silverstone 500 2025, M. Kirchhöfer, Optimum Motorsport McLaren 720S GT3 Evo",
     source: "British GT Championship, 26 April 2025",
   },
-  // No published reference time for either. Monza's lap-sim output gets the honest state
-  // rather than a remembered figure, and FSAE Michigan is an autocross course with no
-  // published benchmark lap.
-  monza: NONE,
+  monza: {
+    seconds: 105.0,
+    label: "GT3 qualifying lap, GTWC Europe Monza 2025 Q2, J. Gounon, Mercedes-AMG GT3 EVO",
+    source: "Official GTWC Europe Monza 2025 qualifying classification, 1 June 2025",
+  },
+  // No published reference time for FSAE Michigan: an autocross course with no benchmark lap.
+
   fsae_michigan: NONE,
 };
 
