@@ -63,6 +63,11 @@ class VerificationResult(BaseModel):
     # sequence numbers between this account's rows belong to other accounts, and the
     # state of the whole sequence space the rows were written into.
     scope: Optional[dict] = None
+    # One sentence saying what a valid chain does and does not prove. A hash chain is a
+    # statement about the rows it contains; it is silent about an issuance that never got a
+    # row, which is a loss this system can produce (a refused audit write, then a dead-lettered
+    # outbox row). Carried on the response so the page cannot show "valid" without it.
+    attestation: Optional[str] = None
 
 
 class OutboxStatusResponse(BaseModel):
@@ -70,6 +75,10 @@ class OutboxStatusResponse(BaseModel):
     processed: int
     failed: int
     dead_letter: int
+    # A refusal is its own state, written by record_audit_event's fail-safe for an event whose
+    # caller refused the artifact. Counting only FAILED/DEAD_LETTER hid every refusal: the
+    # endpoint reported a clean outbox while a customer-visible refusal waited to be dead-lettered.
+    refused: int
     healthy: bool
 
 
@@ -238,15 +247,27 @@ async def verify_chain(
 
     is_valid, details = await verify_audit_db_chain_detailed(db, team_id=team_id_str, user_id=user_id_str)
     now_str = datetime.now(timezone.utc).isoformat()
+    total_records = details.get("total_records", 0)
+    attestation = (
+        f"Integrity verified over {total_records} records. This does not attest that every "
+        "issued artifact has a record: a report or share can be issued while its audit write "
+        "fails, and a chain is silent about what it does not contain."
+        if is_valid
+        else (
+            f"Integrity could not be verified over the {total_records} records checked. That "
+            "check would not attest that every issued artifact has a record either."
+        )
+    )
 
     return VerificationResult(
         chain_integrity="VERIFIED_VALID" if is_valid else "TAMPER_DETECTED",
         is_valid=is_valid,
-        total_records=details.get("total_records", 0),
+        total_records=total_records,
         head_hash=details.get("head_hash"),
         error_details=details if not is_valid else None,
         verified_at=now_str,
         scope=details.get("scope"),
+        attestation=attestation,
     )
 
 
@@ -255,7 +276,14 @@ async def get_outbox_status(
     user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
-    """Inspect transactional outbox health metrics (pending, processed, failed, dead-letter)."""
+    """Inspect transactional outbox health metrics.
+
+    Counts pending, processed, failed, dead-letter and refused rows. ``healthy`` is false when
+    anything needs a human: a failed replay, a dead-letter, or a refusal waiting for the next
+    flush. Pending rows do not count against it - an entry waiting for its first replay is the
+    outbox working, not a fault - but nothing flushes automatically (only POST /outbox/flush
+    calls the worker function), so a large pending count is worth reading as well.
+    """
     _require_enterprise(user, "Outbox status")
 
     async def _count_status(s: str) -> int:
@@ -267,13 +295,15 @@ async def get_outbox_status(
     processed = await _count_status("PROCESSED")
     failed = await _count_status("FAILED")
     dead_letter = await _count_status("DEAD_LETTER")
+    refused = await _count_status("REFUSED")
 
     return OutboxStatusResponse(
         pending=pending,
         processed=processed,
         failed=failed,
         dead_letter=dead_letter,
-        healthy=(dead_letter == 0 and failed == 0),
+        refused=refused,
+        healthy=(dead_letter == 0 and failed == 0 and refused == 0),
     )
 
 

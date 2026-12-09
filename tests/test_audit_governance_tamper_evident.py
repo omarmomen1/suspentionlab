@@ -700,3 +700,80 @@ async def test_a_pending_gated_entry_that_fails_in_the_flush_is_retried_not_refu
         await test_db.execute(select(AuditLog).where(AuditLog.artifact_id == token))
     ).scalars().all()
     assert rows, "the share was issued, so its issuance row must exist"
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 10. THE STATUS ENDPOINT MUST SEE A REFUSAL, AND VERIFY MUST SAY WHAT IT CANNOT PROVE
+# ─────────────────────────────────────────────────────────────────────────────
+
+@pytest.mark.asyncio
+async def test_outbox_status_counts_a_refusal_and_reports_unhealthy(test_db):
+    """A refusal is a state the operator has to see, not a row that hides from the counts.
+
+    record_audit_event's fail-safe writes REFUSED for a refusal-gated event: a share or report
+    the customer asked for was refused because its audit write failed. The status endpoint
+    counted only pending/processed/failed/dead_letter, so it answered healthy=true with every
+    count at zero while that refusal waited to be dead-lettered.
+    """
+    from unittest.mock import MagicMock
+    from suspensionlab.backend.api.routes.audit_routes import get_outbox_status
+    from suspensionlab.shared.models import PlanTier
+
+    user = MagicMock()
+    user.user_id = str(uuid.uuid4())
+    user.team_id = str(uuid.uuid4())
+    user.plan = PlanTier.ENTERPRISE
+    user.can = lambda perm: True
+
+    test_db.add(AuditOutbox(
+        idempotency_key=str(uuid.uuid4()),
+        event_type="REPORT_SHARED",
+        artifact_id="share-refused-42",
+        event_data={"token": "share-refused-42"},
+        status="REFUSED",
+        last_error="Audit event recording failed: connection reset by peer",
+        retry_count=1,
+    ))
+    await test_db.commit()
+
+    status = await get_outbox_status(user=user, db=test_db)
+
+    assert status.refused == 1, "a refused row must appear in the counts"
+    assert status.healthy is False, (
+        "a pending refusal means a customer-visible artifact was refused and still needs a "
+        "human; the endpoint must not call that healthy"
+    )
+
+
+@pytest.mark.asyncio
+async def test_verify_says_what_a_valid_chain_does_not_attest(test_db):
+    """A valid chain is a statement about the rows it holds, not about the ones it lacks."""
+    from unittest.mock import MagicMock
+    from suspensionlab.backend.api.routes.audit_routes import verify_chain
+    from suspensionlab.shared.models import PlanTier
+
+    user_id = str(uuid.uuid4())
+    team_id = str(uuid.uuid4())
+    user = MagicMock()
+    user.user_id = user_id
+    user.team_id = team_id
+    user.plan = PlanTier.ENTERPRISE
+    user.can = lambda perm: True
+
+    await record_audit_event(
+        db=test_db,
+        event_type="SIMULATION_RUN_CREATED",
+        user_id=user_id,
+        team_id=team_id,
+        artifact_id="RUN-ATT-1",
+        metadata={"note": "attestation probe"},
+    )
+
+    result = await verify_chain(user=user, db=test_db)
+
+    assert result.is_valid
+    assert result.attestation, "the verify response must carry the sentence"
+    assert "does not attest" in result.attestation
+    assert str(result.total_records) in result.attestation, (
+        "the sentence must name how many records the verification covered"
+    )
