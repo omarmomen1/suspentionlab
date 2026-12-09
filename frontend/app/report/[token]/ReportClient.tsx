@@ -6,6 +6,7 @@ import Link from "next/link";
 
 import Plot from "../../../components/sim/Plot";
 import PDFExport from "../../../components/PDFExport";
+import { recipientProvenanceBadge } from "../../../lib/reportProvenance";
 
 interface ProvenanceInfo {
   status: string;
@@ -76,8 +77,11 @@ export default function ReportClient({ report }: { report: ReportData }) {
   const r = report.result;
   const p = report.params;
   const prov = report.provenance;
-  const isVerified = prov?.status === "verified" && prov?.signature_valid && !prov?.tamper_detected;
-  const isTampered = prov?.tamper_detected || (prov?.signature_valid === false && prov?.status === "verified");
+  // Three states, not two: a run the server executed whose artifact hash is missing is
+  // not client-asserted content, and telling the reader it is would be false.
+  const badge = recipientProvenanceBadge(prov);
+  const isVerified = badge.kind === "verified";
+  const isTampered = badge.kind === "tampered";
 
   const date = new Date(report.created_at).toLocaleDateString("en-US", {
     year: "numeric", month: "long", day: "numeric"
@@ -138,19 +142,19 @@ export default function ReportClient({ report }: { report: ReportData }) {
             {/* Provenance & Integrity Badges */}
             <div className="flex flex-wrap items-center gap-2 mt-3">
               {isVerified ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-panel text-signal border border-signal/40 shadow-sm">
+                <span title={badge.reason} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-panel text-signal border border-signal/40 shadow-sm">
                   <ShieldCheck size={14} className="text-signal" />
-                  CRYPTOGRAPHICALLY VERIFIED SIMULATION
+                  {badge.label}
                 </span>
               ) : isTampered ? (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-rose-950/90 text-rose-400 border border-rose-500/60 shadow-sm">
+                <span title={badge.reason} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-rose-950/90 text-rose-400 border border-rose-500/60 shadow-sm">
                   <ShieldAlert size={14} className="text-rose-400" />
-                  TAMPER DETECTED / INVALID SIGNATURE
+                  {badge.label}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-panel text-gray-100 border border-signal shadow-sm">
+                <span title={badge.reason} className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-mono font-bold bg-panel text-gray-100 border border-signal shadow-sm">
                   <AlertCircle size={14} className="text-gray-100" />
-                  CLIENT-ASSERTED UNVERIFIED DATA
+                  {badge.label}
                 </span>
               )}
               {prov?.simulation_id && (
@@ -164,6 +168,9 @@ export default function ReportClient({ report }: { report: ReportData }) {
                 </span>
               )}
             </div>
+            {badge.kind === "unsealed_server_run" && (
+              <p className="text-xs text-zinc-400 mt-1 max-w-xl leading-snug">{badge.reason}</p>
+            )}
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <PDFExport

@@ -1,0 +1,52 @@
+import { describe, expect, it } from "vitest";
+import { NO_ARTIFACT_REASON, recipientProvenanceBadge } from "../lib/reportProvenance";
+
+/**
+ * The recipient's page used to have two states, so a share the server executed with no
+ * artifact hash was labelled "CLIENT-ASSERTED UNVERIFIED DATA" to the person holding the
+ * link. These assertions are about what that person is told.
+ */
+describe("what the recipient of a share link is told", () => {
+  it("says verified only when the signature holds and nothing was tampered with", () => {
+    const badge = recipientProvenanceBadge({ status: "verified", signature_valid: true, tamper_detected: false });
+    expect(badge.kind).toBe("verified");
+    expect(badge.label).toBe("CRYPTOGRAPHICALLY VERIFIED SIMULATION");
+  });
+
+  it("says tampered when the stored signature does not match", () => {
+    expect(recipientProvenanceBadge({ status: "verified", signature_valid: false }).kind).toBe("tampered");
+    expect(recipientProvenanceBadge({ status: "verified", signature_valid: true, tamper_detected: true }).kind).toBe(
+      "tampered",
+    );
+  });
+
+  it("does not call a server-executed run client-asserted just because the seal is missing", () => {
+    const badge = recipientProvenanceBadge({
+      status: "unverified_no_artifact",
+      signature_valid: true,
+      tamper_detected: false,
+    });
+    expect(badge.kind).toBe("unsealed_server_run");
+    expect(badge.label).toBe("SERVER-EXECUTED, NOT SEALED");
+    expect(badge.label).not.toMatch(/CLIENT-ASSERTED/);
+    // The reader is told the contents are not theirs, and why the file is not sealed.
+    expect(badge.reason).toContain("not client-supplied");
+    expect(badge.reason).toMatch(/artifact hash/i);
+  });
+
+  it("still says client-asserted for content the client supplied", () => {
+    const badge = recipientProvenanceBadge({ status: "client-asserted" });
+    expect(badge.kind).toBe("client_asserted");
+    expect(badge.label).toBe("CLIENT-ASSERTED UNVERIFIED DATA");
+  });
+
+  it("treats a share with no provenance at all as client-asserted, not verified", () => {
+    expect(recipientProvenanceBadge(undefined).kind).toBe("client_asserted");
+    expect(recipientProvenanceBadge({}).kind).toBe("client_asserted");
+  });
+
+  it("uses the same reason the sender's side states, so the two ends agree", () => {
+    const badge = recipientProvenanceBadge({ status: "unverified_no_artifact" });
+    expect(badge.kind === "unsealed_server_run" && badge.reason).toBe(NO_ARTIFACT_REASON);
+  });
+});

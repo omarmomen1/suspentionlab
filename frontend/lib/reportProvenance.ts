@@ -1,0 +1,62 @@
+/**
+ * lib/reportProvenance.ts — what the person holding a share link is told about it.
+ *
+ * The sender's page learned this rule when #445 landed: a share with no artifact hash
+ * cannot be hash-sealed, whatever its stored provenance says, and the server derives
+ * `unverified_no_artifact` for exactly that case (core/share_provenance.py). The
+ * recipient's page was never updated, so it had two states, verified and everything
+ * else, and a run the server executed itself, whose only defect was a missing artifact
+ * hash, was shown to the reader as "CLIENT-ASSERTED UNVERIFIED DATA". That tells the
+ * person holding the link the contents came from the client, which is false.
+ *
+ * Three states, not two. The rule lives here so it can be asserted without a browser.
+ */
+
+export interface ShareProvenanceView {
+  status?: string | null;
+  signature_valid?: boolean | null;
+  tamper_detected?: boolean | null;
+}
+
+export type RecipientBadge =
+  | { kind: "verified"; label: string; reason: string }
+  | { kind: "tampered"; label: string; reason: string }
+  | { kind: "unsealed_server_run"; label: string; reason: string }
+  | { kind: "client_asserted"; label: string; reason: string };
+
+/** Why a server-executed share can carry no seal. The sender reads the same fact. */
+export const NO_ARTIFACT_REASON =
+  "This run was executed by the server, but no artifact hash is on record for it, so the " +
+  "file's integrity cannot be proved from this link. The contents are not client-supplied.";
+
+export function recipientProvenanceBadge(prov: ShareProvenanceView | undefined): RecipientBadge {
+  const isVerified = prov?.status === "verified" && prov?.signature_valid === true && !prov?.tamper_detected;
+  if (isVerified) {
+    return {
+      kind: "verified",
+      label: "CRYPTOGRAPHICALLY VERIFIED SIMULATION",
+      reason: "The stored signature matches the hashes it covers and the payload still matches them.",
+    };
+  }
+
+  const isTampered = Boolean(prov?.tamper_detected) || (prov?.signature_valid === false && prov?.status === "verified");
+  if (isTampered) {
+    return {
+      kind: "tampered",
+      label: "TAMPER DETECTED / INVALID SIGNATURE",
+      reason: "The payload retrieved from storage does not match the signature recorded at creation.",
+    };
+  }
+
+  // The server ran it; only the seal over the artifact is missing. That is not the same
+  // as content the client supplied, and the reader is told which one they have.
+  if (prov?.status === "unverified_no_artifact") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: NO_ARTIFACT_REASON };
+  }
+
+  return {
+    kind: "client_asserted",
+    label: "CLIENT-ASSERTED UNVERIFIED DATA",
+    reason: "These contents were supplied by the client that shared them, not produced by the engine.",
+  };
+}
