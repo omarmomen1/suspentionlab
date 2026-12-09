@@ -4,6 +4,8 @@
  * that string as is. Only real fields are used: the status, the server's own detail
  * for client errors, and the request id as the reference to quote.
  */
+import { NETWORK_FAILURE_MESSAGE } from "../../lib/apiProblem";
+
 export interface ExperimentErrorView {
   message: string;
   reference?: string;
@@ -25,7 +27,9 @@ export function describeExperimentError(err: unknown): ExperimentErrorView {
     }
   }
   if (status === undefined) {
-    return { message: "The experiment could not be sent. Check your connection and retry." };
+    // No answer arrived. A cold API and a dropped connection look identical from here,
+    // so the sentence names neither and does not send anyone to check their own network.
+    return { message: NETWORK_FAILURE_MESSAGE };
   }
   if (status === 401) return { message: "Your session has ended. Sign in again, then run the experiment." };
   if (status === 403) return { message: detail ?? "Your plan does not include running experiments.", reference };
