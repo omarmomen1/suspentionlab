@@ -108,6 +108,8 @@ def render_decision_report_pdf(f: Dict[str, Any]) -> bytes:
         _table(
             [
                 ("Dataset ref", f.get("dataset_ref")),
+                ("Model validity", f.get("model_validity_verdict")),
+                ("Validity checks", f.get("model_validity_checks")),
                 (
                     "Hold-out correlation",
                     "None (Unvalidated)" if f.get("correlation_pct") is None else f"{float(f['correlation_pct']):.2f}%",
@@ -172,13 +174,18 @@ def render_decision_report_pdf(f: Dict[str, Any]) -> bytes:
         author="SuspensionLab",
     )
 
+    # Wave 67: the footer prints 16 hex characters of the result hash. Two runs that differ only
+    # after character 16 rendered byte-identical footers, so the short form has to say it is short.
+    _rh = str(f.get("result_hash") or "NOT SET")
+    _rh_footer = _rh if len(_rh) <= 16 else f"{_rh[:16]} (first 16 of {len(_rh)})"
+
     def _footer(canvas, d):  # pragma: no cover - drawing only
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#64748b"))
         canvas.drawString(
             18 * mm, 9 * mm,
-            f"{_html.unescape(str(f.get('sim_id') or ''))} | result hash {str(f.get('result_hash') or 'NOT SET')[:16]} | "
+            f"{_html.unescape(str(f.get('sim_id') or ''))} | result hash {_rh_footer} | "
             f"build {str(build or 'NOT SET')[:12]} | page {d.page}",
         )
         canvas.restoreState()

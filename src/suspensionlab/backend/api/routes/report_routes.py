@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from typing import Optional
+from typing import Any, Optional
 import datetime
 import os
 import uuid
@@ -34,6 +34,40 @@ def _export_failure(stage: str, exc: Exception, run_label: object) -> HTTPExcept
         status_code=500,
         detail=f"Report export failed at {stage} ({type(exc).__name__}). Quote this code to support.",
     )
+
+
+def _model_validity_verdict(validity: Any) -> tuple[str, str]:
+    """The assessor's own stored verdict, and the check count the way the assessor records it.
+
+    Wave 67: the report printed a validation state derived from the telemetry correlation and never
+    printed what the model-validity assessor actually said. A run the assessor rated Medium with three
+    warnings could therefore read as clean. These two strings are that verdict, printed as stored and
+    never reinterpreted: the score is not rescaled and the counts come from the stored check statuses.
+    """
+    if not isinstance(validity, dict):
+        return "NOT SET", "NOT SET"
+    score = validity.get("score")
+    band = validity.get("band")
+    model = validity.get("model")
+    checks = validity.get("checks")
+    parts = []
+    if model:
+        parts.append(str(model))
+    if score is not None:
+        parts.append(f"score {score}")
+    if band:
+        parts.append(f"band {band}")
+    verdict = ", ".join(parts) if parts else "NOT SET"
+    counts = "NOT SET"
+    if isinstance(checks, list) and checks:
+        tally = {"pass": 0, "warn": 0, "fail": 0}
+        for check in checks:
+            status = str((check or {}).get("status") or "").lower() if isinstance(check, dict) else ""
+            if status in tally:
+                tally[status] += 1
+        counts = (f"{tally['pass']} validated, {tally['warn']} warnings, "
+                  f"{tally['fail']} unsupported")
+    return verdict, counts
 
 
 router = APIRouter(prefix="/reports", tags=["Reporting"])
@@ -315,13 +349,17 @@ async def generate_engineering_decision_report(
         aero_ver = html.escape(str(report_data.get("aero_version") or "NOT SET"))
         dataset_ref = html.escape(run.telemetry_ref or "NOT SET")
         vehicle_model_ver = html.escape(run.physics_version or "7-DOF Full Car / 2-DOF Quarter Car Suite")
-        tire_model_ver = "Pacejka MF 5.2 / Similarity"
+        # Wave 67: the tyre model is only a fact about this run when the run names a tyre. Three
+        # lines above, this block already refuses to invent vehicle, setup, track and tyre refs;
+        # the model name was the one invented value left in the table.
+        tire_model_ver = "Pacejka MF 5.2 / Similarity" if run.tire_ref else "NOT SET"
         solver_ver = html.escape(run.solver_version or "RK45 / BDF Adaptive Stiff")
         software_build = html.escape(run.git_build_id or resolve_build_id())
         input_hash = run.params_hash
         result_hash = run.result_hash
         mv = run.model_validity if isinstance(run.model_validity, dict) else {}
         correlation_pct = report_service.telemetry_correlation_pct(mv)
+        model_validity_verdict, model_validity_checks = _model_validity_verdict(mv)
 
         validation_state = mv.get("status") or mv.get("validation_state")
         if not validation_state:
@@ -402,7 +440,10 @@ async def generate_engineering_decision_report(
         approval_state = "REJECTED"
     else:
         approval_state = "PROPOSED"
-    approval_comment = html.escape(approval.get("comment") or "Signed off with server-authenticated cryptographic identity.")
+    # Wave 67: a default comment is a quotation from nobody. When no approval carries a comment
+    # the report prints none, rather than putting a signing sentence in quotation marks above
+    # the sentence that says nothing here is signed.
+    approval_comment = html.escape(approval.get("comment") or "")
     approval_time = html.escape(datetime.datetime.now(datetime.timezone.utc).isoformat())
 
     # Invariant: Never approve an unvalidated or failing physics run
@@ -490,6 +531,8 @@ async def generate_engineering_decision_report(
             body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; margin: 40px; color: #1e293b; background: #fff; }
             .header-banner { border-bottom: 3px solid #2563eb; padding-bottom: 20px; margin-bottom: 24px; }
             .badge-pass { background: #dcfce7; color: #15803d; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; }
+            .badge-warn { background: #fef3c7; color: #92400e; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; }
+            .badge-fail { background: #fee2e2; color: #991b1b; padding: 4px 10px; border-radius: 4px; font-weight: bold; font-size: 13px; }
             .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-bottom: 24px; }
             .card { border: 1px solid #e2e8f0; border-radius: 6px; padding: 16px; background: #f8fafc; }
             .card h3 { margin-top: 0; font-size: 14px; text-transform: uppercase; color: #64748b; border-bottom: 1px solid #e2e8f0; padding-bottom: 8px; }
@@ -512,7 +555,11 @@ async def generate_engineering_decision_report(
         <div class="header-banner">
             <div style="display:flex; justify-content:space-between; align-items:center;">
                 <h1 style="margin:0; font-size:22px; color:#0f172a;">Engineering Decision &amp; Compliance Report</h1>
-                <span class="badge-pass">{{ validation_state }}</span>
+                {# Wave 67: the pass badge is the VALIDATED state's badge and nothing else. A state the run
+                   has not earned must not be drawn in the colour of one it has. #}
+                {% set badge_class = 'badge-pass' if validation_state == 'VALIDATED'
+                     else ('badge-fail' if validation_state in ('FAILED', 'DATA_MISSING') else 'badge-warn') %}
+                <span class="{{ badge_class }}">{{ validation_state }}</span>
             </div>
             <p style="color:#64748b; margin:6px 0 0 0; font-size:14px;">Sim ID: <strong>{{ sim_id }}</strong> &middot; Vehicle: <strong>{{ vehicle }}</strong> &middot; Setup: <strong>{{ setup }}</strong> &middot; Track: <strong>{{ track }}</strong></p>
         </div>
@@ -523,7 +570,7 @@ async def generate_engineering_decision_report(
                 <table class="meta-table">
                     <tr><td class="label">Simulation ID:</td><td class="val">{{ sim_id }}</td></tr>
                     <tr><td class="label">Vehicle Model:</td><td class="val">{{ vehicle_model_ver }}</td></tr>
-                    <tr><td class="label">Tire Spec / Model:</td><td class="val">{{ tire }} ({{ tire_model_ver }})</td></tr>
+                    <tr><td class="label">Tire Spec / Model:</td><td class="val">{{ tire }}{% if tire_model_ver != 'NOT SET' %} ({{ tire_model_ver }}){% endif %}</td></tr>
                     <tr><td class="label">Aero Package:</td><td class="val">{{ aero_ver }}</td></tr>
                     <tr><td class="label">Solver / Build:</td><td class="val">{{ solver_ver }} / {{ software_build }}</td></tr>
                 </table>
@@ -533,6 +580,8 @@ async def generate_engineering_decision_report(
                 <h3>2. Evidence &amp; Telemetry Correlation</h3>
                 <table class="meta-table">
                     <tr><td class="label">Dataset Ref:</td><td class="val">{{ dataset_ref }}</td></tr>
+                    <tr><td class="label">Model validity:</td><td class="val">{{ model_validity_verdict }}</td></tr>
+                    <tr><td class="label">Validity checks:</td><td class="val">{{ model_validity_checks }}</td></tr>
                     <tr><td class="label">Hold-out Correlation:</td><td class="val">{% if correlation_pct is not none %}{{ "%.2f"|format(correlation_pct) }}%{% else %}None (Unvalidated){% endif %}</td></tr>
                     <tr><td class="label">Validation State:</td><td class="val">{{ validation_state }}</td></tr>
                     <tr><td class="label">Generated At:</td><td class="val">{{ date_str }}</td></tr>
@@ -552,7 +601,9 @@ async def generate_engineering_decision_report(
                 <span>CHIEF ENGINEER DECISION SIGN-OFF</span>
                 <span style="font-size:13px; font-weight:bold; color:#15803d;">{{ approval_decision }}</span>
             </div>
+            {% if approval_comment %}
             <p style="margin:12px 0 6px 0; font-size:14px; color:#14532d;"><em>"{{ approval_comment }}"</em></p>
+            {% endif %}
             <div style="margin-top:14px; font-size:13px; color:#166534;">
                 Approved by <strong>{{ approver_name }}</strong> ({{ approver_role }}) on <strong>{{ approval_time }}</strong>
             </div>
@@ -570,7 +621,9 @@ async def generate_engineering_decision_report(
                 <span>CHIEF ENGINEER DECISION</span>
                 <span style="font-size:13px; font-weight:bold; color:#b91c1c;">{{ approval_decision }}</span>
             </div>
+            {% if approval_comment %}
             <p style="margin:12px 0 6px 0; font-size:14px; color:#7f1d1d;"><em>"{{ approval_comment }}"</em></p>
+            {% endif %}
             <div style="margin-top:14px; font-size:13px; color:#991b1b;">
                 Rejected by <strong>{{ approver_name }}</strong> ({{ approver_role }}) on <strong>{{ approval_time }}</strong>
             </div>
@@ -581,7 +634,9 @@ async def generate_engineering_decision_report(
                 <span>CHIEF ENGINEER DECISION SIGN-OFF</span>
                 <span style="font-size:13px; font-weight:bold; color:#b45309;">PROPOSED - AWAITING CHIEF ENGINEER DECISION</span>
             </div>
+            {% if approval_comment %}
             <p style="margin:12px 0 6px 0; font-size:14px; color:#334155;"><em>"{{ approval_comment }}"</em></p>
+            {% endif %}
             <div style="margin-top:14px; font-size:12px; color:#64748b;">
                 No approval has been recorded for this report. Nothing here is signed.
             </div>
@@ -600,6 +655,8 @@ async def generate_engineering_decision_report(
         tire=tire,
         aero_ver=aero_ver,
         dataset_ref=dataset_ref,
+        model_validity_verdict=model_validity_verdict,
+        model_validity_checks=model_validity_checks,
         vehicle_model_ver=vehicle_model_ver,
         tire_model_ver=tire_model_ver,
         solver_ver=solver_ver,
@@ -667,6 +724,8 @@ async def generate_engineering_decision_report(
                 {
                     "sim_id": sim_id, "vehicle": vehicle, "setup": setup, "track": track, "tire": tire,
                     "aero_ver": aero_ver, "dataset_ref": dataset_ref, "vehicle_model_ver": vehicle_model_ver,
+                    "model_validity_verdict": model_validity_verdict,
+                    "model_validity_checks": model_validity_checks,
                     "tire_model_ver": tire_model_ver, "solver_ver": solver_ver, "software_build": software_build,
                     "validation_state": validation_state, "correlation_pct": correlation_pct,
                     "approver_name": approver_name, "approver_role": approver_role,
