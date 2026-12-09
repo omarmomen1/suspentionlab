@@ -151,6 +151,18 @@ describe("describeFailure", () => {
 });
 
 describe("the three sentences", () => {
+  it("says only what is happening, in the words main chose", () => {
+    expect(backendStateCopy("waking")).toBe(
+      "The engineering backend is starting up. Live values will appear in a few seconds.",
+    );
+    expect(backendStateCopy("quota")).toBe(
+      "This account has no solve runs left. Values shown are from the last run, not a new one.",
+    );
+    // No quota period is asserted: the counter is month-keyed, but the copy does
+    // not name a window until the product decision does.
+    expect(backendStateCopy("quota")).not.toMatch(/month|week|day/i);
+  });
+
   it("keeps the original copy for the case it describes", () => {
     expect(backendStateCopy("unavailable")).toBe(
       "Engineering services unavailable. Displaying unvalidated telemetry states.",

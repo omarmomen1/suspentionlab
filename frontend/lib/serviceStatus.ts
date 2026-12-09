@@ -10,9 +10,9 @@
  *   both services asleep: 258,535 bytes, text/html, `retry-after: 5`; the API
  *   container boots in ~13 s and answers ~14 s later. The app is asleep, not
  *   down, and nothing about it is broken.
- * - quota: HTTP 402 from a metered route means the account has no runs left this
- *   month. The service is healthy and answering, so calling it an outage is a
- *   false statement about a working product.
+ * - quota: HTTP 402 from a metered route means the account has no runs left. The
+ *   service is healthy and answering, so calling it an outage is a false
+ *   statement about a working product.
  * - unavailable: an impaired dependency (5xx without the hibernation header) or
  *   a transport failure.
  *
@@ -56,10 +56,11 @@ export function describeFailure(err: unknown): { state: BackendState; status: nu
 }
 
 export const BACKEND_STATE_COPY: Record<BackendState, string> = {
-  waking:
-    "The engineering backend is starting up after a period idle. Live values appear once it answers; nothing on this page is a failure.",
-  quota:
-    "This account has no solve runs left in this month's quota. Values shown are from the last run, not a new one.",
+  waking: "The engineering backend is starting up. Live values will appear in a few seconds.",
+  // No period in this sentence: the counter is month-keyed
+  // (core/compute_governance.py monthly_usage_key), but the customer-facing copy
+  // does not assert a quota window until the product decision names one.
+  quota: "This account has no solve runs left. Values shown are from the last run, not a new one.",
   unavailable: "Engineering services unavailable. Displaying unvalidated telemetry states.",
 };
 

@@ -1696,8 +1696,8 @@ export interface VehicleHealthSummary {
   };
   /**
    * Why the live values above are missing, when the page can tell: `waking`
-   * (Render hibernation 503 - the app is asleep), `quota` (402 - no runs left
-   * this month) or `unavailable` (impaired or unreachable). Null when every call
+   * (Render hibernation 503 - the app is asleep), `quota` (402 - no runs left)
+   * or `unavailable` (impaired or unreachable). Null when every call
    * that feeds this summary answered. A plan gate (403) or a lease refusal (429)
    * is not a service state and records nothing.
    */
