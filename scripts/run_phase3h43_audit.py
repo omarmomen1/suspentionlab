@@ -39,6 +39,7 @@ import numpy as np
 import pandas as pd
 from scipy.interpolate import interp1d
 
+from suspensionlab.numeric_stack import numeric_stack, stamped
 from suspensionlab.physics.dynamic_lap_sim import (
     DynamicVehicleParams,
     DynamicVehicleState,
@@ -102,7 +103,7 @@ def safe_json_dump(obj: Any, path: Path):
         return str(o)
 
     with open(path, "w", encoding="utf-8") as f:
-        json.dump(obj, f, indent=2, default=_default_serializer)
+        json.dump(stamped(obj), f, indent=2, default=_default_serializer)
 
 
 def run_window_a_simulation(

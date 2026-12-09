@@ -42,6 +42,7 @@ from phase_artifacts import NOT_AVAILABLE  # noqa: E402  (sibling audit helper)
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
 sys.path.insert(0, str(PROJECT_ROOT))
 
+from suspensionlab.numeric_stack import numeric_stack, stamped
 from suspensionlab.physics.dynamic_lap_sim import (
     DynamicLapSimulator,
     DynamicVehicleParams,
@@ -216,7 +217,7 @@ def run_phase3h1_audit():
     }
 
     with open(FROZEN_MANIFEST_JSON, "w", encoding="utf-8") as f:
-        json.dump(freeze_manifest, f, indent=2)
+        json.dump(stamped(freeze_manifest), f, indent=2)
     print(f"Generated {FROZEN_MANIFEST_JSON.name}")
 
     # -------------------------------------------------------------------------
@@ -308,7 +309,7 @@ def run_phase3h1_audit():
     }
 
     with open(GEAR_RATIO_AUDIT_JSON, "w", encoding="utf-8") as f:
-        json.dump(gear_ratio_audit_data, f, indent=2)
+        json.dump(stamped(gear_ratio_audit_data), f, indent=2)
     print(f"Generated {GEAR_RATIO_AUDIT_JSON.name}")
 
     # -------------------------------------------------------------------------
@@ -452,7 +453,7 @@ def run_phase3h1_audit():
     }
 
     with open(POWERTRAIN_TRACE_JSON, "w", encoding="utf-8") as f:
-        json.dump(powertrain_trace_output, f, indent=2)
+        json.dump(stamped(powertrain_trace_output), f, indent=2)
     print(f"Generated {POWERTRAIN_TRACE_JSON.name}")
 
     # Power balance metrics
@@ -488,7 +489,7 @@ def run_phase3h1_audit():
     }
 
     with open(POWER_BALANCE_JSON, "w", encoding="utf-8") as f:
-        json.dump(power_balance_output, f, indent=2)
+        json.dump(stamped(power_balance_output), f, indent=2)
     print(f"Generated {POWER_BALANCE_JSON.name}")
 
     # -------------------------------------------------------------------------
@@ -645,7 +646,7 @@ def run_phase3h1_audit():
     }
 
     with open(COUNTERFACTUALS_JSON, "w", encoding="utf-8") as f:
-        json.dump(counterfactuals_output, f, indent=2)
+        json.dump(stamped(counterfactuals_output), f, indent=2)
     print(f"Generated {COUNTERFACTUALS_JSON.name}")
 
     # -------------------------------------------------------------------------
@@ -670,7 +671,7 @@ def run_phase3h1_audit():
     }
 
     with open(DEPENDENCY_GRAPH_JSON, "w", encoding="utf-8") as f:
-        json.dump(dependency_graph, f, indent=2)
+        json.dump(stamped(dependency_graph), f, indent=2)
     print(f"Generated {DEPENDENCY_GRAPH_JSON.name}")
 
     # -------------------------------------------------------------------------
