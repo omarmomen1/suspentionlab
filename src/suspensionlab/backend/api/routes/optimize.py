@@ -376,15 +376,33 @@ async def auto_tune_suspension(
             "message": str(exc),
         }
 
-    if res.success or res.fun < 1e5:
+    if res.success:
         return {
             "status": "success",
             "optimal_ks": float(res.x[0]),
             "optimal_c":  float(res.x[1]),
             "message": f"Converged in {res.nit} iterations. Cost: {res.fun:.4f}",
         }
-    else:
-        return {
-            "status": "failed",
-            "message": f"Optimisation did not fully converge: {res.message}",
-        }
+
+    # Not converged. A cost under a threshold is not a verdict: the search stopped where it
+    # stopped, and nothing showed that the point it stopped at is a minimum. L-BFGS-B reports
+    # success only when it met its own tolerance, and it reports the opposite for the iteration
+    # limit, a line-search failure, or a flat objective it cannot make progress on. The old
+    # branch treated "the cost is small" as "the search finished", which is true of any
+    # comfortable car because the weighted RMS body acceleration is a small number by
+    # construction, so a stopped search was returned as optimal_ks/optimal_c with a message
+    # saying it converged. The best point reached is still worth reporting, so it is reported
+    # under its own names, with the stop reason and the iteration count it actually ran.
+    iterations = int(getattr(res, "nit", 0) or 0)
+    return {
+        "status": "failed",
+        "failure_type": "not_converged",
+        "message": (
+            f"Optimisation stopped after {iterations} iterations without converging: "
+            f"{getattr(res, 'message', 'no reason reported')}"
+        ),
+        "iterations": iterations,
+        "best_cost_reached": float(res.fun),
+        "best_ks_reached": float(res.x[0]),
+        "best_c_reached": float(res.x[1]),
+    }
