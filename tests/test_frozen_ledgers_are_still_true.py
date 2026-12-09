@@ -25,10 +25,11 @@ MANIFEST = ROOT / "docs" / "phase3e_frozen_phase3d_manifest.json"
 @pytest.mark.xfail(
     strict=True,
     reason=(
-        "9 of 11 files pinned by docs/phase3e_frozen_phase3d_manifest.json no longer match the tree, "
-        "including dynamic_lap_sim.py and telemetry_dataset.py. Re-pinning the ledger is a frozen-file "
-        "change and belongs to the owner. strict=True: the day it is re-pinned this marker turns red "
-        "instead of the proof quietly passing, so it cannot rot."
+        "Files pinned by docs/phase3e_frozen_phase3d_manifest.json no longer match the tree, "
+        "including dynamic_lap_sim.py and telemetry_dataset.py; the assertion names every one that "
+        "moved and how many. Re-pinning the ledger is a frozen-file change and belongs to the owner. "
+        "strict=True: the day it is re-pinned this marker turns red instead of the proof quietly "
+        "passing, so it cannot rot."
     ),
 )
 def test_frozen_phase3d_ledger_matches_the_tree():
