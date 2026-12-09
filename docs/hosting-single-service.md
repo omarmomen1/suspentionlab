@@ -1,8 +1,9 @@
 # Hosting on one free service
 
-Written 9 December 2026. Branch `feat/single-service-hosting`. **Nothing here is
-applied**: `render.yaml` still describes the two-service deployment, no service
-was touched, nothing was deployed, nothing was spent.
+Written 9 December 2026. Branch `feat/single-service-hosting`, commit `988d8bc`.
+**Nothing here is applied**: `render.yaml` still describes the two-service
+deployment, no service was touched, nothing was deployed, nothing was spent, no
+pull request is open.
 
 Two free Render web services cannot both stay awake: Render grants **750 instance
 hours per calendar month** and bills every hour a service is running. One service
@@ -14,27 +15,54 @@ So: one service, serving the studio's static export and the API from the same
 origin. That keeps the session cookie first-party (the reason the frontend is a
 Next server today), and it is the only shape that fits the allowance.
 
+## The one decision: the address
+
+A service's runtime cannot be changed in place, so the unified image needs a new
+service, and a new service gets a new `onrender.com` name. A deleted `onrender.com`
+name cannot be restored (Render support: "we can't restore the old url. The best
+approach would be to use a Custom Domain",
+[community.render.com](https://community.render.com/t/reusing-old-url/26327)). So
+`suspensionlab-studio.onrender.com` cannot be carried onto the new service.
+
+**The question, in a form that takes one word:** take `suspensionlab.onrender.com`
+as the app's address from switch day? It is free on Render as of 9 December 2026
+(`https://suspensionlab.onrender.com/` answers 404 from Render's edge, which means
+no service is attached to the name). `suspendlab`, `suspensionlab-app` and
+`suspensionlab-unified` are free too; `suspensionlab` is the one I would take.
+
+What breaks if the answer is yes: any link he has already pasted somewhere stops
+working when the old service is deleted. Checked on 9 December, so far that is
+nothing public. No sent mail contains an `onrender.com` address (0 results for
+`in:sent onrender.com`; the only `onrender.com` mail in the account is Render's own
+marketing), the 48 cold emails sent on 7 December carry no app link, the Gumroad
+product page carries no app link, and no report links exist outside the app. The
+only place the old address is written down is `DEPLOY-FREE.md` and two scripts in
+this repo.
+
+If he would rather keep the old address working, the studio service gets a
+redirect-only deploy (step 11), which costs 15 minutes of instance hours each time
+a stale link is opened. A custom domain (~$10/year) is the durable answer and is
+listed, not proposed: he has said he will not pay for hosting.
+
 ## What it costs
 
 Three things get worse. Two of them cannot be removed, only stated.
 
-1. **Both halves ship as one artifact.** A frontend change rebuilds and restarts
-   the API with it, and the other way round. There is no way to deploy one half
-   alone.
-2. **A kernel-level kill of the process group takes everything.** If the OOM
-   killer kills uvicorn, the pages die with it: there is no second service left to
-   serve a holding page, so the visitor gets Render's error page, not ours. Render
-   restarts the container, and the first visitor after that waits out the cold
-   start.
-3. **The URL changes.** See "The URL" below. This is the one that needs a decision.
+1. **Both halves ship as one artifact.** A frontend change rebuilds and restarts the
+   API with it, and the other way round. There is no way to deploy one half alone.
+2. **A kernel-level kill of the process group takes everything.** If the OOM killer
+   kills uvicorn, the pages die with it: no second service is left to serve a
+   holding page, so the visitor gets Render's error page, not ours. Render restarts
+   the container, and the first visitor after that waits out the cold start.
+3. **The address changes**, unless he picks the redirect or a custom domain.
 
 Smaller changes, all deliberate:
 
 * `/api/og` (the dynamic share-card image) is gone in export builds. Share links
   preview a static card, `frontend/public/og/report-fallback.png`.
-* `/report/<token>` is rendered in the browser instead of on the server. A valid
-  link looks the same once loaded. An invalid one shows "Report not found" inside
-  the page instead of an HTTP 404, and the preview card is the static one, not the
+* `/report/<token>` renders in the browser instead of on the server. A valid link
+  looks the same once loaded. An invalid one shows "Report not found" inside the
+  page instead of an HTTP 404, and the preview card is the static one, not the
   report's title.
 * The studio's own `/health` and `/ready` routes go with the Next server. The same
   paths, with the same meanings, are answered by the API on the same origin.
@@ -45,38 +73,13 @@ Smaller changes, all deliberate:
 * **The route guard** moves from `frontend/middleware.ts` to
   `src/suspensionlab/backend/api/static_site.py`, list for list, including the
   fail-safe: the guard runs only when `JWT_SECRET` is set. `render.yaml` sets
-  `JWT_SECRET` on the studio service today, so the guard is on there. The API's env
-  calls the same secret `JWT_SECRET_KEY`; **the unified service must also carry
-  `JWT_SECRET`**, or the guard silently turns off and logged-out visitors start
-  seeing pages that used to bounce them. `STATIC_GUARD=0|1` overrides either way.
+  `JWT_SECRET` on the studio today, so the guard is on there. The API's env calls
+  the same secret `JWT_SECRET_KEY`. **The unified service must carry `JWT_SECRET`
+  too**, or the guard silently turns off and logged-out visitors start seeing pages
+  that bounce them today. `STATIC_GUARD=0|1` overrides either way.
   `tests/test_single_service_hosting.py` fails if the two route lists drift.
 
-## The URL
-
-This is the part that needs the owner's decision, and it is not something I can
-work around:
-
-* **A service's runtime cannot be changed in place.** A Node service cannot become
-  a Docker service; Render rejects it, and every migration is a new service
-  alongside the old one
-  ([migration paths](https://render.com/tutorials/web-service-vs-static-site/migration-paths)).
-  The studio is `runtime: node` today, so the unified image needs a new service,
-  and a new service gets a new `onrender.com` name.
-* **A deleted `onrender.com` name is not recoverable.** Render support, on exactly
-  this: "we can't restore the old url. The best approach would be to use a Custom
-  Domain"
-  ([community.render.com](https://community.render.com/t/reusing-old-url/26327)).
-
-So `suspensionlab-studio.onrender.com` cannot be moved onto the new service. Three
-ways out, his call:
-
-| Option | What it means | Cost |
-| --- | --- | --- |
-| Accept the new name | The new service is the app from switch day. Old links (prospect emails, share links, anything already sent) stop working when the old service is deleted. | none |
-| Keep the old service as a redirect | Old links keep working: the studio service deploys a build that redirects every path to the new host. Until that deploy it still serves the real app on the old URL, with an API that no longer exists behind it. | 15 minutes of instance-hours each time a stale link is opened |
-| Custom domain | Links stop depending on Render's naming. | ~$10/year. He has said he will not pay for hosting, so this is listed, not proposed. |
-
-## What it does not fix
+## The return journey
 
 The free service still **spins down after 15 minutes without traffic** and takes
 about a minute to come back. Measured on the studio service, twice, to the second:
@@ -84,65 +87,106 @@ last request 04:21:16 → "Shutting down" 04:36:16; 05:14:32 → 05:29:32. A vis
 who arrives cold waits about 57 seconds on Render's "Application loading" page
 before the first real page. Collapsing two services into one does not change that.
 
-The one free arrangement that does survive a paying customer returning after a day
-is one service **kept awake** by a free external ping every 5 minutes: 744 hours of
-the 750, so 6 hours a month for deploys and restarts. UptimeRobot's free plan
-(50 monitors, 5-minute checks, no card) does this
-([uptimerobot.com/pricing](https://uptimerobot.com/pricing/), read 9 Dec 2026).
-The risk is the margin: one month with more than about 24 deploys, or a day of heavy
-traffic on top, crosses 750 and Render suspends everything until the 1st. A pinger
-also needs his word, because it changes how the app is kept alive and because it
-means the hours are always being spent.
+Keeping it awake does, and the window matters more than the idea:
 
-At the rate measured since the 1st (75.47 hours by 05:40 on 9 December, about
-9.2 hours a day) a month uses roughly 285 of the 750 hours. The allowance is not
-today's binding constraint; the collapse matters for the worst case, not the
-average.
+| Kept awake | Hours a month | Left of 750 | Risk |
+| --- | --- | --- | --- |
+| 24/7 | 744 | 6 | One month with ~24 deploys, or a heavy day, crosses 750 and Render suspends every free service until the 1st |
+| UK business hours, Mon–Fri 09:00–18:00 | ~213 | ~537 | None worth naming |
+| Nothing (as today) | only when visited, ~9.2 h/day measured = ~285 | ~465 | None |
 
-## Switch day, in order
+The business-hours figure is 23 weekdays in December × 9 h = 207 h, plus the
+15-minute spin-down grace after each day's last ping (23 × 0.25 = 5.75 h). 537 hours
+left is about 2,100 deploys at the 0.25 h a deploy costs when the service is asleep.
 
-Everything below is a dashboard action. Nothing runs from this branch until it is
-merged, and nothing here is merged.
+What it buys: pages are instant during the window and slow outside it. The window
+can only cover one hemisphere's working day. UK 09:00–18:00 is 11:00–20:00 Cairo and
+covers the UK shops; the same nine hours placed over US Pacific hours covers the US
+shops (Radical Northwest, EV West, Crown Concepts, Team Stradale) instead. Same cost
+either way.
 
-0. **Write down both services' environment variables first.** Studio: `JWT_SECRET`,
-   `BACKEND_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STUDIO_MODE`,
-   `NEXT_PUBLIC_GUMROAD_PRO_URL`, `NEXT_PUBLIC_GUMROAD_TEAM_URL`. API: `DATABASE_URL`,
-   `REDIS_URL`, `JWT_SECRET_KEY`, `FRONTEND_URL`, `ALLOW_ORIGINS`, and anything else
-   the dashboard holds that `render.yaml` does not (`sync: false` values are only in
-   the dashboard). These are the only copy of the API's secrets.
-1. Check the guard on the host that is live now:
+A free cron with a time window, no card: Cloudflare Workers Cron Triggers on the
+Workers Free plan (5 cron triggers per account, expressions like
+`*/10 9-17 * * 1-5`, UTC, no card required; verified on Cloudflare's limits page
+9 December 2026). GitHub Actions `schedule` also works and needs no card, but its
+cron is delayed under load and a gap over 15 minutes lets the service sleep; it is
+the fallback, not the first choice.
+
+Not set up. It changes how the app is kept alive, so it waits for his word.
+
+## Switch day
+
+Someone half asleep should be able to follow this. Each step is one action and one
+check. Do not start until the merge queue is clear: a deploy in the middle of a wave
+restarts the API under someone's solve.
+
+1. **Check the guard on the host that is live now.**
    `curl -sI https://suspensionlab-studio.onrender.com/full-car | head -1`
-   `307` means the guard is on (leave `STATIC_GUARD` unset). `200` means it is off
-   there; set `STATIC_GUARD=0` on the new service so the switch does not start
-   bouncing visitors.
-2. New → Web Service → this repo → Docker → `Dockerfile.unified`, plan Free, the
-   same region as the studio, health check `/healthz`. Name it `suspensionlab-unified`.
-3. Add every variable from step 0, plus `SERVE_STATIC_SITE=1` and
-   `STATIC_SITE_DIR=/app/static`. `BACKEND_URL` is not needed: the export has no
-   rewrites and calls `/api` on its own origin.
-4. Deploy. It is healthy when `https://<new>.onrender.com/healthz` answers 200 and
-   its body says the solver check is ok.
-5. Walk the journeys on the new host before touching anything else: sign in, one
-   quarter-car solve, one full-car solve, a share link in a private window, the
-   legal and pricing pages, and one cold start (wait 15 minutes, then time the first
-   page).
-6. Only then: delete the `api-docker` service. That is the half of the meter this
-   was for. The studio service stays until the URL decision above is made.
-7. If the URL decision is "keep the old name working", the studio service needs a
-   redirect-only deploy. Until it gets one it still serves the real app against an
-   API that is gone, which is worse for a stale link than a clean 404.
+   `307` → the guard is on; leave `STATIC_GUARD` unset in step 4.
+   `200` → it is off there; set `STATIC_GUARD=0` in step 4 so the switch does not
+   start bouncing visitors.
+2. **Write down both services' environment variables.** Studio: `JWT_SECRET`,
+   `BACKEND_URL`, `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_STUDIO_MODE`,
+   `NEXT_PUBLIC_GUMROAD_PRO_URL`, `NEXT_PUBLIC_GUMROAD_TEAM_URL`. API:
+   `DATABASE_URL`, `REDIS_URL`, `JWT_SECRET_KEY`, `FRONTEND_URL`, `ALLOW_ORIGINS`.
+   `sync: false` values exist only in the dashboard, so this list is the only copy of
+   the API's secrets. Keep it somewhere that is not a chat.
+3. **Create the service.** Dashboard → New → Web Service → this repo → Docker →
+   `Dockerfile.unified` → plan Free → the same region as the studio → health check
+   path `/healthz` → name from the decision above.
+4. **Fill in the environment.** Everything from step 2, plus `SERVE_STATIC_SITE=1`
+   and `STATIC_SITE_DIR=/app/static`, plus `STATIC_GUARD=0` only if step 1 said the
+   guard is off today. `BACKEND_URL` is not needed: the export has no rewrites and
+   calls `/api` on its own origin.
+5. **Deploy.** Change nothing on the studio or the API service.
+6. **Check the probe.**
+   `curl -s https://<new-name>.onrender.com/healthz` → 200 and
+   `"checks":{"solver":"ok"}`. A 503 here means the image is wrong; stop, read the
+   build log, and delete the new service. Nothing else has changed yet.
+7. **Check the routes.** From a shell, on the new host:
+
+   | Request | Expected |
+   | --- | --- |
+   | `/` | 200, the landing page |
+   | `/pricing`, `/docs`, `/legal/privacy` | 200 |
+   | `/full-car` with no cookie | 307 to `/auth/login?redirect=%2Ffull-car` |
+   | `/lapsim` | 307 to `/lap-sim` |
+   | `/7dof` | 307 to `/full-car` |
+   | `/report/<a real token>` | 200 with a cookie, 307 without |
+   | `/api/v1/health` | 200 JSON |
+   | `/health`, `/ready` | 200 / 503 JSON from the API, not a page |
+   | `/no-such-page` | 404 |
+
+8. **Walk the journeys in a browser** on the new host: sign in; run one quarter-car
+   solve; run one full-car solve; open a share link in a private window; open the
+   pricing and legal pages; check the console is free of failed `/api` calls.
+9. **Check a cold start.** Leave it 15 minutes untouched, then time the first page:
+   about 57 seconds is the expected figure, and the page after it should be under
+   2 seconds. If it never comes up, roll back.
+10. **Retire the API service.** Delete `api-docker`. This is the half of the meter
+    the work was for. The studio service stays for now.
+11. **Decide the old address.** If it is "accept the new name": delete the studio
+    service and update `DEPLOY-FREE.md` and the two scripts. If it is "keep it
+    working": the studio service gets a redirect-only deploy; until it does, it still
+    serves the real app against an API that is gone, which is worse for a stale link
+    than a clean 404.
+12. **The next morning:** `curl -s https://<new-name>/healthz`, one journey, and the
+    Render dashboard's Free Instance Hours, compared with the ~9.2 h/day baseline.
 
 ## Rollback
 
-Until step 6 nothing is deleted, so rollback is "keep using the studio and
-api-docker; delete the new service". After step 6, rollback is re-creating the API
-from `Dockerfile.backend` (it is in the repo, unchanged) with the variables from
-step 0, pointing the studio's `BACKEND_URL` at it again. The studio service is
-never modified, so it comes back exactly as it was.
+**Before step 10** nothing is deleted, so rollback is: keep using the studio and
+`api-docker`, delete the new service. The old deployment was never modified.
+
+**After step 10** the API service is gone but not lost: recreate it from
+`Dockerfile.backend` (unchanged, in the repo) with the variables from step 2, then
+point the studio's `BACKEND_URL` at its new address and redeploy the studio. The
+studio service itself is never modified, so it comes back exactly as it was. Budget
+about 15 minutes, mostly build time.
 
 ## What was proven, and how
 
-On this branch, in a container-shaped copy of `frontend/`:
+In a container-shaped copy of `frontend/`, on this branch:
 
 * `NEXT_OUTPUT=export npm run build` after `deploy/prepare-export.sh`: **58 pages
   exported, 19 MB**, `/report/_/index.html` emitted as the one report shell,
@@ -153,9 +197,11 @@ On this branch, in a container-shaped copy of `frontend/`:
   `/auth/login?redirect=...` without a cookie and 200 with one; `/lapsim` 307 to
   `/lap-sim`; `/7dof` 307 to `/full-car`; `/api/v1/ping` passed straight through;
   hashed assets `immutable`; unknown paths 404 from the API.
+* The standalone build still builds with `NEXT_OUTPUT` unset, and `/report/[token]`
+  is still server-rendered there, so the live path is not regressed.
 * `tests/test_single_service_hosting.py`: 14 tests. 13 run without the backend's
-  dependencies and pass. The `/healthz` test needs the real solver import and runs
-  in CI.
+  dependencies and pass. The `/healthz` test needs the real solver import and runs in
+  CI.
 
 Not proven, because it would mean deploying: the Docker image build itself, the
 512 MB instance running pages and solver together under load, and the cold start of
