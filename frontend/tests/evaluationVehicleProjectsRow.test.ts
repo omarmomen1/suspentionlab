@@ -28,11 +28,19 @@ describe("the evaluation cockpit says the vehicle is included", () => {
 
   it("takes the row from the trial's own vehicle project limit", () => {
     expect(page).toContain("trial?.vehicle_project_limit");
-    expect(page).toContain("${included} included");
+    expect(page).toContain("${vehicleProjectLimit} included");
   });
 
   it("carries the same note as the backend copy on the screen", () => {
     expect(page).toContain(NOTE);
+  });
+
+  it("shows the note as text on the page, not only as a hover title", () => {
+    // A new trial user's question is "where do I put my car in", and a phone has no hover.
+    const block = page.slice(page.indexOf('data-testid="evaluation-vehicle-note"'));
+    const paragraph = block.slice(0, block.indexOf("</p>"));
+    expect(paragraph).toContain(NOTE);
+    expect(paragraph).not.toContain("hint");
   });
 });
 

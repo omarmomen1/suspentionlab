@@ -586,6 +586,10 @@ export default function EvaluationPage() {
   }
 
   const trial = workspace?.trial;
+  // The evaluation includes one vehicle and the seeded setup is it. Both the cockpit row and
+  // the line under it read this, so they cannot disagree.
+  const vehicleProjectLimit = trial?.vehicle_project_limit;
+  const includesVehicle = typeof vehicleProjectLimit === "number" && vehicleProjectLimit > 0;
   const isExpired = trial?.is_expired || false;
   const simsUsed = trial?.simulation_run_count ?? 0;
   const simsLimit = trial?.simulation_run_limit ?? 50;
@@ -663,12 +667,10 @@ export default function EvaluationPage() {
         // The evaluation includes a vehicle, and the seeded setup is it, so this row must not
         // tell a new user the account has none. The note is the same sentence the backend copy
         // on this screen carries.
-        const included = trial?.vehicle_project_limit;
-        const includesVehicle = typeof included === "number" && included > 0;
         return {
           id,
           label: "Vehicle Projects",
-          value: includesVehicle ? `${included} included` : "Not available",
+          value: includesVehicle ? `${vehicleProjectLimit} included` : "Not available",
           hint: includesVehicle
             ? "Your evaluation includes one vehicle. Open a seeded setup and enter your own numbers in it."
             : undefined,
@@ -861,6 +863,14 @@ export default function EvaluationPage() {
       onPin={layers.pin}
       leftCards={
         <>
+          {includesVehicle && (
+            <p
+              data-testid="evaluation-vehicle-note"
+              className="px-1 text-xs leading-relaxed text-gray-400"
+            >
+              Your evaluation includes one vehicle. Open a seeded setup and enter your own numbers in it.
+            </p>
+          )}
           <VerdictRail
             status={
               isExpired ? "FAILED" : limitError ? "WARNING" : checklistDone >= 6 ? "VERIFIED" : null
