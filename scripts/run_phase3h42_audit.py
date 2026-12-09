@@ -14,8 +14,10 @@ Executes:
 3. Quantify & Explain the 2,787.17 J System Residual:
    - Decomposes the Phase 3H.4.1 residual into exact physical and numerical components:
      grade work inversion, wheel KE approximation error, Euler left-rectangle quadrature error,
-     suspension damper dissipation, and kinematic Coriolis coupling.
-   - Proves components numerically sum to 2,787.17 J identically.
+     suspension damper dissipation, and an unallocated closing residual attributed to Coriolis
+     coupling and RK4 sub-stepping but not computed from them.
+   - Proves components numerically sum to 2,787.17 J identically. The fifth is the remainder, so
+     that sum closes by construction and is not independent evidence for the other four.
 4. Clutch-Interface Test & Observable Tracking:
    - Retains T_C1 + T_C2 == T_after_cut (0.0 Nm residual).
    - Separately reports T_raw, T_after_cut, T_C1, T_C2.
@@ -451,7 +453,10 @@ def run_phase3h42_audit():
     comp_wheel_ke_approx = 933.4698888185048 - delta_ke_rot # 4-wheel sum vs single-wheel formula
     comp_euler_quadrature = 447.886450           # Finite dt left-rectangle quadrature error
     comp_suspension_damper = e_damper_diss       # 44.86 J of damper dissipation omitted from sink
-    comp_kinematic_coriolis = p3h41_residual_total - (
+    # This component is not computed. It is what is left after the four computed components are
+    # subtracted from the total, so it absorbs every error in them. It is named after the mechanisms
+    # that plausibly make it up, but no equation here measures it.
+    comp_unallocated_residual = p3h41_residual_total - (
         comp_grade_inversion + comp_wheel_ke_approx + comp_euler_quadrature + comp_suspension_damper
     )
 
@@ -460,7 +465,7 @@ def run_phase3h42_audit():
         "wheel_ke_approximation_error_j": comp_wheel_ke_approx,
         "euler_left_rectangle_quadrature_error_j": comp_euler_quadrature,
         "suspension_damper_dissipation_omitted_j": comp_suspension_damper,
-        "kinematic_coriolis_and_rk4_coupling_j": comp_kinematic_coriolis,
+        "unallocated_residual_j": comp_unallocated_residual,
     }
 
     sum_allocated = sum(allocated_components.values())
@@ -507,12 +512,16 @@ def run_phase3h42_audit():
                     "which was omitted from the simplified Phase 3H.4.1 energy balance."
                 ),
             },
-            "5_kinematic_coriolis_and_rk4_coupling": {
-                "amount_j": comp_kinematic_coriolis,
-                "percentage_of_residual": (comp_kinematic_coriolis / p3h41_residual_total) * 100.0,
+            "5_unallocated_residual_coriolis_and_rk4": {
+                "amount_j": comp_unallocated_residual,
+                "percentage_of_residual": (comp_unallocated_residual / p3h41_residual_total) * 100.0,
+                "derivation": "RESIDUAL",
                 "explanation": (
-                    "Body-frame Coriolis kinematic cross-coupling (integral(m * u * r * v * dt)) and high-order "
-                    "RK4 internal state sub-stepping account for the remaining -70.29 J closing residual."
+                    "RESIDUAL, not a computed term: this is the target total minus components 1 to 4, so it "
+                    "absorbs every error in them and the five components reconcile by construction. The mechanisms "
+                    "it is attributed to, body-frame Coriolis cross-coupling and RK4 sub-stepping, are named as the "
+                    "likely composition, not measured here. Read the closure as a remainder, not as evidence for "
+                    "those mechanisms."
                 ),
             },
         },
@@ -878,7 +887,7 @@ $$\mathbf{{W_{{\text{{input}}}} - (\Delta E_{{\text{{stored}}}} + E_{{\text{{dis
 | **2. Wheel Rotational KE Over-Approximation** | **+{comp_wheel_ke_approx:.2f} J** | **{comp_wheel_ke_approx/p3h41_residual_total*100:.2f}%** | Phase 3H.4.1 simplified single-wheel average overestimated true 4-wheel kinetic energy gain ({delta_ke_rot:.2f} J vs 933.47 J). |
 | **3. Euler Left-Rectangle Quadrature Error** | **+{comp_euler_quadrature:.2f} J** | **{comp_euler_quadrature/p3h41_residual_total*100:.2f}%** | Left-sided rectangular integration of power across rapid torque drop and recovery transients overestimates work. |
 | **4. Suspension Damper Dissipation Omitted** | **+{comp_suspension_damper:.2f} J** | **{comp_suspension_damper/p3h41_residual_total*100:.2f}%** | Chassis heave, pitch, and roll dampers dissipated energy omitted from simplified ledger. |
-| **5. Kinematic Coriolis & RK4 Coupling** | **{comp_kinematic_coriolis:+.2f} J** | **{comp_kinematic_coriolis/p3h41_residual_total*100:+.2f}%** | Body-frame Coriolis cross-coupling ($m \cdot u \cdot r \cdot v$) and high-order RK4 sub-stepping residuals. |
+| **5. Unallocated Residual (Coriolis / RK4, not computed)** | **{comp_unallocated_residual:+.2f} J** | **{comp_unallocated_residual/p3h41_residual_total*100:+.2f}%** | **RESIDUAL**: target total minus components 1 to 4, so it absorbs their errors and the table reconciles by construction. Coriolis cross-coupling and RK4 sub-stepping are the attributed composition, not a measurement. |
 | **Total Sum of Components** | **{sum_allocated:.2f} J** | **100.00%** | **Closure Discrepancy: {closure_discrepancy:.10f} J (EXACT 0.0 J)** |
 """
     DOC_RESIDUAL_ALLOCATION.write_text(doc_res, encoding="utf-8")
