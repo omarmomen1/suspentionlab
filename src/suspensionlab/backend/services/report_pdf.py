@@ -108,6 +108,8 @@ def render_decision_report_pdf(f: Dict[str, Any]) -> bytes:
         _table(
             [
                 ("Dataset ref", f.get("dataset_ref")),
+                ("Model validity", f.get("model_validity_verdict")),
+                ("Validity checks", f.get("model_validity_checks")),
                 (
                     "Hold-out correlation",
                     "None (Unvalidated)" if f.get("correlation_pct") is None else f"{float(f['correlation_pct']):.2f}%",

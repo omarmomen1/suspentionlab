@@ -1,5 +1,5 @@
 from fastapi import APIRouter, Depends, HTTPException, Response
-from typing import Optional
+from typing import Any, Optional
 import datetime
 import os
 import uuid
@@ -34,6 +34,40 @@ def _export_failure(stage: str, exc: Exception, run_label: object) -> HTTPExcept
         status_code=500,
         detail=f"Report export failed at {stage} ({type(exc).__name__}). Quote this code to support.",
     )
+
+
+def _model_validity_verdict(validity: Any) -> tuple[str, str]:
+    """The assessor's own stored verdict, and the check count the way the assessor records it.
+
+    Wave 67: the report printed a validation state derived from the telemetry correlation and never
+    printed what the model-validity assessor actually said. A run the assessor rated Medium with three
+    warnings could therefore read as clean. These two strings are that verdict, printed as stored and
+    never reinterpreted: the score is not rescaled and the counts come from the stored check statuses.
+    """
+    if not isinstance(validity, dict):
+        return "NOT SET", "NOT SET"
+    score = validity.get("score")
+    band = validity.get("band")
+    model = validity.get("model")
+    checks = validity.get("checks")
+    parts = []
+    if model:
+        parts.append(str(model))
+    if score is not None:
+        parts.append(f"score {score}")
+    if band:
+        parts.append(f"band {band}")
+    verdict = ", ".join(parts) if parts else "NOT SET"
+    counts = "NOT SET"
+    if isinstance(checks, list) and checks:
+        tally = {"pass": 0, "warn": 0, "fail": 0}
+        for check in checks:
+            status = str((check or {}).get("status") or "").lower() if isinstance(check, dict) else ""
+            if status in tally:
+                tally[status] += 1
+        counts = (f"{tally['pass']} validated, {tally['warn']} warnings, "
+                  f"{tally['fail']} unsupported")
+    return verdict, counts
 
 
 router = APIRouter(prefix="/reports", tags=["Reporting"])
@@ -325,6 +359,7 @@ async def generate_engineering_decision_report(
         result_hash = run.result_hash
         mv = run.model_validity if isinstance(run.model_validity, dict) else {}
         correlation_pct = report_service.telemetry_correlation_pct(mv)
+        model_validity_verdict, model_validity_checks = _model_validity_verdict(mv)
 
         validation_state = mv.get("status") or mv.get("validation_state")
         if not validation_state:
@@ -545,6 +580,8 @@ async def generate_engineering_decision_report(
                 <h3>2. Evidence &amp; Telemetry Correlation</h3>
                 <table class="meta-table">
                     <tr><td class="label">Dataset Ref:</td><td class="val">{{ dataset_ref }}</td></tr>
+                    <tr><td class="label">Model validity:</td><td class="val">{{ model_validity_verdict }}</td></tr>
+                    <tr><td class="label">Validity checks:</td><td class="val">{{ model_validity_checks }}</td></tr>
                     <tr><td class="label">Hold-out Correlation:</td><td class="val">{% if correlation_pct is not none %}{{ "%.2f"|format(correlation_pct) }}%{% else %}None (Unvalidated){% endif %}</td></tr>
                     <tr><td class="label">Validation State:</td><td class="val">{{ validation_state }}</td></tr>
                     <tr><td class="label">Generated At:</td><td class="val">{{ date_str }}</td></tr>
@@ -618,6 +655,8 @@ async def generate_engineering_decision_report(
         tire=tire,
         aero_ver=aero_ver,
         dataset_ref=dataset_ref,
+        model_validity_verdict=model_validity_verdict,
+        model_validity_checks=model_validity_checks,
         vehicle_model_ver=vehicle_model_ver,
         tire_model_ver=tire_model_ver,
         solver_ver=solver_ver,
@@ -685,6 +724,8 @@ async def generate_engineering_decision_report(
                 {
                     "sim_id": sim_id, "vehicle": vehicle, "setup": setup, "track": track, "tire": tire,
                     "aero_ver": aero_ver, "dataset_ref": dataset_ref, "vehicle_model_ver": vehicle_model_ver,
+                    "model_validity_verdict": model_validity_verdict,
+                    "model_validity_checks": model_validity_checks,
                     "tire_model_ver": tire_model_ver, "solver_ver": solver_ver, "software_build": software_build,
                     "validation_state": validation_state, "correlation_pct": correlation_pct,
                     "approver_name": approver_name, "approver_role": approver_role,

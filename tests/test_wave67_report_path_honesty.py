@@ -23,10 +23,12 @@ from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.security.jwt_utils import create_access_token, hash_password
+from suspensionlab.physics.model_validity import assess_quarter_car
 
 HASH_A = "a" * 64
 HASH_SHARED_PREFIX = "b" * 16
 HASH_TAIL_ONE = HASH_SHARED_PREFIX + "c" * 48
+QC_PARAMS = {"m_s": 250.0, "k_s": 30000.0, "c_s": 2050.0, "k_t": 200000.0, "m_u": 35.0}
 
 
 def _pdf_text(content: bytes) -> str:
@@ -94,6 +96,20 @@ async def w67_env():
                              telemetry_ref="TELEM-SILVERSTONE-Q3",
                              model_validity={"status": "VALIDATED", "score": 0.925},
                              result_hash=HASH_SHARED_PREFIX + "d" * 48, **common))
+        # The shape a run snapshot really stores: assess_quarter_car(...).to_dict(), which carries the
+        # assessor's own score, band, summary and per-check statuses.
+        real = assess_quarter_car(QC_PARAMS).to_dict()
+        correlated = dict(real)
+        correlated["correlation_pct"] = 0.912
+        db.add(SimulationRun(id=uuid.uuid4(), seq=int(uuid.uuid4().int % 1000000) + 940000,
+                             label=f"RUN-W67QCA-{tag}", vehicle_ref="FW46-01", setup_ref="SETUP-A",
+                             track_ref="SILVERSTONE-GP", tire_ref="TIRE-SOFT-C3", telemetry_ref=None,
+                             model_validity=real, result_hash=HASH_SHARED_PREFIX + "f" * 48, **common))
+        db.add(SimulationRun(id=uuid.uuid4(), seq=int(uuid.uuid4().int % 1000000) + 930000,
+                             label=f"RUN-W67QCB-{tag}", vehicle_ref="FW46-01", setup_ref="SETUP-A",
+                             track_ref="SILVERSTONE-GP", tire_ref="TIRE-SOFT-C3",
+                             telemetry_ref="TELEM-SILVERSTONE-Q3", model_validity=correlated,
+                             result_hash=HASH_SHARED_PREFIX + "a" * 48, **common))
         # No reference at all: every provenance value, including the tyre, must stay unset.
         db.add(SimulationRun(id=uuid.uuid4(), seq=int(uuid.uuid4().int % 1000000) + 950000,
                              label=f"RUN-W67BARE-{tag}",
@@ -104,6 +120,8 @@ async def w67_env():
     token = create_access_token({"sub": str(user_id), "email": email, "organization_id": str(org_id),
                                  "team_id": str(team_id), "team_role": "Admin", "plan": "ENTERPRISE"})
     return {"token": token,
+            "qc_a_label": f"RUN-W67QCA-{tag}",
+            "qc_b_label": f"RUN-W67QCB-{tag}",
             "unvalidated_label": f"RUN-W67UNVAL-{tag}",
             "validated_label": f"RUN-W67VAL-{tag}",
             "bare_label": f"RUN-W67BARE-{tag}"}
@@ -187,3 +205,32 @@ async def test_pdf_footer_marks_the_truncated_result_hash(w67_env):
     # the whole hash is still on the page
     html = await _post(w67_env, {"run_label": w67_env["validated_label"], "format": "html"})
     assert HASH_SHARED_PREFIX + "d" * 48 in html.text
+
+
+@pytest.mark.asyncio
+async def test_the_assessors_stored_verdict_is_printed_beside_the_state(w67_env):
+    """A Medium verdict with three warnings must be readable next to whatever state the run shows.
+
+    The badge word is a product decision and this test does not touch it: run A still renders
+    UNVALIDATED and run B still renders VALIDATED. What changes is that both now carry the
+    assessor's own words, so a Medium run cannot read as clean.
+    """
+    for label in (w67_env["qc_a_label"], w67_env["qc_b_label"]):
+        html = await _post(w67_env, {"run_label": label, "format": "html"})
+        assert html.status_code == 200, html.text
+        for expected in ("Model validity", "56.2", "Medium", "1 validated, 3 warnings, 1 unsupported"):
+            assert expected in html.text, f"{expected} missing from the HTML evidence section for {label}"
+        pdf = await _post(w67_env, {"run_label": label, "format": "pdf"})
+        assert pdf.status_code == 200
+        pdf_text = _pdf_text(pdf.content)
+        for expected in ("Model validity", "56.2", "Medium", "1 validated, 3 warnings, 1 unsupported"):
+            assert expected in pdf_text, f"{expected} missing from the PDF evidence section for {label}"
+
+
+@pytest.mark.asyncio
+async def test_printing_the_verdict_does_not_change_the_state(w67_env):
+    """The information half of the fix only. Which state a run gets is unchanged."""
+    a = await _post(w67_env, {"run_label": w67_env["qc_a_label"], "format": "html"})
+    b = await _post(w67_env, {"run_label": w67_env["qc_b_label"], "format": "html"})
+    assert _badge(a.text) == ("badge-warn", "UNVALIDATED")
+    assert _badge(b.text) == ("badge-pass", "VALIDATED")
