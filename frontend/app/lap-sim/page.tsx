@@ -1,6 +1,7 @@
 "use client";
 
 import { buildLapSimVehicle } from "../../lib/lapSimVehicle";
+import ReferenceLapCard from "../../components/lapSim/ReferenceLapCard";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
@@ -2008,6 +2009,7 @@ export default function LapSimPage() {
         onPin={layers.pin}
         leftCards={
           <>
+            <ReferenceLapCard circuitId={selectedCircuitId} custom={trackInputTab !== "preset"} />
             <VerdictRail
               status={!result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : "VERIFIED"}
               statusLabel={
