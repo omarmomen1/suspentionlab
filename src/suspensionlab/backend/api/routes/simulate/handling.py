@@ -68,6 +68,23 @@ class JobResponse(BaseModel):
     status: str
 
 
+class AssumptionNotice(BaseModel):
+    """One figure the route supplied on the caller's behalf, in a shape a page can render.
+
+    The same assumptions travel twice in every response: ``assumptions_warnings`` keeps the list of
+    sentences it has always returned, and ``assumption_notices`` carries them as objects.
+    """
+
+    code: str = Field(..., description="Stable identifier for the assumption, e.g. WHEEL_RATE_ASSUMED.")
+    message: str = Field(..., description="The sentence this assumption contributes to assumptions_warnings.")
+    assumed_value: float = Field(..., description="The figure the route used for it.")
+    unit: str = Field(..., description="SI unit of assumed_value.")
+    affects: List[str] = Field(..., description="The response fields this assumption moves.")
+    assumed_values: Optional[Dict[str, float]] = Field(
+        None, description="Every figure when the assumption covers more than one, e.g. both roll center heights."
+    )
+
+
 class HandlingDiagramRequest(BaseModel):
     params: Dict[str, Any] = Field(default_factory=dict, description="Vehicle parameters dict. m_uf and m_ur are PER AXLE (both corners together); m_s is the whole car.")
     speed_kph: float = Field(100.0, ge=10.0, le=400.0, description="Vehicle test speed (km/h)")
@@ -117,16 +134,112 @@ class InvestigateHandlingRequest(BaseModel):
 UNSPRUNG_DEFAULT_KG_PER_AXLE = 100.0
 
 
-def _unsprung_assumptions(pdump: Dict[str, Any]) -> list:
-    """One warning for each unsprung mass the request did not carry."""
-    warnings = []
+def _unsprung_assumptions(pdump: Dict[str, Any], affects: List[str]) -> List[AssumptionNotice]:
+    """One notice for each unsprung mass the request did not carry."""
+    notices = []
     for key, axle in (("m_uf", "front"), ("m_ur", "rear")):
         if pdump.get(key) is None:
-            warnings.append(
-                f"Unsprung mass {key} was not supplied: {UNSPRUNG_DEFAULT_KG_PER_AXLE:.1f} kg "
-                f"per {axle} axle assumed, which is both {axle} corners together."
+            notices.append(
+                AssumptionNotice(
+                    code="UNSPRUNG_MASS_ASSUMED",
+                    message=(
+                        f"Unsprung mass {key} was not supplied: {UNSPRUNG_DEFAULT_KG_PER_AXLE:.1f} kg "
+                        f"per {axle} axle assumed, which is both {axle} corners together."
+                    ),
+                    assumed_value=UNSPRUNG_DEFAULT_KG_PER_AXLE,
+                    unit="kg",
+                    affects=list(affects),
+                )
             )
-    return warnings
+    return notices
+
+
+# The handling model's wheel rates are dataclass defaults, so a request that carries neither a wheel
+# rate nor a seat rate runs on these figures and the response's roll stiffness is derived from them.
+# Read them off the model rather than re-typing the number, so the notice cannot drift from the car.
+WHEEL_RATE_DEFAULTS_N_PER_M = {
+    "K_wheel_f": float(HandlingParams.__dataclass_fields__["K_wheel_f"].default),
+    "K_wheel_r": float(HandlingParams.__dataclass_fields__["K_wheel_r"].default),
+}
+
+# K_spring_f and K_spring_r are the pre-rename aliases and mean exactly what K_wheel_f and K_wheel_r
+# mean, so a request that carries one has supplied that axle's rate at the wheel.
+_WHEEL_RATE_ALIASES = {"K_wheel_f": "K_spring_f", "K_wheel_r": "K_spring_r"}
+
+# Both seat rates and both motion ratios arrive together or not at all (see _build_params_obj), and
+# when they arrive the model's own constructor converts them, so no wheel rate is assumed.
+_SEAT_RATE_KEYS = ("spring_seat_rate_f", "spring_seat_rate_r", "MR_f", "MR_r")
+
+
+def _wheel_rate_assumptions(pdump: Dict[str, Any], affects: List[str]) -> List[AssumptionNotice]:
+    """One notice for each wheel rate the request did not carry and the model supplied."""
+    if all(pdump.get(key) is not None for key in _SEAT_RATE_KEYS):
+        return []
+    notices = []
+    for key, axle in (("K_wheel_f", "front"), ("K_wheel_r", "rear")):
+        supplied = pdump.get(key) is not None or pdump.get(_WHEEL_RATE_ALIASES[key]) is not None
+        if supplied:
+            continue
+        notices.append(
+            AssumptionNotice(
+                code="WHEEL_RATE_ASSUMED",
+                message=(
+                    f"Wheel rate {key} was not supplied: {WHEEL_RATE_DEFAULTS_N_PER_M[key]:.1f} N/m at the "
+                    f"{axle} wheel assumed, and the understeer gradient and load transfer in this response "
+                    f"are derived from it. Send K_wheel_f and K_wheel_r as rates at the wheel, or both seat "
+                    f"rates with both motion ratios."
+                ),
+                assumed_value=WHEEL_RATE_DEFAULTS_N_PER_M[key],
+                unit="N/m",
+                affects=list(affects),
+            )
+        )
+    return notices
+
+
+def _assumption_notices(
+    pdump: Dict[str, Any], affects: Dict[str, List[str]]
+) -> List[AssumptionNotice]:
+    """Every figure this route supplied on the caller's behalf, in one list."""
+    return _unsprung_assumptions(pdump, affects["UNSPRUNG_MASS_ASSUMED"]) + _wheel_rate_assumptions(
+        pdump, affects["WHEEL_RATE_ASSUMED"]
+    )
+
+
+def _attach_assumptions(payload: Dict[str, Any], notices: List[AssumptionNotice]) -> None:
+    """Put the same assumptions on the payload as sentences and as objects.
+
+    Both come from one list, so the two fields cannot disagree: the sentences are the messages, in
+    the order the notices were built.
+    """
+    payload["assumptions_warnings"] = [n.message for n in notices]
+    payload["assumption_notices"] = [n.model_dump() for n in notices]
+
+
+# What each assumption moves in each response, measured by solving the page's car twice with the
+# assumed figure and with a different one and diffing the payload. A field named here is one whose
+# value changed; nothing else in the response did.
+_DIAGRAM_AFFECTS: Dict[str, List[str]] = {
+    "UNSPRUNG_MASS_ASSUMED": [
+        "kus_linear_deg_per_g",
+        "load_transfer_summary",
+        "points",
+        "tire_envelopes",
+    ],
+    "WHEEL_RATE_ASSUMED": ["kus_linear_deg_per_g", "load_transfer_summary", "points"],
+    "AERO_CL_DEFAULTED": [
+        "kus_linear_deg_per_g",
+        "ay_peak_g",
+        "load_transfer_summary",
+        "points",
+        "tire_envelopes",
+    ],
+    "ROLL_CENTER_DEFAULTED": ["roll_center_heights_m"],
+}
+_SCENARIO_AFFECTS: Dict[str, List[str]] = {
+    "UNSPRUNG_MASS_ASSUMED": ["metrics", "time_series"],
+    "WHEEL_RATE_ASSUMED": ["metrics", "time_series", "validity"],
+}
 
 
 def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
@@ -306,6 +419,10 @@ async def get_handling_diagram(
     - Wheel Loads & Load Transfer Decomposition (Geometric, Elastic, Unsprung, Aero)
     - Pacejka MF 5.2 Tire Force Envelopes
     - Validity Report & Provenance Metadata
+
+    The payload carries the assumptions twice: `assumptions_warnings` is the list of sentences it
+    has always returned, and `assumption_notices` is the same list as objects (code, message,
+    assumed_value, unit, affects) for a page to render.
     """
     run = await _open_run(db, user, run_id)
 
@@ -327,18 +444,36 @@ async def get_handling_diagram(
             setup_id=req.setup_id or "SETUP-001",
             kinematics_study_id=req.kinematics_study_id
         )
-        fallback_warnings = _unsprung_assumptions(req.params)
+        notices = _assumption_notices(req.params, _DIAGRAM_AFFECTS)
         if "C_l" not in req.params:
-            fallback_warnings.append(f"Aero C_l defaulted to {p.C_l:.2f} (not specified in request).")
+            notices.append(
+                AssumptionNotice(
+                    code="AERO_CL_DEFAULTED",
+                    message=f"Aero C_l defaulted to {p.C_l:.2f} (not specified in request).",
+                    assumed_value=float(p.C_l),
+                    unit="1",
+                    affects=list(_DIAGRAM_AFFECTS["AERO_CL_DEFAULTED"]),
+                )
+            )
         if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
-            fallback_warnings.append(roll_center_notice(diagram))
+            heights = diagram.get("roll_center_heights_m") or {}
+            notices.append(
+                AssumptionNotice(
+                    code="ROLL_CENTER_DEFAULTED",
+                    message=roll_center_notice(diagram),
+                    assumed_value=float(heights.get("front", 0.0)),
+                    unit="m",
+                    affects=list(_DIAGRAM_AFFECTS["ROLL_CENTER_DEFAULTED"]),
+                    assumed_values={k: float(v) for k, v in heights.items()} or None,
+                )
+            )
 
         result = {
             "diagram": diagram,
             "validity": validity.to_dict(),
             "provenance": provenance,
-            "assumptions_warnings": fallback_warnings,
         }
+        _attach_assumptions(result, notices)
         _DIAGRAM_CACHE.record_compute()
         _DIAGRAM_CACHE.put(cache_key_diagram, result)
         response.headers["X-Cache"] = "miss"
@@ -367,6 +502,10 @@ async def run_handling_scenario(
     - constant_radius
     - speed_sweep
     Returns full time-series traces, yaw rate gain, yaw time constant, sideslip, and load transfer.
+
+    The payload carries the assumptions twice: `assumptions_warnings` is the list of sentences it
+    has always returned, and `assumption_notices` is the same list as objects (code, message,
+    assumed_value, unit, affects) for a page to render.
     """
     run = await _open_run(db, user, run_id)
 
@@ -387,7 +526,8 @@ async def run_handling_scenario(
         )
         validity = assess_handling_validity(p, res.get("time_series"))
         res["validity"] = validity.to_dict()
-        res.setdefault("assumptions_warnings", _unsprung_assumptions(req.params))
+        if "assumptions_warnings" not in res:
+            _attach_assumptions(res, _assumption_notices(req.params, _SCENARIO_AFFECTS))
         _SCENARIO_CACHE.record_compute()
         _SCENARIO_CACHE.put(cache_key_scenario, res)
         response.headers["X-Cache"] = "miss"

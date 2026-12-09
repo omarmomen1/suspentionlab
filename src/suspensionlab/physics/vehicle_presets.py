@@ -20,6 +20,45 @@ from suspensionlab.physics.full_car import FullCarParams
 from suspensionlab.physics.handling_model import HandlingParams
 
 
+#: The provenance word the manifest uses for a value nobody measured. Spelled out here rather than
+#: imported: physics sits below apexsim, and a spec that could only be described by the layer above
+#: it would be the wrong way round. tests/test_canonical_spec_rate_quantities.py holds the two equal.
+ASSUMED_DEFAULT_PROVENANCE = "ASSUMED_DEFAULT"
+
+
+@dataclass(frozen=True)
+class AssumedQuantity:
+    """One rate with its unit, provenance, source and uncertainty.
+
+    The same shape the manifest gives its own rows (apexsim.truth_registry.Quantity): a value on its
+    own does not say whether anyone measured it.
+    """
+
+    value: float
+    unit: str
+    provenance: str
+    source_ref: str
+    uncertainty_rel: Optional[float] = None
+
+
+#: Every rate this spec hands a solver, with its unit, why it is assumed, and the relative
+#: uncertainty the manifest states for the same kind of quantity (0.25 for a class-typical spring
+#: rate, 0.35 for a class-typical damper rate; none is stated for a motion ratio, an anti-roll bar
+#: rate or a tire vertical rate, so those carry None rather than an invented figure).
+_RATE_QUANTITIES: Dict[str, tuple] = {
+    "k_sf": ("N/m", "class-typical front spring rate at the spring, no measured rate", 0.25),
+    "k_sr": ("N/m", "class-typical rear spring rate at the spring, no measured rate", 0.25),
+    "c_f": ("N*s/m", "class-typical front damper rate, no damper dyno", 0.35),
+    "c_r": ("N*s/m", "class-typical rear damper rate, no damper dyno", 0.35),
+    "MR_f": ("1", "class-typical front motion ratio for this layout, no motion-ratio measurement", None),
+    "MR_r": ("1", "class-typical rear motion ratio for this layout, no motion-ratio measurement", None),
+    "k_arb_f": ("N/m", "class-typical front anti-roll bar rate at the wheel, no measured rate", None),
+    "k_arb_r": ("N/m", "class-typical rear anti-roll bar rate at the wheel, no measured rate", None),
+    "k_tf": ("N/m", "class-typical front tire vertical rate, no measured rate", None),
+    "k_tr": ("N/m", "class-typical rear tire vertical rate, no measured rate", None),
+}
+
+
 @dataclass
 class CanonicalVehicleSpec:
     """Unified vehicle parameters defining geometry, mass distribution, springs, and dampers."""
@@ -68,6 +107,25 @@ class CanonicalVehicleSpec:
     def front_weight_dist(self) -> float:
         """Fraction of mass on front axle [-]."""
         return self.b / self.L
+
+    def rate_quantities(self) -> Dict[str, AssumedQuantity]:
+        """Every rate this spec hands a solver, with where it came from.
+
+        None of them has been measured on a car: they are the class-typical figures the presets were
+        built on. They carry the unit, provenance, source and uncertainty the manifest's own rows
+        carry, so a caller can see that without reading the numbers, and a caller that replaces one
+        gets its own value back here rather than a stale constant.
+        """
+        return {
+            name: AssumedQuantity(
+                value=float(getattr(self, name)),
+                unit=unit,
+                provenance=ASSUMED_DEFAULT_PROVENANCE,
+                source_ref=source_ref,
+                uncertainty_rel=uncertainty,
+            )
+            for name, (unit, source_ref, uncertainty) in _RATE_QUANTITIES.items()
+        }
 
     def to_quarter_car_params(self, corner: str = "fl") -> QuarterCarParams:
         """Extract equivalent 2-DOF quarter-car parameters for front or rear corner."""
