@@ -1,12 +1,36 @@
 import os
-os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./test.db"
-os.environ.setdefault("REDIS_URL", "redis://localhost:6379")
 
 import pytest
+
+# This module drives the app against a throwaway SQLite file, so it sets DATABASE_URL before it
+# imports the app. That assignment used to stay in the environment for every module imported
+# afterwards in the same process, because collection imports every test module into one process:
+# tests/test_url.py then skipped its Postgres connection check with "DATABASE_URL is not
+# configured for PostgreSQL" in a serial run, while a sharded run passed because the two modules
+# landed in different processes. The module keeps its own SQLite behaviour; the environment is
+# put back when its tests finish.
+_DATABASE_URL_BEFORE_THIS_MODULE = os.environ.get("DATABASE_URL")
+os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///./test.db"
+os.environ.setdefault("REDIS_URL", "redis://localhost:6379")
 from fastapi.testclient import TestClient
 from suspensionlab.backend.api.main import app
 
 from unittest.mock import AsyncMock, MagicMock, patch
+
+
+def _restore_database_url() -> None:
+    """Put DATABASE_URL back to what the process had before this module imported."""
+    if _DATABASE_URL_BEFORE_THIS_MODULE is None:
+        os.environ.pop("DATABASE_URL", None)
+    else:
+        os.environ["DATABASE_URL"] = _DATABASE_URL_BEFORE_THIS_MODULE
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _restore_database_url_after_this_module():
+    """Leave the environment as this module found it, so it cannot change other modules."""
+    yield
+    _restore_database_url()
 
 # We can use the TestClient as a context manager so it persists cookies across requests!
 def test_e2e_flow():
