@@ -44,6 +44,32 @@ interface UseQuarterCarSimulationArgs {
   autoRun: boolean;
 }
 
+/**
+ * One id per run, and the same id on the retry.
+ *
+ * A 5xx or a 408 can mean the run started and its answer was lost, which is J13: the page
+ * showed a failure for a run that had started and been charged. Asking again with the same
+ * client run id gets the job that run already produced instead of starting a second one, so
+ * the caller adopts the real run. Anything else - a 4xx, a 200 - is answered once.
+ */
+export async function submitWithClientRunId(
+  post: (clientRunId: string) => Promise<Response>,
+  newId: () => string = newClientRunId,
+): Promise<Response> {
+  const clientRunId = newId();
+  const first = await post(clientRunId);
+  if (!first.ok && (first.status >= 500 || first.status === 408)) {
+    return post(clientRunId);
+  }
+  return first;
+}
+
+export function newClientRunId(): string {
+  return typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `run-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+}
+
 export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQuarterCarSimulationArgs) {
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [loadingStage, setLoadingStage] = useState<SimulationLoadingStage>(null);
@@ -102,12 +128,18 @@ export function useQuarterCarSimulation({ authHeader, showToast, autoRun }: UseQ
 
     try {
       setLoadingStage("DISPATCHING");
-      const res = await apiFetch("/api/v1/simulate", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(buildPayload()),
-        signal: controller.signal,
-      });
+      // One id per run, and the same id on the retry: a run that started but whose answer
+      // never arrived is answered with that run instead of starting a second one (J13).
+      const res = await submitWithClientRunId(
+        (clientRunId) =>
+          apiFetch("/api/v1/simulate", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...buildPayload(), client_run_id: clientRunId }),
+            signal: controller.signal,
+          }),
+        newClientRunId,
+      );
       if (!res.ok) {
         // Keep the status, problem type and request_id: a 401 here is an ended session,
         // not a solver divergence, and the panel can only say so if they survive.
