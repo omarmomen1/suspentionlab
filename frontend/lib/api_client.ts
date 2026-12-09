@@ -9,6 +9,7 @@
 
 import { deriveTelemetryCorrelationPct } from "./telemetryCorrelation";
 import { apiJson, apiFetch } from "./api";
+import { describeFailure, type BackendState } from "./serviceStatus";
 
 /**
  * formatApiError - single shared error formatter.
@@ -1693,6 +1694,14 @@ export interface VehicleHealthSummary {
     travel_utilization_pct: number;
     slip_envelope_safe: boolean;
   };
+  /**
+   * Why the live values above are missing, when the page can tell: `waking`
+   * (Render hibernation 503 - the app is asleep), `quota` (402 - no runs left
+   * this month) or `unavailable` (impaired or unreachable). Null when every call
+   * that feeds this summary answered. A plan gate (403) or a lease refusal (429)
+   * is not a service state and records nothing.
+   */
+  failure?: { state: BackendState; source: string; status: number | null } | null;
 }
 
 export class VehicleHealthApi {
@@ -1701,12 +1710,24 @@ export class VehicleHealthApi {
     telemetryCorrelation?: number;
     activeRunLabel?: string;
   }): Promise<VehicleHealthSummary> {
+    // Every call below is swallowed to null, so the summary used to arrive with
+    // no way to say why it was empty. Keep the first reason the page can
+    // honestly report, in call order: the metered validity call first, so an
+    // account out of runs is named as quota rather than as an outage.
+    let failure: VehicleHealthSummary["failure"] = null;
+    const noteFailure = (source: string, err: unknown) => {
+      if (failure) return null;
+      const described = describeFailure(err);
+      if (described) failure = { state: described.state, source, status: described.status };
+      return null;
+    };
+
     try {
       const [valRes, vnvRes, telemStats, runData] = await Promise.all([
-        ModelValidityApi.assessValidity("quarter_car", context.modelParams, context.telemetryCorrelation).catch(() => null),
-        VnApi.runVnSuite().catch(() => null),
-        TelemetryApi.getStats().catch(() => null),
-        context.activeRunLabel ? OptimizationApi.getRunDecision(context.activeRunLabel).catch(() => null) : null,
+        ModelValidityApi.assessValidity("quarter_car", context.modelParams, context.telemetryCorrelation).catch((e) => noteFailure("models/validity", e)),
+        VnApi.runVnSuite().catch((e) => noteFailure("vnv/run", e)),
+        TelemetryApi.getStats().catch((e) => noteFailure("telemetry/stats", e)),
+        context.activeRunLabel ? OptimizationApi.getRunDecision(context.activeRunLabel).catch((e) => noteFailure("runs/decision", e)) : null,
       ]);
 
       const checksPass = valRes?.checks?.filter((c) => c.status === "pass").length ?? 0;
@@ -1736,6 +1757,7 @@ export class VehicleHealthApi {
       const twin = await DigitalTwinApi.getTwin("active").catch(() => null);
 
       return {
+        failure,
         model_confidence: {
           status: modelConfStatus,
           score: valRes?.score ?? null,
@@ -1778,6 +1800,9 @@ export class VehicleHealthApi {
       };
     } catch {
       return {
+        // An unexpected throw inside this function is a bug here, not a service
+        // state, so it records no reason for the page to name.
+        failure: null,
         model_confidence: { status: "DATA_UNAVAILABLE", score: null, band: "N/A", checks_pass: 0, checks_total: 0 },
         telemetry_freshness: { status: "DATA_UNAVAILABLE", sample_rate_hz: 0, channels_count: 0, dataset_name: null },
         simulation_health: { status: "DATA_UNAVAILABLE", last_run_label: null, convergence: "N/A", residuals_clean: false },

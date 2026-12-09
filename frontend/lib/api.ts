@@ -123,6 +123,27 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
   return res;
 }
 
+/**
+ * The API answered, and it said no.
+ *
+ * Carries the status and Render's routing header so a caller can tell three
+ * different facts apart without parsing a message: out of quota (402), asleep
+ * behind Render's hibernation 503, or impaired (5xx). The message is exactly
+ * what this call threw before the class existed, so every `err.message` reader
+ * and formatApiError keep working.
+ */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly renderRouting: string | null;
+
+  constructor(message: string, status: number, renderRouting: string | null) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.renderRouting = renderRouting;
+  }
+}
+
 /** JSON helper: apiFetch + parse + typed result, throws on !ok. */
 export async function apiJson<T>(url: string, options: RequestInit = {}): Promise<T> {
   const res = await apiFetch(url, {
@@ -131,7 +152,11 @@ export async function apiJson<T>(url: string, options: RequestInit = {}): Promis
   });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
-    throw new Error(`API ${res.status} ${res.statusText}: ${body.slice(0, 300)}`);
+    throw new ApiError(
+      `API ${res.status} ${res.statusText}: ${body.slice(0, 300)}`,
+      res.status,
+      res.headers.get("x-render-routing"),
+    );
   }
   return (await res.json()) as T;
 }

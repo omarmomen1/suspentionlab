@@ -183,12 +183,17 @@ export type AuthFetcher = (url: string, options?: RequestInit) => Promise<Respon
  *   Error" (next/dist/server/lib/router-utils/proxy-request.js; measured at
  *   30.0 s locally on 2026-12-06 and 30.46 s in production the same day). The
  *   API was still solving and its answer was discarded. The solver did not fail.
+ * - backend_waking: Render's own hibernation page answered 503 with
+ *   `x-render-routing: hibernate-pending-wake`. A free instance that has been
+ *   idle is asleep; it boots in ~13 s and answers ~14 s later, and the request
+ *   never reached the solver. Not a gateway failure and not the model's limit.
  * - gateway_cutoff: something in front of the API answered 502, 503 or 504.
  * - api_error / rejected: the API itself answered with a JSON `detail`. That is
  *   the only case where the page may say the run failed, and it quotes the API.
  */
 export type LapFailureKind =
   | "transport_cutoff"
+  | "backend_waking"
   | "gateway_cutoff"
   | "api_error"
   | "rejected"
@@ -277,6 +282,15 @@ export async function classifyLapFailure(res: Response, elapsedMs: number): Prom
       apiDetail: null,
       elapsedMs,
       message: `A gateway in front of the API gave up on this run after ${took} s (HTTP 504). The solver did not report a failure; the connection was closed before it answered, so there is nothing to plot.`,
+    };
+  }
+  if (res.status === 503 && (res.headers.get("x-render-routing") ?? "").trim().toLowerCase() === "hibernate-pending-wake") {
+    return {
+      kind: "backend_waking",
+      status: 503,
+      apiDetail: null,
+      elapsedMs,
+      message: `The API instance was asleep when this run reached it: Render answered HTTP 503 from its hibernation page (x-render-routing: hibernate-pending-wake) after ${took} s. The request never reached the solver, so nothing was simulated and there is nothing to plot. Run it again once the instance has woken.`,
     };
   }
   if (res.status === 502 || res.status === 503) {
