@@ -91,6 +91,11 @@ describe("pages whose model converts through the motion ratio say so", () => {
     const m: any = await import("../app/optimize/page");
     expect(m.OPTIMIZE_SPRING_RATE_LABEL).toBe("Spring rate (at the spring seat)");
   });
+
+  it("full car", async () => {
+    const m: any = await import("../app/full-car/page");
+    expect(m.FULL_CAR_SPRING_RATE_LABEL).toBe("Spring rate (per corner, at the spring seat)");
+  });
 });
 
 describe("pages whose model takes the rate at the wheel say so", () => {
