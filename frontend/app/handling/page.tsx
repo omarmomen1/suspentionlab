@@ -722,8 +722,8 @@ function HandlingDashboard() {
             { label: "Track width R", value: params.tw_r.toFixed(2), unit: "m" },
             { label: "Unsprung mass F", value: params.m_uf.toFixed(1), unit: "kg/axle" },
             { label: "Unsprung mass R", value: params.m_ur.toFixed(1), unit: "kg/axle" },
-            { label: "Spring F", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
-            { label: "Spring R", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring F (wheel)", value: params.K_spring_f.toFixed(0), unit: SPRING_RATE_UNIT },
+            { label: "Spring R (wheel)", value: params.K_spring_r.toFixed(0), unit: SPRING_RATE_UNIT },
             { label: "ARB F", value: params.K_arb_f.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "ARB R", value: params.K_arb_r.toFixed(0), unit: ARB_RATE_UNIT },
             { label: "Roll distribution", value: (computedRollDist * 100).toFixed(1), unit: "%" },
@@ -792,7 +792,7 @@ function HandlingDashboard() {
                 </div>
               </div>
               <ParameterInput
-                label="Front Spring Rate"
+                label="Front Spring Rate (at the wheel)"
                 val={params.K_spring_f}
                 unit="N/m"
                 step={1000.0}
@@ -800,7 +800,7 @@ function HandlingDashboard() {
                 onChange={(v) => setParams({ ...params, K_spring_f: v })}
               />
               <ParameterInput
-                label="Rear Spring Rate"
+                label="Rear Spring Rate (at the wheel)"
                 val={params.K_spring_r}
                 unit="N/m"
                 step={1000.0}
