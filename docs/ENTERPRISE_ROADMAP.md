@@ -255,6 +255,9 @@ screens all use it. What is left is precision rather than honesty. The visitor i
 wrong thing, but is not told the true one either, and someone who reloads through a wake has no
 way to know that the wait is ours and nearly over.
 
+`#517` merged at `bc1a8e13` and is deployed, and the cold-start state has still not been
+observed on production, so the waking sentence remains unproven there.
+
 The waking copy itself is written and unit-tested and has never been seen rendered, so this row
 is not closed by it. What a fix needs decided first is where the distinction comes from: probe
 `/ready` before offering the retry, which costs one request per page load and is itself the
