@@ -426,7 +426,12 @@ def run_phase3e_blind_evaluation():
         "unseen_maneuvers": {},
         "special_tests": {},
         "generalization_verdict": {},
-        "overall_phase3e_status": "PASS WITH FINDINGS"
+        # Decision 16 (auditor ruling, 9 December 2026): the Phase 3E pass claim is retired.
+        # The baseline cannot be reproduced - 9 of the 11 integrity-ledger entries no longer
+        # match, the artifacts embed generation timestamps, and the original bytes were never
+        # stored - so a fresh run of this script records a historical reading, not a live pass.
+        "overall_phase3e_status": "RETIRED / UNVERIFIABLE (historical baseline superseded)",
+        "historical_phase3e_status_as_recorded_2026_09_23": "PASS WITH FINDINGS"
     }
 
     print("\nExecuting blind simulations across all 5 unseen maneuvers...")

@@ -1,9 +1,20 @@
 # SUSPENSIONLAB PRO — PHASE 3E BLIND VALIDATION REPORT
 
+> **RETIRED / UNVERIFIABLE (historical baseline superseded).** This document is kept as a
+> historical record of what was computed on 2026-09-23. It is **not** a current pass claim and
+> nothing in the release gate, the UI or the audit scripts may cite it as one. The baseline it
+> measures cannot be reproduced: 9 of the 11 integrity-ledger entries no longer match (the
+> dynamic lap sim grew 12.6% and the telemetry dataset 4.2%), the artifacts embed generation
+> timestamps that prevent hash reproduction, and the original artifact bytes were never stored.
+> Retirement decision: auditor ruling of 9 December 2026, Decision 16. A timestamp-free re-freeze
+> that stores verifiable artifact bytes is post-release backlog.
+
+
 **Execution Status**: COMPLETED AND VERIFIED
 **Execution Timestamp**: `2026-09-23T23:40:50.741769+00:00`
 **Dataset SHA-256**: `489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3`
-**Phase 3E Status**: **`PASS WITH FINDINGS`**
+**Phase 3E Status**: **`RETIRED / UNVERIFIABLE (historical baseline superseded)`**
+**Status as recorded on 2026-09-23, retained for the historical record**: `PASS WITH FINDINGS`
 
 ---
 
