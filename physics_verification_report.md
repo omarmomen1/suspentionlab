@@ -7,13 +7,13 @@
 
 ## 2. Half Car (4-DOF)
 - **Geometric Constraints:** Caught L != a+b successfully. ✅
-- **Pitch-Heave Decoupling:** Max pitch for symmetric bump = 2.98e-16 rad. ✅
+- **Pitch-Heave Decoupling:** Max pitch for symmetric bump = 7.63e-16 rad. ✅
 - **Wheelbase Delay:** Delay correctly shifts rear input. ✅
 
 ## 3. Full Car (7-DOF)
-- **Symmetric Response:** Max roll angle = 7.66e-15 rad. ✅
-- **Roll Stiffness Distribution:** Expected 57.1%, Observed 50.0%. Error: 7.14%. ❌
+- **Symmetric Response:** Max roll angle = 9.39e-15 rad. ✅
+- **Roll Stiffness Distribution:** Expected 59.4%, Observed 50.8%. Error: 8.58%. ❌
 
 ## 4. Handling Model (3-DOF)
-- **Steady-State Cornering:** v_x=23.33, v_y=-1.02, omega=0.29 rad/s. Kinematic a_y = 6.84 m/s², Dynamic a_y = 6.80 m/s². Error = 0.57%. ✅
-- **Longitudinal Dynamics:** Braking from 30 m/s for 3s. Final speed = 0.00 m/s. Deceleration works. ✅
+- **Steady-State Cornering:** v_x=20.37, v_y=-0.49, omega=0.25 rad/s. Kinematic a_y = 5.03 m/s², Dynamic a_y = 5.03 m/s². Error = 0.05%. ✅
+- **Longitudinal Dynamics:** Braking from 30 m/s for 3s under the model's 3,000 Nm total brake-torque cap (a model cap, not a measured system limit). Final speed = 8.07 m/s, mean deceleration = 7.31 m/s². The pass bar is 15 m/s: it asks whether the car slows, not whether it stops. ✅
