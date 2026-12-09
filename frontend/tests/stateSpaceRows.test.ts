@@ -1,40 +1,24 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+
 import { stateSpaceRows } from "../lib/v2/stateSpaceRows";
 
 /**
- * These payloads are the fields the solver actually returned for a quarter car
- * (m_s=300, k_t=200000, MR=0.85, iso8608 profile, amplitude 0.05, 2.5 s at
- * 20 m/s) through run_quarter_car_analysis_hd -> POST /api/v1/simulate,
- * recorded on master 40934740. They are not hand-written ratios: at 8 818 N s/m
- * the sprung mode is past zeta=1 and the solver reports both coupled damping
- * ratios as null, which is exactly the state the card crashed on.
+ * The payloads are the fields the solver returned for a quarter car, recorded in
+ * tests/fixtures/quarterCarSolverRuns.json and re-checked on every CI run by
+ * tests/test_quarter_car_solver_runs_fixture.py, which re-runs the model with the params
+ * recorded beside each case and fails if any field moves. At 8 818 N s/m the sprung mode is
+ * past zeta=1 and the solver reports both coupled damping ratios as null, which is the state
+ * the card crashed on.
  */
-const AT_5000_KS_25000 = {
-  f_n_s: 1.3285056867553973,
-  f_n_u: 11.183715840731404,
-  zeta_s: 0.7478584692758141 as number | null,
-  zeta_u: 0.7312634868627329 as number | null,
-  omega_n_s: 8.347247411526038,
-  k_w: 18062.499999999996,
-};
+const RUNS = JSON.parse(
+  readFileSync(join(__dirname, "fixtures", "quarterCarSolverRuns.json"), "utf8"),
+) as Record<string, Record<string, number | null>>;
 
-const AT_8818_KS_25000 = {
-  f_n_s: 1.2349473266566628,
-  f_n_u: 12.562515275898967,
-  zeta_s: null as number | null,
-  zeta_u: null as number | null,
-  omega_n_s: 7.759402897989853,
-  k_w: 18062.499999999996,
-};
-
-const AT_8818_KS_35000 = {
-  f_n_s: 1.4612093824852799,
-  f_n_u: 12.768934444810961,
-  zeta_s: null as number | null,
-  zeta_u: null as number | null,
-  omega_n_s: 9.181049322744467,
-  k_w: 25287.499999999996,
-};
+const AT_5000_KS_25000 = RUNS.c5000_ks25000;
+const AT_8818_KS_25000 = RUNS.overdamped_8818_ks25000;
+const AT_8818_KS_35000 = RUNS.overdamped_8818_ks35000;
 
 const row = (rows: ReturnType<typeof stateSpaceRows>, label: string) => {
   const found = rows.find((r) => r.label === label);
