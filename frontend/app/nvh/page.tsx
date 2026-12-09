@@ -11,6 +11,7 @@ import { NVH_INVENTORY, NVH_PANELS } from "../../components/studio/inventories-s
 import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
+import { peakTransmissibility, transmissibility } from "../../lib/nvhModel";
 
 const DEFAULT_PARAMS = {
   m_s: 300.0,
@@ -39,46 +40,27 @@ function NVHDashboard() {
     const tx_mag = new Float32Array(500);
     const a_weighted_db = new Float32Array(500);
 
+    // The transfer model lives in lib/nvhModel.ts so a test can hold it to the physics: the top
+    // mount is in series with the spring, and that one series element is the only stiffness
+    // between the wheel and the body. See the topology note on the page.
+    const tx = transmissibility(
+      {
+        m_s: params.m_s,
+        m_u: params.m_u,
+        k_s: params.k_s,
+        c: params.c,
+        k_t: params.k_t,
+        bushing_stiffness: params.bushing_stiffness,
+      },
+      freqs,
+    );
     for (let i = 0; i < freqs.length; i++) {
       const f = freqs[i];
-      const w = 2 * Math.PI * f;
-
-      // The bushing sits between the wheel and the body, in series with the
-      // suspension spring, so the spring rate in the model is the series
-      // combination of the two. It used to be added to the unsprung corner as
-      // well, which is a parallel path no mounting produces: the same element
-      // was in series in the numerator and in parallel in the denominator, so
-      // the curve described no real arrangement. One path now.
-      const kSpringSeries = (params.k_s * params.bushing_stiffness) / (params.k_s + params.bushing_stiffness);
-
-      const z11_r = -params.m_s * w * w + kSpringSeries;
-      const z11_i = w * params.c;
-
-      const z12_r = -kSpringSeries;
-      const z12_i = -w * params.c;
-
-      const z22_r = -params.m_u * w * w + kSpringSeries + params.k_t;
-      const z22_i = w * params.c;
-
-      const det_r = z11_r * z22_r - z11_i * z22_i - (z12_r * z12_r - z12_i * z12_i);
-      const det_i = z11_r * z22_i + z11_i * z22_r - (z12_r * z12_i + z12_i * z12_r);
-      const abs_det = Math.sqrt(det_r * det_r + det_i * det_i);
-
-      let tx = 0;
-      if (abs_det > 1e-10) {
-        const coef = params.k_t;
-        const num_r = coef * z12_r;
-        const num_i = coef * z12_i;
-        const abs_num = Math.sqrt(num_r * num_r + num_i * num_i);
-        tx = abs_num / abs_det;
-      }
-
-      tx_mag[i] = tx;
-
+      tx_mag[i] = tx[i];
       const f2 = f * f;
       const r_a = (148693636 * f2 * f2) / ((f2 + 424.36) * Math.sqrt((f2 + 11599.29) * (f2 + 544496.41)) * (f2 + 148693636));
       const a_weight = r_a > 0 ? 20 * Math.log10(r_a) + 2.0 : -100;
-      const db = 20 * Math.log10(Math.max(tx, 1e-6));
+      const db = 20 * Math.log10(Math.max(tx[i], 1e-6));
       a_weighted_db[i] = db + a_weight;
     }
 
@@ -94,15 +76,19 @@ function NVHDashboard() {
 
 
   // The only values on this page are the ones the transfer model computes below.
-  let peakTx = -Infinity;
-  let peakIdx = 0;
-  for (let i = 0; i < results.tx_mag.length; i++) {
-    if (results.tx_mag[i] > peakTx) {
-      peakTx = results.tx_mag[i];
-      peakIdx = i;
-    }
-  }
-  const peakFreq = results.freqs[peakIdx];
+  const peak = peakTransmissibility(
+    {
+      m_s: params.m_s,
+      m_u: params.m_u,
+      k_s: params.k_s,
+      c: params.c,
+      k_t: params.k_t,
+      bushing_stiffness: params.bushing_stiffness,
+    },
+    results.freqs,
+  );
+  const peakTx = peak.value;
+  const peakFreq = peak.frequencyHz;
 
   const numbers: CockpitNumber[] = [
     { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: "ok", hint: "30-50 Hz, A-weighted, relative to input, not SPL" },
@@ -161,6 +147,14 @@ function NVHDashboard() {
             <p data-testid="nvh-scope-note" className="text-xs leading-relaxed text-gray-400">
               Relative trend from a 2-DOF transmissibility model with A-weighting. Not an absolute
               sound-pressure prediction; no cavity or panel model. Use for setup-to-setup comparison only.
+            </p>
+            <p data-testid="nvh-topology-note" className="mt-2 text-xs leading-relaxed text-gray-400">
+              Topology: road to tyre (k<sub>t</sub>) to unsprung mass, then spring (k<sub>s</sub>) and
+              damper (c) to the top mount (k<sub>b</sub>), then the sprung mass. The mount and the spring
+              carry the same load one after the other, so the model uses their series rate
+              k<sub>s</sub> k<sub>b</sub> / (k<sub>s</sub> + k<sub>b</sub>), and that single element is
+              the only stiffness between the wheel and the body. A rigid mount reduces this to the
+              standard 2-DOF quarter car.
             </p>
           </VerdictRail>
           <StudioCard title="Test conditions" testId="nvh-test-conditions">
