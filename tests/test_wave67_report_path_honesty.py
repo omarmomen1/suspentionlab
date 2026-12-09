@@ -51,7 +51,10 @@ def _pdf_text(content: bytes) -> str:
             chunks.append(raw)
     drawn = b" ".join(chunks)
     strings = re.findall(rb"\((?:\\.|[^()\\])*\)", drawn)
-    return b" ".join(s[1:-1] for s in strings).decode("latin-1")
+    body = b" ".join(s[1:-1] for s in strings)
+    # PDF literal strings escape ( ) and the backslash itself.
+    body = body.replace(b"\\(", b"(").replace(b"\\)", b")").replace(b"\\\\", b"\\")
+    return body.decode("latin-1")
 
 
 def _badge(html: str):
@@ -171,3 +174,16 @@ async def test_a_real_approver_comment_still_prints(w67_env):
                                  "format": "html"})
     assert resp.status_code == 200, resp.text
     assert "Draft for review." in resp.text
+
+
+@pytest.mark.asyncio
+async def test_pdf_footer_marks_the_truncated_result_hash(w67_env):
+    """Two runs differing only after character 16 must not look identical in the footer."""
+    pdf = await _post(w67_env, {"run_label": w67_env["validated_label"], "format": "pdf"})
+    assert pdf.status_code == 200
+    text = _pdf_text(pdf.content)
+    assert "(first 16 of 64)" in text, "the footer presented 16 characters as the result hash"
+    assert HASH_SHARED_PREFIX + " (first 16 of 64)" in text
+    # the whole hash is still on the page
+    html = await _post(w67_env, {"run_label": w67_env["validated_label"], "format": "html"})
+    assert HASH_SHARED_PREFIX + "d" * 48 in html.text
