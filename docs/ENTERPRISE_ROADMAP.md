@@ -162,21 +162,36 @@ simulation *on entry*, before the handler runs (`core/compute_governance.py:552-
 `_meter_inline_solve` -> `meter_simulation` -> `usage_counters`). The studio landing page fires
 `POST /api/v1/models/validity` from a render effect, so every load of the front door costs one
 run. Measured on production 2026-12-09: `sims_used` 9 at 02:21:03Z -> 10 at 02:21:16Z, one page
-load, no click, on `omarmomen685+sldrive` (FREE, 50/month). The same router's
-`GET /validity/meta` is static metadata and is billed the same way.
+load, no click. The same router's `GET /validity/meta` is static metadata and is billed the same
+way.
+
+What this costs is not the free quota. The account it was measured on is FREE
+(`omarmomen685+sldrive`, `is_trial` false, no trial record, so the 50 it counts against is the
+monthly quota, not a trial budget), but the charge is the same on every plan: a PRO customer
+loading the home page burns a paid run for doing nothing, and the `GET /api/v1/vnv/run` the same
+page fires would, on PRO or TRIAL, execute the whole V&V suite and bill a run for it on every
+load. On FREE that request 403s inside the handler before `solver_gate` bills, which is the only
+reason it is free today.
 
 `solver_gate`'s `FREE_SOLVER_ROUTES` already declares model validity free of solver work, which
 is why the solver gate does not charge it. The inline compute guard does, and the two
 declarations do not know about each other.
 
-The landing page also fires `GET /api/v1/vnv/run` on every load. On a FREE plan that request
-403s inside the handler and `solver_gate` bills nothing, because it charges only when the
-handler returns. On a PRO or TRIAL account the same request runs the whole V&V suite and bills
-a run per page load.
+The charge cannot be traced after the fact, and that is a second finding rather than a footnote.
+`usage_counters` holds one integer per user-month with no route, timestamp or run id, and the
+API's request log records the authenticated user as `-` on the access lines, so neither the
+counter nor the log can say which request spent a run, or which account made one. Between 02:00Z
+and 02:22Z on 2026-12-09 the log showed exactly two successful charges for this account
+(`POST /api/v1/models/validity` 200 at 02:20:31Z and 02:21:05Z) while the counter moved four
+units (6 -> 10), and the counter already read 7 at 02:19:30Z, before either of those charges.
+Two units are unexplained and the log does not close them. An unattributable meter is why this
+needed a controlled page load to measure instead of a log read.
 
-Until this is decided, a page view is not distinguishable from a run: `usage_counters` holds one
-integer per user-month, with no route, timestamp or run id, so a charge cannot be attributed
-after the fact.
+Two refusals in that window cannot have billed: `POST /models/validity` returned 429 when the
+concurrency lease refused it with `active=0 limit=1` (`core/inline_leases.py:192-197`, which runs
+before `_meter_inline_solve`), and `GET /vnv/run` returned 403 from `_require_enterprise` inside
+the handler, so `solver_gate` never reached its charge. A lease that refuses while nothing is
+active is worth its own look.
 
 ## 2. Explicitly NOT building yet
 
