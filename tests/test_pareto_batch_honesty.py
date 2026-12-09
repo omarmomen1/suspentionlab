@@ -27,16 +27,19 @@ def test_corner_warnings_are_in_the_response_and_match_the_bounds():
 
 
 def test_small_grid_is_not_marked_truncated():
-    res = _run([15000, 55000, 3], [900, 3900, 3])
-    assert res["total_evaluated"] == 9
+    ks, c = [15000, 55000, 3], [900, 3900, 3]
+    res = _run(ks, c)
+    # Every point of the grid the request asked for, so the count follows the ranges.
+    assert res["total_evaluated"] == ks[2] * c[2]
     assert res["candidates_truncated"] is False
     assert res["candidates_note"] is None
     assert res["candidates_shipped"] == len(res["candidates"]) == res["feasible_count"]
 
 
 def test_grid_over_50_points_says_it_was_truncated():
-    res = _run([15000, 55000, 8], [900, 3900, 8])  # 64 points, cap is 50
-    assert res["total_evaluated"] == 64
+    ks, c = [15000, 55000, 8], [900, 3900, 8]
+    res = _run(ks, c)  # 64 points, cap is 50
+    assert res["total_evaluated"] == ks[2] * c[2]
     assert res["candidates_shipped"] == len(res["candidates"]) == 50
     assert res["feasible_count"] > res["candidates_shipped"]
     assert res["candidates_truncated"] is True
