@@ -160,39 +160,52 @@ than implying per-row provenance. `total_records` is gone from the export body a
 **B-7 - a page view is billed as a run.** `model_validity_router` is mounted with
 `Depends(inline_compute_guard)` (`api/main.py:323-324`), and that guard meters one monthly
 simulation *on entry*, before the handler runs (`core/compute_governance.py:552-557` ->
-`_meter_inline_solve` -> `meter_simulation` -> `usage_counters`). The studio landing page fires
-`POST /api/v1/models/validity` from a render effect, so every load of the front door costs one
-run. Measured on production 2026-12-09: `sims_used` 9 at 02:21:03Z -> 10 at 02:21:16Z, one page
-load, no click. The same router's `GET /validity/meta` is static metadata and is billed the same
-way.
+`_meter_inline_solve` -> `meter_simulation` -> `usage_counters`). The studio landing page reaches
+`POST /api/v1/models/validity` from a mount effect, so loading the front door costs a run with
+nothing clicked. Measured on production 2026-12-09: `sims_used` 9 at 02:21:03Z -> 10 at
+02:21:16Z, one page load.
+
+What a load actually does, counted from the page's own resource entries on a cold load and on a
+warm reload: 11 `/api/` requests, each URL exactly once. The aggregate is
+`components/CommandCenterWorkspace.tsx:165-168`
+(`useEffect(..., [vehicle.id, setup.id, simulation.activeRunId])` -> `refreshBackendData`, five
+top-level calls), and `VehicleHealthApi.assessAggregateHealth` fans out again at
+`lib/api_client.ts:1695-1706` to `models/validity`, `vnv/run`, `telemetry/stats` and, only with
+an active run label, `getRunDecision`. Two of the 11 are on solver-gated routes and one of those
+two bills on FREE: `models/validity` answers 200 and charges, `vnv/run` answers 403 from
+`_require_enterprise` inside the handler so `solver_gate` never reaches its post-yield charge.
+`GET /models/validity/meta` never fired in production, and `getValidityMeta`
+(`lib/api_client.ts:1251`) has no caller in this tree, so it is dead code rather than a hidden
+charge.
+
+Two refusals behave differently and must not be conflated. A 402 spends the run it refuses:
+`meter_simulation` records the increment first and compares against the quota second
+(`core/compute_governance.py:408-411`), so being told you are out of runs costs a run and the
+counter reads 51 while the message says 50/50. A 403 from `_require_enterprise` costs nothing,
+because it is raised inside the handler and the gate's charge never runs. A 429 from the
+concurrency lease costs nothing either: the lease refusal precedes the meter
+(`core/inline_leases.py:192-197`).
 
 What this costs is not the free quota. The account it was measured on is FREE
 (`omarmomen685+sldrive`, `is_trial` false, no trial record, so the 50 it counts against is the
 monthly quota, not a trial budget), but the charge is the same on every plan: a PRO customer
-loading the home page burns a paid run for doing nothing, and the `GET /api/v1/vnv/run` the same
-page fires would, on PRO or TRIAL, execute the whole V&V suite and bill a run for it on every
-load. On FREE that request 403s inside the handler before `solver_gate` bills, which is the only
-reason it is free today.
+loading the home page burns a paid run for doing nothing, and on PRO or TRIAL the `vnv/run` the
+same page fires would execute the whole V&V suite and bill a run for it on every load. FREE's
+403 is the only reason that request is free today.
 
-`solver_gate`'s `FREE_SOLVER_ROUTES` already declares model validity free of solver work, which
-is why the solver gate does not charge it. The inline compute guard does, and the two
-declarations do not know about each other.
+Stated risk, not measured: on a browser whose workspace context hydrates after mount, all three
+dependencies change on one tick, the aggregate runs twice, and the first page load would spend
+two runs instead of one. The count above comes from a browser that already had the workspace in
+`localStorage`, so the deps did not change and the effect ran once. Measuring the fresh case
+would spend runs on an account, so it is labelled rather than smoothed over.
 
-The charge cannot be traced after the fact, and that is a second finding rather than a footnote.
-`usage_counters` holds one integer per user-month with no route, timestamp or run id, and the
-API's request log records the authenticated user as `-` on the access lines, so neither the
-counter nor the log can say which request spent a run, or which account made one. Between 02:00Z
-and 02:22Z on 2026-12-09 the log showed exactly two successful charges for this account
-(`POST /api/v1/models/validity` 200 at 02:20:31Z and 02:21:05Z) while the counter moved four
-units (6 -> 10), and the counter already read 7 at 02:19:30Z, before either of those charges.
-Two units are unexplained and the log does not close them. An unattributable meter is why this
-needed a controlled page load to measure instead of a log read.
-
-Two refusals in that window cannot have billed: `POST /models/validity` returned 429 when the
-concurrency lease refused it with `active=0 limit=1` (`core/inline_leases.py:192-197`, which runs
-before `_meter_inline_solve`), and `GET /vnv/run` returned 403 from `_require_enterprise` inside
-the handler, so `solver_gate` never reached its charge. A lease that refuses while nothing is
-active is worth its own look.
+The charge cannot be traced after the fact. `usage_counters` holds one integer per user-month
+with no route, timestamp or run id, and the API's request log records the authenticated user as
+`-` on the access lines, so a per-request record cannot explain a per-account counter. Between
+02:00Z and 02:22Z on 2026-12-09 the log shows four `POST /models/validity` calls (402, 429, 200,
+200), of which the 402 and the two 200s each bill one and the 429 bills nothing, while the
+counter moved four units (6 -> 10) and already read 7 at 02:19:30Z. One unit is still
+unexplained and stays that way, for the reason just given.
 
 **B-8 - the sharded suite is more truthful than the serial one, and this is exactly where.**
 The shard proof (#465) and the serial run (#464) agree on collection - 3825 nodeids, each
