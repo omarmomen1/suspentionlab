@@ -59,6 +59,7 @@ problem is never lost by being out of scope for a release.
 | B-8 | 2026-12-09 | The serial suite never runs the live Postgres check: `tests/test_integration_e2e.py` rewrites `DATABASE_URL` to sqlite at import | one line in that module, plus a re-read of what it changes | ⬜ OPEN - named from the shard proof on 2026-12-09 |
 | B-9 | 2026-12-09 | Two screens quote "ARB rate" in different units: /handling means a roll stiffness (Nm/rad), /setup-sensitivity means a rate at the wheel (kN/m) | a schema decision, then one canonical field per quantity | ⬜ OPEN - logged under Decision 6; the axis labels land now on both screens, the unification waits for after the release |
 | B-10 | 2026-12-09 | The handling model caps total brake torque at 3,000 Nm (`handling_model.py:192`), so a 3 s full-brake test from 30 m/s can only reach about 7.3 m/s² and leaves 8.07 m/s | raise the cap, then re-certify every golden that depends on the braking path | ⬜ OPEN - logged under Decision 13; the cap is labelled a model cap in the report until then |
+| B-11 | 2026-12-09 | A waking API is not distinguished from a cold start: the studio shows one sentence for both | frontend copy plus one probe decision | ⬜ OPEN - measured on production 08:42:40Z-08:43:05Z |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
 itself with `resolve_build_id()` (`src/suspensionlab/backend/services/build_id.py:10`), which
@@ -235,6 +236,32 @@ release-night edit.
 
 Dated 2026-12-09. Named from #464 job 147954719452 line 5036 and #465's shard 2 JUnit
 (artifact 16236361483).
+
+**B-11 - a waking API and a cold start read the same on screen.** Three reads of
+`https://suspensionlab-api-docker.onrender.com/ready` at 08:42:40Z, 08:42:47Z and 08:43:05Z on
+2026-12-09 each returned HTTP 503, and nothing on screen tells a visitor whether that is a nap,
+a deploy, a crash or a slow network. The two 503s that can reach a browser carry different
+evidence: Render's edge answers with its own HTML page and `x-render-routing:
+hibernate-pending-wake` while a free instance hibernates or wakes, and the API's own `/ready`
+answers with a JSON body naming the dependency that is not ready (`api/main.py:474-545`). The
+studio reads neither. Its backend health read maps any non-200 to `reachable: false` with the
+status carried in a string (`frontend/lib/health.ts:39`), so the state arrives at the page as
+one fact.
+
+`#471` already took the wrong claim out of the sentence: "Check your connection and retry" is
+now "No result came back from the server. It may still be starting up, so trying again in a few
+seconds can work." (`frontend/lib/apiProblem.ts`), and the run, sensitivity and experiment
+screens all use it. What is left is precision rather than honesty. The visitor is not told the
+wrong thing, but is not told the true one either, and someone who reloads through a wake has no
+way to know that the wait is ours and nearly over.
+
+The waking copy itself is written and unit-tested and has never been seen rendered, so this row
+is not closed by it. What a fix needs decided first is where the distinction comes from: probe
+`/ready` before offering the retry, which costs one request per page load and is itself the
+request that wakes a sleeping instance, or read the wake header and the 503 body the browser
+already receives and say "starting up" from those. The second costs nothing, but a browser can
+only read that header if the API exposes it through CORS (`Access-Control-Expose-Headers`),
+which is worth checking before any copy depends on it. Dated 2026-12-09.
 
 ## 2. Explicitly NOT building yet
 
