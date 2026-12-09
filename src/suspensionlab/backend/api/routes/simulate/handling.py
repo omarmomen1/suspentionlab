@@ -129,6 +129,46 @@ def _unsprung_assumptions(pdump: Dict[str, Any]) -> list:
     return warnings
 
 
+# The handling model's wheel rates are dataclass defaults, so a request that carries neither a wheel
+# rate nor a seat rate runs on these figures and the response's roll stiffness is derived from them.
+# Read them off the model rather than re-typing the number, so the notice cannot drift from the car.
+WHEEL_RATE_DEFAULTS_N_PER_M = {
+    "K_wheel_f": float(HandlingParams.__dataclass_fields__["K_wheel_f"].default),
+    "K_wheel_r": float(HandlingParams.__dataclass_fields__["K_wheel_r"].default),
+}
+
+# K_spring_f and K_spring_r are the pre-rename aliases and mean exactly what K_wheel_f and K_wheel_r
+# mean, so a request that carries one has supplied that axle's rate at the wheel.
+_WHEEL_RATE_ALIASES = {"K_wheel_f": "K_spring_f", "K_wheel_r": "K_spring_r"}
+
+# Both seat rates and both motion ratios arrive together or not at all (see _build_params_obj), and
+# when they arrive the model's own constructor converts them, so no wheel rate is assumed.
+_SEAT_RATE_KEYS = ("spring_seat_rate_f", "spring_seat_rate_r", "MR_f", "MR_r")
+
+
+def _wheel_rate_assumptions(pdump: Dict[str, Any]) -> list:
+    """One warning for each wheel rate the request did not carry and the model supplied."""
+    if all(pdump.get(key) is not None for key in _SEAT_RATE_KEYS):
+        return []
+    warnings = []
+    for key, axle in (("K_wheel_f", "front"), ("K_wheel_r", "rear")):
+        supplied = pdump.get(key) is not None or pdump.get(_WHEEL_RATE_ALIASES[key]) is not None
+        if supplied:
+            continue
+        warnings.append(
+            f"Wheel rate {key} was not supplied: {WHEEL_RATE_DEFAULTS_N_PER_M[key]:.1f} N/m at the "
+            f"{axle} wheel assumed, and the understeer gradient and load transfer in this response "
+            f"are derived from it. Send K_wheel_f and K_wheel_r as rates at the wheel, or both seat "
+            f"rates with both motion ratios."
+        )
+    return warnings
+
+
+def _assumption_notices(pdump: Dict[str, Any]) -> list:
+    """Every figure this route supplied on the caller's behalf, in one list."""
+    return _unsprung_assumptions(pdump) + _wheel_rate_assumptions(pdump)
+
+
 def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
     """Put the sprung mass on the request and return the figure the caller asked for.
 
@@ -327,7 +367,7 @@ async def get_handling_diagram(
             setup_id=req.setup_id or "SETUP-001",
             kinematics_study_id=req.kinematics_study_id
         )
-        fallback_warnings = _unsprung_assumptions(req.params)
+        fallback_warnings = _assumption_notices(req.params)
         if "C_l" not in req.params:
             fallback_warnings.append(f"Aero C_l defaulted to {p.C_l:.2f} (not specified in request).")
         if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
@@ -387,7 +427,7 @@ async def run_handling_scenario(
         )
         validity = assess_handling_validity(p, res.get("time_series"))
         res["validity"] = validity.to_dict()
-        res.setdefault("assumptions_warnings", _unsprung_assumptions(req.params))
+        res.setdefault("assumptions_warnings", _assumption_notices(req.params))
         _SCENARIO_CACHE.record_compute()
         _SCENARIO_CACHE.put(cache_key_scenario, res)
         response.headers["X-Cache"] = "miss"
