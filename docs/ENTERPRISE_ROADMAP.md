@@ -49,7 +49,7 @@ problem is never lost by being out of scope for a release.
 
 | Ref | Opened | Item | Effort | Status |
 |-----|--------|------|--------|--------|
-| B-1 | 2026-12-09 | Production reports record `software_build: "UNSET"` | one file read plus two tests | ⬜ OPEN - write-up held by the audit agent, lands after the release |
+| B-1 | 2026-12-09 | Production reports record `software_build: "UNSET"` | one file read plus two tests | 🟨 FIX IN THE TREE, NOT VERIFIED - resolved in code at `e0d37bf4`: the report and `/health` now read one resolver, and the API image records its own commit; no deployed report has been read since, so it is unverified in production |
 | B-2 | 2026-12-09 | The audit plan gate admits PRO; the permission layer does not | one line, plus a product decision | ⬜ OPEN - decision needed |
 | B-3 | 2026-12-09 | Release note to carry: outbox rows damaged by #449 still dead-letter as refused | none - wording only | ⬜ OPEN |
 | B-4 | 2026-12-09 | The audit outbox has no worker, so its rows move only when a human flushes | one scheduled job | ⬜ OPEN - not built |
