@@ -46,21 +46,41 @@ export interface AssumptionNoticeLine {
  *
  * The sentence is the server's, unchanged. The assumed figure is kept beside it rather
  * than folded in, so the number that was assumed is on screen even when the sentence
- * leaves it implicit. A notice that carries neither is dropped instead of leaving a blank.
+ * leaves it implicit. Where one notice covers more than one figure the server names them
+ * in `assumed_values` (the roll centre notice carries front and rear), and every one of
+ * them is shown, in the server's order, instead of the single `assumed_value` standing in
+ * for the pair. A notice that carries neither is dropped instead of leaving a blank.
  */
 export function assumptionNoticeLines(raw: unknown): AssumptionNoticeLine[] {
   if (!Array.isArray(raw)) return [];
   const lines: AssumptionNoticeLine[] = [];
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
-    const notice = item as { message?: unknown; assumed_value?: unknown; unit?: unknown };
+    const notice = item as {
+      message?: unknown;
+      assumed_value?: unknown;
+      unit?: unknown;
+      assumed_values?: unknown;
+    };
     const message = typeof notice.message === "string" ? notice.message.trim() : "";
     const value =
       typeof notice.assumed_value === "number" && Number.isFinite(notice.assumed_value)
         ? notice.assumed_value
         : null;
     const unit = typeof notice.unit === "string" ? notice.unit.trim() : "";
-    const figure = value === null ? "" : `${value.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`;
+    const named =
+      notice.assumed_values && typeof notice.assumed_values === "object" && !Array.isArray(notice.assumed_values)
+        ? Object.entries(notice.assumed_values as Record<string, unknown>).filter(
+            (entry): entry is [string, number] =>
+              typeof entry[1] === "number" && Number.isFinite(entry[1] as number),
+          )
+        : [];
+    const withUnit = (n: number) => `${n.toLocaleString("en-US")}${unit ? ` ${unit}` : ""}`;
+    const figure = named.length
+      ? named.map(([where, n]) => `${withUnit(n)} ${where}`).join(" / ")
+      : value === null
+        ? ""
+        : withUnit(value);
     if (message || figure) lines.push({ figure, message });
   }
   return lines;

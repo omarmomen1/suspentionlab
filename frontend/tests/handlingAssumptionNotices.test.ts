@@ -29,6 +29,40 @@ describe("assumptionNoticeLines", () => {
     expect(lines).toEqual([{ figure: "", message: "Roll center heights defaulted." }]);
   });
 
+  it("shows every figure when one notice covers more than one, in the server's order", () => {
+    const lines = assumptionNoticeLines([
+      {
+        code: "ROLL_CENTER_DEFAULTED",
+        message: "Roll center heights were not supplied: both heights assumed.",
+        assumed_value: 0.05,
+        unit: "m",
+        assumed_values: { front: 0.05, rear: 0.06 },
+      },
+    ]);
+
+    // The chip must not say 0.05 m while the sentence names two figures.
+    expect(lines).toEqual([
+      { figure: "0.05 m front / 0.06 m rear", message: "Roll center heights were not supplied: both heights assumed." },
+    ]);
+  });
+
+  it("uses the single value when the server names no per-place figures", () => {
+    expect(
+      assumptionNoticeLines([{ message: "A.", assumed_value: 30000, unit: "N/m", assumed_values: null }]),
+    ).toEqual([{ figure: "30,000 N/m", message: "A." }]);
+    expect(
+      assumptionNoticeLines([{ message: "A.", assumed_value: 30000, unit: "N/m", assumed_values: {} }]),
+    ).toEqual([{ figure: "30,000 N/m", message: "A." }]);
+  });
+
+  it("drops a per-place figure that is not a number instead of printing a blank one", () => {
+    expect(
+      assumptionNoticeLines([
+        { message: "A.", assumed_value: 0.05, unit: "m", assumed_values: { front: 0.05, rear: "unknown" } },
+      ]),
+    ).toEqual([{ figure: "0.05 m front", message: "A." }]);
+  });
+
   it("shows a figure with no unit and a unit with no figure without inventing the other", () => {
     expect(assumptionNoticeLines([{ message: "A.", assumed_value: 1200 }])).toEqual([
       { figure: "1,200", message: "A." },
