@@ -125,6 +125,26 @@ def _analyze_damping(r: QuarterCarResult) -> List[Recommendation]:
     return recs
 
 
+def unevaluated_rules(*, weighted_rms_supplied: bool) -> List[str]:
+    """The rules this report could not check because an input was not supplied.
+
+    Both comfort rules below read rms_body_accel_wk. When a caller does not
+    supply it there is nothing to compare, and the report used to score the
+    dataclass default 0.0 instead: the comfort findings simply did not appear,
+    which reads as "checked and fine" rather than "not checked". The route puts
+    these sentences in the response beside the recommendations.
+    """
+    if weighted_rms_supplied:
+        return []
+    return [
+        "Ride comfort was not evaluated: rms_body_accel_wk (the Wk-weighted RMS "
+        "body acceleration) was not supplied, so the ISO 2631 comfort thresholds "
+        "could not be checked.",
+        "The bottoming-out-with-harshness rule was not evaluated: it also needs "
+        "rms_body_accel_wk, which was not supplied.",
+    ]
+
+
 def _analyze_comfort_and_acceleration(r: QuarterCarResult) -> List[Recommendation]:
     """Diagnoses ride comfort based on RMS body acceleration (ISO 2631)."""
     recs = []
