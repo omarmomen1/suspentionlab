@@ -56,6 +56,7 @@ problem is never lost by being out of scope for a release.
 | B-5 | 2026-12-09 | Nothing reconciles issued artifacts against ledger rows | needs a definition first | ⬜ OPEN - question stated below |
 | B-6 | 2026-12-09 | The audit export stops at 2000 rows and reports the file as the ledger | a product decision, then a declared cap or a streamed export | ⬜ OPEN - decision needed; until then the export names what it left out |
 | B-7 | 2026-12-09 | Opening a studio page bills a monthly run: the landing page POSTs `/models/validity` on mount, behind `inline_compute_guard` | a router-level gate decision plus a per-route audit | ⬜ OPEN - measured on production 02:19-02:21Z |
+| B-8 | 2026-12-09 | The serial suite never runs the live Postgres check: `tests/test_integration_e2e.py` rewrites `DATABASE_URL` to sqlite at import | one line in that module, plus a re-read of what it changes | ⬜ OPEN - named from the shard proof on 2026-12-09 |
 
 **B-1 - a report cannot be traced to the build that produced it.** The report path stamps
 itself with `resolve_build_id()` (`src/suspensionlab/backend/services/build_id.py:10`), which
@@ -192,6 +193,33 @@ concurrency lease refused it with `active=0 limit=1` (`core/inline_leases.py:192
 before `_meter_inline_solve`), and `GET /vnv/run` returned 403 from `_require_enterprise` inside
 the handler, so `solver_gate` never reached its charge. A lease that refuses while nothing is
 active is worth its own look.
+
+**B-8 - the sharded suite is more truthful than the serial one, and this is exactly where.**
+The shard proof (#465) and the serial run (#464) agree on collection - 3825 nodeids, each
+collected by exactly one shard - and on execution totals, 3827 executed either way. They do not
+agree on one outcome: `tests/test_url.py::test_database_connection` skipped in the serial run
+and passed in the sharded run.
+
+The cause is neither the environment nor a difference between the two commits.
+`tests/test_integration_e2e.py:2` sets `os.environ["DATABASE_URL"] =
+"sqlite+aiosqlite:///./test.db"` at module import. A whole-suite serial run collects every
+module into one process, so that assignment lands before `test_url` runs and rewrites the
+Postgres URL the workflow set; the test then takes its second skip branch, "DATABASE_URL is not
+configured for PostgreSQL", and the live `SELECT 1` never happens. In the sharded run
+`test_url.py` is in shard 2 and `test_integration_e2e.py` is in shard 3, so the polluter is
+never imported in the process that runs the check, the real URL survives, and the test connects
+and asserts.
+
+What that means for the claim worth making: the union proof covers collection, the serial run
+covers execution, and on this one outcome the sharded side is the truthful one. Any future
+statement that the serial run is the baseline has to carry that caveat. The same import-time
+pollution is a latent hazard for every test that reads `DATABASE_URL` at run time, and
+`.github/workflows/ci.yml` already carries a comment about it having made the drift checks
+skip. Changing it changes what several tests do, so it belongs to a lane rather than to a
+release-night edit.
+
+Dated 2026-12-09. Named from #464 job 147954719452 line 5036 and #465's shard 2 JUnit
+(artifact 16236361483).
 
 ## 2. Explicitly NOT building yet
 
