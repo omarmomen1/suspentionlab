@@ -382,7 +382,7 @@ jobs:
   golden-file-physics:
     name: Golden-File Physics & Truthfulness Regression
     runs-on: ubuntu-latest
-    needs: test-python
+    needs: lint-python
     services:
       postgres:
         image: postgres:16-alpine
@@ -449,7 +449,7 @@ jobs:
   physics-benchmarks:
     name: Physics Benchmarks (benchmark-status.json drift gate)
     runs-on: ubuntu-latest
-    needs: test-python
+    needs: lint-python
     env:
       ENVIRONMENT: DEV
       JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
@@ -475,7 +475,7 @@ jobs:
   audit-evidence:
     name: Living Audit Evidence & Compliance Pipeline
     runs-on: ubuntu-latest
-    needs: test-python
+    needs: lint-python
     services:
       postgres:
         image: postgres:16-alpine
@@ -561,7 +561,7 @@ jobs:
   build_wheels:
     name: Build wheels on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    needs: test-python
+    needs: lint-python
     strategy:
       fail-fast: false
       matrix:
@@ -640,7 +640,7 @@ jobs:
   benchmark-python:
     name: Python Performance Benchmarks
     runs-on: ubuntu-latest
-    needs: test-python
+    needs: lint-python
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
