@@ -1,0 +1,114 @@
+{
+  "_provenance": {
+    "source": "run_quarter_car_analysis",
+    "note": "Every number below was produced by calling the solver in this repository with the params and profile recorded beside it. tests/test_quarter_car_solver_runs_fixture.py re-runs all four cases and fails if any field moves."
+  },
+  "page_defaults": {
+    "params": {
+      "m_s": 300.0,
+      "m_u": 35.0,
+      "k_t": 200000.0,
+      "MR": 0.85,
+      "c_t": 0.0,
+      "k_s": 25000.0,
+      "c": 2050.0
+    },
+    "profile": {
+      "profile_type": "step",
+      "amplitude": 0.02,
+      "duration": 5.0,
+      "speed_mps": 20.0
+    },
+    "f_n_s": 1.2001352714383058,
+    "f_n_u": 12.379962865070981,
+    "zeta_s": 0.28237506761693015,
+    "zeta_u": 0.2763772751193973,
+    "omega_n_s": 7.5406723041291475,
+    "k_w": 18062.499999999996,
+    "rms_body_accel": 0.40552669840128414,
+    "rms_body_accel_wk": 0.3416212397221067,
+    "peak_susp_travel": 0.032803808680587784,
+    "rms_tire_load": 224.13990591381426
+  },
+  "overdamped_8818_ks25000": {
+    "params": {
+      "m_s": 300.0,
+      "m_u": 35.0,
+      "k_t": 200000.0,
+      "MR": 0.85,
+      "c_t": 0.0,
+      "k_s": 25000.0,
+      "c": 8818.0
+    },
+    "profile": {
+      "profile_type": "iso8608",
+      "amplitude": 0.05,
+      "duration": 2.5,
+      "speed_mps": 20.0
+    },
+    "f_n_s": 1.2349473266566628,
+    "f_n_u": 12.562515275898967,
+    "zeta_s": null,
+    "zeta_u": null,
+    "omega_n_s": 7.759402897989853,
+    "k_w": 18062.499999999996,
+    "rms_body_accel": 0.587821152735825,
+    "rms_body_accel_wk": 0.5400005523349793,
+    "peak_susp_travel": 0.005988288982789463,
+    "rms_tire_load": 206.48214258404246
+  },
+  "c5000_ks25000": {
+    "params": {
+      "m_s": 300.0,
+      "m_u": 35.0,
+      "k_t": 200000.0,
+      "MR": 0.85,
+      "c_t": 0.0,
+      "k_s": 25000.0,
+      "c": 5000.0
+    },
+    "profile": {
+      "profile_type": "iso8608",
+      "amplitude": 0.05,
+      "duration": 2.5,
+      "speed_mps": 20.0
+    },
+    "f_n_s": 1.3285056867553973,
+    "f_n_u": 11.183715840731404,
+    "zeta_s": 0.7478584692758141,
+    "zeta_u": 0.7312634868627329,
+    "omega_n_s": 8.347247411526038,
+    "k_w": 18062.499999999996,
+    "rms_body_accel": 0.4518739985606059,
+    "rms_body_accel_wk": 0.40406440633337515,
+    "peak_susp_travel": 0.008239865526154553,
+    "rms_tire_load": 171.81193926872098
+  },
+  "overdamped_8818_ks35000": {
+    "params": {
+      "m_s": 300.0,
+      "m_u": 35.0,
+      "k_t": 200000.0,
+      "MR": 0.85,
+      "c_t": 0.0,
+      "k_s": 35000.0,
+      "c": 8818.0
+    },
+    "profile": {
+      "profile_type": "iso8608",
+      "amplitude": 0.05,
+      "duration": 2.5,
+      "speed_mps": 20.0
+    },
+    "f_n_s": 1.4612093824852799,
+    "f_n_u": 12.768934444810961,
+    "zeta_s": null,
+    "zeta_u": null,
+    "omega_n_s": 9.181049322744467,
+    "k_w": 25287.499999999996,
+    "rms_body_accel": 0.5905243762579353,
+    "rms_body_accel_wk": 0.5387567038398733,
+    "peak_susp_travel": 0.006062996962139052,
+    "rms_tire_load": 206.3188310837532
+  }
+}
