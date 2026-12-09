@@ -859,6 +859,8 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     if "vehicle" in request_data:
         try:
             v_input = _parse_vehicle_input(request_data["vehicle"])
+        except HTTPException:
+            raise
         except Exception as e:
             raise ValueError(f"Invalid vehicle parameters: {e}")
     vehicle = _build_vehicle(v_input)
@@ -990,6 +992,8 @@ async def run_lap_sim(
         if "vehicle" in request_data:
             try:
                 v_input = _parse_vehicle_input(request_data["vehicle"])
+            except HTTPException:
+                raise
             except Exception as e:
                 raise HTTPException(422, f"Invalid vehicle parameters: {e}")
         vehicle = _build_vehicle(v_input)
@@ -1049,6 +1053,8 @@ async def cross_validate_lap_sim(
     if "vehicle" in request_data:
         try:
             v_input = _parse_vehicle_input(request_data["vehicle"])
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1109,6 +1115,8 @@ async def run_handling_maneuver(
     if "vehicle" in request_data:
         try:
             v_input = _parse_vehicle_input(request_data["vehicle"])
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1153,6 +1161,8 @@ async def compare_handling_maneuver_endpoint(
     if "vehicle" in request_data:
         try:
             v_input = _parse_vehicle_input(request_data["vehicle"])
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 
@@ -1314,6 +1324,8 @@ async def setup_sensitivity(
     if "vehicle" in request_data:
         try:
             v_input = _parse_vehicle_input(request_data["vehicle"])
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(422, f"Invalid vehicle parameters: {e}")
 

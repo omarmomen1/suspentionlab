@@ -1,19 +1,17 @@
 """A centre of gravity outside the wheelbase is refused over HTTP, on every route that takes a vehicle.
 
-The refusal is a 422 on all three routes, and the body names the field. The envelope is the
-same on all three and it is not the one the aero_cd refusal uses:
+The refusal is a 422 on all three routes, and the body names the field.
 
-* ``/lapsim/ggv`` validates ``aero_cd`` through FastAPI, so its 422 carries a top-level
-  ``errors`` list of ``{field, code, msg}`` objects.
-* ``/lapsim/run``, ``/lapsim/cross_validate`` and ``/lapsim/maneuver`` parse the vehicle block
-  inside the handler and re-wrap any failure as ``HTTPException(422, f"Invalid vehicle
-  parameters: {e}")``. The structured list that ``_parse_vehicle_input`` builds therefore
-  arrives as text inside ``detail``: the field name ``mass_props.cog_dist_front`` survives,
-  the list structure does not.
+The envelope used to differ from ``/lapsim/ggv``: the three routes re-wrapped every failure from
+the vehicle block as ``HTTPException(422, f"Invalid vehicle parameters: {e}")``, which flattened the
+structured list that ``_parse_vehicle_input`` builds into text, so the field name survived and the
+list structure did not.
 
-That difference is documented here rather than hidden. Unifying it means giving these routes a
-typed body model, which is a larger change than the defect this file covers. The behaviour was
-measured identical on master before and after #501 (solver routes on the pool).
+That changed when the enclosing catch-alls gained ``except HTTPException: raise`` (the fix
+``test_no_new_swallowed_refusals`` asks for). A refusal now passes through the handler untouched, so
+all four routes carry the same envelope: a top-level ``errors`` list of ``{field, code, msg}``. This
+file asserts that structured envelope, which is stricter than the text it used to assert: the field
+is named as a field, not as a substring of a message.
 """
 
 import numpy as np
@@ -58,6 +56,7 @@ def test_a_cog_outside_the_wheelbase_is_a_422_naming_the_field(path, cog):
     response = client.post(path, json=body)
     assert response.status_code == 422, response.text
     detail = response.json()["detail"]
-    # Text envelope: the field name is inside the string, not in a structured list.
-    assert isinstance(detail, str), detail
-    assert "mass_props.cog_dist_front" in detail, detail
+    # Structured envelope, same as /lapsim/ggv: the field is named as a field.
+    assert isinstance(detail, dict), detail
+    fields = [err["field"] for err in detail["errors"]]
+    assert "mass_props.cog_dist_front" in fields, detail
