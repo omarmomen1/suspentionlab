@@ -59,10 +59,61 @@ async def analyze_report(payload: RaceEngineerRequest):
         logger.exception("analytics request failed: %s", e)
         raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
 
+# The only honest thing this layer can say about an exception it did not expect: the failure is
+# ours. It deliberately does not mention the caller's parameters, damping, or any cause.
+VERDICT_INTERNAL_FAILURE = (
+    "The verdict could not be computed: an unexpected failure occurred inside our service. "
+    "This is not a rejection of your request, and it says nothing about the parameters you sent. "
+    "The request id above identifies this failure in our logs."
+)
+
+# A verdict needs a sprung damping ratio. The quarter-car solver returns zeta_s = None when the
+# eigenvalue problem has no conjugate pair, and its modal routine calls that mode
+# "OVERDAMPED_OR_UNIDENTIFIED": past critical damping there is no decaying oscillation to measure a
+# ratio from. Measured at 1.9x critical damping, that answer reached decision_engine, crashed on a
+# None comparison, and left as HTTP 400 "Check the submitted parameters and try again." - our
+# failure blamed on the driver. Substituting 0.0 for it is worse: the same setup came back as
+# "dropping damping dangerously low (zeta = 0.00)" with the action "Increase rebound damping".
+# So the route refuses instead, and says which of the two cases it is holding.
+VERDICT_OVERDAMPED_REFUSAL = (
+    "The verdict cannot be evaluated for this setup. The quarter-car solver identified no sprung "
+    "modal damping ratio, which is what it reports when that mode is overdamped: past critical "
+    "damping the body does not oscillate, so there is no ratio to read. An overdamped setup is not "
+    "underdamped, and this route will not score it as if it were. Read the quarter-car modal output "
+    "for the setup, or supply a damping ratio the solver could identify."
+)
+VERDICT_ZETA_MISSING_REFUSAL = (
+    "The verdict cannot be evaluated: the request carried no sprung modal damping ratio (zeta_s). "
+    "This route does not assume one, because a substituted zero would be scored as an undamped "
+    "setup. Supply the ratio the quarter-car solver reported, or its null if the mode is overdamped."
+)
+
 @router.post("/analyze/verdict", response_model=VerdictResponse)
 async def analyze_verdict(payload: VerdictRequest):
-    """Generate setup verdict from simulation KPIs + optimizer output."""
+    """Generate setup verdict from simulation KPIs + optimizer output.
+
+    A body that cannot be parsed or that breaks a field rule is refused by the
+    request models before this function runs, as a 422 naming the field. So an
+    exception that reaches the handler below was not raised by the caller's
+    body: it is a fault in this service. It used to leave as HTTP 400 "The
+    request could not be processed. Check the submitted parameters and try
+    again.", which told a customer their legal setup was to blame for our
+    crash. It now leaves as a 500 that says the failure was ours, keeps the
+    request id the error envelope already carries, and names no cause, because
+    none has been established here.
+
+    A missing or unidentifiable sprung damping ratio is refused here, before
+    decision_engine is called, because that answer is the solver's verdict on
+    an overdamped mode and not a number to substitute or score.
+    """
     try:
+        # Refuse before decision_engine sees it: a None ratio is the solver's answer for an
+        # overdamped mode, not a missing number, and it must not be scored or substituted.
+        if payload.kpis.zeta_s is None:
+            if "zeta_s" in payload.kpis.model_fields_set:
+                raise HTTPException(status_code=422, detail=VERDICT_OVERDAMPED_REFUSAL)
+            raise HTTPException(status_code=422, detail=VERDICT_ZETA_MISSING_REFUSAL)
+
         result = _reconstruct_result(payload.kpis)
         
         params = None
@@ -85,6 +136,9 @@ async def analyze_verdict(payload: VerdictRequest):
                 "check (f_n_u/f_n_s) was applied."
             )
         return VerdictResponse(**verdict, not_evaluated=not_evaluated, complete=not not_evaluated)
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
     except Exception as e:
-        logger.exception("analytics request failed: %s", e)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("verdict computation failed: %s", e)
+        raise HTTPException(status_code=500, detail=VERDICT_INTERNAL_FAILURE) from e
