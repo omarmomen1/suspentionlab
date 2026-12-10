@@ -245,6 +245,15 @@ async def is_jti_revoked(jti: str | None) -> bool:
         return False
 
 
+class RevocationWriteFailed(RuntimeError):
+    """The durable revoked_tokens row could not be written.
+
+    A revocation that is not durable is not a revocation: the in-memory and Redis
+    copies disappear with the process or the cache, and the token works again.
+    Callers must fail the request rather than report a session ended.
+    """
+
+
 async def record_revoked_jti(jti: str, exp: float | int | None, reason: str) -> None:
     """
     Persist a revoked JTI to the durable revoked_tokens table (best effort).
@@ -266,8 +275,12 @@ async def record_revoked_jti(jti: str, exp: float | int | None, reason: str) -> 
             if existing.scalar_one_or_none() is None:
                 session.add(RevokedToken(jti=jti, reason=reason, expires_at=expires_at))
                 await session.commit()
-    except Exception:
-        pass  # durable persistence is best effort; Redis/memory already hold it
+    except Exception as exc:
+        # This used to pass, so a failed write left the token live in the durable
+        # table while the request answered success. Callers fail the request now.
+        raise RevocationWriteFailed(
+            f"The revocation of {jti} could not be written to the durable store."
+        ) from exc
 
 
 def get_public_jwks() -> dict[str, Any]:

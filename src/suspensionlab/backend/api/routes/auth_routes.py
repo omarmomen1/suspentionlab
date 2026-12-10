@@ -48,11 +48,15 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
     if not jti or not exp: return
     TokenRevocationRegistry.revoke_jti(jti)
     # Pass B: durable DB record so revocation survives Redis loss.
+    from suspensionlab.backend.core.errors import RevocationWriteFailedError
+    from suspensionlab.backend.security.jwt_utils import RevocationWriteFailed, record_revoked_jti
     try:
-        from suspensionlab.backend.security.jwt_utils import record_revoked_jti
         await record_revoked_jti(jti, exp, reason)
-    except Exception:
-        pass
+    except RevocationWriteFailed as exc:
+        # Fail closed: a revocation that is not durable is not a revocation. Every
+        # caller of this helper is an explicit "end this session" action, including
+        # refresh rotation, where a live old token also disables reuse detection.
+        raise RevocationWriteFailedError() from exc
     now = datetime.now(timezone.utc).timestamp()
     ttl = int(exp - now)
     if ttl > 0:
