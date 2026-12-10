@@ -5,6 +5,7 @@
  * jsPDF renderer stays as the fallback for screens with no stored run.
  */
 import { apiFetch } from "./api";
+import { formatApiError } from "./api_client";
 
 export class ReportExportError extends Error {
   status: number;
@@ -26,8 +27,10 @@ export async function downloadDecisionReport(runLabel: string): Promise<void> {
     let detail = `Report export failed (HTTP ${res.status}).`;
     try {
       const body = await res.json();
-      if (body?.detail) detail = String(body.detail);
-      else if (body?.message) detail = String(body.message);
+      // The API answers with application/problem+json, and its detail is sometimes an object (the
+      // trial limits send one). Stringifying that gave a user "[object Object]"; the shared
+      // formatter reads the sentence out of either shape.
+      if (body?.detail || body?.message) detail = formatApiError(body, "Report export failed");
     } catch {
       /* non-JSON error body: keep the status message */
     }

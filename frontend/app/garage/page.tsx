@@ -86,7 +86,7 @@ export default function GarageDashboard() {
         const errBody = await res.json().catch(() => null);
         const msg = res.status === 401
           ? "Sign in to view your saved Garage setups."
-          : (errBody?.detail ? String(errBody.detail) : formatApiError(errBody, `Failed to load profiles (${res.status})`));
+          : formatApiError(errBody, "Could not load your setups");
         setLoadError(msg);
       }
     } catch (err) {

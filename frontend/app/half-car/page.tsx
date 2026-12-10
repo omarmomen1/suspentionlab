@@ -171,7 +171,7 @@ function HalfCarDashboard() {
         showToast("Setup saved to Garage!", "success");
       } else {
         const errBody = await r.json().catch(() => null);
-        const msg = errBody?.detail ? String(errBody.detail) : formatApiError(errBody, `Failed to save (${r.status})`);
+        const msg = formatApiError(errBody, "Could not save this setup");
         showToast(msg, "error");
       }
     } catch (err) {
