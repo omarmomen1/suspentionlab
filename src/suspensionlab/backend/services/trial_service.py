@@ -508,7 +508,9 @@ class TrialService:
             telemetry_storage_limit_bytes=telemetry_limit_bytes,
             telemetry_storage_used_bytes=0,
             vehicle_project_limit=vehicle_limit,
-            vehicle_project_count=1,  # 1 vehicle seeded
+            # The seeded evaluation project is not the user's own vehicle and must not spend the
+            # slot: a new trial user has to be able to add their own car on day one.
+            vehicle_project_count=0,
             evaluation_title=f"{display_org_name} — 7-Day PRO Evaluation",
             contact_email=clean_email,
             metadata_json={
@@ -1987,6 +1989,9 @@ class TrialService:
         trial.status = "ACTIVE"
         trial.expires_at = now_utc + timedelta(days=duration_days)
         trial.simulation_run_count = 0
+        # Same rule as creation: the re-seeded projects do not spend the user's vehicle slot, and
+        # the user's own car was deleted above, so its slot comes back with it.
+        trial.vehicle_project_count = 0
         trial.telemetry_storage_used_bytes = 1048576
         trial.metadata_json = {
             "feedback": None,
