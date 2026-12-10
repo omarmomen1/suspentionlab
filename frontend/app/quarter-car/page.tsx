@@ -14,6 +14,7 @@ import { formatApiError } from "../../lib/api_client";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
 import {
+  autoTuneRefusalMessage,
   AUTO_TUNE_BEST_POINT_LABEL,
   boundHitLines,
   parseAutoTuneResult,
@@ -395,7 +396,11 @@ function QuarterCarDashboard() {
       const data = await res.json().catch(() => null);
       const parsed = parseAutoTuneResult(data);
       if (parsed.kind === "error") {
-        showToast(formatApiError(data, "The optimiser did not converge"), "error");
+        // The route can refuse before it optimises - a road profile longer than the cap comes
+        // back as status "failed" with failure_type "profile_too_long". Nothing was searched in
+        // that case, so the toast shows the server's own sentence instead of asserting that the
+        // search did not converge. The fallback names the refusal and no cause.
+        showToast(autoTuneRefusalMessage(data), "error");
         return;
       }
       const changes: { key: string; from: number; to: number }[] = [];

@@ -115,3 +115,24 @@ export function parseAutoTuneResult(raw: unknown): AutoTuneResult {
 export function boundHitLines(hits: Record<string, BoundSide>): string[] {
   return Object.entries(hits).map(([name, side]) => `${name} at its ${side} bound`);
 }
+
+/**
+ * What the page says when the optimiser did not return a result it can show.
+ *
+ * A refusal is not a convergence failure. The route refuses a road profile longer than its cap
+ * with status "failed", failure_type "profile_too_long" and a sentence naming the cap and the
+ * reason - and in that case the optimiser never ran, so "the search did not converge" would be a
+ * cause the server never gave. The server's own sentence is used when it sent one; the fallback
+ * says only what is known, that the request was refused.
+ */
+export function autoTuneRefusalMessage(
+  body: unknown,
+  context = "The optimiser refused this request",
+): string {
+  const b = (body ?? {}) as Record<string, unknown>;
+  const sentence = typeof b.message === "string" ? b.message.trim() : "";
+  if (sentence) return sentence;
+  const detail = typeof b.detail === "string" ? b.detail.trim() : "";
+  if (detail) return detail;
+  return context;
+}

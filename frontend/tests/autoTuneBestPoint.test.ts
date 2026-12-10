@@ -16,6 +16,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import {
+  autoTuneRefusalMessage,
   AUTO_TUNE_BEST_POINT_LABEL,
   boundHitLines,
   parseAutoTuneResult,
@@ -117,5 +118,53 @@ describe("the page shows a best point instead of an error", () => {
 
   it("keeps the label honest about what it is", () => {
     expect(AUTO_TUNE_BEST_POINT_LABEL).toBe("Best point from a run that did not converge");
+  });
+});
+
+/**
+ * The route answers three shapes, and the page must render each one in its own words.
+ *
+ * A refusal is the shape the panel had never seen: the profile is longer than the cap, so the
+ * optimiser is never run. Reading that as "the search did not converge" is a cause the server
+ * never gave, which is the fault #564 fixed one component over.
+ */
+const REFUSAL = {
+  status: "failed",
+  failure_type: "profile_too_long",
+  message: "Road profile of 45.0 s is longer than the 20 s limit for a synchronous run. Shorten the profile to 20 s or less.",
+  max_profile_duration_s: 20,
+};
+
+describe("the three shapes the route answers with", () => {
+  it("a converged search renders its own sentence", () => {
+    const parsed = parseAutoTuneResult(converged);
+    expect(parsed.kind).toBe("converged");
+    expect(parsed.message).toBe(converged.message);
+    expect(parsed.message.length).toBeGreaterThan(0);
+  });
+
+  it("a stopped search renders the best point and its stop reason", () => {
+    const parsed = parseAutoTuneResult(stopped);
+    expect(parsed.kind).toBe("best_point");
+    expect(parsed.message).toBe(stopped.message);
+  });
+
+  it("a refusal renders the server's sentence, and never claims a convergence failure", () => {
+    expect(parseAutoTuneResult(REFUSAL).kind).toBe("error");
+    const said = autoTuneRefusalMessage(REFUSAL);
+    expect(said).toBe(REFUSAL.message);
+    expect(said.toLowerCase()).not.toContain("did not converge");
+    expect(said).toContain("20 s");
+  });
+
+  it("a refusal with no sentence still says what is known, and names no cause", () => {
+    const said = autoTuneRefusalMessage({ status: "failed", failure_type: "profile_too_long" });
+    expect(said).toBe("The optimiser refused this request");
+    expect(said.toLowerCase()).not.toContain("converge");
+  });
+
+  it("the page asks for the refusal sentence instead of composing one", () => {
+    expect(page).toContain("showToast(autoTuneRefusalMessage(data)");
+    expect(page).not.toContain('formatApiError(data, "The optimiser did not converge")');
   });
 });
