@@ -122,12 +122,12 @@ graph LR
         T["1. Telemetry Segment<br/>t=[39.0, 42.0]s, 600 samples<br/>Peak ay = 1.91 G, Roll = 3.37°"]
         S["2. Baseline Simulation RUN-184401<br/>14-DOF RK45 forward integration<br/>Peak roll = 1.75°, Yaw rate = 0.44 rad/s"]
         P["3. Setup Baseline SETUP-GTI-BASE<br/>K_arb_f = 25,000 N/m<br/>c_damper_f = 3,800 Ns/m"]
-        R["4. Residual Engine Evaluation<br/>Vx R² = 0.924, RMSE = 0.65 m/s<br/>Yaw Rate R² = 0.716, Roll R² = 0.691"]
+        R["4. Residual Engine Evaluation<br/>Vx R² = 0.8823, RMSE = 0.3144 m/s<br/>Yaw Rate R² = 0.6093, Roll R² = 0.4723"]
         J["5. Phase 3J Identifiability Priors<br/>K_spring_f: IDENTIFIABLE (32,544 N/m)<br/>c_bump_f: IDENTIFIABLE (2,245 Ns/m)<br/>Camber Stiff: UNIDENTIFIABLE (Refused)"]
     end
 ```
 
-The residual engine confirmed that while longitudinal velocity tracking is excellent ($R^2 = 0.924$), lateral and roll correlation ($R^2 = 0.716$ and $0.691$) exhibit phase lag and excessive roll amplitude, substantiating the need for parameter recalibration.
+The residual engine confirmed that while longitudinal velocity tracking is strong ($R^2 = 0.8823$), lateral and roll correlation ($R^2 = 0.6093$ and $0.4723$) exhibit phase lag and excessive roll amplitude, substantiating the need for parameter recalibration. These are measured values, not illustrative ones: they were produced at commit `1fc39d47` against the dataset at SHA-256 `489adbf0…` and are recorded with their commit and dataset hash in `data/validation/phase3k1_reference.json`. Earlier revisions of this page stated 0.924 / 0.716 / 0.691, which the code no longer produces; the roll channel in particular is 0.4723, not 0.691.
 
 ---
 
@@ -301,13 +301,15 @@ Candidate Setup: SETUP-GTI-OPT (Parameters frozen before holdout unsealing)
 
 Metric                      Baseline Setup       Candidate Setup      Delta      Status
 ----------------------------------------------------------------------------------------
-In-Sample Fit R²            0.7156               0.7156               ---        CALIBRATION
+In-Sample Fit R²            not reported         not reported         ---        WITHDRAWN
 Out-of-Sample Holdout R²    0.7458               0.7664               +0.0206    IMPROVED
 Out-of-Sample Holdout RMSE  0.0965 rad/s         0.0925 rad/s         -0.0040    IMPROVED
 ----------------------------------------------------------------------------------------
 GATE VERDICT: PASSED
 ========================================================================================
 ```
+
+`In-Sample Fit R²` is printed as *not reported* because it was withdrawn at `919a58b3`: the case service had been storing a constant 0.7156 rather than computing it, so the field is `None` today and nothing produces a value for it. Earlier revisions of this table printed 0.7156 in both columns.
 
 The holdout test proves that the candidate setup generalizes to unseen track telemetry: the coefficient of determination improves by $+0.0206$ ($R^2 = 0.7664$), and root-mean-square tracking error drops by $4.1\%$ on out-of-sample dynamics.
 
