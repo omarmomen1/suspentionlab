@@ -264,7 +264,7 @@ function TeamSettingsContent() {
 
 export default function TeamSettings() {
   return (
-    <PlanGate required="ENTERPRISE" feature="Team Pass Workspace (3+ seats)">
+    <PlanGate required="ENTERPRISE" feature="Team Pass Workspace">
       <TeamSettingsContent />
     </PlanGate>
   );
