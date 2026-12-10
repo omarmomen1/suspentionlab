@@ -346,6 +346,7 @@ export function lap14Report(input: Lap14ReportInput): ReportDocument {
       "Simulation only: no measured vehicle, tyre or rig data backs these numbers, and the model is not correlated to a real car.",
       "Vehicle parameters: this page sends no vehicle with the request, so the backend builds its lap-sim default car (800 kg; springs, anti-roll bars, aero, gearing and tyres are set by the backend), not the workspace vehicle. Calling the solver directly with its own DynamicVehicleParams defaults is a different parameter set and returns a different lap time and top speed on the same track, so only this page's run is reproduced here.",
       ...input.knownLimits,
+      ...(Array.isArray(input.result?.solver_warnings) ? input.result!.solver_warnings! : []),
     ]),
     badge: "SIMULATION PROVENANCE (UNVALIDATED)",
   };

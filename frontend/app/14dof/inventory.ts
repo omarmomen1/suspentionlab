@@ -43,6 +43,7 @@ export const LAP14_DETAILS: StudioItem[] = [
   item("lap14.detail.description", "What this page shows", "detail", 3),
   item("lap14.detail.sim_only", "Simulation-only notice", "detail", 3),
   item("lap14.detail.known_limits", "Known limits of the 14-DOF model", "detail", 3),
+  item("lap14.detail.solver_warnings", "Solver warnings for the finished run", "detail", 3),
   item("lap14.detail.run_ceiling", "Bounded-run notice", "detail", 3),
   item("lap14.detail.track_shape", "How the test track is built", "detail", 3),
   item("lap14.detail.over_ceiling", "Over-ceiling warning", "detail", 3),

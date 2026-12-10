@@ -30,6 +30,7 @@ import {
   numArray,
   peakTravelBucket,
   runLap14,
+  lap14Disclosures,
   thinMeta,
   type Lap14Payload,
 } from "../../lib/v2/lap14";
@@ -182,6 +183,7 @@ export default function Lap14Page() {
 
   const tel = result?.telemetry;
   const meta = thinMeta(tel);
+  const disclosures = lap14Disclosures(result);
   // The track the finished run drove, read from the run's own channels. The
   // form is what the next run will use; it never describes the run on screen.
   const runTrack = useMemo(() => trackFromPayload(result), [result]);
@@ -293,6 +295,30 @@ export default function Lap14Page() {
             ))}
           </ul>
         </section>
+
+        {disclosures.warnings.length > 0 && (
+          <section
+            role="alert"
+            data-testid="lap14-disclosures"
+            aria-label="What this run's own numbers are worth"
+            className="rounded-xl border border-amber-400/40 bg-amber-400/5 p-4 max-w-3xl space-y-2"
+          >
+            <h2 className="text-amber-200 font-semibold text-sm">
+              {disclosures.extrapolated
+                ? "This run left the aero model's validated envelope"
+                : "The solver flagged this run"}
+            </h2>
+            <ul className="list-disc pl-5 space-y-1 text-sm text-amber-50">
+              {disclosures.warnings.map((w) => (
+                <li key={w} data-testid="lap14-disclosure-warning">{w}</li>
+              ))}
+            </ul>
+            <p className="text-xs text-amber-100/80">
+              These are the solver&apos;s own words about this run, carried through from the response
+              unchanged. They describe where the numbers came from; they do not change any of them.
+            </p>
+          </section>
+        )}
 
         <div role="note" className="rounded-xl border border-slate-400/30 bg-slate-300/5 p-3 text-sm text-slate-100 max-w-3xl">
           A run is a job the page polls, not one request held open, because the studio&apos;s own proxy ends a held-open request at 30 s (Next&apos;s rewrite-proxy default, measured at 30.0 s on 2026-12-06). A 14-DOF lap on the default 300 m track takes about two minutes on the API instance in use (126.0 s and 117.5 s on 2026-12-06, from the API&apos;s own log), so the page submits the run and polls it until it finishes. If it fails, the page shows the API&apos;s own error rather than calling every failure a solver failure; if the API instance stops mid-run, the page says that instead of waiting forever. This page will never show you part of a lap as if it were the lap.

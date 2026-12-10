@@ -60,6 +60,32 @@ export interface Lap14Payload {
   energy_used_kj?: number;
   avg_power_kw?: number;
   telemetry?: Record<string, unknown>;
+  /**
+   * What the solver said about the trustworthiness of its own numbers. Empty is not
+   * proof of validity: it means the solver raised nothing for this run.
+   */
+  solver_warnings?: string[];
+  validity_record?: {
+    status?: string;
+    extrapolation_status?: boolean;
+    warnings?: string[];
+  };
+}
+
+/**
+ * The run's own disclosure: the warnings it raised and whether any of its numbers sit
+ * outside the validated envelope. The page prints these; it never decides them.
+ */
+export function lap14Disclosures(result: Lap14Payload | null): {
+  warnings: string[];
+  status: string | null;
+  extrapolated: boolean;
+} {
+  const warnings = Array.isArray(result?.solver_warnings)
+    ? result!.solver_warnings!.filter((w): w is string => typeof w === "string" && w.length > 0)
+    : [];
+  const status = typeof result?.validity_record?.status === "string" ? result.validity_record.status : null;
+  return { warnings, status, extrapolated: result?.validity_record?.extrapolation_status === true };
 }
 
 export function numArray(value: unknown): number[] {
