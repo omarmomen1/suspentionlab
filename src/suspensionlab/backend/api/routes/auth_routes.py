@@ -46,8 +46,10 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
     jti = payload.get("jti")
     exp = payload.get("exp")
     if not jti or not exp: return
-    TokenRevocationRegistry.revoke_jti(jti)
-    # Pass B: durable DB record so revocation survives Redis loss.
+    # The durable record goes first, and nothing else is marked until it lands, so a
+    # failed write leaves no trace anywhere: not in the table, not in Redis, not in
+    # this process's registry. That is what makes the 503 sentence ("nothing was
+    # changed") true, and what makes a client retry safe rather than a second rotation.
     from suspensionlab.backend.core.errors import RevocationWriteFailedError
     from suspensionlab.backend.security.jwt_utils import RevocationWriteFailed, record_revoked_jti
     try:
@@ -57,6 +59,7 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
         # caller of this helper is an explicit "end this session" action, including
         # refresh rotation, where a live old token also disables reuse detection.
         raise RevocationWriteFailedError() from exc
+    TokenRevocationRegistry.revoke_jti(jti)
     now = datetime.now(timezone.utc).timestamp()
     ttl = int(exp - now)
     if ttl > 0:
@@ -359,9 +362,21 @@ async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(g
     # Invalidate every active session and blacklist their JTIs upon password reset
     from sqlalchemy import delete
     sessions_res = await db.execute(select(UserSession).where(UserSession.user_id == user.id))
-    for sess in sessions_res.scalars().all():
-        if getattr(sess, "jti", None):
-            await _blacklist_jti({"jti": sess.jti, "exp": payload.get("exp")}, reason="password_reset_session_invalidation")
+    from suspensionlab.backend.core.errors import RevocationPartiallyAppliedError, RevocationWriteFailedError
+    _ended = 0
+    try:
+        for sess in sessions_res.scalars().all():
+            if getattr(sess, "jti", None):
+                await _blacklist_jti({"jti": sess.jti, "exp": payload.get("exp")}, reason="password_reset_session_invalidation")
+                _ended += 1
+    except RevocationWriteFailedError as exc:
+        # The password change is still uncommitted and will roll back with this
+        # request, but earlier iterations of this loop are already durable.
+        await db.rollback()
+        raise RevocationPartiallyAppliedError(
+            f"Your password was not changed, but {_ended} of your other sessions were "
+            "ended and the rest were not. Sign in again to be sure."
+        ) from exc
     await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
     await db.commit()
 

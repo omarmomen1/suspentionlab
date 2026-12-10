@@ -84,3 +84,36 @@ async def test_a_healthy_write_still_succeeds(monkeypatch):
     jti = f"jti-{uuid.uuid4()}"
     await auth_routes._blacklist_jti({"jti": jti, "sub": str(uuid.uuid4()), "exp": 2_000_000_000}, reason="logout")
     assert calls and calls[0][0] == jti and calls[0][2] == "logout"
+
+
+@pytest.mark.asyncio
+async def test_a_failed_write_leaves_no_trace_anywhere(monkeypatch):
+    """The durable write goes first, so a refusal must not leave the token marked."""
+    from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry
+
+    async def _failed(*_a, **_k):
+        raise RevocationWriteFailed("durable store refused the write")
+
+    monkeypatch.setattr(jwt_utils, "record_revoked_jti", _failed)
+    jti = f"jti-{uuid.uuid4()}"
+
+    with pytest.raises(RevocationWriteFailedError):
+        await auth_routes._blacklist_jti({"jti": jti, "exp": 2_000_000_000}, reason="logout")
+
+    assert TokenRevocationRegistry.is_revoked(jti) is False, (
+        "a refusal that already marked the token in memory makes the 503 sentence false "
+        "and makes a client retry look like a revocation"
+    )
+
+
+def test_the_partial_error_does_not_claim_nothing_changed():
+    from suspensionlab.backend.core.errors import RevocationPartiallyAppliedError
+
+    err = RevocationPartiallyAppliedError(
+        "Your session could not be ended safely: 2 of the other sessions were ended "
+        "and the rest were not. Sign in again to be sure."
+    )
+    assert err.status_code == 503
+    assert err.code == "revocation_write_failed_partial"
+    assert "nothing" not in err.message.lower(), "a partial state must not read as no change"
+    assert "sign in again" in err.message.lower()

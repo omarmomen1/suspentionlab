@@ -36,6 +36,16 @@ class RevocationWriteFailedError(AppError):
         super().__init__("revocation_write_failed", message, 503)
 
 
+class RevocationPartiallyAppliedError(AppError):
+    """503: some sessions were ended and the rest were not; do not claim otherwise."""
+
+    def __init__(self, message=(
+        "Your session could not be ended safely: some sessions were ended and the rest "
+        "were not. Sign in again to be sure."
+    )):
+        super().__init__("revocation_write_failed_partial", message, 503)
+
+
 class RateLimitExceededError(AppError):
     def __init__(self, message="Too many requests"):
         super().__init__("rate_limit_exceeded", message, 429)

@@ -107,12 +107,24 @@ async def revoke_all_other_sessions(request: Request, db: AsyncSession = Depends
     
     from datetime import timezone
     from suspensionlab.backend.api.routes.auth_routes import _blacklist_jti
-    for session in sessions:
-        if current_jti and session.jti == current_jti:
-            continue
-        exp_ts = session.expires_at.replace(tzinfo=timezone.utc).timestamp() if session.expires_at.tzinfo is None else session.expires_at.timestamp()
-        await _blacklist_jti({"jti": session.jti, "sub": str(user_id), "exp": exp_ts}, reason="user_revoked_all")
-        await db.execute(delete(UserSession).where(UserSession.jti == session.jti))
-        
+    from suspensionlab.backend.core.errors import RevocationPartiallyAppliedError, RevocationWriteFailedError
+    ended = 0
+    try:
+        for session in sessions:
+            if current_jti and session.jti == current_jti:
+                continue
+            exp_ts = session.expires_at.replace(tzinfo=timezone.utc).timestamp() if session.expires_at.tzinfo is None else session.expires_at.timestamp()
+            await _blacklist_jti({"jti": session.jti, "sub": str(user_id), "exp": exp_ts}, reason="user_revoked_all")
+            await db.execute(delete(UserSession).where(UserSession.jti == session.jti))
+            ended += 1
+    except RevocationWriteFailedError as exc:
+        # Earlier iterations are already committed one by one, so this is a partial
+        # state and the response must say so rather than claim nothing changed.
+        await db.rollback()
+        raise RevocationPartiallyAppliedError(
+            f"Your session could not be ended safely: {ended} of the other sessions were "
+            "ended and the rest were not. Sign in again to be sure."
+        ) from exc
+    
     await db.commit()
     return {"status": "ok", "message": "All other sessions revoked"}
