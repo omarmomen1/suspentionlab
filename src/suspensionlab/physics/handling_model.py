@@ -137,10 +137,10 @@ class HandlingParams:
         )
     kinematics_lut_f: SuspensionLUT = None
     kinematics_lut_r: SuspensionLUT = None
-    m: float = 1200.0       # Mass (kg) (legacy, overrides components if changed alone)
-    m_s: float = 1000.0     # Sprung mass (kg)
-    m_uf: float = 100.0     # Unsprung mass front (kg)
-    m_ur: float = 100.0     # Unsprung mass rear (kg)
+    m: float = 1200.0       # Mass (kg). A total mass sent without m_s derives m_s from it (see __post_init__)
+    m_s: float = 1000.0     # Sprung mass (kg), the whole car
+    m_uf: float = 100.0     # Unsprung mass, front AXLE: both front corners together (kg)
+    m_ur: float = 100.0     # Unsprung mass, rear AXLE: both rear corners together (kg)
     I_z: float = 2000.0     # Yaw inertia (kg*m^2)
     a: float = 1.2          # CG to front axle (m)
     b: float = 1.4          # CG to rear axle (m)
@@ -250,10 +250,19 @@ class HandlingParams:
                 self.kinematics_lut_r = SuspensionLUT(lut_r_dict)
 
         if self.m != 1200.0 and self.m_s == 1000.0:
-            ratio = self.m / 1200.0
-            self.m_s *= ratio
-            self.m_uf *= ratio
-            self.m_ur *= ratio
+            # A caller sent a total mass and left the sprung mass at its default, so the split has to
+            # come from the mass identity the other branch uses: m = m_s + m_uf + m_ur. The unsprung
+            # masses are axle hardware, not a share of the total, so they are kept as given and the
+            # sprung mass takes the remainder. This used to scale all three by m / 1200, which made the
+            # unsprung mass a function of the car's total mass: a 1200 kg car silently carried 200 kg of
+            # it, and the same car at 275 kg carried 45.8 kg instead of the 75 kg the trial path uses.
+            sprung = self.m - self.m_uf - self.m_ur
+            if sprung <= 0.1:
+                raise ValueError(
+                    f"A total mass of {self.m} kg cannot carry {self.m_uf} + {self.m_ur} kg of unsprung "
+                    "mass: no sprung mass is left. Send the unsprung mass per axle, or a heavier car."
+                )
+            self.m_s = sprung
         else:
             self.m = self.m_s + self.m_uf + self.m_ur
 
