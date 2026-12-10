@@ -11,9 +11,23 @@
  * These tests hold both halves: the label that is rendered, and the absence of any
  * other sentence in the plan copy that puts a floor on seats.
  */
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
+
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
+  useSearchParams: () => new URLSearchParams(),
+  usePathname: () => "/settings",
+}));
+
+vi.mock("../contexts/AuthContext", () => ({
+  useAuth: () => ({ user: { plan: "FREE" }, can: () => false, fetchWithAuth: vi.fn(), authHeader: () => ({}) }),
+}));
+
+import TeamSettings from "../components/TeamSettings";
 
 const FRONTEND_ROOT = new URL("..", import.meta.url).pathname;
 const readFrontend = (rel: string) => readFileSync(path.join(FRONTEND_ROOT, rel), "utf8");
@@ -46,6 +60,21 @@ describe("the Team Pass workspace gate", () => {
 
     expect(label).toBe("Team Pass Workspace");
     expect(label).not.toMatch(/\d/);
+  });
+});
+
+describe("the gate a team admin actually reads", () => {
+  it("renders its title and its price without a seat minimum", () => {
+    // A paying team admin sees this gate on /settings while the workspace is locked.
+    // Rendering it is the only way to see what the title says on a screen.
+    const html = renderToStaticMarkup(React.createElement(TeamSettings));
+    const text = html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+
+    expect(text).toContain("TEAM PASS REQUIRED");
+    expect(text).toContain("Team Pass Workspace");
+    expect(text).not.toMatch(SEAT_MINIMUM);
+    // The price per seat is true and stays.
+    expect(text).toContain("$499 per seat / yr");
   });
 });
 
