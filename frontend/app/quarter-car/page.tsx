@@ -13,6 +13,12 @@ import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
+import {
+  AUTO_TUNE_BEST_POINT_LABEL,
+  boundHitLines,
+  parseAutoTuneResult,
+  type BoundSide,
+} from "../../lib/autoTuneResult";
 import { stateSpaceRows } from "../../lib/v2/stateSpaceRows";
 import PDFExport, { type PinnedLedgerRow } from "../../components/PDFExport";
 import { quarterCarExportMetrics } from "../../lib/exportMetrics";
@@ -347,6 +353,17 @@ function QuarterCarDashboard() {
     changes: { key: string; from: number; to: number }[];
     label: string;
     detail: string;
+    /**
+     * Set when the point came out of a search that stopped. The route sends that point with the
+     * reason it stopped, and a stopped search is not an error: the best point it reached is a
+     * real setup, and the page shows it as one, saying what it is.
+     */
+    stopped: {
+      iterations: number | null;
+      cost: number;
+      point: { ks: number; c: number };
+      boundHits: Record<string, BoundSide>;
+    } | null;
   } | null>(null);
 
   const applyTuneProposal = () => {
@@ -362,7 +379,9 @@ function QuarterCarDashboard() {
 
   // POST AUTO_TUNE_ENDPOINT: L-BFGS-B over this quarter-car model,
   // minimising ISO 2631-1 Wk RMS body acceleration with a travel penalty.
-  // It returns the optimal spring rate and damper; nothing else is invented.
+  // A converged search returns the optimal spring rate and damper; a search that stopped
+  // returns the best point it reached, with the reason it stopped. Neither is invented, and
+  // the stopped one is shown as what it is rather than as a failure.
   const runAutoTune = async () => {
     if (isTuning) return;
     setIsTuning(true);
@@ -374,18 +393,34 @@ function QuarterCarDashboard() {
         body:    JSON.stringify({ ...buildPayload(), max_travel: 0.08 }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || data?.status !== "success") {
+      const parsed = parseAutoTuneResult(data);
+      if (parsed.kind === "error") {
         showToast(formatApiError(data, "The optimiser did not converge"), "error");
         return;
       }
-      const optimalKs = typeof data.optimal_ks === "number" ? data.optimal_ks : null;
-      const optimalC  = typeof data.optimal_c  === "number" ? data.optimal_c  : null;
       const changes: { key: string; from: number; to: number }[] = [];
-      if (optimalKs !== null && Math.abs(optimalKs - params.k_s) > 1) {
-        changes.push({ key: "k_s", from: params.k_s, to: Math.round(optimalKs) });
+      if (Math.abs(parsed.ks - params.k_s) > 1) {
+        changes.push({ key: "k_s", from: params.k_s, to: Math.round(parsed.ks) });
       }
-      if (optimalC !== null && Math.abs(optimalC - params.c) > 1) {
-        changes.push({ key: "c", from: params.c, to: Math.round(optimalC) });
+      if (Math.abs(parsed.c - params.c) > 1) {
+        changes.push({ key: "c", from: params.c, to: Math.round(parsed.c) });
+      }
+      if (parsed.kind === "best_point") {
+        // A search that stopped is not an error and must not read as one: the point it reached
+        // is shown as the result it is, with the stop reason and any bound it sits on. Nothing
+        // here calls it an optimum, and nothing is applied until the engineer says so.
+        setTuneProposal({
+          changes,
+          label: AUTO_TUNE_BEST_POINT_LABEL,
+          detail: parsed.message.trim(),
+          stopped: {
+            iterations: parsed.iterations,
+            cost: parsed.cost,
+            point: { ks: parsed.ks, c: parsed.c },
+            boundHits: parsed.boundHits,
+          },
+        });
+        return;
       }
       if (changes.length === 0) {
         showToast("The optimiser found no spring or damper change worth making from here", "info");
@@ -394,7 +429,8 @@ function QuarterCarDashboard() {
       setTuneProposal({
         changes,
         label: "L-BFGS-B optimum for this model",
-        detail: typeof data.message === "string" ? data.message : "",
+        detail: parsed.message,
+        stopped: null,
       });
     } catch (err) {
       showToast(formatApiError(err, "Failed to reach the optimiser"), "error");
@@ -528,19 +564,43 @@ function QuarterCarDashboard() {
                 <div className="flex items-center justify-between mb-2">
                   <span className="text-xs font-semibold text-gray-200">{tuneProposal.label}</span>
                 </div>
-                <table className="w-full text-xs font-mono text-gray-300">
-                  <tbody>
-                    {tuneProposal.changes.map((c) => (
-                      <tr key={c.key}>
-                        <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
-                        <td className="py-0.5 pr-2 line-through text-fault">{c.from}</td>
-                        <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
-                        <td className="py-0.5 text-signal">{c.to}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-                {tuneProposal.detail ? (
+                {tuneProposal.changes.length > 0 ? (
+                  <table className="w-full text-xs font-mono text-gray-300">
+                    <tbody>
+                      {tuneProposal.changes.map((c) => (
+                        <tr key={c.key}>
+                          <td className="py-0.5 pr-2 text-gray-400">{c.key}</td>
+                          <td className="py-0.5 pr-2 line-through text-fault">{c.from}</td>
+                          <td className="py-0.5 pr-2 text-gray-400">&rarr;</td>
+                          <td className="py-0.5 text-signal">{c.to}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                ) : null}
+                {tuneProposal.stopped ? (
+                  <div className="mt-2 space-y-1" data-testid="ai-proposal-stopped">
+                    {tuneProposal.changes.length === 0 ? (
+                      <p className="text-xs text-gray-300">
+                        {`The best point it reached is the setup already on the page: ${Math.round(tuneProposal.stopped.point.ks).toLocaleString("en-US")} N/m spring rate and ${Math.round(tuneProposal.stopped.point.c).toLocaleString("en-US")} Ns/m damper.`}
+                      </p>
+                    ) : null}
+                    <p className="text-xs text-gray-300">
+                      The search did not converge, so this is not an optimum: it is the best point the search reached before it stopped.
+                    </p>
+                    {tuneProposal.detail ? (
+                      <p className="text-xs font-mono text-gray-500">{tuneProposal.detail}</p>
+                    ) : null}
+                    {boundHitLines(tuneProposal.stopped.boundHits).length > 0 ? (
+                      <p className="text-xs text-gray-300">
+                        {`The point sits on the edge of the range Auto-Tune searches: ${boundHitLines(tuneProposal.stopped.boundHits).join(", ")}. The best point inside that range may not be the best point overall.`}
+                      </p>
+                    ) : null}
+                    <p className="text-xs text-gray-500">
+                      {`Objective at that point: ${tuneProposal.stopped.cost.toFixed(4)} (Wk-weighted RMS body acceleration plus any suspension-travel penalty).`}
+                    </p>
+                  </div>
+                ) : tuneProposal.detail ? (
                   <p className="mt-2 text-xs font-mono text-gray-500">{tuneProposal.detail}</p>
                 ) : null}
                 <div className="flex justify-end gap-2 mt-3">
@@ -551,14 +611,16 @@ function QuarterCarDashboard() {
                   >
                     Discard
                   </button>
-                  <button
-                    type="button"
-                    onClick={applyTuneProposal}
-                    data-testid="ai-proposal-apply"
-                    className="px-3 py-1.5 text-xs font-bold rounded-lg bg-signal text-black hover:opacity-90 transition-colors"
-                  >
-                    Apply &amp; re-run
-                  </button>
+                  {tuneProposal.changes.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={applyTuneProposal}
+                      data-testid="ai-proposal-apply"
+                      className="px-3 py-1.5 text-xs font-bold rounded-lg bg-signal text-black hover:opacity-90 transition-colors"
+                    >
+                      Apply &amp; re-run
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ) : null}
