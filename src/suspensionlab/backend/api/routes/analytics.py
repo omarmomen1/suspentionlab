@@ -90,6 +90,9 @@ async def analyze_verdict(payload: VerdictRequest):
                 "check (f_n_u/f_n_s) was applied."
             )
         return VerdictResponse(**verdict, not_evaluated=not_evaluated, complete=not not_evaluated)
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
     except Exception as e:
-        logger.exception("analytics request failed: %s", e)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("verdict generation failed: %s", e)
+        raise internal_failure(e) from e

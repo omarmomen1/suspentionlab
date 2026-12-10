@@ -27,7 +27,11 @@ from suspensionlab.backend.api.routes import (
     solver_interop_routes,
 )
 from suspensionlab.backend.api.routes.simulate import full_car, half_car
-from suspensionlab.shared.models import FullCarSimulateRequest, HalfCarSimulateRequest
+from suspensionlab.shared.models import (
+    FullCarSimulateRequest,
+    HalfCarSimulateRequest,
+    OptimizationResponse,
+)
 from suspensionlab.physics.full_car import FullCarDivergedError
 from suspensionlab.backend.services.blind_engineering_service import (
     BlindEngineeringService,
@@ -215,6 +219,38 @@ class TestAnUnexpectedFailureIsNeverTheCallersFault:
 
         with pytest.raises(HTTPException) as raised:
             await analytics.analyze_report(payload=request)
+
+        _assert_honest_failure(raised.value)
+
+    async def test_the_verdict_route(self, monkeypatch):
+        """The sibling route in the same file carried the identical blame sentence.
+
+        /analyze/report and /analyze/verdict wrapped their service calls the same way and
+        answered the same 400 for anything that came out. Fixing one and leaving the other
+        would read as though the class had been handled.
+        """
+
+        def boom(*args, **kwargs):
+            raise RuntimeError("synthetic verdict crash")
+
+        monkeypatch.setattr(analytics, "generate_setup_verdict", boom)
+        request = analytics.VerdictRequest(
+            kpis=analytics.QuarterCarKPIs(
+                f_n_s=1.2001,
+                f_n_u=12.38,
+                zeta_s=0.2824,
+                rms_body_accel=1.2727,
+                peak_susp_travel=0.0774,
+                peak_transmissibility=2.1431,
+                freq_at_peak_tx=1.1333,
+            ),
+            optimizer_output=OptimizationResponse(
+                optimal_ks=30000.0, optimal_c=2000.0, success=True
+            ),
+        )
+
+        with pytest.raises(HTTPException) as raised:
+            await analytics.analyze_verdict(payload=request)
 
         _assert_honest_failure(raised.value)
 
