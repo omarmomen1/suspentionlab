@@ -77,8 +77,11 @@ class AssumptionNotice(BaseModel):
 
     code: str = Field(..., description="Stable identifier for the assumption, e.g. WHEEL_RATE_ASSUMED.")
     message: str = Field(..., description="The sentence this assumption contributes to assumptions_warnings.")
-    assumed_value: float = Field(..., description="The figure the route used for it.")
-    unit: str = Field(..., description="SI unit of assumed_value.")
+    assumed_value: Optional[float] = Field(
+        None,
+        description="The figure the route used, or null when the notice reports an input rather than an assumption.",
+    )
+    unit: str = Field(..., description="SI unit of assumed_value, or empty when assumed_value is null.")
     affects: List[str] = Field(..., description="The response fields this assumption moves.")
     assumed_values: Optional[Dict[str, float]] = Field(
         None, description="Every figure when the assumption covers more than one, e.g. both roll center heights."
@@ -206,14 +209,22 @@ def _assumption_notices(
     )
 
 
-def _attach_assumptions(payload: Dict[str, Any], notices: List[AssumptionNotice]) -> None:
-    """Put the same assumptions on the payload as sentences and as objects.
+def _attach_assumptions(
+    payload: Dict[str, Any],
+    notices: List[AssumptionNotice],
+    ignored: Optional[List[AssumptionNotice]] = None,
+) -> None:
+    """Put the assumptions on the payload as sentences and as objects.
 
-    Both come from one list, so the two fields cannot disagree: the sentences are the messages, in
-    the order the notices were built.
+    `assumptions_warnings` keeps the sentences it has always carried, which are the messages of the
+    assumption notices in order. `assumption_notices` carries those and, after them, one notice per
+    request field that was accepted and ignored: a field the model has no parameter for moves nothing,
+    so it is reported rather than described as an assumption.
     """
     payload["assumptions_warnings"] = [n.message for n in notices]
-    payload["assumption_notices"] = [n.model_dump() for n in notices]
+    payload["assumption_notices"] = [n.model_dump() for n in notices] + [
+        n.model_dump() for n in (ignored or [])
+    ]
 
 
 # What each assumption moves in each response, measured by solving the page's car twice with the
@@ -240,6 +251,58 @@ _SCENARIO_AFFECTS: Dict[str, List[str]] = {
     "UNSPRUNG_MASS_ASSUMED": ["metrics", "time_series"],
     "WHEEL_RATE_ASSUMED": ["metrics", "time_series", "validity"],
 }
+
+
+# Static roll centre heights are not a handling-model parameter: the sweep reads them from the
+# kinematics table (resolve_roll_center_heights, physics/handling_diagram_bounded.py) and otherwise
+# falls back to 0.05 m front and 0.06 m rear. A request that carried rc_f or rc_r used to be answered
+# 200 with the value discarded and the notice that would have admitted the default suppressed by the
+# key's presence, so it is refused by name instead.
+_ROLL_CENTER_KEYS = ("rc_f", "rc_r")
+
+
+def _refuse_roll_center_inputs(pdump: Dict[str, Any]) -> None:
+    """Refuse rc_f and rc_r, which this model has no parameter for and used to discard silently."""
+    carried = [key for key in _ROLL_CENTER_KEYS if pdump.get(key) is not None]
+    if not carried:
+        return
+    named = " and ".join(carried)
+    verb = "is not a handling-model parameter" if len(carried) == 1 else "are not handling-model parameters"
+    raise HTTPException(
+        status_code=422,
+        detail=(
+            f"{named} {verb}, so this request is refused rather than answered. Until now the route "
+            "answered 200 and discarded what it was given, and the roll centre heights the solve used "
+            "were the kinematics table's or the 0.05 m front / 0.06 m rear fallback, with the notice "
+            "suppressed because the key was present. Nothing internal and no page sends these fields. "
+            "Static roll centre heights come from the kinematics table: send kinematics_lut_f and "
+            "kinematics_lut_r (heave_z, camber, toe and rc_z arrays) or a kinematics_study_id, and drop "
+            f"{named}."
+        ),
+    )
+
+
+def _ignored_inputs(pdump: Dict[str, Any]) -> List[str]:
+    """Keys the request carried that neither the model nor this route consumes."""
+    known = set(HandlingParams.__dataclass_fields__) | set(_SEAT_RATE_KEYS)
+    return sorted(key for key in pdump if key not in known)
+
+
+def _ignored_input_notices(keys: List[str]) -> List[AssumptionNotice]:
+    """One notice per key that was accepted and ignored, so the next one is visible rather than silent."""
+    return [
+        AssumptionNotice(
+            code="IGNORED_INPUT",
+            message=(
+                f"Request field {key} was ignored: the handling model has no parameter for it, so the "
+                f"solve ran without it."
+            ),
+            assumed_value=None,
+            unit="",
+            affects=[],
+        )
+        for key in keys
+    ]
 
 
 def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
@@ -308,6 +371,7 @@ def _keep_the_split(params: HandlingParams, requested_sprung: Optional[float]) -
 
 def _build_params_obj(pdump: Dict[str, Any]) -> HandlingParams:
     """Helper to instantiate HandlingParams safely from payload."""
+    _refuse_roll_center_inputs(pdump)
     p_copy = pdump.copy()
     # Name the unsprung mass explicitly rather than letting the dataclass default stand in for it,
     # so the sprung mass is derived from a figure the response can point at.
@@ -455,12 +519,26 @@ async def get_handling_diagram(
                     affects=list(_DIAGRAM_AFFECTS["AERO_CL_DEFAULTED"]),
                 )
             )
-        if "rc_f" not in req.params and "kinematics_lut_f" not in req.params and not req.kinematics_study_id:
+        supplied_luts = [
+            side
+            for side, key in (("front", "kinematics_lut_f"), ("rear", "kinematics_lut_r"))
+            if key in req.params
+        ]
+        if len(supplied_luts) < 2 and not req.kinematics_study_id:
             heights = diagram.get("roll_center_heights_m") or {}
+            message = roll_center_notice(diagram)
+            if supplied_luts:
+                # One table was supplied, so only the other axle fell back: say which, rather than
+                # telling a caller that sent a table that it sent none.
+                missing = "rear" if supplied_luts == ["front"] else "front"
+                message += (
+                    f" Only the {supplied_luts[0]} table was supplied, so the {missing} height above is "
+                    "the fallback."
+                )
             notices.append(
                 AssumptionNotice(
                     code="ROLL_CENTER_DEFAULTED",
-                    message=roll_center_notice(diagram),
+                    message=message,
                     assumed_value=float(heights.get("front", 0.0)),
                     unit="m",
                     affects=list(_DIAGRAM_AFFECTS["ROLL_CENTER_DEFAULTED"]),
@@ -473,7 +551,7 @@ async def get_handling_diagram(
             "validity": validity.to_dict(),
             "provenance": provenance,
         }
-        _attach_assumptions(result, notices)
+        _attach_assumptions(result, notices, _ignored_input_notices(_ignored_inputs(req.params)))
         _DIAGRAM_CACHE.record_compute()
         _DIAGRAM_CACHE.put(cache_key_diagram, result)
         response.headers["X-Cache"] = "miss"
@@ -527,7 +605,11 @@ async def run_handling_scenario(
         validity = assess_handling_validity(p, res.get("time_series"))
         res["validity"] = validity.to_dict()
         if "assumptions_warnings" not in res:
-            _attach_assumptions(res, _assumption_notices(req.params, _SCENARIO_AFFECTS))
+            _attach_assumptions(
+                res,
+                _assumption_notices(req.params, _SCENARIO_AFFECTS),
+                _ignored_input_notices(_ignored_inputs(req.params)),
+            )
         _SCENARIO_CACHE.record_compute()
         _SCENARIO_CACHE.put(cache_key_scenario, res)
         response.headers["X-Cache"] = "miss"

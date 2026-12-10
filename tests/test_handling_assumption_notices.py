@@ -16,6 +16,13 @@ from suspensionlab.backend.api.routes.simulate import handling as handling_route
 from suspensionlab.physics.handling_diagram_bounded import _FALLBACK_ROLL_CENTER_M
 
 # The page's car, with no unsprung mass and no wheel rate: every notice fires.
+#: The frozen model's own kinematics key names; the route builds a SuspensionLUT from these.
+KINEMATICS_LUT = {
+    "heave_z": [-0.05, 0.0, 0.05],
+    "camber": [-0.070, -0.035, 0.0],
+    "toe": [0.0, 0.0, 0.0],
+    "rc_z": [0.040, 0.050, 0.060],
+}
 BARE_CAR = {
     "m": 1320.0,
     "h_cg": 0.42,
@@ -33,8 +40,10 @@ FULL_CAR = {
     "m_ur": 37.5,
     "K_wheel_f": 45000.0,
     "K_wheel_r": 52000.0,
-    "rc_f": 0.05,
-    "rc_r": 0.06,
+    # A car is complete when it carries the tables the heights come from, not when it carries rc_f and
+    # rc_r: the route refuses those by name, and before this branch it accepted them and threw them away.
+    "kinematics_lut_f": dict(KINEMATICS_LUT),
+    "kinematics_lut_r": dict(KINEMATICS_LUT),
 }
 NOTICE_KEYS = {"code", "message", "assumed_value", "unit", "affects", "assumed_values"}
 
