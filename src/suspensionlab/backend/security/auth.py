@@ -277,8 +277,24 @@ async def verify_api_key(
                 from suspensionlab.backend.core.errors import AuthenticationError
                 raise AuthenticationError("Invalid token type. Only access tokens are allowed here.")
             
-            from suspensionlab.backend.security.jwt_utils import is_jti_revoked
-            if await is_jti_revoked(payload.get("jti")):
+            from suspensionlab.backend.security.jwt_utils import (
+                RevocationStateUnavailable,
+                is_jti_revoked,
+            )
+            try:
+                _token_is_revoked = await is_jti_revoked(payload.get("jti"))
+            except RevocationStateUnavailable:
+                # Fail closed: a token whose revocation state cannot be read is not
+                # usable. 401 with a reason, so a client re-authenticates instead of
+                # retrying a request that cannot succeed.
+                log_audit_event("LOGIN_FAILURE", ip=ip, metadata={"reason": "Revocation state unavailable"})
+                from suspensionlab.backend.core.errors import AuthenticationError
+                raise AuthenticationError(
+                    "Your session could not be verified because the revocation store is "
+                    "unavailable. Sign in again.",
+                    code="revocation_state_unavailable",
+                )
+            if _token_is_revoked:
                 log_audit_event("LOGIN_FAILURE", ip=ip, metadata={"reason": "Revoked Bearer token"})
                 from suspensionlab.backend.core.errors import AuthenticationError
                 # A stable code, so a client can tell a revoked session from an expired
