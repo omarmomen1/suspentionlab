@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth } from "../../../contexts/AuthContext";
 import {
+  registerBannerMessage,
   registerFieldErrorsFrom,
   validateRegisterForm,
   type RegisterField,
@@ -121,11 +122,7 @@ export default function RegisterPage() {
         setFieldErrors(fields);
         focusFirstInvalid(fields);
       } else {
-        setFormError(
-          err instanceof Error && err.message
-            ? err.message
-            : "We couldn't create your account. Please try again.",
-        );
+        setFormError(registerBannerMessage(err));
       }
     } finally {
       setLoading(false);
