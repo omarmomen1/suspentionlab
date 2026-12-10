@@ -26,6 +26,7 @@ from suspensionlab.backend.api.routes.lap_sim_routes import (
     _solve_dynamic_lap_payload,
 )
 from suspensionlab.physics.dynamic_lap_sim import DynamicVehicleParams
+from suspensionlab.physics.suspension_aero_coupling import MultidimensionalAeroMap
 
 
 def _request(vehicle: dict | None = None) -> dict:
@@ -89,7 +90,10 @@ def test_annotation_moves_no_number():
     annotated = annotate_aero_envelope(copy.deepcopy(stripped), _aero_map(params), lap_time_s=payload.get("lap_time_s"))
 
     compared = _assert_same_numbers(stripped, annotated)
-    assert compared > 40_000, f"only {compared} numeric leaves compared; the guard is not watching much"
+    # The guard must have watched the whole payload, not a corner of it: at least as many
+    # numeric leaves as the telemetry carries on its own.
+    telemetry_numbers = sum(len(v) for v in stripped["telemetry"].values() if isinstance(v, list))
+    assert compared >= telemetry_numbers, f"only {compared} leaves compared, telemetry alone has {telemetry_numbers}"
     assert annotated["solver_warnings"], "the extrapolation warning is missing"
     assert annotated["validity_record"]["status"] == "EXTRAPOLATED"
     assert annotated["validity_record"]["extrapolation_status"] is True
@@ -116,7 +120,7 @@ def test_the_floor_is_disclosed_not_removed():
     assert f"{SOLVER_RIDE_HEIGHT_FLOOR_MM:.1f} mm" in floor_notes[0]
     front = payload["telemetry"]["ride_height_front_mm"]
     on_floor = sum(1 for v in front if v <= SOLVER_RIDE_HEIGHT_FLOOR_MM + 1e-6)
-    assert on_floor > 0
+    assert on_floor, "this fixture no longer touches the floor, so it cannot test the note about it"
     assert f"front {on_floor} of {len(front)}" in floor_notes[0]
 
 
@@ -130,7 +134,10 @@ def test_a_car_inside_the_envelope_is_not_labelled_extrapolated():
     }
     payload = _solve_dynamic_lap_payload(_request(vehicle=fsae))
     front = payload["telemetry"]["ride_height_front_mm"]
-    assert min(front) > 20.0, "this fixture is only meaningful while the car stays inside the envelope"
+    # The envelope floor is the aero map's own, not a literal here: this is the same map
+    # class the solver builds its aero from.
+    envelope_floor_mm = MultidimensionalAeroMap.rh_min_mm
+    assert min(front) > envelope_floor_mm, "this fixture is only meaningful while the car stays inside the envelope"
     assert not [w for w in payload["solver_warnings"] if w.startswith("Aerodynamic model extrapolated")]
     assert payload["validity_record"]["status"] == "SIMULATION_ESTIMATE"
     assert payload["validity_record"]["extrapolation_status"] is False
