@@ -52,7 +52,11 @@ The studio can run as a Render **static site**, which consumes no instance hours
 because 750 hours over 31 days is 24.19 a day: exactly one always-awake service.
 Two services awake is 2.0x and cannot fit; one is fine.
 
-What the dashboard needs for a static site built from this repo:
+What the dashboard needs for a static site built from this repo. The same
+rules are checked in as `frontend/static-site.rules.json`, because these
+settings used to live in `next.config.mjs` where a test could read them, and
+the tests now read that file. If the dashboard and the file disagree, the file
+is what the repo believes it deployed.
 
 | Setting | Value |
 | --- | --- |

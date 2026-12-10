@@ -37,7 +37,6 @@ import {
   SAMPLE_TELEMETRY_DATASETS,
   isSampleTelemetryFilename,
 } from "../lib/sampleTelemetry";
-import nextConfig from "../next.config.mjs";
 
 const FRONTEND_ROOT = path.resolve(import.meta.dirname, "..");
 
@@ -173,8 +172,12 @@ describe("Sample Telemetry Renames, Badge & Legacy Route Cleanup", () => {
       fs.existsSync(path.join(FRONTEND_ROOT, "app", "engineering-memory", "page.tsx"))
     ).toBe(true);
 
-    const redirects = await nextConfig.redirects?.();
-    expect(redirects).toEqual(
+    // The redirect is a Render dashboard rule now: a static export has no
+    // next.config redirects(). static-site.rules.json is the checked-in copy.
+    const rules = JSON.parse(
+      fs.readFileSync(path.join(FRONTEND_ROOT, "static-site.rules.json"), "utf-8")
+    );
+    expect(rules.redirects).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           source: "/alternative-to-msc-adams",

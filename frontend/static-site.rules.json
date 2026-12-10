@@ -1,0 +1,24 @@
+{
+  "_comment": "The dashboard configuration a static site needs, in one place a test can read. Render does not apply this file; DEPLOY-FREE.md says which dashboard screen each block belongs on. It exists because these rules used to live in next.config.mjs, where a test could read them, and moving them into a dashboard would otherwise have left them unguarded.",
+  "headers": [
+    {
+      "source": "/:path*",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "X-Frame-Options", "value": "DENY" },
+        { "key": "Referrer-Policy", "value": "strict-origin-when-cross-origin" },
+        { "key": "Permissions-Policy", "value": "camera=(), microphone=(), geolocation=()" }
+      ]
+    }
+  ],
+  "redirects": [
+    { "source": "/lapsim", "destination": "/lap-sim", "permanent": false },
+    { "source": "/login", "destination": "/auth/login", "permanent": false },
+    { "source": "/alternative-to-msc-adams", "destination": "/", "permanent": false },
+    { "source": "/7dof", "destination": "/full-car", "permanent": false }
+  ],
+  "rewrites": [
+    { "source": "/api/*", "destination": "<API origin>/api/*", "action": "Rewrite" },
+    { "source": "/report/*", "destination": "<API origin>/api/v1/reports/*/preview", "action": "Rewrite" }
+  ]
+}
