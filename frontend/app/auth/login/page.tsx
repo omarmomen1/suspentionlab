@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useAuth, resolveApiUrl } from "../../../contexts/AuthContext";
 import { loginPageAction } from "../../../lib/loginPageGate";
+import { isNetworkFailure, NETWORK_FAILURE_MESSAGE } from "../../../lib/apiProblem";
 import { Eye, EyeOff, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
@@ -57,7 +58,9 @@ export default function LoginPage() {
         router.push(userObj?.redirect_url || "/quarter-car");
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Login failed");
+      // A request that never got an answer is not a rejected password. The page cannot
+      // tell a starting server from a dropped connection, so it says neither.
+      setError(isNetworkFailure(err) ? NETWORK_FAILURE_MESSAGE : err instanceof Error ? err.message : "Login failed");
     } finally {
       setLoading(false);
     }

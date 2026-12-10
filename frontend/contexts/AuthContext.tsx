@@ -6,6 +6,7 @@ import { hasSessionHint } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
+import { isUnansweredProblem, NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -226,6 +227,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
+      // A 5xx with no problem document came from something in between, not from the
+      // API, so the login never reached it. "Login failed" would read as a rejected
+      // password; say what the page can actually know.
+      if (isUnansweredProblem({ status: res.status, requestId: err.request_id })) {
+        throw new Error(NETWORK_FAILURE_MESSAGE);
+      }
       throw new Error(err.detail ?? "Login failed");
     }
     // Server sets HttpOnly sl_token / sl_refresh_token cookies; the token in the
