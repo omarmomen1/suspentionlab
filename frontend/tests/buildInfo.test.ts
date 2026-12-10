@@ -1,4 +1,6 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   buildIdentityBody,
@@ -9,6 +11,7 @@ import {
   resolveBackendOrigin,
   UNKNOWN,
 } from "../lib/build-info";
+import type { BuildRecord } from "../lib/build-info";
 
 const SHA = "9cdc8cae11bfb1bc98f35d278f8f1adb16246fae";
 
@@ -57,69 +60,23 @@ describe("build identity", () => {
   });
 });
 
-describe("GET /health", () => {
-  const backendBody = {
-    status: "alive",
-    build: { commit: SHA, build_time: "2026-12-07T02:00:50Z", native_core_loaded: true },
-  };
+describe("the deploy-proof artefact the audit lane reads", () => {
+  // A static site has no /health route to ask and no server to answer 503, so the
+  // deploy proof is a file: <origin>/build-info.json, written by
+  // scripts/write-build-info.mjs in prebuild. These assertions are the contract the
+  // audit lane depends on - a rename or a dropped field should fail here, not in
+  // the lane at 2am.
+  const file = join(__dirname, "..", "public", "build-info.json");
 
-  beforeEach(() => {
-    vi.resetModules();
-    // The generated record has no backend_origin in a test build; the runtime env
-    // is the fallback the route uses, so point it at a backend for these cases.
-    process.env.BACKEND_URL = "https://backend.example.com";
+  it("exists at public/build-info.json, because that is the URL the lane curls", () => {
+    expect(existsSync(file), `missing ${file} - run npm run prebuild`).toBe(true);
   });
 
-  afterEach(() => {
-    vi.unstubAllGlobals();
-    delete process.env.BACKEND_URL;
-  });
-
-  it("answers 200 with the baked commit and the backend build block", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => new Response(JSON.stringify(backendBody), { status: 200, headers: { "content-type": "application/json" } })),
-    );
-    const { GET } = await import("../app/health/route");
-    const res = await GET();
-    expect(res.status).toBe(200);
-    expect(res.headers.get("cache-control")).toBe("no-store");
-    const body = await res.json();
-    expect(body.commit).toMatch(/^[0-9a-f]{7,64}$/);
-    expect(body.status).toBe("ok");
-    expect(typeof body.built_at).toBe("string");
-    expect(typeof body.started_at).toBe("string");
-    expect(body.backend.reachable).toBe(true);
-    expect(body.backend.commit).toBe(SHA);
-    expect(body.backend.native_core_loaded).toBe(true);
-  });
-
-  it("still answers 200 when the backend is down, and says so", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("connect ECONNREFUSED");
-      }),
-    );
-    const { GET } = await import("../app/health/route");
-    const res = await GET();
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.backend.reachable).toBe(false);
-    expect(body.backend.error).toContain("ECONNREFUSED");
-  });
-
-  it("answers 503 from /ready when the backend is unreachable", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn(async () => {
-        throw new Error("connect ECONNREFUSED");
-      }),
-    );
-    const { GET } = await import("../app/ready/route");
-    const res = await GET();
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body.ready).toBe(false);
+  it("names the service, a real commit and a baked timestamp", () => {
+    const record = JSON.parse(readFileSync(file, "utf-8")) as BuildRecord;
+    expect(record.service).toBe("suspensionlab-studio");
+    expect(normaliseTimestamp(record.built_at)).not.toBe(UNKNOWN);
+    expect(normaliseCommit(record.commit)).toMatch(/^[0-9a-f]{7,64}$/);
+    expect(identityStatus(record)).toBe("ok");
   });
 });

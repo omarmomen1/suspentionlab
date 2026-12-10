@@ -18,13 +18,16 @@
  * and `npm test` through their pre-scripts.
  */
 import { execFileSync } from "node:child_process";
-import { writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const frontendRoot = join(here, "..");
 const outFile = join(frontendRoot, "lib", "build-info.generated.json");
+// The same facts as a static asset. A static site has no /health route to ask,
+// so the deploy proof has to be a file a curl can read: <origin>/build-info.json.
+const publicFile = join(frontendRoot, "public", "build-info.json");
 
 // Order matters: the host that is actually building us first.
 const COMMIT_ENV_CHAIN = [
@@ -78,6 +81,8 @@ const record = {
 };
 
 writeFileSync(outFile, JSON.stringify(record, null, 2) + "\n");
+mkdirSync(join(frontendRoot, "public"), { recursive: true });
+writeFileSync(publicFile, JSON.stringify(record, null, 2) + "\n");
 console.log(
   `[build-info] commit=${record.commit} source=${record.commit_source} built_at=${record.built_at} backend=${record.backend_origin || "(unset)"}`,
 );

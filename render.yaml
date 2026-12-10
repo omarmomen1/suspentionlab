@@ -1,8 +1,20 @@
 # Render Blueprint: the free-plan home for the SuspensionLab frontend.
 #
-# The frontend stays a real Next.js server. middleware.ts runs the JWT route
-# guard and next.config.mjs rewrites /api/* to BACKEND_URL, which is what keeps
-# the session cookie first-party. Do not replace this with a static export.
+# This file still describes the live web service. A static-site variant of the
+# studio is built on the static-studio-export branch: next.config.mjs exports
+# statically and the /api/* proxy is a Render dashboard rewrite rule instead.
+#
+# The previous note here said "Do not replace this with a static export", and it
+# gave the right reason - the proxy is what keeps the session cookie first-party
+# - but the fact was never tested. It was tested on 2026-12-10 against a
+# throwaway static site with one rewrite rule (/api/* -> the API origin): a
+# register POST returned 201 with Set-Cookie on the static site's own origin,
+# /auth/me then answered 200 with the HttpOnly session cookie, and a
+# CSRF-protected POST answered 422 with the X-CSRF-Token header and 401 without
+# it. A dashboard rewrite proxies server-side, so the browser never sees the API
+# origin and the cookie stays first-party. The export is therefore viable; what
+# it costs is /health and /ready (replaced by public/build-info.json), the
+# server-rendered report metadata (moved to the API), and the middleware guard.
 #
 # The API is not in this file. DEPLOY-FREE.md covers its two free options
 # (Hugging Face Docker Space, or the commented service at the bottom).

@@ -35,13 +35,19 @@ describe("Enterprise Cleanup — Typography, Lime Sweep & Security Headers", () 
     expect(layout).toContain("selection:bg-signal");
   });
 
-  it("adds security headers in next.config.mjs", () => {
-    const cfg = read("next.config.mjs");
-    expect(cfg).toContain("async headers()");
-    expect(cfg).toContain("X-Content-Type-Options");
-    expect(cfg).toContain("X-Frame-Options");
-    expect(cfg).toContain("Referrer-Policy");
-    expect(cfg).toContain("Permissions-Policy");
+  it("keeps the security headers, now in the static-site rules the dashboard mirrors", () => {
+    // next.config.mjs cannot set headers on a static site, so they moved to the
+    // Render dashboard. static-site.rules.json is the checked-in copy a test can
+    // read; DEPLOY-FREE.md says where each block goes.
+    const rules = JSON.parse(read("static-site.rules.json"));
+    const keys = rules.headers.flatMap((h: { headers: { key: string }[] }) => h.headers.map((x) => x.key));
+    expect(rules.headers[0].source).toBe("/:path*");
+    for (const k of ["X-Content-Type-Options", "X-Frame-Options", "Referrer-Policy", "Permissions-Policy"]) {
+      expect(keys, `security header ${k} went missing`).toContain(k);
+    }
+    // And it must not have quietly come back as a Next config block that a static
+    // export would ignore.
+    expect(read("next.config.mjs")).not.toContain("async headers()");
   });
 
   it("provides distinct <title> metadata layout.tsx on all key studio routes", () => {
