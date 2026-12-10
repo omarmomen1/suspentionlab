@@ -294,27 +294,50 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
     };
   }
 
-  // 3. Rate Limit / Quota Exceeded
-  if (detail.toLowerCase().includes("rate limit") || detail.toLowerCase().includes("quota") || detail.toLowerCase().includes("429")) {
-    const cause = "Concurrent simulation limit for your workspace plan tier has been reached.";
-    const impact = "Simulation compute job rejected or throttled by API gateway / Redis worker queue.";
-    const nextAction = "Wait for active simulation jobs to complete or cancel stale jobs in the Workspace.";
+  // 3. The plan's allowance refused this run. The status decides which refusal this is, not the
+  //    words in the message: 402 is the month's allowance and 429 is the concurrency cap.
+  //    Matching on text is what made a lease refusal read as a quota problem, and it is what
+  //    threw away the server's own sentence - the only text that knows which guard fired.
+  // Only a sentence counts as the server's answer. A body with no detail at all leaves the raw
+  // JSON here, and reading that out to a visitor would be the same fault in a new costume.
+  const rawDetail = typeof detail === "string" ? detail.trim() : "";
+  const serverSentence = rawDetail && !rawDetail.startsWith("{") ? rawDetail : "";
+  const looksLikeAllowanceRefusal =
+    detailText.toLowerCase().includes("rate limit") ||
+    detailText.toLowerCase().includes("quota") ||
+    detailText.toLowerCase().includes("429");
+  if (status === 402 || status === 429 || looksLikeAllowanceRefusal) {
+    const quotaRefusal = status === 402 || (!status && /quota/i.test(detailText));
+    const fallbackCause = quotaRefusal
+      ? "This workspace has used its monthly simulation allowance."
+      : "This account's concurrency limit is already in use by a run that has not finished.";
+    // The server's sentence wins when it sent one. "Your plan allows 1 run at a time" or
+    // "500 of 500 runs used" is the refusal that actually happened; the fallback above covers
+    // only a body that carries no usable detail.
+    const cause = serverSentence || fallbackCause;
+    const impact =
+      "The run was not started: the request was throttled before any solver ran, so nothing was computed and no allowance was spent on it.";
+    const nextAction = quotaRefusal
+      ? "Wait for the allowance to reset, or upgrade the plan for more runs."
+      : "Wait for that run to finish, then run this again.";
     return {
       cause,
       impact,
       nextAction,
       what: "Compute Governance & Worker Quota",
-      where: "Redis Worker Queue / API Gateway",
+      where: quotaRefusal
+        ? "Plan allowance (monthly simulation quota)"
+        : "Concurrency cap (admission control)",
       why: cause,
       whatToDo: nextAction,
-      whatFailed: "Compute Worker Queue Allocation",
+      whatFailed: quotaRefusal ? "Monthly simulation allowance" : "Concurrency slot",
       whyFailed: cause,
-      whatRemainsValid: "All prior completed simulation runs and baseline KPI caches.",
-      whatCannotBeClaimed: "Real-time dispatch guarantee for queued simulation tasks.",
+      whatRemainsValid: "Every earlier result on this page, and the inputs you set.",
+      whatCannotBeClaimed: "Any result from this run: it was refused before it started.",
       whatUserCanDoNext: nextAction,
-      code: "QUOTA_EXCEEDED",
+      code: quotaRefusal ? "QUOTA_EXCEEDED" : "CONCURRENCY_CAP",
       requestId,
-      rawDetails: detail,
+      rawDetails: detailText,
       severity: "SYSTEM",
     };
   }
