@@ -19,17 +19,22 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import uuid
 from typing import Any
 
 import numpy as np
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, Header, HTTPException, Response
+from fastapi.responses import JSONResponse
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.physics.exceptions import MathConvergenceError, PhysicsValidationError
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
 from suspensionlab.shared.models import SimulateRequest, PlanTier
 from pydantic import BaseModel
+from suspensionlab.backend.api.routes.run_unit import RUN_ID_HEADER, open_run, settle
+from suspensionlab.backend.api.routes.solver_gate import solver_gate_admission_only
+from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_plan, verify_api_key
-from fastapi import Depends
 
 logger = logging.getLogger(__name__)
 # SL-02: /setup-sensitivity is a PRO studio in the UI (PlanGate required="PRO").
@@ -166,8 +171,15 @@ def _build_sensitivities(
     return sensitivities
 
 
-@router.post("/sensitivity")
-async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
+class TornadoSolveFailed(Exception):
+    """The sweep could not produce an answer, with the status the API should answer."""
+
+    def __init__(self, message: str, status_code: int = 500) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
+
+async def run_tornado_solve(payload: SimulateRequest) -> dict[str, Any]:
     """
     Parametric Sensitivity Analysis — Tornado Chart Data
 
@@ -177,6 +189,9 @@ async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
         S_i = (KPI_+ - KPI_-) / (2 * DELTA * KPI_base)
 
     Returns ranked sensitivity bars for each KPI, ready for a tornado chart.
+
+    This is the solve with no transport in it: the inline path and the background run
+    opened by POST /sensitivity both call it, so the two cannot drift apart.
     """
     base_params_dict = payload.params.model_dump()
     profile_dict = payload.profile.model_dump()
@@ -192,9 +207,9 @@ async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
             _run_one(base_params_dict, profile_dict), BASELINE_DEADLINE_S
         )
     except (ValueError, PhysicsValidationError, MathConvergenceError) as e:
-        raise HTTPException(status_code=422, detail=f"Baseline simulation failed: {e}")
+        raise TornadoSolveFailed(f"Baseline simulation failed: {e}", status_code=422)
     except asyncio.TimeoutError:
-        raise HTTPException(status_code=504, detail="Baseline simulation timed out.")
+        raise TornadoSolveFailed("Baseline simulation timed out.", status_code=504)
 
     # Run all perturbations concurrently. One perturbed run that fails or cannot be formed
     # must not erase the rest of the chart, and it must not be reported as a zero
@@ -246,6 +261,134 @@ async def sensitivity_analysis(payload: SimulateRequest) -> dict[str, Any]:
         "n_simulations":   len(jobs) + 1,
         "n_perturbations_not_computed": len(unavailable),
     }
+
+
+class TornadoRequest(SimulateRequest):
+    """The solve request plus the one transport switch this route has.
+
+    ``async_run`` defaults to true: the sweep is submitted, answered 202, and polled
+    with the run id that answer carries. ``false`` keeps the old single-response
+    behaviour for callers that cannot poll (the SDK, a script), and accepts the risk
+    that anything in front of the API may cut a request held open that long.
+    """
+
+    async_run: bool = True
+
+
+#: The tornado is submit-then-poll, so it has its own include: admission here, and the
+#: trial run is billed by the poll that hands the answer over (services/tornado_runs.py),
+#: never by the request that merely started the work.
+tornado_router = APIRouter(dependencies=[Depends(require_plan(PlanTier.PRO))])
+
+#: Reading a stored answer runs no solver and spends nothing, so the poll carries no
+#: solver gate: a trial that expires between submit and poll still receives the answer
+#: it is about to be charged for.
+tornado_poll_router = APIRouter(dependencies=[Depends(require_plan(PlanTier.PRO))])
+
+
+@tornado_router.post("/sensitivity")
+async def sensitivity_analysis(
+    payload: TornadoRequest,
+    response: Response,
+    x_run_id: str | None = Header(default=None, alias=RUN_ID_HEADER),
+    user: Any = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
+    _admission: Any = Depends(solver_gate_admission_only),
+) -> Any:
+    """Run the tornado: submit it and poll, or run it inline when asked to.
+
+    A sweep is thirteen quarter-car solves, measured at 23.7 s in production, and any
+    proxy in front of this API can cut a request held open that long: the studio's own
+    rewrite hop gives up at 30 s and answers 500 text/plain. So the default answer is
+    202 with a run id the client keeps and polls. Present that id again and the same
+    run answers, whether it is still solving or already finished, so the retry that
+    follows a dropped connection never opens or pays for a second run.
+    """
+    run_id = None
+    if x_run_id:
+        try:
+            run_id = uuid.UUID(str(x_run_id))
+        except (ValueError, AttributeError, TypeError):
+            raise HTTPException(status_code=400, detail="This run id is not one this account opened.")
+
+    if payload.async_run is False:
+        # The old single-response path, kept for callers that cannot poll. Same billing
+        # rule as the polled path: one trial run, recorded only after the solve produced
+        # an answer, and committed before the response leaves.
+        run = await open_run(db, user, x_run_id)
+        try:
+            result = await run_tornado_solve(payload)
+        except TornadoSolveFailed as failed:
+            raise HTTPException(status_code=failed.status_code, detail=str(failed))
+        return await settle(db, user, run, result, response)
+
+    from suspensionlab.backend.services import tornado_runs
+    from suspensionlab.backend.services.compute_governance import PLAN_QUOTAS
+
+    plan = str(getattr(user, "plan", None) or "free").lower()
+    quota = PLAN_QUOTAS.get(plan, PLAN_QUOTAS["free"]).max_concurrent_jobs
+    try:
+        job = await tornado_runs.submit(
+            db,
+            user=user,
+            request_data=payload.model_dump(exclude={"async_run"}),
+            solver=_solve_from_stored_params,
+            run_id=run_id,
+            max_concurrent=quota,
+        )
+    except tornado_runs.RunIdNotMine:
+        raise HTTPException(status_code=400, detail="This run id is not one this account opened.")
+    except tornado_runs.TornadoRunBusy as busy:
+        raise HTTPException(
+            status_code=429,
+            detail={
+                "message": str(busy),
+                "run_id": busy.active_run_id,
+                "poll": f"/api/v1/sensitivity/runs/{busy.active_run_id}",
+            },
+        )
+
+    view = tornado_runs.public_status(job)
+    return JSONResponse(
+        status_code=202,
+        content={
+            "run_id": str(job.id),
+            "status": view["status"],
+            "poll": f"/api/v1/sensitivity/runs/{job.id}",
+        },
+        headers={RUN_ID_HEADER: str(job.id)},
+    )
+
+
+async def _solve_from_stored_params(request_data: dict[str, Any]) -> dict[str, Any]:
+    """The solve a background run executes, rebuilt from the row's stored inputs."""
+    return await run_tornado_solve(SimulateRequest(**request_data))
+
+
+@tornado_poll_router.get("/sensitivity/runs/{run_id}")
+async def get_tornado_run(
+    run_id: str,
+    user: Any = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
+) -> dict[str, Any]:
+    """Poll one submitted sweep.
+
+    Answers queued, running, the finished chart, or the failure with the solver's own
+    words. A run whose heartbeat stopped is reported failed with that reason rather
+    than as running forever. The poll that first returns a finished chart records the
+    trial run, once; every later poll returns the same chart and charges nothing.
+    """
+    from suspensionlab.backend.services import tornado_runs
+
+    try:
+        rid = uuid.UUID(run_id)
+    except (ValueError, AttributeError, TypeError):
+        raise HTTPException(status_code=404, detail="No such run.")
+    view = await tornado_runs.read_status(db, user=user, run_id=rid)
+    if view is None:
+        raise HTTPException(status_code=404, detail="No such run.")
+    return view
+
 
 class IsoHeatmapRequest(BaseModel):
     params: QuarterCarParams

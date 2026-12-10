@@ -305,6 +305,28 @@ app.include_router(
     dependencies=[Depends(verify_api_key), Depends(solver_gate), Depends(RateLimiter("rate_limit_simulate"))],
 )
 
+# The tornado is submit-then-poll (routes/sensitivity.py, services/tornado_runs.py):
+# the submit admits the work and answers 202 with a run id, and the trial run is billed
+# by the poll that hands the answer over. So this include carries the gate without its
+# charge; a solve the proxy drops on the way back is never billed for an answer the
+# client did not receive.
+from suspensionlab.backend.api.routes.sensitivity import tornado_poll_router, tornado_router
+from suspensionlab.backend.api.routes.solver_gate import solver_gate_admission_only
+app.include_router(
+    tornado_router,
+    prefix="/api/v1",
+    dependencies=[
+        Depends(verify_api_key),
+        Depends(solver_gate_admission_only),
+        Depends(RateLimiter("rate_limit_simulate")),
+    ],
+)
+app.include_router(
+    tornado_poll_router,
+    prefix="/api/v1",
+    dependencies=[Depends(verify_api_key), Depends(RateLimiter("rate_limit_simulate"))],
+)
+
 
 # User settings route
 app.include_router(users.router, prefix="/api/v1", dependencies=[Depends(RateLimiter("rate_limit_login"))])
