@@ -6,7 +6,11 @@ Token format:
 
 Where:
     - TIER_TAG is "PRO" (PlanTier.PRO) or "ENT" (PlanTier.ENTERPRISE)
-    - payload JSON encodes {"plan": "PRO" | "ENTERPRISE", "max_uses": int, "exp": int, "jti": str}
+    - payload JSON encodes {"plan": "PRO" | "ENTERPRISE", "exp": int, "jti": str}
+
+A key is redeemable exactly once: `uq_users_gumroad_license_key` refuses a second
+account. Older keys carry a `max_uses` claim from before that was true; it is
+ignored on verify rather than advertised as a limit the product does not have.
     - sig_b64url is HMAC-SHA256 over f"SLPRO-{TIER_TAG}-{payload_b64url}"
 """
 from __future__ import annotations
@@ -47,7 +51,6 @@ class LicenseExpiredError(LicenseKeyError):
 @dataclass(frozen=True)
 class VerifiedLicense:
     plan: PlanTier
-    max_uses: int
     exp: int
     jti: Optional[str] = None
 
@@ -121,7 +124,6 @@ def get_license_signing_secret(override: Optional[str] = None) -> str:
 def generate_license_key(
     plan: str | PlanTier,
     *,
-    max_uses: int = 1,
     exp: Optional[int] = None,
     days: int = 365,
     secret_override: Optional[str] = None,
@@ -129,8 +131,6 @@ def generate_license_key(
 ) -> str:
     """Create an HMAC-SHA256 signed SLPRO-PRO-... or SLPRO-ENT-... license key."""
     target_plan = normalize_license_plan(plan)
-    if isinstance(max_uses, bool) or not isinstance(max_uses, int) or max_uses < 1:
-        raise ValueError("max_uses must be an integer >= 1.")
     if exp is None:
         if days < 1:
             raise ValueError("days must be >= 1 when exp is not provided.")
@@ -144,7 +144,6 @@ def generate_license_key(
     tier_tag = _PLAN_TO_TAG[target_plan]
     payload = {
         "plan": target_plan.value,
-        "max_uses": max_uses,
         "exp": exp_ts,
         "jti": jti or secrets.token_hex(6),
     }
@@ -204,10 +203,8 @@ def verify_license_key(
     if _TAG_TO_PLAN[tier_tag] != plan_tier:
         raise LicenseInvalidError("License tier tag does not match payload plan.")
 
-    max_uses = payload.get("max_uses")
-    if isinstance(max_uses, bool) or not isinstance(max_uses, int) or max_uses < 1:
-        raise LicenseInvalidError("Invalid max_uses in license key.")
-
+    # A legacy payload may still carry "max_uses". Nothing enforces it and a key
+    # is redeemable once, so it is ignored rather than validated as a limit.
     exp = payload.get("exp")
     if isinstance(exp, bool) or not isinstance(exp, (int, float)):
         raise LicenseInvalidError("Missing or invalid expiration in license key.")
@@ -219,7 +216,6 @@ def verify_license_key(
     jti_val = payload.get("jti")
     return VerifiedLicense(
         plan=plan_tier,
-        max_uses=max_uses,
         exp=int(exp),
         jti=str(jti_val) if jti_val is not None else None,
     )

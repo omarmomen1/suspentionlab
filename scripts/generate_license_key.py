@@ -4,7 +4,7 @@ CLI utility to mint self-issued signed SuspensionLab license keys.
 
 Examples:
     python scripts/generate_license_key.py --plan PRO --days 30
-    python scripts/generate_license_key.py --plan ENTERPRISE --days 365 --max-uses 10
+    python scripts/generate_license_key.py --plan ENTERPRISE --days 365
     python scripts/generate_license_key.py --plan ENT --days 365 --raw
 """
 from __future__ import annotations
@@ -49,12 +49,6 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         help="Explicit Unix timestamp for expiration (overrides --days).",
     )
     parser.add_argument(
-        "--max-uses",
-        type=int,
-        default=1,
-        help="Maximum uses encoded in the license payload (default: 1).",
-    )
-    parser.add_argument(
         "--secret",
         default=None,
         help="Optional signing secret override (defaults to settings.jwt_secret_key / JWT_SECRET_KEY / JWT_KEYS).",
@@ -74,7 +68,6 @@ def main(argv: list[str] | None = None) -> int:
         exp_ts = args.exp if args.exp is not None else int(time.time()) + args.days * 86400
         key = generate_license_key(
             plan_tier,
-            max_uses=args.max_uses,
             exp=exp_ts,
             secret_override=args.secret,
         )
@@ -88,7 +81,6 @@ def main(argv: list[str] | None = None) -> int:
 
     expires_iso = datetime.fromtimestamp(exp_ts, tz=timezone.utc).isoformat()
     print(f"Plan:      {plan_tier.value}")
-    print(f"Max Uses:  {args.max_uses}")
     print(f"Expires:   {expires_iso}")
     print(f"Key:       {key}")
     return 0

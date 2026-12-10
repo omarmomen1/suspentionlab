@@ -270,6 +270,41 @@ async def record_revoked_jti(jti: str, exp: float | int | None, reason: str) -> 
         pass  # durable persistence is best effort; Redis/memory already hold it
 
 
+async def revoke_jti(
+    jti: str,
+    exp: float | int | None,
+    reason: str = "revoked",
+    user_id: str | None = None,
+) -> None:
+    """Kill a jti in every store a check reads: memory, the durable table, Redis.
+
+    Logout, admin revocation and licence-key revocation all come through here so
+    a jti cannot be dead in one store and live in another. Redis is written only
+    while the token is still inside its lifetime, because the entry would expire
+    with the token anyway.
+    """
+    if not jti:
+        return
+    TokenRevocationRegistry.revoke_jti(jti)
+    await record_revoked_jti(jti, exp, reason)
+    if not exp:
+        return
+    now = datetime.now(timezone.utc).timestamp()
+    ttl = int(float(exp) - now)
+    if ttl <= 0:
+        return
+    try:
+        from suspensionlab.backend.core.redis_client import get_async_redis_conn
+        async_redis = get_async_redis_conn()
+        if async_redis:
+            val = json.dumps(
+                {"jti": jti, "user_id": user_id, "exp": exp, "reason": reason, "revoked_at": now}
+            )
+            await async_redis.setex(f"revoked:{jti}", ttl, val)
+    except Exception:
+        pass  # Redis is the fast path; the durable row above is the fallback.
+
+
 def get_public_jwks() -> dict[str, Any]:
     """Export public JWKS (JSON Web Key Set) metadata for internal verification."""
     keys = get_jwt_keys()

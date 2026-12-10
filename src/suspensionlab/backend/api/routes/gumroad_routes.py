@@ -27,8 +27,10 @@ from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.organization import Organization
 from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.trial import Trial
+from suspensionlab.backend.database.models.revoked_token import RevokedToken
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.security.auth import verify_api_key, PlanTier
+from suspensionlab.backend.security.jwt_utils import is_jti_revoked
 from suspensionlab.backend.security.license_keys import (
     LicenseConfigError,
     LicenseExpiredError,
@@ -268,6 +270,29 @@ async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier]:
     )
 
 
+async def _license_jti_revoked(db: AsyncSession, jti: str | None) -> bool:
+    """True when this licence jti has been killed.
+
+    The fast revocation paths (in-memory registry, Redis) are asked first, then
+    the durable revoked_tokens table through the request's own session. The
+    second read is not decoration: is_jti_revoked() answers False when its own
+    database fallback cannot be read, and a revocation check that fails open is
+    not a check.
+
+    Redis is optional here. With REDIS_URL unset the connection is None and the
+    durable row is what refuses the key. If that row cannot be read at all, the
+    request errors before anything is upgraded, which is the deliberate posture
+    for this route: a refused redemption can be retried by the customer, while
+    an account upgraded on a revoked key cannot be un-upgraded quietly.
+    """
+    if not jti:
+        return False
+    if await is_jti_revoked(jti):
+        return True
+    hit = await db.execute(select(RevokedToken.jti).where(RevokedToken.jti == jti))
+    return hit.scalar_one_or_none() is not None
+
+
 @router.post("/verify-license", response_model=LicenseVerificationResponse)
 @router.post("/gumroad/verify-license", response_model=LicenseVerificationResponse)
 async def verify_gumroad_license(
@@ -294,6 +319,11 @@ async def verify_gumroad_license(
             raise HTTPException(status_code=400, detail="This license key has expired.")
         except LicenseInvalidError:
             raise HTTPException(status_code=400, detail="Invalid or tampered license key.")
+
+        # A revoked key is refused before anything is upgraded. The jti is the
+        # only handle that can kill one key without reissuing everyone else's.
+        if await _license_jti_revoked(db, verified.jti):
+            raise HTTPException(status_code=403, detail="This license key has been revoked.")
 
         existing = await db.execute(
             select(User.id).where(User.gumroad_license_key == license_key)
