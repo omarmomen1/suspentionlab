@@ -10,7 +10,7 @@ async function capture() {
   }
 
   console.log('1. Authenticating via API to get authentic PRO JWT session...');
-  const loginRes = await fetch('https://suspensionlab-api.vercel.app/api/v1/auth/login', {
+  const loginRes = await fetch('https://suspensionlab-api-docker.onrender.com/api/v1/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email: requiredEnv('SL_AUDIT_EMAIL'), password: requiredEnv('SL_AUDIT_PASSWORD') })
@@ -47,7 +47,7 @@ async function capture() {
     {
       name: 'sl_token',
       value: token,
-      domain: 'suspensionlab-studio.vercel.app',
+      domain: 'suspensionlab-studio.onrender.com',
       path: '/',
       httpOnly: false,
       secure: true,
@@ -61,7 +61,7 @@ async function capture() {
   // Screenshot 1 & 2: Lap Sim Top & Bottom
   // --------------------------------------------------------------------------
   console.log('3. Navigating to /lap-sim...');
-  await page.goto('https://suspensionlab-studio.vercel.app/lap-sim', { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.goto('https://suspensionlab-studio.onrender.com/lap-sim', { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(4000);
 
   // If simulation button is present, trigger it and wait for results
@@ -108,7 +108,7 @@ async function capture() {
   // Screenshot 3: Correlation
   // --------------------------------------------------------------------------
   console.log('4. Navigating to /correlation...');
-  await page.goto('https://suspensionlab-studio.vercel.app/correlation', { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.goto('https://suspensionlab-studio.onrender.com/correlation', { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(4000);
 
   // Wait for correlation chart SVG elements to render
@@ -123,7 +123,7 @@ async function capture() {
   // Screenshot 4: AI Engineer
   // --------------------------------------------------------------------------
   console.log('5. Navigating to /ai-engineer...');
-  await page.goto('https://suspensionlab-studio.vercel.app/ai-engineer', { waitUntil: 'domcontentloaded', timeout: 45000 });
+  await page.goto('https://suspensionlab-studio.onrender.com/ai-engineer', { waitUntil: 'domcontentloaded', timeout: 45000 });
   await page.waitForTimeout(3000);
 
   const query = 'Solve front understeer while protecting front ride height at Spa-Francorchamps';

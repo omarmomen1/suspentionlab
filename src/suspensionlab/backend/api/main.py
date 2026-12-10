@@ -170,7 +170,7 @@ _cors_origins = list(settings.allow_origins_list)
 if _frontend_url and _frontend_url not in _cors_origins:
     _cors_origins.append(_frontend_url)
 # Pass B: extra production/preview origins are opt-in and explicit (comma-separated),
-# e.g. CORS_EXTRA_ORIGINS="https://suspensionlab-studio.vercel.app,https://preview-abc.vercel.app".
+# e.g. CORS_EXTRA_ORIGINS="https://suspensionlab-studio.onrender.com,https://preview-abc.vercel.app".
 _extra_origins = (os.environ.get("CORS_EXTRA_ORIGINS") or "").strip()
 for _o in [o.strip() for o in _extra_origins.split(",") if o.strip()]:
     if _o not in _cors_origins:

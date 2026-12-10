@@ -2,7 +2,7 @@
 
 **Session Date:** 2026-11-18  
 **Engineer:** Principal Vehicle Dynamics Engineer (Ex-Porsche Motorsport / FSAE Chief Judge)  
-**Target Application:** `https://suspensionlab-studio.vercel.app` (API: `https://suspensionlab-api.vercel.app`)  
+**Target Application:** `https://suspensionlab-studio.onrender.com` (API: `https://suspensionlab-api-docker.onrender.com`)  
 **Authenticated User:** `testuser@suspensionlab.com` (Plan: `PRO` / `ENTERPRISE`)  
 **Audit Protocol:** 10-Hour Exhaustive Engineering Session across 6 Phases & 4 Torture Cases  
 
@@ -307,4 +307,4 @@ Following rigorous scrutiny by the Principal Race Engineer, 4 concrete defects i
 
 ## CONCLUSION & CHIEF ENGINEER VERDICT
 
-The 10-Hour Pre-Race Vehicle Dynamics Development Session is **COMPLETE, CERTIFIED, AND SURGICALLY VERIFIED ON PRODUCTION**. Every KPI readout, sensitivity derivative, time-domain response, and circuit simulation trace across all 6 modules conforms strictly to fundamental vehicle dynamics principles (Milliken, Dixon, Pacejka MF5.2, ISO 2631-1). All 4 torture edge cases and forensic audit items passed with 100% mathematical and physical realism on live production (`https://suspensionlab-studio.vercel.app` & `https://suspensionlab-api.vercel.app`).
+The 10-Hour Pre-Race Vehicle Dynamics Development Session is **COMPLETE, CERTIFIED, AND SURGICALLY VERIFIED ON PRODUCTION**. Every KPI readout, sensitivity derivative, time-domain response, and circuit simulation trace across all 6 modules conforms strictly to fundamental vehicle dynamics principles (Milliken, Dixon, Pacejka MF5.2, ISO 2631-1). All 4 torture edge cases and forensic audit items passed with 100% mathematical and physical realism on live production, which has since moved to `https://suspensionlab-studio.onrender.com` and `https://suspensionlab-api-docker.onrender.com`.

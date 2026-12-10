@@ -19,7 +19,7 @@ def fetch_with_retry(req, max_retries=5, delay=2):
 # 1. Login
 print("Testing Login...")
 login_req = urllib.request.Request(
-    'https://suspensionlab-api.vercel.app/api/v1/auth/login',
+    'https://suspensionlab-api-docker.onrender.com/api/v1/auth/login',
     data=json.dumps({'email': os.environ["SL_AUDIT_EMAIL"], 'password': os.environ["SL_AUDIT_PASSWORD"]}).encode('utf-8'),
     headers={'Content-Type': 'application/json'},
     method='POST'
@@ -34,7 +34,7 @@ print("\nActivating PRO License...")
 pro_key = os.environ.get("SL_AUDIT_LICENSE_KEY", "").strip()
 if pro_key:
     act_req = urllib.request.Request(
-        'https://suspensionlab-api.vercel.app/api/v1/billing/verify-license',
+        'https://suspensionlab-api-docker.onrender.com/api/v1/billing/verify-license',
         data=json.dumps({'license_key': pro_key}).encode('utf-8'),
         headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {token}'},
         method='POST'
@@ -65,7 +65,7 @@ sim_payload = {
     }
 }
 sim_req = urllib.request.Request(
-    'https://suspensionlab-api.vercel.app/api/v1/simulate',
+    'https://suspensionlab-api-docker.onrender.com/api/v1/simulate',
     data=json.dumps(sim_payload).encode('utf-8'),
     headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {token}'},
     method='POST'
@@ -94,7 +94,7 @@ ai_payload = {
     }
 }
 ai_req = urllib.request.Request(
-    'https://suspensionlab-api.vercel.app/api/v1/ai/chat',
+    'https://suspensionlab-api-docker.onrender.com/api/v1/ai/chat',
     data=json.dumps(ai_payload).encode('utf-8'),
     headers={'Content-Type': 'application/json', 'Authorization': f'Bearer {token}'},
     method='POST'
