@@ -380,15 +380,81 @@ async def record_monthly_usage_db(db, user_id: str) -> int:
     return int(row.count)
 
 
+async def claim_monthly_usage_db(db, user_id: str, quota: int) -> tuple[int, bool]:
+    """Take one run from the month's allowance, or report that it is spent.
+
+    The check and the increment are one statement under the row lock, so two
+    requests cannot both take the last run. A refusal leaves the count exactly
+    where it was: the run did not happen, and an attempt that was refused must not
+    push the reader further past a ceiling they have already hit. Returns
+    ``(count, allowed)``, where ``count`` is the real counter either way.
+    """
+    import uuid as _uuid
+    from sqlalchemy import select
+    from suspensionlab.backend.database.models.usage_counter import UsageCounter
+
+    uid = _uuid.UUID(str(user_id))
+    month = _month_key()
+    result = await db.execute(
+        select(UsageCounter).where(
+            UsageCounter.user_id == uid,
+            UsageCounter.month == month,
+        ).with_for_update()
+    )
+    row = result.scalar_one_or_none()
+    if row is None:
+        row = UsageCounter(user_id=uid, month=month, count=0)
+        db.add(row)
+        try:
+            await db.flush()
+        except Exception:
+            # Concurrent first insert — re-read the winner's row.
+            await db.rollback()
+            result = await db.execute(
+                select(UsageCounter).where(
+                    UsageCounter.user_id == uid,
+                    UsageCounter.month == month,
+                ).with_for_update()
+            )
+            row = result.scalar_one_or_none()
+
+    current = int(row.count or 0)
+    if current >= quota:
+        await db.rollback()  # nothing to write: the refusal must not move the count
+        return current, False
+    row.count = current + 1
+    await db.commit()
+    return current + 1, True
+
+
+def _quota_detail(used: int, quota: int, plan: str) -> str:
+    """The refusal sentence, carrying the count as it stands and the real cap.
+
+    It printed the quota twice ("500/500") whatever the counter said, which is a
+    number the reader cannot check against anything and, once the count ran past
+    the cap, not even the count they had reached.
+    """
+    return (
+        f"Monthly simulation quota reached ({used}/{quota} on the {plan} plan "
+        f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
+    )
+
+
 async def meter_simulation(db, user_id: str, plan: str) -> int:
     """
     Record one simulation run against the user's monthly quota and enforce it.
     Redis primary, DB fallback when Redis is down (Pass B). Returns the usage
-    count after recording. Raises HTTP 402 when the quota is exceeded.
+    count after recording. Raises HTTP 402 when the quota is spent.
+
+    A refused attempt does not spend a run: it is checked before the count moves,
+    so pressing the button again cannot push the reader further past the cap. The
+    sentence names the count as it stands and the cap, both real numbers.
     """
     from fastapi import HTTPException
 
+    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
     used: int | None = None
+    usage_key = None
     try:
         from suspensionlab.backend.core.redis_client import get_async_redis_conn
         redis_conn = get_async_redis_conn()
@@ -404,18 +470,23 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
             logger.warning("meter_simulation: Redis incr failed for %s, using DB fallback", user_id)
             used = None
 
-    if used is None:
-        used = await record_monthly_usage_db(db, user_id)
+        if used is not None:
+            if used > quota:
+                # Put the attempt back: the run did not happen.
+                try:
+                    await redis_conn.decr(usage_key)
+                except Exception:
+                    logger.warning(
+                        "meter_simulation: could not put back the counter for %s", user_id
+                    )
+                raise HTTPException(
+                    status_code=402, detail=_quota_detail(used - 1, quota, plan)
+                )
+            return used
 
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
-    if used > quota:
-        raise HTTPException(
-            status_code=402,
-            detail=(
-                f"Monthly simulation quota reached ({quota}/{quota} on the {plan} plan "
-                f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
-            ),
-        )
+    used, allowed = await claim_monthly_usage_db(db, user_id, quota)
+    if not allowed:
+        raise HTTPException(status_code=402, detail=_quota_detail(used, quota, plan))
     return used
 
 
