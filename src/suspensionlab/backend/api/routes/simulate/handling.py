@@ -19,7 +19,7 @@ from typing import Any, Dict, List, Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
@@ -83,6 +83,41 @@ class AssumptionNotice(BaseModel):
     assumed_values: Optional[Dict[str, float]] = Field(
         None, description="Every figure when the assumption covers more than one, e.g. both roll center heights."
     )
+
+
+class HandlingDiagramResponse(BaseModel):
+    """The diagram answer, declared so a generated client can see its shape.
+
+    Without this the route publishes an empty 200 schema and ``assumption_notices`` exists only in
+    the endpoint's prose, which is how a client comes to invent the field. The physics blobs are
+    typed as objects on purpose: their contents are the model's answer and are documented by the
+    model, not by this envelope. ``extra="allow"`` means the envelope can never drop a key the
+    handler returns, so declaring the shape cannot change the payload.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    diagram: Dict[str, Any] = Field(..., description="The handling diagram: points, understeer gradient, limiting axle, roll centre heights used.")
+    validity: Dict[str, Any] = Field(..., description="Whether the answer is inside the model's validity envelope.")
+    provenance: Dict[str, Any] = Field(..., description="Where the answer came from: setup id, kinematics study, model version.")
+    assumptions_warnings: List[str] = Field(..., description="Every assumption the route made, as sentences. Unchanged since before assumption_notices existed.")
+    assumption_notices: List[AssumptionNotice] = Field(..., description="The same assumptions as objects a page can render, one per assumption.")
+
+
+class HandlingScenarioResponse(BaseModel):
+    """The scenario answer, declared so a generated client can see its shape. See HandlingDiagramResponse."""
+
+    model_config = ConfigDict(extra="allow")
+
+    scenario_type: str = Field(..., description="Which manoeuvre was run.")
+    v_kph: float = Field(..., description="Initial vehicle speed (km/h).")
+    steer_amplitude_deg: float = Field(..., description="Steering input amplitude (deg).")
+    metrics: Dict[str, Any] = Field(..., description="Scalar results: yaw rate gain, time constant, sideslip, load transfer.")
+    time_series: Dict[str, Any] = Field(..., description="Per-step traces, one array per channel.")
+    model_assumptions: Dict[str, Any] = Field(..., description="The model's own stated assumptions for this manoeuvre.")
+    validity: Dict[str, Any] = Field(..., description="Whether the answer is inside the model's validity envelope.")
+    assumptions_warnings: List[str] = Field(..., description="Every assumption the route made, as sentences. Unchanged since before assumption_notices existed.")
+    assumption_notices: List[AssumptionNotice] = Field(..., description="The same assumptions as objects a page can render, one per assumption.")
 
 
 class HandlingDiagramRequest(BaseModel):
@@ -403,7 +438,7 @@ async def simulate_handling(
         raise HTTPException(status_code=500, detail="Internal simulation error.")
 
 
-@router.post("/handling/diagram", dependencies=_PRO_ONLY)
+@router.post("/handling/diagram", response_model=HandlingDiagramResponse, dependencies=_PRO_ONLY)
 async def get_handling_diagram(
     req: HandlingDiagramRequest,
     response: Response,
@@ -487,7 +522,7 @@ async def get_handling_diagram(
         raise HTTPException(status_code=500, detail="Handling diagram calculation failed.")
 
 
-@router.post("/handling/scenario", dependencies=_PRO_ONLY)
+@router.post("/handling/scenario", response_model=HandlingScenarioResponse, dependencies=_PRO_ONLY)
 async def run_handling_scenario(
     req: HandlingScenarioRequest,
     response: Response,
