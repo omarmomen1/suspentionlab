@@ -251,6 +251,28 @@ _SCENARIO_AFFECTS: Dict[str, List[str]] = {
     "UNSPRUNG_MASS_ASSUMED": ["metrics", "time_series"],
     "WHEEL_RATE_ASSUMED": ["metrics", "time_series", "validity"],
 }
+# Compare and sweep, measured the same way, on a 1320 kg car with a 1.62 m track and 20000/10000
+# Nm/rad bars as setup A against the same car with the front bar at 40000 as setup B: solved once
+# with the assumed figure and once with a different one, whole payload diffed. Unsprung mass 100 ->
+# 37.5 kg per axle moved 2072 leaves, all inside diagram_a, diagram_b and metrics_summary. Wheel
+# rate 30000 -> 45000/52000 moved 1102 leaves in those three plus what_changed and why. The sweep
+# moved 5 of its 16 figure leaves either way, every one of them sweep_results[*].kus_linear_deg_per_g:
+# ay_peak_g and limiting_axle did not move.
+#
+# Both figures were measured with roll_dist unset, which is the state a request that omits a wheel
+# rate is normally in: the model then derives the roll distribution from the rates. A request that
+# supplies roll_dist and omits a wheel rate takes the split as given, and the wheel rate then reaches
+# nothing (measured on the /handling page's own payload: 0 of 2784 leaves in compare, 0 of 16 in
+# sweep). That request gets this list and none of it moves. The diagram route has carried the same
+# list since it shipped, so this is reported rather than changed here.
+_COMPARE_AFFECTS: Dict[str, List[str]] = {
+    "UNSPRUNG_MASS_ASSUMED": ["diagram_a", "diagram_b", "metrics_summary"],
+    "WHEEL_RATE_ASSUMED": ["diagram_a", "diagram_b", "metrics_summary", "what_changed", "why"],
+}
+_SWEEP_AFFECTS: Dict[str, List[str]] = {
+    "UNSPRUNG_MASS_ASSUMED": ["sweep_results"],
+    "WHEEL_RATE_ASSUMED": ["sweep_results"],
+}
 
 
 # Static roll centre heights are not a handling-model parameter: the sweep reads them from the
@@ -303,6 +325,31 @@ def _ignored_input_notices(keys: List[str]) -> List[AssumptionNotice]:
         )
         for key in keys
     ]
+
+
+def _notices_for_both_cars(
+    pdump_a: Dict[str, Any], pdump_b: Dict[str, Any], affects: Dict[str, List[str]]
+) -> List[AssumptionNotice]:
+    """The assumptions either setup did not supply, each said once.
+
+    A comparison normally sends the same fields for both cars, so the same assumption would otherwise
+    be reported twice. One that only one setup raises still appears, and the sentence names the figure
+    and the field rather than the setup: a caller that supplied a rate on one car and not the other is
+    told the assumption happened, which is the part that moves the numbers.
+    """
+    seen: Dict[Any, AssumptionNotice] = {}
+    for pdump in (pdump_a, pdump_b):
+        for notice in _assumption_notices(pdump, affects):
+            seen.setdefault((notice.code, notice.message), notice)
+    return list(seen.values())
+
+
+def _ignored_for_both_cars(
+    pdump_a: Dict[str, Any], pdump_b: Dict[str, Any]
+) -> List[AssumptionNotice]:
+    """Every key either setup carried that the model has no parameter for, named once."""
+    keys = sorted(set(_ignored_inputs(pdump_a)) | set(_ignored_inputs(pdump_b)))
+    return _ignored_input_notices(keys)
 
 
 def _resolve_masses(pdump: Dict[str, Any]) -> Optional[float]:
@@ -637,6 +684,11 @@ async def compare_setups_endpoint(
     - WHY (Physical causality chain connecting roll stiffness, load transfer, tire load degressivity, and Kus)
     - CONFIDENCE & LIMITATIONS
     - Both handling diagrams and step steer responses
+
+    The payload carries what neither setup supplied twice, as `assumptions_warnings` (the sentences)
+    and `assumption_notices` (the same assumptions as objects), the same way the diagram and scenario
+    routes do. A comparison is what a person uses to choose between two cars, so a rate that neither
+    car sent and the model assumed has to be visible in it.
     """
     run = await _open_run(db, user, run_id)
 
@@ -655,6 +707,13 @@ async def compare_setups_endpoint(
             speed_kph=req.speed_kph,
             name_a=req.name_a,
             name_b=req.name_b,
+        )
+        # Attached before the payload is cached: a cache hit has to carry the same sentences a
+        # fresh solve does, or the disclosure disappears on the second identical request.
+        _attach_assumptions(
+            report,
+            _notices_for_both_cars(req.setup_a, req.setup_b, _COMPARE_AFFECTS),
+            _ignored_for_both_cars(req.setup_a, req.setup_b),
         )
         _COMPARE_CACHE.record_compute()
         _COMPARE_CACHE.put(cache_key_compare, report)
@@ -678,6 +737,10 @@ async def parameter_sweep_endpoint(
     """
     Runs bounded sensitivity parameter studies (roll stiffness distribution, CG height, mass):
     Shows how Kus and peak Ay vary with setup changes.
+
+    The payload carries what the request did not supply twice, as `assumptions_warnings` (the
+    sentences) and `assumption_notices` (the same assumptions as objects). Every point in the sweep is
+    solved from the same base car, so an assumed wheel rate moves the whole curve, not one point.
     """
     run = await _open_run(db, user, run_id)
 
@@ -700,11 +763,17 @@ async def parameter_sweep_endpoint(
                 "limiting_axle": diag["limiting_axle"],
             })
 
-        return await _settle(db, user, run, {
+        payload = {
             "parameter_name": req.parameter_name,
             "speed_kph": req.speed_kph,
             "sweep_results": sweep_results,
-        }, response)
+        }
+        _attach_assumptions(
+            payload,
+            _assumption_notices(req.base_params, _SWEEP_AFFECTS),
+            _ignored_input_notices(_ignored_inputs(req.base_params)),
+        )
+        return await _settle(db, user, run, payload, response)
     except HTTPException:
         raise
     except Exception as exc:
