@@ -20,7 +20,7 @@ from fastapi.responses import PlainTextResponse
 from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
-from suspensionlab.shared.models import PlanTier
+from suspensionlab.shared.models import PlanTier, canonical_plan
 from suspensionlab.physics.vnv.framework import run_vnv_suite, render_vnv_markdown
 from sqlalchemy.ext.asyncio import AsyncSession
 from suspensionlab.backend.database.core import get_db_dependency
@@ -31,13 +31,13 @@ router = APIRouter(prefix="/vnv", tags=["verification-validation"])
 def _require_enterprise(user: Any) -> None:
     if user is None:
         return
-    plan = str(getattr(user, "plan", "")).upper()
+    plan = canonical_plan(getattr(user, "plan", ""))
     is_trial = getattr(user, "is_trial", False) or "TRIAL" in plan
     is_admin = getattr(user, "is_admin", False) or str(getattr(user, "user_id", "")) == "admin-001" or getattr(user, "email", "") == "owner@suspensionlab.pro"
     
     if plan not in ("ENTERPRISE", "PRO", "TRIAL") and not is_trial and not is_admin:
         from fastapi import HTTPException
-        raise HTTPException(status_code=403, detail="The V&V evidence suite requires a Pro, Trial, or Enterprise plan.")
+        raise HTTPException(status_code=403, detail="The V&V evidence suite requires a Pro, Trial, or Team Pass plan.")
 
 
 @router.get("/run")

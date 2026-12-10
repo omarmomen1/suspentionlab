@@ -62,7 +62,7 @@ export default function VnVPage() {
       setRunAt(new Date().toISOString().slice(0, 16).replace("T", " "));
     } catch (err: any) {
       console.error("V&V Suite Execution Error:", err);
-      setError(err.message || "Failed to execute V&V suite. Ensure Enterprise plan or admin credentials.");
+      setError(err.message || "Failed to execute V&V suite. Ensure Team Pass plan or admin credentials.");
     } finally {
       setLoading(false);
     }

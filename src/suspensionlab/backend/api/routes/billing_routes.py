@@ -12,7 +12,7 @@ from sqlalchemy.future import select
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.user import User
-from suspensionlab.shared.models import PlanTier
+from suspensionlab.shared.models import PlanTier, canonical_plan
 import stripe
 
 logger = logging.getLogger(__name__)
@@ -292,7 +292,7 @@ async def stripe_webhook(request: Request, db: AsyncSession = Depends(get_db_dep
             source = getattr(user, "plan_source", None)
             stripe_sourced = source == "stripe" or (source is None and not user.gumroad_license_key)
             plan_val = user.plan.value if isinstance(user.plan, PlanTier) else str(user.plan)
-            if stripe_sourced and plan_val in (PlanTier.PRO.value, PlanTier.ENTERPRISE.value):
+            if stripe_sourced and canonical_plan(plan_val) in (PlanTier.PRO.value, PlanTier.ENTERPRISE.value):
                 user.plan = PlanTier.FREE
                 user.billing_subscription_id = None
                 user.plan_source = None

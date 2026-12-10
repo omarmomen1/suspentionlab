@@ -17,7 +17,7 @@ from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.user_api_key import UserApiKey
 from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.security.jwt_utils import hash_password
-from suspensionlab.shared.models import PlanTier
+from suspensionlab.shared.models import PlanTier, canonical_plan
 
 router = APIRouter(prefix="/api-keys", tags=["api-keys"])
 
@@ -75,9 +75,9 @@ async def create_key(
     db: AsyncSession = Depends(get_db_dependency),
 ):
     plan = getattr(user, "plan", PlanTier.FREE) if not isinstance(user, dict) else user.get("plan", PlanTier.FREE)
-    limit = PLAN_LIMITS.get(plan, 0)
+    limit = PLAN_LIMITS.get(canonical_plan(plan), 0)
     if limit == 0:
-        raise HTTPException(status_code=403, detail="API key access requires PRO or ENTERPRISE plan.")
+        raise HTTPException(status_code=403, detail="API key access requires the Pro or Team Pass plan.")
 
     user_uuid = uuid.UUID(str(user.user_id))
     existing = await db.execute(

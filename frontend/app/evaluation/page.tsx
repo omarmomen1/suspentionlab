@@ -328,7 +328,7 @@ export default function EvaluationPage() {
               "Export existing engineering summaries and datasets",
             ],
             how_to_request_continuation:
-              "Contact enterprise@suspensionlab.pro or visit https://suspensionlab.pro/pricing to extend your evaluation or activate PRO Enterprise.",
+              "Contact enterprise@suspensionlab.pro or visit https://suspensionlab.pro/pricing to extend your evaluation or activate the Team Pass.",
           });
         }
       } else if (res.status === 403) {
@@ -1223,7 +1223,7 @@ export default function EvaluationPage() {
               <span className="rounded border border-signal/30 bg-signal/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-signal">
                 FULL APPLICATION ACCESS
               </span>
-              <span className="text-xs font-bold text-white">Full Application Studios, identical to Enterprise License</span>
+              <span className="text-xs font-bold text-white">Full Application Studios, identical to the Team Pass license</span>
             </div>
             <span className="font-mono text-xs text-zinc-400">Formula Student EV Pre-loaded | 50 Runs Quota</span>
           </div>

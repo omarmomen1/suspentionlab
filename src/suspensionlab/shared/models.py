@@ -11,6 +11,19 @@ class PlanTier(str, Enum):
     TRIAL = "TRIAL"
 
 
+def canonical_plan(plan: Any) -> str:
+    """The one place a plan key is reduced to the key entitlements are stored and checked under.
+
+    The Team Pass is one plan. It is stored as ENTERPRISE, and TEAM is an alias for it, so a TEAM
+    value anywhere (a hand-edited row, an old token, a future writer) resolves to the same
+    entitlements instead of falling to the FREE floor in a table that has no TEAM row.
+    Everything else is returned upper-cased and otherwise unchanged.
+    """
+    key = plan.value if isinstance(plan, Enum) else str(plan or PlanTier.FREE.value)
+    key = key.strip().upper()
+    return PlanTier.ENTERPRISE.value if key == PlanTier.TEAM.value else key
+
+
 class QuarterCarParamsSchema(BaseModel):
     model_config = {"allow_inf_nan": False}
     m_s:  float = Field(default=300.0,    gt=10.0,    le=5000.0,  description="Sprung mass [kg]")

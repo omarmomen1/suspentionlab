@@ -31,6 +31,7 @@ from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.core.errors import RedisUnavailableError
 from suspensionlab.backend.security.logging_config import request_id_ctx
 from suspensionlab.backend.observability import record_customer_job
+from suspensionlab.shared.models import canonical_plan
 
 class SimulationService:
     """
@@ -176,7 +177,7 @@ class SimulationService:
                 payload=payload,
                 trace_carrier=trace_carrier,
                 plan=plan,
-                dedicated=(plan == "ENTERPRISE"),
+                dedicated=(canonical_plan(plan) == "ENTERPRISE"),
                 result_ttl=86400,
                 failure_ttl=86400,
                 retry=Retry(max=3, interval=[10, 30, 60]),
@@ -328,7 +329,7 @@ class SimulationService:
                 payload=payload,
                 trace_carrier=trace_carrier,
                 plan=plan,
-                dedicated=(plan == "ENTERPRISE"),
+                dedicated=(canonical_plan(plan) == "ENTERPRISE"),
                 result_ttl=86400,
                 failure_ttl=86400,
                 retry=Retry(max=3, interval=[10, 30, 60]),

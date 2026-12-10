@@ -28,7 +28,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from opentelemetry.propagate import inject
 
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
-from suspensionlab.shared.models import OptimizeRequest, PlanTier
+from suspensionlab.shared.models import OptimizeRequest, PlanTier, canonical_plan
 from suspensionlab.backend.core.errors import RedisUnavailableError, RateLimitExceededError, JobNotFoundError
 from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -173,7 +173,7 @@ async def submit_optimization(
 
         try:
             target_queue = job_queue
-            if user.plan == "ENTERPRISE":
+            if canonical_plan(user.plan) == "ENTERPRISE":
                 from suspensionlab.backend.workers.task_queue import priority_job_queue
                 target_queue = priority_job_queue
                 

@@ -3,7 +3,7 @@ from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 from fastapi import HTTPException
 from suspensionlab.backend.database.models.job import JobRecord
-from suspensionlab.shared.models import PlanTier
+from suspensionlab.shared.models import PlanTier, canonical_plan
 import uuid as _uuid
 
 TIER_LIMITS = {
@@ -67,7 +67,7 @@ async def assert_can_run_job(user: dict | Any, db: AsyncSession):
 
     # 2. Enforce tier limits
     tier = user.get("plan", PlanTier.FREE) if isinstance(user, dict) else getattr(user, "plan", PlanTier.FREE)
-    limit = TIER_LIMITS.get(tier, 1)
+    limit = TIER_LIMITS.get(canonical_plan(tier), 1)
     active = await get_active_job_count(db, user_uuid, team_id=getattr(db_user, "team_id", None))
 
     if active >= limit:

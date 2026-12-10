@@ -36,6 +36,7 @@ from suspensionlab.backend.security.license_keys import (
     verify_license_key,
 )
 from suspensionlab.backend.config import settings
+from suspensionlab.shared.models import canonical_plan
 
 logger = logging.getLogger(__name__)
 
@@ -575,7 +576,7 @@ async def gumroad_ping(
                 select(Organization).where(Organization.id == user_model.organization_id)
             )
             org = org_res.scalar_one_or_none()
-            if org and org.plan in (PlanTier.PRO.value, PlanTier.ENTERPRISE.value):
+            if org and canonical_plan(org.plan) in (PlanTier.PRO.value, PlanTier.ENTERPRISE.value):
                 org.plan = PlanTier.FREE.value
                 org.subscription_status = "refunded" if refunded else "chargebacked"
         # A refunded owner's team must not keep ENTERPRISE: every member inherits
