@@ -42,8 +42,17 @@ export function frontRollShare(p: Pick<HandlingPageParams, "K_spring_f" | "K_spr
   return f + r > 0 ? f / (f + r) : fallback;
 }
 
+/** Which wheel rates the person actually supplied. A rate they never touched is not
+ *  theirs to send: the model has its own default for it, and sending the page's typed
+ *  default hides the fact that nobody chose it. */
+export type WheelRateSupplied = { front: boolean; rear: boolean };
+
 /** The full parameter set the page's own car sends. Used for the diagram, the scenario, Setup A and the sweep. */
-export function handlingSolverParams(p: HandlingPageParams): Record<string, unknown> {
+export function handlingSolverParams(
+  p: HandlingPageParams,
+  opts?: { wheelRateSupplied?: WheelRateSupplied },
+): Record<string, unknown> {
+  const supplied = opts?.wheelRateSupplied ?? { front: true, rear: true };
   return {
     m: p.m,
     // Sent explicitly, per axle, because unsprung mass is a property of the axles: the backend keeps
@@ -58,8 +67,10 @@ export function handlingSolverParams(p: HandlingPageParams): Record<string, unkn
     // from_seat_rate; K_spring_f is the legacy alias for the same wheel rate, so sending it here left
     // the reader unable to tell which axis the page's "Front Spring Rate" was on. The setup page's
     // k_spring_front is a seat rate, which is a different number for the same car.
-    K_wheel_f: p.K_spring_f,
-    K_wheel_r: p.K_spring_r,
+    // Left out entirely when the person never supplied it, so the model's own default
+    // applies and the response carries the notice that says a figure was assumed.
+    ...(supplied.front ? { K_wheel_f: p.K_spring_f } : {}),
+    ...(supplied.rear ? { K_wheel_r: p.K_spring_r } : {}),
     K_arb_f: p.K_arb_f,
     K_arb_r: p.K_arb_r,
     tw_f: p.tw_f,
