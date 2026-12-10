@@ -72,13 +72,24 @@ def test_a_run_past_the_end_of_the_curve_reports_where_it_was_held():
     )
     ext = result["damper_curve_extrapolation"]
     assert ext["clamped"] is True
-    assert ext["table_v_max_m_s"] == pytest.approx(0.05, rel=1e-12)
-    assert ext["v_peak_abs_m_s"] > 0.05, (
+
+    # The test rebuilds the damper velocity the run saw from the states the run
+    # returned, works out for itself which samples leave the table, and holds the
+    # report to that count rather than to a literal. v_comp is (dz_u - dz_s) * MR,
+    # the same expression the solver integrates.
+    v_comp = (result["dz_u"] - result["dz_s"]) * p.MR
+    table_end = float(np.max(TABLE_V))
+    table_start = float(np.min(TABLE_V))
+    beyond = (v_comp < table_start) | (v_comp > table_end)
+
+    assert ext["v_peak_abs_m_s"] > table_end, (
         f"the run only reached {ext['v_peak_abs_m_s']:.4f} m/s, so it never went "
-        f"past the 0.05 m/s end of the table and this case does not test the defect"
+        f"past the {table_end:g} m/s end of the table and this case does not test the defect"
     )
-    assert ext["samples_beyond_table"] > 0
-    assert 0.0 < ext["fraction_beyond_table"] <= 1.0
+    assert ext["table_v_max_m_s"] == pytest.approx(table_end, rel=1e-12)
+    assert ext["v_peak_abs_m_s"] == pytest.approx(float(np.max(np.abs(v_comp))), rel=1e-12)
+    assert ext["samples_beyond_table"] == int(np.sum(beyond))
+    assert ext["fraction_beyond_table"] == pytest.approx(float(np.mean(beyond)), rel=1e-12)
     assert ext["v_max_beyond_table_m_s"] == pytest.approx(
         ext["v_peak_abs_m_s"] - ext["table_v_max_m_s"], rel=1e-9
     )
