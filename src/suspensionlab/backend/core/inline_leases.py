@@ -110,12 +110,29 @@ def plan_limit(plan: Any) -> int:
     return int(PLAN_CONCURRENCY.get(str(plan), PLAN_CONCURRENCY["FREE"]))
 
 
-def limit_message(plan: Any, limit: int, active: int) -> str:
+def limit_message(plan: Any, limit: int, active: int | None = None) -> str:
+    """What a refused solve says, in words that are true whoever is holding the lease.
+
+    The holder is not necessarily the person reading this. A request whose response
+    died at the proxy keeps its lease until it stops heartbeating, and the next
+    attempt is refused while nothing is visible on the reader's screen, so the
+    message says a run from an earlier request is still finishing rather than
+    telling the reader they have one running. It names no duration, because how
+    long the holder has left is not something this message can promise.
+
+    `active` is the count when the caller knows it. When it does not - the last
+    refusal in acquire_lease only knows the cap - the sentence states no count at
+    all rather than repeating the limit as if it were the reader's own.
+    """
     plural = "s" if limit != 1 else ""
+    if active is None or active == 1:
+        holder = "A run from an earlier request is still finishing"
+    else:
+        holder = f"{active} runs from earlier requests are still finishing"
     return (
-        f"Concurrency limit reached: the {plan} plan allows {limit} concurrent "
-        f"simulation{plural} and you have {active} running. Wait for the current solve to "
-        f"finish, then run this again, or upgrade your plan for more."
+        f"Concurrency limit reached: {holder}, so this one was not started. Wait for it "
+        f"to finish and run this again. Your plan allows {limit} run{plural} at a time, "
+        f"and upgrading raises that."
     )
 
 
@@ -196,7 +213,7 @@ async def acquire_lease(
             )
             raise HTTPException(status_code=429, detail=limit_message(plan, cap, active))
 
-    raise HTTPException(status_code=429, detail=limit_message(plan, cap, cap))
+    raise HTTPException(status_code=429, detail=limit_message(plan, cap))
 
 
 async def release_lease(lease_id: uuid.UUID) -> None:
