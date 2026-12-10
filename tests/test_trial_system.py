@@ -32,7 +32,7 @@ from suspensionlab.backend.database.models.profile import VehicleProfile
 from suspensionlab.backend.database.models.session import SimSession
 from suspensionlab.backend.database.models.engineering_question import EngineeringQuestion
 from suspensionlab.backend.database.models.experiment import ExperimentRecord
-from suspensionlab.backend.services.trial_service import TrialService
+from suspensionlab.backend.services.trial_service import DEFAULT_VEHICLE_LIMIT, TrialService
 
 
 # ─── Helper Functions ────────────────────────────────────────────────────────
@@ -426,26 +426,89 @@ async def test_vehicle_project_quota_enforcement(
     client: AsyncClient, db_session: AsyncSession, request: pytest.FixtureRequest
 ):
     """
-    Verify that trial users cannot create additional vehicle projects (limit is 1).
+    The limit is 1 vehicle of the user's own: the first one is allowed, the second is refused.
     """
     reg_resp = await register_trial_helper(client, unique_trial_email(request))
     token = reg_resp.json()["token"]
+    twin_body = {
+        "car_ref": "Ferrari-296-GT3",
+        "setup_ref": "SETUP-SPA-R1",
+        "base_params": {"m_s": 350.0, "k_s": 40000.0, "c": 2500.0},
+    }
+    headers = {"Authorization": f"Bearer {token}"}
 
-    # Attempt to create another vehicle twin
-    twin_resp = await client.post(
-        "/api/v1/twins",
-        json={
-            "car_ref": "Ferrari-296-GT3",
-            "setup_ref": "SETUP-SPA-R1",
-            "base_params": {"m_s": 350.0, "k_s": 40000.0, "c": 2500.0},
-        },
-        headers={"Authorization": f"Bearer {token}"},
-    )
+    first = await client.post("/api/v1/twins", json=twin_body, headers=headers)
+    assert first.status_code in (200, 201), first.text
+
+    # Attempt to create a second vehicle twin
+    twin_resp = await client.post("/api/v1/twins", json=twin_body, headers=headers)
     assert twin_resp.status_code == 403
     err = twin_resp.json()["detail"]
     assert err["error"] == "TRIAL_LIMIT_EXCEEDED"
     assert err["limit_type"] == "VEHICLE_LIMIT"
     assert "1 vehicle limit" in err["what_limit_was_reached"]
+
+
+@pytest.mark.asyncio
+async def test_new_trial_user_can_add_their_own_vehicle_on_day_one(
+    client: AsyncClient, db_session: AsyncSession, request: pytest.FixtureRequest
+):
+    """The first-run path: sign up, look at the allowance, add a car, look again.
+
+    The seeded evaluation project used to take the only slot, so a stranger saw 0 remaining
+    and was refused on their first attempt. The limit itself (1) is unchanged.
+    """
+    reg = await register_trial_helper(client, unique_trial_email(request))
+    headers = {"Authorization": f"Bearer {reg.json()['token']}"}
+
+    status = (await client.get("/api/v1/trials/status", headers=headers)).json()
+    # The allowance is the plan's own constant rather than a number copied into the test:
+    # DEFAULT_VEHICLE_LIMIT is what create_trial_organization provisions with.
+    assert status["vehicle_project_limit"] == DEFAULT_VEHICLE_LIMIT
+    # A new trial starts with that whole allowance free. The seeded evaluation project used
+    # to take the only slot, so a stranger saw none left and was refused on the first add.
+    remaining_at_signup = status["vehicles_remaining"]
+    assert remaining_at_signup == status["vehicle_project_limit"], status
+
+    added = await client.post(
+        "/api/v1/profiles",
+        json={"name": "My own car", "vehicle_type": "quarter_car", "params": {"m_s": 300.0, "k_s": 35000.0, "c": 2000.0, "m_u": 40.0, "k_t": 200000.0}},
+        headers=headers,
+    )
+    assert added.status_code in (200, 201), added.text
+
+    # The car is the account's own, not just a row somewhere: it is in that account's list.
+    listed = (await client.get("/api/v1/profiles", headers=headers)).json()
+    assert "My own car" in [profile.get("name") for profile in listed], listed
+
+    after = (await client.get("/api/v1/trials/status", headers=headers)).json()
+    assert after["vehicle_project_limit"] == status["vehicle_project_limit"]
+    # Adding a car spends exactly one slot of the allowance it started with.
+    assert after["vehicles_remaining"] == remaining_at_signup - 1, after
+
+    second = await client.post(
+        "/api/v1/profiles",
+        json={"name": "A second car", "vehicle_type": "quarter_car", "params": {"m_s": 300.0, "k_s": 35000.0, "c": 2000.0, "m_u": 40.0, "k_t": 200000.0}},
+        headers=headers,
+    )
+    assert second.status_code == 403, second.text
+
+    # Reset deletes the user's own car and re-seeds the evaluation projects, so it must hand the
+    # slot back exactly as creation does: remaining 1 again, and the add works a second time.
+    email = reg.json()["user"]["email"] if "user" in reg.json() else None
+    if email is None:
+        email = after["contact_email"]
+    await TrialService.reset_trial_organization(db_session, email)
+    reset_status = (await client.get("/api/v1/trials/status", headers=headers)).json()
+    assert reset_status["vehicle_project_limit"] == status["vehicle_project_limit"]
+    # The whole allowance comes back, exactly as creation handed it out.
+    assert reset_status["vehicles_remaining"] == remaining_at_signup, reset_status
+    again = await client.post(
+        "/api/v1/profiles",
+        json={"name": "Car after reset", "vehicle_type": "quarter_car", "params": {"m_s": 300.0, "k_s": 35000.0, "c": 2000.0, "m_u": 40.0, "k_t": 200000.0}},
+        headers=headers,
+    )
+    assert again.status_code in (200, 201), again.text
 
 
 @pytest.mark.asyncio
