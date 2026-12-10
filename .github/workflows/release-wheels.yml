@@ -35,7 +35,10 @@ env:
 jobs:
   wheels-linux:
     name: Wheels - linux x86_64
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: these runners began resolving to Ubuntu 26.04, where libeigen3-dev (and the
+    # fonts `playwright install --with-deps` needs) no longer exist, so the job died in setup
+    # before pytest. See the note at the top of ci.yml.
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

@@ -22,7 +22,10 @@ env:
 jobs:
   recertify-audit-evidence:
     name: Living Audit Evidence Pipeline
-    runs-on: ubuntu-latest
+    # Pinned to 24.04: these runners began resolving to Ubuntu 26.04, where libeigen3-dev (and the
+    # fonts `playwright install --with-deps` needs) no longer exist, so the job died in setup
+    # before pytest. See the note at the top of ci.yml.
+    runs-on: ubuntu-24.04
     services:
       postgres:
         image: postgres:16-alpine
