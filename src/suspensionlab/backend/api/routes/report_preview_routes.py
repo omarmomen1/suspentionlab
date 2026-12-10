@@ -20,7 +20,7 @@ its real title; there is no ISR window to be stale inside (the old server
 component cached for 60 s).
 
 The document is the studio's own export, fetched once a minute from
-<APP_BASE_URL>/report/index.html and cached. If that fetch fails the endpoint
+<APP_BASE_URL>/report/shared.html and cached. If that fetch fails the endpoint
 still answers with a minimal shell carrying the correct head, so a crawler is
 never told the wrong thing and a person gets a working link back to the app.
 """
@@ -62,18 +62,23 @@ async def _studio_template() -> Optional[str]:
     now = time.monotonic()
     if cached and now - cached[0] < _TEMPLATE_TTL_SECONDS:
         return cached[1]
-    url = f"{base}/report/shared/index.html"
-    try:
-        async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
-            res = await client.get(url)
-        if res.status_code != 200 or "<html" not in res.text[:2000].lower():
-            logger.warning("report preview: studio document at %s answered %s", url, res.status_code)
-            return None
-        _template_cache[base] = (now, res.text)
-        return res.text
-    except Exception as exc:  # a preview must not fail because the studio is asleep
-        logger.warning("report preview: studio document at %s unreachable: %s", url, type(exc).__name__)
-        return None
+    # With trailingSlash off - what this export does - a route is written as
+    # <route>.html, so /report/shared is /report/shared.html on disk. The directory
+    # forms are tried after it so turning trailingSlash on does not silently break
+    # every shared report link.
+    for path in ("/report/shared.html", "/report/shared/index.html", "/report/index.html"):
+        url = f"{base}{path}"
+        try:
+            async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
+                res = await client.get(url)
+            if res.status_code != 200 or "<html" not in res.text[:2000].lower():
+                logger.warning("report preview: studio document at %s answered %s", url, res.status_code)
+                continue
+            _template_cache[base] = (now, res.text)
+            return res.text
+        except Exception as exc:  # a preview must not fail because the studio is asleep
+            logger.warning("report preview: studio document at %s unreachable: %s", url, type(exc).__name__)
+    return None
 
 
 def _origin(request: Request) -> str:
@@ -186,6 +191,38 @@ async def report_preview(token: str, request: Request, db: AsyncSession = Depend
     )
 
 
+def _wrap(draw, text: str, font, limit: int, max_lines: int) -> list[str]:
+    """Greedy word wrap that ends in an ellipsis when the text does not fit.
+
+    Measured, not counted: DejaVu at 64px is wide, and a title that looks short
+    in characters can still run off the card.
+    """
+    words = text.split()
+    lines: list[str] = []
+    line = ""
+    for word in words:
+        trial = f"{line} {word}".strip()
+        if draw.textlength(trial, font=font) <= limit:
+            line = trial
+            continue
+        if line:
+            lines.append(line)
+        line = word
+        if len(lines) == max_lines:
+            break
+    if line and len(lines) < max_lines:
+        lines.append(line)
+    if not lines:
+        return [""]
+    dropped = " ".join(lines) != " ".join(words)
+    if dropped or draw.textlength(lines[-1], font=font) > limit:
+        last = lines[-1]
+        while last and draw.textlength(last + "\u2026", font=font) > limit:
+            last = last[:-1].rstrip()
+        lines[-1] = (last + "\u2026") if last else "\u2026"
+    return lines[:max_lines]
+
+
 def _png(report: Optional[SharedReport], token: str) -> bytes:
     """A 1200x630 preview card, drawn with Pillow (already in the locked image)."""
     from PIL import Image, ImageDraw, ImageFont
@@ -228,28 +265,30 @@ def _png(report: Optional[SharedReport], token: str) -> bytes:
         title = "Report not found"
         detail = "This link is not valid, or the report has been withdrawn."
     else:
-        title = (report.title or "Suspension Analysis").strip()
+        title = " ".join((report.title or "Suspension Analysis").split())
         result = report.result if isinstance(report.result, dict) else {}
-        detail = str(result.get("comfort_rating") or result.get("summary") or "Suspension simulation report")
-
-    # Wrap the title by measuring, so a long report name does not run off the card.
-    f_title = font(64, bold=True)
-    words, lines, line = title.split(), [], ""
-    for word in words:
-        trial = f"{line} {word}".strip()
-        if draw.textlength(trial, font=f_title) <= width - 160:
-            line = trial
+        rating = result.get("comfort_rating")
+        summary = result.get("summary")
+        if isinstance(rating, (int, float)) and not isinstance(rating, bool):
+            detail = f"Comfort {rating:g} / 10"
+        elif isinstance(summary, str) and summary.strip():
+            detail = " ".join(summary.split())
         else:
-            lines.append(line)
-            line = word
-    if line:
-        lines.append(line)
+            # No verdict on this report. Print nothing: an empty line or the word
+            # "None" would both read as a bug on a card that goes to a customer.
+            detail = ""
+
+    # Three lines is the whole budget. A title that needs a fourth is cut with an
+    # ellipsis here rather than silently losing its tail to a slice.
+    f_title = font(64, bold=True)
+    lines = _wrap(draw, title, f_title, width - 160, max_lines=3)
     y = 210
-    for text in lines[:3]:
+    for text in lines:
         draw.text((80, y), text, font=f_title, fill=ink)
         y += 78
 
-    draw.text((80, y + 40), detail[:110], font=font(32), fill=muted)
+    if detail:
+        draw.text((80, y + 40), detail[:110], font=font(32), fill=muted)
     draw.text((80, height - 70), f"/report/{token}"[:80], font=font(24), fill=muted)
 
     out = io.BytesIO()

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { ApiError } from "../lib/api";
-import { BACKEND_NEGATIVE_CACHE_MS, BACKEND_TIMEOUT_MS, probeBackend } from "../lib/health";
+import { BACKEND_TIMEOUT_MS, probeBackend } from "../lib/health";
 import {
   backendStateCopy,
   describeFailure,
@@ -114,42 +114,24 @@ describe("probeBackend", () => {
   });
 });
 
-describe("/ready keeps its 503 contract and names which 503 it is", () => {
-  it("answers 503 with waking: true while the backend sleeps", async () => {
+describe("wake detection, now that there is no /ready route", () => {
+  // /ready went with the static export: no server, no 503 to answer. The behaviour
+  // that mattered - telling a sleeping backend apart from an impaired one, so the
+  // page stops saying "down" while the instance is booting - lives in probeBackend,
+  // so it is asserted there. The route's negative-cache test went with the route:
+  // there is no cache left to test.
+  it("reports a hibernate 503 as waking, not as unreachable", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => wake()));
-    vi.resetModules();
-    const { GET } = await import("../app/ready/route");
-    const res = await GET();
-    expect(res.status).toBe(503);
-    const body = await res.json();
-    expect(body.ready).toBe(false);
-    expect(body.waking).toBe(true);
-    expect(body.backend.waking).toBe(true);
+    const identity = await probeBackend("https://api.example.com");
+    expect(identity.reachable).toBe(false);
+    expect(identity.waking).toBe(true);
   });
 
-  it("answers 200 and waking: false when the backend is up", async () => {
+  it("reports a live backend as reachable and not waking", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => alive()));
-    vi.resetModules();
-    const { GET } = await import("../app/ready/route");
-    const res = await GET();
-    expect(res.status).toBe(200);
-    const body = await res.json();
-    expect(body.ready).toBe(true);
-    expect(body.waking).toBe(false);
-  });
-
-  it("does not hold a wake in the cache for the healthy TTL", async () => {
-    vi.useFakeTimers({ toFake: ["Date"] });
-    const fetchMock = vi.fn(async () => wake());
-    vi.stubGlobal("fetch", fetchMock);
-    vi.resetModules();
-    const { GET } = await import("../app/ready/route");
-    await GET();
-    await GET();
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    vi.setSystemTime(Date.now() + BACKEND_NEGATIVE_CACHE_MS + 1_000);
-    await GET();
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const identity = await probeBackend("https://api.example.com");
+    expect(identity.reachable).toBe(true);
+    expect(identity.waking).toBe(false);
   });
 });
 
