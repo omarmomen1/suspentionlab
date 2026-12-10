@@ -448,7 +448,9 @@ class VehicleTruthManifest(BaseModel):
             missing_quantities=missing,
             assumed_defaults=assumed,
             unsourced_quantities=unsourced,
-            checked_quantities=len(SI_UNITS) - len(missing),
+            checked_quantities=len(SI_UNITS)
+            - len(missing)
+            - sum(1 for name in OPTIONAL_QUANTITIES if name not in self.quantities),
             provenance_counts=counts,
             aero_basis=aero_basis,
         )
