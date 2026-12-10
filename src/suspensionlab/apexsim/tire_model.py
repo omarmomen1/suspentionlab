@@ -47,6 +47,7 @@ from typing import Dict, Mapping, Optional, Tuple
 import numpy as np
 
 from suspensionlab.apexsim.truth_registry import Provenance
+from suspensionlab import tire_moments
 
 
 class TireModelError(ValueError):
@@ -505,6 +506,96 @@ class TireModel:
                 d = a + phi * (b - a)
         return float(abs(self.lateral_force(0.5 * (a + b), fz, camber_rad)))
 
+    # ── moments ──────────────────────────────────────────────────────────
+    def _moment_geometry(self) -> Tuple[float, float, float]:
+        """The tyre's own geometry for the moment model, or an error naming what is absent."""
+        missing = [
+            key
+            for key in ("UNLOADED_RADIUS", "SECTION_HEIGHT", "VERTICAL_STIFFNESS")
+            if key not in self.coefficients
+        ]
+        if missing:
+            raise TireModelError(
+                f"{self.tire_id}: a moment needs {', '.join(missing)}, which this tyre model "
+                "does not carry; a model without its geometry cannot produce one"
+            )
+        return self.c("UNLOADED_RADIUS"), self.c("SECTION_HEIGHT"), self.c("VERTICAL_STIFFNESS")
+
+    def contact_patch(self, fz: float) -> tire_moments.ContactPatch:
+        """The patch this tyre stands on at ``fz``."""
+        radius, _section, stiffness = self._moment_geometry()
+        return tire_moments.contact_patch(
+            fz, unloaded_radius_m=radius, vertical_stiffness_n_per_m=stiffness
+        )
+
+    def pneumatic_trail(self, alpha_rad: float, fz: float, camber_rad: float = 0.0) -> float:
+        """Pneumatic trail in metres, from the contact-patch shear distribution."""
+        radius, _section, stiffness = self._moment_geometry()
+        return tire_moments.pneumatic_trail(
+            alpha_rad,
+            fz,
+            cornering_stiffness_n_per_rad=self.cornering_stiffness(fz, camber_rad),
+            friction_coefficient=self.mu_y(fz, camber_rad),
+            unloaded_radius_m=radius,
+            vertical_stiffness_n_per_m=stiffness,
+        )
+
+    def aligning_moment(self, alpha_rad: float, fz: float, camber_rad: float = 0.0) -> float:
+        """Self-aligning moment in N m, opposing the slip that produces it."""
+        return -self.pneumatic_trail(alpha_rad, fz, camber_rad) * self.lateral_force(
+            alpha_rad, fz, camber_rad
+        )
+
+    def overturning_moment(
+        self,
+        alpha_rad: float,
+        fz: float,
+        camber_rad: float = 0.0,
+        *,
+        include_inclination_offset: bool = False,
+    ) -> float:
+        """Overturning moment in N m about the wheel centre's longitudinal axis."""
+        radius, section, stiffness = self._moment_geometry()
+        return tire_moments.overturning_moment(
+            alpha_rad,
+            camber_rad,
+            fz,
+            lateral_force_n=self.lateral_force(alpha_rad, fz, camber_rad),
+            section_height_m=section,
+            unloaded_radius_m=radius,
+            vertical_stiffness_n_per_m=stiffness,
+            include_inclination_offset=include_inclination_offset,
+        )
+
+    def moments(
+        self,
+        alpha_rad: float,
+        fz: float,
+        camber_rad: float = 0.0,
+        *,
+        include_inclination_offset: bool = False,
+    ) -> dict:
+        """Both moments, the trail, the patch, and the forces they were computed from."""
+        radius, section, stiffness = self._moment_geometry()
+        fy = self.lateral_force(alpha_rad, fz, camber_rad)
+        values = tire_moments.moments(
+            alpha_rad,
+            fz,
+            camber_rad,
+            lateral_force_n=fy,
+            cornering_stiffness_n_per_rad=self.cornering_stiffness(fz, camber_rad),
+            friction_coefficient=self.mu_y(fz, camber_rad),
+            unloaded_radius_m=radius,
+            vertical_stiffness_n_per_m=stiffness,
+            section_height_m=section,
+            include_inclination_offset=include_inclination_offset,
+        )
+        values["fy_n"] = fy
+        values["alpha_rad"] = float(alpha_rad)
+        values["fz_n"] = float(fz)
+        values["camber_rad"] = float(camber_rad)
+        return values
+
     # ── reporting ────────────────────────────────────────────────────────
     def to_dict(self) -> dict:
         return {
@@ -522,7 +613,35 @@ class TireModel:
                 "temperature scaling",
                 "turn slip",
                 "transient carcass dynamics",
-                "pneumatic trail and self-aligning moment",
+                "combined-slip aligning moment",
+                "inclination offset of the contact patch (measured curves show about a fifteenth of the geometric value)",
+            ],
+            "moments": self.moment_model_dict(),
+        }
+
+    # ── moments ──────────────────────────────────────────────────────────
+    def moment_model_dict(self) -> dict:
+        """What the moment model is, what it assumes, and what it cannot represent."""
+        return {
+            "model": "contact-patch shear distribution, capped by the local friction available",
+            "aligning_moment": "Mz = -trail * Fy, trail from the patch distribution",
+            "overturning_moment": "Mx = loaded radius * Fy about the wheel centre",
+            "pinned_from": (
+                "TYDEX Format Reference Manual Release 1.3, section 2.6: right-handed H and W "
+                "systems, forces and moments acting from tyre to rim; H and W differ by a pure "
+                "translation of one loaded radius, so Mz is equal in both and Mx differs by "
+                "loaded radius times Fy"
+            ),
+            "assumed_inputs": {
+                "unloaded_radius_m": self.coefficients.get("UNLOADED_RADIUS"),
+                "section_height_m": self.coefficients.get("SECTION_HEIGHT"),
+                "vertical_stiffness_n_per_m": self.coefficients.get("VERTICAL_STIFFNESS"),
+            },
+            "not_represented": [
+                "aligning moment reversing sign at large slip, which the measured curves show",
+                "the load dependence of the trail, which the measured curves show is steeper",
+                "combined-slip moments",
+                "carcass lateral compliance under inclination",
             ],
         }
 
@@ -542,6 +661,11 @@ class TireModel:
 _FSAE_10IN = {
     "FNOMIN": 1000.0,
     "VERTICAL_STIFFNESS": 130000.0,
+    # Geometry for the moment model, from the size designation 18.0x6.0-10: a 457.2 mm
+    # overall diameter on a 10 in (254 mm) rim gives a 228.6 mm radius and a 101.6 mm
+    # section height. Dimensional facts, not tuning.
+    "UNLOADED_RADIUS": 0.2286,
+    "SECTION_HEIGHT": 0.1016,
     "NOMPRES": 83000.0,
     "PCY1": 1.55,
     "PDY1": 1.45,
@@ -576,6 +700,11 @@ _FSAE_10IN = {
 _GT3_18IN = {
     "FNOMIN": 4000.0,
     "VERTICAL_STIFFNESS": 310000.0,
+    # Geometry for the moment model, from the size designation 305/680 R18: a 680 mm
+    # overall diameter on an 18 in (457.2 mm) rim gives a 340 mm radius and a 111.4 mm
+    # section height.
+    "UNLOADED_RADIUS": 0.3400,
+    "SECTION_HEIGHT": 0.1114,
     "NOMPRES": 180000.0,
     "PCY1": 1.62,
     "PDY1": 1.55,
