@@ -885,6 +885,13 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
         mins, maxs = bucket_extrema(loads)
         telemetry[f"wheel_load_{key}_n_min"] = mins
         telemetry[f"wheel_load_{key}_n_max"] = maxs
+
+    # The aero map can say whether this lap ran inside its validated envelope, and the 14-DOF
+    # solver never asks it. Ask here, over the ride heights the lap already logged: the verdict
+    # is written as warnings and a status, and no number in the payload is touched.
+    from suspensionlab.backend.api.aero_envelope_disclosure import annotate_aero_envelope
+
+    annotate_aero_envelope(payload, dyn_params.aero_map, lap_time_s=payload.get("lap_time_s"))
     return payload
 
 
