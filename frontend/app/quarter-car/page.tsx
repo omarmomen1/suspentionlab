@@ -877,7 +877,7 @@ function QuarterCarDashboard() {
               </div>
               <div className="text-center max-w-full">
                 <p className="text-sm font-semibold text-gray-400 mb-1">
-                  Configure parameters and click <span className="text-signal">Run Solver</span>
+                  Set the parameters in the Numbers column, then click <span className="text-signal">Run Solver</span>
                 </p>
                 <p className="text-xs text-zinc-300 leading-relaxed">
                   2-DOF quarter car · <SolverBadge /> · Impedance matrix FRF · ISO 2631-1 Wk weighting
