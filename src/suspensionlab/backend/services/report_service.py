@@ -41,6 +41,7 @@ from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.security.jwt_utils import get_jwt_keys, JWT_ACTIVE_KEY
+from suspensionlab.backend.core.run_sequence import next_run_seq
 from suspensionlab.physics.comfort_bands import comfort_band
 from suspensionlab.physics.quarter_car import compute_modal_properties, QuarterCarParams
 from suspensionlab.physics.corner_mass import resolve_corner_masses
@@ -307,8 +308,7 @@ async def create_baseline_quarter_car_run(
     tid = uuid.UUID(str(team_id)) if team_id else None
 
     async with _run_seq_lock:
-        seq_res = await db.execute(select(func.coalesce(func.max(SimulationRun.seq), 0)))
-        seq = int(seq_res.scalar_one()) + 1
+        seq = await next_run_seq(db)
         run = SimulationRun(
             id=uuid.uuid4(),
             seq=seq,

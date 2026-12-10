@@ -17,12 +17,13 @@ from __future__ import annotations
 import logging
 from typing import Any, Optional
 
-from sqlalchemy import select, func, desc
+from sqlalchemy import select, desc
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.security.audit import canonical_hash
+from suspensionlab.backend.core.run_sequence import next_run_seq
 
 logger = logging.getLogger(__name__)
 
@@ -125,8 +126,7 @@ async def create_run_from_job(
 
     async with _run_seq_lock:
         # Monotonic sequence → RUN-000183 label
-        seq_res = await db.execute(select(func.coalesce(func.max(SimulationRun.seq), 0)))
-        seq = int(seq_res.scalar_one()) + 1
+        seq = await next_run_seq(db)
 
         run = SimulationRun(
             seq=seq,

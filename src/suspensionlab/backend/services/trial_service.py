@@ -46,6 +46,7 @@ from suspensionlab.backend.database.models.experiment import ExperimentRecord
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.security.jwt_utils import hash_password
+from suspensionlab.backend.core.run_sequence import next_run_seq
 from suspensionlab.backend.services.experiment_service import (
     evaluate_simulation_kpis,
     compute_reproducibility_hash,
@@ -696,8 +697,7 @@ class TrialService:
         )
         db.add(baseline_experiment)
 
-        seq_res = (await db.execute(select(func.max(SimulationRun.seq)))).scalar()
-        next_seq = (seq_res or 0) + 1
+        next_seq = await next_run_seq(db)
 
         sim_run = SimulationRun(
             seq=next_seq,
@@ -2170,8 +2170,7 @@ class TrialService:
         )
         db.add(baseline_experiment)
 
-        seq_res = (await db.execute(select(func.max(SimulationRun.seq)))).scalar()
-        next_seq = (seq_res or 0) + 1
+        next_seq = await next_run_seq(db)
 
         sim_run = SimulationRun(
             seq=next_seq,
