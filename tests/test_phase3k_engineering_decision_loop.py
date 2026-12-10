@@ -413,3 +413,39 @@ async def test_decision_loop_api_routes():
     # Cleanup overrides
     app.dependency_overrides.clear()
     await engine.dispose()
+
+
+_OVERDAMPED_PARAMS = {
+    "m_s": 300.0, "m_u": 40.0, "k_s": 25000.0,
+    "c": 8845.7, "k_t": 200000.0, "MR": 1.0,
+}
+
+
+@pytest.mark.asyncio
+async def test_batch_simulation_keeps_unidentified_damping_ratio_null(async_test_db):
+    payload = await EngineeringDecisionLoopService.execute_simulation(
+        db=async_test_db, user_id=str(uuid.uuid4()), team_id=None,
+        experiment_code="EXP-NONE", simulation_number=17, params=_OVERDAMPED_PARAMS,
+    )
+    result = payload["result"]
+    assert result["damping_ratio"] is None
+    assert result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
+    stored = await async_test_db.get(SimulationRun, uuid.UUID(payload["id"]))
+    assert stored.result == result
+
+
+@pytest.mark.asyncio
+async def test_batch_optimization_keeps_unidentified_trial_and_ranks_by_transmissibility(async_test_db):
+    payload = await EngineeringDecisionLoopService.run_optimization(
+        db=async_test_db, user_id=str(uuid.uuid4()), team_id=None,
+        experiment_code="EXP-NONE", optimization_number=17, base_params=_OVERDAMPED_PARAMS,
+        sweep_ranges={"c": [2000.0, _OVERDAMPED_PARAMS["c"]]}, sweep_steps=2,
+    )
+    stored = await async_test_db.get(OptimizationRecord, uuid.UUID(payload["id"]))
+    frontier = stored.pareto_frontier
+    unidentified = next(row for row in frontier if row["c"] == _OVERDAMPED_PARAMS["c"])
+    identified = next(row for row in frontier if row is not unidentified)
+    assert unidentified["damping_ratio"] is None
+    assert unidentified["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
+    assert identified["damping_ratio"] is not None
+    assert payload["optimal_parameters"]["c"] == min(frontier, key=lambda row: row["peak_transmissibility"])["c"]
