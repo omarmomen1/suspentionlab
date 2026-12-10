@@ -586,10 +586,25 @@ export default function EvaluationPage() {
   }
 
   const trial = workspace?.trial;
-  // The evaluation includes one vehicle and the seeded setup is it. Both the cockpit row and
-  // the line under it read this, so they cannot disagree.
+  // The evaluation includes one vehicle. Both the cockpit row and the line under it read the
+  // same two values, so they cannot disagree.
   const vehicleProjectLimit = trial?.vehicle_project_limit;
   const includesVehicle = typeof vehicleProjectLimit === "number" && vehicleProjectLimit > 0;
+  // Whether the included vehicle is still there to take, using the backend's own arithmetic
+  // (Trial.to_dict: limit minus the projects already counted). The sentence below follows this
+  // number rather than assuming the slot is free or spent, so it cannot promise a vehicle the
+  // account cannot add, and it stops telling a new user the seeded setup is their only option
+  // as soon as there is a slot of their own.
+  const vehicleSlotsFree =
+    typeof vehicleProjectLimit === "number" && typeof trial?.vehicle_project_count === "number"
+      ? Math.max(0, vehicleProjectLimit - trial.vehicle_project_count)
+      : null;
+  const vehicleNote =
+    vehicleSlotsFree === null
+      ? "Your evaluation includes one vehicle. Open a seeded setup and enter your own numbers in it."
+      : vehicleSlotsFree > 0
+        ? "One vehicle on your evaluation, and it can be yours: add your own car, or open a seeded setup and start from its numbers."
+        : "Your evaluation includes one vehicle, and a seeded setup is using it. Enter your own numbers in that setup.";
   const isExpired = trial?.is_expired || false;
   const simsUsed = trial?.simulation_run_count ?? 0;
   const simsLimit = trial?.simulation_run_limit ?? 50;
@@ -671,9 +686,7 @@ export default function EvaluationPage() {
           id,
           label: "Vehicle Projects",
           value: includesVehicle ? `${vehicleProjectLimit} included` : "Not available",
-          hint: includesVehicle
-            ? "Your evaluation includes one vehicle. Open a seeded setup and enter your own numbers in it."
-            : undefined,
+          hint: includesVehicle ? vehicleNote : undefined,
           tone: "plain",
         };
       }
@@ -868,7 +881,7 @@ export default function EvaluationPage() {
               data-testid="evaluation-vehicle-note"
               className="px-1 text-xs leading-relaxed text-gray-400"
             >
-              Your evaluation includes one vehicle. Open a seeded setup and enter your own numbers in it.
+              {vehicleNote}
             </p>
           )}
           <VerdictRail
