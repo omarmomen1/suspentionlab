@@ -41,7 +41,10 @@ from typing import TYPE_CHECKING, Dict, Optional, Sequence
 import numpy as np
 
 if TYPE_CHECKING:
+    from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
     from suspensionlab.apexsim.truth_registry import VehicleTruthManifest
+
+from suspensionlab.apexsim.rack_kinematics import reference_front_kinematics
 
 GRAVITY = 9.80665
 
@@ -287,6 +290,7 @@ class ConservationEngine:
 def run_vehicle_damper_pulse_check(
     manifest: "VehicleTruthManifest",
     *,
+    rack: "Optional[RackSweepKinematics]" = None,
     initial_velocity_ms: float = 0.25,
     duration_s: float = 0.8,
     steps: int = 4000,
@@ -294,9 +298,15 @@ def run_vehicle_damper_pulse_check(
     """Run ConservationEngine on a deterministic heave/damper impulse trace.
 
     Parameterizes a pure-heave sprung-mass impulse using the active vehicle's
-    corner mass distribution, front/rear spring rates, and asymmetric
-    bump/rebound damper coefficients, then audits the resulting time-domain
-    trace with :class:`ConservationEngine`.
+    corner mass distribution, the front/rear spring rates converted from the
+    authored seat rate to the wheel rate by the motion ratio squared, and
+    asymmetric bump/rebound damper coefficients, then audits the resulting
+    time-domain trace with :class:`ConservationEngine`.
+
+    The authored spring rate is a seat rate. The lap engine already multiplies
+    it by the motion ratio squared, as it does the bumpstop rates; this check
+    now converts it the same way, so one authored rate means one wheel rate in
+    both models instead of two that differ by that factor.
     """
     mass_total = float(manifest.value("mass_kg"))
     unsprung = float(manifest.value("unsprung_mass_kg"))
@@ -308,8 +318,15 @@ def run_vehicle_damper_pulse_check(
         "RL": 0.5 * (1.0 - weight_front) * sprung_mass,
         "RR": 0.5 * (1.0 - weight_front) * sprung_mass,
     }
-    k_f = float(manifest.value("spring_rate_front_n_per_m"))
-    k_r = float(manifest.value("spring_rate_rear_n_per_m"))
+    # The authored rate acts at the spring seat, so the wheel sees it through the motion ratio
+    # squared. The lap engine converts it that way, at zero travel and on the right-hand side,
+    # and so do the bumpstop rates; convert identically here.
+    if rack is None:
+        rack = reference_front_kinematics()
+    mr_f = float(rack.pose(0.0, 0.0, "right").motion_ratio)
+    mr_r = float(rack.pose(0.0, 0.0, "right").motion_ratio)
+    k_f = float(manifest.value("spring_rate_front_n_per_m")) * mr_f * mr_f
+    k_r = float(manifest.value("spring_rate_rear_n_per_m")) * mr_r * mr_r
     c_bf = float(manifest.value("damper_bump_front_n_s_per_m"))
     c_rf = float(manifest.value("damper_rebound_front_n_s_per_m"))
     c_br = float(manifest.value("damper_bump_rear_n_s_per_m"))
@@ -362,4 +379,6 @@ def run_vehicle_damper_pulse_check(
     out["scope"] = "TIME_DOMAIN_DAMPER_PULSE_CHECK"
     out["sprung_mass_kg"] = sprung_mass
     out["corner_mass_kg"] = corner_masses
+    out["motion_ratio"] = {"front": mr_f, "rear": mr_r}
+    out["spring_rate_n_per_m"] = {"FL": k_f, "FR": k_f, "RL": k_r, "RR": k_r}
     return out
