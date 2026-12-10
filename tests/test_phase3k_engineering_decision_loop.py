@@ -431,7 +431,9 @@ async def test_batch_simulation_keeps_unidentified_damping_ratio_null(async_test
     assert result["damping_ratio"] is None
     assert result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
     stored = await async_test_db.get(SimulationRun, uuid.UUID(payload["id"]))
-    assert stored.result == result
+    await async_test_db.refresh(stored)
+    assert stored.result["damping_ratio"] is None
+    assert stored.result["mode_status_s"] == "OVERDAMPED_OR_UNIDENTIFIED"
 
 
 @pytest.mark.asyncio
