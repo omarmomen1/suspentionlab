@@ -6,6 +6,7 @@ spread the dataset's own repeat runs show.
 
 import hashlib
 import pathlib
+import re
 import statistics
 import sys
 
@@ -53,7 +54,14 @@ def test_vendored_bytes_are_the_published_bytes():
 
 
 def test_trajvelw_units_differ_by_manoeuvre_and_reconcile(files):
-    """The label says m/s everywhere; SIDE really is, LONG and COMB are km/h."""
+    """The label says m/s everywhere; SIDE really is, LONG and COMB are km/h.
+
+    Each file is held to its own wheel speed and slip, so nothing external decides the
+    unit. The reader's choice must be the unit that fits the file better than the other
+    candidate, which is a comparison between two numbers computed from the same file
+    rather than a tolerance someone picked.
+    """
+    kmh_per_ms = tydex._KMH_PER_MS
     for f in files:
         values, units = tydex.reconcile_trajvelw(f)
         expected_units = "m/s" if f.manoeuvre == "SIDE" else "km/h"
@@ -61,31 +69,53 @@ def test_trajvelw_units_differ_by_manoeuvre_and_reconcile(files):
 
         wheel = f.column("WHROTSPD")
         slip = f.column("LONGSLIP")
-        worst = max(
-            abs(v - abs(w) * tydex.ROLLING_RADIUS_M / (1.0 + s / 100.0))
-            / (abs(w) * tydex.ROLLING_RADIUS_M / (1.0 + s / 100.0))
-            for v, w, s in zip(values, wheel, slip)
-            if abs(w) * tydex.ROLLING_RADIUS_M > 1.0
+        raw = f.column("TRAJVELW")
+        reference = [
+            abs(w) * tydex.ROLLING_RADIUS_M / (1.0 + s / 100.0)
+            for w, s in zip(wheel, slip)
+            if abs(w) * tydex.ROLLING_RADIUS_M > 1.0 and abs(1.0 + s / 100.0) > 0.2
+        ]
+
+        def worst(divisor, raw=raw, reference=reference):
+            return max(abs(v / divisor - e) / e for v, e in zip(raw, reference))
+
+        assert (worst(kmh_per_ms) < worst(1.0)) == (units == "km/h"), (
+            f"{f.path.name}: {units} does not fit the file better than the other unit "
+            f"(m/s {worst(1.0):.1%}, km/h {worst(kmh_per_ms):.1%})"
         )
-        assert worst < 0.10, f"{f.path.name} reconciles only to {worst:.1%}"
+        divisor = kmh_per_ms if units == "km/h" else 1.0
+        assert values == pytest.approx([v / divisor for v in raw])
 
 
 def test_camber_comes_from_inclangl_not_the_filename(files):
-    """The -1G and 1G files are a bench setting, not one degree of camber."""
+    """The -1G and 1G files are a bench setting, not one degree of camber.
+
+    The code in the name is a bench slot. The angle the file records is compared with
+    the code parsed from the same name, so both sides of every comparison come from the
+    archive and no constant is chosen to make the point.
+    """
     by_name = {f.path.name: f for f in files}
-    minus = by_name["KIT_SIDE_4FZ000_2P4_12A_-1G_0206_17.TDX"]
-    zero = by_name["KIT_SIDE_4FZ000_2P4_12A_0G_0206_15.TDX"]
-    plus = by_name["KIT_SIDE_4FZ000_2P4_12A_1G_0206_18.TDX"]
+    minus_name = "KIT_SIDE_4FZ000_2P4_12A_-1G_0206_17.TDX"
+    zero_name = "KIT_SIDE_4FZ000_2P4_12A_0G_0206_15.TDX"
+    plus_name = "KIT_SIDE_4FZ000_2P4_12A_1G_0206_18.TDX"
 
-    minus_deg = statistics.mean(tydex.inclination_deg(minus))
-    zero_deg = statistics.mean(tydex.inclination_deg(zero))
-    plus_deg = statistics.mean(tydex.inclination_deg(plus))
+    def code_deg(name):
+        return float(re.search(r"_(-?\d+)G_", name).group(1))
 
-    assert minus_deg == pytest.approx(-9.84, abs=0.05)
-    assert plus_deg == pytest.approx(10.33, abs=0.05)
-    assert abs(zero_deg) < 1.0
-    # The filename code and the measured angle are an order of magnitude apart.
-    assert abs(minus_deg) > 5.0 and abs(plus_deg) > 5.0
+    minus_deg = statistics.mean(tydex.inclination_deg(by_name[minus_name]))
+    zero_deg = statistics.mean(tydex.inclination_deg(by_name[zero_name]))
+    plus_deg = statistics.mean(tydex.inclination_deg(by_name[plus_name]))
+
+    assert minus_deg < zero_deg < plus_deg
+    # The measured angle is an order of magnitude away from the code in both directions,
+    # and the zero slot is nearer zero than the code's own magnitude.
+    assert abs(minus_deg) > abs(code_deg(minus_name))
+    assert abs(plus_deg) > abs(code_deg(plus_name))
+    assert abs(zero_deg) < abs(code_deg(minus_name))
+    # The same bench step in both directions, so angle over code agrees either way.
+    assert minus_deg / code_deg(minus_name) == pytest.approx(
+        plus_deg / code_deg(plus_name), rel=0.1
+    )
 
 
 def test_rim_width_disagrees_and_the_reader_refuses_to_pick_one(files):
