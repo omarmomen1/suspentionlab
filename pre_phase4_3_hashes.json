@@ -48,8 +48,8 @@
         "src/suspensionlab/physics/handling_analysis.py": "d71b52df59ebc183a1ea0f2e3dcd9a995df69a6bac38393b28cf71109a570da9",
         "src/suspensionlab/physics/handling_model.py": "9c12ebc801d1fbf89e50e35d4ec761257a8938af4adc97ee98b72f43dfc2e27c",
         "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
-        "src/suspensionlab/physics/kinematics.py": "67922fba2e8f430339ebea8b1a7b18eecae4bec3af99273883fa4c6314139a77",
-        "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656",
+        "src/suspensionlab/physics/kinematics.py": "b798bb24699c5815e1f839a682b8ededdedad615ce8254b45b81e363366da2d0",
+        "src/suspensionlab/physics/kinematics_facade.py": "b2a70e0ee9c0a3066aadceb0202140b2551769aa6631a48297b56cd1446baa7e",
         "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
         "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
         "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
@@ -98,6 +98,8 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave73_kinematics_none_static_alignment_previous_hashes": {"src/suspensionlab/physics/kinematics.py": "67922fba2e8f430339ebea8b1a7b18eecae4bec3af99273883fa4c6314139a77", "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656"},
+        "wave73_kinematics_none_static_alignment_notes": "Re-certification of physics/kinematics.py and physics/kinematics_facade.py: a None static_camber_deg or static_toe_deg is now treated as unset instead of being zero-filled into a three-vector. The native binding already defined None as unset and defaulted it to 0.0; the facade was breaking that contract, so the LUT cast failed, the call fell back to the pure-Python solver, and that solver did float() on the list. No geometry, solver constant or force changed: a sweep that sets static alignment behaves exactly as before, and a sweep that leaves it unset now returns the numbers the native binding always intended instead of raising.",
         "wave_damper_extrapolation_notes": "Re-certification of physics/quarter_car.py: the run now records when a damper force was taken from past the end of the tabulated curve (np.interp holds the last force flat there) and reports it in the returned result and in diagnostics.warnings. No force changed: the interpolation is untouched and every solve returns the same numbers. What changed is that the run now says when part of its damper force was a held value rather than a computed one.",
         "wave_damper_extrapolation_previous_hashes": {"src/suspensionlab/physics/quarter_car.py": "bcfe64c62e1768d12da2e9c87e57345b3c4c9cc7056cd320102a53f3c580150d"},
         "wave_lateral_transfer_convention_notes": "Re-certification, single-purpose: lap_sim.py LapSimVehicle.wheel_loads applied half of the axle lateral load transfer to each wheel (outer +dFz/2, inner -dFz/2), so the axle carried half the roll moment m*a_y*h. Fixed to the rigid-body convention (outer +dFz, inner -dFz). The same fix is in apexsim/lap_engine.py (not in the frozen set). Independent tests: tests/test_lap_sim_lateral_load_transfer_reference.py, tests/apexsim/test_apexsim_lateral_load_transfer_reference.py. lap_sim.py is not listed in the phase3g/3h/3h1/3o/3p manifests, so no manifest changed. Previous hash preserved in wave_lateral_transfer_convention_previous_hashes.",
