@@ -324,6 +324,11 @@ class TireDataset:
 # Residual Diagnostics Container
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _round_or_none(value: Optional[float], digits: int) -> Optional[float]:
+    """Round a number that may legitimately be absent, without inventing one."""
+    return None if value is None else round(float(value), digits)
+
+
 @dataclass
 class TireFittingResiduals:
     """Rigorous statistical residual metrics for fitted tire models."""
@@ -335,16 +340,21 @@ class TireFittingResiduals:
     mae_Mz: float = 0.0
     r2_Fx: float = 0.0
     r2_Fy: float = 0.0
-    r2_Mz: float = 0.0
+    # None when the aligning-moment channel has no variance to explain: R^2 is then undefined
+    # and is reported as absent, never as a perfect fit.
+    r2_Mz: Optional[float] = None
+    r2_Mz_absent_reason: Optional[str] = None
     max_error_Fx: float = 0.0
     max_error_Fy: float = 0.0
     max_error_Mz: float = 0.0
     mean_bias_Fx: float = 0.0
     mean_bias_Fy: float = 0.0
     mean_bias_Mz: float = 0.0
-    confidence_score: float = 0.0
+    # None when a component R^2 is absent: the mean of a missing value is not the mean of a
+    # perfect one, so the score is withheld rather than imputed.
+    confidence_score: Optional[float] = None
     parameter_std_errors: Dict[str, float] = field(default_factory=dict)
-    holdout_r2: float = 0.0
+    holdout_r2: Optional[float] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -359,10 +369,11 @@ class TireFittingResiduals:
                 "Mz_Nm": round(self.mae_Mz, 2),
             },
             "R2_Score": {
-                "Fx": round(self.r2_Fx, 4),
-                "Fy": round(self.r2_Fy, 4),
-                "Mz": round(self.r2_Mz, 4),
+                "Fx": _round_or_none(self.r2_Fx, 4),
+                "Fy": _round_or_none(self.r2_Fy, 4),
+                "Mz": _round_or_none(self.r2_Mz, 4),
             },
+            "R2_absent_reason": self.r2_Mz_absent_reason,
             "Max_Error": {
                 "Fx_N": round(self.max_error_Fx, 2),
                 "Fy_N": round(self.max_error_Fy, 2),
@@ -373,8 +384,8 @@ class TireFittingResiduals:
                 "Fy_N": round(self.mean_bias_Fy, 2),
                 "Mz_Nm": round(self.mean_bias_Mz, 2),
             },
-            "holdout_r2": round(self.holdout_r2, 4),
-            "confidence_score": round(self.confidence_score, 3),
+            "holdout_r2": _round_or_none(self.holdout_r2, 4),
+            "confidence_score": _round_or_none(self.confidence_score, 3),
             "parameter_std_errors": {k: round(v, 4) for k, v in self.parameter_std_errors.items()},
         }
 
@@ -445,7 +456,9 @@ class TireModelFitter:
         # ── Stage 5: Residual Analysis & Holdout Validation ───────────────────
         train_res = self.analyze_residuals(clean)
         val_res = self.analyze_residuals(val_ds) if len(val_ds) > 0 else train_res
-        train_res.holdout_r2 = float(np.mean([val_res.r2_Fx, val_res.r2_Fy, val_res.r2_Mz]))
+        val_components = [val_res.r2_Fx, val_res.r2_Fy, val_res.r2_Mz]
+        present = [c for c in val_components if c is not None]
+        train_res.holdout_r2 = float(np.mean(present)) if present else None
 
         t1 = time.perf_counter()
 
@@ -665,16 +678,33 @@ class TireModelFitter:
         max_e_mz = float(np.max(np.abs(e_mz)))
         bias_mz = float(np.mean(e_mz))
         ss_tot_mz = float(np.sum((clean.Mz - np.mean(clean.Mz))**2))
-        r2_mz = float(max(0.0, 1.0 - np.sum(e_mz**2) / max(ss_tot_mz, 1e-6))) if ss_tot_mz > 1e-3 else 1.0
+        # A flat aligning-moment channel has no variance to explain, so R^2 is undefined there.
+        # Reporting it as 1.0 was the worst possible failure: a perfect score, which then lifted
+        # the confidence mean. It is absent instead, and says why.
+        if ss_tot_mz <= 1e-3:
+            r2_mz = None
+            r2_mz_absent_reason = (
+                f"the aligning-moment channel has no variance (sum of squares {ss_tot_mz:.3g} over "
+                f"{n} samples), so its R^2 is undefined and is not reported"
+            )
+        else:
+            r2_mz = float(max(0.0, 1.0 - np.sum(e_mz**2) / ss_tot_mz))
+            r2_mz_absent_reason = None
 
-        # Confidence calculation
-        avg_r2 = float(np.mean([r2_fx, r2_fy, r2_mz]))
-        confidence = float(np.clip(avg_r2 * (1.0 - min(0.3, rmse_fy / 200.0)), 0.1, 0.99))
+        # Confidence is the mean of the three components, and it is taken only when all three
+        # were computed. A missing component is absent, not perfect.
+        components = [r2_fx, r2_fy, r2_mz]
+        if any(c is None for c in components):
+            confidence = None
+        else:
+            avg_r2 = float(np.mean(components))
+            confidence = float(np.clip(avg_r2 * (1.0 - min(0.3, rmse_fy / 200.0)), 0.1, 0.99))
 
         return TireFittingResiduals(
             rmse_Fx=rmse_fx, rmse_Fy=rmse_fy, rmse_Mz=rmse_mz,
             mae_Fx=mae_fx, mae_Fy=mae_fy, mae_Mz=mae_mz,
             r2_Fx=r2_fx, r2_Fy=r2_fy, r2_Mz=r2_mz,
+            r2_Mz_absent_reason=r2_mz_absent_reason,
             max_error_Fx=max_e_fx, max_error_Fy=max_e_fy, max_error_Mz=max_e_mz,
             mean_bias_Fx=bias_fx, mean_bias_Fy=bias_fy, mean_bias_Mz=bias_mz,
             confidence_score=confidence,
