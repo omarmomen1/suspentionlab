@@ -68,23 +68,30 @@ def _assert_honest_5xx(response) -> dict:
     return payload
 
 
-class TestAnOverdampedSetupIsNotBlamedOnTheCaller:
-    async def test_the_overdamped_body_returns_a_5xx_not_a_caller_fault(self, authenticated_client):
+class TestAnOverdampedSetupIsRefusedRatherThanBlamed:
+    """The 5xx this class used to pin is now a 422 refusal that names overdamping.
+
+    A 5xx was honest about whose fault the crash was, but it was still not an answer: the setup
+    stayed unscoreable and the driver learned nothing. The refusal says which case it is.
+    """
+
+    async def test_the_overdamped_body_is_refused_not_scored(self, authenticated_client):
         body = _body(8818.0)
         assert body["kpis"]["zeta_s"] is None, "the solver's own value for this damper is None"
 
         response = await authenticated_client.post(VERDICT_PATH, json=body)
 
-        _assert_honest_5xx(response)
+        assert response.status_code == 422, response.text
+        payload = response.json()
+        assert "overdamped" in str(payload["detail"]).lower()
+        assert "score" not in payload
 
-    async def test_the_detail_says_the_failure_was_ours(self, authenticated_client):
+    async def test_the_refusal_blames_neither_the_caller_nor_a_crash(self, authenticated_client):
         response = await authenticated_client.post(VERDICT_PATH, json=_body(8818.0))
 
-        payload = _assert_honest_5xx(response)
-        detail = str(payload["detail"]).lower()
-        assert "our service" in detail or "our side" in detail, (
-            f"the 5xx does not say the failure was ours: {detail!r}"
-        )
+        detail = str(response.json()["detail"]).lower()
+        assert "check the submitted parameters" not in detail
+        assert "our service" not in detail and "our side" not in detail
 
 
 class TestTheOrdinaryCaseIsUntouched:
