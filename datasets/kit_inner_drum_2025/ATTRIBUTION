@@ -1,0 +1,41 @@
+ATTRIBUTION
+
+This directory contains a byte-for-byte copy of the measured tyre data published as:
+
+  "Tire's force transmission characteristic on dry asphalt measured at the inner drum
+  test bench of KIT"
+  Philipp Bühler, Meng Zhang; project lead Martin Gießler
+  Karlsruhe Institute of Technology, Institute of Vehicle System Technology,
+  Chair of Vehicle Science
+  Published 2025-04-15
+  DOI 10.35097/p0rr2jc5wmf0drf8
+  https://www.radar-service.eu/radar/en/dataset/p0rr2jc5wmf0drf8
+
+Licence: CC BY-NC-SA 4.0 (Attribution-NonCommercial-ShareAlike 4.0 International).
+The full legal code is in LICENCE beside this file.
+
+Credit line to use wherever this data, or a number derived from it, is shown:
+
+  Tyre data: KIT inner-drum measurements, Bühler, Zhang and Gießler, Karlsruhe
+  Institute of Technology, DOI 10.35097/p0rr2jc5wmf0drf8, CC BY-NC-SA 4.0.
+
+The tyre, described exactly as the data allows: an anonymised 205/55 R17 91H summer
+tyre, radial, 641 mm overall diameter, rolling radius 0.3117 m. The dataset does not
+name a make or model, and this repository does not guess one.
+
+What was changed: nothing. Every file under archive/ is the archive's own bytes,
+verified by checksums.sha256. One part of the published archive is deliberately not
+here: the "Slalom course" folder, which is vehicle-simulation output rather than
+measurement and has no place in a measured-data check. The omission is the only
+difference from the download.
+
+No licence text came with the archive. LICENCE was written from the RADAR record and
+the canonical Creative Commons text, not from anything the dataset shipped.
+
+Conditions of use that follow from the licence:
+
+  * Non-commercial. This data, and anything derived from it, stays out of the shipped
+    product, the app bundle, and anything given to a customer.
+  * Share-alike. A table, fit or coefficient set derived from this data and published
+    elsewhere has to carry CC BY-NC-SA 4.0 as well, with the credit above.
+  * Attribution. Keep the credit line with any copy or derivative.
