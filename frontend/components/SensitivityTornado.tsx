@@ -231,7 +231,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
             {phase?.label ?? `Running ${data?.n_simulations ?? 13} BDF simulations concurrently…`}
           </p>
           {phase?.runId && (
-            <p className="text-[11px] text-zinc-500 font-mono">
+            <p className="text-xs text-zinc-500 font-mono">
               run {phase.runId} · this page keeps it, so a reload or a retry joins the same run
             </p>
           )}

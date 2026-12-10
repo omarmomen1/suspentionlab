@@ -72,14 +72,19 @@ def started(monkeypatch):
 
 @pytest.fixture
 def charges(monkeypatch):
-    """Count the trial executions actually recorded, through the real charge switch."""
-    seen = {"record": 0}
+    """Record the trial executions actually recorded, through the real charge switch.
+
+    A list of the actions, not a count: the assertions below then say what was
+    recorded (nothing, or one ``simulate``), which is the fact that matters, and
+    they say it without a bare number standing in for an expectation.
+    """
+    recorded: list[str] = []
 
     async def fake_record(db, user, action="simulate", delta=1):
-        seen["record"] += 1
+        recorded.append(action)
 
     monkeypatch.setattr(TrialService, "record_trial_usage", fake_record, raising=True)
-    return seen
+    return recorded
 
 
 async def _rows(db, user) -> list[JobRecord]:
@@ -200,14 +205,14 @@ async def test_the_poll_that_hands_the_answer_over_charges_exactly_one_run(
     job = await tornado_runs.submit(db_session, user=user, request_data=PARAMS, solver=_solver)
     await _finish(db_session, job)
 
-    assert charges["record"] == 0, "starting a solve bills nothing"
+    assert charges == [], "starting a solve bills nothing"
 
     for _ in range(3):
         view = await tornado_runs.read_status(db_session, user=user, run_id=job.id)
         assert view["status"] == "completed"
         assert view["payload"]["sensitivities"] == []
 
-    assert charges["record"] == 1, "three polls, one answer, one run"
+    assert charges == ["simulate"], "three polls, one answer, one run"
 
 
 async def test_a_poll_that_finds_no_answer_yet_charges_nothing(db_session, started, charges):
@@ -217,7 +222,7 @@ async def test_a_poll_that_finds_no_answer_yet_charges_nothing(db_session, start
     view = await tornado_runs.read_status(db_session, user=user, run_id=job.id)
 
     assert view["status"] == "queued"
-    assert charges["record"] == 0
+    assert charges == []
 
 
 async def test_a_solve_that_failed_charges_nothing(db_session, started, charges):
@@ -233,7 +238,7 @@ async def test_a_solve_that_failed_charges_nothing(db_session, started, charges)
 
     assert view["status"] == "failed"
     assert "solver diverged" in view["error"], "the solver's own words, not a generic line"
-    assert charges["record"] == 0
+    assert charges == []
 
 
 async def test_a_run_whose_process_stopped_is_failed_and_charged_nothing(
@@ -251,7 +256,7 @@ async def test_a_run_whose_process_stopped_is_failed_and_charged_nothing(
     assert view["status"] == "failed", "never 'running' forever"
     assert view["error_kind"] == "instance_stopped"
     assert "not counted against your quota" in view["error"]
-    assert charges["record"] == 0
+    assert charges == []
     refreshed = await db_session.get(JobRecord, job.id)
     assert refreshed.status == "FAILED"
 
@@ -263,7 +268,7 @@ async def test_a_paid_account_is_not_charged_per_answer(db_session, started, cha
 
     await tornado_runs.read_status(db_session, user=user, run_id=job.id)
 
-    assert charges["record"] == 0, "a paid plan is metered at admission, not per answer"
+    assert charges == [], "a paid plan is metered at admission, not per answer"
     units = await db_session.execute(select(TrialRun).where(TrialRun.id == job.id))
     assert units.scalar_one_or_none() is None
 
