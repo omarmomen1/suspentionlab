@@ -17,6 +17,7 @@ import {
   registerErrorFromResponse,
   registerFieldErrorsFrom,
   REGISTER_NO_ANSWER_MESSAGE,
+  REGISTER_UNEXPLAINED_MESSAGE,
 } from "../lib/registerFieldErrors";
 
 const FRONTEND_ROOT = new URL("..", import.meta.url).pathname;
@@ -100,5 +101,47 @@ describe("the auth screens are wired to those sentences", () => {
 
     expect(page).toContain("isNetworkFailure(err)");
     expect(page).toContain("NETWORK_FAILURE_MESSAGE");
+  });
+});
+
+describe("a signup that failed with nothing said", () => {
+  // A different fact from no answer at all: something answered, or something threw,
+  // and it carried no reason. The banner must not fill that silence with a refusal.
+  it("does not claim the account was refused when a response says nothing", () => {
+    const err = registerErrorFromResponse(400, {});
+
+    expect(err.message).toBe(REGISTER_UNEXPLAINED_MESSAGE);
+    expect(err.fields).toEqual({});
+  });
+
+  it("keeps the cold-start sentence for the cold-start shape, not this one", () => {
+    // A 5xx with no problem document never reached the API, so it is the no-answer
+    // case; a 5xx that carries a request id did answer and merely said nothing.
+    const answered = registerErrorFromResponse(500, { request_id: "0f4c1d6e-3a0e-4a5f-9d1a-2b6c8e7f0a11" });
+
+    expect(answered.message).toBe(REGISTER_UNEXPLAINED_MESSAGE);
+    expect(answered.message).not.toBe(REGISTER_NO_ANSWER_MESSAGE);
+  });
+
+  it("lands a thrown error with no message on the neutral sentence", () => {
+    expect(registerBannerMessage(new Error(""))).toBe(REGISTER_UNEXPLAINED_MESSAGE);
+    expect(registerBannerMessage(undefined)).toBe(REGISTER_UNEXPLAINED_MESSAGE);
+    expect(registerBannerMessage("")).toBe(REGISTER_UNEXPLAINED_MESSAGE);
+  });
+
+  it("takes the neutral sentence for a 200 whose body will not parse", () => {
+    // The shape closest to an edge page: a status that says nothing went wrong and a
+    // body that is not a problem document. `register()` only reaches this function
+    // when res.ok is false, so this can only be exercised directly - and if it is,
+    // the sentence it takes is the one that claims nothing.
+    expect(registerErrorFromResponse(200, "<html><body>Application loading</body></html>").message).toBe(
+      REGISTER_UNEXPLAINED_MESSAGE,
+    );
+  });
+
+  it("still keeps the server's sentence when there is one", () => {
+    expect(
+      registerErrorFromResponse(409, { detail: "An account with this email already exists." }).message,
+    ).toBe("An account with this email already exists.");
   });
 });
