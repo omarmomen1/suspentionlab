@@ -62,7 +62,7 @@ async def _studio_template() -> Optional[str]:
     now = time.monotonic()
     if cached and now - cached[0] < _TEMPLATE_TTL_SECONDS:
         return cached[1]
-    url = f"{base}/report/index.html"
+    url = f"{base}/report/shared/index.html"
     try:
         async with httpx.AsyncClient(timeout=5.0, follow_redirects=True) as client:
             res = await client.get(url)
