@@ -119,11 +119,28 @@ def test_pulse_check_converts_the_authored_spring_rate_to_the_wheel():
     seat_f = float(manifest.value("spring_rate_front_n_per_m"))
     seat_r = float(manifest.value("spring_rate_rear_n_per_m"))
 
+    expected_f = seat_f * mr_f * mr_f
+    expected_r = seat_r * mr_r * mr_r
+
     assert out["motion_ratio"] == pytest.approx({"front": mr_f, "rear": mr_r})
-    assert out["spring_rate_n_per_m"]["FL"] == pytest.approx(seat_f * mr_f * mr_f)
-    assert out["spring_rate_n_per_m"]["RR"] == pytest.approx(seat_r * mr_r * mr_r)
+    assert out["spring_rate_n_per_m"]["FL"] == pytest.approx(expected_f), (
+        f"the audit ran a front spring of {out['spring_rate_n_per_m']['FL']:.1f} N/m; the authored "
+        f"seat rate {seat_f:.1f} N/m at motion ratio {mr_f:.10f} is a wheel rate of {expected_f:.1f} N/m"
+    )
+    assert out["spring_rate_n_per_m"]["RR"] == pytest.approx(expected_r)
     # the conversion has to bite: the wheel rate is materially below the authored seat rate
     assert out["spring_rate_n_per_m"]["FL"] < 0.5 * seat_f
-    # and the audit still closes on the converted trace
+
+    # and the heave mode the audit actually integrated is the converted one, not the unconverted one
+    k_total = 2.0 * out["spring_rate_n_per_m"]["FL"] + 2.0 * out["spring_rate_n_per_m"]["RL"]
+    wn = math.sqrt(k_total / out["sprung_mass_kg"])
+    expected_wn = math.sqrt((2.0 * expected_f + 2.0 * expected_r) / out["sprung_mass_kg"])
+    assert wn == pytest.approx(expected_wn, rel=1e-12), (
+        f"the audit integrated a heave mode at {wn:.4f} rad/s; converting the seat rates puts it at "
+        f"{expected_wn:.4f} rad/s, and leaving them unconverted puts it at "
+        f"{math.sqrt((2.0 * seat_f + 2.0 * seat_r) / out['sprung_mass_kg']):.4f} rad/s"
+    )
+
+    # the audit still closes on the converted trace
     assert out["verdict"] == "CONSERVED"
     assert out["epsilon"] < TOLERANCE_TIME_DOMAIN
