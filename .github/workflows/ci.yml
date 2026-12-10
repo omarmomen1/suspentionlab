@@ -350,6 +350,18 @@ jobs:
         run: |
           python scripts/ci/shard_tests.py --counts shards/junit-shard-1.xml shards/junit-shard-2.xml shards/junit-shard-3.xml shards/junit-shard-4.xml | tee shard-totals.txt
 
+      - name: The Evidence Graph suites ran on Postgres, not skipped
+        # tests/conftest.py::pg_session skips when the database is not PostgreSQL.
+        # That is right on a developer machine, where raising would block the whole
+        # suite for anyone without a local server. It is not right here: this job
+        # provides postgres:16-alpine, so a run that lost that service would be
+        # green-with-skips over the integer/varchar divergence the four Evidence
+        # Graph modules exist to catch. This step turns that skip into a failure.
+        run: |
+          python scripts/ci/check_postgres_suites_ran.py \
+            shards/junit-shard-1.xml shards/junit-shard-2.xml \
+            shards/junit-shard-3.xml shards/junit-shard-4.xml
+
       - name: Combine shard coverage and enforce the floor
         run: |
           for f in shards/coverage-shard-*.tgz; do tar -xzf "$f"; done
