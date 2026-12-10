@@ -63,7 +63,7 @@ async def test_free_plan_allows_one_inline_solve_at_a_time(lease_sessions):
                 pass
 
     assert refused.value.status_code == 429
-    assert "the FREE plan allows 1 concurrent simulation" in refused.value.detail
+    assert "A run from an earlier request is still finishing" in refused.value.detail
 
 
 async def test_pro_plan_allows_four_and_refuses_the_fifth(lease_sessions):
@@ -77,7 +77,7 @@ async def test_pro_plan_allows_four_and_refuses_the_fifth(lease_sessions):
                 pass
 
     assert refused.value.status_code == 429
-    assert "the PRO plan allows 4 concurrent simulations" in refused.value.detail
+    assert "4 runs from earlier requests are still finishing" in refused.value.detail
 
 
 async def test_a_second_account_is_not_affected_by_the_first(lease_sessions):
@@ -284,6 +284,6 @@ def test_the_guard_no_longer_claims_the_cap_is_unenforced():
 
 def test_the_refusal_tells_the_person_what_to_do():
     message = inline_leases.limit_message("FREE", 1, 1)
-    assert "the FREE plan allows 1 concurrent simulation" in message
-    assert "Wait for the current solve to finish" in message
-    assert "upgrade your plan" in message
+    assert "A run from an earlier request is still finishing" in message
+    assert "Wait for it to finish and run this again" in message
+    assert "upgrading raises that" in message
