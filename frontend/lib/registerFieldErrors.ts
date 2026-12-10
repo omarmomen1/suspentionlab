@@ -123,7 +123,7 @@ export function registerErrorFromResponse(status: number, body: unknown): Regist
   const fallback =
     Object.keys(fields).length > 0
       ? "Check the highlighted fields and try again."
-      : "We couldn't create your account. Please try again.";
+      : REGISTER_UNEXPLAINED_MESSAGE;
   return new RegisterError(messageFromBody(body, fallback), fields, status, requestId);
 }
 
@@ -138,17 +138,30 @@ export const REGISTER_NO_ANSWER_MESSAGE =
   "We couldn't finish creating your account. The server may still be starting up, so trying again in a few seconds can work.";
 
 /**
+ * What a signup says when something failed and nothing said why.
+ *
+ * Different fact from no answer at all: here something answered, or something threw,
+ * and it carried no reason. The form cannot name the cause, and it must not invent a
+ * refusal - so the sentence says only what is true, which is that nothing explained
+ * itself and the retry is worth a try.
+ */
+export const REGISTER_UNEXPLAINED_MESSAGE =
+  "That didn't work, and nothing came back saying why. Trying again in a few seconds may work.";
+
+/**
  * The sentence for the form-level banner, from whatever the form caught.
  *
  * A request that never arrived (fetch rejected) and a 5xx with no problem document
  * both mean the same thing to the person: no answer came back. Everything else keeps
  * the server's own words, because a taken email or a rate limit is a real answer.
+ * A thrown value that carries no message at all falls through to the unexplained
+ * sentence: nothing said why, so the banner does not claim a refusal.
  */
 export function registerBannerMessage(error: unknown): string {
   if (isNetworkFailure(error)) return REGISTER_NO_ANSWER_MESSAGE;
   if (isRegisterError(error) && error.message) return error.message;
   if (error instanceof Error && error.message) return error.message;
-  return "We couldn't create your account. Please try again.";
+  return REGISTER_UNEXPLAINED_MESSAGE;
 }
 
 /** Field errors from whatever a caller caught, for a page that only has the thrown value. */
