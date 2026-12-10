@@ -15,7 +15,23 @@ async def security_headers_middleware(request: Request, call_next):
         import logging
         logging.exception("security_headers_middleware crash: %s", exc)
         from fastapi.responses import JSONResponse
-        response = JSONResponse(status_code=500, content={"detail": "Internal server error"})
+        # Same shape as api/exceptions.py: a 5xx carries a request_id so it can be
+        # correlated with a log line. It also decides how a client reads the answer -
+        # a 5xx with no request_id is taken as "no answer came back" (frontend
+        # lib/apiProblem.ts isUnansweredProblem), which would report a crashed server
+        # as one that may still be starting up.
+        response = JSONResponse(
+            status_code=500,
+            content={
+                "type": "https://api.suspensionlab.com/errors/internal_error",
+                "title": "Internal Server Error",
+                "status": 500,
+                "detail": "Internal server error",
+                "instance": request.url.path,
+                "request_id": request_id_ctx.get(),
+            },
+            headers={"Content-Type": "application/problem+json"},
+        )
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
