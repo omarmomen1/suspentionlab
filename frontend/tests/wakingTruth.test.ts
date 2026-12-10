@@ -73,10 +73,44 @@ describe("probeBackend", () => {
     expect(identity.commit).toBe(SHA);
   });
 
-  it("waits longer than the measured boot window, so a wake can answer", () => {
-    // The API boots in ~13 s and answers ~14 s later. The old 1500 ms budget
-    // could never see that instance up.
-    expect(BACKEND_TIMEOUT_MS).toBeGreaterThan(15_000);
+  it("reads a probe that ran out of time as waking, not as an unreachable backend", async () => {
+    // The 20 s budget expired one second before a cold container answered
+    // (2026-12-10 05:06Z), and /ready called a waking service unreachable. A
+    // timeout inside the wake window says the backend has not answered yet; it
+    // does not say the backend is broken.
+    const timeout = new Error("The operation was aborted due to timeout");
+    timeout.name = "TimeoutError";
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw timeout;
+      }),
+    );
+    const identity = await probeBackend("https://api.example.com");
+    expect(identity.reachable).toBe(false);
+    expect(identity.waking).toBe(true);
+    expect(identity.error).toContain("still starting");
+  });
+
+  it("keeps a transport failure that is not a timeout as unavailable, not as waking", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }),
+    );
+    const identity = await probeBackend("https://api.example.com");
+    expect(identity.reachable).toBe(false);
+    expect(identity.waking).toBe(false);
+    expect(identity.error).toContain("fetch failed");
+  });
+
+  it("waits longer than the slowest measured wake, with margin", () => {
+    // Slowest measured cold wake: 20.9 s, on 2026-12-10 05:06Z, up from 13-14 s
+    // on 2026-12-09. A budget at or below the measurement is what turned a
+    // waking backend into an "unreachable" one, so require real margin over it.
+    const slowestMeasuredWakeMs = 20_900;
+    expect(BACKEND_TIMEOUT_MS).toBeGreaterThanOrEqual(slowestMeasuredWakeMs * 2);
   });
 });
 

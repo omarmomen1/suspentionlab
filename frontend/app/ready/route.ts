@@ -7,9 +7,10 @@
  *
  * The 503 contract does not change, but the payload says which 503 this is. A
  * free Render instance that has been idle answers 503 from its own hibernation
- * page while it wakes (`x-render-routing: hibernate-pending-wake`, ~13 s to
- * boot); that is a nap, not an outage, and `waking: true` names it so a monitor
- * can hold instead of paging. `backend.error` carries the reason either way.
+ * page while it wakes (`x-render-routing: hibernate-pending-wake`), and a wake
+ * that answers no page at all still boots in 13-21 s; either way that is a nap,
+ * not an outage, and `waking: true` names it so a monitor can hold instead of
+ * paging. `backend.error` carries the reason either way.
  *
  * Same facts as /health plus `ready`. Cheap and solver-free.
  */

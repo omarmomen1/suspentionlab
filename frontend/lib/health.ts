@@ -17,12 +17,19 @@ import { buildIdentityBody, identityStatus, resolveBackendOrigin } from "./build
 import { RENDER_HIBERNATE_HEADER, isRenderWake } from "./serviceStatus";
 
 /**
- * Above the measured boot window (13-14 s) with room for a slow container start,
- * so a probe issued while the instance sleeps waits for the real answer instead
- * of timing out into a false "unreachable". Only used by /health and /ready,
- * which are cheap and solver-free.
+ * How long a probe waits for the backend before it gives up, sized to a cold
+ * wake rather than to a warm answer.
+ *
+ * Measured wakes: ~13-14 s on 2026-12-09 05:38Z, and 20.9 s on 2026-12-10
+ * 05:06Z, when a 20 s budget expired a second before the container answered and
+ * /ready called a waking service unreachable. A cold start got slower between
+ * the two measurements, which is what made the old number silently wrong, so
+ * this one is set at more than twice the slowest measurement and carries the
+ * date it was taken. If a wake is measured slower than 22 s, raise this again
+ * rather than leaving it to time out. Only used by /health and /ready, which are
+ * cheap and solver-free.
  */
-export const BACKEND_TIMEOUT_MS = 20_000;
+export const BACKEND_TIMEOUT_MS = 45_000;
 export const BACKEND_CACHE_MS = 30_000;
 /** A failed probe is re-taken quickly: a wake or a recovery must be visible in seconds. */
 export const BACKEND_NEGATIVE_CACHE_MS = 5_000;
@@ -30,7 +37,11 @@ export const BACKEND_NEGATIVE_CACHE_MS = 5_000;
 export type BackendIdentity = {
   origin: string;
   reachable: boolean;
-  /** True when Render's hibernation page answered: the app is asleep, not broken. */
+  /**
+   * True when the backend is asleep rather than broken: Render's hibernation page
+   * answered, or the probe ran out of time inside the cold-wake window without an
+   * answer. A waking backend is not a failing one.
+   */
   waking: boolean;
   commit: string | null;
   build_time: string | null;
@@ -78,12 +89,23 @@ export async function probeBackend(origin: string): Promise<BackendIdentity> {
       native_core_loaded: build?.native_core_loaded ?? null,
     };
   } catch (error) {
-    const message =
-      error instanceof Error
-        ? error.name === "TimeoutError"
-          ? `backend /health timed out after ${BACKEND_TIMEOUT_MS} ms`
-          : error.message
-        : "backend /health failed";
+    // A probe that ran out of time inside the cold-wake window has not learned
+    // that the backend is broken: it has learned that the backend did not answer
+    // yet. Render's hibernation page is one way to be asleep; a slow boot with no
+    // page at all is the other, and it used to be reported as unreachable.
+    const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
+    if (timedOut) {
+      return {
+        origin,
+        reachable: false,
+        waking: true,
+        commit: null,
+        build_time: null,
+        native_core_loaded: null,
+        error: `backend still starting: no answer within ${BACKEND_TIMEOUT_MS} ms`,
+      };
+    }
+    const message = error instanceof Error ? error.message : "backend /health failed";
     return { origin, reachable: false, waking: false, commit: null, build_time: null, native_core_loaded: null, error: message };
   }
 }
