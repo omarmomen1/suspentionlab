@@ -197,7 +197,18 @@ SI_UNITS: Dict[str, str] = {
     "drive_force_max_n": "N",
     "brake_force_max_n": "N",
     "brake_balance_front": "1",
+    "installation_ratio_front": "-",
+    "installation_ratio_rear": "-",
 }
+
+#: Quantities a manifest may state but never has to. Each one is unit-checked and
+#: provenance-audited like every other quantity when it is present, and is not
+#: reported as missing when it is absent: a car that does not state one keeps
+#: exactly the behaviour it had before the quantity existed.
+OPTIONAL_QUANTITIES: Tuple[str, ...] = (
+    "installation_ratio_front",
+    "installation_ratio_rear",
+)
 
 #: Quantities the lap engine reads for every run. Kept explicit so a manifest
 #: cannot quietly omit one and still produce a lap time.
@@ -377,6 +388,8 @@ class VehicleTruthManifest(BaseModel):
         for name in SI_UNITS:
             quantity = self.quantities.get(name)
             if quantity is None:
+                if name in OPTIONAL_QUANTITIES:
+                    continue
                 missing.append(name)
                 warnings.append(f"MISSING:{name} - no value supplied, ApexSim 2.0 will not guess one")
                 continue
@@ -384,6 +397,11 @@ class VehicleTruthManifest(BaseModel):
             if quantity.unit != expected_unit:
                 raise UnitError(
                     f"{name} must be supplied in {expected_unit} (SI), got '{quantity.unit}'"
+                )
+            if name in OPTIONAL_QUANTITIES and not 0.0 < quantity.value <= 1.5:
+                raise TruthRegistryError(
+                    "%s must be a ratio in (0, 1.5] (spring travel divided by wheel travel), got %g"
+                    % (name, quantity.value)
                 )
             counts[quantity.provenance.value] += 1
             if quantity.provenance in (Provenance.ASSUMED_DEFAULT, Provenance.REFERENCE_ESTIMATE):

@@ -122,6 +122,10 @@ class LapResult:
     slip_utilization_pct: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
     bottleneck_regime: List[str] = field(default_factory=list)
     track_s_m: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=float))
+    #: Which installation ratio (spring travel / wheel travel) each axle used, and
+    #: where it came from: "manifest" when the car states one, "rack_sweep" when it
+    #: does not and the engine falls back to the rack geometry as it always has.
+    installation_ratio: dict = field(default_factory=dict)
 
     def to_contract_dict(self, max_nodes: int = 400) -> dict:
         stride = max(1, int(math.ceil(self.speed_profile.size / max_nodes)))
@@ -159,6 +163,7 @@ class LapResult:
             "min_ground_clearance_m": self.min_ground_clearance_m,
             "min_bumpstop_margin_m": self.min_bumpstop_margin_m,
             "lltd_used": self.lltd_used,
+            "installation_ratio": dict(self.installation_ratio),
             "nodes": {
                 "index": idx.tolist(),
                 "s_m": self.track_s_m[idx].tolist() if has_s else idx.tolist(),
@@ -288,6 +293,28 @@ class ApexLapEngine:
             "k_roll_f": k_roll_f,
             "k_roll_r": k_roll_r,
         }
+        # Installation ratio: spring (and bump stop) travel divided by wheel travel.
+        # A car that states one per axle uses it in place of the rack sweep's motion
+        # ratio for the spring and the bump stop. A car that states none keeps the
+        # rack figure the engine has always used, and the run records which of the
+        # two it used so a stated ratio can never be mistaken for the geometry.
+        rack_ir_f = self._travel.motion_ratio_at("FR", 0.0)
+        rack_ir_r = self._travel.motion_ratio_at("RR", 0.0)
+        stated_f = manifest.quantities.get("installation_ratio_front")
+        stated_r = manifest.quantities.get("installation_ratio_rear")
+        for label, quantity in (("front", stated_f), ("rear", stated_r)):
+            if quantity is not None and not 0.0 < quantity.value <= 1.5:
+                raise LapEngineError(
+                    "installation_ratio_%s must be a ratio in (0, 1.5], got %g"
+                    % (label, quantity.value)
+                )
+        consts["ir_f"] = rack_ir_f if stated_f is None else stated_f.value
+        consts["ir_r"] = rack_ir_r if stated_r is None else stated_r.value
+        consts["ir_source"] = "manifest" if (stated_f is not None or stated_r is not None) else "rack_sweep"
+        consts["ir_stated"] = {
+            "front": None if stated_f is None else float(stated_f.value),
+            "rear": None if stated_r is None else float(stated_r.value),
+        }
         if manifest.aero_map is not None:
             # a supplied map replaces the constant coefficients; at the static ride
             # height here, per node from the carried travel inside solve()
@@ -307,9 +334,7 @@ class ApexLapEngine:
         return np.array([front, front, rear, rear], dtype=float)
 
     def _wheel_rates(self, c: dict) -> Tuple[float, float]:
-        mr_f = self._travel.motion_ratio_at("FR", 0.0)
-        mr_r = self._travel.motion_ratio_at("RR", 0.0)
-        return c["k_spring_f"] * mr_f * mr_f, c["k_spring_r"] * mr_r * mr_r
+        return c["k_spring_f"] * c["ir_f"] * c["ir_f"], c["k_spring_r"] * c["ir_r"] * c["ir_r"]
 
     def _top_speed(self, c: dict) -> float:
         """Power- and thrust-limited top speed on a straight, from the manifest."""
@@ -608,11 +633,8 @@ class ApexLapEngine:
                 for k in range(4):
                     k_wheel = k_wheel_f if k < 2 else k_wheel_r
                     travel_limit = c["bump_travel_f"] if k < 2 else c["bump_travel_r"]
-                    k_bump_wheel = (
-                        c["k_bump_f"] * self._travel.motion_ratio_at(CORNERS[k], 0.0) ** 2
-                        if k < 2
-                        else c["k_bump_r"] * self._travel.motion_ratio_at(CORNERS[k], 0.0) ** 2
-                    )
+                    ir_corner = c["ir_f"] if k < 2 else c["ir_r"]
+                    k_bump_wheel = (c["k_bump_f"] if k < 2 else c["k_bump_r"]) * ir_corner * ir_corner
                     if k_wheel <= 0.0:
                         raise LapEngineError("wheel rate is zero; check spring rate and motion ratio")
                     linear = delta[k] / k_wheel
@@ -628,8 +650,8 @@ class ApexLapEngine:
                 engaged_rear = 0.5 * (
                     (travel[2, node] >= c["bump_travel_r"]) + (travel[3, node] >= c["bump_travel_r"])
                 )
-                mr_f = self._travel.motion_ratio_at("FR", 0.0)
-                mr_r = self._travel.motion_ratio_at("RR", 0.0)
+                mr_f = c["ir_f"]
+                mr_r = c["ir_r"]
                 bump_roll_f = engaged_front * 0.5 * c["k_bump_f"] * mr_f * mr_f * c["track_f"] ** 2
                 bump_roll_r = engaged_rear * 0.5 * c["k_bump_r"] * mr_r * mr_r * c["track_r"] ** 2
                 total = c["k_roll_f"] + c["k_roll_r"] + bump_roll_f + bump_roll_r
@@ -880,6 +902,12 @@ class ApexLapEngine:
             min_ground_clearance_m=float(np.min(ride_heights)),
             min_bumpstop_margin_m=float(np.min(bump_margin)),
             lltd_used=float(base_lltd),
+            installation_ratio={
+                "front": float(c["ir_f"]),
+                "rear": float(c["ir_r"]),
+                "source": c["ir_source"],
+                "stated": dict(c["ir_stated"]),
+            },
             track_length_m=float(self.track.length_m),
             wheel_travel=travel,
             camber_deg=camber_deg_arr,
