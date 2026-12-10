@@ -42,6 +42,21 @@ export interface AssumptionNoticeLine {
 }
 
 /**
+ * A unit the server uses for a dimensionless quantity is not a unit.
+ *
+ * The handling route marks a coefficient with "1"; other routes in this app mark one with "-"
+ * (see unitText in app/experiment and app/compare). Printing either beside the number gives a
+ * chip that reads like a typo - "0.1 1" - and a notice whose figure looks like a mistake is a
+ * notice the reader stops trusting. Both markers are dropped, so a dimensionless figure is the
+ * bare number, which is what it is.
+ */
+function unitText(raw: unknown): string {
+  if (typeof raw !== "string") return "";
+  const text = raw.trim();
+  return text === "" || text === "-" || text === "1" ? "" : text;
+}
+
+/**
  * Read the server's structured assumption notices into lines for the notice box.
  *
  * The sentence is the server's, unchanged. The assumed figure is kept beside it rather
@@ -67,7 +82,7 @@ export function assumptionNoticeLines(raw: unknown): AssumptionNoticeLine[] {
       typeof notice.assumed_value === "number" && Number.isFinite(notice.assumed_value)
         ? notice.assumed_value
         : null;
-    const unit = typeof notice.unit === "string" ? notice.unit.trim() : "";
+    const unit = unitText(notice.unit);
     const named =
       notice.assumed_values && typeof notice.assumed_values === "object" && !Array.isArray(notice.assumed_values)
         ? Object.entries(notice.assumed_values as Record<string, unknown>).filter(

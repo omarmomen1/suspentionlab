@@ -185,6 +185,17 @@ describe("the captured response", () => {
     expect(wheelRate?.message).toBe(notices.find((n) => n.code === "WHEEL_RATE_ASSUMED")!.message);
   });
 
+  it("prints a dimensionless figure as the bare number, not the server's unit marker", () => {
+    const lines = assumptionNoticeLines([
+      { code: "AERO_CL_DEFAULTED", message: "Aero C_l defaulted to 0.10 (not specified in request).", assumed_value: 0.1, unit: "1" },
+      { code: "AERO_CD_DEFAULTED", message: "Aero C_d defaulted to 0.30 (not specified in request).", assumed_value: 0.3, unit: "-" },
+      { code: "RATE_ASSUMED", message: "A rate was assumed.", assumed_value: 2, unit: "1/s" },
+    ]);
+    expect(lines[0].figure).toBe("0.1");
+    expect(lines[1].figure).toBe("0.3");
+    expect(lines[2].figure).toBe("2 1/s");
+  });
+
   it("hands the captured notices to the page and drops the warnings that repeat them", async () => {
     const seen = { notices: [] as any[], warnings: [] as string[][] };
     await runHandlingAnalysis(deps(capturedDiagram, seen));
