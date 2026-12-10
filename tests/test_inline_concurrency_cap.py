@@ -284,6 +284,6 @@ def test_the_guard_no_longer_claims_the_cap_is_unenforced():
 
 def test_the_refusal_tells_the_person_what_to_do():
     message = inline_leases.limit_message("FREE", 1, 1)
-    assert "the FREE plan allows 1 concurrent simulation" in message
-    assert "Wait for the current solve to finish" in message
-    assert "upgrade your plan" in message
+    assert "A run from an earlier request is still finishing" in message
+    assert "Wait for it to finish and run this again" in message
+    assert "upgrading raises that" in message
