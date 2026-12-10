@@ -19,7 +19,14 @@ type State = "loading" | "missing" | "error" | "ready";
 
 function ReportLoader() {
   const search = useSearchParams();
-  const token = search.get("token") ?? "";
+  // A shared link is /report/<token>, which the API preview route serves with
+  // this token written into the document, so the address bar keeps its shape.
+  // The query form is what the app's own "open report" navigation uses.
+  const injected =
+    typeof window !== "undefined"
+      ? (window as unknown as { __SL_REPORT_TOKEN__?: string }).__SL_REPORT_TOKEN__
+      : undefined;
+  const token = injected || search.get("token") || "";
   const [report, setReport] = useState<ReportData | null>(null);
   const [state, setState] = useState<State>("loading");
 

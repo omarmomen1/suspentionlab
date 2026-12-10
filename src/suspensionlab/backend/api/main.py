@@ -315,6 +315,14 @@ from suspensionlab.backend.api.routes.share_routes import router as share_router
 app.include_router(share_router, prefix="/api/v1")  # GET /reports/{token} is public; POST requires auth via frontend
 app.include_router(share_router)
 
+# /reports/{token}/preview and /reports/{token}/og.png: the document and image a
+# shared /report/<token> link serves once the studio is a static export. Public,
+# like the report itself, and deliberately outside the protected dependencies:
+# a crawler fetching a link preview holds no session.
+from suspensionlab.backend.api.routes.report_preview_routes import router as report_preview_router
+app.include_router(report_preview_router, prefix="/api/v1")
+app.include_router(report_preview_router)
+
 from suspensionlab.backend.api.routes.durability_routes import router as durability_router
 app.include_router(durability_router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
 app.include_router(durability_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])

@@ -76,7 +76,16 @@ What the static studio gives up, and where it went:
   `<origin>/build-info.json`, which is what a deploy check should read. The API
   keeps its own `/health`.
 - The report page's server-rendered title and OpenGraph image: the API serves
-  `/api/v1/reports/<token>/preview`, and `/report/<token>` rewrites to it.
+  them. `/report/<token>` rewrites to `GET /api/v1/reports/<token>/preview`,
+  which answers with the studio's own exported `/report` document with the
+  report's real title, description and `og:image` written into the head and
+  `window.__SL_REPORT_TOKEN__` set so the page hydrates for that token. There is
+  no redirect: the address bar keeps reading `/report/<token>`. The head is read
+  from the database per request, so a report issued a second ago previews with
+  its own title (the old server component cached the fetch for 60 s). The image
+  is `GET /api/v1/reports/<token>/og.png`, drawn with Pillow. Set
+  `REPORT_PUBLIC_ORIGIN` on the API if a proxy rewrites the Host header, so the
+  absolute `og:image` URL resolves.
 - `middleware.ts`: a logged-out visitor sees the app shell and the client's 401
   handling sends them to login, instead of a 302 before render.
 
