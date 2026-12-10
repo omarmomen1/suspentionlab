@@ -140,8 +140,32 @@ def test_the_affects_lists_name_fields_the_response_actually_has():
             assert field in scenario, field
 
 
-def test_the_notice_schema_is_on_the_route_so_the_next_reader_sees_the_shape():
-    fields = handling_routes.AssumptionNotice.model_fields
+def test_the_notice_schema_is_published_in_the_openapi_document():
+    """A client generated from the schema must be able to see assumption_notices and its shape.
 
-    assert {"code", "message", "assumed_value", "unit", "affects"} <= set(fields)
-    assert all(fields[name].description for name in ("code", "message", "assumed_value", "unit", "affects"))
+    Reading the pydantic class proves nothing about the document a client is generated from: both
+    synchronous handling routes published an empty 200 schema, so the field existed only in their
+    prose and a generated client could not see it. This reads the published document instead.
+    """
+    from fastapi.testclient import TestClient
+
+    from suspensionlab.backend.api.main import app
+
+    response = TestClient(app).get("/openapi.json")
+    assert response.status_code == 200
+    doc = response.json()
+    components = doc["components"]["schemas"]
+
+    for path in ("/api/v1/handling/diagram", "/api/v1/handling/scenario"):
+        schema = doc["paths"][path]["post"]["responses"]["200"]["content"]["application/json"]["schema"]
+        assert "$ref" in schema, f"{path} publishes no body schema for its 200 response"
+        model = components[schema["$ref"].rsplit("/", 1)[-1]]
+        properties = model["properties"]
+        assert "assumption_notices" in properties, f"{path} does not declare assumption_notices"
+        assert properties["assumption_notices"]["type"] == "array"
+        items = properties["assumption_notices"]["items"]
+        assert items["$ref"].rsplit("/", 1)[-1] == "AssumptionNotice"
+
+    notice = components["AssumptionNotice"]["properties"]
+    assert {"code", "message", "assumed_value", "unit", "affects"} <= set(notice)
+    assert all(notice[name].get("description") for name in ("code", "message", "assumed_value", "unit", "affects"))
