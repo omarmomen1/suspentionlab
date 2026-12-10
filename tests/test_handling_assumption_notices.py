@@ -14,6 +14,7 @@ from fastapi import Response
 
 from suspensionlab.backend.api.routes.simulate import handling as handling_routes
 from suspensionlab.physics.handling_diagram_bounded import _FALLBACK_ROLL_CENTER_M
+from suspensionlab.physics.handling_model import HandlingParams
 
 # The page's car, with no unsprung mass and no wheel rate: every notice fires.
 #: The frozen model's own kinematics key names; the route builds a SuspensionLUT from these.
@@ -60,6 +61,29 @@ def _scenario(body: dict) -> dict:
     return asyncio.run(
         handling_routes.run_handling_scenario(req=req, response=Response(), user=None, db=None)
     )
+
+
+def _compare(setup_a: dict, setup_b: dict, response: Response | None = None) -> dict:
+    req = handling_routes.SetupComparisonRequest(setup_a=dict(setup_a), setup_b=dict(setup_b))
+    return asyncio.run(
+        handling_routes.compare_setups_endpoint(
+            req=req, response=response or Response(), user=None, db=None
+        )
+    )
+
+
+def _sweep(base: dict) -> dict:
+    req = handling_routes.ParameterSweepRequest(
+        base_params=dict(base), parameter_name="K_arb_f", min_val=15000.0, max_val=35000.0, steps=5
+    )
+    return asyncio.run(
+        handling_routes.parameter_sweep_endpoint(req=req, response=Response(), user=None, db=None)
+    )
+
+
+# A second, differently sprung car, so a comparison has something to compare. The bar step is the one
+# the affects lists were measured with.
+STIFFER_BAR = {**BARE_CAR, "K_arb_f": 40000.0}
 
 
 def test_the_diagram_payload_carries_the_notices_as_objects():
@@ -154,3 +178,84 @@ def test_the_notice_schema_is_on_the_route_so_the_next_reader_sees_the_shape():
 
     assert {"code", "message", "assumed_value", "unit", "affects"} <= set(fields)
     assert all(fields[name].description for name in ("code", "message", "assumed_value", "unit", "affects"))
+
+
+def test_the_compare_payload_carries_the_notices_as_objects():
+    out = _compare(BARE_CAR, STIFFER_BAR)
+
+    notices = out["assumption_notices"]
+    assert isinstance(notices, list) and notices
+    for notice in notices:
+        assert set(notice) == NOTICE_KEYS
+    assert [n["message"] for n in notices] == out["assumptions_warnings"]
+    codes = [n["code"] for n in notices]
+    # One notice per axle, named by the model's own keys rather than counted: the axles are what the
+    # route iterates over, so a third axle would join this test instead of silently escaping it.
+    for wheel_key in handling_routes._WHEEL_RATE_ALIASES:
+        assert any(wheel_key in message for message in out["assumptions_warnings"]), wheel_key
+    for unsprung_key in (f for f in HandlingParams.__dataclass_fields__ if f.startswith("m_u")):
+        assert any(unsprung_key in message for message in out["assumptions_warnings"]), unsprung_key
+    # Both setups were bare, so the same assumption must be said once rather than twice.
+    assert len(codes) == len(set(zip(codes, out["assumptions_warnings"])))
+
+
+def test_a_compare_of_two_cars_that_supply_their_rates_gets_no_notices():
+    out = _compare(FULL_CAR, {**FULL_CAR, "K_arb_f": 40000.0})
+
+    assert out["assumption_notices"] == []
+    assert out["assumptions_warnings"] == []
+
+
+def test_the_compare_cache_hit_still_carries_the_notices():
+    # A distinct car so the hit is this test's own entry, not another test's payload.
+    car = {**BARE_CAR, "m": 1180.0}
+    first = _compare(car, {**car, "K_arb_f": 40000.0})
+    second_response = Response()
+    second = _compare(car, {**car, "K_arb_f": 40000.0}, response=second_response)
+
+    assert second_response.headers["X-Cache"] == "hit"
+    assert second["assumption_notices"] == first["assumption_notices"]
+    assert second["assumption_notices"], "a cached comparison must not lose its disclosure"
+
+
+def test_the_sweep_payload_carries_the_notices_as_objects():
+    out = _sweep(BARE_CAR)
+
+    notices = out["assumption_notices"]
+    assert [n["message"] for n in notices] == out["assumptions_warnings"]
+    for notice in notices:
+        assert set(notice) == NOTICE_KEYS
+    assert {n["code"] for n in notices} == {"WHEEL_RATE_ASSUMED", "UNSPRUNG_MASS_ASSUMED"}
+
+
+def test_a_sweep_of_a_car_that_supplies_its_rates_gets_no_notices():
+    out = _sweep(FULL_CAR)
+
+    assert out["assumption_notices"] == []
+    assert out["assumptions_warnings"] == []
+
+
+def test_the_affects_lists_name_fields_the_compare_and_sweep_responses_have():
+    comparison = _compare(BARE_CAR, STIFFER_BAR)
+    for notice in comparison["assumption_notices"]:
+        for field in notice["affects"]:
+            assert field in comparison, field
+
+    swept = _sweep(BARE_CAR)
+    for notice in swept["assumption_notices"]:
+        for field in notice["affects"]:
+            assert field in swept, field
+
+
+def test_an_ignored_field_is_reported_by_compare_and_sweep_too():
+    # `spring_rate_f` is not a HandlingParams field and not one of the seat-rate keys, so the model
+    # never sees it. It used to vanish without a word on every route.
+    noisy = {**BARE_CAR, "spring_rate_f": 28000.0}
+
+    comparison = _compare(noisy, {**noisy, "K_arb_f": 40000.0})
+    swept = _sweep(noisy)
+
+    for payload in (comparison, swept):
+        ignored = [n for n in payload["assumption_notices"] if n["code"] == "IGNORED_INPUT"]
+        assert ignored, payload["assumption_notices"]
+        assert "spring_rate_f" in ignored[0]["message"]
