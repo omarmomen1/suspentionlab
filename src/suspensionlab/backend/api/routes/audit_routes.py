@@ -108,7 +108,7 @@ def _require_enterprise(user: UserContext, action: str) -> None:
     if plan not in _AUDIT_PLANS and user_id != "admin-001":
         raise HTTPException(
             status_code=403,
-            detail=f"{action} requires the Enterprise or Team plan (current plan: {plan or 'FREE'}).",
+            detail=f"{action} requires the Team Pass plan (current plan: {plan or 'FREE'}).",
         )
 
 

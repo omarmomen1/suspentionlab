@@ -18,7 +18,7 @@ from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.security.auth import verify_api_key
-from suspensionlab.shared.models import PlanTier
+from suspensionlab.shared.models import PlanTier, canonical_plan
 
 router = APIRouter(prefix="/teams", tags=["teams"])
 
@@ -56,8 +56,8 @@ async def create_team(
     user: dict = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
 ):
-    if user.plan != PlanTier.ENTERPRISE:
-        raise HTTPException(status_code=403, detail="Team creation requires ENTERPRISE plan.")
+    if canonical_plan(user.plan) != PlanTier.ENTERPRISE.value:
+        raise HTTPException(status_code=403, detail="Team creation requires the Team Pass plan.")
 
     # Check if user already in team
     if user.team_id:

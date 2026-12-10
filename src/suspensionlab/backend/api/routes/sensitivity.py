@@ -26,7 +26,7 @@ from fastapi import APIRouter, HTTPException
 
 from suspensionlab.physics.exceptions import MathConvergenceError, PhysicsValidationError
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
-from suspensionlab.shared.models import SimulateRequest, PlanTier
+from suspensionlab.shared.models import SimulateRequest, PlanTier, canonical_plan
 from pydantic import BaseModel
 from suspensionlab.backend.security.auth import require_plan, verify_api_key
 from fastapi import Depends
@@ -256,10 +256,10 @@ async def iso8608_heatmap(payload: IsoHeatmapRequest, user: dict = Depends(verif
     ISO 8608 Road Class Sensitivity Heatmap
     Runs an 8x8 (64) simulation sweep over ISO road classes (A-H) and vehicle velocities (10-130 km/h).
     Returns 2D grid of Ride Comfort limits (Wk RMS Accel).
-    Restricted to Enterprise users.
+    Restricted to Team Pass users.
     """
-    if user.plan not in (PlanTier.ENTERPRISE,) and user.user_id != "admin-001":
-        raise HTTPException(status_code=403, detail="ISO 8608 Heatmap requires the Enterprise plan.")
+    if canonical_plan(user.plan) != PlanTier.ENTERPRISE.value and user.user_id != "admin-001":
+        raise HTTPException(status_code=403, detail="ISO 8608 Heatmap requires the Team Pass plan.")
 
     velocities = np.linspace(10, 130, 8)  # km/h
     iso_classes = ["A", "B", "C", "D", "E", "F", "G", "H"]

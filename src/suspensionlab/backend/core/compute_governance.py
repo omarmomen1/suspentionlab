@@ -33,6 +33,7 @@ from typing import Any, AsyncGenerator, Callable, Optional
 
 from fastapi import Depends, HTTPException, Request
 from suspensionlab.backend.security.auth import UserContext, verify_api_key
+from suspensionlab.shared.models import canonical_plan
 
 logger = logging.getLogger(__name__)
 
@@ -407,7 +408,7 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
     if used is None:
         used = await record_monthly_usage_db(db, user_id)
 
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+    quota = SIM_QUOTAS.get(canonical_plan(plan), SIM_QUOTAS["FREE"])
     if used > quota:
         raise HTTPException(
             status_code=402,
@@ -433,7 +434,7 @@ async def assert_user_concurrency(db, user_id: str, plan: str) -> None:
     from fastapi import HTTPException
     from suspensionlab.backend.database.models.job import JobRecord
 
-    limit = PLAN_CONCURRENCY.get(plan, PLAN_CONCURRENCY["FREE"])
+    limit = PLAN_CONCURRENCY.get(canonical_plan(plan), PLAN_CONCURRENCY["FREE"])
     active_states = ("PENDING", "RUNNING")
 
     # Clean the record up so it stops showing as running, but never let the
@@ -558,7 +559,7 @@ async def inline_compute_guard(
         return
 
     key = f"inline_conc:{user.user_id}"
-    limit = PLAN_CONCURRENCY.get(str(user.plan), PLAN_CONCURRENCY["FREE"])
+    limit = PLAN_CONCURRENCY.get(canonical_plan(user.plan), PLAN_CONCURRENCY["FREE"])
     try:
         current = await _maybe_await(redis_conn.incr(key), default=1)
         await _maybe_await(redis_conn.expire(key, INLINE_COUNTER_TTL_S))
@@ -586,7 +587,7 @@ async def inline_compute_guard(
     except Exception:
         used = 1
 
-    quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
+    quota = SIM_QUOTAS.get(canonical_plan(user.plan), SIM_QUOTAS["FREE"])
     if isinstance(used, (int, float)) and used > quota:
         try:
             await _maybe_await(redis_conn.decr(usage_key))

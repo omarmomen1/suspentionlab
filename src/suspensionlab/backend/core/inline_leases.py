@@ -103,11 +103,12 @@ def _fresh_clause(cutoff: datetime):
 
 
 def plan_limit(plan: Any) -> int:
-    """The plan's cap. TRIAL and TEAM are not keys there, so they take the FREE
-    floor, which is the behaviour PLAN_CONCURRENCY already had."""
+    """The plan's cap. TRIAL is not a key there, so it takes the FREE
+    floor (TEAM is the Team Pass alias and resolves to ENTERPRISE), which is the behaviour PLAN_CONCURRENCY already had."""
     from suspensionlab.backend.core.compute_governance import PLAN_CONCURRENCY
+    from suspensionlab.shared.models import canonical_plan
 
-    return int(PLAN_CONCURRENCY.get(str(plan), PLAN_CONCURRENCY["FREE"]))
+    return int(PLAN_CONCURRENCY.get(canonical_plan(plan), PLAN_CONCURRENCY["FREE"]))
 
 
 def limit_message(plan: Any, limit: int, active: int) -> str:

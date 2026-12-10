@@ -442,7 +442,7 @@ export default function SettingsPage() {
                 {!canKeys ? (
                   <div className="text-center py-6">
                     <Key size={32} className="mx-auto text-zinc-300 mb-3" />
-                    <p className="text-sm text-zinc-400 mb-4">API key access requires the Pro or Enterprise plan.</p>
+                    <p className="text-sm text-zinc-400 mb-4">API key access requires the Pro or Team Pass plan.</p>
                     <Link href="/pricing"
                       className="px-4 py-2 bg-signal text-carbon border border-signal text-xs font-bold rounded-xl hover:bg-[#d6f56e] transition-colors">
                       Upgrade to Pro

@@ -206,7 +206,7 @@ export default function DocsPage() {
               <BookOpen size={20} className="text-signal" /> REST API
             </h2>
             <p className="text-sm text-zinc-300 mb-6 leading-relaxed">
-              The SuspensionLab API powers Pro and Enterprise workspaces via cookie-authenticated REST endpoints.
+              The SuspensionLab API powers Pro and Team Pass workspaces via cookie-authenticated REST endpoints.
               Interactive OpenAPI documentation (<code className="text-zinc-200 font-mono">/docs</code>) is disabled on production deployments and available when running locally with <code className="text-zinc-200 font-mono">ENVIRONMENT=DEV</code>.
             </p>
 

@@ -34,6 +34,8 @@ logger = logging.getLogger(__name__)
 
 def select_queue(plan: str, dedicated: bool = False):
     """Route a job to the correct queue for the customer's plan."""
+    from suspensionlab.shared.models import canonical_plan
+    plan = canonical_plan(plan)
     if plan == "ENTERPRISE" and dedicated:
         return dedicated_job_queue, "dedicated"
     if plan == "ENTERPRISE":

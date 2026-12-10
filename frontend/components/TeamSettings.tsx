@@ -147,7 +147,7 @@ function TeamSettingsContent() {
   if (!team) {
     return (
       <div className="p-4 bg-gray-900 text-white rounded">
-        <h2 className="text-xl mb-4">Create Enterprise Team</h2>
+        <h2 className="text-xl mb-4">Create Team</h2>
         {loadError && (
           <p role="alert" className="text-red-400 text-sm mb-3">{loadError}</p>
         )}

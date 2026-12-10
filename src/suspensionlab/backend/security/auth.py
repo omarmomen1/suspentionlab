@@ -16,7 +16,7 @@ from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.security.audit import log_audit_event
 from suspensionlab.backend.security.jwt_utils import decode_access_token, decode_access_token_with_reason
-from suspensionlab.shared.models import PlanTier
+from suspensionlab.shared.models import PlanTier, canonical_plan
 
 # Plan tiers ordered by privilege level
 # SL-04: the $499/yr Team Pass is its own tier at ENTERPRISE privilege.
@@ -49,9 +49,7 @@ def _is_user_trial(trial: Any, user_plan: str | None, organization: Any) -> bool
 
 
 def _normalize_plan_key(plan: Any) -> str:
-    if isinstance(plan, PlanTier):
-        return plan.value.upper()
-    return str(plan or PlanTier.FREE.value).upper()
+    return canonical_plan(plan)
 
 
 def _plan_with_expiry(plan: Any, ends_at: Any) -> str:
@@ -155,7 +153,7 @@ class UserContext(BaseModel):
             # A Team Pass holder who has not created their team row yet has no
             # role-derived permissions, so they were locked out of the ledger
             # they paid for. Grant the capability from the plan itself.
-            if str(self.plan or "").upper() in ("TEAM", "ENTERPRISE") and not self.is_trial:
+            if canonical_plan(self.plan) == PlanTier.ENTERPRISE.value and not self.is_trial:
                 perms.add(Permission.AUDIT_READ.value)
             object.__setattr__(self, "permissions", sorted(list(perms)))
 

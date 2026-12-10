@@ -32,6 +32,7 @@ from suspensionlab.backend.core.compute_governance import (
 )
 from suspensionlab.backend.security.auth import UserContext, verify_api_key
 from suspensionlab.backend.services.trial_service import TrialService
+from suspensionlab.shared.models import canonical_plan
 
 router = APIRouter(prefix="/usage", tags=["usage"])
 
@@ -66,7 +67,7 @@ async def get_usage(user: UserContext = Depends(verify_api_key), db: AsyncSessio
         }
 
     used = await get_monthly_usage(user.user_id, db=db)
-    quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
+    quota = SIM_QUOTAS.get(canonical_plan(user.plan), SIM_QUOTAS["FREE"])
     if used is None:
         # The counter could not be read. Reporting 0 here told a user at their limit that the
         # month was untouched, so the meter says it does not know instead.
