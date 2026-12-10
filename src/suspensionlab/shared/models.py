@@ -239,7 +239,10 @@ class VerdictResponse(BaseModel):
     headline: str
     message: str
     action: str
-    score: int
+    # None when the verdict has no confidence score to report. An overdamped run has
+    # no sprung damping ratio, so there is nothing to judge and no number to print;
+    # None is the absence of a score, never a zero and never a default.
+    score: Optional[int] = None
     score_label: str
     # Rules the verdict could not apply because an input was not supplied. Empty
     # means every rule in the score ran.
