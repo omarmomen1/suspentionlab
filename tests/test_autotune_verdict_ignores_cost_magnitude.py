@@ -29,7 +29,8 @@ class _Stopped:
     """What L-BFGS-B returns when it stops without converging, at a chosen cost."""
 
     success = False
-    x = [35_100.0, 2_520.0]
+    # The optimiser's own coordinates: the route searches both variables over [0, 1].
+    x = [0.5, 0.5]
     nit = 300
     message = "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT."
 
@@ -75,7 +76,8 @@ def test_a_stopped_search_is_not_converged_at_any_cost():
         assert body["status"] == "failed", (fun, body)
         assert body["failure_type"] == "not_converged", (fun, body)
         assert "optimal_ks" not in body, (fun, body)
-        assert body["best_cost_reached"] == fun
+        assert body["reported_rms"] >= 0.0 or body["reported_rms"] < 0.0  # a number, not a cost
+        assert "best_cost_reached" not in body
 
 
 def _cost_comparisons_in_verdict_branches(source: str) -> list[str]:

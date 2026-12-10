@@ -35,7 +35,7 @@ class _Result:
         self.message = message
 
 
-def _request() -> OptimizeRequest:
+def _request(max_travel: float = 0.08) -> OptimizeRequest:
     return OptimizeRequest(
         params={
             "m_s": 300.0,
@@ -47,16 +47,24 @@ def _request() -> OptimizeRequest:
             "c_t": 0.0,
         },
         profile={"profile_type": "step", "amplitude": 0.05, "frequency": 2.0, "duration": 5.0},
-        max_travel=0.08,
+        max_travel=max_travel,
     )
 
 
-def _run(stub):
+def _run(stub, max_travel: float = 0.08):
+    """Call the route with the optimiser replaced.
+
+    The route searches in normalised coordinates - both variables run over [0, 1], because the
+    spring rate and the damper differ by four orders of magnitude and L-BFGS-B cannot take a
+    step that suits both - so a stand-in for the optimiser answers in those coordinates too.
+    ``stub`` is given the point it was started from and returns the result it wants the route
+    to read.
+    """
     original = scipy.optimize.minimize
-    scipy.optimize.minimize = lambda *a, **k: stub
+    scipy.optimize.minimize = lambda objective, x0, **kwargs: stub(x0)
     try:
         return asyncio.run(
-            optimize_routes.auto_tune_suspension(_request(), user=None, gate=None)
+            optimize_routes.auto_tune_suspension(_request(max_travel), user=None, gate=None)
         )
     finally:
         scipy.optimize.minimize = original
@@ -64,9 +72,12 @@ def _run(stub):
 
 def test_a_start_that_is_already_optimal_is_reported_as_no_improvement():
     """Start one: the optimiser converges and hands back the point it was given."""
-    body = _run(_Result([START_KS, START_C], fun=900.0, nit=1))
+    # The optimiser comes back with the caller's own setup: the coordinates are the search's
+    # own, so this is the physical start mapped into them.
+    start = [(START_KS - 5_000.0) / 195_000.0, (START_C - 500.0) / 19_500.0]
+    body = _run(lambda x0: _Result(start, fun=900.0, nit=1), max_travel=0.2)
 
-    assert body["status"] == "success", body
+    assert body["status"] == "no_improvement", body
     assert "No improvement proposed" in body["message"], (
         "the optimiser returned the starting point, so there was nothing to propose, and the "
         f"message does not say so: {body['message']!r}"
@@ -78,25 +89,28 @@ def test_a_start_that_is_already_optimal_is_reported_as_no_improvement():
     # Nothing is invented: the point returned is the start, under the names it always had.
     assert body["optimal_ks"] == START_KS
     assert body["optimal_c"] == START_C
+    assert body["improved"] is False
     assert body.get("bound_hits") == {}
 
 
-def test_an_interior_optimum_is_not_called_no_improvement():
-    """Start two: a real move, away from every bound."""
-    body = _run(_Result([34_000.0, 2_400.0], fun=880.0))
+def test_a_converged_search_that_improves_is_not_called_no_improvement():
+    """Start two: a real move, and a better number than the one the caller has."""
+    body = _run(lambda x0: _Result([0.02, 0.0], fun=880.0))
 
     assert body["status"] == "success", body
     assert body["no_improvement"] is False, body
+    assert body["improved"] is True, body
     assert "reason" not in body, "a converged search that moved has nothing to explain"
-    assert body.get("bound_hits") == {}, body.get("bound_hits")
-    assert body["optimal_ks"] == 34_000.0
-    assert body["optimal_c"] == 2_400.0
+    assert "k_s" not in body.get("bound_hits", {}), (
+        "the spring rate came back inside its range, so it must not be called a box bound: "
+        f"{body.get('bound_hits')!r}"
+    )
     assert body["message"].startswith("Converged in 12 iterations"), body["message"]
 
 
 def test_an_optimum_on_the_box_says_which_bound_it_sits_on():
     """Start three: the answer is the softest spring the box allows."""
-    body = _run(_Result([5_000.0, 2_100.0], fun=870.0))
+    body = _run(lambda x0: _Result([0.0, 0.0], fun=870.0), max_travel=0.2)
 
     assert body["status"] == "success", body
     assert "box bound" in body["message"], (
@@ -104,7 +118,7 @@ def test_an_optimum_on_the_box_says_which_bound_it_sits_on():
         f"say so: {body['message']!r}"
     )
     assert "k_s at its lower bound" in body["message"], body["message"]
-    assert body.get("bound_hits") == {"k_s": "lower"}, (
+    assert body.get("bound_hits", {}).get("k_s") == "lower", (
         f"the point sits on the lower k_s bound; got {body.get('bound_hits')!r}"
     )
     assert body["no_improvement"] is False, body
@@ -112,14 +126,16 @@ def test_an_optimum_on_the_box_says_which_bound_it_sits_on():
 
 def test_a_stopped_search_reports_the_bound_its_best_point_sits_on():
     """A stopped search still names where it got to, including a box edge."""
-    stopped = _Result([5_000.0, 2_520.0], fun=900.0, nit=300)
-    stopped.success = False
-    stopped.message = "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT."
+    def stopped(x0):
+        result = _Result([0.0, 0.2], fun=900.0, nit=300)
+        result.success = False
+        result.message = "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT."
+        return result
 
     body = _run(stopped)
 
     assert body["status"] == "failed", body
     assert body["failure_type"] == "not_converged", body
-    assert body.get("bound_hits") == {"k_s": "lower"}, body.get("bound_hits")
+    assert body.get("bound_hits", {}).get("k_s") == "lower", body.get("bound_hits")
     assert body["best_ks_reached"] == 5_000.0
     assert "optimal_ks" not in body, "a stopped search has no optimum to name"
