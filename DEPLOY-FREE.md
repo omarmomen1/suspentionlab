@@ -45,6 +45,41 @@ settings (or your local `.env`) before you start.
 | `BACKEND_URL` | frontend | new API URL, no trailing slash |
 | `FRONTEND_URL`, `ALLOW_ORIGINS` | API | new frontend URL |
 
+## 1b. Static studio (verified 2026-12-10)
+
+The studio can run as a Render **static site**, which consumes no instance hours
+(static sites count only against bandwidth and pipeline minutes). That matters
+because 750 hours over 31 days is 24.19 a day: exactly one always-awake service.
+Two services awake is 2.0x and cannot fit; one is fine.
+
+What the dashboard needs for a static site built from this repo:
+
+| Setting | Value |
+| --- | --- |
+| Build Command | `cd frontend && npm ci && npm run build` |
+| Publish Directory | `frontend/out` |
+| Rewrite rule | source `/api/*`, action **Rewrite**, destination `<API origin>/api/*` |
+| Redirect rules | `/lapsim` -> `/lap-sim`, `/login` -> `/auth/login`, `/7dof` -> `/full-car`, `/alternative-to-msc-adams` -> `/` |
+| Headers | `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy: camera=(), microphone=(), geolocation=()` |
+| Report link | source `/report/*`, action **Rewrite**, destination `<API origin>/api/v1/reports/*/preview` |
+
+Why the rewrite works and a bare cross-origin API does not: `onrender.com` is on
+the public suffix list, so the studio and the API are different *sites*. A
+SameSite=Lax cookie set by the API would not be sent from the studio's origin,
+and the double-submit `csrf_token` cookie would be unreadable. The rewrite keeps
+one origin for the browser, so both work unchanged.
+
+What the static studio gives up, and where it went:
+
+- `/health` and `/ready`: no server to answer. The build now publishes
+  `public/build-info.json` (commit, build time, backend origin) at
+  `<origin>/build-info.json`, which is what a deploy check should read. The API
+  keeps its own `/health`.
+- The report page's server-rendered title and OpenGraph image: the API serves
+  `/api/v1/reports/<token>/preview`, and `/report/<token>` rewrites to it.
+- `middleware.ts`: a logged-out visitor sees the app shell and the client's 401
+  handling sends them to login, instead of a 302 before render.
+
 ## 2. Frontend on Render (free, no card)
 
 Render is the one host here that needs no card and no subscription. It is enough

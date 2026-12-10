@@ -4,9 +4,9 @@ import dynamic from "next/dynamic";
 import { Share2, ExternalLink, CheckCircle, BarChart2, Activity, Layers, ShieldCheck, AlertCircle, ShieldAlert } from "lucide-react";
 import Link from "next/link";
 
-import Plot from "../../../components/sim/Plot";
-import PDFExport from "../../../components/PDFExport";
-import { recipientProvenanceBadge } from "../../../lib/reportProvenance";
+import Plot from "../../components/sim/Plot";
+import PDFExport from "../../components/PDFExport";
+import { recipientProvenanceBadge } from "../../lib/reportProvenance";
 
 interface ProvenanceInfo {
   status: string;
@@ -28,7 +28,7 @@ interface ProvenanceInfo {
   tamper_detected?: boolean;
 }
 
-interface ReportData {
+export interface ReportData {
   token: string;
   simulation_type: string;
   params: Record<string, unknown>;

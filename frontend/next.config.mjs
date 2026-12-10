@@ -1,87 +1,34 @@
 /** @type {import('next').NextConfig} */
+// The studio is a static export: Render serves it as a static site, which costs
+// no instance hours. Three things that used to live in this file moved to the
+// Render dashboard, because a static export has no server to run them:
+//
+// - rewrites(): /api/* is a Render dashboard rewrite rule
+//   (source /api/*, action Rewrite, destination <API origin>/api/*). That rule
+//   proxies server-side, so the browser only ever talks to this origin and the
+//   login cookie stays first-party. Verified 2026-12-10 against a probe site:
+//   register returned 201 with Set-Cookie on the probe's own origin, /auth/me
+//   then answered 200 with the HttpOnly session cookie, and a CSRF-protected
+//   POST answered 422 with the X-CSRF-Token header and 401 without it.
+// - redirects(): four legacy paths, now Render dashboard redirect rules
+//   (listed in DEPLOY-FREE.md).
+// - headers(): the security headers, now Render dashboard custom headers.
+//
+// middleware.ts is gone with them. The route guard used to 302 a logged-out
+// visitor before render; now they see the app shell and the client's 401
+// handling sends them to login. The app already treats a 401 as a session
+// problem everywhere, so this is a behaviour change, not a break. Do not
+// replace it with a client-side guard that runs before data loads.
 const nextConfig = {
-  async redirects() {
-    return [
-      {
-        // The page lives at /lap-sim; /lapsim was a 404 with nothing in the app
-        // linking to it. Keep the short spelling working.
-        source: "/lapsim",
-        destination: "/lap-sim",
-        permanent: false,
-      },
-      {
-        source: "/login",
-        destination: "/auth/login",
-        permanent: false,
-      },
-      {
-        source: "/alternative-to-msc-adams",
-        destination: "/",
-        permanent: false,
-      },
-      {
-        // The 7-DOF model page is /full-car; /7dof was a 404 with nothing in the
-        // app linking to it. Keep the old URL working instead of dropping it.
-        source: "/7dof",
-        destination: "/full-car",
-        permanent: false,
-      },
-    ];
-  },
-
-  // Rewrites: /api/* -> backend (avoids CORS issues in same-origin deployments)
-  async rewrites() {
-    const rawBase = (process.env.BACKEND_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
-    const apiOrigin = rawBase.replace(/\/api(?:\/v\d+)?$/, "");
-    return [
-      {
-        source: "/api/v2/:path*",
-        destination: `${apiOrigin}/api/v2/:path*`,
-      },
-      {
-        source: "/api/:path*",
-        destination: `${apiOrigin}/api/:path*`,
-      },
-    ];
-  },
-
-  // Allow images only from trusted external hostnames.
-  // FIXED: Wildcard hostname "**" was an SSRF vector — the Next.js image optimizer
-  // would proxy requests to any HTTPS host including internal network addresses.
-  images: {
-    remotePatterns: [
-      { protocol: "https", hostname: "avatars.githubusercontent.com" },
-      { protocol: "https", hostname: "lh3.googleusercontent.com" },
-      { protocol: "https", hostname: "www.gravatar.com" },
-      { protocol: "https", hostname: "assets.lemonsqueezy.com" },
-    ],
-  },
-
-  // Strict React mode for better error catching in dev
+  output: "export",
+  // No image optimiser without a server: serve the source images as they are.
+  images: { unoptimized: true },
   reactStrictMode: true,
-
-  // Zero Source Map Exposure in production builds
   productionBrowserSourceMaps: false,
-  output: "standalone",
-
   experimental: {
     optimizePackageImports: ["lucide-react", "framer-motion", "three"],
     workerThreads: false,
     cpus: 1,
-  },
-
-  async headers() {
-    return [
-      {
-        source: "/:path*",
-        headers: [
-          { key: "X-Content-Type-Options", value: "nosniff" },
-          { key: "X-Frame-Options", value: "DENY" },
-          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
-          { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=()" },
-        ],
-      },
-    ];
   },
 };
 
