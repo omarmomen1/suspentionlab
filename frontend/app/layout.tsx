@@ -27,7 +27,8 @@ export const metadata: Metadata = {
 };
 
 import { WorkspaceProvider } from "../contexts/WorkspaceContext";
-import WorkspaceStatusBarGate from "../components/WorkspaceStatusBarGate";
+import WorkspaceStatusBar from "../components/WorkspaceStatusBar";
+import PublicChromeGate from "../components/PublicChromeGate";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -50,7 +51,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <header role="banner" className="shrink-0">
                 <Navbar />
                 <aside aria-label="Workspace Status Bar" className="pt-[52px]">
-                  <WorkspaceStatusBarGate />
+                  <PublicChromeGate>
+                    <WorkspaceStatusBar />
+                  </PublicChromeGate>
                 </aside>
               </header>
 
@@ -64,7 +67,9 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
                   {children}
                 </div>
               </main>
-              <PreviewNotice />
+              <PublicChromeGate>
+                <PreviewNotice />
+              </PublicChromeGate>
               <footer role="contentinfo" aria-label="Site Footer" className="border-t border-[#1a1a1a] py-4 px-6 flex flex-wrap items-center justify-center gap-4 text-xs text-zinc-300 leading-relaxed shrink-0">
                 <span>© {new Date().getFullYear()} SuspensionLab. All rights reserved.</span>
                 <Link href="/legal/terms" className="hover:text-gray-300 transition-colors">Terms of Service</Link>
