@@ -33,6 +33,7 @@ import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
+import { refusalCopy } from "../../lib/handlingSolveStatus";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
@@ -409,7 +410,9 @@ function HandlingDashboard() {
         handlingBaseline.current.set(solveInputKey(handlingSolveInputs(params)));
         showToast("Handling analysis solved successfully", "success");
       },
-      onError: (err) => showToast(err?.message || "Failed to solve handling dynamics", "error"),
+      // The sentence, never the transport: a spent trial answers 403 with a detail document, and the
+      // page used to print that document cut mid-word.
+      onError: (err) => showToast(refusalCopy(err).sentence, "error"),
     });
 
   // The same car with only the front bar stepped, solved after each analysis so the card below

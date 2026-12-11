@@ -9,6 +9,7 @@
 
 import { deriveTelemetryCorrelationPct } from "./telemetryCorrelation";
 import { apiJson, apiFetch } from "./api";
+import { problemFromResponse } from "./apiProblem";
 import { describeFailure, type BackendState } from "./serviceStatus";
 
 /**
@@ -2861,7 +2862,24 @@ async function handlingPost<T>(
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
-    throw new Error(`API ${res.status} ${res.statusText}: ${text.slice(0, 300)}`);
+    // The sentence, not the transport. A trial refusal answers 403 with a detail document, and the
+    // old message here was `API 403 Forbidden: <first 300 characters of that document>`, which the
+    // handling page printed as-is: a JSON object cut mid-word where a person needed a sentence.
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    const problem = problemFromResponse(
+      { status: res.status },
+      body,
+      `API ${res.status} ${res.statusText}`.trim(),
+    );
+    const failure = new Error(problem.message) as Error & { problem?: unknown; status?: number };
+    failure.problem = problem;
+    failure.status = res.status;
+    throw failure;
   }
   const payload = (await res.json()) as T & { run_id?: string | null };
   const chargedRun = res.headers.get("x-run-id");
