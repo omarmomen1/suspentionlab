@@ -4,6 +4,7 @@ import StatusPill from "./StatusPill";
 import EmptyState from "./EmptyState";
 import RunBadge from "./RunBadge";
 import TrustBadge from "../TrustBadge";
+import ProvenanceBadge from "../sim/ProvenanceBadge";
 
 export interface VerdictHero {
   label: string;
@@ -11,6 +12,12 @@ export interface VerdictHero {
   value: number | string | null | undefined;
   unit?: string;
   decimals?: number;
+  /** Where the value came from, when the page can say. Omitted means unlabelled. */
+  provenance?: import("../../lib/numberProvenance").NumberProvenance;
+  /** The sentence behind the badge, shown on hover. */
+  provenanceReason?: string;
+  /** Stable id for the badge's test id, so a page can name the number it labels. */
+  id?: string;
 }
 
 export interface VerdictRailProps {
@@ -57,11 +64,21 @@ export default function VerdictRail({
         <StatusPill status={status} detail={statusDetail} label={statusLabel} />
       </div>
       <dl className="space-y-2.5">
-        {heroes.map((h) => {
+        {heroes.map((h, i) => {
           const text = formatHero(h);
           return (
             <div key={h.label} className="border-t border-hairline pt-2 first:border-t-0 first:pt-0">
-              <dt className="text-xs uppercase tracking-wider text-zinc-400">{h.label}</dt>
+              <dt className="text-xs uppercase tracking-wider text-zinc-400">
+                {h.label}
+                {h.provenance ? (
+                  <ProvenanceBadge
+                    provenance={h.provenance}
+                    reason={h.provenanceReason}
+                    testId={`verdict-provenance-${h.id ?? i}`}
+                    className="ml-1.5"
+                  />
+                ) : null}
+              </dt>
               <dd className="mt-0.5">
                 {text === null ? (
                   <EmptyState kind={nothingRan ? "not_run" : "unavailable"} />

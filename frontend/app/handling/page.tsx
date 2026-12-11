@@ -51,6 +51,12 @@ import {
   barStepRows,
   kusAtG,
 } from "../../lib/handlingBalance";
+import {
+  HANDLING_TIRE_SET_ASSUMED_SENTENCE,
+  HANDLING_TIRE_SET_ASSUMED_CAPTION_HTML,
+  HANDLING_TIRE_SET_ASSUMED_SHORT,
+  tireSetOrigin,
+} from "../../lib/handlingTireProvenance";
 import PanelChips from "../../components/studio/PanelChips";
 import { panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
@@ -60,7 +66,7 @@ import {
   solveInputKey,
   solveOnMount,
 } from "../../lib/solveSchedule";
-import { verdictStatus, gateValidatedTier, V2_LABEL } from "../../lib/v2/status";
+import { verdictStatus, gateValidatedTier, verdictPillLabel } from "../../lib/v2/status";
 
 import DataExport from "../../components/DataExport";
 import { handlingMatlabScript } from "../../lib/export/handlingMatlab";
@@ -119,7 +125,10 @@ export const HANDLING_ARB_REAR_INPUT_LABEL = arbRateLabel("roll", "rear");
 const handlingLayout = (spec: Record<string, unknown>) => {
   const l = darkLayout(spec as any) as any;
   l.title = { ...(l.title ?? {}), x: 0.02, xanchor: "left", xref: "container", yref: "container", y: 0.9, yanchor: "top" };
-  l.margin = { ...(l.margin ?? {}), t: 56, r: 12, l: 64 };
+  // Plotly never wraps a title, and the tire-set caption adds a line under the chart name: give the
+  // title the height of its own lines so the caption does not sit on the plot's top edge.
+  const titleLines = String((spec as any)?.title?.text ?? "").split("<br").length;
+  l.margin = { ...(l.margin ?? {}), t: 56 + Math.max(0, titleLines - 2) * 24, r: 12, l: 64 };
   l.yaxis = { ...(l.yaxis ?? {}), automargin: true, title: { ...((l.yaxis ?? {}).title ?? {}), standoff: 8 } };
   return l;
 };
@@ -516,6 +525,9 @@ function HandlingDashboard() {
   // KPIs
   const kusLinear = diagramData?.kus_linear_deg_per_g ?? 0.0;
   const kusAtLimit = kusAtG(diagramData?.points, KUS_LIMIT_READING_G);
+  // The gradient is computed from the app's built-in Pacejka coefficients until a .tir is
+  // uploaded, so every Kus on this page carries that provenance where the number is.
+  const tireOrigin = tireSetOrigin(params.tire_coeffs);
   const peakAy = diagramData?.ay_peak_g ?? 0.0;
   const yawTau = scenarioData?.metrics?.yaw_time_constant_ms ?? 0.0;
   const limitingAxle = diagramData?.limiting_axle ?? "BALANCED";
@@ -540,7 +552,10 @@ function HandlingDashboard() {
   const verdict = verdictStatus({ isRunning, hasResults: Boolean(diagramData), validityTier, hasBaseline: false });
   // The shell needs one label for the header pill and the footer receipt; the verdict helper
   // only sets one for the special cases, so fall back to the canonical state name.
-  const verdictText = isRunning ? "Solving" : verdict.label ?? V2_LABEL[verdict.status];
+  const verdictText = verdictPillLabel(verdict, isRunning);
+  // The footer's acceptance line and the report are about the run, not the pill: keep the raw
+  // model-check label there.
+  const verdictAcceptance = isRunning ? "Solving" : verdict.label ?? verdictText.replace("Model checks: ", "");
 
   // A number with no run behind it reads as a dash, never as a zero, so the cockpit and the
   // verdict rail say the same thing: nothing has been solved yet. Each number dashes on its
@@ -624,10 +639,10 @@ function HandlingDashboard() {
           tone: isRunning ? "idle" : verdict.status === "VERIFIED" ? "ok" : verdict.status === "FAILED" ? "bad" : "warn",
         }}
         numbers={[
-          { id: "handling.number.understeer_gradient", label: KUS_MEAN_LABEL, value: noDiagram ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G" },
-          { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: noDiagram ? "\u2014" : peakAy.toFixed(2), unit: "G" },
+          { id: "handling.number.understeer_gradient", label: KUS_MEAN_LABEL, value: noDiagram ? "\u2014" : kusLinear.toFixed(2), unit: "deg/G", ...(tireOrigin ?? {}) },
+          { id: "handling.number.peak_lat_g", label: "Peak lateral grip", value: noDiagram ? "\u2014" : peakAy.toFixed(2), unit: "G", ...(tireOrigin ?? {}) },
           { id: "handling.number.yaw_time_constant", label: "Yaw time constant", value: noScenario ? "\u2014" : yawTau.toFixed(0), unit: "ms" },
-          { id: "handling.number.limiting_axle", label: "Limiting axle", value: noDiagram ? "\u2014" : limitingAxle },
+          { id: "handling.number.limiting_axle", label: "Limiting axle", value: noDiagram ? "\u2014" : limitingAxle, ...(tireOrigin ?? {}) },
         ]}
         primaryAction={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning, disabled: isRunning }}
         onUndo={canUndo ? undo : undefined}
@@ -725,13 +740,28 @@ function HandlingDashboard() {
               status={isRunning ? "UNVERIFIED" : verdict.status}
               statusLabel={verdictText}
               heroes={[
-                { label: KUS_MEAN_LABEL, value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2 },
-                { label: kusAtLimitLabel(assumptionsWarnings), value: isRunning ? null : kusAtG(diagramData?.points, KUS_LIMIT_READING_G), unit: "deg/G", decimals: 2 },
-                { label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2 },
-                { label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle },
+                { id: "kus_mean", label: KUS_MEAN_LABEL, value: isRunning ? null : diagramData?.kus_linear_deg_per_g, unit: "deg/G", decimals: 2, ...(tireOrigin ?? {}) },
+                { id: "kus_at_limit", label: kusAtLimitLabel(assumptionsWarnings), value: isRunning ? null : kusAtG(diagramData?.points, KUS_LIMIT_READING_G), unit: "deg/G", decimals: 2, ...(tireOrigin ?? {}) },
+                { id: "peak_lat_g", label: "Peak lateral grip", value: isRunning ? null : diagramData?.ay_peak_g, unit: "G", decimals: 2, ...(tireOrigin ?? {}) },
+                { id: "limiting_axle", label: "Limiting axle", value: isRunning ? null : diagramData?.limiting_axle, ...(tireOrigin ?? {}) },
               ]}
               solverVersion={provenanceData?.solver_versions?.handling_dynamics}
             />
+            {tireOrigin && (
+              <div
+                data-testid="handling-tire-set-assumed"
+                role="note"
+                className="flex items-start gap-2 rounded border border-hairline bg-panel px-3 py-2 text-xs leading-snug text-gray-300"
+              >
+                <ProvenanceBadge
+                  provenance={tireOrigin.provenance}
+                  reason={tireOrigin.provenanceReason}
+                  testId="handling-tire-set-assumed-badge"
+                  className="shrink-0"
+                />
+                <span>{HANDLING_TIRE_SET_ASSUMED_SENTENCE}</span>
+              </div>
+            )}
             <StudioCard title="Front bar step" testId="handling-bar-step">
               {!diagramData || !barStepDiagram ? (
                 <div className="text-xs text-gray-400">{diagramData ? "Solving the stepped setup..." : "Solve to compare."}</div>
@@ -762,6 +792,11 @@ function HandlingDashboard() {
                   </table>
                   <div className="mt-1.5 text-gray-400">{BAR_STEP_LESSON}</div>
                   <div className="mt-1 text-gray-500">{KUS_TIRE_CAVEAT}</div>
+                  {tireOrigin && (
+                    <div className="mt-1 text-gray-500" data-testid="handling-bar-step-tire-assumed">
+                      {HANDLING_TIRE_SET_ASSUMED_SHORT}
+                    </div>
+                  )}
                   {barStepRows(diagramData, barStepDiagram).some((r) => r.key === "kus_limit" && (r.before == null || r.after == null)) && (
                     <div className="mt-1 text-gray-500">{KUS_DASH_REASON}</div>
                   )}
@@ -1000,7 +1035,7 @@ the badge for where its current value came from. &quot;Roll
         }}
         footer={{
           build: provenanceData?.solver_versions?.handling_dynamics ?? null,
-          acceptance: verdictText,
+          acceptance: verdictAcceptance,
         }}
         mode={layers.mode}
         onModeChange={layers.setMode}
@@ -1105,7 +1140,7 @@ the badge for where its current value came from. &quot;Roll
                       },
                     ]}
                     layout={handlingLayout({
-                      title: { x: 0, xanchor: "left", text: "Understeer Gradient Kus vs Lateral Accel", font: { color: "#ddd", size: 12 } },
+                      title: { x: 0, xanchor: "left", text: `Understeer Gradient Kus vs Lateral Accel${tireOrigin ? `<br><span style="font-size:10px;color:#9ca3af">${HANDLING_TIRE_SET_ASSUMED_CAPTION_HTML}</span>` : ""}`, font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Kus (deg/G)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1429,7 +1464,7 @@ the badge for where its current value came from. &quot;Roll
                       },
                     ]}
                     layout={handlingLayout({
-                      title: { x: 0, xanchor: "left", text: "Pacejka MF 5.2 Lateral Force Curve Fy vs Slip Angle", font: { color: "#ddd", size: 12 } },
+                      title: { x: 0, xanchor: "left", text: `Pacejka MF 5.2 Lateral Force Curve Fy vs Slip Angle${tireOrigin ? `<br><span style="font-size:10px;color:#9ca3af">${HANDLING_TIRE_SET_ASSUMED_CAPTION_HTML}</span>` : ""}`, font: { color: "#ddd", size: 12 } },
                       xaxis: { ...DARK_BASE.xaxis, title: { text: "Tire Slip Angle α (deg)", font: { color: "#777", size: 10 } } },
                       yaxis: { ...DARK_BASE.yaxis, title: { text: "Lateral Force Fy (N)", font: { color: "#777", size: 10 } } },
                     })}
@@ -1658,7 +1693,7 @@ the badge for where its current value came from. &quot;Roll
                         },
                       ]}
                       layout={handlingLayout({
-                        title: { x: 0, xanchor: "left", text: "Understeer Gradient Kus Comparison", font: { color: "#ddd", size: 12 } },
+                        title: { x: 0, xanchor: "left", text: `Understeer Gradient Kus Comparison${tireOrigin ? `<br><span style="font-size:10px;color:#9ca3af">${HANDLING_TIRE_SET_ASSUMED_CAPTION_HTML}</span>` : ""}`, font: { color: "#ddd", size: 12 } },
                         xaxis: { ...DARK_BASE.xaxis, title: { text: "Lateral Accel Ay (G)", font: { color: "#777", size: 10 } } },
                         yaxis: { ...DARK_BASE.yaxis, title: { text: "Kus (deg/G)", font: { color: "#777", size: 10 } } },
                       })}
