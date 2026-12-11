@@ -9,7 +9,7 @@
         "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
     },
     "tests": {
-        "tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc",
+        "tests/apexsim/golden/engine_defaults.json": "e9393308f7e5fa8a84872ec54a4d904652858f116aa3cdb0d486034f4e8e6a8a",
         "tests/apexsim/test_golden_engine_defaults.py": "291bb84809905883303915bd29d03a6b3a54deb4398521a26f0a31b16b71525e",
         "tests/test_14dof_telemetry_channels.py": "090da7df3d9bc7714f653dcea8ab98f64d5ebc359b5f5d76daa93c929c3a54f3"
     },
@@ -98,6 +98,8 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_lateral_balance_yaw_moment_notes": "Re-certification, single-purpose: the ApexSim lap engine now sets its cornering limit by axle balance (the first axle to saturate sets the limit, the demand split by steady-state yaw balance) instead of by the sum of both axle capacities. tests/apexsim/golden/engine_defaults.json was recaptured with tests/apexsim/golden_capture.py: gt3 circuit 28.056046 -> 28.382338 s, gt3 skidpad 10.011837 -> 10.090873 s, fsae skidpad 8.951673 -> 9.115694 s, fsae circuit unchanged at 30.577594 s; passes_used 7->7, 5->4, 7->6, 2->2. Required by the physics PR that precedes this one, which is red on these three cases by design. No other frozen file moved. Previous hash preserved in wave_lateral_balance_yaw_moment_previous_hashes.",
+        "wave_lateral_balance_yaw_moment_previous_hashes": {"tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc"},
         "wave_damper_extrapolation_notes": "Re-certification of physics/quarter_car.py: the run now records when a damper force was taken from past the end of the tabulated curve (np.interp holds the last force flat there) and reports it in the returned result and in diagnostics.warnings. No force changed: the interpolation is untouched and every solve returns the same numbers. What changed is that the run now says when part of its damper force was a held value rather than a computed one.",
         "wave_damper_extrapolation_previous_hashes": {"src/suspensionlab/physics/quarter_car.py": "bcfe64c62e1768d12da2e9c87e57345b3c4c9cc7056cd320102a53f3c580150d"},
         "wave_lateral_transfer_convention_notes": "Re-certification, single-purpose: lap_sim.py LapSimVehicle.wheel_loads applied half of the axle lateral load transfer to each wheel (outer +dFz/2, inner -dFz/2), so the axle carried half the roll moment m*a_y*h. Fixed to the rigid-body convention (outer +dFz, inner -dFz). The same fix is in apexsim/lap_engine.py (not in the frozen set). Independent tests: tests/test_lap_sim_lateral_load_transfer_reference.py, tests/apexsim/test_apexsim_lateral_load_transfer_reference.py. lap_sim.py is not listed in the phase3g/3h/3h1/3o/3p manifests, so no manifest changed. Previous hash preserved in wave_lateral_transfer_convention_previous_hashes.",
