@@ -154,7 +154,18 @@ export default function ApexSimHeader({
           {run && (
             <div
               data-testid="convergence-pill"
-              title={`Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}%); the start/finish segment is ${run.seam_excess_ms2 <= 1e-9 ? "inside" : "outside"} the car's longitudinal limit.`}
+              // seam_excess_ms2 is a real computation (lap_engine.py: max(0, |a_needed| - cap)), but no
+              // configuration the engine ships moves it off zero: on Spa with the GT3 preset the seam
+              // needs 9.23 m/s2 against a cap of 15.70, and raising it would take node spacing under
+              // 9.3 m or a seam gap over 14.8 m/s, while the reference tracks run near 23 m spacing and
+              // the largest seam gap across the eight shipped preset and track combinations is 6.66
+              // m/s. So the tooltip says the check did not evaluate rather than reporting "inside" a
+              // limit nothing tested.
+              title={`Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}%); ${
+                run.seam_excess_ms2 <= 1e-9
+                  ? "the seam's longitudinal consistency is not evaluated at this node spacing"
+                  : "the start/finish segment is outside the car's longitudinal limit"
+              }.`}
               className={`rounded border px-2.5 py-1.5 text-xs font-mono ${
                 run.solver_converged
                   ? "border-verified/40 bg-verified/10 text-verified"
