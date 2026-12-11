@@ -117,6 +117,15 @@ export const HANDLING_ARB_R_LABEL = arbRateLabel("roll", "R");
 export const HANDLING_ARB_FRONT_INPUT_LABEL = arbRateLabel("roll", "front");
 export const HANDLING_ARB_REAR_INPUT_LABEL = arbRateLabel("roll", "rear");
 
+/** Where the four rates in the Roll Stiffness section come from, said on the page rather than left
+ *  to the reader. Mass, CG height, track widths and unsprung mass are seeded from the workspace
+ *  vehicle; the spring and bar rates are not, and cannot be as things stand: the setup carries
+ *  spring rates at the seat, this page takes them at the wheel, and nothing in the workspace
+ *  carries the motion ratio between the two. A rate that reads as though it came from the selected
+ *  car and did not is the defect this sentence prevents. */
+export const HANDLING_RATE_SOURCE_NOTE =
+  "Page defaults, not taken from the selected vehicle: the workspace setup carries spring rates at the seat, this page takes them at the wheel, and nothing in the workspace carries the motion ratio between the two. The bar rates have no vehicle source either.";
+
 /** Plotly toolbar sits top-right; a centred title runs into it. Titles go left, always. */
 const handlingLayout = (spec: Record<string, unknown>) => {
   const l = darkLayout(spec as any) as any;
@@ -859,6 +868,9 @@ the badge for where its current value came from. &quot;Roll
             </ParamSection>
 
             <ParamSection title="Roll Stiffness & ARB">
+              <p className="text-xs text-zinc-400" data-testid="handling-rate-source-note">
+                {HANDLING_RATE_SOURCE_NOTE}
+              </p>
               <div className="bg-[#0d0d0f] border border-[#252525] rounded-lg px-2.5 py-2 flex items-center justify-between">
                 <div>
                   <div className="text-xs text-gray-300 font-medium">
