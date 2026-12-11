@@ -196,26 +196,77 @@ def test_special_validation_models_evaluated(validation_data):
     assert brake_spec["p_max_turn5_bar"] == 14.3
 
 
-def test_final_verdict_validity(generalization_matrix):
-    """Verify the final gate verdict is a legal one.
+LEGAL_VERDICTS = ["PASS", "PASS WITH FINDINGS", "BLOCKED"]
 
-    A live verdict is PASS, PASS WITH FINDINGS or BLOCKED. The Phase 3E pass claim was
-    retired (Decision 16, 9 December 2026) because the frozen Phase 3D baseline cannot
-    be reproduced: nine of the eleven integrity-ledger entries no longer match, the
-    artifacts embed generation timestamps, and the original bytes were never stored.
-    A retired verdict is therefore legal, but only when the matrix also carries the
-    verdict that was recorded at the time, so the historical reading stays visible in
-    the artifact instead of being overwritten by the retirement.
+
+def assert_legal_verdict(generalization_matrix):
+    """The verdict rule, on any matrix, so the widening below can be shown to still bite.
+
+    A live verdict is PASS, PASS WITH FINDINGS or BLOCKED. A retired verdict is legal
+    only when the matrix also carries the verdict that was recorded at the time, so the
+    historical reading stays visible in the artifact instead of being overwritten by the
+    retirement. Anything else is rejected.
     """
-    legal = ["PASS", "PASS WITH FINDINGS", "BLOCKED"]
     verdict = generalization_matrix["overall_status"]
-    if verdict in legal:
+    if verdict in LEGAL_VERDICTS:
         return
     assert verdict.startswith("RETIRED"), f"Invalid verdict: {verdict}"
     historical = generalization_matrix.get("historical_status_as_recorded_2026_09_23")
-    assert historical in legal, (
+    assert historical in LEGAL_VERDICTS, (
         f"Retired verdict without a legal recorded historical verdict: {historical!r}"
     )
+
+
+def test_final_verdict_validity(generalization_matrix):
+    """Verify the final gate verdict is a legal one.
+
+    The Phase 3E pass claim was retired (Decision 16, 9 December 2026) because the frozen
+    Phase 3D baseline cannot be reproduced: nine of the eleven integrity-ledger entries no
+    longer match, the artifacts embed generation timestamps, and the original bytes were
+    never stored. A retired verdict is legal only when the matrix also carries the verdict
+    that was recorded at the time.
+    """
+    assert_legal_verdict(generalization_matrix)
+
+
+def test_a_retired_verdict_without_a_recorded_historical_verdict_is_rejected():
+    """The retirement is only legal because the old verdict is still carried.
+
+    Without this test the widened rule above would accept any verdict that begins
+    RETIRED, which is the same as accepting no verdict at all.
+    """
+    retired = "RETIRED (pass claim withdrawn 2026-12-09)"
+
+    for historical in (None, "", "RETIRED", "MOSTLY PASS"):
+        matrix = {"overall_status": retired}
+        if historical is not None:
+            matrix["historical_status_as_recorded_2026_09_23"] = historical
+        with pytest.raises(AssertionError):
+            assert_legal_verdict(matrix)
+
+    for historical in LEGAL_VERDICTS:
+        assert_legal_verdict(
+            {
+                "overall_status": retired,
+                "historical_status_as_recorded_2026_09_23": historical,
+            }
+        )
+
+    for illegal in ("MOSTLY PASS", "PASS WITH RESERVATIONS", ""):
+        with pytest.raises(AssertionError):
+            assert_legal_verdict(
+                {
+                    "overall_status": illegal,
+                    "historical_status_as_recorded_2026_09_23": "PASS",
+                }
+            )
+
+    # A live verdict needs no historical reading, and a missing overall_status is an error
+    # rather than a retirement.
+    for live in LEGAL_VERDICTS:
+        assert_legal_verdict({"overall_status": live})
+    with pytest.raises(KeyError):
+        assert_legal_verdict({"historical_status_as_recorded_2026_09_23": "PASS"})
 
 
 def test_fully_blind_and_speed_conditioned_separation(validation_data):
