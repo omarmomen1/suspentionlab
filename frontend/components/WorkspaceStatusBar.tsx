@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useWorkspace, DEFAULT_VEHICLE_ID, DEFAULT_SETUP_ID, DEFAULT_TRACK_ID } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
 import { describeTrackLike } from "../lib/runLabels";
-import TruncatedLabel from "./TruncatedLabel";
 import {
   Wrench,
   Car,
@@ -73,12 +72,21 @@ export default function WorkspaceStatusBar() {
   };
 
   return (
-    <div id="workspace-status-bar" className="w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
+    <div id="workspace-status-bar" className="relative w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
+      {/* A hint that the row continues on a phone, so it does not read as cut. */}
+      <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[#09090c] to-transparent sm:hidden" />
       {/* ── Sleek Collapsed Ribbon (Default State - Zero Horizontal Scrollbar) ── */}
-      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-mono">
+      {/* On a phone the bar is one scrollable row: every value stays whole, the bar stays one row
+          tall, and the page itself never scrolls sideways. From sm up there is room, so it wraps. */}
+      <div
+        style={{ scrollbarWidth: "none" }}
+        className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-nowrap items-center justify-between gap-x-3 gap-y-1 overflow-x-auto whitespace-nowrap text-xs font-mono [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:whitespace-normal"
+      >
         
         {/* Left: Essential Context Summary */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+        {/* The context takes the room it has from sm up, so the status cluster stays on the first
+            line instead of being pushed onto one of its own. */}
+        <div className="flex flex-nowrap items-center gap-x-2.5 gap-y-1 sm:min-w-0 sm:flex-1 sm:flex-wrap [&>*]:shrink-0">
           {/* Read-Only Workspace Environment Indicator */}
           <div
             className="px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-gray-300 font-bold text-xs tracking-wider flex items-center gap-1.5 shrink-0 cursor-default"
@@ -94,12 +102,9 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
-            <TruncatedLabel
-              label="Active Vehicle"
-              value={shownVehicle.name}
-              max={28}
-              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] truncate min-w-[5ch] inline-block align-middle"
-            />
+            {/* Whole, always. The name carries its own provenance ("not measured"), so a middle
+                ellipsis cut it twice in one chip and read as broken. The row wraps instead. */}
+            <span className="font-semibold text-white">{shownVehicle.name}</span>
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {shownVehicle.version}
             </span>
@@ -111,12 +116,7 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name}${setup.version === "default" ? " (default, no setup loaded)" : ` (${setup.version})`}`}>
             <Wrench size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Setup:</span>
-            <TruncatedLabel
-              label="Active Setup"
-              value={setup.name}
-              max={26}
-              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] truncate min-w-[5ch] inline-block align-middle"
-            />
+            <span className="font-medium text-gray-200">{setup.name}</span>
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
             </span>
@@ -133,12 +133,7 @@ export default function WorkspaceStatusBar() {
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">
               {describeTrackLike(track.name).kind}:
             </span>
-            <TruncatedLabel
-              label={describeTrackLike(track.name).kind}
-              value={track.name}
-              max={24}
-              className="font-medium text-gray-200 max-w-[130px] truncate min-w-[5ch] inline-block align-middle"
-            />
+            <span className="font-medium text-gray-200">{track.name}</span>
             {trackIsDefault ? (
               <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>
             ) : null}
