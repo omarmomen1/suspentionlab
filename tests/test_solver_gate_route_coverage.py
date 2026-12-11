@@ -101,10 +101,6 @@ KNOWN_UNGATED_SOLVER_ROUTES: dict[str, str] = {
         "simulate_lap and simulate_maneuver through "
         "TelemetryCorrelationService.compare_measured_vs_model; no gate, no meter, no charge"
     ),
-    "get_correlation_cockpit_endpoint": (
-        "GET that runs run_quarter_car_analysis through "
-        "TelemetryCorrelationService.get_correlation_cockpit; no gate, no meter, no charge"
-    ),
     "get_channel_detail_endpoint": (
         "GET that runs run_quarter_car_analysis and run_half_car_analysis through "
         "TelemetryCorrelationService.get_channel_detail; no gate, no meter, no charge"

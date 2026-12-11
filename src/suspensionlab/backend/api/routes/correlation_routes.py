@@ -21,6 +21,7 @@ from pydantic import BaseModel, Field
 
 from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
+from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.services.telemetry_correlation_service import TelemetryCorrelationService
@@ -49,6 +50,7 @@ async def get_correlation_cockpit_endpoint(
     synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),
     model_params_json: Optional[str] = Query(None, description="Optional JSON string of setup parameters"),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Primary interface for: 'How well does our virtual vehicle match the real vehicle?' (Section 1).
