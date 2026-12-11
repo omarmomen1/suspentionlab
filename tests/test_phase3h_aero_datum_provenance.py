@@ -37,6 +37,13 @@ def test_the_run_record_labels_the_aero_datum():
 
 
 def test_the_recorded_datum_is_the_one_the_physics_uses():
+    """The record carries the model's own datum, not a second copy that can drift from it.
+
+    The value lives in `DynamicVehicleParams` and is compared against that, so a change to the
+    model's datum shows up here as a disagreement rather than as a test that quietly agrees with
+    whatever the producer wrote. Rake is not an independent number either: it is the difference
+    between the two the record must compute for itself.
+    """
     datum = _datum()
     params = DynamicVehicleParams()
     assert datum["front_mm"] == pytest.approx(params.ref_ride_height_front_mm)
@@ -44,8 +51,14 @@ def test_the_recorded_datum_is_the_one_the_physics_uses():
     assert datum["rake_mm"] == pytest.approx(datum["rear_mm"] - datum["front_mm"])
 
 
-def test_the_datum_value_itself_has_not_moved():
+def test_the_datum_is_recorded_as_assumed_because_nothing_sources_it():
+    """What this record exists to say: the numbers are unsourced, and the record says so.
+
+    The values themselves are pinned to the model by the test above. Asserting 30.0 and 55.0 here
+    would assert the producer's output rather than the fact the disclosure is about.
+    """
     datum = _datum()
-    assert datum["front_mm"] == pytest.approx(30.0)
-    assert datum["rear_mm"] == pytest.approx(55.0)
-    assert datum["rake_mm"] == pytest.approx(25.0)
+    assert datum["provenance"] == "ASSUMED"
+    assert datum["provenance"] in LABELS
+    note = datum["provenance_note"].lower()
+    assert "no setup sheet" in note or "class-typical" in note, note

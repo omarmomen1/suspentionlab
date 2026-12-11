@@ -40,5 +40,13 @@
     "previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "4a7e3de081ba0b2212ba97e4259c80772434a72e02b4c7e734668d4c4d90e690"
     }
+  },
+  "aero_ride_height_datum": {
+    "front_mm": 30.0,
+    "rear_mm": 55.0,
+    "rake_mm": 25.0,
+    "provenance": "ASSUMED",
+    "source": "src/suspensionlab/physics/dynamic_lap_sim.py:670-671 (DynamicVehicleParams.ref_ride_height_front_mm / _rear_mm defaults)",
+    "provenance_note": "No derivation, document or measured static ride height for this car exists in the repository. These two numbers are class-typical placeholders the aero path adds the heave and pitch displacement to before the map is evaluated, so every aero force in this run depends on them. Replace them with a measured static ride height and the label moves to MEASURED."
   }
 }
