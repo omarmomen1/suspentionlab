@@ -85,7 +85,7 @@ SPA_PASS_CEILING = 9
 SOLVE_WALL_CEILING_S = 30.0
 
 
-def test_gt3_on_spa_converges_with_realistic_lap_time(record_property):
+def test_gt3_on_spa_does_not_report_a_converged_lap(record_property):
     tracks = reference_tracks()
     tires = reference_tires()
     gt3 = vehicle_presets()["preset-gt3-1300kg"]
