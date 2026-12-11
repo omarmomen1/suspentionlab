@@ -11,13 +11,18 @@ import {
 // Public listing for the paid one-off setup report, with the Radical SR3 XXR
 // factory-baseline sample as the free preview.
 //
-// What can be bought today is the EUR 40 Setup Snapshot on Gumroad: it is the one
-// live product. The EUR 300 report and the EUR 750 pack cannot be sold until the
-// Gumroad payout method exists, so their buy buttons render only once their product
-// links are set. Nothing here points at a payment route that cannot complete.
+// All three Gumroad products are live. The URLs below are the defaults, so the page
+// needs no build-time configuration; the env vars exist only to point a button
+// somewhere else (a different link, a re-created product) without editing this file.
+//   NEXT_PUBLIC_SETUP_REPORT_CHECKOUT_URL      -> "Order a report · EUR 300" buttons
+//   NEXT_PUBLIC_SETUP_REPORT_PACK_CHECKOUT_URL -> "Order the three-report pack" button
 const SNAPSHOT_URL = "https://suspendlab.gumroad.com/l/setup-snapshot";
-const REPORT_URL = process.env.NEXT_PUBLIC_SETUP_REPORT_CHECKOUT_URL ?? "";
-const PACK_URL = process.env.NEXT_PUBLIC_SETUP_REPORT_PACK_CHECKOUT_URL ?? "";
+const REPORT_URL =
+  process.env.NEXT_PUBLIC_SETUP_REPORT_CHECKOUT_URL ??
+  "https://suspendlab.gumroad.com/l/setup-report";
+const PACK_URL =
+  process.env.NEXT_PUBLIC_SETUP_REPORT_PACK_CHECKOUT_URL ??
+  "https://suspendlab.gumroad.com/l/setup-report-pack";
 const CONTACT_EMAIL = "omarmomen685@gmail.com";
 const SAMPLE_PDF = "/samples/SR3_XXR_factory_baseline_sample.pdf";
 
@@ -171,12 +176,12 @@ export default function SetupReportsPage() {
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-9">
             <a
-              href={SNAPSHOT_URL}
+              href={REPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
             >
-              Start with the EUR 40 check <ArrowRight size={16} />
+              Order a report · EUR 300 <ArrowRight size={16} />
             </a>
             <a
               href={SAMPLE_PDF}
@@ -188,9 +193,8 @@ export default function SetupReportsPage() {
             </a>
           </div>
           <p className="text-xs text-zinc-400 mt-4">
-            The EUR 40 check is one car, one page, 24 hours, and it is the only thing open for
-            orders today. The full report (EUR 300) and the three-report pack (EUR 750) open
-            shortly. Half up front, half on delivery, three working days.
+            One car, one circuit. Three reports for EUR 750. Half up front, delivered in three
+            working days.
           </p>
         </div>
 
@@ -376,7 +380,6 @@ export default function SetupReportsPage() {
             <div className="rounded-2xl border border-hairline bg-panel p-6">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs uppercase tracking-[0.14em] text-zinc-400">Single report</div>
-                <div className="text-[11px] uppercase tracking-[0.1em] text-zinc-500">Opens shortly</div>
               </div>
               <div className="font-mono text-3xl text-white mt-3">
                 EUR 300
@@ -399,7 +402,6 @@ export default function SetupReportsPage() {
             <div className="rounded-2xl border border-hairline bg-panel p-6">
               <div className="flex items-center justify-between gap-3">
                 <div className="text-xs uppercase tracking-[0.14em] text-zinc-400">Three reports</div>
-                <div className="text-[11px] uppercase tracking-[0.1em] text-zinc-500">Opens shortly</div>
               </div>
               <div className="font-mono text-3xl text-white mt-3">
                 EUR 750
@@ -467,18 +469,14 @@ export default function SetupReportsPage() {
             Send the car, the circuit and whatever data you have. You get a reply with what is
             missing, then the report three working days after the last number arrives.
           </p>
-          <p className="text-sm text-zinc-400 mt-3 max-w-xl mx-auto leading-relaxed">
-            Start with the EUR 40 check if you want to see how your numbers come back before
-            spending on a full report. The full report and the three-report pack open shortly.
-          </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-7">
             <a
-              href={SNAPSHOT_URL}
+              href={REPORT_URL}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
             >
-              Start with the EUR 40 check <ArrowRight size={16} />
+              Order a report · EUR 300 <ArrowRight size={16} />
             </a>
             <a
               href={SAMPLE_PDF}
