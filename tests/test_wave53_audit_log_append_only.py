@@ -128,20 +128,40 @@ def test_org_deletion_neither_breaks_nor_mutates_ledger(migrated_db):
     conn.close()
 
 
+TRIGGER_PARENT = "c1d2e3f4a5b6"  # the revision just before audit_logs_append_only (d2e3f4a5b6c7)
+
+
+def _trigger_count(url, name):
+    conn = _fresh(url, name)
+    cur = conn.cursor()
+    cur.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'audit_logs'::regclass AND NOT tgisinternal")
+    n = cur.fetchone()[0]
+    conn.close()
+    return n
+
+
 def test_downgrade_then_upgrade_roundtrip(migrated_db):
     url, name, alembic = migrated_db
-    alembic("downgrade", "-1")
-    conn = _fresh(url, name)
-    cur = conn.cursor()
-    cur.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'audit_logs'::regclass AND NOT tgisinternal")
-    assert cur.fetchone()[0] == 0
-    conn.close()
+    # This used to say `downgrade -1` and expect zero triggers, which was true when the
+    # append-only migration was head. It has not been head for a long time (head is
+    # f7a8b9c0d1e2), so a one-step downgrade reverts an unrelated later revision and correctly
+    # leaves the ledger's triggers in place - the assertion was measuring the head's position,
+    # not the migration's reversibility. The roundtrip has to start from the trigger migration
+    # itself: downgrade to its parent, then back up.
+    assert _trigger_count(url, name) == 2, "a migrated database must have both append-only triggers"
+
+    alembic("downgrade", TRIGGER_PARENT)
+    assert _trigger_count(url, name) == 0, "the downgrade left append-only triggers on the ledger"
+
     alembic("upgrade", "head")
-    conn = _fresh(url, name)
-    cur = conn.cursor()
-    cur.execute("SELECT count(*) FROM pg_trigger WHERE tgrelid = 'audit_logs'::regclass AND NOT tgisinternal")
-    assert cur.fetchone()[0] == 2
-    conn.close()
+    assert _trigger_count(url, name) == 2, "the upgrade did not restore both append-only triggers"
+
+    # Twice, because a leftover would show as 4 and a growing count would show as 6: the
+    # ledger's protection must not accumulate triggers on every deploy.
+    alembic("downgrade", TRIGGER_PARENT)
+    alembic("upgrade", "head")
+    assert _trigger_count(url, name) == 2, "the second roundtrip changed the trigger count"
+
 
 
 def test_audit_outbox_has_no_organization_fk_in_the_database(migrated_db):
