@@ -651,11 +651,22 @@ async def inline_compute_guard(
 
     # ── Monthly quota metering (Tier A4) ─────────────────────────────────
     usage_key = monthly_usage_key(user.user_id)
+    used: int | float | None
     try:
         used = await _maybe_await(redis_conn.incr(usage_key), default=1)
         await _maybe_await(redis_conn.expire(usage_key, MONTHLY_USAGE_TTL_S))
     except Exception:
-        used = 1
+        # Redis is configured but not answering. Treating that as "used = 1" counted the run
+        # nowhere and let the quota never be reached, on every inline solver route, silently.
+        # Fall back to the durable counter the lease path uses; it writes the month's row and
+        # raises 402 itself when the plan is spent.
+        logger.warning(
+            "inline_compute_guard: Redis meter unavailable for user %s, "
+            "falling back to the durable counter",
+            user.user_id,
+        )
+        used = None
+        await _meter_inline_solve(user)
 
     quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
     if isinstance(used, (int, float)) and used > quota:
