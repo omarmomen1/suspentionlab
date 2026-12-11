@@ -745,7 +745,10 @@ def run_phase3e_blind_evaluation():
             "dataset_sha256": dataset_sha,
             "preregistered_criteria": preregistered_criteria,
             "classifications": final_classifications,
-            "overall_status": results_data["overall_phase3e_status"]
+            "overall_status": results_data["overall_phase3e_status"],
+            "historical_status_as_recorded_2026_09_23": results_data[
+                "historical_phase3e_status_as_recorded_2026_09_23"
+            ],
         }, f, indent=2)
     print(f"  -> Saved {GENERALIZATION_MATRIX_JSON}")
 

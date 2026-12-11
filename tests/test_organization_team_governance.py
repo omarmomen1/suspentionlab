@@ -135,7 +135,6 @@ async def test_user_already_in_org_cannot_silently_overwrite_via_create(governan
             json={
                 "name": "Rogue Racing Team",
                 "slug": f"rogue-racing-{uuid.uuid4().hex[:6]}",
-                "plan": "ENTERPRISE",
             },
         )
         # Must be rejected with 409 Conflict

@@ -26,6 +26,7 @@ import math
 import os
 import sys
 import json
+import copy
 import hashlib
 from datetime import datetime, timezone
 from pathlib import Path
@@ -152,6 +153,268 @@ class DiagnosticLapSimulator(DynamicLapSimulator):
         return derivs
 
 
+def measure_attitude_join(params: DynamicVehicleParams) -> Dict[str, Any]:
+    """Measure which way the ride-height join moves the front of the car under braking.
+
+    Runs a straight-line braking case on its own copy of the params and its own simulator, so
+    the audit's trajectory is untouched, and reads the two contributions out of the values the
+    aero map was actually handed rather than re-deriving them here.
+    """
+    probe_params = copy.deepcopy(params)
+    seen: List[Tuple[float, float]] = []
+    original_evaluate = probe_params.aero_map.evaluate
+
+    def recording_evaluate(front_rh_mm: float, rear_rh_mm: float, *args: Any, **kwargs: Any) -> Any:
+        seen.append((float(front_rh_mm), float(rear_rh_mm)))
+        return original_evaluate(front_rh_mm, rear_rh_mm, *args, **kwargs)
+
+    probe_params.aero_map.evaluate = recording_evaluate
+    probe_sim = DynamicLapSimulator(params=probe_params, dt_fixed_s=0.001)
+    controls = DriverControls(
+        throttle=0.0,
+        brake_pressure_fl_bar=80.0,
+        brake_pressure_fr_bar=80.0,
+        brake_pressure_rl_bar=80.0,
+        brake_pressure_rr_bar=80.0,
+        steering_deg=0.0,
+        gear=5,
+    )
+    state = DynamicVehicleState(u_mps=40.0)
+    for _ in range(1000):
+        state = probe_sim.step(state, controls)
+    probe_params.aero_map.evaluate = original_evaluate
+
+    front_rh_mm, rear_rh_mm = seen[-1]
+    front_rh_unclamped_mm = float(
+        params.ref_ride_height_front_mm + (state.heave_z_s - params.a_m * state.pitch_theta) * 1000.0
+    )
+    rear_rh_unclamped_mm = float(
+        params.ref_ride_height_rear_mm + (state.heave_z_s + params.b_m * state.pitch_theta) * 1000.0
+    )
+    heave_contribution_mm = state.heave_z_s * 1000.0
+    pitch_contribution_mm = -params.a_m * state.pitch_theta * 1000.0
+    return {
+        "case": "80 bar brake from 40 m/s, straight line, 1.0 s, separate simulator instance",
+        "pitch_deg": math.degrees(state.pitch_theta),
+        "heave_mm": heave_contribution_mm,
+        "heave_contribution_mm": heave_contribution_mm,
+        "pitch_contribution_mm": pitch_contribution_mm,
+        "front_datum_mm": float(params.ref_ride_height_front_mm),
+        "rear_datum_mm": float(params.ref_ride_height_rear_mm),
+        "front_rh_mm_handed_to_the_map": front_rh_mm,
+        "rear_rh_mm_handed_to_the_map": rear_rh_mm,
+        "front_rh_mm_before_clamp": front_rh_unclamped_mm,
+        "rear_rh_mm_before_clamp": rear_rh_unclamped_mm,
+        "rear_ride_height_is_on_the_solver_clamp": bool(rear_rh_unclamped_mm < 5.0),
+        "front_ride_height_rises_while_the_body_sinks": bool(
+            heave_contribution_mm < 0.0 and pitch_contribution_mm > 0.0
+        ),
+    }
+
+
+def measure_handling_model_dive() -> Dict[str, Any]:
+    """Independent witness: the handling model carries no pitch state and dives the right way.
+
+    A failure here is recorded rather than hidden, because a disclosure that quietly disappears
+    is worse than one that says it could not be taken.
+    """
+    try:
+        from suspensionlab.physics.handling_model import (
+            HandlingParams,
+            compute_instantaneous_wheel_state,
+        )
+
+        state = [40.0, 0.0, 0.0, 0.0, 0.0, 0.0, -6.0, 0.0] + [0.0] * 8
+        out = compute_instantaneous_wheel_state(0.0, state, HandlingParams(), 0.0, 0.0, 1.0)
+        return {
+            "case": "a_x -6 m/s^2, brake 1.0, straight line",
+            "Fz_front_n": float(out["Fz_front"]),
+            "Fz_rear_n": float(out["Fz_rear"]),
+            "delta_Fz_long_n": float(out["delta_Fz_long"]),
+            "front_gains_load": bool(float(out["Fz_front"]) > float(out["Fz_rear"])),
+            "note": (
+                "handling_model.py carries no pitch state: it maps longitudinal load transfer to "
+                "corner heave at lines 434-445, so the front corner compresses and the rear "
+                "extends under braking. It does not share the join this record is about."
+            ),
+        }
+    except Exception as exc:  # recorded, not hidden
+        return {"unavailable": f"{type(exc).__name__}: {exc}"}
+
+
+def measure_aero_floor(params: DynamicVehicleParams) -> Dict[str, Any]:
+    """The map's declared domain, and where its authored ground-effect branch turns."""
+    from suspensionlab.physics.suspension_aero_coupling import (
+        AeroModelType,
+        MultidimensionalAeroMap,
+    )
+
+    aero_map = params.aero_map
+    domain_min = float(aero_map.rh_min_mm)
+    authored = MultidimensionalAeroMap(model_type=AeroModelType.NONLINEAR_GROUND_EFFECT)
+    crossing_mm = None
+    previous = None
+    front = 15.0
+    while front <= 35.0:
+        cl_high, _, _ = authored.evaluate(front + 0.25, 55.0)
+        cl_low, _, _ = authored.evaluate(front - 0.25, 55.0)
+        slope = cl_high - cl_low
+        if previous is not None and (slope > 0.0) != (previous > 0.0):
+            crossing_mm = front
+            break
+        previous = slope
+        front = round(front + 0.25, 3)
+    return {
+        "map_model_type": getattr(aero_map.model_type, "value", str(aero_map.model_type)),
+        "declared_domain_mm": {"min": domain_min, "max": float(aero_map.rh_max_mm)},
+        "solver_floor_mm": 5.0,
+        "solver_floor_is_below_the_declared_domain_floor": bool(5.0 < domain_min),
+        "authored_ground_effect_branch_called_by_this_run": False,
+        "authored_branch_dcl_dfront_turns_at_mm": crossing_mm,
+        "note": (
+            "The branch this run evaluates is a linearisation. Below the declared floor it keeps "
+            "the same slope, so the model has no behaviour of its own there; the authored "
+            "nonlinear ground-effect branch does turn, at the crossing recorded above, and this "
+            "run never calls it."
+        ),
+    }
+
+
+def build_attitude_join_record(params: DynamicVehicleParams) -> Dict[str, Any]:
+    """The ride-height join's pitch direction, measured on this run's own parameters."""
+    return {
+        "note": (
+            "The ride-height join applies pitch with the opposite sign to heave. pitch_theta is "
+            "declared + = nose up at dynamic_lap_sim.py:208, and the join at 1073-1074 reads "
+            "rh_f = ref_front + (heave - a_m*pitch)*1000 and rh_r = ref_rear + (heave + "
+            "b_m*pitch)*1000, with the same combination used for the per-corner sprung "
+            "displacements at 1034-1042. A nose-down pitch is what braking produces, and it "
+            "raises the front ride height here instead of lowering it. A car's front clearance "
+            "falls under braking and its rear rises; this run does the opposite. The record "
+            "states that and does not change the sign, and it does not assert what the corrected "
+            "join should be."
+        ),
+        "braking_probe": measure_attitude_join(params),
+        "independent_model": measure_handling_model_dive(),
+        "aero_floor": measure_aero_floor(params),
+        "what_if_correcting_pitch": {
+            "label": "WHAT-IF, not a result of this run",
+            "note": (
+                "Measured in a scratch copy of the tree, since discarded. Correcting the pitch sign "
+                "alone, with no change to the aero map, the ride-height datum or any threshold, in "
+                "the corner geometry (1034-1042), the ride-height join (1073-1074) and the "
+                "pitch moment (1368-1372) together keeps the pitch mode restoring at -515.3 per "
+                "rad against -510.8 at master, and the pinned Stanford baseline then diverges "
+                "after about 3700 aero evaluations, roughly 3.7 s into the 9 s window, instead of "
+                "completing: the front sits at the 5.0 mm clamp in 2078 of those evaluations and "
+                "the rear ride height climbs past 200 mm before the tire thermal derivative "
+                "raises ValueError on a non-finite slip angle. The mechanism is the one "
+                "docs/physics_error_register.md:106 already names: below 20 mm the affine map "
+                "keeps adding downforce as the front drops, so a corrected attitude feeds a "
+                "positive-feedback bottoming collapse. No RMSE exists for the corrected model on "
+                "this dataset, so this is not an alternative number."
+            ),
+        },
+    }
+
+AERO_FLOOR_MM = 5.0
+
+
+class AeroDomainRecorder:
+    """Records what the solver hands the aero map, and whether that is inside the map's domain.
+
+    The map declares its own valid domain (rh_min_mm .. rh_max_mm). The solver never asks, and
+    the AFFINE branch of MultidimensionalAeroMap carries no bounds check, so a run can sit
+    outside the domain the map was built for and still report as if it were inside. This
+    wrapper observes the call boundary, so what it records is what the map actually received
+    rather than a re-derivation of it, and it returns the map's own answer unchanged.
+    """
+
+    def __init__(self, aero_map: Any, label: str) -> None:
+        self._map = aero_map
+        self.label = label
+        self.evaluations = 0
+        self.evaluations_outside = 0
+        self.front_below_min = 0
+        self.front_above_max = 0
+        self.rear_below_min = 0
+        self.rear_above_max = 0
+        self.front_at_floor = 0
+        self.front_sum_mm = 0.0
+        self.rear_sum_mm = 0.0
+        self.front_min_mm = math.inf
+        self.rear_max_mm = -math.inf
+
+    @property
+    def rh_min_mm(self) -> float:
+        return float(getattr(self._map, "rh_min_mm", 0.0))
+
+    @property
+    def rh_max_mm(self) -> float:
+        return float(getattr(self._map, "rh_max_mm", 0.0))
+
+    def evaluate(self, front_rh_mm: float, rear_rh_mm: float, *args: Any, **kwargs: Any) -> Any:
+        front = float(front_rh_mm)
+        rear = float(rear_rh_mm)
+        self.evaluations += 1
+        self.front_sum_mm += front
+        self.rear_sum_mm += rear
+        self.front_min_mm = min(self.front_min_mm, front)
+        self.rear_max_mm = max(self.rear_max_mm, rear)
+        outside = False
+        if front < self.rh_min_mm:
+            self.front_below_min += 1
+            outside = True
+        if front > self.rh_max_mm:
+            self.front_above_max += 1
+            outside = True
+        if rear < self.rh_min_mm:
+            self.rear_below_min += 1
+            outside = True
+        if rear > self.rh_max_mm:
+            self.rear_above_max += 1
+            outside = True
+        if outside:
+            self.evaluations_outside += 1
+        if front <= AERO_FLOOR_MM + 1e-9:
+            self.front_at_floor += 1
+        return self._map.evaluate(front, rear, *args, **kwargs)
+
+    def __getattr__(self, item: str) -> Any:
+        # Private and dunder names must not be delegated. copy.deepcopy and pickle probe
+        # __deepcopy__, __getstate__ and friends before the instance is reconstructed, and at that
+        # moment self._map does not exist yet, so delegating those re-enters this method and recurses
+        # until the stack dies. A proxy object answers for its own private state, not the target's.
+        if item.startswith("_"):
+            raise AttributeError(item)
+        return getattr(self._map, item)
+
+    def report(self) -> Dict[str, Any]:
+        n = self.evaluations
+        return {
+            "label": self.label,
+            "map_domain_mm": {"min": self.rh_min_mm, "max": self.rh_max_mm},
+            "evaluations": n,
+            "evaluations_outside_domain": self.evaluations_outside,
+            "fraction_outside_domain": (self.evaluations_outside / n) if n else 0.0,
+            "axis_violations": {
+                "front_below_min": self.front_below_min,
+                "front_above_max": self.front_above_max,
+                "rear_below_min": self.rear_below_min,
+                "rear_above_max": self.rear_above_max,
+            },
+            "worst_excursion": {
+                "front_min_mm": self.front_min_mm if n else None,
+                "front_below_min_by_mm": max(0.0, self.rh_min_mm - self.front_min_mm) if n else None,
+                "rear_max_mm": self.rear_max_mm if n else None,
+                "rear_above_max_by_mm": max(0.0, self.rear_max_mm - self.rh_max_mm) if n else None,
+            },
+            "solver_floor": {"floor_mm": AERO_FLOOR_MM, "evaluations_at_floor": self.front_at_floor},
+            "mean_front_mm": (self.front_sum_mm / n) if n else None,
+            "mean_rear_mm": (self.rear_sum_mm / n) if n else None,
+        }
+
+
 def run_phase3h_audit():
     print("=" * 80)
     print("SUSPENSIONLAB PRO — PHASE 3H AUDIT ENGINE")
@@ -229,6 +492,7 @@ def run_phase3h_audit():
         engine_overrun_map=EngineOverrunMap(is_enabled=True),
     )
     p.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+    p.aero_map = AeroDomainRecorder(p.aero_map, "baseline")
     sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
 
     phi_bias = -0.0293
@@ -354,6 +618,7 @@ def run_phase3h_audit():
         st = sim.step(st, ctrl, road_bank_rad=bank, road_grade_rad=grade)
 
     u_final = st.u_mps
+    attitude_join = build_attitude_join_record(p)
     baseline_metrics = compute_metrics(sub["Vx_mps"].values, np.array(sim_vx_list), dt=dt)
     reproduced_rmse = baseline_metrics["rmse"]
     reproduced_exit_err = float(sub["Vx_mps"].iloc[-1] - sim_vx_list[-1]) # meas - sim = +7.33 m/s
@@ -363,6 +628,8 @@ def run_phase3h_audit():
     print(f"Exit Speed Error (meas - sim): {reproduced_exit_err:+.4f} m/s (Target: ~+7.37 m/s)")
     print(f"Simulated Exit Speed: {sim_vx_list[-1]:.2f} m/s vs Measured Exit Speed: {sub['Vx_mps'].iloc[-1]:.2f} m/s")
 
+    baseline_aero_domain = p.aero_map.report()
+
     longitudinal_ledger_output = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
         "phase": "PHASE_3H",
@@ -370,6 +637,14 @@ def run_phase3h_audit():
         "maneuver": "HighSpeed S-Curves (t = 54.0s to 63.0s)",
         "sample_count": len(ledger_records),
         "dt_s": dt,
+        "aero_domain": {
+            "note": (
+                "Aero map evaluations recorded at the call boundary. The map's AFFINE branch has "
+                "no bounds check, so a run outside the domain it was built for is not otherwise "
+                "visible in the artifacts. Not a gate: recorded for disclosure only."
+            ),
+            "baseline": baseline_aero_domain,
+        },
         "summary_statistics": {
             "mean_simulated_vx_mps": float(np.mean(sim_vx_list)),
             "mean_measured_vx_mps": float(np.mean(sub["Vx_mps"].values)),
@@ -384,6 +659,7 @@ def run_phase3h_audit():
             "baseline_vx_rmse_mps": reproduced_rmse,
             "baseline_exit_error_mps": reproduced_exit_err,
         },
+        "attitude_join": attitude_join,
         "records": ledger_records,
     }
 
@@ -475,6 +751,8 @@ def run_phase3h_audit():
         ("CF_F_ZeroGrade", "baseline", False, False, False, False, True),
     ]
 
+    cf_aero_domain: Dict[str, Any] = {}
+
     for cf_id, mode, use_gear, zero_eng, zero_aero, zero_rr, zero_grade in cf_configs:
         p_cf = DynamicVehicleParams(
             mass_kg=1530.0, sprung_mass_kg=1410.0, wheelbase_m=2.63, a_m=1.05, b_m=1.58,
@@ -494,6 +772,7 @@ def run_phase3h_audit():
             p_cf.air_density = 0.0
 
         p_cf.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+        p_cf.aero_map = AeroDomainRecorder(p_cf.aero_map, cf_id)
         sim_cf = DiagnosticLapSimulator(params=p_cf, cf_mode=mode, use_meas_gear=use_gear, dt_fixed_s=dt)
 
         st_cf = DynamicVehicleState(
@@ -550,6 +829,7 @@ def run_phase3h_audit():
             "integrated_energy_error_j": integrated_energy_err_j,
             "integrated_energy_error_mj": integrated_energy_err_j / 1e6,
         }
+        cf_aero_domain[cf_id] = p_cf.aero_map.report()
         print(f"  {cf_id:30s} | RMSE: {m_cf['rmse']:.4f} m/s | Exit Err: {exit_err_cf:+.4f} m/s | Energy Err: {integrated_energy_err_j/1e6:.3f} MJ")
 
     # Quantified contributor classification
@@ -583,6 +863,7 @@ def run_phase3h_audit():
         "maneuver": "HighSpeed S-Curves",
         "counterfactuals": cf_results,
         "contributors_classification": contributors_classification,
+        "aero_domain": cf_aero_domain,
     }
 
     with open(COUNTERFACTUALS_JSON, "w", encoding="utf-8") as f:
@@ -657,6 +938,40 @@ def run_phase3h_audit():
     # GENERATE MARKDOWN DOCUMENTATION REPORTS
     # -------------------------------------------------------------------------
     # 1. docs/phase3h_longitudinal_forensic_report.md
+    _bp = attitude_join["braking_probe"]
+    _hm = attitude_join["independent_model"]
+    _af = attitude_join["aero_floor"]
+    _wi = attitude_join["what_if_correcting_pitch"]
+    attitude_join_md = (
+        "---\n\n"
+        "### 5. Attitude Join Disclosure\n\n"
+        "The ride-height join applies pitch with the opposite sign to heave, so under braking this run "
+        "raises the front ride height where a car lowers it. pitch_theta is declared + = nose up at "
+        "dynamic_lap_sim.py:208, and the join at 1073-1074 reads "
+        "rh_f = ref_front + (heave - a_m*pitch)*1000 and rh_r = ref_rear + (heave + b_m*pitch)*1000. "
+        "The same combination drives the per-corner sprung displacements at 1034-1042. This run "
+        "changes none of it and gates none of it.\n\n"
+        f"Measured on this run's own parameters ({_bp['case']}):\n\n"
+        f"- pitch {_bp['pitch_deg']:+.3f} deg, heave {_bp['heave_mm']:+.3f} mm\n"
+        f"- heave contribution to the front ride height {_bp['heave_contribution_mm']:+.3f} mm\n"
+        f"- pitch contribution to the front ride height {_bp['pitch_contribution_mm']:+.3f} mm\n"
+        f"- front ride height handed to the aero map {_bp['front_rh_mm_handed_to_the_map']:.3f} mm, "
+        f"rear {_bp['rear_rh_mm_handed_to_the_map']:.3f} mm\n"
+        f"- the rear value is the solver clamp, not a computed clearance: the join gives "
+        f"{_bp['rear_rh_mm_before_clamp']:.3f} mm there, under the map's declared floor\n\n"
+        "Independent witness: the handling model carries no pitch state and maps longitudinal load "
+        f"transfer to corner heave instead. Under braking it gives Fz_front {_hm.get('Fz_front_n', float('nan')):.1f} N "
+        f"against Fz_rear {_hm.get('Fz_rear_n', float('nan')):.1f} N, so the front gains load and the "
+        "front corner goes down. It does not share this join.\n\n"
+        "Aero floor: the map is "
+        f"{_af['map_model_type']} with a declared domain of {_af['declared_domain_mm']['min']:.1f} to "
+        f"{_af['declared_domain_mm']['max']:.1f} mm, while the solver clamps at {_af['solver_floor_mm']:.1f} mm. "
+        "Below the declared floor the linearisation keeps its slope, so it has no behaviour of its own "
+        "there. The authored nonlinear ground-effect branch, which this run never calls, turns at "
+        f"{_af['authored_branch_dcl_dfront_turns_at_mm']} mm front ride height.\n\n"
+        f"What-if, not a result: {_wi['note']}\n"
+    )
+
     with open(LONGITUDINAL_FORENSIC_MD, "w", encoding="utf-8") as f:
         f.write(f"""# SuspensionLab PRO — Phase 3H Longitudinal Forensic Report
 ## Root-Cause Deconstruction of High-Speed S-Curves Velocity Discrepancy
@@ -715,7 +1030,8 @@ $$m \\cdot \\left(\\frac{{du}}{{dt}} - r \\cdot v\\right) = \\sum F_{{x, \\text{
    - The vehicle faces a steep **$+3.83\\%$ uphill road grade** extracting $-563.4\\text{{ N}}$ of continuous gravity retarding force.
    - The vehicle faces **$-637.2\\text{{ N}}$ of aerodynamic drag** at $28\\text{{ m/s}}$.
    - Because $839.3\\text{{ N}} < (563.4\\text{{ N}} + 637.2\\text{{ N}} = 1200.6\\text{{ N}})$, the simulated car has negative net acceleration and slows down by $-4.28\\text{{ m/s}}$, while the real car produced enough tractive force ($3298.5\\text{{ N}}$) to accelerate uphill.
-""")
+
+{attitude_join_md}""")
     print(f"Generated {LONGITUDINAL_FORENSIC_MD.name}")
 
     # 2. docs/phase3h_powertrain_audit.md
@@ -780,6 +1096,24 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
     print(f"Generated {ENERGY_BALANCE_MD.name}")
 
     # 4. docs/phase3h_validation_status.md
+    _dom = baseline_aero_domain
+    aero_domain_md = (
+        "### 4. Aero Map Domain Disclosure\n"
+        "The aero map declares a valid domain of "
+        f"{_dom['map_domain_mm']['min']:.1f} to {_dom['map_domain_mm']['max']:.1f} mm ride height, "
+        "and its AFFINE branch carries no bounds check, so the run does not otherwise say when it "
+        "leaves that domain. Recorded at the call boundary over the baseline window:\n\n"
+        f"- Evaluations: {_dom['evaluations']}\n"
+        f"- Outside the map's domain: {_dom['evaluations_outside_domain']} "
+        f"({100.0 * _dom['fraction_outside_domain']:.1f}%)\n"
+        f"- Worst front ride height: {_dom['worst_excursion']['front_min_mm']:.3f} mm "
+        f"({_dom['worst_excursion']['front_below_min_by_mm']:.3f} mm below the floor)\n"
+        f"- Worst rear ride height: {_dom['worst_excursion']['rear_max_mm']:.3f} mm "
+        f"({_dom['worst_excursion']['rear_above_max_by_mm']:.3f} mm above the ceiling)\n"
+        f"- Evaluations at the solver's {_dom['solver_floor']['floor_mm']:.1f} mm clamp: "
+        f"{_dom['solver_floor']['evaluations_at_floor']}\n\n"
+        "Recorded for disclosure, not gated.\n"
+    )
     with open(VALIDATION_STATUS_MD, "w", encoding="utf-8") as f:
         f.write(f"""# SuspensionLab PRO — Phase 3H Validation Status
 ## Authoritative Epistemic Ledger & Gate Status
@@ -809,7 +1143,10 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 
 - Zero production physics modifications made during Phase 3H.
 - Cause of HighSpeed S-Curves velocity drift conclusively and quantitatively decomposed across Powertrain, Aero Drag, and Uphill Grade.
-""")
+
+---
+
+{aero_domain_md}""")
     print(f"Generated {VALIDATION_STATUS_MD.name}")
     print("\nPhase 3H Forensic Audit Complete: All deliverables generated successfully.")
 

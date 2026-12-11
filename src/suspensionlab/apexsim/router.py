@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from suspensionlab.apexsim.conservation import run_vehicle_damper_pulse_check
 from suspensionlab.apexsim.lap_engine import ApexLapEngine, LapConfig, LapResult
+from suspensionlab.apexsim.model_limits import aero_model_range_report
 from suspensionlab.apexsim.presets import vehicle_presets
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics, reference_front_kinematics
 from suspensionlab.apexsim.sensitivity import (
@@ -341,6 +342,7 @@ def _run_payload(
     track_dict = track.to_dict(max_profile_nodes=400)
     return {
         "run": result.to_contract_dict(),
+        "aero_model_range": aero_model_range_report(result, manifest),
         "truth_manifest": {
             "vehicle": manifest.to_dict(),
             "validation": validation.to_dict(),

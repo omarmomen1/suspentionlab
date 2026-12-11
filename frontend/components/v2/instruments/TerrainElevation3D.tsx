@@ -39,7 +39,7 @@ export function hasElevationData(t: TerrainTrace | null | undefined): boolean {
 
 export function TerrainReadout({ trace }: { trace: TerrainTrace | null | undefined }) {
   const r = terrainReadout(trace);
-  if (!hasElevationData(trace) || !r || !r.z) return <EmptyState kind="unavailable" reason="No elevation data for this run. Only Spa has an elevation profile: turn on Include Elevation (Spa) and run again." />;
+  if (!hasElevationData(trace) || !r || !r.z) return <EmptyState kind="unavailable" reason="No elevation data for this run. Only Spa has an elevation profile: turn on Include Elevation and run again." />;
   const f = (x: { min: number; max: number } | null, u: string, d = 2) => (x ? `${x.min.toFixed(d)} to ${x.max.toFixed(d)} ${u}` : "not available");
   return (
     <dl data-testid="terrain-readout" className="v2-num text-xs text-zinc-200 m-0 grid grid-cols-3 gap-2">
@@ -74,33 +74,60 @@ export function ElevationProfile2D({ trace }: { trace: TerrainTrace | null | und
 /** Track ribbon lifted by z(s), drawn x5 vertically (labelled). One canvas, hidden below 640 px. */
 export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | null | undefined }) {
   const wide = useWideViewport();
-  const { pts, basePts } = useMemo(() => {
-    if (!trace || !fin(trace.x_m) || !fin(trace.y_m) || !fin(trace.z_m)) return { pts: null, basePts: null };
-    const n = Math.min(trace.x_m.length, trace.y_m.length, trace.z_m.length);
+  const { pts, basePts, radius } = useMemo(() => {
+    // The ribbon is the track's plan view; elevation is a lift applied to it. A circuit with no
+    // elevation profile still has a plan view, so the scene is built whenever x and y exist and the
+    // lift is zero when z is missing or constant. Rendering nothing in that case left a panel with
+    // no picture and no reason.
+    if (!trace || !fin(trace.x_m) || !fin(trace.y_m)) return { pts: null, basePts: null, radius: 0 };
+    const lifted = fin(trace.z_m) && hasElevationData(trace);
+    const n = Math.min(trace.x_m.length, trace.y_m.length, lifted ? (trace.z_m as number[]).length : Infinity);
     const step = Math.max(1, Math.floor(n / 800));
     const cx = (range(trace.x_m).min + range(trace.x_m).max) / 2;
     const cy = (range(trace.y_m).min + range(trace.y_m).max) / 2;
-    const z0 = range(trace.z_m).min;
+    const z0 = lifted ? range(trace.z_m as number[]).min : 0;
     const span = Math.max(range(trace.x_m).max - range(trace.x_m).min, range(trace.y_m).max - range(trace.y_m).min, 1);
     const out: number[] = [];
     const base: number[] = [];
     for (let i = 0; i < n; i += step) {
       const px = (trace.x_m[i] - cx) / span * 6;
       const pz = (trace.y_m[i] - cy) / span * 6;
-      out.push(px, ((trace.z_m[i] - z0) * TERRAIN_Z_EXAGGERATION) / span * 6, pz);
+      const z = lifted ? ((trace.z_m as number[])[i] - z0) * TERRAIN_Z_EXAGGERATION : 0;
+      out.push(px, (z / span) * 6, pz);
       base.push(px, 0, pz);
     }
-    return { pts: new Float32Array(out), basePts: new Float32Array(base) };
+    // The camera is fitted to the track, not to a fixed frame: a track that fills a sixth of the
+    // panel reads as an empty grid with a scratch in it, whatever the note underneath says.
+    let radius = 0;
+    for (let i = 0; i < out.length; i += 3) {
+      radius = Math.max(radius, Math.hypot(out[i], out[i + 2]));
+    }
+    return { pts: new Float32Array(out), basePts: new Float32Array(base), radius };
   }, [trace]);
   const readout = <TerrainReadout trace={trace} />;
-  if (!pts || !basePts || !hasElevationData(trace)) return readout;
+  if (!pts || !basePts) return readout;
+  const lifted = hasElevationData(trace);
+  const r = radius > 0 ? radius : 1;
+  // Fit the camera to the track's own radius at a steep angle, so the plan view lies across the
+  // frame instead of shrinking into a corner: d = r / tan(fov/2) leaves about a tenth as margin.
+  // The fit is against the vertical fov and the aspect is left alone on purpose. Filling a wide panel
+  // with a roughly square circuit means either distorting the track or cropping it, and both are
+  // worse than ground either side. Do not "improve" this into a crop.
+  const cam: [number, number, number] = [r * 1.28, r * 2.56, r * 1.28];
+  // The one sentence a reader needs when there is no profile, in the words that name the switch.
+  const noElevation = (
+    <p data-testid="terrain-no-elevation" className="m-0 text-xs text-zinc-400">
+      No elevation data for this run. Only Spa sends an elevation profile today: turn on Include
+      Elevation and run again.
+    </p>
+  );
   return (
     <div data-testid="terrain-3d">
       {wide ? (
         <div className="h-[360px] lg:h-[420px] border border-white/15 bg-[#0C0F12]">
-          <Canvas camera={{ position: [4.8, 3.8, 4.8], fov: 35 }} dpr={[1, 1.75]}>
+          <Canvas camera={{ position: cam, fov: 35 }} dpr={[1, 1.75]}>
             <color attach="background" args={["#0C0F12"]} />
-            <gridHelper args={[8, 16, "#36414f", "#1e252e"]} />
+            <gridHelper args={[r * 2.2, 16, "#36414f", "#1e252e"]} />
             <line>
               <bufferGeometry>
                 <bufferAttribute attach="attributes-position" args={[basePts, 3]} />
@@ -116,10 +143,18 @@ export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | nu
           </Canvas>
         </div>
       ) : (
-        <div data-testid="terrain-2d-fallback"><ElevationProfile2D trace={trace} /></div>
+        <div data-testid="terrain-2d-fallback">{lifted ? <ElevationProfile2D trace={trace} /> : null}</div>
       )}
-      <p className="text-xs text-[#C8F04B] m-0" data-testid="terrain-exaggeration">Height drawn ×{TERRAIN_Z_EXAGGERATION}.</p>
-      {readout}
+      {/* Under the view, where the eye lands after the picture. A flat ribbon has no vertical scale
+          to state, so the exaggeration line only appears when there is a real lift. */}
+      {lifted ? (
+        <>
+          <p className="text-xs text-[#C8F04B] m-0" data-testid="terrain-exaggeration">Height drawn ×{TERRAIN_Z_EXAGGERATION}.</p>
+          {readout}
+        </>
+      ) : (
+        noElevation
+      )}
     </div>
   );
 }

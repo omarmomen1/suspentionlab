@@ -9,7 +9,7 @@ from datetime import datetime, timezone
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -29,6 +29,15 @@ VALID_ROLES = ["Admin", "Engineer", "Crew", "Viewer"]
 # ─── Schemas ─────────────────────────────────────────────────────────────────
 
 class CreateTeamRequest(BaseModel):
+    """Client-facing team create payload.
+
+    The tier is server-owned: the route derives ENTERPRISE from the caller's
+    verified plan and the seat cap from the Team Pass purchase, so a ``plan`` in
+    the body is refused (422) instead of being silently ignored.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(min_length=1, max_length=64)
 
 class TeamMemberResponse(BaseModel):

@@ -5,6 +5,8 @@ import type { NextRequest } from "next/server";
 const PUBLIC_ROUTES = [
   "/",
   "/pricing",
+  // Paid setup-report listing: a sales page has to be readable logged out.
+  "/setup-reports",
   "/docs",
   "/auth/login",
   "/auth/register",

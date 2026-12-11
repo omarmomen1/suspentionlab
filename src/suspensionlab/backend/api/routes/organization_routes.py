@@ -12,7 +12,7 @@ from datetime import datetime, timezone, timedelta
 from typing import Any, List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -25,6 +25,7 @@ from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.auth import UserContext, verify_api_key, require_permission
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.security.jwt_utils import hash_password
+from suspensionlab.shared.models import PlanTier
 import hashlib
 
 logger = logging.getLogger(__name__)
@@ -35,16 +36,35 @@ router = APIRouter(prefix="/organizations", tags=["Organizations"])
 # ── Schemas ───────────────────────────────────────────────────────────────────
 
 class CreateOrganizationRequest(BaseModel):
+    """Client-facing organization create payload.
+
+    The paid tier, seat count and entitlements are NOT client fields: they are
+    derived server-side from the creator's verified plan (see
+    ``_server_derived_org_plan``), so no request can name its own tier.
+    ``extra="forbid"`` makes a forged ``plan``/``tier``/``entitlements``/
+    ``seats``/``quota``/``billing_status`` payload fail validation (422) instead
+    of being silently dropped.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., min_length=2, max_length=255)
     slug: str = Field(..., min_length=2, max_length=255)
-    plan: str = Field(default="ENTERPRISE")
     data_region: str = Field(default="eu-central")
-    max_seats: int = Field(default=50, ge=1, le=10000)
     data_retention_days: int = Field(default=365, ge=30, le=3650)
     telemetry_retention_days: int = Field(default=90, ge=7, le=1825)
 
 
 class UpdateOrganizationRequest(BaseModel):
+    """Client-facing organization update payload.
+
+    Same trust boundary as create: the tier and billing status are written only
+    by the server's own provisioning path (license activation and webhooks), so
+    a ``plan`` or ``billing_status`` in the body is refused, not ignored.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     name: Optional[str] = None
     data_region: Optional[str] = None
     data_retention_days: Optional[int] = Field(None, ge=30, le=3650)
@@ -61,9 +81,16 @@ class UpdateOrganizationRequest(BaseModel):
 
 
 class CreateOrgTeamRequest(BaseModel):
+    """Client-facing team create payload.
+
+    A team inherits its organization's server-owned tier; ``plan`` is not a
+    client field, and an unknown privilege field is refused rather than ignored.
+    """
+
+    model_config = ConfigDict(extra="forbid")
+
     name: str = Field(..., min_length=2, max_length=255)
     slug: str = Field(..., min_length=2, max_length=255)
-    plan: str = Field(default="ENTERPRISE")
     data_region: Optional[str] = None
 
 
@@ -123,6 +150,34 @@ class OrganizationResponse(BaseModel):
     created_at: Optional[datetime]
 
 
+# ── Server-owned entitlements ────────────────────────────────────────────────
+
+# The tiers an organization may start on. Anything else (TRIAL, PAST_DUE, an
+# unrecognised string) is not a paid tier and is never written from a request.
+_ORG_TIER_VALUES = frozenset(
+    {
+        PlanTier.FREE.value,
+        PlanTier.PRO.value,
+        PlanTier.TEAM.value,
+        PlanTier.ENTERPRISE.value,
+    }
+)
+
+
+def _server_derived_org_plan(user: UserContext) -> str:
+    """The tier a newly created organization starts on, derived server-side only.
+
+    ``user.plan`` is the effective plan ``verify_api_key`` computed from the user
+    row (own plan, owned team plan and organization plan, with recorded end dates
+    honoured). A new organization therefore starts at the tier its creator
+    actually holds, and creating one can never grant a tier that was not paid
+    for. Trial creators are refused before this point; anything that is not a
+    real paid tier falls back to FREE.
+    """
+    derived = str(getattr(user, "plan", "") or PlanTier.FREE.value).upper()
+    return derived if derived in _ORG_TIER_VALUES else PlanTier.FREE.value
+
+
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 @router.post("", response_model=OrganizationResponse, status_code=status.HTTP_201_CREATED)
@@ -162,9 +217,9 @@ async def create_organization(
     org = Organization(
         name=req.name,
         slug=req.slug.lower(),
-        plan=req.plan.upper(),
+        # Server-derived: the creator's verified tier, never a request field.
+        plan=_server_derived_org_plan(user),
         data_region=req.data_region,
-        max_seats=req.max_seats,
         data_retention_days=req.data_retention_days,
         telemetry_retention_days=req.telemetry_retention_days,
         saml_sp_entity_id=f"https://suspensionlab.pro/saml/sp/{req.slug.lower()}",
@@ -392,7 +447,7 @@ async def create_organization_team(
         slug=req.slug.lower(),
         owner_id=uuid.UUID(user.user_id),
         organization_id=org_uuid,
-        plan=req.plan or org.plan,
+        plan=org.plan,
         data_region=req.data_region or org.data_region,
     )
     db.add(team)
@@ -468,7 +523,30 @@ async def add_organization_member(
         await db.execute(select(User).where(func.lower(User.email) == email))
     ).scalar_one_or_none()
 
-    team_uuid = uuid.UUID(req.team_id) if req.team_id else None
+    # The team must belong to THIS organization. Without this check an ORG_ADMIN
+    # could name any team id: adding themselves (or anyone in their organization)
+    # to a team inside another tenant. Membership is what team-scoped queries and
+    # the team's plan read, so that handed out another customer's data and, when
+    # the foreign team was paid, its ENTERPRISE tier through
+    # auth._effective_user_plan. 404 rather than 403 so a probe cannot confirm a
+    # foreign team exists.
+    team_uuid = None
+    if req.team_id:
+        try:
+            team_uuid = uuid.UUID(req.team_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid team ID format.")
+        team_in_org = (
+            await db.execute(
+                select(Team).where(
+                    Team.id == team_uuid,
+                    Team.organization_id == org_uuid,
+                    Team.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if team_in_org is None:
+            raise HTTPException(status_code=404, detail="Specified team does not exist in this organization.")
 
     if existing_user:
         if existing_user.organization_id is not None and existing_user.organization_id != org_uuid:

@@ -43,6 +43,7 @@ from suspensionlab.backend.database.models.organization import Organization
 from suspensionlab.backend.database.models.scim_group import SCIMGroup, scim_group_members
 from suspensionlab.backend.database.models.team import Team
 from suspensionlab.backend.database.models.user import User
+from suspensionlab.shared.models import PlanTier
 from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.jwt_utils import hash_password, verify_password
 from suspensionlab.backend.security.auth import verify_api_key
@@ -350,11 +351,31 @@ async def create_user(
             await db.refresh(existing)
             return _user_to_scim(existing)
 
+        # The tier comes from the organization this token provisions into, never
+        # from a constant: a provisioned user is not a paying user. Before this,
+        # every SCIM-provisioned account was created on PRO, including inside a
+        # FREE organization, and auth._effective_user_plan then reported PRO for
+        # that user on every request.
+        org_plan = PlanTier.FREE.value
+        if org_uuid is not None:
+            org_row = (
+                await db.execute(select(Organization).where(Organization.id == org_uuid))
+            ).scalar_one_or_none()
+            if org_row is not None and org_row.deleted_at is None:
+                candidate = str(org_row.plan or PlanTier.FREE.value).upper()
+                if candidate in (
+                    PlanTier.FREE.value,
+                    PlanTier.PRO.value,
+                    PlanTier.TEAM.value,
+                    PlanTier.ENTERPRISE.value,
+                ):
+                    org_plan = candidate
+
         user = User(
             email=email,
             password_hash=hash_password(secrets.token_urlsafe(32)),
             name=_extract_name(body.get("name")),
-            plan="PRO",
+            plan=org_plan,
             external_id=external_id,
             auth_provider="oidc",
             organization_id=org_uuid,

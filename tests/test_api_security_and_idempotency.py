@@ -62,10 +62,11 @@ async def test_idempotency_caching_and_conflict_detection():
 
     token = create_access_token({"sub": str(user_id), "email": user_email, "plan": "ENTERPRISE"})
     idempotency_key = f"idemp-key-{uuid.uuid4().hex}"
+    # The tier is server-derived from this user's ENTERPRISE plan; it is not a
+    # client field, so the body carries only the name and slug.
     req_body = {
         "name": f"Idempotent Org {uuid.uuid4().hex[:6]}",
         "slug": f"idemp-org-{uuid.uuid4().hex[:6]}",
-        "plan": "ENTERPRISE",
     }
 
     async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
