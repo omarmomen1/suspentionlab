@@ -9,8 +9,11 @@ Features:
   * Speed-squared downforce (0.5 * rho * Cl * A * v^2) and drag (0.5 * rho * Cd * A * v^2)
   * Suspension Lateral Load Transfer Distribution (LLTD) from k_spring_f, k_spring_r,
     mr_f, mr_r, k_arb_f, k_arb_r, roll_center_f_m, roll_center_r_m, cg_height_m
-  * Nonlinear tire load sensitivity: mu(Fz) = mu_0 * (Fz / Fz_nom)^(-k_load)
-    shifting cornering grip between axles and identifying UNDERSTEER_FRONT vs OVERSTEER_REAR
+  * Tire grip from the Magic Formula's own coefficient set, mu(Fz) = pDy1 + pDy2 * dfz
+    (physics/magic_formula.py:TireCoeffs), the same law the rest of the app runs, shifting
+    cornering grip between axles and identifying UNDERSTEER_FRONT vs OVERSTEER_REAR. This
+    solver used to run a second friction law of its own, mu_0 * (Fz/Fz_nom)^-k, with
+    mu_0 = 1.38 against the Magic Formula's pDy1 = 1.05; it no longer does.
   * Multi-gear powertrain torque curve, shift-time penalty, and max_brake_force clamp
 - Closed-Loop 3-Pass QSS Integration (simulate_lap):
   * Built-in tracks: spa, silverstone, monza, fsae_endurance
@@ -24,6 +27,7 @@ Features:
 
 from __future__ import annotations
 
+import copy
 import math
 import uuid
 from datetime import datetime, timezone
@@ -405,10 +409,11 @@ class LapSimVehicleParams:
     camber_gain_front:   float = -2.2      # deg/m or deg/deg
     camber_gain_rear:    float = -1.8
 
-    # Tires & nonlinear load sensitivity: mu(Fz) = mu_0 * max(0.5, (Fz / fz_nom_n)^(-k_load_sensitivity))
-    mu_0:                float = 1.38      # nominal peak tire friction coefficient [-]
-    fz_nom_n:            float = 4000.0    # nominal reference tire load [N]
-    k_load_sensitivity:  float = 0.08      # tire load sensitivity exponent [-]
+    # Tires. One grip law: the Magic Formula's, mu(Fz) = pDy1 + pDy2 * (Fz - Fz0)/Fz0.
+    # mu_0, fz_nom_n and k_load_sensitivity are views on these coefficients (properties
+    # below); they are kept because they are a public input contract, not because they
+    # describe a second law.
+    tire_coeffs:         TireCoeffs = field(default_factory=TireCoeffs)
     c_rr:                float = 0.015     # tire rolling resistance coefficient [-]
 
     # Powertrain & braking
@@ -455,9 +460,9 @@ class LapSimVehicleParams:
         self.camber_gain_front = -2.2
         self.camber_gain_rear = -1.8
 
-        self.mu_0 = 1.38
-        self.fz_nom_n = 4000.0
-        self.k_load_sensitivity = 0.08
+        # The tyre is the Magic Formula's coefficient set, the one the rest of the app runs
+        # (pDy1 1.05, pDy2 -0.10, Fz0 4000 N). Nothing else sets a friction coefficient.
+        self.tire_coeffs = TireCoeffs()
         self.c_rr = 0.015
 
         self.max_power_kw = 395.0
@@ -536,6 +541,20 @@ class LapSimVehicleParams:
 
         if not has_explicit_fz_nom:
             self.fz_nom_n = 4000.0
+
+    def __copy__(self):
+        """A copy owns its own tyre.
+
+        copy.copy is how the sensitivity sweep, the setup-surface scan and the normalizer
+        make a perturbed car. A shallow copy would share one TireCoeffs between the copy and
+        the original, so perturbing the copy's mu_0 would move the original's grip too, and
+        a second perturbation would compound on the first.
+        """
+        cls = self.__class__
+        new = cls.__new__(cls)
+        new.__dict__.update(self.__dict__)
+        new.tire_coeffs = copy.copy(self.tire_coeffs)
+        return new
 
     # Backward compatibility properties & aliases
     @property
@@ -674,6 +693,34 @@ class LapSimVehicleParams:
     def k_load(self, val: float):
         self.k_load_sensitivity = float(val)
 
+    # The tyre inputs the HTTP contract and the older callers use are views on the Magic
+    # Formula coefficients, not a second set of numbers. Reading one gives what the
+    # coefficient says; writing one writes the coefficient.
+    @property
+    def mu_0(self) -> float:
+        """Peak friction at nominal load: the Magic Formula's pDy1."""
+        return float(self.tire_coeffs.pDy1)
+    @mu_0.setter
+    def mu_0(self, val: float):
+        self.tire_coeffs.pDy1 = float(val)
+
+    @property
+    def fz_nom_n(self) -> float:
+        """Nominal load: the Magic Formula's Fz0."""
+        return float(self.tire_coeffs.Fz0)
+    @fz_nom_n.setter
+    def fz_nom_n(self, val: float):
+        self.tire_coeffs.Fz0 = float(val)
+
+    @property
+    def k_load_sensitivity(self) -> float:
+        """Load sensitivity the coefficients express, -pDy2/pDy1."""
+        pdy1 = float(self.tire_coeffs.pDy1)
+        return -float(self.tire_coeffs.pDy2) / pdy1 if pdy1 else 0.0
+    @k_load_sensitivity.setter
+    def k_load_sensitivity(self, val: float):
+        self.tire_coeffs.pDy2 = -float(val) * float(self.tire_coeffs.pDy1)
+
     @property
     def max_brake_force(self) -> float:
         return self.max_brake_force_n
@@ -742,9 +789,21 @@ class LapSimVehicleParams:
         return float(max(v, 10.0))
 
     def tire_mu(self, Fz: float) -> float:
-        """Nonlinear tire load sensitivity: mu(Fz) = mu_0 * max(0.5, (Fz / fz_nom_n)^(-k_load_sensitivity))."""
-        Fz_clamped = max(Fz, 20.0)
-        return float(self.mu_0 * max(0.5, (Fz_clamped / self.fz_nom_n) ** (-self.k_load_sensitivity)))
+        """Peak friction the Magic Formula gives at this load: pDy1 + pDy2 * dfz.
+
+        This used to be a second friction law, mu_0 * max(0.5, (Fz/fz_nom_n)^-k), with
+        mu_0 = 1.38 against the Magic Formula's pDy1 = 1.05, so the quick sim made 31% more
+        grip than the tyre the rest of the app runs. There is one law now: the coefficients
+        in physics/magic_formula.py, evaluated at this load. The mu_0 / fz_nom_n /
+        k_load_sensitivity inputs still work; they write pDy1, Fz0 and pDy2.
+
+        Traction and braking use this same lateral peak, which is how this solver has always
+        used a single mu. The Magic Formula's own longitudinal peak (pDx1) is not read here.
+        """
+        coeffs = self.tire_coeffs
+        fz0 = float(coeffs.Fz0) if coeffs.Fz0 > 0.0 else 4000.0
+        dfz = (max(float(Fz), 0.0) - fz0) / fz0
+        return float(max(coeffs.pDy1 + coeffs.pDy2 * dfz, 0.0))
 
     def tire_lateral_force(self, Fz: float) -> float:
         """Maximum lateral grip force [N] from a single tire at normal load Fz."""
@@ -2818,7 +2877,8 @@ def simulate_lap(
 class ModelAssumptions:
     """Explicit declaration of simulation fidelity."""
     solver_type: str = "COUPLED_GGV_CLOSED_LOOP_QSS"
-    tire_model: str = "NONLINEAR_POWER_LAW_LOAD_SENSITIVITY_FRICTION_ELLIPSE"
+    tire_model: str = "MAGIC_FORMULA_PEAK_FRICTION_PDY1_PDY2"
+    tire_peak_friction_mu: float = 1.05
     load_transfer: str = "FULL_LLTD_WITH_KINEMATIC_ROLL_CENTERS"
     aero_model: str = "SPEED_SQUARED_CL_CD"
     cornering: str = "EQUILIBRIUM_NO_TRANSIENT_YAW"
@@ -2849,6 +2909,16 @@ class ModelAssumptions:
         return {
             "solver_type": self.solver_type,
             "tire_model": self.tire_model,
+            "tire_peak_friction_mu": round(float(self.tire_peak_friction_mu), 3),
+            # The grip number the lap time rests on, stated where the caller can read it.
+            # No measured tyre and no measured car stand behind it, and saying so is the
+            # point: a number the app shows has to be measured, derived, or labelled a guess.
+            "tire_grip_provenance": (
+                f"Peak friction {float(self.tire_peak_friction_mu):.2f} is a chosen value for a race "
+                "slick, not a measured one. Nothing in this app is validated against a real car, so "
+                "this lap time is the model's answer, not a prediction you can hold against a "
+                "stopwatch."
+            ),
             "load_transfer": self.load_transfer,
             "aero_model": self.aero_model,
             "cornering": self.cornering,
@@ -3180,6 +3250,12 @@ def solve_lap(
         n_segments=n,
     )
 
+    # The tyre this lap actually ran on. simulate_lap normalizes the vehicle the same way, and
+    # LapSimVehicle carries no tyre coefficients of its own, so the normalized params are the
+    # only place the number the solver used exists. Reporting anything else here would label
+    # the run with a grip it did not use.
+    tire_peak_friction_mu = _normalize_to_vehicle_params(vehicle).mu_0
+
     return LapSimResult(
         total_time=res.lap_time_s,
         sector_times=res.sector_times,
@@ -3218,7 +3294,7 @@ def solve_lap(
         ggv_ax_brake_surface=ggv_ax_brake_surface_out,
         ggv_type="INTERPOLATED_PRE_COMPUTED",
         simulation_metadata=meta,
-        model_assumptions=ModelAssumptions(),
+        model_assumptions=ModelAssumptions(tire_peak_friction_mu=tire_peak_friction_mu),
     )
 
 

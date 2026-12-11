@@ -94,7 +94,7 @@ LIVE_LAPSIM = {
     "FSAE EV": dict(mass=295, power_kw=80, tire_mu=1.45, brake_bias_front=60, cl=1.85, cd=1.05,
                     aero_balance_front=48, frontal_area=1.05, wheelbase=1.55, cog_dist_front=0.80,
                     h_cog=0.28, track_width_f=1.22, track_width_r=1.20),
-    "GT3 baseline": dict(mass=1320, power_kw=395, tire_mu=1.38, brake_bias_front=58, cl=1.65, cd=0.70,
+    "GT3 baseline": dict(mass=1320, power_kw=395, tire_mu=1.05, brake_bias_front=58, cl=1.65, cd=0.70,
                          aero_balance_front=46, frontal_area=2.02, wheelbase=2.65, cog_dist_front=1.35,
                          h_cog=0.42, track_width_f=1.62, track_width_r=1.60),
 }
