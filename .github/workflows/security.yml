@@ -17,6 +17,9 @@ on:
 permissions:
   contents: read
   security-events: write  # Required to upload SARIF results to GitHub Security tab
+  pull-requests: read     # gitleaks-action reads the pull request's commits; on a private
+                          # repository that read is denied without this grant, and the scan
+                          # fails before it has looked at a single commit
 
 jobs:
   # ── 1. Python SAST — Bandit ─────────────────────────────────────────────────
@@ -48,7 +51,12 @@ jobs:
         # go to the Security tab below; the HIGH+HIGH gate is the step that blocks.
         continue-on-error: true
 
+      # Code scanning is a paid feature on a private repository, so the upload is skipped
+      # there and the job would otherwise fail on a step that cannot succeed. The scan above
+      # is unchanged: Bandit still runs, still writes the SARIF file, and the HIGH gate below
+      # still blocks.
       - name: Upload Bandit SARIF to GitHub Security
+        if: ${{ !github.event.repository.private }}
         uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
           sarif_file: bandit-results.sarif
@@ -167,7 +175,7 @@ jobs:
             CKV_AWS_117
 
       - name: Upload Checkov Terraform SARIF
-        if: always() && hashFiles('checkov-terraform.sarif') != ''
+        if: ${{ always() && !github.event.repository.private && hashFiles('checkov-terraform.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
           sarif_file: checkov-terraform.sarif
@@ -188,7 +196,7 @@ jobs:
           soft_fail: true  # Report findings; don't block on K8s manifests
 
       - name: Upload Checkov K8s SARIF
-        if: always() && hashFiles('checkov-k8s.sarif') != ''
+        if: ${{ always() && !github.event.repository.private && hashFiles('checkov-k8s.sarif') != '' }}
         uses: github/codeql-action/upload-sarif@74c1aea9df7c0f02e9b7bfe4a8935abf2e5e3aa6 # v3
         with:
           sarif_file: checkov-k8s.sarif
