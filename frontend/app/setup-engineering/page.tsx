@@ -175,7 +175,11 @@ function SetupEngineeringInner() {
     ...(typeof base.front_susp_travel_mm === "number" ? [{ label: "Baseline front travel", value: base.front_susp_travel_mm.toFixed(1), unit: "mm" }] : []),
     ...(typeof simMetrics.peak_roll_angle_deg === "number" ? [{ label: "Candidate simulated roll", value: simMetrics.peak_roll_angle_deg.toFixed(2), unit: "°" }] : []),
     ...(typeof simMetrics.max_suspension_travel_mm === "number" ? [{ label: "Candidate front jounce", value: simMetrics.max_suspension_travel_mm.toFixed(1), unit: "mm" }] : []),
-    ...(typeof validation.holdout_r2 === "number" ? [{ label: "Holdout R²", value: validation.holdout_r2.toFixed(3) }] : []),
+    ...(typeof validation.holdout_r2 === "number"
+      ? [{ label: "Holdout R²", value: validation.holdout_r2.toFixed(3) }]
+      : validation.gate_verdict === "FAILED"
+        ? [{ label: "Holdout R²", value: validation.gate_refusal ? `Not computed: ${validation.gate_refusal}` : "Not computed: the gate refused" }]
+        : []),
     ...(Array.isArray(validation.holdout_window) ? [{ label: "Holdout window", value: `${validation.holdout_window[0]} to ${validation.holdout_window[1]}`, unit: "s" }] : []),
     ...(validation.is_zero_leakage !== undefined ? [{ label: "Zero data leakage", value: validation.is_zero_leakage ? "Verified disjoint" : "Unverified" }] : []),
     ...(manifest?.simulation?.solver_version ? [{ label: "Solver", value: String(manifest.simulation.solver_version) }] : []),
@@ -461,6 +465,21 @@ function SetupEngineeringInner() {
                             <span className="text-gray-300">Holdout R² / gate</span>
                             <span className="font-mono font-semibold text-gray-100">
                               {validation.holdout_r2.toFixed(3)}{validation.gate_verdict ? ` (${validation.gate_verdict})` : ""}
+                            </span>
+                          </div>
+                        )}
+                        {/* A gate that could not evaluate has no R² to show. It says so, in the
+                            place the number would have been, rather than leaving the row out and
+                            letting the reader assume nothing was measured. */}
+                        {typeof validation.holdout_r2 !== "number" && validation.gate_verdict === "FAILED" && (
+                          <div
+                            data-testid="holdout-gate-refused"
+                            className="flex flex-col gap-1 border-b border-white/5 pb-1"
+                          >
+                            <span className="text-gray-300">Holdout R² / gate</span>
+                            <span className="font-mono text-xs text-amber-200">
+                              Not computed ({String(validation.gate_verdict).toLowerCase()})
+                              {validation.gate_refusal ? `: ${validation.gate_refusal}` : ": the gate could not evaluate"}
                             </span>
                           </div>
                         )}
