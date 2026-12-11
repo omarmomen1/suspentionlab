@@ -11,12 +11,14 @@ import {
 // Public listing for the paid one-off setup report, with the Radical SR3 XXR
 // factory-baseline sample as the free preview.
 //
-// Checkout is deliberately not hard-coded. Set NEXT_PUBLIC_SETUP_REPORT_CHECKOUT_URL
-// to a payment link (Gumroad product or Stripe payment link) and the primary button
-// becomes that link. Until it is set, the button opens a pre-filled order email, so
-// the page never dead-ends on a payment route that does not exist yet.
-const CHECKOUT_URL = process.env.NEXT_PUBLIC_SETUP_REPORT_CHECKOUT_URL ?? "";
-const ORDER_EMAIL = "omarmomen685@gmail.com";
+// What can be bought today is the EUR 40 Setup Snapshot on Gumroad: it is the one
+// live product. The EUR 300 report and the EUR 750 pack cannot be sold until the
+// Gumroad payout method exists, so their buy buttons render only once their product
+// links are set. Nothing here points at a payment route that cannot complete.
+const SNAPSHOT_URL = "https://suspendlab.gumroad.com/l/setup-snapshot";
+const REPORT_URL = process.env.NEXT_PUBLIC_SETUP_REPORT_CHECKOUT_URL ?? "";
+const PACK_URL = process.env.NEXT_PUBLIC_SETUP_REPORT_PACK_CHECKOUT_URL ?? "";
+const CONTACT_EMAIL = "omarmomen685@gmail.com";
 const SAMPLE_PDF = "/samples/SR3_XXR_factory_baseline_sample.pdf";
 
 export const metadata: Metadata = {
@@ -27,25 +29,11 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-const ORDER_BODY = `Car (make, model, year):
-Circuit:
-
-Corner weights (with driver and ballast, per corner):
-Springs (rate front / rear):
-Anti-roll bars (front / rear):
-Dampers (make, clicks or curve if you have one):
-Tyres (compound, size front / rear, hot and cold pressures):
-Alignment (camber and toe, front / rear):
-Ride heights (front / rear):
-Logged data, if you have it (format is fine as it is):
-
-Anything you already know is wrong with the car:`;
-
-const ORDER_HREF =
-  CHECKOUT_URL ||
-  `mailto:${ORDER_EMAIL}?subject=${encodeURIComponent(
-    "Setup report order"
-  )}&body=${encodeURIComponent(ORDER_BODY)}`;
+// Questions only. There is deliberately no order-by-email path: an order we cannot
+// invoice and cannot take payment for is a dead end, so the mail link asks a question.
+const QUESTION_HREF = `mailto:${CONTACT_EMAIL}?subject=${encodeURIComponent(
+  "Question about setup reports"
+)}`;
 
 const REPORT_SECTIONS = [
   {
@@ -183,10 +171,12 @@ export default function SetupReportsPage() {
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-9">
             <a
-              href={ORDER_HREF}
+              href={SNAPSHOT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
             >
-              Order a report · EUR 300 <ArrowRight size={16} />
+              Start with the EUR 40 check <ArrowRight size={16} />
             </a>
             <a
               href={SAMPLE_PDF}
@@ -198,8 +188,9 @@ export default function SetupReportsPage() {
             </a>
           </div>
           <p className="text-xs text-zinc-400 mt-4">
-            One car, one circuit. Three reports for EUR 750. Half up front, delivered in three
-            working days.
+            The EUR 40 check is one car, one page, 24 hours, and it is the only thing open for
+            orders today. The full report (EUR 300) and the three-report pack (EUR 750) open
+            shortly. Half up front, half on delivery, three working days.
           </p>
         </div>
 
@@ -358,9 +349,35 @@ export default function SetupReportsPage() {
           <h2 id="price" className="font-display text-2xl text-white">
             Price and terms
           </h2>
+          <div className="mt-6 rounded-2xl border border-signal/40 bg-panel p-6">
+            <div className="text-xs uppercase tracking-[0.14em] text-signal">Available today</div>
+            <div className="font-mono text-3xl text-white mt-3">
+              EUR 40
+              <span className="text-sm text-zinc-400 ml-2 font-sans">
+                Setup Snapshot, one car, one page, 24 hours
+              </span>
+            </div>
+            <p className="text-sm text-zinc-400 mt-3 leading-relaxed max-w-2xl">
+              The small version, and the only thing you can order right now: send the numbers you
+              already have, get ride frequencies, roll stiffness share and three ranked changes
+              back within a day.
+            </p>
+            <a
+              href={SNAPSHOT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors mt-5"
+            >
+              Get the EUR 40 check <ArrowRight size={16} />
+            </a>
+          </div>
+
           <div className="grid sm:grid-cols-2 gap-6 mt-6">
             <div className="rounded-2xl border border-hairline bg-panel p-6">
-              <div className="text-xs uppercase tracking-[0.14em] text-zinc-400">Single report</div>
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs uppercase tracking-[0.14em] text-zinc-400">Single report</div>
+                <div className="text-[11px] uppercase tracking-[0.1em] text-zinc-500">Opens shortly</div>
+              </div>
               <div className="font-mono text-3xl text-white mt-3">
                 EUR 300
                 <span className="text-sm text-zinc-400 ml-2 font-sans">one car, one circuit</span>
@@ -368,9 +385,22 @@ export default function SetupReportsPage() {
               <p className="text-sm text-zinc-400 mt-3 leading-relaxed">
                 Everything in the eight sections above, for the car and circuit you send.
               </p>
+              {REPORT_URL ? (
+                <a
+                  href={REPORT_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors mt-5"
+                >
+                  Order the single report <ArrowRight size={16} />
+                </a>
+              ) : null}
             </div>
-            <div className="rounded-2xl border border-signal/40 bg-panel p-6">
-              <div className="text-xs uppercase tracking-[0.14em] text-signal">Three reports</div>
+            <div className="rounded-2xl border border-hairline bg-panel p-6">
+              <div className="flex items-center justify-between gap-3">
+                <div className="text-xs uppercase tracking-[0.14em] text-zinc-400">Three reports</div>
+                <div className="text-[11px] uppercase tracking-[0.1em] text-zinc-500">Opens shortly</div>
+              </div>
               <div className="font-mono text-3xl text-white mt-3">
                 EUR 750
                 <span className="text-sm text-zinc-400 ml-2 font-sans">three cars, or one on three circuits</span>
@@ -379,6 +409,16 @@ export default function SetupReportsPage() {
                 EUR 250 a report, and the second circuit on the same car starts from the baseline
                 the first one established.
               </p>
+              {PACK_URL ? (
+                <a
+                  href={PACK_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors mt-5"
+                >
+                  Order the three-report pack <ArrowRight size={16} />
+                </a>
+              ) : null}
             </div>
           </div>
           <ul className="mt-6 grid sm:grid-cols-3 gap-4 text-sm text-zinc-300">
@@ -427,12 +467,18 @@ export default function SetupReportsPage() {
             Send the car, the circuit and whatever data you have. You get a reply with what is
             missing, then the report three working days after the last number arrives.
           </p>
+          <p className="text-sm text-zinc-400 mt-3 max-w-xl mx-auto leading-relaxed">
+            Start with the EUR 40 check if you want to see how your numbers come back before
+            spending on a full report. The full report and the three-report pack open shortly.
+          </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 mt-7">
             <a
-              href={ORDER_HREF}
+              href={SNAPSHOT_URL}
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-signal text-carbon font-bold border border-signal hover:bg-[#d6f56e] transition-colors"
             >
-              Order a report · EUR 300 <ArrowRight size={16} />
+              Start with the EUR 40 check <ArrowRight size={16} />
             </a>
             <a
               href={SAMPLE_PDF}
@@ -444,7 +490,14 @@ export default function SetupReportsPage() {
             </a>
           </div>
           <p className="text-xs text-zinc-500 mt-6">
-            Setup reports are produced by Omar Momen, using the SuspensionLab models.
+            Setup reports are produced by Omar Momen, using the SuspensionLab models.{" "}
+            <a
+              href={QUESTION_HREF}
+              className="text-zinc-300 underline decoration-white/20 hover:decoration-white/60"
+            >
+              Ask a question before you buy
+            </a>
+            .
           </p>
         </section>
       </div>
