@@ -70,7 +70,13 @@ export default function ApexSimStudioPage() {
   const [presets, setPresets] = useState<PresetsResponse | null>(null);
   const [presetsError, setPresetsError] = useState<unknown>(null);
   const [selectedVehicleId, setSelectedVehicleId] = useState<string>("preset-gt3-1300kg");
-  const [selectedTrackId, setSelectedTrackId] = useState<string>("ref-spa-francorchamps");
+  // Opens on Silverstone. The opening circuit is what a visitor's first Run is solved on, so it
+  // should be a circuit whose geometry this repo actually publishes and guards: Silverstone GP is a
+  // closed, non-self-intersecting 5891 m reference layout with named corners, checked by
+  // tests/apexsim/test_reference_circuits_and_ggv.py. Spa, the previous default, is the circuit with
+  // the largest seam gap in the set (18.6 % of v0 on GT3, 13.5 % on FSAE, against a 2 % gate), so a
+  // first-time visitor's first lap was the one the closure gate refuses.
+  const [selectedTrackId, setSelectedTrackId] = useState<string>("ref-silverstone-gp");
   const [overrides, setOverrides] = useState<Record<string, number>>({});
   const [overrideSource, setOverrideSource] = useState<string>("studio setup adjustment");
   // Which overrides the user typed, and which were loaded from the workspace.

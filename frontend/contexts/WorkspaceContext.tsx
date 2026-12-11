@@ -172,7 +172,7 @@ export interface WorkspaceContextType {
 
 export const DEFAULT_VEHICLE_ID = "gt3-spec-baseline";
 export const DEFAULT_SETUP_ID = "setup-spa-v28";
-export const DEFAULT_TRACK_ID = "spa-francorchamps";
+export const DEFAULT_TRACK_ID = "silverstone-gp";
 
 export const DEFAULT_VEHICLE: VehicleState = {
   id: "gt3-spec-baseline",
@@ -200,10 +200,13 @@ export const DEFAULT_SETUP: SetupState = {
   toe_front_deg: 0.1,
 };
 
+// The workspace opens on the same circuit the ApexSim studio does. Two different opening circuits
+// on one screen is a contradiction on first load: the studio would solve Silverstone while the strip
+// above it named Spa. Silverstone GP is the 5891 m reference layout the studio defaults to.
 const DEFAULT_TRACK: TrackState = {
-  id: "spa-francorchamps",
-  name: "Circuit de Spa-Francorchamps",
-  length_m: 7004,
+  id: "silverstone-gp",
+  name: "Silverstone GP",
+  length_m: 5891,
   grip_multiplier: 1.0,
   weather: "DRY",
   track_temp_c: 28.5,
