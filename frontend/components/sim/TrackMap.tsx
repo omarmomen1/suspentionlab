@@ -832,7 +832,10 @@ export default function TrackMap({
                     },
                   },
                   ...[70, 160, 250].map((vk, idx) => {
-                    const baseMu = 1.38;
+                    // The grip the solver runs (the Magic Formula's pDy1). This drew 1.38 while the
+                    // lap was solved at 1.05, so the limit circles promised 31% more grip than the
+                    // car had.
+                    const baseMu = 1.05;
                     const gTotal = baseMu + (vk / 160) ** 2 * 0.45;
                     const angles = Array.from({ length: 80 }, (_, i) => (i / 79) * 2 * Math.PI);
                     return {

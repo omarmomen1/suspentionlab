@@ -1144,7 +1144,10 @@ const FSAE_EV_PROFILE: CoupledVehicleConfig = {
 const GT3_BASELINE_PROFILE: CoupledVehicleConfig = {
   mass: 1320,
   power_kw: 395,
-  tire_mu: 1.38,
+  // 1.05 is the Magic Formula's own pDy1 (physics/magic_formula.py:TireCoeffs), the one grip
+  // number the rest of the app runs. It is a chosen value for a race slick, not a measured
+  // one; the test-conditions card says so next to the figure.
+  tire_mu: 1.05,
   brake_bias_front: 58,
   cl: 1.65,
   cd: 0.70,
@@ -1174,7 +1177,7 @@ function baselineDescription(p: CoupledVehicleConfig): string {
   return [
     `${p.mass} kg`,
     `${p.power_kw} kW`,
-    `tire peak grip ${p.tire_mu.toFixed(2)}`,
+    `tire peak grip ${p.tire_mu.toFixed(2)} (chosen, not measured)`,
     `${p.brake_bias_front}% front brake bias`,
     `Cl ${p.cl.toFixed(2)} / Cd ${p.cd.toFixed(2)} over ${p.frontal_area.toFixed(2)} m2 at ${p.aero_balance_front}% front aero balance`,
     `${p.front_spring_rate}/${p.rear_spring_rate} N/mm springs`,
@@ -1931,7 +1934,7 @@ export default function LapSimPage() {
     kpiRow("Understeer", result?.understeer_pct != null ? num(result.understeer_pct) : null, "%"),
     kpiRow("Mass", num(cfg.mass, 0), "kg"),
     kpiRow("Power", num(cfg.power_kw, 0), "kW"),
-    kpiRow("Tire peak grip", num(cfg.tire_mu, 2)),
+    kpiRow("Tire peak grip (chosen)", num(cfg.tire_mu, 2)),
     kpiRow("Brake bias front", num(cfg.brake_bias_front, 0), "%"),
     kpiRow("Wheelbase", num(cfg.wheelbase, 2), "m"),
     kpiRow("CG height", num(cfg.h_cog, 2), "m"),
@@ -2055,6 +2058,12 @@ export default function LapSimPage() {
                 Assumed car. The Vehicle row below is a class-typical assumption, not your car and not a measured
                 vehicle: {baselineDescription(baselineProfile)}. The vehicle sliders override it for the current
                 run. Replace it with a vehicle record and a logged lap before reading the lap time as yours.
+              </p>
+              <p className="mb-2 text-xs text-zinc-400" data-testid="lapsim-grip-provenance">
+                Peak grip {baselineProfile.tire_mu.toFixed(2)} is a chosen value for a race slick, not a measured one.
+                Nothing in this app is validated against a real car, so this lap time is the model&apos;s answer, not a
+                prediction you can hold against a stopwatch. The solver runs the same Magic Formula grip law as the
+                rest of the app; only the number is a guess.
               </p>
               <ReferenceLapDisclosure />
               <dl className="space-y-1 text-xs">
