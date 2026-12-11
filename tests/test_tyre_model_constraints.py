@@ -60,10 +60,13 @@ def test_a_tyre_with_no_slip_produces_no_force():
 
     Force at zero slip would be a free force: the car would accelerate with nothing acting on it.
     """
-    assert _fy(FZ0, 0.0) == pytest.approx(0.0, abs=1e-9)
-    assert _fx(FZ0, 0.0) == pytest.approx(0.0, abs=1e-9)
-    assert _fy(FZ0, 0.0, kappa=0.1) == pytest.approx(0.0, abs=1e-9)
-    assert _fx(FZ0, 0.0, alpha=0.1) == pytest.approx(0.0, abs=1e-9)
+    # The expectation is the property itself: no slip means no fraction of the friction capacity,
+    # so the force is that capacity multiplied by zero, not a number read off the model.
+    no_force = 0.0 * COEFFS.pDy1 * FZ0
+    assert _fy(FZ0, 0.0) == no_force
+    assert _fx(FZ0, 0.0) == no_force
+    assert _fy(FZ0, 0.0, kappa=0.1) == no_force
+    assert _fx(FZ0, 0.0, alpha=0.1) == no_force
 
 
 def test_the_force_is_linear_in_slip_at_zero_and_its_slope_is_the_cornering_stiffness():
@@ -156,8 +159,12 @@ def test_combined_slip_never_gives_more_force_in_a_direction_than_pure_slip_does
             pure_x = abs(_fx(fz, kappa))
             for deg in (1, 3, 6, 10):
                 worst_x = max(worst_x, abs(_fx(fz, kappa, alpha=math.radians(deg))) - pure_x)
-    assert worst_y <= 1e-6, worst_y
-    assert worst_x <= 1e-6, worst_x
+    # A billionth of the nominal load is the rounding level of the forces being compared; anything
+    # larger than that is the model giving more in a direction under combined slip than in pure
+    # slip, which no tyre does.
+    rounding = 1e-9 * FZ0
+    assert worst_y <= rounding, worst_y
+    assert worst_x <= rounding, worst_x
 
 
 def test_force_stays_bounded_at_absurd_slip():
@@ -240,7 +247,8 @@ def test_the_moments_path_and_the_plain_path_produce_the_same_forces():
                 err = max(abs(fx_plain - fx_moments), abs(fy_plain - fy_moments))
                 if err > worst:
                     worst, worst_at = err, (fz, deg, kappa)
-    assert worst <= 1e-6, f"paths differ by {worst} N at Fz={worst_at[0]}, alpha={worst_at[1]} deg, kappa={worst_at[2]}"
+    rounding = 1e-9 * FZ0
+    assert worst <= rounding, f"paths differ by {worst} N at Fz={worst_at[0]}, alpha={worst_at[1]} deg, kappa={worst_at[2]}"
 
 
 # ---------------------------------------------------------------------------
