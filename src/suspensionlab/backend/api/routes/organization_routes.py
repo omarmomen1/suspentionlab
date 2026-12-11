@@ -523,7 +523,30 @@ async def add_organization_member(
         await db.execute(select(User).where(func.lower(User.email) == email))
     ).scalar_one_or_none()
 
-    team_uuid = uuid.UUID(req.team_id) if req.team_id else None
+    # The team must belong to THIS organization. Without this check an ORG_ADMIN
+    # could name any team id: adding themselves (or anyone in their organization)
+    # to a team inside another tenant. Membership is what team-scoped queries and
+    # the team's plan read, so that handed out another customer's data and, when
+    # the foreign team was paid, its ENTERPRISE tier through
+    # auth._effective_user_plan. 404 rather than 403 so a probe cannot confirm a
+    # foreign team exists.
+    team_uuid = None
+    if req.team_id:
+        try:
+            team_uuid = uuid.UUID(req.team_id)
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid team ID format.")
+        team_in_org = (
+            await db.execute(
+                select(Team).where(
+                    Team.id == team_uuid,
+                    Team.organization_id == org_uuid,
+                    Team.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if team_in_org is None:
+            raise HTTPException(status_code=404, detail="Specified team does not exist in this organization.")
 
     if existing_user:
         if existing_user.organization_id is not None and existing_user.organization_id != org_uuid:
