@@ -830,7 +830,13 @@ class TrialService:
                     limit_type="VEHICLE_LIMIT",
                     what_limit_was_reached=f"Vehicle / Project Limit ({trial.vehicle_project_limit} vehicle limit)",
                     current_usage=current_usage,
-                    message=f"Trial vehicle limit reached ({trial.vehicle_project_count}/{trial.vehicle_project_limit} vehicle used).",
+                    # Not "1/1 vehicle used": the count is the seeded evaluation vehicle, and the
+                    # account may hold several setups. A refusal that states a limit the user is
+                    # not at, with no route forward, is what this replaced.
+                    message=(
+                        "Your evaluation includes one vehicle. Open a seeded setup and enter your "
+                        "own numbers in it."
+                    ),
                 )
 
         # 4. Enforce Telemetry Upload Limit (50 MB)
