@@ -1,0 +1,65 @@
+{
+  "not_converged": {
+    "request": {
+      "params": {
+        "m_s": 300.0,
+        "m_u": 35.0,
+        "k_s": 25000.0,
+        "c": 2050.0,
+        "k_t": 200000.0,
+        "MR": 0.85,
+        "c_t": 0.0
+      },
+      "profile": {
+        "profile_type": "step",
+        "amplitude": 0.5,
+        "frequency": 2.0,
+        "duration": 5.0,
+        "iso_class": "B",
+        "speed_mps": 20.0
+      },
+      "max_travel": 0.08
+    },
+    "response": {
+      "status": "failed",
+      "failure_type": "not_converged",
+      "message": "Optimisation stopped after 0 iterations without converging: ABNORMAL: ",
+      "iterations": 0,
+      "best_cost_reached": 376.3368121071286,
+      "best_ks_reached": 25000.0,
+      "best_c_reached": 2050.0,
+      "bound_hits": {}
+    }
+  },
+  "converged": {
+    "request": {
+      "params": {
+        "m_s": 300.0,
+        "m_u": 35.0,
+        "k_s": 25000.0,
+        "c": 2050.0,
+        "k_t": 200000.0,
+        "MR": 0.85,
+        "c_t": 0.0
+      },
+      "profile": {
+        "profile_type": "step",
+        "amplitude": 0.02,
+        "frequency": 2.0,
+        "duration": 5.0,
+        "iso_class": "B",
+        "speed_mps": 20.0
+      },
+      "max_travel": 0.08
+    },
+    "response": {
+      "status": "success",
+      "optimal_ks": 25000.0,
+      "optimal_c": 2050.0,
+      "message": "No improvement proposed: converged in 0 iterations at the starting point (cost 0.4410), so there is nothing to change from here.",
+      "no_improvement": true,
+      "bound_hits": {},
+      "reason": "the optimiser converged without moving from the starting spring rate and damper, so the start is already at the optimum for this model"
+    }
+  }
+}
