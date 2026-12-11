@@ -69,7 +69,6 @@ export default function CommandCenterWorkspace() {
     tire,
     simulation,
     validation,
-    sessionName,
     modelVersion,
     telemetry,
     activeVehicleContext,
@@ -231,7 +230,11 @@ export default function CommandCenterWorkspace() {
                 <span className="text-zinc-400">•</span>
                 <span className="text-signal font-bold">{mode} WORKSPACE</span>
                 <span className="text-zinc-400">•</span>
-                <span className="text-gray-400">SESSION: {sessionName}</span>
+                {/* The context neutralises the built-in session name to "No session" (activeVehicleContext,
+                    WorkspaceContext.tsx) and every other surface reads that. This one read the raw state, so a
+                    signed-in workspace with nothing loaded printed "Spa FP2 Engineering Investigation" as if it
+                    were a session somebody had opened. */}
+                <span className="text-gray-400">SESSION: {activeVehicleContext.session}</span>
               </div>
 
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
@@ -242,7 +245,16 @@ export default function CommandCenterWorkspace() {
                 <span>•</span>
                 <span>Track: <strong className="text-signal">{activeVehicleContext.track}</strong></span>
                 <span>•</span>
-                <span>Model Version: <strong className="text-signal">{activeVehicleContext.modelVersion}</strong></span>
+                {/* An unversioned build neutralises the model version to "". Printing the label and then nothing
+                    reads as a value that failed to load; say that no version is claimed instead. */}
+                <span>
+                  Model Version:{" "}
+                  {activeVehicleContext.modelVersion ? (
+                    <strong className="text-signal">{activeVehicleContext.modelVersion}</strong>
+                  ) : (
+                    <strong className="text-gray-400">not set</strong>
+                  )}
+                </span>
                 <span>•</span>
                 <span>Telemetry Session: <strong className="text-rose-400">{activeVehicleContext.telemetrySession}</strong></span>
               </div>
