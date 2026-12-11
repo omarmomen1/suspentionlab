@@ -13,7 +13,12 @@ a migration existed, and ``database/models/__init__.py`` never imported the mode
 that a fresh database did not have. Nothing failed until someone tried to run a
 page: ``OperationalError: no such table: inline_solve_leases``.
 
-Two halves:
+The third test allows the tables that exist only in the chain (the remains of a phase
+that shipped migrations and then lost its models). They are listed, not required: the
+guard does not fail when a reviewed migration drops one, because dropping them is the
+schema owner's decision and a guard that refuses it is a guard someone turns off.
+
+Three tests:
 
 ``test_every_model_table_is_registered_by_the_startup_path`` needs no database.
 Every table defined by a module under ``database/models/`` must be registered by
@@ -52,6 +57,12 @@ ROOT = Path(__file__).resolve().parents[1]
 # production carries them and no code path touches them. Listing them here is the
 # point of the third test: a new table with no model fails, so the next one of these
 # is a decision someone makes on purpose instead of a leftover nobody notices.
+#
+# This list is a grandfather list, not a requirement. Dropping these is a reviewed,
+# hand-written migration and the schema owner's decision (alembic/README says why
+# autogenerate must not be the thing that does it); the guard does not go red when
+# one of them disappears, and an entry can be deleted from this set whenever the
+# tables are actually dropped. Only a *new* chain-only table fails the build.
 KNOWN_CHAIN_ONLY_TABLES = frozenset({
     "contradiction_records",
     "engineering_case_comparisons",
@@ -282,13 +293,41 @@ def test_the_chain_adds_no_table_that_nothing_registers(migrated_database):
 
     extra = set(chain) - set(startup) - {"alembic_version"}
     unexpected = sorted(extra - KNOWN_CHAIN_ONLY_TABLES)
-    vanished = sorted(KNOWN_CHAIN_ONLY_TABLES - extra)
 
-    assert not unexpected and not vanished, (
-        "the set of tables that exist only in the migration chain changed. Either a "
-        "migration created a table nothing models (model it, or add it to "
-        "KNOWN_CHAIN_ONLY_TABLES with the reason it stays unmodelled), or a known "
-        "chain-only table was dropped (remove it from KNOWN_CHAIN_ONLY_TABLES):\n"
+    # A known chain-only table that is gone is not a failure: dropping them is the
+    # schema owner's call, and a guard that refuses the migration is a guard someone
+    # deletes. The staleness of the list is not worth a red build.
+    assert not unexpected, (
+        "a migration created a table nothing models. Production gets its schema from "
+        "this chain, so the table is real there while no code path can read or write "
+        "it. Model it, or add it to KNOWN_CHAIN_ONLY_TABLES with the reason it stays "
+        "unmodelled:\n"
         + "".join(f"  new in the chain, no model: {table}\n" for table in unexpected)
-        + "".join(f"  listed but no longer in the chain: {table}\n" for table in vanished)
+    )
+
+
+def test_the_chain_adds_no_column_a_model_does_not_declare(migrated_database):
+    """The column side of the same question, in the other direction.
+
+    The table above answers "a migration with no model". This one answers "a migration
+    with a field no model has": the chain creates the column, the ORM never maps it, and
+    the next person to run autogenerate (see alembic/README) proposes dropping it. The
+    models and the chain cover the same tables today and there is no such column, so the
+    allowlist is empty; a legitimate exception gets added here with its reason.
+    """
+    startup = _startup_schema()
+    chain = _chain_schema(migrated_database)
+
+    extra = sorted(
+        f"{table}.{column}"
+        for table, columns in chain.items()
+        if table in startup
+        for column in columns - set(startup[table])
+    )
+
+    assert not extra, (
+        "`alembic upgrade head` creates columns no model declares. Either the ORM is "
+        "missing the field and cannot read or write it, or the migration shipped "
+        "something nothing uses:\n"
+        + "".join(f"  chain-only column: {column}\n" for column in extra)
     )
