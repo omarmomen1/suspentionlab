@@ -40,8 +40,10 @@ services:
         value: "true"
       - key: NEXT_PUBLIC_GUMROAD_PRO_URL
         value: "https://suspendlab.gumroad.com/l/suspensionlab-pro"
+      # The per-seat Team Pass ($499/seat/yr). The ten-seat Race Team & FSAE
+      # pass is a different, obsolete product at /l/suspensionlab-team.
       - key: NEXT_PUBLIC_GUMROAD_TEAM_URL
-        value: "https://suspendlab.gumroad.com/l/suspensionlab-team"
+        value: "https://suspendlab.gumroad.com/l/suspensionlab-team-pass"
       # Read when the build evaluates the next.config rewrites. Set it before the
       # first deploy, and redeploy after changing it. No trailing slash.
       - key: BACKEND_URL
