@@ -28,6 +28,7 @@ import asyncio
 import logging
 import os
 import threading
+from contextlib import asynccontextmanager
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, AsyncGenerator, Callable, Optional
 
@@ -596,11 +597,14 @@ async def _meter_inline_solve(user: UserContext) -> None:
         )
 
 
-async def inline_compute_guard(
-    request: Request,
-    user: UserContext = Depends(verify_api_key),
+@asynccontextmanager
+async def _inline_slot(
+    request: Request, user: UserContext, *, meter: bool
 ) -> AsyncGenerator[UserContext, None]:
     """Per-plan concurrency cap for inline simulation endpoints.
+
+    ``meter`` says whether entry also spends one monthly simulation. The cap is the same
+    either way: a route that runs no solver is free, but it still holds a slot while it runs.
 
     Two enforcement paths, one cap (PLAN_CONCURRENCY):
 
@@ -624,7 +628,8 @@ async def inline_compute_guard(
         from suspensionlab.backend.core.inline_leases import inline_lease
 
         async with inline_lease(user=user, route=_route_label(request)):
-            await _meter_inline_solve(user)
+            if meter:
+                await _meter_inline_solve(user)
             yield user
         return
 
@@ -648,6 +653,16 @@ async def inline_compute_guard(
                 f"simulation(s). Wait for the current one to finish or upgrade."
             ),
         )
+
+    if not meter:
+        try:
+            yield user
+        finally:
+            try:
+                await _maybe_await(redis_conn.decr(key))
+            except Exception:
+                logger.warning("inline guard: failed to release slot for user %s.", user.user_id)
+        return
 
     # ── Monthly quota metering (Tier A4) ─────────────────────────────────
     usage_key = monthly_usage_key(user.user_id)
@@ -679,3 +694,26 @@ async def inline_compute_guard(
             await _maybe_await(redis_conn.decr(key))
         except Exception:
             logger.warning("inline_compute_guard: failed to release slot for user %s.", user.user_id)
+
+
+async def inline_compute_guard(
+    request: Request,
+    user: UserContext = Depends(verify_api_key),
+) -> AsyncGenerator[UserContext, None]:
+    """The concurrency cap plus one metered monthly simulation, for routes that solve."""
+    async with _inline_slot(request, user, meter=True) as u:
+        yield u
+
+
+async def inline_cap_only_guard(
+    request: Request,
+    user: UserContext = Depends(verify_api_key),
+) -> AsyncGenerator[UserContext, None]:
+    """The concurrency cap and authentication, and no monthly charge.
+
+    For routes FREE_SOLVER_ROUTES declares solver-free (model validity). Same cap and same
+    lease as inline_compute_guard, so a free route cannot be used to exceed a plan's
+    concurrency, and a request through it leaves monthly usage where it was.
+    """
+    async with _inline_slot(request, user, meter=False) as u:
+        yield u
