@@ -161,6 +161,61 @@ async def test_a_legacy_row_is_unproven_rather_than_tampered():
     assert resp.provenance.status == "unverified_legacy_params"
 
 
+async def _verifying_report(label: str):
+    run = _run(label)
+    run.vehicle_ref = "CAR-07"
+    run.setup_ref = "REV-28.4"
+    run.track_ref = "SPA-FRANCORCHAMPS"
+    run.tire_ref = "TIRE-MF52-COMPOUND-SOFT"
+    run.telemetry_ref = "TELEMETRY-SYNC-Q2"
+    report = await report_service.create_or_get_persisted_report(
+        _db_returning(run), label, USER_ID, "engineer@team.example", "LEAD_ENGINEER"
+    )
+    report.is_public = True
+    report.created_at = datetime.now(timezone.utc)
+    return report
+
+
+@pytest.mark.asyncio
+async def test_altering_one_stored_result_value_after_a_verifying_write_is_tampering():
+    """The negative case, in the shape the audit names: a report that verifies, one value moved.
+
+    If the reader were ever widened to answer "unproven" to every mismatch, this is the test
+    that fails: the row carries a real hash over the payload it was written with, so the
+    disagreement is evidence, not an absence of one.
+    """
+    report = await _verifying_report("RUN-000221")
+    before = await get_shared_report(token=report.token, db=_db_serving(report))
+    assert before.provenance.tamper_detected is False, "the report did not verify to begin with"
+
+    # One stored value moved, the way an edit to the row would move it.
+    report.result["rms_body_accel"] = 0.200
+
+    resp = await get_shared_report(token=report.token, db=_db_serving(report))
+
+    assert resp.provenance.tamper_detected is True
+    assert resp.provenance.payload_verified is False
+    assert resp.provenance.signature_valid is False
+    # Still the label the row carries, so the page reports tampering rather than an absence.
+    assert resp.provenance.status == "verified"
+    assert resp.provenance.status != "unverified_legacy_params"
+
+
+@pytest.mark.asyncio
+async def test_altering_one_stored_param_after_a_verifying_write_is_tampering():
+    report = await _verifying_report("RUN-000222")
+    before = await get_shared_report(token=report.token, db=_db_serving(report))
+    assert before.provenance.tamper_detected is False, "the report did not verify to begin with"
+
+    report.params["k_s"] = 41000.0
+
+    resp = await get_shared_report(token=report.token, db=_db_serving(report))
+
+    assert resp.provenance.tamper_detected is True
+    assert resp.provenance.status == "verified"
+    assert resp.provenance.status != "unverified_legacy_params"
+
+
 @pytest.mark.asyncio
 async def test_params_changed_after_the_seal_was_taken_are_still_tampering():
     # A real hash over the original params, then the params moved.
