@@ -86,7 +86,7 @@
         "src/suspensionlab/physics/telemetry_parser.py": "22edda4b2287a11226883ad73f369a9c56d146dc25d5554738b5ce311e506013",
         "src/suspensionlab/physics/tir_parser.py": "98e7799be085273176c053118a60efa760f3ae8c646c1de09ec6d324da848586",
         "src/suspensionlab/physics/tire_enveloping.py": "68d4fb9021d17b1be5a33d3eaf480a08845adf95c0d20f53ea171ffab2fc2385",
-        "src/suspensionlab/physics/tire_fitting.py": "2daff2abad1eef215d5c218961584b61c5504f35a77a2af33545ac377bae4dc2",
+        "src/suspensionlab/physics/tire_fitting.py": "0649104a11a3101f9f1ae0ed702513231002a96a53515c518781d9e9b2d11718",
         "src/suspensionlab/physics/tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "src/suspensionlab/physics/tire_thermal.py": "e623c4a23cc8d50e7845b9542060892534afc0f17d2edada2cade3b1aa967d18",
         "src/suspensionlab/physics/track_geometry.py": "e2eb4d372272f3bcd58c794aa1b7e6e48da00f0d8484bb7816c6742af7c70ffe",
@@ -98,6 +98,8 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave73_tire_fitting_flat_mz_previous_hashes": {"src/suspensionlab/physics/tire_fitting.py": "2daff2abad1eef215d5c218961584b61c5504f35a77a2af33545ac377bae4dc2"},
+        "wave73_tire_fitting_flat_mz_notes": "Re-certification of physics/tire_fitting.py for #569 (a715b17b): a dataset whose aligning-moment channel has no variance no longer scores an R^2 of 1.0. r2_Mz is absent and says why, confidence_score is withheld rather than imputed, holdout_r2 skips an absent component, and to_dict carries null instead of rounding an absence into a number. No fit, coefficient or force changed: Fx and Fy are untouched, and every dataset that produced a number before produces the same one.",
         "wave_lateral_balance_yaw_moment_notes": "Re-certification, single-purpose: the ApexSim lap engine now sets its cornering limit by axle balance (the first axle to saturate sets the limit, the demand split by steady-state yaw balance) instead of by the sum of both axle capacities. tests/apexsim/golden/engine_defaults.json was recaptured with tests/apexsim/golden_capture.py: gt3 circuit 28.056046 -> 28.382338 s, gt3 skidpad 10.011837 -> 10.090873 s, fsae skidpad 8.951673 -> 9.115694 s, fsae circuit unchanged at 30.577594 s; passes_used 7->7, 5->4, 7->6, 2->2. Required by the physics PR that precedes this one, which is red on these three cases by design. No other frozen file moved. Previous hash preserved in wave_lateral_balance_yaw_moment_previous_hashes.",
         "wave_lateral_balance_yaw_moment_previous_hashes": {"tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc"},
         "wave_damper_extrapolation_notes": "Re-certification of physics/quarter_car.py: the run now records when a damper force was taken from past the end of the tabulated curve (np.interp holds the last force flat there) and reports it in the returned result and in diagnostics.warnings. No force changed: the interpolation is untouched and every solve returns the same numbers. What changed is that the run now says when part of its damper force was a held value rather than a computed one.",
