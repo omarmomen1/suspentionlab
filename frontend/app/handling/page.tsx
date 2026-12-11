@@ -33,7 +33,8 @@ import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
-import { refusalCopy } from "../../lib/handlingSolveStatus";
+import SolveStatusStrip from "../../components/handling/SolveStatusStrip";
+import { problemOf, refusalCopy, type SolveStatus } from "../../lib/handlingSolveStatus";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
@@ -161,6 +162,8 @@ type Toast = { msg: string; type: "success" | "error" };
 function HandlingDashboard() {
   const { fetchWithAuth } = useAuth();
   const [isRunning, setIsRunning] = useState(false);
+  // The last solve's outcome, kept so a refusal stays on screen after the toast is gone.
+  const [solveStatus, setSolveStatus] = useState<SolveStatus>({ state: "idle" });
   const [activeTab, setActiveTab] = useState(0);
   const layers = useStudioLayers("handling");
   // Every panel stays mounted: the mode only decides which one carries the hidden class, so a
@@ -357,8 +360,11 @@ function HandlingDashboard() {
   // the action that opened it, so they ride it instead of opening (and paying for) a run
   // of their own.
   const runIdRef = useRef<string | null>(null);
-  const runFullAnalysis = () =>
-    runHandlingAnalysis({
+  const runFullAnalysis = () => {
+    // A press clears the last outcome: the strip describes the attempt that is running, not the one
+    // before it.
+    setSolveStatus({ state: "idle" });
+    return runHandlingAnalysis({
       gate: runGate,
       params,
       api: {
@@ -412,8 +418,12 @@ function HandlingDashboard() {
       },
       // The sentence, never the transport: a spent trial answers 403 with a detail document, and the
       // page used to print that document cut mid-word.
-      onError: (err) => showToast(refusalCopy(err).sentence, "error"),
+      onError: (err) => {
+        setSolveStatus({ state: "refused", problem: problemOf(err, "Failed to solve handling dynamics") });
+        showToast(refusalCopy(err).sentence, "error");
+      },
     });
+  };
 
   // The same car with only the front bar stepped, solved after each analysis so the card below
   // can show what the bar does outside the 0.08-0.35 G mean the headline reports.
@@ -584,6 +594,8 @@ function HandlingDashboard() {
           </button>
         </div>
       )}
+
+      <SolveStatusStrip status={solveStatus} hasResults={Boolean(diagramData)} />
 
       {!isRunning && !diagramData && (
         <div

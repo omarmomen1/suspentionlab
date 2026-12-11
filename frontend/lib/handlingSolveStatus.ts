@@ -58,6 +58,10 @@ export function problemOf(err: unknown, fallback: string): ApiProblem {
     const problem = asProblem(carried);
     if (problem) return problem;
   }
+  if (err instanceof Error) return problemFromThrown(err, fallback);
+  // A problem kept in state is a plain object, not a thrown value: read it as one.
+  const bare = asProblem(err);
+  if (bare && bare.message) return bare;
   return problemFromThrown(err, fallback);
 }
 
