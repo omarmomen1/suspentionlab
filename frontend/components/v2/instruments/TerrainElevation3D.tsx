@@ -39,7 +39,7 @@ export function hasElevationData(t: TerrainTrace | null | undefined): boolean {
 
 export function TerrainReadout({ trace }: { trace: TerrainTrace | null | undefined }) {
   const r = terrainReadout(trace);
-  if (!hasElevationData(trace) || !r || !r.z) return <EmptyState kind="unavailable" reason="No elevation data for this run. Only Spa has an elevation profile: turn on Include Elevation (Spa) and run again." />;
+  if (!hasElevationData(trace) || !r || !r.z) return <EmptyState kind="unavailable" reason="No elevation data for this run. Only Spa has an elevation profile: turn on Include Elevation and run again." />;
   const f = (x: { min: number; max: number } | null, u: string, d = 2) => (x ? `${x.min.toFixed(d)} to ${x.max.toFixed(d)} ${u}` : "not available");
   return (
     <dl data-testid="terrain-readout" className="v2-num text-xs text-zinc-200 m-0 grid grid-cols-3 gap-2">
@@ -117,8 +117,8 @@ export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | nu
   // The one sentence a reader needs when there is no profile, in the words that name the switch.
   const noElevation = (
     <p data-testid="terrain-no-elevation" className="m-0 text-xs text-zinc-400">
-      No elevation data for this run. Only Spa has an elevation profile: turn on Include Elevation (Spa)
-      and run again.
+      No elevation data for this run. Only Spa sends an elevation profile today: turn on Include
+      Elevation and run again.
     </p>
   );
   return (

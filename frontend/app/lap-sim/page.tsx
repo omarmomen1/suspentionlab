@@ -2077,9 +2077,15 @@ export default function LapSimPage() {
                   <dd className="text-right font-mono text-gray-100 break-words">{trackInputLabel}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-gray-400">Elevation (Spa)</dt>
+                  {/* The control is called what it does; which circuits have a profile is a fact
+                      about the circuit, so it is stated rather than baked into the label. */}
+                  <dt className="text-gray-400">Elevation</dt>
                   <dd className="font-mono text-gray-100">
-                    {selectedCircuitId === "spa" ? (includeElevation ? "Enabled" : "Off") : "No elevation data"}
+                    {selectedCircuitId === "spa"
+                      ? includeElevation
+                        ? "Enabled"
+                        : "Off"
+                      : "No elevation profile for this circuit"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -2709,8 +2715,12 @@ export default function LapSimPage() {
                   <section data-testid="terrain-section" className="flex flex-col gap-2 border border-white/10 bg-carbon p-3">
                     <label className="flex items-center gap-2 text-xs text-zinc-300">
                       <input type="checkbox" checked={includeElevation} disabled={selectedCircuitId !== "spa"} onChange={(e) => setIncludeElevation(e.target.checked)} className="accent-[#C8F04B]" />
-                      Include Elevation (Spa)
-                      <span className="text-xs text-zinc-400">{selectedCircuitId !== "spa" ? "Only Spa has elevation data." : "Applies on the next run. Also changes the grade term, so lap time changes."}</span>
+                      Include Elevation
+                      <span className="text-xs text-zinc-400">
+                        {selectedCircuitId !== "spa"
+                          ? "Only Spa sends an elevation profile today, so this circuit has none."
+                          : "Applies on the next run. Also changes the grade term, so lap time changes."}
+                      </span>
                     </label>
                     <TerrainElevation3D trace={result.trace as any} />
                   </section>

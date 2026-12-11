@@ -29,7 +29,9 @@ describe("the terrain panel draws a picture for every circuit", () => {
     const html = renderToStaticMarkup(h(TerrainElevation3D, { trace: trace([0, 0, 0]) }));
     expect(html).toContain('data-testid="terrain-3d"');
     expect(html).toContain('data-testid="terrain-no-elevation"');
-    expect(html).toContain("turn on Include Elevation (Spa) and run again");
+    expect(html).toContain("turn on Include Elevation and run again");
+    // The control is named for what it does; Spa is named as a fact about the circuit, not a label.
+    expect(html).not.toContain("Include Elevation (Spa)");
     // Nothing is exaggerated when the ribbon is flat, so no vertical scale is claimed.
     expect(html).not.toContain('data-testid="terrain-exaggeration"');
     // And the panel does not open with a status word that reads as a failure.
