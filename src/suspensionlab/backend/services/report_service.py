@@ -1137,8 +1137,16 @@ async def create_or_get_persisted_report(
             software_build=hydrated["software_build"],
             validation_status=hydrated["validation_status"],
             correlation_pct=hydrated["correlation_pct"],
-            params_hash=hydrated["input_hash"],
-            result_hash=hydrated["result_hash"],
+            # The params column holds the parameter set, so its hash has to be the hash of that
+            # set. It used to be hydrated["input_hash"], which is the hash of the road/dataset
+            # payload, and the public reader recomputes canonical_hash(report.params): the two
+            # could never agree, so every share written here reported tampering.
+            params_hash=canonical_hash(hydrated["params"]),
+            # Same reason as params_hash above: the result column holds the hydrated result
+            # payload, and the reader hashes what is stored, so the column is the hash of that
+            # payload. hydrated["result_hash"] is the run's own hash over the raw solver output
+            # and stays where it belongs, inside the artifact hash.
+            result_hash=canonical_hash(hydrated["result"]),
             input_hash=hydrated["input_hash"],
             artifact_hash=hydrated["artifact_hash"],
             software_version=SOFTWARE_BUILD,
@@ -1151,9 +1159,21 @@ async def create_or_get_persisted_report(
             plot_data=hydrated["plot_data"],
             is_public=False,
         )
-        # Generate initial token signature
+        # Generate initial token signature. The reader verifies _sign(token, params_hash,
+        # result_hash) against the stored columns, so the signature has to be taken over the same
+        # two values; it was taken over the input hash and the run's result hash, which the reader
+        # never checks against.
+        #
+        # Every row written here is signed, including one with no artifact hash. These are two
+        # seals and they cover different things: the artifact hash covers the file, and this HMAC
+        # covers the payload hashes, so it still attests "these params and this result are the ones
+        # that were recorded" when the artifact was never hashed. Whether the file is sealed is
+        # reported separately as unsealed by reported_share_provenance, so nothing is gained by
+        # withdrawing a check that still holds.
         from suspensionlab.backend.api.routes.share_routes import _sign
-        report.signature = _sign(token, hydrated["input_hash"], hydrated["result_hash"])
+        report.signature = _sign(
+            token, canonical_hash(hydrated["params"]), canonical_hash(hydrated["result"])
+        )
         db.add(report)
         await db.commit()
         await db.refresh(report)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NO_ARTIFACT_REASON, recipientProvenanceBadge } from "../lib/reportProvenance";
+import { LEGACY_PARAMS_REASON, NO_ARTIFACT_REASON, recipientProvenanceBadge } from "../lib/reportProvenance";
 
 /**
  * The recipient's page used to have two states, so a share the server executed with no
@@ -20,6 +20,20 @@ describe("what the recipient of a share link is told", () => {
     );
   });
 
+  it("reads TAMPER for a payload that was altered after it was written", () => {
+    // The reader's answer for an altered payload: the row still says verified, the signature no
+    // longer holds and the payload does not match it. What the recipient must read is TAMPER,
+    // not the unsealed wording that a record without a seal gets.
+    const badge = recipientProvenanceBadge({
+      status: "verified",
+      signature_valid: false,
+      tamper_detected: true,
+    });
+    expect(badge.kind).toBe("tampered");
+    expect(badge.label).toMatch(/TAMPER/);
+    expect(badge.kind).not.toBe("unsealed_server_run");
+  });
+
   it("does not call a server-executed run client-asserted just because the seal is missing", () => {
     const badge = recipientProvenanceBadge({
       status: "unverified_no_artifact",
@@ -32,6 +46,17 @@ describe("what the recipient of a share link is told", () => {
     // The reader is told the contents are not theirs, and why the file is not sealed.
     expect(badge.reason).toContain("not client-supplied");
     expect(badge.reason).toMatch(/artifact hash/i);
+  });
+
+  it("does not accuse a record written before the params hash covered its own params", () => {
+    const badge = recipientProvenanceBadge({
+      status: "unverified_legacy_params",
+      signature_valid: false,
+      tamper_detected: false,
+    });
+    expect(badge.kind).toBe("unsealed_server_run");
+    expect(badge.label).not.toMatch(/TAMPER/);
+    expect(badge.kind === "unsealed_server_run" && badge.reason).toBe(LEGACY_PARAMS_REASON);
   });
 
   it("still says client-asserted for content the client supplied", () => {

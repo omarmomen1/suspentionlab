@@ -386,11 +386,29 @@ async def get_shared_report(
     computed_params_hash = canonical_hash(report.params or {})
     computed_result_hash = canonical_hash(report.result or {})
 
-    # Check if database payload matches stamped hashes
+    # Check if database payload matches stamped hashes. A hash only answers for the payload it was
+    # taken over, so each column is judged against the thing it names.
     params_match = (computed_params_hash == report.params_hash) if report.params_hash else True
     result_match = (computed_result_hash == report.result_hash) if report.result_hash else True
+
+    # Rows written before the params_hash fix carry the input hash in the params_hash column
+    # (report_service.create_or_get_persisted_report stored hydrated["input_hash"] there). That
+    # column never held a hash of the params, so its disagreement with the params is not evidence
+    # that the payload moved: the row simply cannot prove its params, which is a different and
+    # honest thing to say. The row keeps the input hash in its own column, so the shape is
+    # recognisable exactly, without guessing or re-hashing anything.
+    legacy_params_column = bool(
+        report.input_hash
+        and report.params_hash
+        and report.params_hash == report.input_hash
+        and computed_params_hash != report.params_hash
+    )
+    if legacy_params_column:
+        params_match = False
+
+    # Tamper is reserved for a hash that was recorded over this payload disagreeing with it.
+    tamper_detected = (not result_match) or (not params_match and not legacy_params_column)
     payload_verified = params_match and result_match
-    tamper_detected = not payload_verified
 
     # The stored column can still say "verified" for a share with no artifact hash, written
     # before the rule above existed. Report what the row can actually back rather than what it
@@ -398,7 +416,17 @@ async def get_shared_report(
     from suspensionlab.backend.core.share_provenance import reported_share_provenance
 
     reported_provenance = reported_share_provenance(report.provenance, report.artifact_hash)
-    if reported_provenance != report.provenance:
+    if legacy_params_column and not tamper_detected:
+        # The link still carries no provable seal over its params, and saying so is the whole
+        # point: an unproven record is not a tampered one.
+        reported_provenance = "unverified_legacy_params"
+    if legacy_params_column:
+        logger.warning(
+            "share %s reports itself unproven: its params_hash column holds the input hash, so the "
+            "stored params cannot be checked against it",
+            report.token,
+        )
+    elif reported_provenance != report.provenance:
         logger.warning(
             "share %s reports itself unsealed: provenance is stored as verified but no "
             "artifact hash is on record",
