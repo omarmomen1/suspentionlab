@@ -64,7 +64,7 @@ export default function UserMenu() {
 
   if (!user) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2">
         {/* The text was the whole hit area: 39x16 px on a phone, with no padding and no larger
             clickable ancestor. It keeps its look and gains a target a thumb can hit. */}
         <Link href="/auth/login"
