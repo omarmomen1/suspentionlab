@@ -45,16 +45,15 @@ describe("the aero model range notice", () => {
 
   it("says the static ride height is an assumption rather than a measurement", () => {
     const s = aeroModelRangeSentence(range());
-    expect(s).toContain("class-typical assumption of 30 mm");
-    expect(s).toContain("not a measurement of any car");
+    expect(s).toContain("The model's 30 mm static datum is a class-typical assumption, not a measurement");
   });
 
   it("names the contradiction with the published ground clearance, and does not use it as a datum", () => {
     const s = aeroModelRangeSentence(range());
     expect(s).toContain("2017 Golf VII GTI Performance (Mk7)");
-    expect(s).toContain("minimum ground clearance of 128 mm");
+    expect(s).toContain("the manufacturer publishes 128 mm of minimum ground clearance");
     expect(s).toContain("roughly a factor of four");
-    expect(s).toContain("Neither figure is used here to move the datum");
+    expect(s).toContain("Neither figure moves the datum");
   });
 
   it("ends by saying the result is not a prediction about the car", () => {
