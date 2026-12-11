@@ -160,6 +160,35 @@ jobs, never a request.
 - Nothing here has seen a real logged session. Every number is conditional on the
   sensor model and on the manoeuvre being the one described.
 
+## What this establishes that a competitor's printout cannot show
+
+Four claims, each with a number behind it, and none of them visible in a tool
+that only prints parameters.
+
+**The intervals are calibrated against a known truth.** Two hundred sessions from
+a car whose parameters were set by hand, and 94% of the 95% intervals contain the
+true value. That number is reported with its binomial interval (0.90 to 0.97) and
+with the seed counts that produced 0.90 and 1.00 on the same experiment, because a
+coverage claim without a sample size is a decimal point with nothing under it.
+
+**The noise floor cannot be flattered by the fit.** Read the same fits with the
+residual scatter standing in for the noise, which is the usual default, and a
+wrong damper reports 95% confidence around a wrong number: coverage 0.93 to 1.00
+instead of 0.00 to 0.37. The two readings differ only in where the uncertainty
+came from, the sensor's specification or the fit's own leftovers.
+
+**Model error is detected, not absorbed.** Three deliberately wrong models, 30
+sessions each, detected in 30 of 30, with no false alarm across 200 correct
+sessions. A wrong damper moves the estimate and keeps the interval tight, which is
+why interval width is not the check and lack of fit has to be.
+
+**It refuses.** Three parameter sets this session cannot determine are refused
+rather than printed: absolute scale without a corner mass, any absolute parameter
+without a measured road, and wheel rate when the input alignment is worse than
+0.1%. A tool that fits forty parameters to twelve data points and prints all forty
+with the same confidence is doing arithmetic. The difference here is knowing which
+of the forty the data supports, and having a measured threshold for each.
+
 ## How to run it
 
 ```
