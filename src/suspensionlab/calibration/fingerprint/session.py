@@ -86,10 +86,13 @@ class SensorModel:
     #: cleat is good to a couple of percent.
     road_gain_sigma: float = 0.005
     #: Per-run road-input timing error, one sigma as a fraction of elapsed time.
-    #: 0.1% of a 0.35 s approach is 0.35 ms, which is what cross-correlating the
-    #: wheel acceleration against the cleat geometry buys. Raise it to see what a
-    #: stopwatch costs (studies noise_sensitivity runs 1%).
-    road_timing_sigma: float = 0.001
+    #: Per-run alignment error as a fraction of elapsed time. Zero in the
+    #: reference configuration: the input is taken as aligned, which a wheel-speed
+    #: channel plus cleat detection achieves to a fraction of a millisecond. It is
+    #: a separate sensitivity case because a 0.1% misalignment on a 100 m/s^2
+    #: wheel-acceleration channel is hundreds of standard deviations, and it is
+    #: indistinguishable from model error in the residual.
+    road_timing_sigma: float = 0.0
     #: ADC resolution [bits] and full scale per channel, for quantisation.
     adc_bits: int = 16
     accel_full_scale_g: float = 5.0
@@ -117,6 +120,7 @@ class Session:
     truth: QuarterCarTruth
     generator: TruthModel
     sigma: dict[str, float]
+    sigma_rel: dict[str, float] = field(default_factory=dict)
     meta: dict = field(default_factory=dict)
 
     @property
@@ -199,6 +203,11 @@ def generate_session(
         truth=model.car,
         generator=model,
         sigma=sigma,
+        sigma_rel={
+            "a_s": sensors.accel_gain_sigma,
+            "a_u": sensors.accel_gain_sigma,
+            "x_susp": sensors.travel_gain_sigma,
+        },
         meta={
             "seed": seed,
             "manoeuvre": manoeuvre.name,

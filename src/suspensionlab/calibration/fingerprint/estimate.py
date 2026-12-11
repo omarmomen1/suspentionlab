@@ -12,20 +12,26 @@ straw man:
   a physical parameter;
 * the residual is weighted by the sensor's own noise, not by a fitted scale, so
   a model that cannot explain the data cannot hide inside a larger sigma;
+* a per-channel gain is estimated as a nuisance parameter. A calibrated sensor's
+  sensitivity error is a few tenths of a percent, and on a wheel-acceleration
+  channel of 100 m/s^2 that is still several standard deviations. Leaving it
+  unmodelled makes every residual six times the sensor noise and makes the
+  lack-of-fit test fire on correct models, which is the failure this harness
+  exists to catch (see ``studies.falsification``);
 * one absolute datum is supplied as a measurement (static corner mass from
   scales), not as a hard constraint, so its own error propagates;
-* a fit that does not converge returns ``CALIBRATION_FAILED`` with no numbers.
+* a fit that does not converge, or leaves the physical box, returns
+  ``CALIBRATION_FAILED`` with no numbers.
 
 Two covariance readings are reported from the same fit. ``known_sigma`` treats
 the sensor noise as known from its datasheet; ``estimated_sigma`` inflates by
-the observed residual scatter, which is the common default and which quietly
-destroys the ability to detect a wrong model (see ``studies.falsification``).
+the observed residual scatter, which is the common default and which turns the
+interval into a restatement of the fit rather than a statement about the world.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Sequence
 
 import numpy as np
 from scipy.optimize import least_squares
@@ -47,22 +53,27 @@ BOUNDS = {
     "k_t": (60_000.0, 900_000.0),
 }
 
-#: The road input's amplitude is never known to better than a percent, and on a
-#: wheel-acceleration channel a percent of the input is tens of standard
-#: deviations. It is therefore estimated as a nuisance parameter rather than
-#: assumed, so its uncertainty propagates into the physical parameters instead
-#: of being hidden inside the residual.
+#: Nuisance channel gains: the factor by which each measured channel is off from
+#: the model's own units. A sensor's calibration certificate is a measurement,
+#: not a truth, and the fit has to carry its error.
 NUISANCE = ("input_gain",)
+GAIN_BOUNDS = (0.80, 1.25)
+
 FIT_PARAMETERS = PARAMETERS + NUISANCE
 
 #: Where a fit starts when the caller does not say. These are the app's own
 #: quarter-car defaults, i.e. what a user who typed nothing would be fitting
 #: from, so a failure to converge here is a real failure.
-DEFAULT_START = QuarterCarTruth(m_s=300.0, m_u=35.0, k_w=25_000.0 * 0.85 ** 2,
-                               c_w=2_050.0 * 0.85 ** 2, k_t=200_000.0)
+DEFAULT_START = QuarterCarTruth(
+    m_s=300.0, m_u=35.0, k_w=25_000.0 * 0.85 ** 2,
+    c_w=2_050.0 * 0.85 ** 2, k_t=200_000.0,
+)
 
 STATUS_OK = "OK"
 STATUS_FAILED = "CALIBRATION_FAILED"
+
+_LOWER = np.log(np.array([BOUNDS[n][0] for n in PARAMETERS] + [GAIN_BOUNDS[0]] * len(NUISANCE)))
+_UPPER = np.log(np.array([BOUNDS[n][1] for n in PARAMETERS] + [GAIN_BOUNDS[1]] * len(NUISANCE)))
 
 
 @dataclass
@@ -81,8 +92,6 @@ class IdentificationResult:
     lack_of_fit_threshold: float = float("nan")
     residual_lag1: float = float("nan")
     residual_rms_by_channel: dict[str, float] = field(default_factory=dict)
-    nuisance: dict[str, float] = field(default_factory=dict)
-    nuisance_se: dict[str, float] = field(default_factory=dict)
     n_residuals: int = 0
     at_bound: list[str] = field(default_factory=list)
     anchor_used: bool = False
@@ -107,44 +116,49 @@ class IdentificationResult:
         return out
 
 
-_LOWER = np.array([BOUNDS[n][0] for n in PARAMETERS])
-_UPPER = np.array([BOUNDS[n][1] for n in PARAMETERS])
-_LOWER_LOG = np.log(_LOWER)
-_UPPER_LOG = np.log(_UPPER)
-
-
 def _weighted_residual(
-    theta: np.ndarray,
+    x: np.ndarray,
     session: Session,
     dz_r: np.ndarray,
     anchor: tuple[float, float] | None,
     channels: tuple[str, ...] = ("a_s", "a_u", "x_susp"),
+    with_gains: bool = True,
 ) -> np.ndarray:
-    # The residual takes log parameters and exponentiates them here, clipped so
-    # that a wild trial step cannot overflow the simulation. The wall term below
-    # uses the unclipped value, so the cost still punishes leaving the box.
-    x = np.asarray(theta, dtype=float)
-    gain = float(np.exp(np.clip(x[5], -1.0, 1.0))) if x.size > 5 else 1.0
+    """Weighted residual at log parameters ``x``.
+
+    The first five entries are log physical parameters; the next three, when
+    present, are log channel gains. Exponentiating is clipped so a wild trial
+    step cannot overflow the simulation, while the wall term below uses the
+    unclipped value so the cost still punishes leaving the box.
+    """
+    x = np.asarray(x, dtype=float)
+    physical = np.exp(np.clip(x[:5], -20.0, 20.0))
+    # The road input's amplitude is never known to better than a percent, and a
+    # percent of a 100 m/s^2 wheel-acceleration channel is tens of standard
+    # deviations. It is estimated, not assumed, so its uncertainty lands in the
+    # parameters instead of being hidden inside a larger sigma.
+    gain = float(np.exp(np.clip(x[5], -1.0, 1.0))) if (with_gains and x.size > 5) else 1.0
     a_s, a_u, x_susp = channel_prediction(
-        np.exp(np.clip(x[:5], -20.0, 20.0)), session.z_r * gain, dz_r * gain, session.fs_hz
+        physical, session.z_r * gain, dz_r * gain, session.fs_hz
     )
+    # The noise floor is the sensor's own noise plus its calibration error acting
+    # on the signal it is measuring. A gain error is not white noise, but it is
+    # an uncertainty the datasheet states, and leaving it out of the floor is
+    # what makes a lack-of-fit test fire on a correct model.
+    def floor(channel: str, measured: np.ndarray) -> np.ndarray:
+        rel = session.sigma_rel.get(channel, 0.0) if session.sigma_rel else 0.0
+        return np.sqrt(session.sigma[channel] ** 2 + (rel * np.abs(measured)) ** 2)
+
     blocks = {
-        "a_s": (a_s - session.a_s) / session.sigma["a_s"],
-        "a_u": (a_u - session.a_u) / session.sigma["a_u"],
-        "x_susp": (x_susp - session.x_susp) / session.sigma["x_susp"],
+        "a_s": (a_s - session.a_s) / floor("a_s", session.a_s),
+        "a_u": (a_u - session.a_u) / floor("a_u", session.a_u),
+        "x_susp": (x_susp - session.x_susp) / floor("x_susp", session.x_susp),
     }
     r = [blocks[c] for c in channels]
     if anchor is not None:
         mass, sigma_mass = anchor
         r.append(np.array([(np.exp(x[0]) + np.exp(x[1]) - mass) / sigma_mass]))
-    # Soft walls: Levenberg-Marquardt has no box of its own, and a probe far
-    # outside the physical box makes the discrete simulation overflow. A wall
-    # one hundredth of a decade wide keeps the search inside the box without
-    # flattening the objective at the boundary, so a fit that wants to leave is
-    # reported as out of bounds rather than silently returning the edge.
-    wall = (
-        np.maximum(0.0, _LOWER_LOG - x[:5]) + np.maximum(0.0, x[:5] - _UPPER_LOG)
-    ) / 0.01
+    wall = (np.maximum(0.0, _LOWER[: x.size] - x) + np.maximum(0.0, x - _UPPER[: x.size])) / 0.01
     r.append(wall)
     return np.concatenate(r)
 
@@ -155,7 +169,7 @@ def identify(
     anchor_sigma_kg: float | None = None,
     start: QuarterCarTruth | None = None,
     max_nfev: int = 400,
-    estimate_input_gain: bool = False,
+    estimate_gains: bool = True,
 ) -> IdentificationResult:
     """Fit the linear quarter car to one session by output-error least squares.
 
@@ -172,10 +186,15 @@ def identify(
         else None
     )
     start = start or DEFAULT_START
-    names = FIT_PARAMETERS if estimate_input_gain else PARAMETERS
-    x0 = np.log(np.array([getattr(start, n) for n in PARAMETERS] + ([1.0] if estimate_input_gain else []), dtype=float))
-    lower = np.log(np.array([BOUNDS[n][0] for n in PARAMETERS] + ([0.70] if estimate_input_gain else [])))
-    upper = np.log(np.array([BOUNDS[n][1] for n in PARAMETERS] + ([1.40] if estimate_input_gain else [])))
+    names = FIT_PARAMETERS if estimate_gains else PARAMETERS
+    x0 = np.log(
+        np.array(
+            [getattr(start, n) for n in PARAMETERS] + ([1.0] * len(NUISANCE) if estimate_gains else []),
+            dtype=float,
+        )
+    )
+    lower = np.log(np.array([BOUNDS[n][0] for n in PARAMETERS] + ([GAIN_BOUNDS[0]] * len(NUISANCE) if estimate_gains else [])))
+    upper = np.log(np.array([BOUNDS[n][1] for n in PARAMETERS] + ([GAIN_BOUNDS[1]] * len(NUISANCE) if estimate_gains else [])))
     dz_r = session.dz_r
 
     try:
@@ -188,15 +207,16 @@ def identify(
         # its own, so it sets the start and the full residual refines it.
         stage1 = least_squares(
             _weighted_residual,
-            x0,
-            args=(session, dz_r, anchor, ("x_susp",)),
+            x0[:5],
+            args=(session, dz_r, anchor, ("x_susp",), False),
             method="lm",
             max_nfev=max_nfev,
         )
+        start2 = np.concatenate([stage1.x, np.zeros(len(NUISANCE))]) if estimate_gains else stage1.x
         fit = least_squares(
             _weighted_residual,
-            stage1.x,
-            args=(session, dz_r, anchor),
+            start2,
+            args=(session, dz_r, anchor, ("a_s", "a_u", "x_susp"), estimate_gains),
             method="lm",
             max_nfev=max_nfev,
         )
@@ -211,10 +231,7 @@ def identify(
         )
 
     theta = np.exp(fit.x)
-    outside = [
-        n for i, n in enumerate(names)
-        if not (lower[i] <= fit.x[i] <= upper[i])
-    ]
+    outside = [n for i, n in enumerate(names) if not (lower[i] <= fit.x[i] <= upper[i])]
     if outside:
         return IdentificationResult(
             status=STATUS_FAILED,
@@ -226,8 +243,7 @@ def identify(
     s2 = float(2.0 * fit.cost / dof)
 
     try:
-        normal = jac.T @ jac
-        cov_known = np.linalg.inv(normal)
+        cov_known = np.linalg.inv(jac.T @ jac)
     except np.linalg.LinAlgError:
         return IdentificationResult(
             status=STATUS_FAILED, message="singular normal matrix: parameters not separable"
@@ -249,8 +265,6 @@ def identify(
         status=STATUS_OK,
         parameters={n: float(theta[i]) for i, n in enumerate(names)},
         se_log={n: float(se_known[i]) for i, n in enumerate(names)},
-        nuisance={"input_gain": float(theta[5])} if estimate_input_gain else {},
-        nuisance_se={"input_gain": float(se_known[5])} if estimate_input_gain else {},
         ci_known={
             n: (float(np.exp(fit.x[i] - z * se_known[i])), float(np.exp(fit.x[i] + z * se_known[i])))
             for i, n in enumerate(names)
@@ -284,18 +298,19 @@ def identify(
     ]
 
     # Lack of fit: with the noise known from the datasheet, Q is ~1 when the
-    # model can explain the data and grows when it cannot.
+    # model can explain the data and grows when it cannot. It is the only
+    # honesty check that survives a wrong model, because interval width does
+    # not: a wrong damper moves the estimate and keeps the interval tight.
     result.lack_of_fit_q = s2
     result.lack_of_fit_threshold = 1.0 + 4.0 * np.sqrt(2.0 / dof)
-    normalised = fit.fun
+    normalised = fit.fun[: -len(names)]  # drop the wall rows
     if normalised.size > 2:
-        result.residual_lag1 = float(
-            np.corrcoef(normalised[:-1], normalised[1:])[0, 1]
-        )
+        result.residual_lag1 = float(np.corrcoef(normalised[:-1], normalised[1:])[0, 1])
+    n = session.n_samples
     for channel, sl in (
-        ("a_s", slice(0, session.n_samples)),
-        ("a_u", slice(session.n_samples, 2 * session.n_samples)),
-        ("x_susp", slice(2 * session.n_samples, 3 * session.n_samples)),
+        ("a_s", slice(0, n)),
+        ("a_u", slice(n, 2 * n)),
+        ("x_susp", slice(2 * n, 3 * n)),
     ):
         block = fit.fun[sl]
         result.residual_rms_by_channel[channel] = float(np.sqrt(np.mean(block ** 2)))
@@ -342,7 +357,7 @@ def structural_identifiability(
     if anchor_mass_kg is not None:
         anchor_sigma_kg = anchor_sigma_kg or 0.02 * anchor_mass_kg
         anchor = (float(anchor_mass_kg), float(anchor_sigma_kg))
-    x = np.log(np.append(truth.as_array(), 1.0))
+    x = np.log(np.append(truth.as_array(), np.ones(len(NUISANCE))))
     dz_r = session.dz_r
 
     # Central differences: the null direction is exact in the continuous model,
@@ -361,7 +376,7 @@ def structural_identifiability(
             / (2 * step)
         )
     jac = np.column_stack(cols)
-    u, sv, vt = np.linalg.svd(jac, full_matrices=False)
+    _, sv, vt = np.linalg.svd(jac, full_matrices=False)
     scale = sv[0] if sv[0] > 0 else 1.0
     # A singular value below 1e-6 of the largest is a direction the session does
     # not measure: the parameter change it describes moves the signals by less
@@ -443,7 +458,7 @@ STRUCTURAL_LIMITS: tuple[CannotSee, ...] = (
 def cannot_see(result: IdentificationResult, ident: Identifiability | None = None) -> list[CannotSee]:
     """Classify what this session did not determine, with the reason and the unlock."""
     out: list[CannotSee] = []
-    if ident is not None and ident.rank < len(PARAMETERS):
+    if ident is not None and ident.rank < len(FIT_PARAMETERS):
         out.append(
             CannotSee(
                 "absolute scale (any of m_s, m_u, k_w, c_w, k_t individually)",
@@ -464,17 +479,17 @@ def cannot_see(result: IdentificationResult, ident: Identifiability | None = Non
                         name,
                         f"Relative standard error {100 * rel:.0f}%: the session bounds it "
                         "but does not determine it.",
-                        "A second, different manoeuvre (see studies.manoeuvre_value) or a "
-                        "direct measurement of that component.",
+                        "A second, different manoeuvre, or a direct measurement of that "
+                        "component.",
                         "computed",
                     )
                 )
         for (a, b), r in result.correlation.items():
-            if abs(r) > 0.98 and a != b:
+            if abs(r) > 0.995 and a in PARAMETERS and b in PARAMETERS:
                 out.append(
                     CannotSee(
                         f"{a} vs {b}",
-                        f"Correlation {r:+.3f}: the session moves them together and cannot "
+                        f"Correlation {r:+.4f}: the session moves them together and cannot "
                         "separate them.",
                         "A manoeuvre that excites one without the other, or a measured "
                         "value for one of them.",
@@ -487,9 +502,10 @@ def cannot_see(result: IdentificationResult, ident: Identifiability | None = Non
 
 __all__ = [
     "BOUNDS",
-    "FIT_PARAMETERS",
-    "NUISANCE",
     "DEFAULT_START",
+    "FIT_PARAMETERS",
+    "GAIN_BOUNDS",
+    "NUISANCE",
     "STATUS_FAILED",
     "STATUS_OK",
     "CannotSee",
