@@ -40,6 +40,7 @@ from suspensionlab.backend.config import settings
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.shared_report import SharedReport
+from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.security.auth import require_permission, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -140,6 +141,24 @@ def _share_message(provenance: str) -> str:
             "Report shared from a run this server executed, but without a hash seal: no "
             "artifact hash is on record for it, so the file's integrity is not provable from "
             "this link. The contents are not client-supplied."
+        )
+    if provenance == "unverified_legacy_params":
+        return (
+            "Report shared from a run this server executed, but this record predates the report "
+            "hash covering its own parameters. Its parameters cannot be checked against it, so "
+            "the link carries no provable seal. Nothing here says the contents changed."
+        )
+    if provenance == "unverified_legacy_result":
+        return (
+            "Report shared from a run this server executed, but this record predates the report "
+            "hash covering its own results. Its results cannot be checked against it, so the "
+            "link carries no provable seal. Nothing here says the contents changed."
+        )
+    if provenance == "unverified_legacy_payload":
+        return (
+            "Report shared from a run this server executed, but this record predates the report "
+            "hash covering its own parameters and results. Neither can be checked against it, so "
+            "the link carries no provable seal. Nothing here says the contents changed."
         )
     return (
         "Report shared. Note: contents were supplied by the client and are labelled "
@@ -406,8 +425,26 @@ async def get_shared_report(
     if legacy_params_column:
         params_match = False
 
+    # The same shape exists in the result column. Rows written before the writer hashed what it
+    # stores carry result_hash = the hash of the run's raw solver output, while the result column
+    # holds the hydrated report payload, which is a different and smaller dict. That column never
+    # held a hash of this payload either, so its disagreement is not evidence the payload moved.
+    # It is recognised from two stored values and nothing else: if the column matches the result
+    # hash on the row's own simulation run, it was taken over that run's output, not over what we
+    # store. No row is re-hashed and no seal is recomputed.
+    legacy_result_column = False
+    if not result_match and report.result_hash and report.simulation_id:
+        run_q = await db.execute(
+            select(SimulationRun.result_hash).where(SimulationRun.id == report.simulation_id)
+        )
+        run_result_hash = run_q.scalar_one_or_none()
+        if run_result_hash and run_result_hash == report.result_hash:
+            legacy_result_column = True
+
     # Tamper is reserved for a hash that was recorded over this payload disagreeing with it.
-    tamper_detected = (not result_match) or (not params_match and not legacy_params_column)
+    tamper_detected = (not result_match and not legacy_result_column) or (
+        not params_match and not legacy_params_column
+    )
     payload_verified = params_match and result_match
 
     # The stored column can still say "verified" for a share with no artifact hash, written
@@ -416,15 +453,29 @@ async def get_shared_report(
     from suspensionlab.backend.core.share_provenance import reported_share_provenance
 
     reported_provenance = reported_share_provenance(report.provenance, report.artifact_hash)
-    if legacy_params_column and not tamper_detected:
-        # The link still carries no provable seal over its params, and saying so is the whole
-        # point: an unproven record is not a tampered one.
-        reported_provenance = "unverified_legacy_params"
-    if legacy_params_column:
+    if not tamper_detected and (legacy_params_column or legacy_result_column):
+        # The link still carries no provable seal over its payload, and saying so is the whole
+        # point: an unproven record is not a tampered one. Which column could not be checked is
+        # said separately, because the two are different histories.
+        if legacy_params_column and legacy_result_column:
+            reported_provenance = "unverified_legacy_payload"
+        elif legacy_result_column:
+            reported_provenance = "unverified_legacy_result"
+        else:
+            reported_provenance = "unverified_legacy_params"
+    if legacy_params_column or legacy_result_column:
         logger.warning(
-            "share %s reports itself unproven: its params_hash column holds the input hash, so the "
-            "stored params cannot be checked against it",
+            "share %s reports itself unproven: its %s hold a hash of something other than the "
+            "stored payload, so that payload cannot be checked against them",
             report.token,
+            " and ".join(
+                name
+                for name, flag in (
+                    ("params_hash", legacy_params_column),
+                    ("result_hash", legacy_result_column),
+                )
+                if flag
+            ),
         )
     elif reported_provenance != report.provenance:
         logger.warning(
@@ -442,8 +493,11 @@ async def get_shared_report(
         if payload_verified:
             expected = _sign(report.token, report.params_hash, report.result_hash)
             signature_valid = _hmac.compare_digest(expected, report.signature)
-        else:
-            signature_valid = False
+        # else: None, not False. An HMAC over hashes that do not describe this payload cannot be
+        # checked against it, and reporting that as an invalid signature told readers a signature
+        # had been examined and failed when none had been examined at all. "Could not be checked"
+        # is the unproven state the provenance block already carries.
+
 
     return ReportResponse(
         token=report.token,
