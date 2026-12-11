@@ -1,22 +1,8 @@
 import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 
-// Routes that don't require authentication
-const PUBLIC_ROUTES = [
-  "/",
-  "/pricing",
-  // Paid setup-report listing: a sales page has to be readable logged out.
-  "/setup-reports",
-  "/docs",
-  "/auth/login",
-  "/auth/register",
-  "/auth/forgot",
-  "/legal",
-  // Probes. Public on purpose: an outside check must be able to ask what this
-  // origin is serving without holding a session cookie.
-  "/health",
-  "/ready",
-];
+// Which paths need no session at all: shared report links, the marketing pages and the probes.
+import { isPublicPath } from "./lib/publicRoutes";
 
 // Route guard (Next 14.2 only loads `middleware.ts`; the old `proxy.ts` name is Next 16+).
 //
@@ -49,9 +35,7 @@ export default async function middleware(request: NextRequest) {
     }
     return NextResponse.next();
   }
-  const isPublic = PUBLIC_ROUTES.some(
-    (route) => pathname === route || pathname.startsWith(route + "/")
-  );
+  const isPublic = isPublicPath(pathname);
 
   const token = request.cookies.get("sl_token")?.value;
   const refresh = request.cookies.get("sl_refresh_token")?.value;
