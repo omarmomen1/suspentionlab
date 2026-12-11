@@ -171,10 +171,14 @@ export default function SetupReportsPage() {
             A setup report for one car on one circuit.
           </h1>
           <p className="text-base sm:text-lg text-zinc-300 leading-relaxed mt-6">
-            You send the numbers you already have. I model the car for that circuit and send the
-            report back in three working days. Every input is traced to a document you can open, or
-            printed as an assumption with the range it moves. Where a number cannot be produced
-            honestly, the report shows a dash and says what would fill it.
+            You get the changes worth trying, in the order to try them, each one with its effect
+            computed from your own numbers. Anything the model cannot compute goes on a
+            measure-first list instead of into the changes.
+          </p>
+          <p className="text-base sm:text-lg text-zinc-400 leading-relaxed mt-4">
+            Every input is traced to a document you can open, or printed as an assumption with the
+            range it moves. I model the car for that circuit and send the report back in three
+            working days.
           </p>
 
           <div className="flex flex-col sm:flex-row sm:items-center gap-3 mt-9">
@@ -216,12 +220,16 @@ export default function SetupReportsPage() {
           Figures from the SR3 XXR sample below: a factory baseline, not a customer chassis.
         </p>
 
-        {/* What is in it / what it is not */}
+        {/* What is in it */}
         <div className="grid lg:grid-cols-[1.6fr_1fr] gap-8 mt-16">
           <section aria-labelledby="inside">
             <h2 id="inside" className="font-display text-2xl text-white">
               What is in it
             </h2>
+            <p className="text-sm text-zinc-400 mt-3 leading-relaxed">
+              Where a number cannot be produced honestly, the report shows a dash and says what
+              would fill it.
+            </p>
             <ol className="mt-6 divide-y divide-[#1e242a] border-y border-[#1e242a]">
               {REPORT_SECTIONS.map((s) => (
                 <li key={s.n} className="py-4 flex gap-5">
@@ -243,7 +251,7 @@ export default function SetupReportsPage() {
               <ul className="mt-4 space-y-3">
                 {[
                   "A worked baseline for your car at one circuit, built from your numbers.",
-                  "The changes worth trying, in the order to try them, with the computed effect of each.",
+                  "The changes worth trying, in the order to try them, each with its effect computed.",
                   "The measurements that remove the most uncertainty per hour spent.",
                 ].map((item) => (
                   <li key={item} className="flex gap-2.5 text-sm text-zinc-300 leading-relaxed">
@@ -254,23 +262,6 @@ export default function SetupReportsPage() {
               </ul>
             </div>
 
-            <div className="rounded-2xl border border-hairline bg-panel p-6">
-              <h2 className="text-sm font-semibold text-white flex items-center gap-2">
-                <Minus size={16} className="text-zinc-400" /> What it is not
-              </h2>
-              <ul className="mt-4 space-y-3">
-                {[
-                  "A setup sheet for a car nobody measured.",
-                  "A lap time, a grip figure or a downforce figure.",
-                  "A page padded with numbers to look complete.",
-                ].map((item) => (
-                  <li key={item} className="flex gap-2.5 text-sm text-zinc-400 leading-relaxed">
-                    <Minus size={15} className="text-zinc-500 shrink-0 mt-0.5" />
-                    <span>{item}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
           </aside>
         </div>
 
@@ -338,6 +329,28 @@ export default function SetupReportsPage() {
               <FileText size={14} /> Open the full sample <ArrowRight size={13} />
             </a>
           </div>
+        </section>
+
+        {/* Limits, after the sample: a stranger should meet the evidence before the caveats */}
+        <section
+          aria-labelledby="limits"
+          className="mt-10 rounded-2xl border border-hairline bg-panel p-6 sm:p-7"
+        >
+          <h2 id="limits" className="text-sm font-semibold text-white flex items-center gap-2">
+            <Minus size={16} className="text-zinc-400" /> What it is not
+          </h2>
+          <ul className="mt-4 grid sm:grid-cols-3 gap-x-8 gap-y-3">
+            {[
+              "A setup sheet for a car nobody measured.",
+              "A lap time, a grip figure or a downforce figure.",
+              "A page padded with numbers to look complete.",
+            ].map((item) => (
+              <li key={item} className="flex gap-2.5 text-sm text-zinc-400 leading-relaxed">
+                <Minus size={15} className="text-zinc-500 shrink-0 mt-0.5" />
+                <span>{item}</span>
+              </li>
+            ))}
+          </ul>
         </section>
 
         {/* Price and terms */}
