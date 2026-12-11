@@ -55,3 +55,40 @@ def test_the_sample_files_share_one_trace():
     aim = traces["aim_silverstone_session.csv"]
     assert len(motec) == len(aim) == 100
     assert motec == aim, "the two sample files no longer share a trace; revisit the manifest wording"
+
+
+def _row(prefix: str) -> str:
+    text = MANIFEST.read_text(encoding="utf-8")
+    rows = [line for line in text.splitlines() if line.lstrip().startswith(prefix)]
+    assert len(rows) == 1, f"expected one {prefix!r} row, found {len(rows)}"
+    return rows[0]
+
+
+def test_the_manifest_does_not_list_a_private_signing_key_as_a_shipped_artifact():
+    """The manifest listed a private signing key among the evidence artifacts.
+
+    No such file is in the tree, and no committed blob in any ref contains private key material:
+    the only matches for the PEM header in the whole object database are the secret-scanner regex
+    in the backend service that looks for one. A manifest that offers a private key to an auditor
+    invites exactly the question this repo cannot answer.
+    """
+    text = MANIFEST.read_text(encoding="utf-8").lower()
+    assert "private signing key" not in text
+    assert "authority_key.pem" not in text
+
+
+def test_the_frontend_row_states_the_declared_framework_versions():
+    """Pinned against frontend/package.json, so the row cannot drift from what is installed."""
+    import json
+
+    package = json.loads(
+        (pathlib.Path(__file__).resolve().parents[1] / "frontend" / "package.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    next_major = package["dependencies"]["next"].lstrip("^~").split(".")[0]
+    react_major = package["dependencies"]["react"].lstrip("^~").split(".")[0]
+
+    row = _row("| `frontend/`")
+    assert f"Next.js {next_major}" in row, row
+    assert f"React {react_major}" in row, row

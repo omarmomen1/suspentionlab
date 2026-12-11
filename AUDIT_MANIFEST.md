@@ -20,7 +20,7 @@ SuspensionLab PRO is an enterprise multi-physics vehicle dynamics, suspension ki
 | `src/kinematics_core/` | **High-Performance C++ Core** | Eigen 3.4-optimized 3D spatial kinematics solver, pybind11 bindings, and CMake build configuration. |
 | `src/suspensionlab/backend/` | **Enterprise API & Services** | FastAPI async application, PostgreSQL/SQLite RLS, tenant isolation, SAML 2.0 / SCIM 2.0, RBAC, compute governance, and audit logging. |
 | `src/suspensionlab/telemetry/` | **Telemetry Ingestion & Streaming** | Decimation engines, ontology mapping, MoTeC / AiM CSV ingestion, WebSocket streaming, and signal health diagnostics. |
-| `frontend/` | **Engineer Dashboard UI** | Next.js 14 App Router, React 18, TailwindCSS, interactive suspension geometry visualizers, telemetry graphs, and state management. |
+| `frontend/` | **Engineer Dashboard UI** | Next.js 16 App Router, React 19, TailwindCSS, interactive suspension geometry visualizers, telemetry graphs, and state management. |
 | `tests/` | **Validation & Security Test Suites** | 100+ comprehensive automated tests covering numerical safety, RBAC, tenant isolation, adversarial physics, and FMI co-simulation. |
 | `scripts/` | **Audit & Forensic Harnesses** | Benchmark suites, stress harnesses, adversarial audit challenge runners, load capacity tests, and recertification suites. |
 | `data/` | **Audit Data & Cryptographic Evidence** | Pre-generated audit proof JSONs, production/trial SQLite databases, and Ed25519 cryptographic authority verification keys. |
@@ -53,7 +53,6 @@ Primary living verification artifacts produced by adversarial harnesses:
 8. **`production_deployment_reality_evidence.json`** — Production deployment sanity check validating port bindings, health probes, environment flags, and database connectivity.
 9. **`suspensionlab.db`** — Local SQLite database populated with engineering models, user sessions, and simulation runs.
 10. **`trial_suspensionlab.db`** — Isolated trial sandbox database.
-11. **`.ed25519_authority_key.pem`** — Private signing key matching the public audit authority for verifying report tamper evidence.
 
 ---
 
