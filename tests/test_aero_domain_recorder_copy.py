@@ -29,12 +29,17 @@ def _recorded_params():
 
 
 def test_a_recorder_refuses_private_attribute_lookups_instead_of_delegating_them():
-    """The proxy answers for its own private state. `_map` exists; anything else private does not."""
+    """The proxy answers for its own private state. `_map` exists; anything else private does not.
+
+    Only names that do not exist on `object` are asserted here. `__getstate__` deliberately is not one
+    of them: Python 3.11 gave every object a `__getstate__`, so on 3.11 that lookup resolves on the type
+    and `__getattr__` is never consulted. Asserting it would pass on 3.10 and fail on 3.11 for a reason
+    that has nothing to do with this guard. `__deepcopy__` is the probe that actually recursed, and
+    `object` does not define it on any supported interpreter.
+    """
     rec = AeroDomainRecorder(MultidimensionalAeroMap(), "unit")
     with pytest.raises(AttributeError):
         rec.__deepcopy__            # noqa: B018 - the lookup itself is what must raise
-    with pytest.raises(AttributeError):
-        rec.__getstate__            # noqa: B018
     with pytest.raises(AttributeError):
         rec._no_such_private_name   # noqa: B018
 
