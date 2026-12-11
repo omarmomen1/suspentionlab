@@ -16,7 +16,11 @@
  *  - The seven measured inputs are not checks. Nothing is computed in them. They say the
  *    validation car is representative of its class, so they are one sentence about the car.
  *
- * Numbers come from `scripts/validation/measured_vehicle_check.py --part a` on master 5967d1ac.
+ * Numbers are a snapshot: they were produced by `scripts/validation/measured_vehicle_check.py
+ * --part a` on 5967d1ac and nothing regenerates this file. `.github/workflows/measured-data.yml` runs
+ * the dataset tests and the producers, but it does not run this script and it does not rewrite these
+ * rows, so no build after 5967d1ac has re-checked them. The page therefore says "produced on", never
+ * "re-run on the current build": the second claim is false the moment the next deploy lands.
  */
 
 export type EvidenceStatus = "REPRODUCES" | "WRONG" | "CANNOT_RUN";
@@ -50,6 +54,8 @@ export const THE_CAR = {
   assumptionNote:
     "Springs, dampers, ARB rates, tyre coefficients, unsprung mass, aero and powertrain are not in the NHTSA file. One fixed generic C-segment set is used for all of them, stated once in the harness and never tuned to make a check agree.",
   build: "5967d1ac",
+  /** Said on the page: a snapshot, not a value that follows the build. */
+  buildNote: "the numbers were produced on this commit and have not been re-run since",
   command: "python scripts/validation/measured_vehicle_check.py --part a",
 } as const;
 
