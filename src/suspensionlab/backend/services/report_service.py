@@ -794,8 +794,15 @@ async def hydrate_engineering_report(
     _wk = result.get("rms_body_accel_wk")
     comfort_weighted = _wk is not None
     rms_body_accel_wk = float(_wk) if comfort_weighted else None
-    rms_susp_travel = float(result.get("rms_susp_travel") or 0.0)
-    peak_susp_travel = float(result.get("peak_susp_travel") or 0.0)
+    # A run that did not report suspension travel gets no travel figure. These two used to be
+    # float(result.get(...) or 0.0), which turned an absence into a measured zero: the public
+    # report page prints any number it is given, so a run that never computed travel showed
+    # "Susp Travel 0.00 mm" to whoever opened the link. The Wk-weighted RMS above already
+    # carries its absence as None for the same reason.
+    _travel = result.get("rms_susp_travel")
+    _peak_travel = result.get("peak_susp_travel")
+    rms_susp_travel = float(_travel) if _travel is not None else None
+    peak_susp_travel = float(_peak_travel) if _peak_travel is not None else None
 
     # VDV is the fourth-power integral of the measured body acceleration (never the
     # displacement z_s). It is computed from the time history or not at all: when the
