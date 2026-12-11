@@ -1,0 +1,42 @@
+{
+  "car": "Mazda MX-5 (NA)",
+  "context_line": "Track-day baseline · worked example · 11 December 2026",
+  "note": "Worked example on a stock NA. Inputs tagged ASSUMED are typical values for this car, not measurements. A real page uses your numbers and nothing else.",
+  "inputs": [
+    ["Test weight with driver", "1030 kg", "ASSUMED"],
+    ["Static weight split", "51 / 49 % F/R", "PUBLISHED"],
+    ["Spring rates F / R", "30 / 22 N/mm", "YOUR SHEET"],
+    ["Motion ratios F / R", "0.65 / 0.72", "ASSUMED"],
+    ["Anti-roll bars", "standard front, standard rear", "YOUR SHEET"],
+    ["Tyres and cold pressures", "185/60R14, 26 / 28 psi", "YOUR SHEET"],
+    ["What the car does", "mid-corner understeer, worse after 5 laps", "YOURS"]
+  ],
+  "stats": [
+    {"value": "{f_f} Hz", "label": "FRONT RIDE FREQUENCY", "read": "In the band for a road-derived track car. The front spring is not the problem."},
+    {"value": "{f_r} Hz", "label": "REAR RIDE FREQUENCY", "read": "Front to rear ratio {ratio}. Flat enough that the springs alone are not causing the understeer."},
+    {"value": "{share} %", "label": "FRONT ROLL SHARE, SPRINGS ONLY", "read": "The front carries more roll stiffness than its 51% of the weight. That is where mid-corner understeer comes from."},
+    {"value": "{k_f} / {k_r}", "label": "N·m PER DEGREE, F / R", "read": "Spring contribution only. Your bars add to both ends and are not in this figure."}
+  ],
+  "changes": [
+    {"title": "Rear anti-roll bar one step stiffer", "moves": "Front roll share {share}% → about 49 to 51%, depending on the bar rate", "why": "Takes roll load off the front without touching ride frequency. Cheapest of the three and reversible in ten minutes. Give me the bar rate and I will put an exact number on it."},
+    {"title": "Rear spring 22 → 24 N/mm", "moves": "Rear ride frequency {f_r} → {f_r2} Hz · front roll share {share}% → {share2}%", "why": "Same direction as the bar, but it also changes how the rear takes kerbs and how early you can get on the power. Do this second, and only if the bar was not enough."},
+    {"title": "Front camber 0.5° more negative", "moves": "No number from your inputs", "why": "Camber gain lives in your tyre's data, which you did not send. This is the one lever here I will not put a figure on. Worth testing only after 1 and 2."}
+  ],
+  "cant": [
+    ["No lap time.", "Nothing here predicts one. These are stiffness and balance numbers, not grip."],
+    ["No damper advice.", "Damping cannot be read off spring rates, and you sent no damper data."],
+    ["No aero balance.", "Without ride heights and wing angles it would be a guess, so it is left out."]
+  ],
+  "footer": "The full report (€300, three working days) adds damper work, aero balance, a tyre model and a lap-time comparison across setup options.",
+  "compute": {
+    "test_weight_kg": 1030,
+    "front_split": 0.51,
+    "spring_f_nmm": 30,
+    "spring_r_nmm": 22,
+    "mr_f": 0.65,
+    "mr_r": 0.72,
+    "track_f_m": 1.415,
+    "track_r_m": 1.405,
+    "rear_spring_test_nmm": 24
+  }
+}
