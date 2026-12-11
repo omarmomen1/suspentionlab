@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useWorkspace, DEFAULT_VEHICLE_ID, DEFAULT_SETUP_ID, DEFAULT_TRACK_ID } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
 import { describeTrackLike } from "../lib/runLabels";
+import TruncatedLabel from "./TruncatedLabel";
 import {
   Wrench,
   Car,
@@ -144,9 +145,17 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
-            {/* Whole, always. The name carries its own provenance ("not measured"), so a middle
-                ellipsis cut it twice in one chip and read as broken. The row wraps instead. */}
-            <span className="font-semibold text-white">{shownVehicle.name}</span>
+            {/* TruncatedLabel does the truncation, with its tooltip and its aria-label carrying the
+                whole value. It is given no width or CSS truncation of its own: the chip clipped a
+                second time on top of the middle ellipsis, which is what read as broken ("GT3
+                class-typi…not measur…", two cuts inside one chip). The row scrolls on a phone and
+                wraps above it, so the label never needs the container to cut it. */}
+            <TruncatedLabel
+              label="Active Vehicle"
+              value={shownVehicle.name}
+              max={20}
+              className="font-semibold text-white"
+            />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {shownVehicle.version}
             </span>
@@ -158,7 +167,12 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={`Active Setup: ${setup.name}${setup.version === "default" ? " (default, no setup loaded)" : ` (${setup.version})`}`}>
             <Wrench size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Setup:</span>
-            <span className="font-medium text-gray-200">{setup.name}</span>
+            <TruncatedLabel
+              label="Active Setup"
+              value={setup.name}
+              max={18}
+              className="font-medium text-gray-200"
+            />
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
             </span>
@@ -175,7 +189,12 @@ export default function WorkspaceStatusBar() {
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">
               {describeTrackLike(track.name).kind}:
             </span>
-            <span className="font-medium text-gray-200">{track.name}</span>
+            <TruncatedLabel
+              label={describeTrackLike(track.name).kind}
+              value={track.name}
+              max={16}
+              className="font-medium text-gray-200"
+            />
             {trackIsDefault ? (
               <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>
             ) : null}
