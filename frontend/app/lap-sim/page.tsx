@@ -154,6 +154,10 @@ interface LapSimResponse {
   lap_completed?: boolean;
   /** Wave 14: false when the cyclic boundary iteration never closed. */
   solver_converged?: boolean;
+  /** What that verdict was measured on: |v(0) - v(end)| before the ends are made equal. */
+  closure_residual_ms?: number | null;
+  cyclic_passes_used?: number;
+  cyclic_tolerance_ms?: number | null;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -1580,6 +1584,9 @@ export default function LapSimPage() {
         lap_time_s: rawLapTime,
         lap_completed: raw.lap_completed ?? true,
         solver_converged: raw.solver_converged ?? true,
+        closure_residual_ms: typeof raw.closure_residual_ms === "number" ? raw.closure_residual_ms : null,
+        cyclic_passes_used: typeof raw.cyclic_passes_used === "number" ? raw.cyclic_passes_used : undefined,
+        cyclic_tolerance_ms: typeof raw.cyclic_tolerance_ms === "number" ? raw.cyclic_tolerance_ms : null,
         solver_warnings: Array.isArray(raw.solver_warnings) ? raw.solver_warnings : [],
         outcome: raw.outcome,
         sector_times: parsedSectors,
@@ -1824,13 +1831,26 @@ export default function LapSimPage() {
     }
   };
 
+  // The verdict, and the figure it was measured on. CONVERGED is only checkable if the page says what
+  // the cyclic residual was and how many passes it took to get there.
+  const closureDetail = (() => {
+    if (!result) return undefined;
+    const tol = result.cyclic_tolerance_ms;
+    const passes = result.cyclic_passes_used;
+    const passText = passes ? ` after ${passes} cyclic pass${passes === 1 ? "" : "es"}` : "";
+    const tolText = tol != null ? ` (tolerance ${tol} m/s)` : "";
+    if (result.closure_residual_ms == null) {
+      return `No cyclic closure is required or recorded for this run${passText}.`;
+    }
+    return `Cyclic closure residual |v(0) - v(end)| = ${result.closure_residual_ms.toFixed(4)} m/s${passText}${tolText}.`;
+  })();
   const cockpitStatus = !result
     ? { label: running ? "RUNNING" : "NOT RUN", tone: "idle" as const }
     : lapIncomplete
-      ? { label: "INCOMPLETE", tone: "bad" as const }
+      ? { label: "INCOMPLETE", tone: "bad" as const, title: closureDetail }
       : lapNotConverged
-        ? { label: "NOT CONVERGED", tone: "warn" as const }
-        : { label: "CONVERGED", tone: "ok" as const };
+        ? { label: "NOT CONVERGED", tone: "warn" as const, title: closureDetail }
+        : { label: "CONVERGED", tone: "ok" as const, title: closureDetail };
 
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
@@ -1918,6 +1938,9 @@ export default function LapSimPage() {
   // The right-hand column: what the run produced, then the exact setup it ran on.
   // Every value comes from the run response or the config that was sent to the solver.
   const lapsimNumbersRows = [
+    // The number behind the CONVERGED pill, on the page rather than only in a hover.
+    kpiRow("Closure residual", result ? num(result.closure_residual_ms, 4) : null, "m/s"),
+    kpiRow("Cyclic passes", result && result.cyclic_passes_used ? String(result.cyclic_passes_used) : null),
     kpiRow("Sector 1", num(s1Time), "s"),
     kpiRow("Sector 2", num(s2Time), "s"),
     kpiRow("Sector 3", num(s3Time), "s"),

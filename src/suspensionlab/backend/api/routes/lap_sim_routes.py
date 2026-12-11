@@ -407,6 +407,11 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
                 getattr(result, "solver_converged", True) and getattr(result, "lap_completed", True)
             ),
             "solver_warnings": list(getattr(result, "solver_warnings", []) or []),
+            # The figure the verdict was measured on, on the failure path too: a refusal that does not
+            # say how far off it was is not checkable.
+            "closure_residual_ms": getattr(result, "closure_residual_ms", None),
+            "cyclic_passes_used": getattr(result, "cyclic_passes_used", 0),
+            "cyclic_tolerance_ms": getattr(result, "cyclic_tolerance_ms", None),
             "lap_time_s": None,
             "total_time_s": None,
             "max_speed_kmh": result.max_speed_kmh,
@@ -483,6 +488,11 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
         # Diagnostics and transparency metadata
         "solver_converged":    result.solver_converged,
         "solver_warnings":     result.solver_warnings,
+        # What the verdict was measured on. A converged run reports the residual it reached; an open
+        # circuit reports None because no cyclic closure is required.
+        "closure_residual_ms": getattr(result, "closure_residual_ms", None),
+        "cyclic_passes_used":  getattr(result, "cyclic_passes_used", 0),
+        "cyclic_tolerance_ms": getattr(result, "cyclic_tolerance_ms", None),
         "model_assumptions":   result.model_assumptions.to_dict() if hasattr(result, "model_assumptions") and hasattr(result.model_assumptions, "to_dict") else {},
         "simulation_metadata": result.simulation_metadata.to_dict() if hasattr(result, "simulation_metadata") and hasattr(result.simulation_metadata, "to_dict") else {},
         # 2D Circuit Track Coordinates (Phase 3)
