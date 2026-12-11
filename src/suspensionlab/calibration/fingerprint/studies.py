@@ -60,8 +60,21 @@ class StudyConfig:
     start: QuarterCarTruth | None = None
     sigma_mode: str = "known"  # which interval the coverage counts
 
-    def anchor_mass(self) -> float | None:
-        return (self.truth.m_s + self.truth.m_u) if self.anchor else None
+    def anchor_mass(self, seed: int | None = None) -> float | None:
+        """The corner mass a set of scales would report, including their own error.
+
+        With ``seed`` the measurement carries its error; without it the exact
+        value is returned, which is only right for a diagnostic, never for a
+        coverage count (an exact anchor makes every interval too wide and every
+        parameter over-cover).
+        """
+        if not self.anchor:
+            return None
+        total = self.truth.m_s + self.truth.m_u
+        if seed is None:
+            return total
+        rng = np.random.default_rng(seed)
+        return float(total * (1.0 + rng.normal(0.0, self.anchor_sigma_fraction)))
 
     def anchor_sigma(self) -> float | None:
         if not self.anchor:
@@ -115,7 +128,7 @@ def coverage_study(
         )
         r = identify(
             session,
-            anchor_mass_kg=config.anchor_mass(),
+            anchor_mass_kg=config.anchor_mass(seed0 + k),
             anchor_sigma_kg=config.anchor_sigma(),
             start=config.start,
         )
@@ -188,7 +201,7 @@ def falsification_study(
             )
             r = identify(
                 session,
-                anchor_mass_kg=config.anchor_mass(),
+                anchor_mass_kg=config.anchor_mass(seed0 + k),
                 anchor_sigma_kg=config.anchor_sigma(),
                 start=config.start,
             )
@@ -209,6 +222,9 @@ def falsification_study(
             "n_fits": len(results),
             "n_failures": failures,
             "per_parameter": _per_parameter_summary(results, config.truth, config.sigma_mode),
+            "per_parameter_estimated_sigma": _per_parameter_summary(
+                results, config.truth, "estimated" if config.sigma_mode == "known" else "known"
+            ),
             "median_abs_bias_over_se": float(np.median(bias_over_se))
             if bias_over_se
             else float("nan"),
