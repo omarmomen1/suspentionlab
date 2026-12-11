@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useWorkspace, DEFAULT_VEHICLE_ID, DEFAULT_SETUP_ID, DEFAULT_TRACK_ID } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
@@ -18,7 +18,34 @@ import {
   Sparkles,
 } from "lucide-react";
 
+/**
+ * The fade at a cut edge of the phone row. The bar's own colour is opaque for the last 40% of the
+ * band, so a value that runs off the edge dissolves into the bar rather than being sliced mid-word;
+ * the remaining 60% is the soft ramp back to the content.
+ */
+const STRIP_EDGE_FADE_RIGHT =
+  "linear-gradient(to left, #09090c 0%, #09090c 40%, rgba(9,9,12,0.72) 68%, rgba(9,9,12,0) 100%)";
+const STRIP_EDGE_FADE_LEFT =
+  "linear-gradient(to right, #09090c 0%, #09090c 40%, rgba(9,9,12,0.72) 68%, rgba(9,9,12,0) 100%)";
+
 export default function WorkspaceStatusBar() {
+  // Which sides of the phone row have content off-screen. A 2 px slack keeps sub-pixel layout from
+  // lighting an edge that has nothing behind it.
+  const stripRowRef = useRef<HTMLDivElement | null>(null);
+  const [stripEdges, setStripEdges] = useState({ left: false, right: false });
+  const updateStripEdges = useCallback(() => {
+    const el = stripRowRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setStripEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+  useEffect(() => {
+    updateStripEdges();
+    window.addEventListener("resize", updateStripEdges);
+    return () => window.removeEventListener("resize", updateStripEdges);
+  }, [updateStripEdges]);
+
   const {
     mode,
     setMode,
@@ -73,12 +100,27 @@ export default function WorkspaceStatusBar() {
 
   return (
     <div id="workspace-status-bar" className="relative w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
-      {/* A hint that the row continues on a phone, so it does not read as cut. */}
-      <div aria-hidden className="pointer-events-none absolute inset-y-0 right-0 z-10 w-6 bg-gradient-to-l from-[#09090c] to-transparent sm:hidden" />
+      {/* A phone shows one row that scrolls sideways. Where it is cut, the row fades out instead of
+          ending mid-word, and the fade appears only on the side that still has content behind it, so
+          nothing is ever hidden once the row has been scrolled to its end. */}
+      <div
+        aria-hidden
+        data-strip-edge="left"
+        style={{ opacity: stripEdges.left ? 1 : 0, backgroundImage: STRIP_EDGE_FADE_LEFT }}
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-14 transition-opacity duration-150 sm:hidden"
+      />
+      <div
+        aria-hidden
+        data-strip-edge="right"
+        style={{ opacity: stripEdges.right ? 1 : 0, backgroundImage: STRIP_EDGE_FADE_RIGHT }}
+        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-14 transition-opacity duration-150 sm:hidden"
+      />
       {/* ── Sleek Collapsed Ribbon (Default State - Zero Horizontal Scrollbar) ── */}
       {/* On a phone the bar is one scrollable row: every value stays whole, the bar stays one row
           tall, and the page itself never scrolls sideways. From sm up there is room, so it wraps. */}
       <div
+        ref={stripRowRef}
+        onScroll={updateStripEdges}
         style={{ scrollbarWidth: "none" }}
         className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-nowrap items-center justify-between gap-x-3 gap-y-1 overflow-x-auto whitespace-nowrap text-xs font-mono [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:whitespace-normal"
       >
