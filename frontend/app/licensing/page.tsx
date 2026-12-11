@@ -21,10 +21,11 @@ const MODELS = [
 
 type Verdict = "pass" | "partial" | "fail" | "none";
 
-const VALIDATION: { check: string; reference: string; verdict: Verdict; result: string }[] = [
+const VALIDATION: { check: string; reference: string; model: string; verdict: Verdict; result: string }[] = [
   {
     check: "Statics and steady-state yaw",
     reference: "1998 NHTSA Civic, seven measured inputs",
+    model: "14-DOF model, pre-2.0. Data not in the repo."
     verdict: "pass",
     result:
       "PASS — all inputs inside class ranges. 1 g lateral load transfer 3,916 N vs 3,917 N measured. Yaw 13.70 vs 13.76 deg/s.",
@@ -32,6 +33,7 @@ const VALIDATION: { check: string; reference: string; verdict: Verdict; result: 
   {
     check: "14-DOF transient response",
     reference: "Stanford VW Golf, Thunderhill",
+    model: "14-DOF model, pre-2.0. Data not in the repo."
     verdict: "partial",
     result:
       "PARTIAL — yaw correlation 0.75–0.98 over 5 s; lateral acceleration correlation 0.03 at 0.5 s and 0.58 at 5 s. Under-predicts lateral acceleration.",
@@ -39,26 +41,30 @@ const VALIDATION: { check: string; reference: string; verdict: Verdict; result: 
   {
     check: "Handling diagram",
     reference: "KIT Hyundai IONIQ 5",
+    model: "Handling model, pre-2.0. Data not in the repo."
     verdict: "fail",
     result:
       "FAIL — calls an understeering car neutral: −0.23 vs +1.33 deg/g measured.",
   },
   {
     check: "Absolute lap time",
-    reference: "GT3 at Spa, published reference",
+    reference: "GT3 at Spa, published 2:15.2",
+    model: "ApexSim 2.0 lap engine."
     verdict: "fail",
     result:
-      "UNVALIDATED — 2:11.0 predicted against ~2:15 real, 4–5 s optimistic.",
+      "UNVALIDATED — 2:05.6 predicted, 9.5 s optimistic (7%). The reference circuit is a spline, not survey data, and most of that gap sits in its shape.",
   },
   {
     check: "Tyre, aero, kinematics, dampers, brakes, powertrain",
     reference: "No measured data we may use",
+    model: "ApexSim 2.0."
     verdict: "none",
     result: "NOT VALIDATED — no claim made.",
   },
   {
     check: "Active-suspension rig",
     reference: "Quanser laboratory rig, 1 kHz",
+    model: "14-DOF model, pre-2.0. Data not in the repo."
     verdict: "partial",
     result:
       "INCONCLUSIVE — the model does not reproduce the rig; input and rig mismatch dominate.",
@@ -74,6 +80,10 @@ const VERDICT_CLASS: Record<Verdict, string> = {
 
 const NOT_BUILT = [
   ["Driver model", "Quasi-steady friction limit, no optimal control. Estimated +1.2–2.0 s at Spa."],
+  [
+    "Setup sensitivity",
+    "Roll stiffness distribution does not enter the cornering limit yet: an anti-roll bar change moves the lap by hundredths of a second. Being fixed.",
+  ],
   ["Aero", "One constant with fixed balance. No ride-height or yaw map."],
   ["Tyre thermal, pressure, wear", "Not modelled. Baselines are ASSUMED_DEFAULT."],
   ["Real-car correlation", "None yet. One logged lap, with its setup, closes it."],
@@ -145,8 +155,8 @@ export default function LicensingPage() {
         <p className="mt-5 max-w-2xl text-lg leading-relaxed text-gray-300">
           Fourteen degrees of freedom, Pacejka tyres, double-wishbone kinematics and a
           quasi-steady lap solver behind a JSON API. It returns a lap time, a
-          conservation-checked budget of where the time went, and the sensitivity of lap
-          time to each setup parameter.
+          conservation-checked budget of where the time went, and which inputs it is and
+          is not yet sensitive to.
         </p>
 
         <div className="mt-8 border border-hairline bg-panel p-5">
@@ -230,6 +240,9 @@ export default function LicensingPage() {
                 <div>
                   <p className="text-sm font-semibold text-white">{row.check}</p>
                   <p className="mt-0.5 text-xs text-zinc-400">{row.reference}</p>
+                  <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.08em] text-zinc-500">
+                    {row.model}
+                  </p>
                 </div>
                 <p className={`text-sm leading-relaxed ${VERDICT_CLASS[row.verdict]}`}>
                   {row.result}
@@ -238,6 +251,12 @@ export default function LicensingPage() {
             ))}
           </div>
           <p className="mt-4 text-xs leading-relaxed text-zinc-400">
+            Model column: rows marked pre-2.0 were produced by the earlier 14-DOF engine and its
+            handling model, not by the ApexSim 2.0 code being licensed, and the data behind them
+            is not in the repository, so they cannot be re-run from it. The Spa row is the only
+            lap time here from ApexSim 2.0.
+          </p>
+          <p className="mt-2 text-xs leading-relaxed text-zinc-400">
             Tyre baselines ship labelled ASSUMED_DEFAULT; they are not a fit to measured data.
             Car templates (1,320 kg GT3, 800 kg solver default) are editable and carry the same
             label.
