@@ -129,6 +129,21 @@ export function verdictStatus(v: VerdictInput): { status: V2Status; label?: stri
 }
 
 /**
+ * What a verdict pill says.
+ *
+ * The pill reports the model's own checks, not where the numbers came from. It names that subject,
+ * because a bare "Verified" or "Warning" over a card of numbers that carry provenance of their own
+ * reads as a statement about the data. A state that has not run yet claims nothing, so it keeps
+ * its own words.
+ */
+export function verdictPillLabel(v: { status: V2Status; label?: string }, isRunning: boolean): string {
+  if (isRunning) return "Solving";
+  const label = v.label ?? V2_LABEL[v.status];
+  if (v.status === "NOT_RUN" || v.status === "RUNNING") return label;
+  return `Model checks: ${label}`;
+}
+
+/**
  * A VALIDATED model tier means the model was checked against measured data. No measured
  * vehicle or rig dataset ships with this release, so a studio that has no measured reference
  * must never show VALIDATED, even if a backend response carries it.
