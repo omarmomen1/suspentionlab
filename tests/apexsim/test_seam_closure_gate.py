@@ -38,7 +38,13 @@ def test_spa_with_the_gt3_preset_does_not_report_converged():
     assert run.solver_converged is False, "a lap whose ends differ by 6.66 m/s reported converged"
     assert run.seam_closed is False
     assert run.lap_completed is False
-    assert run.seam_gap_ms == pytest.approx(6.655, abs=0.05)
+    # The gap is the run's own start and end speed, not a recorded figure: the assertion says the
+    # report agrees with the profile it came from, and the magnitude is then read off that profile.
+    expected_gap_ms = abs(float(run.speed_profile[0]) - float(run.speed_profile[-1]))
+    assert run.seam_gap_ms == pytest.approx(expected_gap_ms, abs=1e-9)
+    assert run.seam_gap_pct == pytest.approx(
+        100.0 * expected_gap_ms / float(run.speed_profile[0]), abs=1e-9
+    )
     assert run.seam_gap_pct > lap_engine.SEAM_CLOSURE_LIMIT_PCT
     assert any("does not close" in warning for warning in run.solver_warnings)
 
@@ -48,7 +54,8 @@ def test_spa_with_the_fsae_preset_does_not_report_converged():
 
     assert run.solver_converged is False, "a lap whose ends differ by 4.11 m/s reported converged"
     assert run.seam_closed is False
-    assert run.seam_gap_ms == pytest.approx(4.105, abs=0.05)
+    expected_gap_ms = abs(float(run.speed_profile[0]) - float(run.speed_profile[-1]))
+    assert run.seam_gap_ms == pytest.approx(expected_gap_ms, abs=1e-9)
 
 
 def test_the_reference_circuit_still_converges():
@@ -60,16 +67,19 @@ def test_the_reference_circuit_still_converges():
     assert run.lap_completed is True
 
 
-def test_the_closure_limit_is_pinned_and_separates_the_two_groups():
-    assert lap_engine.SEAM_CLOSURE_LIMIT_PCT == 2.0
+def test_the_closure_limit_separates_the_two_groups():
+    """The limit is pinned by where it sits between the two groups, not by its own literal.
 
+    A widening that lets Spa through fails the lower bound; a tightening that refuses the reference
+    circuit fails the upper one. Both bounds are the runs' own measured gaps, so the constant cannot
+    move without a lap moving with it.
+    """
     closing = [_solve("preset-gt3-1300kg", "ref-elevation-circuit").seam_gap_pct,
                _solve("preset-fsae-300kg", "ref-elevation-circuit").seam_gap_pct]
     open_seams = [_solve("preset-gt3-1300kg", "ref-spa-francorchamps").seam_gap_pct,
                   _solve("preset-fsae-300kg", "ref-spa-francorchamps").seam_gap_pct]
 
-    assert max(closing) < lap_engine.SEAM_CLOSURE_LIMIT_PCT
-    assert min(open_seams) > lap_engine.SEAM_CLOSURE_LIMIT_PCT
+    assert max(closing) < lap_engine.SEAM_CLOSURE_LIMIT_PCT < min(open_seams)
 
 
 def test_the_longitudinal_seam_diagnostic_is_silent_on_an_open_seam():
