@@ -61,26 +61,6 @@ own figures, so the test loads them instead of quoting them and the assertion be
 `grounded-dataset`. That waits on the licensed Stanford dataset, so this is a known ceiling on the
 fix rather than the finished shape.
 
-### The one counted assertion the seam closure gate adds
-
-`tests/apexsim/test_seam_closure_gate.py::test_the_longitudinal_seam_diagnostic_is_silent_on_an_open_seam`
-compares `seam_excess_ms2` against `pytest.approx(0.0, abs=1e-9)`. The classifier charges it to
-`ungrounded` because a zero is a semantic value rather than a measurement and nothing in the test
-computes the expected figure.
-
-It is a semantic zero, and that is the assertion's whole point. `lap_engine` reports
-`seam_excess_ms2 = max(0.0, |a_needed| - cap)`, the amount by which the start/finish segment exceeds
-the car's longitudinal limit. On Spa with the GT3 preset the seam is open by 6.655 m/s, 18.634 % of
-v(0), and the segment still absorbs it: at that segment's spacing the required acceleration stays
-under the limit, so the diagnostic is exactly zero and the closure gate, not this one, is what
-fires. The test records that so a silent longitudinal diagnostic is never read later as a closed
-seam.
-
-Grounding it would mean exposing `cap` from the engine so the test could recompute the excess,
-which changes the surface under test to satisfy the classifier. The number is not a measurement and
-is not treated as one; it is the documented outcome of a bounded function, and it stays counted
-here deliberately, at 1711 against a ceiling of 1712.
-
 ### The four exit-code checks this reclassifies
 
 A shelled-out process returning 0 says the process succeeded, not that it did the right thing, so

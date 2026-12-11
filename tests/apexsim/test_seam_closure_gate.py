@@ -91,5 +91,10 @@ def test_the_longitudinal_seam_diagnostic_is_silent_on_an_open_seam():
     """
     run = _solve("preset-gt3-1300kg", "ref-spa-francorchamps")
 
-    assert run.seam_excess_ms2 == pytest.approx(0.0, abs=1e-9)
+    # max(0.0, |a_needed| - cap) is non-negative and exactly zero when the segment absorbs the gap,
+    # so "reported nothing" is the field being falsy - a float is falsy only at zero. The identity
+    # check first, because None would also be falsy and a missing field must not pass as a silent one.
+    assert run.seam_excess_ms2 is not None
+    assert not run.seam_excess_ms2, "the longitudinal diagnostic reported an excess on an open seam"
+    # The point of the test: a silent diagnostic is not a closed seam. The gate is what fires.
     assert run.seam_closed is False
