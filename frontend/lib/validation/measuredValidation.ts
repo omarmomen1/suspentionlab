@@ -101,7 +101,7 @@ export const WRONG_ITEMS: WrongItem[] = [
     title: "The handling page calls an understeering car neutral",
     status: "DEFECT",
     detail:
-      "On the KIT IONIQ 5 the model puts the understeer gradient at -0.23 deg/g where the car measures +1.33, and a plus or minus 0.3 deg/g deadband hides the difference. The likely cause is an assumed front cornering stiffness of 120 000 N/rad where the measured car is about 24 000. On the same page, and for the same reason, the static front weight fraction of the Civic comes out at 0.5895 against the measured 0.604, a 2.41% miss at a 0.5% bar, because the handling model carries one a/b pair and splits unsprung mass 50/50 by axle count. The handling page does not yet show the band or say that the tyre set behind those numbers is an assumption.",
+      "On the KIT IONIQ 5 the model puts the understeer gradient at -0.23 deg/g where the car measures +1.33, and a plus or minus 0.3 deg/g deadband hides the difference. The likely cause is an assumed front cornering stiffness of 120 000 N/rad where the measured car is about 24 000. On the same page, and for the same reason, the static front weight fraction of the Civic comes out at 0.5895 against the measured 0.604, a 2.41% miss at a 0.5% bar, because the handling model carries one a/b pair and splits unsprung mass 50/50 by axle count. The handling page now states that the gradient and the peak lateral acceleration come from a default tyre set rather than a measured one, but it still does not show the band.",
   },
   {
     id: "ioniq",
