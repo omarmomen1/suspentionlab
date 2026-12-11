@@ -14,8 +14,12 @@ curvature and to the suspension's kinematics:
   transfer ``m a_x h / L`` and lateral transfer ``m a_y h * LLTD / t``.
 * corner grip capacity: ``mu_y(Fz, camber) * Fz`` (the Magic Formula peak is
   ``D = mu_y Fz``), scaled by the manifest's per-axle friction scale.
-* lateral limit: bisection on ``a_y`` so that the total axle capacity equals
-  ``m a_y``, including the load transfer the acceleration itself causes.
+* lateral limit: bisection on ``a_y`` so that the first axle to saturate does so
+  exactly. Steady-state yaw balance splits the lateral demand between the axles in
+  proportion to their static wheel loads (front ``m a_y wdf``, rear
+  ``m a_y (1 - wdf)``), and the load transfer the acceleration itself causes is in
+  the corner loads. Roll stiffness distribution reaches the result through that
+  load transfer, which is what makes an ARB choice visible in the lap.
 * braking and traction limits from the friction ellipse remaining after the
   lateral demand, capped by the manifest's brake force, drive force and power.
 * camber and motion ratio come from the rack kinematics at the current wheel
@@ -470,7 +474,15 @@ class ApexLapEngine:
         def residual(a_y: float) -> float:
             loads = self._corner_loads(c, node, speed, a_y, 0.0, lltd)
             front, rear = self._capacity(c, loads, camber)
-            return (front + rear) - mass * a_y
+            # Steady-state yaw balance splits the lateral demand between the axles in
+            # proportion to the static wheel loads, so each axle carries its own share
+            # (front m a_y wdf, rear m a_y (1 - wdf)) and the axle that saturates first
+            # sets the limit. Summing both axles' peak capacity instead asks the car to
+            # hold a yaw moment nothing balances, and it hides roll stiffness
+            # distribution: the sum moves only through tyre load sensitivity.
+            front_share = front / (mass * c["wdf"])
+            rear_share = rear / (mass * (1.0 - c["wdf"]))
+            return min(front_share, rear_share) - a_y
 
         if residual(0.0) <= 0.0:
             tyre = 0.0
