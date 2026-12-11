@@ -1,118 +1,112 @@
-"""Ride-height limits of the ApexSim aero model, and where each one comes from.
+"""What the ApexSim lap reports about ride height, and what the aero model can say about it.
 
-These are limits of the model, not measurements of a car. ApexSim carries one fixed lift
-coefficient per axle and no ride-height dependence unless a caller supplies an aero map, and it
-ships none. Below the floor recorded here the model's own assumptions are unsupported: the affine
-downforce slope it was built around has no stall, no aerodynamic choke and no plank contact.
+This module holds no limit of its own. The numbers it reports come from the run: the ride heights
+the lap engine computed (an assumed static datum minus suspension travel, ``lap_engine.py:790-795``)
+and the bump-stop margin the same run carries (``:796``). The datum and its provenance are read from
+the vehicle manifest the run was given, so a preset that changes its assumption changes this notice
+without anyone editing a sentence.
 
-Provenance, such as it is:
+That matters because ApexSim's aero has no ride-height dependence to bound: the lap engine reads one
+fixed lift-area coefficient per axle (``aero_cla_front_m2`` / ``aero_cla_rear_m2``) and multiplies it
+by dynamic pressure. There is no aero map on this path and therefore no aero-map domain, floor or
+ceiling to quote here. The earlier version of this module quoted the 14-DOF map's 20 mm floor and its
+30 mm datum; both belonged to a different model and neither is used now.
 
-* ``docs/physics_validity_contract.md`` states the front assumption as "Front ride height >=
-  20.0 mm (aerodynamic stall not modeled below 20 mm)".
-* ``docs/physics_error_register.md``, the "Aero & Platform Coupling" row, is the only recorded
-  justification for the 20 mm figure, and its evidence grade is "Measured against numerical
-  simulation & Inferred from model structure": the measurement is a numerical experiment on this
-  model, not a wind-tunnel result. No car and no dataset is cited for it anywhere.
-
-What this module does not do: it does not treat the floor as a measured stall point, and it does
-not move the model's static datum. The datum is an assumption and is reported as one.
+So the honest statement this module supports is: these are the heights the lap ran at, the datum
+behind them is an assumption, the aero number cannot respond to them, and the bump-stop margin is
+the one quantity on this surface that is measured and that changes with ride height.
 """
 
 from __future__ import annotations
 
-from typing import Any, Dict, Sequence, Tuple
+from typing import Any, Dict, Optional
 
 import numpy as np
 
-#: Front ride-height warning cutoff [m], used only for the Studio disclosure.
-#: The stricter value in the error register, without changing the solver.
-FRONT_RIDE_WARNING_CUTOFF_M = 0.025
+#: Corner order of ``LapResult.ride_heights`` and ``LapResult.bumpstop_margin``.
+CORNERS = ("FL", "FR", "RL", "RR")
 
-#: Rear ride height [m] below which this model's aero assumptions are unsupported.
-REAR_RIDE_FLOOR_M = 0.025
+#: The manifest quantity the static front datum comes from.
+FRONT_DATUM_QUANTITY = "ride_height_front_m"
 
-#: Corner order of ``LapResult.ride_heights``.
-CORNERS: Tuple[str, ...] = ("FL", "FR", "RL", "RR")
-
-#: The static front datum the model assumes, and the only car this repository is tied to.
-ASSUMED_STATIC_FRONT_DATUM_MM = 30.0
-MEASURED_CAR = "2017 Golf VII GTI Performance (Mk7)"
-PUBLISHED_MIN_GROUND_CLEARANCE_MM = 128.0
-
-__all__ = [
-    "FRONT_RIDE_WARNING_CUTOFF_M",
-    "REAR_RIDE_FLOOR_M",
-    "CORNERS",
-    "ASSUMED_STATIC_FRONT_DATUM_MM",
-    "MEASURED_CAR",
-    "PUBLISHED_MIN_GROUND_CLEARANCE_MM",
-    "aero_model_range_report",
-]
+__all__ = ["CORNERS", "FRONT_DATUM_QUANTITY", "aero_model_range_report"]
 
 
-def _axle_range_report(
-    ride_heights: np.ndarray,
-    axles: Sequence[str],
-    cutoff_m: float,
-) -> Dict[str, Any]:
-    """Count the samples of the named corners that sit below the cutoff, and find the lowest."""
-    rows = []
-    for corner in axles:
-        if corner not in CORNERS:
-            continue
-        row = np.asarray(ride_heights[CORNERS.index(corner)], dtype=float)
+def _front_ride(result: Any) -> Dict[str, Any]:
+    ride_heights = np.asarray(getattr(result, "ride_heights", np.zeros((4, 0))), dtype=float)
+    if ride_heights.size == 0 or ride_heights.shape[0] < 2:
+        return {"samples": 0, "lowest_m": None, "lowest_corner": None}
+    rows = [np.asarray(ride_heights[k], dtype=float) for k in (0, 1)]
+    finite = [r[np.isfinite(r)] for r in rows]
+    if not any(r.size for r in finite):
+        return {"samples": 0, "lowest_m": None, "lowest_corner": None}
+    samples = int(sum(r.size for r in finite))
+    lowest_m = None
+    lowest_corner = None
+    for corner, row in zip(("FL", "FR"), finite):
         if row.size == 0:
             continue
-        finite = np.isfinite(row)
-        if not bool(finite.any()):
+        value = float(np.min(row))
+        if lowest_m is None or value < lowest_m:
+            lowest_m, lowest_corner = value, corner
+    return {"samples": samples, "lowest_m": lowest_m, "lowest_corner": lowest_corner}
+
+
+def _bump(result: Any) -> Dict[str, Any]:
+    margin = np.asarray(getattr(result, "bumpstop_margin", np.zeros((4, 0))), dtype=float)
+    if margin.size == 0:
+        return {"corners_total": 0, "corners_exhausted": 0, "smallest_m": None, "smallest_corner": None}
+    smallest_m = None
+    smallest_corner = None
+    exhausted = 0
+    total = 0
+    for k, corner in enumerate(CORNERS):
+        if k >= margin.shape[0]:
+            break
+        row = np.asarray(margin[k], dtype=float)
+        row = row[np.isfinite(row)]
+        if row.size == 0:
             continue
-        below = row[finite] < cutoff_m
-        lowest_index = int(np.argmin(np.where(finite, row, np.inf)))
-        rows.append(
-            {
-                "corner": corner,
-                "samples": int(finite.sum()),
-                "below": int(below.sum()),
-                "lowest_m": float(row[lowest_index]),
-            }
-        )
-    if not rows:
-        return {
-            "floor_m": float(cutoff_m),
-            "below_floor": False,
-            "corner_samples_below": 0,
-            "corner_samples": 0,
-            "lowest_m": None,
-            "lowest_corner": None,
-        }
-    below_total = sum(r["below"] for r in rows)
-    samples_total = sum(r["samples"] for r in rows)
-    lowest = min(rows, key=lambda r: r["lowest_m"])
+        total += 1
+        value = float(np.min(row))
+        if value <= 0.0:
+            exhausted += 1
+        if smallest_m is None or value < smallest_m:
+            smallest_m, smallest_corner = value, corner
     return {
-        "floor_m": float(cutoff_m),
-        "below_floor": bool(below_total > 0),
-        "corner_samples_below": int(below_total),
-        "corner_samples": int(samples_total),
-        "lowest_m": float(lowest["lowest_m"]),
-        "lowest_corner": str(lowest["corner"]),
+        "corners_total": total,
+        "corners_exhausted": exhausted,
+        "smallest_m": smallest_m,
+        "smallest_corner": smallest_corner,
     }
 
 
-def aero_model_range_report(result: Any) -> Dict[str, Any]:
-    """Where a lap left the ride-height range the aero model was set up for.
-
-    Reads the ride heights the result already carries. It changes no solver input and no
-    coefficient: it is a statement about the model, produced from the run that used it.
-    """
-    ride_heights = np.asarray(getattr(result, "ride_heights", np.zeros((4, 0))), dtype=float)
+def _datum(manifest: Optional[Any]) -> Dict[str, Any]:
+    """The static front datum the run used, with the manifest's own provenance for it."""
+    if manifest is None:
+        return {"value_m": None, "is_assumed": False, "provenance": None, "reason": None}
+    try:
+        quantity = manifest.require(FRONT_DATUM_QUANTITY)
+    except Exception:
+        return {"value_m": None, "is_assumed": False, "provenance": None, "reason": None}
+    provenance = str(getattr(quantity, "provenance", "") or "")
     return {
-        "front": _axle_range_report(ride_heights, ("FL", "FR"), FRONT_RIDE_WARNING_CUTOFF_M),
-        "rear": _axle_range_report(ride_heights, ("RL", "RR"), REAR_RIDE_FLOOR_M),
-        "assumed_static_front_datum_mm": ASSUMED_STATIC_FRONT_DATUM_MM,
-        "measured_car": MEASURED_CAR,
-        "published_min_ground_clearance_mm": PUBLISHED_MIN_GROUND_CLEARANCE_MM,
+        "value_m": float(getattr(quantity, "value", 0.0)),
+        "is_assumed": "ASSUMED" in provenance.upper(),
+        "provenance": provenance or None,
+        "reason": str(getattr(quantity, "reason", "") or "") or None,
+    }
+
+
+def aero_model_range_report(result: Any, manifest: Optional[Any] = None) -> Dict[str, Any]:
+    """What this lap's ride heights were, and what the aero model can and cannot say about them."""
+    return {
+        "front": _front_ride(result),
+        "bump": _bump(result),
+        "datum": _datum(manifest),
         "note": (
-            "The floor is the model's own assumption, recorded in the error register as a "
-            "numerical experiment on this model. It is not a measured stall point."
+            "The ride heights are the lap engine's own: the manifest's static datum minus "
+            "suspension travel. The aero on this path is a fixed lift-area coefficient per axle "
+            "with no ride-height dependence, so it cannot respond to these heights."
         ),
     }

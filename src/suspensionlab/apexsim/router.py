@@ -342,7 +342,7 @@ def _run_payload(
     track_dict = track.to_dict(max_profile_nodes=400)
     return {
         "run": result.to_contract_dict(),
-        "aero_model_range": aero_model_range_report(result),
+        "aero_model_range": aero_model_range_report(result, manifest),
         "truth_manifest": {
             "vehicle": manifest.to_dict(),
             "validation": validation.to_dict(),

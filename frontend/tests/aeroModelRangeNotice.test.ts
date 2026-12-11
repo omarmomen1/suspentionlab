@@ -2,72 +2,81 @@ import { describe, expect, it } from "vitest";
 
 import { aeroModelRangeSentence } from "../components/apexsim/AeroModelRangeNotice";
 
-const range = (over: Partial<Record<string, unknown>> = {}) => ({
-  front: {
-    floor_m: 0.025,
-    below_floor: true,
-    corner_samples_below: 300,
-    corner_samples: 600,
-    lowest_m: 0.0137,
-    lowest_corner: "FL",
-    ...over,
+const range = (over: Record<string, unknown> = {}) => ({
+  front: { samples: 1200, lowest_m: 0.005, lowest_corner: "FL" },
+  bump: {
+    corners_total: 4,
+    corners_exhausted: 2,
+    smallest_m: -0.0012,
+    smallest_corner: "FL",
   },
-  rear: {
-    floor_m: 0.025,
-    below_floor: false,
-    corner_samples_below: 0,
-    corner_samples: 600,
-    lowest_m: 0.0337,
-    lowest_corner: "RL",
+  datum: {
+    value_m: 0.043,
+    is_assumed: true,
+    provenance: "ASSUMED",
+    reason: "class-typical static front ride height, no setup sheet",
   },
-  assumed_static_front_datum_mm: 30,
-  measured_car: "2017 Golf VII GTI Performance (Mk7)",
-  published_min_ground_clearance_mm: 128,
-  note: "the floor is the model's own assumption",
+  note: "the ride heights are the lap engine's own",
+  ...over,
 });
 
-describe("the aero model range notice", () => {
-  it("renders nothing when the lap never left the range", () => {
-    expect(aeroModelRangeSentence(range({ below_floor: false }))).toBeNull();
-  });
-
-  it("renders nothing when there is no run at all", () => {
+describe("the ride-height and aero-model notice", () => {
+  it("renders nothing when there is no run", () => {
     expect(aeroModelRangeSentence(null)).toBeNull();
     expect(aeroModelRangeSentence(undefined)).toBeNull();
   });
 
-  it("states the range, the count and the lowest figure from the run", () => {
-    const s = aeroModelRangeSentence(range());
-    expect(s).toContain("below 25.0 mm");
-    expect(s).toContain("300 of 600 front corner samples");
-    expect(s).toContain("13.70 mm at the FL");
+  it("renders nothing when the run carries no ride heights", () => {
+    expect(aeroModelRangeSentence(range({ front: { samples: 0, lowest_m: null, lowest_corner: null } }))).toBeNull();
   });
 
-  it("says the static ride height is an assumption rather than a measurement", () => {
+  it("gives the lowest front ride height and the corner from the run", () => {
     const s = aeroModelRangeSentence(range());
-    expect(s).toContain("The model's 30 mm static datum is a class-typical assumption, not a measurement");
+    expect(s).toContain("Front ride height reached 5.00 mm at the FL");
   });
 
-  it("names the contradiction with the published ground clearance, and does not use it as a datum", () => {
+  it("gives the preset's own datum, and says in the same clause that it is assumed", () => {
     const s = aeroModelRangeSentence(range());
-    expect(s).toContain("2017 Golf VII GTI Performance (Mk7)");
-    expect(s).toContain("the manufacturer publishes 128 mm of minimum ground clearance");
-    expect(s).toContain("roughly a factor of four");
-    expect(s).toContain("Neither figure moves the datum");
+    expect(s).toContain("from a static front datum of 43 mm");
+    expect(s).toContain("recorded in the vehicle manifest as an assumption");
+    expect(s).toContain("class-typical static front ride height, no setup sheet");
   });
 
-  it("ends by saying the result is not a prediction about the car", () => {
-    const s = aeroModelRangeSentence(range());
-    expect(s?.endsWith("not a prediction about the car.")).toBe(true);
+  it("follows the preset rather than a written-in number", () => {
+    const s = aeroModelRangeSentence(
+      range({ datum: { value_m: 0.07, is_assumed: true, provenance: "ASSUMED", reason: "class-typical" } }),
+    );
+    expect(s).toContain("from a static front datum of 70 mm");
+    expect(s).not.toContain("43 mm");
   });
 
-  it("carries no accuracy figure, no percentage, no fit error and no caution", () => {
+  it("explains why ride height is mentioned at all", () => {
+    const s = aeroModelRangeSentence(range());
+    expect(s).toContain("one fixed lift-area coefficient per axle with no ride-height dependence");
+    expect(s).toContain("cannot respond to these heights");
+    expect(s).toContain("not a prediction about the car");
+  });
+
+  it("reports the bump-stop margin when it runs out", () => {
+    const s = aeroModelRangeSentence(range());
+    expect(s).toContain("Bump-stop margin ran out on 2 of 4 corners.");
+  });
+
+  it("reports the margin when it does not run out, rather than dropping the clause", () => {
+    const s = aeroModelRangeSentence(
+      range({ bump: { corners_total: 4, corners_exhausted: 0, smallest_m: 0.0084, smallest_corner: "RR" } }),
+    );
+    expect(s).toContain("Bump-stop margin reached 8.40 mm at its smallest, at the RR");
+    expect(s).toContain("stayed off its stops");
+  });
+
+  it("carries no percentage, no fit error, no accuracy figure and no aero-map domain", () => {
     const s = aeroModelRangeSentence(range()) ?? "";
     expect(s).not.toMatch(/%/);
     expect(s.toLowerCase()).not.toContain("rmse");
-    expect(s.toLowerCase()).not.toContain("caution");
-    expect(s.toLowerCase()).not.toContain("interpret carefully");
     expect(s.toLowerCase()).not.toContain("accuracy");
     expect(s.toLowerCase()).not.toContain("validated");
+    expect(s.toLowerCase()).not.toContain("declared domain");
+    expect(s).not.toContain("25.0 mm");
   });
 });

@@ -1,47 +1,54 @@
 /**
- * The Studio's aero-model-range disclosure.
+ * What the Studio says about ride height on an ApexSim lap.
  *
- * The counts and the lowest figure come from the run, counted server-side over every node of the
- * lap, so a lap that never drops below the floor renders nothing at all and costs no space.
+ * ApexSim's aero has one fixed lift-area coefficient per axle and no ride-height dependence, so this
+ * is not a warning about a bound the map crossed: there is no map on this path and no bound to
+ * cross. What the notice does is state the heights the lap actually ran at, say in the same clause
+ * that the datum behind them is an assumption, explain that the aero number cannot respond to them,
+ * and give the bump-stop margin, which is the one quantity here that is measured and that does
+ * change with ride height.
  *
- * The wording is deliberate and is the point of this component:
- *   - it states the range the model is trusted in, with the run's own numbers;
- *   - it says the static ride height the model uses is an assumption, not a measurement;
- *   - it names the car and the manufacturer's published figure, so the contradiction is checkable
- *     rather than asserted in the abstract;
- *   - it says the aero result at those heights is not a prediction about the car.
- *
- * There is no percentage, no fit error, no accuracy figure and no caution. A percentage here would
- * be read as an accuracy statement, and the number it would sit next to is an artefact of the
- * assumption this notice is about. Neutral treatment, no pass and no failure. The warning triangle
- * is kept inline because it is what makes a reader stop and read the sentence at all.
+ * Every figure comes from the run. Nothing is typed in, so a preset that changes its static datum
+ * changes the sentence without anyone editing it. There is no percentage, no fit error and no
+ * accuracy figure: none of those exist on this path and quoting one would invent a measurement.
  */
 import { AlertTriangle } from "lucide-react";
 
 import type { AeroModelRange } from "../../lib/apexsimClient";
 
+const mm = (m: number, places = 2) => (m * 1000).toFixed(places);
+
 export function aeroModelRangeSentence(range: AeroModelRange | null | undefined): string | null {
   const front = range?.front;
-  if (!front || !front.below_floor) return null;
-  if (front.lowest_m === null || front.lowest_m === undefined) return null;
-  const cutoffMm = (front.floor_m * 1000).toFixed(1);
-  const lowestMm = (front.lowest_m * 1000).toFixed(2);
+  if (!front || front.lowest_m === null || front.lowest_m === undefined) return null;
   const corner = front.lowest_corner ?? "front";
-  const datumMm = range?.assumed_static_front_datum_mm;
-  const clearanceMm = range?.published_min_ground_clearance_mm;
-  const car = range?.measured_car;
+  const datum = range?.datum;
+  const datumMm = datum?.value_m != null ? mm(datum.value_m, 0) : null;
+  const assumed = datum?.is_assumed
+    ? datum?.reason
+      ? `, recorded in the vehicle manifest as an assumption: ${datum.reason}`
+      : ", recorded in the vehicle manifest as an assumption"
+    : datum?.reason
+      ? `, recorded in the vehicle manifest as ${datum.reason}`
+      : "";
+  const bump = range?.bump;
+  let bumpClause = "";
+  if (bump && bump.corners_total > 0) {
+    bumpClause =
+      bump.corners_exhausted > 0
+        ? ` Bump-stop margin ran out on ${bump.corners_exhausted} of ${bump.corners_total} corners.`
+        : bump.smallest_m != null
+          ? ` Bump-stop margin reached ${mm(bump.smallest_m)} mm at its smallest, at the ` +
+            `${bump.smallest_corner}, so the car stayed off its stops.`
+          : "";
+  }
   return (
-    `Front ride height fell below ${cutoffMm} mm, the range this aero model is trusted in: ` +
-    `${front.corner_samples_below} of ${front.corner_samples} front corner samples, lowest ` +
-    `${lowestMm} mm at the ${corner}. ` +
-    `The model's ${datumMm ?? 30} mm static datum is a class-typical assumption, not a measurement` +
-    (car && clearanceMm
-      ? `, and the manufacturer publishes ${clearanceMm} mm of minimum ground clearance for the ` +
-        `${car}, the only real car this repository is tied to, so the assumption is contradicted ` +
-        `by roughly a factor of four`
-      : "") +
-    `. Neither figure moves the datum. ` +
-    `The aero result at those ride heights is therefore not a prediction about the car.`
+    `Front ride height reached ${mm(front.lowest_m)} mm at the ${corner} on this lap` +
+    (datumMm ? `, from a static front datum of ${datumMm} mm${assumed}, minus suspension travel` : "") +
+    `. This model's aero is one fixed lift-area coefficient per axle with no ride-height ` +
+    `dependence, so the downforce figure here is arithmetic from speed and that coefficient: it ` +
+    `cannot respond to these heights and is not a prediction about the car.` +
+    bumpClause
   );
 }
 
@@ -63,7 +70,7 @@ export default function AeroModelRangeNotice({
           aria-hidden="true"
         />
         <span className="mr-1.5 font-mono text-[10px] font-bold tracking-wider text-slate-300">
-          AERO OUT OF MODEL RANGE
+          RIDE HEIGHT AND THE AERO MODEL
         </span>
         {sentence}
       </p>

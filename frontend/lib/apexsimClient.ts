@@ -242,22 +242,25 @@ export interface ConservationBudgetPayload {
   >;
 }
 
-export interface AeroModelRangeAxle {
-  floor_m: number;
-  below_floor: boolean;
-  corner_samples_below: number;
-  corner_samples: number;
-  lowest_m: number | null;
-  lowest_corner: string | null;
-}
-
-/** Where a lap left the ride-height range the aero model was set up for. */
+/** What a lap reports about ride height, and what the aero model can say about it. */
 export interface AeroModelRange {
-  front: AeroModelRangeAxle;
-  rear: AeroModelRangeAxle;
-  assumed_static_front_datum_mm: number;
-  measured_car: string;
-  published_min_ground_clearance_mm: number;
+  front: {
+    samples: number;
+    lowest_m: number | null;
+    lowest_corner: string | null;
+  };
+  bump: {
+    corners_total: number;
+    corners_exhausted: number;
+    smallest_m: number | null;
+    smallest_corner: string | null;
+  };
+  datum: {
+    value_m: number | null;
+    is_assumed: boolean;
+    provenance: string | null;
+    reason: string | null;
+  };
   note: string;
 }
 
