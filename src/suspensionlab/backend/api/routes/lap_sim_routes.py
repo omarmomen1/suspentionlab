@@ -837,6 +837,80 @@ async def why_chain_endpoint(
         raise HTTPException(status_code=422, detail=str(exc))
 
 
+# ── Aero domain refusal ────────────────────────────────────────────────────────
+# The lap's own front ride heights are compared with the domain the aero map declares. Outside it
+# the map is being extrapolated, so the lap is refused instead of reported. Nothing here changes the
+# solver, the domain or the clamp: the run keeps its own behaviour and the route stops presenting the
+# result as a lap.
+def _aero_domain_breach(result: Any, dyn_params: Any) -> Optional[Dict[str, Any]]:
+    """The lap's front ride heights against the map's own declared domain, or None if inside."""
+    rh_raw = getattr(result, "ride_height_front", None)
+    if rh_raw is None:
+        return None
+    rh = np.asarray(rh_raw, dtype=float)
+    if rh.size == 0:
+        return None
+    aero_map = getattr(dyn_params, "aero_map", None)
+    if aero_map is None:
+        return None
+    floor = float(aero_map.rh_min_mm)
+    ceiling = float(aero_map.rh_max_mm)
+    below = rh < floor
+    above = rh > ceiling
+    if not bool(below.any() or above.any()):
+        return None
+    at_clamp = bool(below.any() and float(rh[below].min()) <= 5.0 + 1e-9)
+    if int(below.sum()) >= int(above.sum()):
+        worst = float(rh[below].min())
+        limit = "below_floor"
+        excursion = floor - worst
+    else:
+        worst = float(rh[above].max())
+        limit = "above_ceiling"
+        excursion = worst - ceiling
+    return {
+        "code": "FRONT_RIDE_HEIGHT_OUTSIDE_AERO_DOMAIN",
+        "limit": limit,
+        "declared_domain_mm": {"min": floor, "max": ceiling},
+        "samples": int(rh.size),
+        "samples_below_floor": int(below.sum()),
+        "samples_above_ceiling": int(above.sum()),
+        "worst_front_ride_height_mm": worst,
+        "excursion_at_least_mm": float(excursion),
+        "at_solver_clamp": at_clamp,
+    }
+
+
+def _aero_domain_refusal_message(breach: Dict[str, Any]) -> str:
+    """The sentence the route returns, in the shape of the refusals already in this file."""
+    domain = breach["declared_domain_mm"]
+    if breach["limit"] == "below_floor":
+        where = (
+            f"{breach['samples_below_floor']} of {breach['samples']} samples are below "
+            f"{domain['min']:.1f} mm, the lowest logged front ride height is "
+            f"{breach['worst_front_ride_height_mm']:.3f} mm"
+        )
+        if breach["at_solver_clamp"]:
+            where += (
+                ", which is the solver clamp, so it is at least "
+                f"{breach['excursion_at_least_mm']:.3f} mm below the floor"
+            )
+        else:
+            where += f", {breach['excursion_at_least_mm']:.3f} mm below the floor"
+    else:
+        where = (
+            f"{breach['samples_above_ceiling']} of {breach['samples']} samples are above "
+            f"{domain['max']:.1f} mm, the highest logged front ride height is "
+            f"{breach['worst_front_ride_height_mm']:.3f} mm, "
+            f"{breach['excursion_at_least_mm']:.3f} mm above the ceiling"
+        )
+    return (
+        "Lap not reported: the front ride height leaves the aero map's declared domain "
+        f"({domain['min']:.1f}-{domain['max']:.1f} mm). {where}. The map is not extrapolated past "
+        "its domain, so no lap is reported for this setup and track."
+    )
+
+
 def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     """One 14-DOF solve, synchronously, as a plain dict.
 
@@ -870,6 +944,10 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
 
     dyn_sim = build_recording_simulator(params=dyn_params)
     result = solve_dynamic_lap(dyn_sim, dyn_track)
+
+    breach = _aero_domain_breach(result, dyn_params)
+    if breach is not None:
+        raise HTTPException(status_code=422, detail=_aero_domain_refusal_message(breach))
 
     payload = _result_to_dict(result)
     telemetry = payload.setdefault("telemetry", {})
@@ -1070,6 +1148,10 @@ async def cross_validate_lap_sim(
         )
         dyn_sim = DynamicLapSimulator(params=dyn_params)
         res_dyn = await loop.run_in_executor(None, solve_dynamic_lap, dyn_sim, dyn_track)
+
+        breach = _aero_domain_breach(res_dyn, dyn_params)
+        if breach is not None:
+            raise HTTPException(status_code=422, detail=_aero_domain_refusal_message(breach))
 
         # 3. Cross-Validation Delta Decomposition
         cross_val = cross_validate_qss_and_transient(res_qss, res_dyn)
