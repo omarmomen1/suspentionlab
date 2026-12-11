@@ -528,6 +528,9 @@ export default function KinematicsPage() {
   const [isComparisonMode, setIsComparisonMode] = useState<boolean>(false);
   const [comparisonResult, setComparisonResult] = useState<KinematicsComparisonResponse | null>(null);
   const [comparisonLoading, setComparisonLoading] = useState<boolean>(false);
+  // A refused comparison or Setup B sweep: the panel said nothing before, so a refusal left the
+  // previous comparison on screen with no note beside it.
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
 
   // Sweep configuration bounds
   const [zMin, setZMin] = useState<number>(-50);
@@ -545,6 +548,9 @@ export default function KinematicsPage() {
   // True while the sweep on screen was solved for hardpoints or bounds that have since
   // changed. It is the page saying it is behind its inputs, not a solve in progress.
   const [sweepStale, setSweepStale] = useState(false);
+  // Set when /kinematics/info was refused: the chip must not print a backend and a version
+  // nobody read, which is what the defaults below would otherwise do.
+  const [backendInfoError, setBackendInfoError] = useState<string | null>(null);
   const [backendInfo, setBackendInfo] = useState<{
     backend: string;
     cpp_loaded?: boolean;
@@ -747,13 +753,19 @@ export default function KinematicsPage() {
             : {}),
         }),
       });
-      if (res.ok) {
-        const data: KinematicsSolveResponse = await res.json();
-        adoptRunId(run, res.headers.get("x-run-id"));
-        setResultB(data);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({} as any));
+        throw new Error(
+          typeof d?.detail === "string" ? d.detail : d?.detail?.message ?? d?.message ?? `HTTP ${res.status}`,
+        );
       }
-    } catch (err) {
-      console.error("Failed to solve Setup B sweep:", err);
+      const data: KinematicsSolveResponse = await res.json();
+      adoptRunId(run, res.headers.get("x-run-id"));
+      setResultB(data);
+    } catch (err: any) {
+      // The overlay on screen would be the previous sweep's, under this comparison's numbers.
+      setResultB(null);
+      setComparisonError(formatApiError(err, "The Setup B sweep was refused"));
     }
   }, [fetchWithAuth, hpB, staticB, zMin, zMax, nSteps, selectedPresetB]);
 
@@ -762,6 +774,7 @@ export default function KinematicsPage() {
   // Setup B sweep that feeds the overlay joins it.
   const runComparison = useCallback(async (run?: KinematicsRun) => {
     setComparisonLoading(true);
+    setComparisonError(null);
     try {
       const nameA = BENCHMARK_CATALOG[selectedPreset]?.name || "Setup A";
       const nameB = BENCHMARK_CATALOG[selectedPresetB]?.name || "Setup B";
@@ -781,7 +794,7 @@ export default function KinematicsPage() {
       setComparisonResult(compData);
       await solveSetupB(run);
     } catch (err: any) {
-      console.error("Comparison failed:", err);
+      setComparisonError(formatApiError(err, "The comparison was refused"));
     } finally {
       setComparisonLoading(false);
     }
@@ -827,20 +840,30 @@ export default function KinematicsPage() {
   // the trial for the app's own decision to fill the screen before anyone asked for a
   // sweep; the sweep now opens in its unsolved state and "Recompute Sweep" runs it.
   useEffect(() => {
-    fetchWithAuth("/api/v1/kinematics/info")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((info) => {
-        if (info) {
-          const isCpp = Boolean(info.cpp_loaded);
-          setBackendInfo((prev) => ({
-            ...prev,
-            backend: info.backend || (isCpp ? "cpp" : "python_reference"),
-            cpp_loaded: isCpp,
-            solver_version: info.version || prev.solver_version,
-          }));
+    // Read the way the two solve calls above read: a non-200 carries a reason, and turning it into
+    // null said nothing while the chip went on printing the default backend and version.
+    (async () => {
+      try {
+        const res = await fetchWithAuth("/api/v1/kinematics/info");
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({} as any));
+          throw new Error(
+            typeof d?.detail === "string" ? d.detail : d?.detail?.message ?? d?.message ?? `HTTP ${res.status}`,
+          );
         }
-      })
-      .catch(() => {});
+        const info = await res.json();
+        const isCpp = Boolean(info.cpp_loaded);
+        setBackendInfo((prev) => ({
+          ...prev,
+          backend: info.backend || (isCpp ? "cpp" : "python_reference"),
+          cpp_loaded: isCpp,
+          solver_version: info.version || prev.solver_version,
+        }));
+        setBackendInfoError(null);
+      } catch (err: any) {
+        setBackendInfoError(formatApiError(err, "The solver's own info could not be read"));
+      }
+    })();
     if (solveOnMount("kinematics")) solve(newKinematicsRun());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -1418,15 +1441,20 @@ export default function KinematicsPage() {
                         : "bg-slate-900/40 text-slate-200 border border-slate-700/50"
                     }`}
                   >
-                    {result?.active_backend || backendInfo.backend || "python_reference"}
+                    {result?.active_backend || backendInfo.backend || (backendInfoError ? "unknown" : "python_reference")}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 font-mono text-xs">
                   <span className="text-gray-400">Version:</span>
                   <span data-testid="solver-version-display" className="font-semibold text-gray-200">
-                    {result?.solver_version || backendInfo.solver_version || "3.0"}
+                    {result?.solver_version || backendInfo.solver_version || (backendInfoError ? "unknown" : "3.0")}
                   </span>
                 </div>
+                {backendInfoError && (
+                  <span data-testid="solver-info-unread" className="font-mono text-xs text-amber-300/90">
+                    {backendInfoError}
+                  </span>
+                )}
                 {result?.geometry_hash && (
                   <div className="flex items-center gap-1.5 font-mono text-xs hidden sm:flex">
                     <span className="text-gray-400">Geometry Hash:</span>
@@ -2206,6 +2234,15 @@ export default function KinematicsPage() {
               data-panel-state={visibility.shown.includes("kinematics.panel.comparison") ? "shown" : "hidden"}
               className={panelClassName(visibility, "kinematics.panel.comparison")}
             >
+              {comparisonError && (
+                <div
+                  role="alert"
+                  data-testid="kin-comparison-refused"
+                  className="mb-2 rounded border border-red-900/50 bg-red-950/40 px-3 py-2 font-mono text-xs text-red-300"
+                >
+                  {comparisonError}
+                </div>
+              )}
               <KinematicsComparisonPanel
                 comparison={comparisonResult}
                 loading={comparisonLoading}
