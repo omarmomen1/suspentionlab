@@ -105,6 +105,49 @@ function scopeFiles(): string[] {
   return files;
 }
 
+/**
+ * Blank out comments, keeping the line count so a reported line number still points at the real line.
+ *
+ * A block comment's continuation lines start with none of the usual markers - that is the whole point
+ * of a block comment - so a line-by-line "does this line start with //" check reads the middle of one
+ * as code. It flagged exactly that on #650's merge ref: a continuation line of a comment quoting
+ * "Spa FP2 Engineering Investigation" was reported as a hand-written literal. Tracking the comment
+ * state across lines is a dozen lines and needs no parser.
+ */
+export function stripComments(source: string): string {
+  let out = "";
+  let inBlock = false;
+  for (let i = 0; i < source.length; i++) {
+    const pair = source.slice(i, i + 2);
+    if (!inBlock && pair === "/*") {
+      inBlock = true;
+      out += "  ";
+      i += 1;
+      continue;
+    }
+    if (inBlock && pair === "*/") {
+      inBlock = false;
+      out += "  ";
+      i += 1;
+      continue;
+    }
+    if (!inBlock && pair === "//") {
+      while (i < source.length && source[i] !== "\n") {
+        out += " ";
+        i += 1;
+      }
+      if (i < source.length) out += "\n";
+      continue;
+    }
+    if (inBlock) {
+      out += source[i] === "\n" ? "\n" : " ";
+      continue;
+    }
+    out += source[i];
+  }
+  return out;
+}
+
 function hits() {
   const found: { file: string; line: number; name: string; text: string; instead: string }[] = [];
   for (const file of scopeFiles()) {
@@ -114,14 +157,17 @@ function hits() {
     } catch {
       continue;
     }
-    source.split("\n").forEach((line, index) => {
-      const trimmed = line.trim();
-      // A comment that quotes a literal is not a claim the page makes.
-      if (trimmed.startsWith("//") || trimmed.startsWith("*") || trimmed.startsWith("{/*")) return;
-      for (const { name, pattern, instead } of CLAIM_PATTERNS) {
-        if (pattern.test(line)) found.push({ file, line: index + 1, name, text: trimmed.slice(0, 120), instead });
-      }
-    });
+    stripComments(source)
+      .split("\n")
+      .forEach((line, index) => {
+        const trimmed = line.trim();
+        if (!trimmed) return;
+        for (const { name, pattern, instead } of CLAIM_PATTERNS) {
+          if (pattern.test(line)) {
+            found.push({ file, line: index + 1, name, text: trimmed.slice(0, 120), instead });
+          }
+        }
+      });
   }
   return found;
 }
@@ -154,5 +200,31 @@ describe("a claim on the landing page is read, not typed in", () => {
       stale.map((known) => `${known.file} no longer contains ${known.match}: delete the allowlist entry`),
       "a stale allowlist entry hides the next literal of the same shape"
     ).toEqual([]);
+  });
+});
+
+describe("the scan's comment handling", () => {
+  it("ignores a literal anywhere in a block comment, not only on its first line", () => {
+    const source = [
+      "const a = 1;",
+      "/* the session line used to read",
+      '   "Spa FP2 Engineering Investigation" as if it were real. */',
+      'const b = <span state="MEASURED">x</span>;',
+    ].join("\n");
+    const stripped = stripComments(source);
+    expect(stripped).not.toContain("Spa FP2");
+    expect(stripped).toContain('state="MEASURED"');
+  });
+
+  it("keeps the line count, so a reported line still points at the real one", () => {
+    const source = ["a", "/* one", "two", "three */", "b"].join("\n");
+    expect(stripComments(source).split("\n")).toHaveLength(5);
+  });
+
+  it("strips a line comment to the end of its line only", () => {
+    const source = ['// "sess-live"', 'const c = 2;'].join("\n");
+    const stripped = stripComments(source);
+    expect(stripped).not.toContain("sess-live");
+    expect(stripped).toContain("const c = 2;");
   });
 });
