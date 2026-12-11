@@ -216,13 +216,13 @@ export default function Navbar() {
 
   return (
     <nav
-      className="w-full h-[52px] bg-[rgba(10,10,12,0.95)] backdrop-blur-xl border-b border-white/[0.08] fixed top-0 z-50 px-4 sm:px-6 select-none"
+      className="w-full h-[52px] bg-[rgba(10,10,12,0.95)] backdrop-blur-xl border-b border-white/[0.08] fixed top-0 z-50 px-2 sm:px-6 select-none"
       ref={navRef}
       aria-label="Main Navigation"
     >
-      <div className="max-w-[1560px] h-full mx-auto flex items-center justify-between gap-4 xl:gap-4 2xl:gap-6">
+      <div className="max-w-[1560px] h-full mx-auto flex items-center justify-between gap-2 sm:gap-4 xl:gap-4 2xl:gap-6">
         {/* Left: Brand Logo & Mobile Drawer */}
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
           <div className="lg:hidden">
             <MobileNav />
           </div>
@@ -257,7 +257,7 @@ export default function Navbar() {
         </div>
 
         {/* Right Side: Docs & Pricing (standard) or highlighted Upgrade CTA (Studio Mode), Search & User Menu */}
-        <div className="flex items-center gap-2.5 xl:gap-1.5 2xl:gap-2.5 pl-2 xl:pl-0 2xl:pl-2 shrink-0">
+        <div className="flex items-center gap-1.5 sm:gap-2.5 xl:gap-1.5 2xl:gap-2.5 pl-0 sm:pl-2 xl:pl-0 2xl:pl-2 shrink-0">
           <Link
             href="/docs"
             className={`hidden xl:inline-flex items-center px-2.5 py-1 rounded-md text-xs font-medium transition-all ${
@@ -282,7 +282,11 @@ export default function Navbar() {
             </Link>
           )}
           <div className="h-4 w-px bg-white/10 mx-0.5 hidden md:block" role="separator" aria-orientation="vertical" />
-          <GlobalSearchTrigger />
+          {/* Off below 360 px: at 320 the row cannot hold the wordmark, the menu, Sign In, Get Started
+              and this icon, and the icon is the least important control on a first screen. */}
+          <div className="hidden min-[360px]:flex">
+            <GlobalSearchTrigger />
+          </div>
           <UserMenu />
         </div>
       </div>
