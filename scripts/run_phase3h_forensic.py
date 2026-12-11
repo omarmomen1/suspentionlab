@@ -216,6 +216,12 @@ class AeroDomainRecorder:
         return self._map.evaluate(front, rear, *args, **kwargs)
 
     def __getattr__(self, item: str) -> Any:
+        # Private and dunder names must not be delegated. copy.deepcopy and pickle probe
+        # __deepcopy__, __getstate__ and friends before the instance is reconstructed, and at that
+        # moment self._map does not exist yet, so delegating those re-enters this method and recurses
+        # until the stack dies. A proxy object answers for its own private state, not the target's.
+        if item.startswith("_"):
+            raise AttributeError(item)
         return getattr(self._map, item)
 
     def report(self) -> Dict[str, Any]:
