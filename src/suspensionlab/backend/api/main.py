@@ -44,6 +44,44 @@ from suspensionlab.backend.core.redis_client import init_async_redis, close_asyn
 
 is_prod_or_trial = _env in ("PROD", "TRIAL")
 
+#: Additive drift a boot repairs on the tables older deploys created without them.
+#: create_all never alters an existing table, so a vehicle_profiles table created by an
+#: older deploy lacks later columns (team_id/version/parent_id/deleted_at) and every
+#: /profiles query then 500s with UndefinedColumn. ADD COLUMN IF NOT EXISTS is idempotent
+#: and a no-op on a current schema.
+SCHEMA_DRIFT_STATEMENTS = (
+    "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS team_id UUID",
+    "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1",
+    "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS parent_id UUID",
+    "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_source VARCHAR(32)",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_last_event_created BIGINT",
+)
+
+
+async def initialise_schema() -> None:
+    """Create missing tables and repair additive drift, with both waits bounded.
+
+    A boot must not wait on a table lock for ever. On 11 Dec the deploy of f244b4a3 sat at
+    "Waiting for application startup" until Render's port scan timed out, because ADD COLUMN
+    needs ACCESS EXCLUSIVE on `users` and the engine sets no lock timeout, so the ALTER waited
+    with no ceiling and no error. SET LOCAL scopes both bounds to this transaction only.
+
+    Raises rather than continuing: an app that starts against a schema it failed to create is
+    worse than a deploy that refuses to start, and the previous container keeps serving.
+    """
+    from suspensionlab.backend.database.core import engine, Base
+    from sqlalchemy import text as _sql
+
+    async with engine.begin() as conn:
+        await conn.execute(_sql("SET LOCAL lock_timeout = '5s'"))
+        await conn.execute(_sql("SET LOCAL statement_timeout = '60s'"))
+        await conn.run_sync(Base.metadata.create_all)
+        if engine.dialect.name == "postgresql":
+            for statement in SCHEMA_DRIFT_STATEMENTS:
+                await conn.execute(_sql(statement))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # SECURITY GATE: refuse to boot in PROD or TRIAL with missing/weak cryptographic secrets.
@@ -74,37 +112,15 @@ async def lifespan(app: FastAPI):
             logging.warning("Demo user seeding warning: %s", e)
     else:
         try:
-            from suspensionlab.backend.database.core import engine, Base
-            async with engine.begin() as conn:
-                await conn.run_sync(Base.metadata.create_all)
-                # Self-heal additive schema drift. create_all never alters a
-                # pre-existing table, so a vehicle_profiles table created by an
-                # older deploy lacks later columns (team_id/version/parent_id/
-                # deleted_at) and every /profiles query then 500s with
-                # UndefinedColumn. ADD COLUMN IF NOT EXISTS is idempotent and
-                # a no-op on a current schema.
-                if engine.dialect.name == "postgresql":
-                    from sqlalchemy import text as _text
-                    await conn.execute(_text(
-                        "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS team_id UUID"
-                    ))
-                    await conn.execute(_text(
-                        "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS version INTEGER NOT NULL DEFAULT 1"
-                    ))
-                    await conn.execute(_text(
-                        "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS parent_id UUID"
-                    ))
-                    await conn.execute(_text(
-                        "ALTER TABLE vehicle_profiles ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ"
-                    ))
-                    await conn.execute(_text(
-                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS plan_source VARCHAR(32)"
-                    ))
-                    await conn.execute(_text(
-                        "ALTER TABLE users ADD COLUMN IF NOT EXISTS billing_last_event_created BIGINT"
-                    ))
-        except Exception as e:
-            logging.warning("Schema table initialization notice: %s", e)
+            await initialise_schema()
+        except Exception:
+            # A deploy that cannot migrate says so and stops here, so Render keeps the previous
+            # container serving instead of routing to one that never finished starting. The
+            # statement that waited is in the traceback; the timeout is what makes it arrive.
+            logging.getLogger(__name__).error(
+                "Schema initialisation failed during startup; refusing to finish starting.", exc_info=True
+            )
+            raise
 
     # Every instance runs a bounded fixed-input native check after initialization.
     # Observe by default. Fail-closed startup is a deliberate operator choice.
