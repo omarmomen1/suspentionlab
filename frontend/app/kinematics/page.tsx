@@ -528,6 +528,9 @@ export default function KinematicsPage() {
   const [isComparisonMode, setIsComparisonMode] = useState<boolean>(false);
   const [comparisonResult, setComparisonResult] = useState<KinematicsComparisonResponse | null>(null);
   const [comparisonLoading, setComparisonLoading] = useState<boolean>(false);
+  // A refused comparison or Setup B sweep: the panel said nothing before, so a refusal left the
+  // previous comparison on screen with no note beside it.
+  const [comparisonError, setComparisonError] = useState<string | null>(null);
 
   // Sweep configuration bounds
   const [zMin, setZMin] = useState<number>(-50);
@@ -750,13 +753,19 @@ export default function KinematicsPage() {
             : {}),
         }),
       });
-      if (res.ok) {
-        const data: KinematicsSolveResponse = await res.json();
-        adoptRunId(run, res.headers.get("x-run-id"));
-        setResultB(data);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({} as any));
+        throw new Error(
+          typeof d?.detail === "string" ? d.detail : d?.detail?.message ?? d?.message ?? `HTTP ${res.status}`,
+        );
       }
-    } catch (err) {
-      console.error("Failed to solve Setup B sweep:", err);
+      const data: KinematicsSolveResponse = await res.json();
+      adoptRunId(run, res.headers.get("x-run-id"));
+      setResultB(data);
+    } catch (err: any) {
+      // The overlay on screen would be the previous sweep's, under this comparison's numbers.
+      setResultB(null);
+      setComparisonError(formatApiError(err, "The Setup B sweep was refused"));
     }
   }, [fetchWithAuth, hpB, staticB, zMin, zMax, nSteps, selectedPresetB]);
 
@@ -765,6 +774,7 @@ export default function KinematicsPage() {
   // Setup B sweep that feeds the overlay joins it.
   const runComparison = useCallback(async (run?: KinematicsRun) => {
     setComparisonLoading(true);
+    setComparisonError(null);
     try {
       const nameA = BENCHMARK_CATALOG[selectedPreset]?.name || "Setup A";
       const nameB = BENCHMARK_CATALOG[selectedPresetB]?.name || "Setup B";
@@ -784,7 +794,7 @@ export default function KinematicsPage() {
       setComparisonResult(compData);
       await solveSetupB(run);
     } catch (err: any) {
-      console.error("Comparison failed:", err);
+      setComparisonError(formatApiError(err, "The comparison was refused"));
     } finally {
       setComparisonLoading(false);
     }
@@ -2224,6 +2234,15 @@ export default function KinematicsPage() {
               data-panel-state={visibility.shown.includes("kinematics.panel.comparison") ? "shown" : "hidden"}
               className={panelClassName(visibility, "kinematics.panel.comparison")}
             >
+              {comparisonError && (
+                <div
+                  role="alert"
+                  data-testid="kin-comparison-refused"
+                  className="mb-2 rounded border border-red-900/50 bg-red-950/40 px-3 py-2 font-mono text-xs text-red-300"
+                >
+                  {comparisonError}
+                </div>
+              )}
               <KinematicsComparisonPanel
                 comparison={comparisonResult}
                 loading={comparisonLoading}
