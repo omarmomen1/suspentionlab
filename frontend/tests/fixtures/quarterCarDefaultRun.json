@@ -1,0 +1,34 @@
+{
+  "_provenance": {
+    "source": "run_quarter_car_analysis",
+    "params": {
+      "m_s": 300.0,
+      "m_u": 35.0,
+      "k_s": 25000.0,
+      "c": 2050.0,
+      "k_t": 200000.0,
+      "MR": 0.85,
+      "c_t": 0.0
+    },
+    "profile": {
+      "profile_type": "step",
+      "amplitude": 0.02,
+      "duration": 5.0,
+      "speed_mps": 20.0
+    },
+    "note": "Captured from the solver, not typed. tests/test_quarter_car_card_fixture_is_solver_output.py re-runs the solver and fails if these numbers move."
+  },
+  "backend": "QuarterCar 2-DOF Lumped Parameter Core",
+  "solver": "LSODA",
+  "provenance": {
+    "model_version": "quarter-car-2dof-v3.0",
+    "solver": "LSODA"
+  },
+  "run_id": null,
+  "f_n_s": 1.2001352714383058,
+  "zeta_s": 0.28237506761693015,
+  "rms_body_accel_wk": 0.3416212397221067,
+  "rms_body_accel": 0.40552669840128414,
+  "peak_susp_travel": 0.032803808680587784,
+  "rms_tire_load": 224.13990591381426
+}

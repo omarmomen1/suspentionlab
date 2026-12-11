@@ -31,8 +31,8 @@ import { resolveValidityTier, type ValidityReport } from "../ModelValidity";
 import { gateValidatedTier } from "../../lib/v2/status";
 import {
   ISO_UNCOMFORTABLE_LIMIT,
+  buildDecisionFacts,
   decisionTexts,
-  type DecisionFacts,
 } from "../../lib/decisionWording";
 
 export interface EngineeringDecisionCardProps {
@@ -70,54 +70,24 @@ export default function EngineeringDecisionCard({
     }
   }
 
-  // 2. WHY? (PHYSICAL CAUSAL MECHANISM) — synced with Motion Ratio MR and live solver outputs
-  const mr = currentParams.MR ?? 1.0;
-  const k_wheel = currentParams.k_s * mr * mr;
-  const c_wheel = currentParams.c * mr * mr;
-  const omega_n = Math.sqrt(k_wheel / Math.max(1, currentParams.m_s));
-  const f_n_analytical = omega_n / (2 * Math.PI);
-  const f_n = results.f_n_s ?? results.kpis?.fn_hz ?? f_n_analytical;
-  const c_crit = 2 * Math.sqrt(k_wheel * Math.max(1, currentParams.m_s));
-  const zeta_analytical = c_wheel / Math.max(1e-6, c_crit);
-  const zeta = results.zeta_s ?? results.kpis?.zeta ?? zeta_analytical;
-
-  // 3. IS IT BETTER?
-  const accelRms =
-    results.rms_body_accel_wk ??
-    results.rms_body_accel ??
-    results.kpis?.accel_rms ??
-    (results.ddz_s ? Math.sqrt(results.ddz_s.reduce((acc: number, v: number) => acc + v * v, 0) / results.ddz_s.length) : null);
-  const travelMaxMm =
-    results.peak_susp_travel != null
-      ? Number(results.peak_susp_travel) * 1000
-      : (results.kpis?.travel_max_mm ?? (results.susp_travel ? Math.max(...results.susp_travel.map(Math.abs)) * 1000 : null));
-  const tireRms = results.rms_tire_load ?? results.kpis?.tire_load_rms ?? (results.tire_defl ? Math.sqrt(results.tire_defl.reduce((acc: number, v: number) => acc + v * v, 0) / results.tire_defl.length) * 1000 : null);
-
+  // 2 and 3: every number the copy quotes is read off the solver response in one place
+  // (lib/decisionWording.buildDecisionFacts), so the card and its test share one source.
   // No validity report means nothing has been checked. A VALIDATED tier also needs measured data
   // behind it, and this card has none, so it is gated before it can reach the verdict line.
   const validityTier = gateValidatedTier(validity ? resolveValidityTier(validity) : "UNVALIDATED", false) ?? "UNVALIDATED";
   const isOutOfDomain = validityTier === "OUT-OF-DOMAIN";
 
-  const facts: DecisionFacts = {
-    accelRms,
-    accelIsIsoWeighted: results.rms_body_accel_wk != null,
-    travelMaxMm,
-    zeta,
-    zetaFromSolver: results.zeta_s != null || results.kpis?.zeta != null,
-    fNHz: f_n,
-    fNFromSolver: results.f_n_s != null || results.kpis?.fn_hz != null,
-    damperRateNPerM: currentParams.c,
-    criticalDampingNPerM: c_crit,
-    motionRatio: mr,
+  const { facts, derived } = buildDecisionFacts({
+    results,
+    params: currentParams,
     validityTier,
     validityScore: validity?.score ?? null,
-    roadProfile: currentParams.road_profile,
-    modelLabel: results.backend || "QuarterCar 2-DOF Lumped Parameter Core",
-    modelVersion: results.provenance?.model_version ?? null,
-    solverLabel: results.solver ?? results.provenance?.solver ?? results.observability?.solver ?? null,
-    buildLabel: results.build?.git_commit ?? results.solver_version ?? null,
-    runId: results.run_id ?? null,
-  };
+  });
+  const { mr, k_wheel, c_wheel, omega_n, f_n, f_n_analytical, c_crit, zeta, zeta_analytical } = derived;
+  const accelRms = facts.accelRms;
+  const travelMaxMm = facts.travelMaxMm;
+  const tireRms = results.rms_tire_load ?? results.kpis?.tire_load_rms ?? (results.tire_defl ? Math.sqrt(results.tire_defl.reduce((acc: number, v: number) => acc + v * v, 0) / results.tire_defl.length) * 1000 : null);
+
   const texts = decisionTexts(facts);
   const verdict = isOutOfDomain ? "OUT-OF-DOMAIN" : texts.verdictLabel;
   const verdictColor =

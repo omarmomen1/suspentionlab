@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
 import {
   ISO_UNCOMFORTABLE_LIMIT,
+  buildDecisionFacts,
   damperRateForZeta,
   decisionTexts,
   mechanismFor,
@@ -11,27 +14,32 @@ import {
   type DecisionFacts,
 } from "../lib/decisionWording";
 
-/** The run this card was audited on: /quarter-car, params 300/35/25000/2050/200000/0.85. */
+/**
+ * The facts the card is written from, built the way the card builds them: from a solver
+ * response, through the same function (lib/decisionWording.buildDecisionFacts).
+ *
+ * The response is a captured run, not typed numbers: frontend/tests/fixtures/quarterCarDefaultRun.json
+ * holds the output of run_quarter_car_analysis for the page's default payload, and
+ * tests/test_quarter_car_card_fixture_is_solver_output.py re-runs the solver in CI and fails if
+ * those numbers move. That is what stops this file from testing the formatter against itself.
+ */
+const SOLVER_RUN = JSON.parse(
+  readFileSync(join(__dirname, "fixtures", "quarterCarDefaultRun.json"), "utf8"),
+) as Record<string, unknown>;
+
+const DEFAULT_PARAMS = {
+  m_s: 300, m_u: 35, k_s: 25000, c: 2050, k_t: 200000, MR: 0.85, c_t: 0,
+  road_profile: "step", amplitude: 0.02, frequency: 2.0, duration: 5.0, iso_class: "B", speed_mps: 20,
+};
+
 function facts(overrides: Partial<DecisionFacts> = {}): DecisionFacts {
   return {
-    accelRms: 0.4055,
-    accelIsIsoWeighted: true,
-    travelMaxMm: 32.8,
-    zeta: 0.282,
-    zetaFromSolver: true,
-    fNHz: 1.2001,
-    fNFromSolver: true,
-    damperRateNPerM: 2050,
-    criticalDampingNPerM: 4655.641738793912,
-    motionRatio: 0.85,
-    validityTier: "UNVALIDATED",
-    validityScore: null,
-    roadProfile: "step",
-    modelLabel: "QuarterCar 2-DOF Lumped Parameter Core",
-    modelVersion: "quarter-car-2dof-v3.0",
-    solverLabel: "LSODA",
-    buildLabel: "6fdcb4f80d54c929db7a2f8f0abbd1a5a52288e8",
-    runId: "1416db4a-8e5fa958",
+    ...buildDecisionFacts({
+      results: SOLVER_RUN,
+      params: DEFAULT_PARAMS,
+      validityTier: "UNVALIDATED",
+      validityScore: null,
+    }).facts,
     ...overrides,
   };
 }
@@ -41,7 +49,7 @@ describe("the fallback recommendation stops short of a sign-off", () => {
     const text = recommendationFor(facts());
 
     expect(text).toContain("Every threshold this model checks is inside its limit");
-    expect(text).toContain("0.406");
+    expect(text).toContain("0.342");
     expect(text).toContain("uncorrelated 2-DOF quarter car");
     expect(text).toContain("It is not a Pareto optimum, and it is not a vehicle sign-off.");
   });
@@ -161,7 +169,15 @@ describe("the mechanism says when a number is the uncoupled estimate", () => {
 
 describe("provenance is this run's own or says it is missing", () => {
   it("uses the values the run reported", () => {
-    const { provenance } = decisionTexts(facts());
+    // Build commit and run id are job metadata, not model output: the captured fixture comes
+    // from the solver itself and has neither, so this case supplies them explicitly and the
+    // numbers still come from the captured run.
+    const { provenance } = decisionTexts(
+      facts({
+        buildLabel: "6fdcb4f80d54c929db7a2f8f0abbd1a5a52288e8",
+        runId: "1416db4a-8e5fa958",
+      }),
+    );
     expect(provenance.build).toBe("6fdcb4f80d54c929db7a2f8f0abbd1a5a52288e8");
     expect(provenance.solver).toBe("LSODA");
     expect(provenance.model).toBe("QuarterCar 2-DOF Lumped Parameter Core (quarter-car-2dof-v3.0)");
