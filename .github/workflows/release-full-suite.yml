@@ -1,0 +1,335 @@
+name: "Release: full suite on the tagged commit"
+
+# A release tag used to prove only that wheels build. release-wheels.yml triggers on push of
+# v* and stops there, and ci.yml triggers on branches only, so no tag has ever run the suite.
+# The rule is that no release candidate goes out on a sha the full suite has not run green
+# against, and until this file nothing enforced it.
+#
+# This runs the same four shards and the same aggregator as ci.yml, against the tagged commit,
+# and nothing else. There is no deploy job, no image build, no AWS OIDC role, no credentials
+# and no secrets reference anywhere in this file, so a tag cannot ship anything from here: all
+# a green run proves is that this sha's suite passed.
+#
+# Why the shard job is a copy rather than a call: ci.yml offers no workflow_call entry point,
+# and adding one would run its build-images, scan-images and deploy jobs on a tag, because
+# those are gated on github.event_name == 'push' and a tag push is a push. What is not
+# duplicated is the definition of the suite: the shard assignment comes from
+# scripts/ci/shard_tests.py, and the aggregator's union check proves the shards collected every
+# nodeid the whole tree collects, once each. Keep these steps in step with ci.yml.
+#
+# The one step not carried over is the codecov upload: it reports the combined coverage, and
+# the floor that gates is enforced above it by coverage report --fail-under=70.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  # Lets the job graph be exercised on a branch before a tag is cut. It proves the shards and
+  # the aggregator run and pass on that ref. It proves nothing about the tag trigger, which
+  # cannot be exercised without pushing a real tag.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-full-suite-${{ github.ref }}
+  # A tag run is never cancelled by a later tag: the run for a given tag is the record of
+  # whether that tag was verified.
+  cancel-in-progress: false
+
+env:
+  PYTHON_VERSION: "3.11"
+
+jobs:
+  release-shards:
+    name: Release suite (shard ${{ matrix.shard }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      # One shard failing must not hide the other three: the aggregator reports
+      # the suite red, and the log should still show which tests passed.
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: susplab
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: suspensionlab_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      # The drift checks read this, not DATABASE_URL: a test module imported during
+      # collection overwrites DATABASE_URL with a sqlite path, which made the checks skip.
+      SL_TEST_PG_ADMIN_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: "1"
+      REDIS_URL: redis://localhost:6379/0
+      ENVIRONMENT: DEV
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
+      # The compute-memory guard sizes a request against the instance it runs on.
+      # This job is a 16 GB runner, not the 512 MB API instance, and it publishes
+      # no readable cgroup limit, so the guard falls back to 512 MB and refuses a
+      # 10x10 sweep once the suite has grown past 416 MB (run 47712837630: 413 at
+      # 98% of the suite on a 0.55 MB request). Naming the ceiling here makes the
+      # integration tests exercise sweep behaviour instead of the guard; the
+      # 512 MB refusal itself is covered by unit tests that set the ceiling
+      # explicitly and assert the exact message.
+      SL_INSTANCE_MEMORY_MB: "8192"
+      # Each shard writes its own coverage data; the aggregator combines them and
+      # enforces the 70% floor on the combined result, which is the only place a
+      # per-file percentage means anything.
+      COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
+
+    steps:
+      # Full history for this job only. The hygiene and reconciliation suites compare the working
+      # tree against origin/master and walk master's manifest history, to prove the reconciliation
+      # key never blessed a state master did not hold. A depth-1 checkout made those tests skip,
+      # so the assertion that matters most never ran in CI. Every shard needs it because any shard
+      # may hold one of those suites.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch master for the manifest history tests
+        run: git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
+
+      - name: Build native kinematics_core extension
+        # Makes test_native_solver_dll_and_loading and the strict-mode kinematics tests real
+        # instead of binary_runtime skips. Same cmake recipe as Dockerfile.backend.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
+      - name: Run Alembic migrations (test DB)
+        run: alembic upgrade head
+
+      - name: Alembic single-head migration check
+        run: |
+          # stdout can carry log lines; count only real "(head)" revision lines (stderr dropped).
+          HEADS=$(alembic heads 2>/dev/null | grep -c '(head)')
+          echo "alembic heads: $HEADS"
+          alembic heads 2>/dev/null
+          test "$HEADS" -eq 1 || { echo "ERROR: expected exactly 1 alembic head, found $HEADS"; exit 1; }
+
+      - name: Generate test fixtures and report what cannot be generated
+        # tests/ARTIFACTS.md: runs every producer that can run from a clean clone and prints, per
+        # missing artifact, why it cannot (the Stanford CSV is not in the repo). Never fails the job;
+        # the skip counts come from the pytest summary below.
+        continue-on-error: true
+        timeout-minutes: 40
+        run: python scripts/ci_generate_fixtures.py --run
+
+      - name: Every test file is assigned to exactly one shard
+        # Fails, rather than warns, if a file under tests/ would be run by no shard or
+        # by two. This is the check that a shard cannot silently run nothing.
+        run: python scripts/ci/shard_tests.py --shards 4 --check
+
+      - name: Select this shard's files
+        run: |
+          python scripts/ci/shard_tests.py --shards 4 --shard ${{ matrix.shard }} --print-files --newline | tee shard-files.txt
+          echo "shard ${{ matrix.shard }} has $(wc -l < shard-files.txt) test files"
+
+      - name: Collect this shard's nodeids
+        # The list this prints is what the aggregator holds against the whole tree's
+        # collection. It is collected, not inferred, so a file whose tests no longer
+        # collect (an import error, a renamed module) shows up as a missing nodeid.
+        run: |
+          pytest --collect-only -q --no-cov $(tr '\n' ' ' < shard-files.txt) > collect-shard.txt || { tail -40 collect-shard.txt; exit 1; }
+          grep -E '^tests/' collect-shard.txt | sort > nodeids-shard-${{ matrix.shard }}.txt
+          echo "shard ${{ matrix.shard }} collected $(wc -l < nodeids-shard-${{ matrix.shard }}.txt) nodeids"
+          test -s nodeids-shard-${{ matrix.shard }}.txt || { echo "ERROR: shard ${{ matrix.shard }} collected no nodeids"; exit 1; }
+
+      - name: Run pytest with coverage (shard ${{ matrix.shard }})
+        run: |
+          # --durations names the slowest tests in this shard's log, so the next
+          # change to the split can be aimed at what actually takes the time.
+          pytest $(tr '\n' ' ' < shard-files.txt) \
+            --cov=src/suspensionlab \
+            --cov-report= \
+            --durations=25 \
+            --junitxml=junit-shard-${{ matrix.shard }}.xml \
+            -q
+
+      - name: Pack this shard's coverage data
+        if: always()
+        run: |
+          if [ -f .coverage.shard${{ matrix.shard }} ]; then
+            tar -czf coverage-shard-${{ matrix.shard }}.tgz .coverage.shard${{ matrix.shard }}
+          else
+            echo "no coverage data written by this shard"
+          fi
+
+      - name: Upload this shard's nodeids and coverage
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: python-shard-${{ matrix.shard }}
+          # The coverage data travels inside a tarball because hidden files are not
+          # uploaded by default. nodeids is the proof the aggregator checks.
+          path: |
+            nodeids-shard-${{ matrix.shard }}.txt
+            junit-shard-${{ matrix.shard }}.xml
+            coverage-shard-${{ matrix.shard }}.tgz
+          if-no-files-found: error
+
+
+  release-aggregate:
+    # The name is load-bearing: branch protection requires this exact check, and
+    # every `needs: test-python` below waits on this job. It runs only the proof
+    # that the shards covered the suite, the combined coverage floor, and the gates
+    # that used to follow pytest in the serial job.
+    name: Release suite (full)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    needs: release-shards
+    if: always()
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: susplab
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: suspensionlab_test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    env:
+      DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_PG_ADMIN_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: "1"
+      REDIS_URL: redis://localhost:6379/0
+      ENVIRONMENT: DEV
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
+      SL_INSTANCE_MEMORY_MB: "8192"
+
+    steps:
+      - name: Every shard must have passed
+        if: needs.release-shards.result != 'success'
+        run: |
+          echo "ERROR: the shard matrix finished '${{ needs.release-shards.result }}', so the suite is not green."
+          echo "The failing shard and its test are named in the run above; this job refuses to report the suite as passing."
+          exit 1
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Fetch master for the manifest history tests
+        run: git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+
+      - name: Install dependencies
+        run: |
+          pip install --require-hashes -r requirements-lock-dev.txt
+          pip install -e . --no-deps
+
+      - name: Build native kinematics_core extension
+        # The frozen physics gate below and the collection step need it built, the
+        # same way the shards did.
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libeigen3-dev
+          cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+          cmake --build /tmp/kinematics_build --config Release -j2
+          ls -la src/suspensionlab/physics/kinematics_core*.so
+
+      - name: Collect the whole suite
+        run: |
+          pytest --collect-only -q --no-cov tests/ > collect-all.txt || { tail -40 collect-all.txt; exit 1; }
+          grep -E '^tests/' collect-all.txt | sort > nodeids-all.txt
+          echo "the whole tree collects $(wc -l < nodeids-all.txt) nodeids"
+
+      - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          pattern: python-shard-*
+          merge-multiple: true
+          path: shards
+
+      - name: The shards collected the whole suite, once each
+        # The load-bearing proof. If a shard ran nothing, or a file fell out of the
+        # plan, the union is short and this fails with the missing nodeids named.
+        run: |
+          python scripts/ci/shard_tests.py --verify-union nodeids-all.txt \
+            shards/nodeids-shard-1.txt \
+            shards/nodeids-shard-2.txt \
+            shards/nodeids-shard-3.txt \
+            shards/nodeids-shard-4.txt
+
+      - name: Report the suite's totals across the shards
+        # The nodeid check proves the same tests were collected; this proves the
+        # same number of them ran, and prints the number in every run's log so a
+        # future change to the split can be checked against it without a rerun.
+        run: |
+          python scripts/ci/shard_tests.py --counts shards/junit-shard-1.xml shards/junit-shard-2.xml shards/junit-shard-3.xml shards/junit-shard-4.xml | tee shard-totals.txt
+
+      - name: Combine shard coverage and enforce the floor
+        run: |
+          for f in shards/coverage-shard-*.tgz; do tar -xzf "$f"; done
+          ls -la .coverage.shard* || { echo "ERROR: no shard wrote coverage data"; exit 1; }
+          coverage combine
+          coverage report --fail-under=70
+          coverage xml -o coverage.xml
+
+      - name: Frozen physics hash gate on Linux (Wave 9)
+        run: |
+          pytest -q --no-cov tests/test_phase3p_preregistration.py::test_14_production_physics_hashes_unaltered \
+            tests/test_phase4_3_historical_backfill.py::test_28_production_physics_unchanged \
+            tests/test_wave9_audit_gate.py
+
+      - name: Release manifest + SBOM drift (SL-12 / SL-13 / SL-21)
+        run: |
+          python scripts/generate_release_manifest.py --check
+          python scripts/check_sbom_drift.py
+
+      - name: Published quality gate (SL-21)
+        run: python scripts/quality_gate.py
