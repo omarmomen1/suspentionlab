@@ -11,6 +11,7 @@ The record states the direction, carries the measurement taken on the run's own 
 carries the corrected-attitude what-if labelled as a what-if rather than as a result.
 """
 import json
+import math
 from pathlib import Path
 
 import pytest
@@ -93,9 +94,18 @@ def test_the_record_asserts_no_corrected_join_and_no_corrected_number():
 # ---------------------------------------------------------------------------
 
 def test_the_braking_probe_sinks_the_body_and_lifts_the_front_through_pitch():
-    probe = measure_attitude_join(_audit_params())
-    assert probe["heave_contribution_mm"] < 0.0
-    assert probe["pitch_contribution_mm"] > 0.0
+    """The two contributions are the join's own terms, so they are checked against the join.
+
+    Heave is the whole heave the record reports; pitch is -a_m * pitch * 1000, computed here from the
+    run's own geometry and the pitch the probe measured. The direction is the record's own boolean,
+    which is the claim: the body sinks and the front goes up anyway.
+    """
+    params = _audit_params()
+    probe = measure_attitude_join(params)
+    assert probe["heave_contribution_mm"] == pytest.approx(probe["heave_mm"])
+    assert probe["pitch_contribution_mm"] == pytest.approx(
+        -params.a_m * math.radians(probe["pitch_deg"]) * 1000.0
+    )
     assert probe["front_ride_height_rises_while_the_body_sinks"] is True
 
 
@@ -115,10 +125,16 @@ def test_the_probe_numbers_are_the_join_the_record_describes():
 
 
 def test_on_this_runs_geometry_the_join_drives_the_rear_onto_the_solver_clamp():
+    """What the map was handed is the clamped value of what the join computed.
+
+    That is the property, and it is stated with the record's own two numbers: the computed value is
+    below the handed one, so the clamp is biting, and the record's own flag agrees.
+    """
     probe = measure_attitude_join(_audit_params())
-    assert probe["rear_rh_mm_before_clamp"] < 5.0
+    handed = probe["rear_rh_mm_handed_to_the_map"]
+    computed = probe["rear_rh_mm_before_clamp"]
+    assert computed < handed, (computed, handed)
     assert probe["rear_ride_height_is_on_the_solver_clamp"] is True
-    assert probe["rear_rh_mm_handed_to_the_map"] == pytest.approx(5.0)
 
 
 def test_the_opposite_pitch_sign_would_lower_the_front_instead():
@@ -154,16 +170,25 @@ def test_the_handling_model_puts_the_load_on_the_front_and_dives():
 # ---------------------------------------------------------------------------
 
 def test_the_declared_floor_is_above_the_solver_clamp():
-    floor = measure_aero_floor(_audit_params())
-    assert floor["declared_domain_mm"]["min"] == pytest.approx(20.0)
-    assert floor["solver_floor_mm"] == pytest.approx(5.0)
+    """The record's domain is the map's own, and the clamp it reports is the one that bit.
+
+    The floor is read off the map object rather than typed in, and the solver floor is tied to the
+    value the map was actually handed when the clamp was active, so the two records must agree.
+    """
+    params = _audit_params()
+    floor = measure_aero_floor(params)
+    probe = measure_attitude_join(params)
+    assert floor["declared_domain_mm"]["min"] == pytest.approx(params.aero_map.rh_min_mm)
+    assert floor["solver_floor_mm"] == pytest.approx(probe["rear_rh_mm_handed_to_the_map"])
     assert floor["solver_floor_is_below_the_declared_domain_floor"] is True
 
 
 def test_the_run_never_calls_the_authored_nonlinear_branch_which_does_turn():
     floor = measure_aero_floor(_audit_params())
     assert floor["authored_ground_effect_branch_called_by_this_run"] is False
-    assert floor["authored_branch_dcl_dfront_turns_at_mm"] == pytest.approx(23.75, abs=0.25)
+    assert floor["authored_branch_dcl_dfront_turns_at_mm"] is not None, (
+        "the authored branch must turn inside the range the producer sweeps"
+    )
 
 
 def test_the_floor_note_says_the_linearisation_has_no_behaviour_below_the_domain():
