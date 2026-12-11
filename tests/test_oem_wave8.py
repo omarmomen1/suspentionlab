@@ -18,20 +18,42 @@ def test_artifact_discovery_finds_the_phase_manifests():
     assert any(n.startswith("data/external/") for n in names)
 
 
-def test_classifier_never_hides_a_behavioural_failure():
-    from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, FROZEN_JSON, classify
+def test_classifier_never_hides_a_behavioural_failure(tmp_path):
+    """The rule, judged against a controlled root instead of whatever this runner has on disk.
 
-    assert classify("AssertionError: assert 3 == 4") is None
-    assert classify("KeyError: 'v1.optimize'") is None
-    assert classify("AssertionError: phase3g1_regime_audit.json must exist") == FROZEN_JSON
-    assert classify("FileNotFoundError: [Errno 2] No such file or directory: 'data/phase3p_results.json'") == FROZEN_JSON
-    assert classify("FileNotFoundError: Authentic telemetry dataset not found at data/external/stanford_vw_golf_thunderhill_2023_11.csv") == EXTERNAL_DATASET
+    The measured-data job's producers write data/phase3g1_regime_audit.json before the tests run, so
+    with the real tree as the root the classifier answered None for a message naming it and this
+    test failed on a question it never meant to ask. Presence is part of the rule, so the test states
+    it: the same message is unproven against an empty root and stands once the artifact is there.
+    """
+    from tests.artifacts import BINARY_RUNTIME, EXTERNAL_DATASET, FROZEN_JSON, judge, load_ledger
+
+    ledger = load_ledger()
+
+    def verdict(reason):
+        found = judge(reason, root=tmp_path, ledger=ledger)
+        return found[0] if found else None
+
+    assert verdict("AssertionError: assert 3 == 4") is None
+    assert verdict("KeyError: 'v1.optimize'") is None
+    # The ledger declares data/phase3g1_regime_audit.json licensed_dataset - a producer exists but
+    # needs the Stanford CSV - so the answer is EXTERNAL_DATASET. This line asserted FROZEN_JSON,
+    # which the ledger has never said: it only looked right because, on a tree without the artifact,
+    # the gate skipped the failing test instead of running it.
+    assert verdict("AssertionError: phase3g1_regime_audit.json must exist") == EXTERNAL_DATASET
+    # data/phase3p_results.json is declared no_producer, so the class is FROZEN_JSON.
+    assert verdict("FileNotFoundError: [Errno 2] No such file or directory: 'data/phase3p_results.json'") == FROZEN_JSON
+    assert verdict("FileNotFoundError: Authentic telemetry dataset not found at data/external/stanford_vw_golf_thunderhill_2023_11.csv") == EXTERNAL_DATASET
     # A message that names an artifact nobody declared unprovable is a real failure, not a skip.
     undeclared = "data/" + "some_undeclared_ledger" + ".json"
-    assert classify(f"FileNotFoundError: [Errno 2] No such file or directory: '{undeclared}'") is None
-    # An artifact that is present on disk means the guard ran: the failure stands.
-    assert classify("AssertionError: pre_phase4_3_hashes.json must exist") is None
-    assert classify("RuntimeUnavailableError: FMPy execution binary not detected") == BINARY_RUNTIME
+    assert verdict(f"FileNotFoundError: [Errno 2] No such file or directory: '{undeclared}'") is None
+    # A bare root-level file name is not evidence of a data/ artifact, so it never downgrades a failure.
+    assert verdict("AssertionError: pre_phase4_3_hashes.json must exist") is None
+    # The artifact is present: the guard ran against it, so the failure stands.
+    (tmp_path / "data").mkdir()
+    (tmp_path / "data" / "phase3g1_regime_audit.json").write_text("{}")
+    assert verdict("AssertionError: phase3g1_regime_audit.json must exist") is None
+    assert verdict("RuntimeUnavailableError: FMPy execution binary not detected") == BINARY_RUNTIME
 
 
 def test_conftest_registers_the_gate():

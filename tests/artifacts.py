@@ -155,6 +155,26 @@ class Artifact:
         return NO_PRODUCER if self.producer is None and self.kind != EXTERNAL_DATASET else LICENSED
 
     @property
+    def why_unprovable_in_a_clean_clone(self) -> str:
+        """The reason a clean clone gives: LICENSED, NO_PRODUCER, or "" when a producer can make it.
+
+        `why_unprovable` asks whether the file is on disk right now, which is the right question for
+        a failure message - a guard that ran against a present artifact must stay red - and the wrong
+        one for the ledger, which is a statement about the repository. The measured-data job fetches
+        data/external/stanford_vw_golf_thunderhill_2023_11.csv into the tree, so there the CSV is
+        present and every artifact that needs it reads as "could be generated". A file a workflow
+        step downloads is not part of the repository, so the pin is judged without it.
+        """
+        if self.kind == EXTERNAL_DATASET:
+            return LICENSED
+        if self.producer is None:
+            return NO_PRODUCER
+        text = (ROOT / self.producer).read_text(encoding="utf-8", errors="ignore")
+        if "data/external" in text or "stanford_vw_golf" in text:
+            return LICENSED
+        return ""
+
+    @property
     def generatable(self) -> bool:
         return not self.blocker
 
