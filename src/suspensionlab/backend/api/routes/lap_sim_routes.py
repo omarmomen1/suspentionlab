@@ -94,8 +94,13 @@ TYRE_SET_SUPPLIED_MESSAGE = (
 )
 
 
-def _tyre_set_assumption(vehicle) -> Dict[str, str]:
+def _tyre_set_assumption(v_input) -> Dict[str, str]:
     """Which tyre set produced the numbers, and whether the product calibration scaled it.
+
+    "Supplied" is read from the request, not from the built vehicle: _build_vehicle always hands
+    LapSimVehicle a TireCoeffs(), defaulted from the request when one is there, so the vehicle's
+    attribute is never None and cannot tell the two cases apart. The route's own fallback below is
+    dead code for the same reason, which is why the request is the only honest signal.
 
     The calibration is reported from the value actually applied, not from whether the caller supplied
     coefficients. When PRODUCT_TIRE_CALIBRATION_S_TIRE is not 1.0 the coefficients in effect are not the
@@ -103,7 +108,7 @@ def _tyre_set_assumption(vehicle) -> Dict[str, str]:
     module constant here rather than caching it is what keeps the disclosure tied to the value.
     """
     scale = float(PRODUCT_TIRE_CALIBRATION_S_TIRE)
-    supplied = getattr(vehicle, "tire_coeffs", None) is not None
+    supplied = v_input is not None and getattr(v_input, "tire_coeffs", None) is not None
     note = {
         "tire_set_source": "supplied" if supplied else "generic_default",
         "tire_set": TYRE_SET_SUPPLIED_MESSAGE if supplied else TYRE_SET_ASSUMED_MESSAGE,
@@ -912,7 +917,7 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     dyn_sim = build_recording_simulator(params=dyn_params)
     result = solve_dynamic_lap(dyn_sim, dyn_track)
 
-    payload = _result_to_dict(result, _tyre_set_assumption(vehicle))
+    payload = _result_to_dict(result, _tyre_set_assumption(v_input))
     telemetry = payload.setdefault("telemetry", {})
     telemetry.update(thin_payload(dyn_sim.channels_payload()))
 
@@ -1118,7 +1123,7 @@ async def cross_validate_lap_sim(
         return {
             "status": "success",
             "qss": _result_to_dict(res_qss),
-            "dyn": _result_to_dict(res_dyn, _tyre_set_assumption(vehicle)),
+            "dyn": _result_to_dict(res_dyn, _tyre_set_assumption(v_input)),
             "cross_validation": cross_val.to_dict(),
         }
     except Exception as e:
@@ -1167,7 +1172,7 @@ async def run_handling_maneuver(
         payload = res.to_dict()
         payload.setdefault("model_assumptions", {})
         if isinstance(payload["model_assumptions"], dict):
-            payload["model_assumptions"].update(_tyre_set_assumption(vehicle))
+            payload["model_assumptions"].update(_tyre_set_assumption(v_input))
         return payload
     except Exception as e:
         logging.getLogger(__name__).exception("Maneuver simulation failed")
@@ -1213,7 +1218,7 @@ async def compare_handling_maneuver_endpoint(
         if isinstance(res, dict):
             res.setdefault("model_assumptions", {})
             if isinstance(res["model_assumptions"], dict):
-                res["model_assumptions"].update(_tyre_set_assumption(vehicle))
+                res["model_assumptions"].update(_tyre_set_assumption(v_input))
         return res
     except Exception as e:
         logging.getLogger(__name__).exception("Maneuver comparison failed")
