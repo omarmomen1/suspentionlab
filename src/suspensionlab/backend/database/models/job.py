@@ -14,6 +14,7 @@ class JobRecord(Base):
         Index("ix_jobs_user_status", "user_id", "status"),
         Index("ix_jobs_started_at",  "started_at"),
         Index("ix_jobs_team_id", "team_id"),
+        Index("ix_jobs_client_run_id", "client_run_id"),
     )
     
     id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4, index=True)
@@ -22,6 +23,10 @@ class JobRecord(Base):
     team_id = Column(Uuid(as_uuid=True), ForeignKey("teams.id", ondelete="SET NULL"), nullable=True)
     session_id = Column(Uuid(as_uuid=True), ForeignKey("sessions.id", ondelete="SET NULL"), nullable=True, index=True)
     
+    # The id the client generated for this run, echoed back on the job. A client that
+    # lost the answer (a timeout, a dropped connection) retries with the same id and is
+    # given the job it already started instead of a second job and a second charge.
+    client_run_id = Column(String(128), nullable=True)
     job_type = Column(String, nullable=False, default="OPTIMIZE_QUARTER")
     status = Column(
         String,

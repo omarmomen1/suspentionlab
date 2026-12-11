@@ -94,6 +94,9 @@ class HalfCarParamsSchema(BaseModel):
 class SimulateRequest(BaseModel):
     params: QuarterCarParamsSchema
     profile: RoadProfileSchema
+    # Optional: the client's own name for this run. Send the same value on a retry and the
+    # server answers with the job that run already produced.
+    client_run_id: str | None = None
 
 
 class HalfCarSimulateRequest(BaseModel):
