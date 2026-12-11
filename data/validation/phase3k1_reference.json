@@ -1,0 +1,32 @@
+{
+  "schema": "phase3k1_residual_reference/v1",
+  "what": "Evidence-bundle residuals for Phase 3K.1 (Q-P3K1-01), as computed by Phase3K1CaseService.gather_multi_pillar_evidence",
+  "measured_at_commit": "1fc39d47a1434f449dbc202d7cc42bd5099de180",
+  "measured_on": "2026-12-10",
+  "method": "pandas.read_csv(DATASET_PATH, comment='#'); BlindPredictionEnvironment.extract_initial_conditions/extract_driver_boundary_conditions(t_start=39.0, t_end=42.0); run_blind_simulation(baseline params, dt_s=0.005); ResidualEngine.evaluate(channel_map, predicted_channels, dt_s=0.005)",
+  "dataset": {
+    "id": "stanford_vw_golf_thunderhill_2023_11",
+    "path": "data/external/stanford_vw_golf_thunderhill_2023_11.csv",
+    "sha256": "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3",
+    "bytes": 16934088,
+    "source": "Stanford Digital Repository, https://purl.stanford.edu/hh613qz0317 (CC BY-SA 4.0), VehicleDynamicsDataset/Nov2023/2023-11.csv"
+  },
+  "window_s": [39.0, 42.0],
+  "sampling_dt_s": 0.005,
+  "residuals": {
+    "Vx_r2": 0.8823,
+    "yaw_rate_r2": 0.6093,
+    "roll_angle_r2": 0.4723,
+    "Vx_rmse": 0.3144,
+    "yaw_rate_rmse": 0.0699,
+    "roll_angle_rmse": 0.0142
+  },
+  "superseded": {
+    "measured_at_commit": "6bd1a174",
+    "Vx_r2": 0.851,
+    "yaw_rate_r2": 0.506,
+    "roll_angle_r2": 0.470,
+    "why": "the values tests/test_phase3k1_end_to_end_case.py still pins; five physics fixes after 6bd1a174 moved them"
+  },
+  "note": "The dataset is not shipped, so this record is the only artifact in the repo from which the case document and the case test can be checked without it. Re-measure and update this file, the document and the test together, in one commit, whenever the 14-DOF solver or the residual engine changes."
+}
