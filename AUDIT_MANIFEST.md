@@ -24,7 +24,7 @@ SuspensionLab PRO is an enterprise multi-physics vehicle dynamics, suspension ki
 | `tests/` | **Validation & Security Test Suites** | 100+ comprehensive automated tests covering numerical safety, RBAC, tenant isolation, adversarial physics, and FMI co-simulation. |
 | `scripts/` | **Audit & Forensic Harnesses** | Benchmark suites, stress harnesses, adversarial audit challenge runners, load capacity tests, and recertification suites. |
 | `data/` | **Audit Data & Cryptographic Evidence** | Pre-generated audit proof JSONs, production/trial SQLite databases, and Ed25519 cryptographic authority verification keys. |
-| `sample_data/` | **Reference Telemetry Data** | Real-world telemetry captures (`aim_silverstone_session.csv`, `motec_spa_session.csv`). |
+| `sample_data/` | **Sample Telemetry for the Importers** | Two sample files, `aim_silverstone_session.csv` and `motec_spa_session.csv`, in AiM and MoTeC column layouts. Both are generated from one trace, so their suspension channels are identical row for row; they exist to exercise the CSV importers and are not measurements of any car. |
 | `matlab/` | **MATLAB & Simulink Integration** | +suspensionlab MATLAB API client, Simulink block models, and FMU loader scripts. |
 | `sdk/` | **Client SDK** | Standalone Python client SDK for programmatic API access and model execution. |
 | `proto/` | **Protocol Buffers** | High-throughput binary telemetry schema (`telemetry.proto`). |
