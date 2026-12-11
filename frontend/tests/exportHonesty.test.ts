@@ -18,6 +18,9 @@ import {
 } from "../lib/exportMetrics";
 
 /**
+ * The quarter-car numbers below come from tests/fixtures/quarterCarSolverRuns.json, which
+ * tests/test_quarter_car_solver_runs_fixture.py re-checks against the model on every run.
+ *
  * These tests pin the honesty rules for the client-side export:
  *   1. no invented provenance (car, track, tyre, telemetry ref, document id);
  *   2. a metrics block with no run says NOT_RUN instead of a page of N/A;
@@ -26,6 +29,12 @@ import {
  * They fail on the pre-fix code: the helpers did not exist, and the component
  * carried the hardcoded values the source guard below rejects.
  */
+
+const RUNS = JSON.parse(
+  readFileSync(join(__dirname, "fixtures", "quarterCarSolverRuns.json"), "utf8"),
+) as Record<string, Record<string, number | null>>;
+
+const QUARTER_CAR_RUN = RUNS.page_defaults;
 
 describe("provenance", () => {
   it("prints NOT SET for every field when nothing was selected", () => {
@@ -80,10 +89,18 @@ describe("metrics block", () => {
 
 describe("completion toast", () => {
   it("reads f_n_s and zeta_s, the fields the solver returns", () => {
-    const msg = formatSimulationToast({ f_n_s: 1.2001352, zeta_s: 0.282375 });
+    const msg = formatSimulationToast(QUARTER_CAR_RUN);
     expect(msg).toContain("1.20 Hz");
     expect(msg).toContain("0.282");
     expect(msg).not.toContain("N/A");
+  });
+
+  it("is built from the solver response on the page, not from anything else on screen", () => {
+    // There is no component to render here: the toast is assembled in app/quarter-car/page.tsx
+    // from the response the solver returned. This guard is what stops the page feeding it a
+    // preview or the previous run instead.
+    const page = readFileSync(join(__dirname, "..", "app", "quarter-car", "page.tsx"), "utf8");
+    expect(page).toMatch(/formatSimulationToast\(\s*results/);
   });
 
   it("says the run returned nothing rather than printing N/A beside a number", () => {
@@ -96,7 +113,7 @@ describe("per-studio metric builders", () => {
   it("quarter-car returns nothing without a run and the run's numbers with one", () => {
     expect(quarterCarExportMetrics(null)).toBeUndefined();
     expect(quarterCarExportMetrics({ error: true })).toBeUndefined();
-    const m = quarterCarExportMetrics({ f_n_s: 1.2, zeta_s: 0.2824, rms_body_accel_wk: 0.3416 });
+    const m = quarterCarExportMetrics(QUARTER_CAR_RUN);
     expect(m).toEqual({
       "Heave Natural Frequency": "1.20 Hz",
       "Damping Ratio": "0.282",
