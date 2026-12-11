@@ -60,6 +60,7 @@ export interface Lap14Payload {
   energy_used_kj?: number;
   avg_power_kw?: number;
   telemetry?: Record<string, unknown>;
+  model_assumptions?: Record<string, string>;
 }
 
 export function numArray(value: unknown): number[] {

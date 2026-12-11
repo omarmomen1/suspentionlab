@@ -79,6 +79,48 @@ PRODUCT_TIRE_CALIBRATION_PROVENANCE = (
     "track calibration until one is approved."
 )
 
+# The 14-DOF lap path has the same problem the handling route had: the solve can run on a generic tyre
+# coefficient set, and the product calibration below can scale whatever set is in effect. Neither was
+# stated in the payload, so a lap time, a cross-validation delta or a manoeuvre metric came out with no
+# way to tell which coefficients produced it. This statement rides in model_assumptions, which all four
+# responses that apply the calibration now carry.
+TYRE_SET_ASSUMED_MESSAGE = (
+    "Tyre coefficients were not supplied: the generic set that ships with the solver was used. The lap "
+    "time, the lateral g and the tyre envelopes are derived from it."
+)
+TYRE_SET_SUPPLIED_MESSAGE = (
+    "Tyre coefficients were supplied in this request and used as written, apart from the product "
+    "calibration noted here when one is in effect."
+)
+
+
+def _tyre_set_assumption(v_input) -> Dict[str, str]:
+    """Which tyre set produced the numbers, and whether the product calibration scaled it.
+
+    "Supplied" is read from the request, not from the built vehicle: _build_vehicle always hands
+    LapSimVehicle a TireCoeffs(), defaulted from the request when one is there, so the vehicle's
+    attribute is never None and cannot tell the two cases apart. The route's own fallback below is
+    dead code for the same reason, which is why the request is the only honest signal.
+
+    The calibration is reported from the value actually applied, not from whether the caller supplied
+    coefficients. When PRODUCT_TIRE_CALIBRATION_S_TIRE is not 1.0 the coefficients in effect are not the
+    ones the request carried, so the assumption has to be stated even for a supplied set. Reading the
+    module constant here rather than caching it is what keeps the disclosure tied to the value.
+    """
+    scale = float(PRODUCT_TIRE_CALIBRATION_S_TIRE)
+    supplied = v_input is not None and getattr(v_input, "tire_coeffs", None) is not None
+    note = {
+        "tire_set_source": "supplied" if supplied else "generic_default",
+        "tire_set": TYRE_SET_SUPPLIED_MESSAGE if supplied else TYRE_SET_ASSUMED_MESSAGE,
+    }
+    if scale != 1.0:
+        note["tire_calibration"] = (
+            f"The coefficients in effect were scaled by the product tyre calibration factor {scale:g} "
+            f"({PRODUCT_TIRE_CALIBRATION_VERSION}), so they are not the coefficient set as written, "
+            "whether or not one was supplied."
+        )
+    return note
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Pydantic input models
@@ -328,7 +370,7 @@ def _as_list(values):
     return tolist() if callable(tolist) else list(values or [])
 
 
-def _result_to_dict(result) -> Dict:
+def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) -> Dict:
     """Serialise LapSimResult to JSON-safe dict."""
     # Dynamic 14-DOF results carry their own honest serialiser: always expose
     # lap_completed / outcome, and never let an aborted run surface as a
@@ -347,6 +389,10 @@ def _result_to_dict(result) -> Dict:
             d["lap_time_s"] = None
             d["total_time_s"] = None
             d["status"] = "terminated"
+        if tyre_assumption:
+            d.setdefault("model_assumptions", {})
+            if isinstance(d["model_assumptions"], dict):
+                d["model_assumptions"].update(tyre_assumption)
         return d
     # Wave 14 item 1: never let a non-converged or incomplete closed-loop solve
     # read as a lap time. lap_completed / solver_converged come from the solver.
@@ -871,7 +917,7 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     dyn_sim = build_recording_simulator(params=dyn_params)
     result = solve_dynamic_lap(dyn_sim, dyn_track)
 
-    payload = _result_to_dict(result)
+    payload = _result_to_dict(result, _tyre_set_assumption(v_input))
     telemetry = payload.setdefault("telemetry", {})
     telemetry.update(thin_payload(dyn_sim.channels_payload()))
 
@@ -1077,7 +1123,7 @@ async def cross_validate_lap_sim(
         return {
             "status": "success",
             "qss": _result_to_dict(res_qss),
-            "dyn": _result_to_dict(res_dyn),
+            "dyn": _result_to_dict(res_dyn, _tyre_set_assumption(v_input)),
             "cross_validation": cross_val.to_dict(),
         }
     except Exception as e:
@@ -1123,7 +1169,11 @@ async def run_handling_maneuver(
             None,
             lambda: solve_transient_maneuver(sim, maneuver_type=maneuver_type, initial_speed_mps=initial_speed_mps, **params)
         )
-        return res.to_dict()
+        payload = res.to_dict()
+        payload.setdefault("model_assumptions", {})
+        if isinstance(payload["model_assumptions"], dict):
+            payload["model_assumptions"].update(_tyre_set_assumption(v_input))
+        return payload
     except Exception as e:
         logging.getLogger(__name__).exception("Maneuver simulation failed")
         raise HTTPException(500, "Maneuver simulation failed. See server logs with the request id.")
@@ -1165,6 +1215,10 @@ async def compare_handling_maneuver_endpoint(
             None,
             lambda: compare_quasi_steady_vs_dynamic(sim, maneuver_type=maneuver_type, initial_speed_mps=initial_speed_mps, **params)
         )
+        if isinstance(res, dict):
+            res.setdefault("model_assumptions", {})
+            if isinstance(res["model_assumptions"], dict):
+                res["model_assumptions"].update(_tyre_set_assumption(v_input))
         return res
     except Exception as e:
         logging.getLogger(__name__).exception("Maneuver comparison failed")
