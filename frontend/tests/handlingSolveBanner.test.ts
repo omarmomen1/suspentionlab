@@ -37,8 +37,8 @@ function text(html: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function render(status: SolveStatus, hasResults: boolean): string {
-  return renderToStaticMarkup(React.createElement(SolveStatusStrip, { status, hasResults }));
+function render(status: SolveStatus, hasResults: boolean, runId?: string | null): string {
+  return renderToStaticMarkup(React.createElement(SolveStatusStrip, { status, hasResults, runId }));
 }
 
 describe("a refused solve leaves a banner that cannot be missed", () => {
@@ -73,9 +73,21 @@ describe("a refusal with nothing to leave behind", () => {
   });
 });
 
-describe("the strip is silent when there is nothing to say", () => {
-  it("renders nothing before a solve and after a successful one", () => {
+describe("a solve the person can see", () => {
+  it("says it is solving, and which run the charts still show", () => {
+    const shown = text(render({ state: "solving" }, true, "HRUN-8E9A326C"));
+    expect(shown).toContain("Solving.");
+    expect(shown).toContain("The cockpit numbers stay blank until this finishes.");
+    expect(shown).toContain("(HRUN-8E9A326C)");
+    expect(shown).toContain("the exports are closed until this solve finishes");
+  });
+
+  it("says when the numbers are this run's", () => {
+    const shown = text(render({ state: "solved" }, true));
+    expect(shown).toContain("Solved. The numbers below are from this run.");
+  });
+
+  it("renders nothing before the first press", () => {
     expect(render({ state: "idle" }, false)).toBe("");
-    expect(render({ state: "solved" }, true)).toBe("");
   });
 });

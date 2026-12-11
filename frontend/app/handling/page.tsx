@@ -34,7 +34,7 @@ import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
 import SolveStatusStrip from "../../components/handling/SolveStatusStrip";
-import { problemOf, refusalCopy, type SolveStatus } from "../../lib/handlingSolveStatus";
+import { problemOf, type SolveStatus } from "../../lib/handlingSolveStatus";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
@@ -361,9 +361,10 @@ function HandlingDashboard() {
   // of their own.
   const runIdRef = useRef<string | null>(null);
   const runFullAnalysis = () => {
-    // A press clears the last outcome: the strip describes the attempt that is running, not the one
-    // before it.
-    setSolveStatus({ state: "idle" });
+    // The strip describes the attempt in front of the reader: it is cleared of the last outcome and
+    // shows the solve from the press, so a refusal that comes back in 211 ms still leaves a visible
+    // trace of the press that caused it.
+    setSolveStatus({ state: "solving" });
     return runHandlingAnalysis({
       gate: runGate,
       params,
@@ -413,14 +414,16 @@ function HandlingDashboard() {
       onSolved: (diagRes) => {
         saveSimulationToHistory("sl_sim_history_handling", { ...params, roll_dist: computedRollDist }, diagRes.diagram);
         setUnsolvedChanges(false);
+        setSolveStatus({ state: "solved" });
         handlingBaseline.current.set(solveInputKey(handlingSolveInputs(params)));
         showToast("Handling analysis solved successfully", "success");
       },
       // The sentence, never the transport: a spent trial answers 403 with a detail document, and the
       // page used to print that document cut mid-word.
       onError: (err) => {
+        // The banner is the one voice: a toast that fades in 3.5 s left the previous run's numbers
+        // on screen with nothing beside them, which is how a refusal came to read as a dead button.
         setSolveStatus({ state: "refused", problem: problemOf(err, "Failed to solve handling dynamics") });
-        showToast(refusalCopy(err).sentence, "error");
       },
     });
   };
@@ -595,7 +598,11 @@ function HandlingDashboard() {
         </div>
       )}
 
-      <SolveStatusStrip status={solveStatus} hasResults={Boolean(diagramData)} />
+      <SolveStatusStrip
+        status={solveStatus}
+        hasResults={Boolean(diagramData)}
+        runId={provenanceData?.handling_run_id}
+      />
 
       {!isRunning && !diagramData && (
         <div
@@ -614,18 +621,6 @@ function HandlingDashboard() {
           className="mb-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           These results were solved for the previous parameters. Press Solve Handling to update them.
-        </div>
-      )}
-
-      {isRunning && (
-        <div
-          role="status"
-          data-testid="previous-run-note"
-          className="mb-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-zinc-300"
-        >
-          Solving. The cockpit numbers stay blank until this finishes. The charts below and both exports still refer to the
-          previous run{provenanceData?.handling_run_id ? ` (${provenanceData.handling_run_id})` : ""}, and the exports are
-          closed until this solve finishes.
         </div>
       )}
 
