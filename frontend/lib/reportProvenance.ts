@@ -29,6 +29,16 @@ export const LEGACY_PARAMS_REASON =
   "This record was created before the report hash covered its own parameters, so the parameters " +
   "cannot be checked against it. Nothing here says the contents moved.";
 
+/** Why a record written before the result hash covered its own results can carry no seal. */
+export const LEGACY_RESULT_REASON =
+  "This record was created before the report hash covered its own results, so the results cannot " +
+  "be checked against it. Nothing here says the contents moved.";
+
+/** Both columns predate the seal covering its own payload. */
+export const LEGACY_PAYLOAD_REASON =
+  "This record was created before the report hash covered its own parameters and results, so " +
+  "neither can be checked against it. Nothing here says the contents moved.";
+
 /** Why a server-executed share can carry no seal. The sender reads the same fact. */
 export const NO_ARTIFACT_REASON =
   "This run was executed by the server, but no artifact hash is on record for it, so the " +
@@ -53,6 +63,12 @@ export function recipientProvenanceBadge(prov: ShareProvenanceView | undefined):
   }
   if (prov?.status === "unverified_legacy_params") {
     return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_PARAMS_REASON };
+  }
+  if (prov?.status === "unverified_legacy_result") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_RESULT_REASON };
+  }
+  if (prov?.status === "unverified_legacy_payload") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_PAYLOAD_REASON };
   }
 
   const isTampered = Boolean(prov?.tamper_detected) || (prov?.signature_valid === false && prov?.status === "verified");

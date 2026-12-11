@@ -195,7 +195,10 @@ async def test_altering_one_stored_result_value_after_a_verifying_write_is_tampe
 
     assert resp.provenance.tamper_detected is True
     assert resp.provenance.payload_verified is False
-    assert resp.provenance.signature_valid is False
+    # The signature itself was never evaluated: it is taken over the stored hashes, and this
+    # payload no longer matches them, so there is nothing to check it against. None says that;
+    # False would claim a signature had been examined and failed.
+    assert resp.provenance.signature_valid is None
     # Still the label the row carries, so the page reports tampering rather than an absence.
     assert resp.provenance.status == "verified"
     assert resp.provenance.status != "unverified_legacy_params"
