@@ -84,7 +84,7 @@ export default function AeroModelRangeNotice({
           className="mr-1.5 inline h-3.5 w-3.5 align-[-2px] text-slate-300"
           aria-hidden="true"
         />
-        <span className="mr-1.5 font-mono text-[10px] font-bold tracking-wider text-slate-300">
+        <span className="mr-1.5 font-mono text-xs font-bold tracking-wider text-slate-300">
           BUMP STOPS
         </span>
         {sentence}
