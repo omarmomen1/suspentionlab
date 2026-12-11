@@ -1335,6 +1335,7 @@
     "tests/test_phase3h_aero_domain_disclosure.py::test_every_counterfactual_carries_its_own_aero_domain_record",
     "tests/test_phase3h_aero_domain_disclosure.py::test_the_run_record_carries_the_aero_domain_of_the_baseline",
     "tests/test_phase3h_aero_domain_disclosure.py::test_the_validation_status_states_the_fraction_and_the_worst_excursion",
+    "tests/test_phase3h_attitude_join_disclosure.py::test_the_run_ledger_carries_the_attitude_join_record",
     "tests/test_phase3h_counterfactuals.py::test_aero_drag_counterfactual_impact",
     "tests/test_phase3h_counterfactuals.py::test_counterfactual_artifacts_exist",
     "tests/test_phase3h_counterfactuals.py::test_counterfactual_cases_present",
