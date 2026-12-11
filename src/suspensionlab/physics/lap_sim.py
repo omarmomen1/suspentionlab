@@ -1232,6 +1232,14 @@ def get_builtin_track(name: str, with_elevation: bool = False) -> List[TrackSegm
     return segments
 
 
+KNOWN_BUILTIN_TRACKS = (
+    "spa", "spa_francorchamps", "spa-francorchamps",
+    "silverstone", "silverstone_gp",
+    "monza", "autodromo_nazionale_monza",
+    "fsae_endurance", "fsae",
+)
+
+
 def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
     """Flat built-in circuits (z = 0)."""
     track_key = name.lower().strip()
@@ -1326,12 +1334,16 @@ def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
             (220.0, 0.0, 0.0, 0.0, 3),
         ]
     else:
-        features = [
-            (350.0, 0.0, 0.0, 0.0, 1),
-            (150.0, 30.0, 1.0, 0.0, 2),
-            (350.0, 0.0, 0.0, 0.0, 2),
-            (150.0, 30.0, 1.0, 0.0, 3),
-        ]
+        # This used to be a silent generic circuit: 350 m straight, 150 m corner, 350 m straight,
+        # 150 m corner, for ANY unrecognised name. A mistyped id, or an id from another part of the
+        # product, then produced a plausible lap of a circuit that does not exist, with nothing in the
+        # result saying which track was used. Measured: "spa" is 7004 segments, "silverstone" 5891,
+        # "monza" 5793, and "ref-silverstone-gp", "ref-spa-francorchamps" and "nonsense-track" all
+        # returned exactly 1000 from this branch. A name the solver does not know is now an error.
+        raise ValueError(
+            f"unknown built-in track {name!r}; known tracks are "
+            f"{', '.join(sorted(KNOWN_BUILTIN_TRACKS))}. Pass segments= for a custom circuit."
+        )
 
     segments: List[TrackSegment] = []
     cum_s = 0.0
