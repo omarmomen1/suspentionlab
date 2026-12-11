@@ -154,6 +154,8 @@ interface LapSimResponse {
   lap_completed?: boolean;
   /** Wave 14: false when the cyclic boundary iteration never closed. */
   solver_converged?: boolean;
+  /** Machine-readable: false when the numbers describe a run that is not a cyclic lap. */
+  lap_is_cyclic?: boolean;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -1580,6 +1582,8 @@ export default function LapSimPage() {
         lap_time_s: rawLapTime,
         lap_completed: raw.lap_completed ?? true,
         solver_converged: raw.solver_converged ?? true,
+        lap_is_cyclic:
+          typeof raw.lap_is_cyclic === "boolean" ? raw.lap_is_cyclic : (raw.solver_converged ?? true),
         solver_warnings: Array.isArray(raw.solver_warnings) ? raw.solver_warnings : [],
         outcome: raw.outcome,
         sector_times: parsedSectors,
@@ -1918,6 +1922,10 @@ export default function LapSimPage() {
   // The right-hand column: what the run produced, then the exact setup it ran on.
   // Every value comes from the run response or the config that was sent to the solver.
   const lapsimNumbersRows = [
+    // Keep the numbers - they describe a run that really happened - and say what they are not.
+    ...(result && result.lap_is_cyclic === false
+      ? [{ label: "Numbers describe", value: "a non-cyclic run, not a lap" }]
+      : []),
     kpiRow("Sector 1", num(s1Time), "s"),
     kpiRow("Sector 2", num(s2Time), "s"),
     kpiRow("Sector 3", num(s3Time), "s"),
@@ -2273,7 +2281,8 @@ export default function LapSimPage() {
           {result && lapNotConverged && !lapIncomplete && (
             <div className="flex items-center gap-2 rounded border border-white/15 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
               <AlertTriangle size={12} className="shrink-0 text-zinc-400" />
-              SOLVER NOT CONVERGED - the cyclic boundary never closed, so this is not a converged lap time.
+              SOLVER NOT CONVERGED - the cyclic boundary never closed. The numbers below describe this
+              run; they are not a lap.
             </div>
           )}
           {result && solverWarnings.length > 0 && (
