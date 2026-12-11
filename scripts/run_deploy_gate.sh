@@ -11,6 +11,12 @@
 # by .github/workflows/physics-deploy-gate.yml, which deploy-production.yml
 # requires before the deploy job starts.
 #
+# Three suites were missing from this list while the gate claimed to catch exactly
+# their class of failure: the ApexSim golden comparison, the recorded-output hash
+# guard, and the frozen-physics hash guard inside the hygiene wave66 file. The gate
+# could therefore pass on a golden mismatch or a drifted frozen hash. All three are
+# below; with them in, a broken golden fails the gate instead of shipping.
+#
 # Keep this list honest: if a solver file gains tests that matter, add the glob;
 # do not add a directory that pulls in unrelated API or E2E tests.
 set -euo pipefail
@@ -23,8 +29,14 @@ SELECTORS=(
   tests/test_phase3p_preregistration.py::test_14_production_physics_hashes_unaltered
   tests/test_phase4_3_historical_backfill.py::test_28_production_physics_unchanged
   tests/test_wave9_audit_gate.py
+  # The guard that names a drifted file in the frozen physics block. The rest of the
+  # hygiene wave66 file is not the gate's business; this one test is.
+  tests/test_hygiene_wave66_followups.py::test_frozen_physics_hashes_are_clean_and_complete
+  # The recorded outputs and the tests that pin them (the "tests" block of the manifest).
+  tests/test_frozen_test_hashes.py
 
   # --- Golden files and the selectors the ci.yml golden job runs.
+  tests/apexsim/test_golden_engine_defaults.py
   tests/test_golden_file_physics_regression.py
   tests/test_native_solver_production.py::test_native_vs_python_numerical_parity
   tests/test_dynamic_lap_acceptance.py::test_case_b_physical_spin_out_safe_termination
