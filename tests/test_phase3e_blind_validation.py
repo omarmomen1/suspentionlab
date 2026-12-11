@@ -8,7 +8,8 @@ Verifies:
 5. Epistemic classification governance (only authorized enum values, zero marketing superlatives).
 6. Parallel raw and filtered_10hz acceleration reporting.
 7. Presence of isolated validation checks: steering compliance, tire calibration, brake map.
-8. Valid gate verdict (PASS, PASS WITH FINDINGS, or BLOCKED).
+8. Valid gate verdict: PASS, PASS WITH FINDINGS, BLOCKED, or a retired verdict that
+   carries the verdict recorded when the pass claim was withdrawn.
 """
 
 from __future__ import annotations
@@ -196,9 +197,25 @@ def test_special_validation_models_evaluated(validation_data):
 
 
 def test_final_verdict_validity(generalization_matrix):
-    """Verify that final gate verdict is PASS, PASS WITH FINDINGS, or BLOCKED."""
+    """Verify the final gate verdict is a legal one.
+
+    A live verdict is PASS, PASS WITH FINDINGS or BLOCKED. The Phase 3E pass claim was
+    retired (Decision 16, 9 December 2026) because the frozen Phase 3D baseline cannot
+    be reproduced: nine of the eleven integrity-ledger entries no longer match, the
+    artifacts embed generation timestamps, and the original bytes were never stored.
+    A retired verdict is therefore legal, but only when the matrix also carries the
+    verdict that was recorded at the time, so the historical reading stays visible in
+    the artifact instead of being overwritten by the retirement.
+    """
+    legal = ["PASS", "PASS WITH FINDINGS", "BLOCKED"]
     verdict = generalization_matrix["overall_status"]
-    assert verdict in ["PASS", "PASS WITH FINDINGS", "BLOCKED"], f"Invalid verdict: {verdict}"
+    if verdict in legal:
+        return
+    assert verdict.startswith("RETIRED"), f"Invalid verdict: {verdict}"
+    historical = generalization_matrix.get("historical_status_as_recorded_2026_09_23")
+    assert historical in legal, (
+        f"Retired verdict without a legal recorded historical verdict: {historical!r}"
+    )
 
 
 def test_fully_blind_and_speed_conditioned_separation(validation_data):
