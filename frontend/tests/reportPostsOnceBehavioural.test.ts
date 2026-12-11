@@ -93,9 +93,13 @@ describe("a visit to /report creates one report", () => {
 
     await waitFor(() => expect(spies.createReportFromRun).toHaveBeenCalledTimes(1));
 
-    // The load writes the active run into the workspace, the page re-renders with a new
-    // queryRunId, and the effect runs again. Give that second pass time to reach the API if it can.
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    // The load writes the active run into the workspace, the page re-renders with a new queryRunId,
+    // and the effect runs again. Wait for the second pass rather than for a fixed interval: hasRun
+    // is called synchronously at the top of that pass, so its first call is the moment the pass
+    // happened, and nothing after it can post for this run. If the guard is removed the wait expires
+    // and the count below is the failure worth reading - a false red, not a false green.
+    await waitFor(() => expect(spies.guardHasRunCalls).toBeGreaterThan(0), { timeout: 2000, interval: 20 })
+      .catch(() => undefined);
 
     // The count first: it is the claim. The guard count below shows the second pass really ran,
     // so a one here is a refusal to post twice and not a missing pass.
