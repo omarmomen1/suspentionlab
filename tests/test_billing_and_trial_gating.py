@@ -228,6 +228,23 @@ def test_signed_license_key_generation_verification_and_cli(capsys):
         assert verified_cli_ent.max_uses == 10
 
 
+def test_license_key_signed_with_a_previous_secret_is_refused():
+    """Rotating LICENSE_SIGNING_SECRET retires every key signed with the old secret.
+
+    The app holds one signing secret and keeps no revocation list, so a rotation
+    is the only way a leaked key stops working. That is only true if a token
+    signed with the previous secret fails verification while the same token
+    still verifies under the secret that signed it.
+    """
+    previous_secret = "lic_" + "a" * 40
+    rotated_secret = "lic_" + "b" * 40
+    key = generate_license_key("PRO", max_uses=1, days=30, secret_override=previous_secret)
+
+    assert verify_license_key(key, secret_override=previous_secret).plan == PlanTier.PRO
+    with pytest.raises(LicenseInvalidError):
+        verify_license_key(key, secret_override=rotated_secret)
+
+
 # ─── 3. /api/v1/billing/verify-license Endpoint ───────────────────────────────
 
 
