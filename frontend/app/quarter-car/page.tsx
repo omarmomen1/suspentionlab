@@ -11,6 +11,7 @@ import { Play, Settings2, AlertTriangle,
 } from "lucide-react";
 import { apiFetch } from "../../lib/api";
 import { formatApiError } from "../../lib/api_client";
+import { problemFromResponse } from "../../lib/apiProblem";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { AUTO_TUNE_ENDPOINT } from "../../lib/optimizerEndpoints";
 import { stateSpaceRows } from "../../lib/v2/stateSpaceRows";
@@ -296,7 +297,15 @@ function QuarterCarDashboard() {
     const profileId = searchParams.get("load");
     if (!profileId) return;
     fetchWithAuth(`/api/v1/profiles/${profileId}`)
-      .then((r) => { if (!r.ok) throw new Error(); return r.json(); })
+      // The reason the profile did not load, not an empty Error: the response carries it and the
+      // toast has room for it.
+      .then(async (r) => {
+        if (!r.ok) {
+          const body = await r.json().catch(() => null);
+          throw new Error(problemFromResponse({ status: r.status }, body, "Could not load profile").message);
+        }
+        return r.json();
+      })
       .then((data) => {
         // A quarter-car setup is one corner of the car. A half-car or full-car setup
         // holds a different quantity under the same field names, so it is refused
@@ -311,7 +320,7 @@ function QuarterCarDashboard() {
           showToast(`Loaded "${data.name}" from Garage`, "success");
         }
       })
-      .catch(() => showToast("Could not load profile", "error"));
+      .catch((err) => showToast(err?.message || "Could not load profile", "error"));
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const saveProfile = async () => {

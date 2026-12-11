@@ -26,3 +26,16 @@
 
 - Zero production physics modifications made during Phase 3H.
 - Cause of HighSpeed S-Curves velocity drift conclusively and quantitatively decomposed across Powertrain, Aero Drag, and Uphill Grade.
+
+---
+
+### 4. Aero Map Domain Disclosure
+The aero map declares a valid domain of 20.0 to 120.0 mm ride height, and its AFFINE branch carries no bounds check, so the run does not otherwise say when it leaves that domain. Recorded at the call boundary over the baseline window:
+
+- Evaluations: 9000
+- Outside the map's domain: 8051 (89.5%)
+- Worst front ride height: 5.000 mm (15.000 mm below the floor)
+- Worst rear ride height: 55.000 mm (0.000 mm above the ceiling)
+- Evaluations at the solver's 5.0 mm clamp: 257
+
+Recorded for disclosure, not gated.
