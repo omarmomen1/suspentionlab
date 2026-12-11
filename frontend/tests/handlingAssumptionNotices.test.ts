@@ -214,4 +214,23 @@ describe("the captured response", () => {
     expect(seen.notices).toEqual([[]]);
     expect(seen.warnings[0]).toEqual((capturedDiagram as any).assumptions_warnings);
   });
+
+  it("shows the tyre-set assumption as the server's own sentence, with no invented figure", () => {
+    // The understeer gradient is derived from the model's default Magic Formula set when a request
+    // carries no tyre coefficients. The server says so in a notice that names no single figure, and
+    // the strip has to print that sentence rather than dropping it or attaching a number to it.
+    const sentence =
+      "Tyre coefficients were not supplied: the model's default Magic Formula 5.2 set was used, which is a generic set and not a measurement of this car.";
+    const lines = assumptionNoticeLines([
+      {
+        code: "TYRE_SET_ASSUMED",
+        message: sentence,
+        assumed_value: null,
+        unit: "",
+        affects: ["ay_peak_g", "kus_linear_deg_per_g", "points", "tire_envelopes"],
+      },
+    ]);
+
+    expect(lines).toEqual([{ figure: "", message: sentence }]);
+  });
 });
