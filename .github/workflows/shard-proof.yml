@@ -1,0 +1,206 @@
+# Throwaway: proves the shard partition covers the suite before ci.yml changes.
+# Runs beside the unchanged serial job in ci.yml on the same commit, so the two
+# count lines are comparable. Deleted once the numbers are recorded.
+name: Shard proof (throwaway)
+
+on:
+  pull_request:
+    branches: [master]
+
+jobs:
+  test-python-shards:
+    name: Python Unit Tests (shard ${{ matrix.shard }} of 4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard:
+        - 1
+        - 2
+        - 3
+        - 4
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: susplab
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: suspensionlab_test
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+        ports:
+        - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+        ports:
+        - 6379:6379
+    env:
+      DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_PG_ADMIN_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: '1'
+      REDIS_URL: redis://localhost:6379/0
+      ENVIRONMENT: DEV
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
+      SL_INSTANCE_MEMORY_MB: '8192'
+      COVERAGE_FILE: .coverage.shard${{ matrix.shard }}
+    steps:
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        fetch-depth: 0
+    - name: Fetch master for the manifest history tests
+      run: git fetch --no-tags origin +refs/heads/master:refs/remotes/origin/master
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+        cache: pip
+    - name: Install dependencies
+      run: 'pip install --require-hashes -r requirements-lock-dev.txt
+
+        pip install -e . --no-deps
+
+        '
+    - name: Build native kinematics_core extension
+      run: 'sudo apt-get update -qq
+
+        sudo apt-get install -y -qq libeigen3-dev
+
+        cmake -B /tmp/kinematics_build -S src/kinematics_cpp -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -Dpybind11_DIR="$(python -m pybind11 --cmakedir)"
+
+        cmake --build /tmp/kinematics_build --config Release -j2
+
+        ls -la src/suspensionlab/physics/kinematics_core*.so
+
+        '
+    - name: Run Alembic migrations (test DB)
+      run: alembic upgrade head
+    - name: Alembic single-head migration check
+      run: '# stdout can carry log lines; count only real "(head)" revision lines (stderr dropped).
+
+        HEADS=$(alembic heads 2>/dev/null | grep -c ''(head)'')
+
+        echo "alembic heads: $HEADS"
+
+        alembic heads 2>/dev/null
+
+        test "$HEADS" -eq 1 || { echo "ERROR: expected exactly 1 alembic head, found $HEADS"; exit 1; }
+
+        '
+    - name: Generate test fixtures and report what cannot be generated
+      continue-on-error: true
+      timeout-minutes: 40
+      run: python scripts/ci_generate_fixtures.py --run
+    - name: Every test file is assigned to exactly one shard
+      run: python scripts/ci/shard_tests.py --shards 4 --check
+    - name: Select this shard's files
+      run: 'python scripts/ci/shard_tests.py --shards 4 --shard ${{ matrix.shard }} --print-files --newline | tee shard-files.txt
+
+        echo "shard ${{ matrix.shard }} has $(wc -l < shard-files.txt) test files"
+
+        '
+    - name: Collect this shard's nodeids
+      run: 'pytest --collect-only -q --no-cov $(tr ''\n'' '' '' < shard-files.txt) > collect-shard.txt || { tail -40 collect-shard.txt; exit 1; }
+
+        grep -E ''^tests/'' collect-shard.txt | sort > nodeids-shard-${{ matrix.shard }}.txt
+
+        echo "shard ${{ matrix.shard }} collected $(wc -l < nodeids-shard-${{ matrix.shard }}.txt) nodeids"
+
+        test -s nodeids-shard-${{ matrix.shard }}.txt || { echo "ERROR: shard ${{ matrix.shard }} collected no nodeids"; exit 1; }
+
+        '
+    - name: Run pytest with coverage (shard ${{ matrix.shard }})
+      run: "# --durations names the slowest tests in this shard's log, so the next\n# change to the split can be aimed at what actually takes the time.\npytest $(tr '\\n' ' ' < shard-files.txt) \\\n  --cov=src/suspensionlab \\\n  --cov-report= \\\n  --durations=25 \\\n  --junitxml=junit-shard-${{ matrix.shard }}.xml \\\n  -q\n"
+    - name: Pack this shard's coverage data
+      if: always()
+      run: "if [ -f .coverage.shard${{ matrix.shard }} ]; then\n  tar -czf coverage-shard-${{ matrix.shard }}.tgz .coverage.shard${{ matrix.shard }}\nelse\n  echo \"no coverage data written by this shard\"\nfi\n"
+    - name: Upload this shard's nodeids and coverage
+      if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+      with:
+        name: python-shard-${{ matrix.shard }}
+        path: 'nodeids-shard-${{ matrix.shard }}.txt
+
+          junit-shard-${{ matrix.shard }}.xml
+
+          coverage-shard-${{ matrix.shard }}.tgz
+
+          '
+        if-no-files-found: error
+  shard-proof-aggregate:
+    name: Shard proof totals
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    needs:
+    - test-python-shards
+    if: always()
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: susplab
+          POSTGRES_PASSWORD: test_password
+          POSTGRES_DB: suspensionlab_test
+        options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
+        ports:
+        - 5432:5432
+      redis:
+        image: redis:7-alpine
+        options: --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
+        ports:
+        - 6379:6379
+    env:
+      DATABASE_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_PG_ADMIN_URL: postgresql+asyncpg://susplab:test_password@localhost:5432/suspensionlab_test
+      SL_TEST_RELAX_FK: '1'
+      REDIS_URL: redis://localhost:6379/0
+      ENVIRONMENT: DEV
+      JWT_SECRET_KEY: 0c2846b730c45e6e191be042bdabbac41a7f85f40173933bcbf2eb79abc451ac
+      SL_INSTANCE_MEMORY_MB: '8192'
+    steps:
+    - name: Every shard must have passed
+      if: needs.test-python-shards.result != 'success'
+      run: 'echo "ERROR: the shard matrix finished ''${{ needs.test-python-shards.result }}'', so the suite is not green."
+
+        echo "The failing shard and its test are named in the run above; this job refuses to report the suite as passing."
+
+        exit 1
+
+        '
+    - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      with:
+        fetch-depth: 0
+    - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
+      with:
+        python-version: ${{ env.PYTHON_VERSION }}
+        cache: pip
+    - name: Collect the whole suite
+      run: 'pytest --collect-only -q --no-cov tests/ > collect-all.txt || { tail -40 collect-all.txt; exit 1; }
+
+        grep -E ''^tests/'' collect-all.txt | sort > nodeids-all.txt
+
+        echo "the whole tree collects $(wc -l < nodeids-all.txt) nodeids"
+
+        '
+    - uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16
+      with:
+        pattern: python-shard-*
+        merge-multiple: true
+        path: shards
+    - name: The shards collected the whole suite, once each
+      run: "python scripts/ci/shard_tests.py --verify-union nodeids-all.txt \\\n  shards/nodeids-shard-1.txt \\\n  shards/nodeids-shard-2.txt \\\n  shards/nodeids-shard-3.txt \\\n  shards/nodeids-shard-4.txt\n"
+    - name: Report the suite's totals across the shards
+      run: 'python scripts/ci/shard_tests.py --counts shards/junit-shard-1.xml shards/junit-shard-2.xml shards/junit-shard-3.xml shards/junit-shard-4.xml | tee shard-totals.txt
+
+        '
+    - name: Combine shard coverage and enforce the floor
+      run: 'for f in shards/coverage-shard-*.tgz; do tar -xzf "$f"; done
+
+        ls -la .coverage.shard* || { echo "ERROR: no shard wrote coverage data"; exit 1; }
+
+        coverage combine
+
+        coverage report --fail-under=70
+
+        coverage xml -o coverage.xml
+
+        '
