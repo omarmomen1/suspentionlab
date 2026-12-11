@@ -29,7 +29,11 @@ describe("the terrain panel draws a picture for every circuit", () => {
     const html = renderToStaticMarkup(h(TerrainElevation3D, { trace: trace([0, 0, 0]) }));
     expect(html).toContain('data-testid="terrain-3d"');
     expect(html).toContain('data-testid="terrain-no-elevation"');
-    expect(html).toContain("the ribbon is drawn flat and z is not measured");
+    expect(html).toContain("turn on Include Elevation (Spa) and run again");
+    // Nothing is exaggerated when the ribbon is flat, so no vertical scale is claimed.
+    expect(html).not.toContain('data-testid="terrain-exaggeration"');
+    // And the panel does not open with a status word that reads as a failure.
+    expect(html).not.toContain("Not available");
   });
 
   it("mounts the 3D view for a trace with no z channel at all", () => {
@@ -42,6 +46,7 @@ describe("the terrain panel draws a picture for every circuit", () => {
     const html = renderToStaticMarkup(h(TerrainElevation3D, { trace: trace([418, 424, 419]) }));
     expect(html).toContain('data-testid="terrain-3d"');
     expect(html).not.toContain('data-testid="terrain-no-elevation"');
+    expect(html).toContain('data-testid="terrain-exaggeration"');
   });
 
   it("still says nothing it cannot draw when there is no plan view at all", () => {
