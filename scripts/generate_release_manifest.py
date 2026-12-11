@@ -27,11 +27,48 @@ def _version() -> str:
     return match.group(1)
 
 
+def _resolves(sha: str) -> bool:
+    """True when this commit object exists in the repository."""
+    if not sha:
+        return False
+    try:
+        subprocess.check_output(
+            ["git", "cat-file", "-e", f"{sha}^{{commit}}"],
+            cwd=ROOT,
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    except Exception:
+        return False
+
+
+def _on_head(sha: str) -> bool:
+    """True when this commit is in the history of HEAD, not merely in the object store.
+
+    A sha can resolve and still name a build nobody can reach from the release: a branch
+    tip that was never merged, for instance. A manifest is a claim about what was built, so
+    it has to name a commit in the history a reader of this release actually has.
+    """
+    try:
+        subprocess.check_output(
+            ["git", "merge-base", "--is-ancestor", sha, "HEAD"],
+            cwd=ROOT,
+            stderr=subprocess.DEVNULL,
+        )
+        return True
+    except Exception:
+        return False
+
+
 def _git_commit() -> str:
     try:
-        return subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+        sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
     except Exception:
         return "UNKNOWN"
+    # Never record a commit this repository cannot resolve: UNKNOWN is honest, a sha that
+    # nobody can look up is a plausible lie.
+    return sha if _resolves(sha) else "UNKNOWN"
 
 
 def _python_requires() -> str:
@@ -88,6 +125,13 @@ def main() -> int:
         recorded = str(current.get("git_commit", ""))
         if not re.fullmatch(r"[0-9a-f]{40}", recorded):
             drift["git_commit"] = (recorded, "a 40-char commit SHA")
+        elif not _resolves(recorded):
+            # The guard that used to sit here accepted any 40 hex characters, so a sha from
+            # a branch that was never merged passed while naming a build no reader could
+            # look up. Resolvable, or the manifest is wrong.
+            drift["git_commit"] = (recorded, "a commit that exists in this repository")
+        elif not _on_head(recorded):
+            drift["git_commit"] = (recorded, "a commit in the history of HEAD")
         if drift:
             print("release_manifest.json is stale:", json.dumps(drift, indent=2))
             return 1
