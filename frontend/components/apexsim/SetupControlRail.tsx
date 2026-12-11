@@ -55,6 +55,18 @@ const EDITABLE_FIELDS: EditableField[] = [
   { key: "aero_cla_rear_m2", label: "Rear Aero ClA", unit: "m²", step: 0.05, min: 0.0, max: 6.0 },
 ];
 
+/**
+ * A circuit's name with its length, unless the name already ends in one.
+ *
+ * The presets endpoint names its tracks "Silverstone GP (5891 m)" and carries length_m as well, so
+ * appending unconditionally painted "Silverstone GP (5891 m) (5891 m)" in the selector. The length
+ * is added only when the name does not already end in it.
+ */
+function withLength(name: string, lengthM: number): string {
+  const stated = /\(\s*\d[\d,.]*\s*m\s*\)\s*$/i.test(name);
+  return stated ? name : `${name} (${lengthM.toFixed(0)} m)`;
+}
+
 const FALLBACK_TRACK_OPTIONS = [
   { id: "ref-spa-francorchamps", label: "Spa-Francorchamps GP (7004 m)" },
   { id: "ref-silverstone-gp", label: "Silverstone GP (5891 m)" },
@@ -108,7 +120,7 @@ export default function SetupControlRail({
     presets?.tracks && presets.tracks.length > 0
       ? presets.tracks.map((t, idx) => ({
           id: t.track_id ?? FALLBACK_TRACK_OPTIONS[idx]?.id ?? t.name,
-          label: `${t.name} (${t.length_m.toFixed(0)} m)`,
+          label: withLength(t.name, t.length_m),
         }))
       : FALLBACK_TRACK_OPTIONS;
 
