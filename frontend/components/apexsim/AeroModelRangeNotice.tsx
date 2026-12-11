@@ -1,16 +1,19 @@
 /**
- * What the Studio says about ride height on an ApexSim lap.
+ * What the Studio says about ride height on an ApexSim lap, in two pieces.
  *
- * ApexSim's aero has one fixed lift-area coefficient per axle and no ride-height dependence, so this
- * is not a warning about a bound the map crossed: there is no map on this path and no bound to
- * cross. What the notice does is state the heights the lap actually ran at, say in the same clause
- * that the datum behind them is an assumption, explain that the aero number cannot respond to them,
- * and give the bump-stop margin, which is the one quantity here that is measured and that does
- * change with ride height.
+ * `aeroModelRangeRows` is provenance and is always present: this model's aero is one fixed
+ * lift-area coefficient per axle with no ride-height dependence, and the ride heights come from the
+ * preset's assumed static datum minus suspension travel. A property that is true on every lap
+ * belongs with the vehicle and the circuit, not in a warning.
  *
- * Every figure comes from the run. Nothing is typed in, so a preset that changes its static datum
- * changes the sentence without anyone editing it. There is no percentage, no fit error and no
- * accuracy figure: none of those exist on this path and quoting one would invent a measurement.
+ * `aeroBumpStopSentence` is the warning, and it fires only when the run actually ran out of
+ * suspension travel. That margin is computed against the preset's assumed bump travel, so the card
+ * says so itself: it reports that the model ran out of travel, not that the car hit its stops. The
+ * card carries its own provenance because that is the whole reason it is allowed a triangle.
+ *
+ * Every figure comes from the run and from the manifest it was given. Nothing is typed in, so a
+ * preset that changes its assumptions changes these sentences without anyone editing them. There is
+ * no percentage, no fit error and no accuracy figure: none of those exist on this path.
  */
 import { AlertTriangle } from "lucide-react";
 
@@ -18,37 +21,49 @@ import type { AeroModelRange } from "../../lib/apexsimClient";
 
 const mm = (m: number, places = 2) => (m * 1000).toFixed(places);
 
-export function aeroModelRangeSentence(range: AeroModelRange | null | undefined): string | null {
-  const front = range?.front;
-  if (!front || front.lowest_m === null || front.lowest_m === undefined) return null;
-  const corner = front.lowest_corner ?? "front";
+const datumClause = (range: AeroModelRange | null | undefined): string => {
   const datum = range?.datum;
-  const datumMm = datum?.value_m != null ? mm(datum.value_m, 0) : null;
-  const assumed = datum?.is_assumed
-    ? datum?.reason
-      ? `, recorded in the vehicle manifest as an assumption: ${datum.reason}`
-      : ", recorded in the vehicle manifest as an assumption"
-    : datum?.reason
-      ? `, recorded in the vehicle manifest as ${datum.reason}`
+  if (datum?.value_m == null) return "";
+  const assumed = datum.is_assumed
+    ? datum.reason
+      ? `, assumed: ${datum.reason}`
+      : ", assumed"
+    : datum.reason
+      ? `, ${datum.reason}`
       : "";
+  return `, from a static datum of ${mm(datum.value_m, 0)} mm${assumed}`;
+};
+
+/** The two provenance rows. Empty when there is no run or no logged ride heights. */
+export function aeroModelRangeRows(
+  range: AeroModelRange | null | undefined,
+): Array<{ label: string; value: string }> {
+  const front = range?.front;
+  if (!front || front.lowest_m === null || front.lowest_m === undefined) return [];
+  const corner = front.lowest_corner ?? "front";
+  return [
+    { label: "Aero model", value: "fixed lift-area coefficient per axle, no ride-height dependence" },
+    {
+      label: "Front ride height",
+      value: `${mm(front.lowest_m)} mm at the ${corner}${datumClause(range)}`,
+    },
+  ];
+}
+
+/** The warning sentence, only when the run ran out of bump-stop travel. */
+export function aeroBumpStopSentence(range: AeroModelRange | null | undefined): string | null {
   const bump = range?.bump;
-  let bumpClause = "";
-  if (bump && bump.corners_total > 0) {
-    bumpClause =
-      bump.corners_exhausted > 0
-        ? ` Bump-stop margin ran out on ${bump.corners_exhausted} of ${bump.corners_total} corners.`
-        : bump.smallest_m != null
-          ? ` Bump-stop margin reached ${mm(bump.smallest_m)} mm at its smallest, at the ` +
-            `${bump.smallest_corner}, so the car stayed off its stops.`
-          : "";
-  }
+  if (!bump || bump.corners_total <= 0 || bump.corners_exhausted <= 0) return null;
+  const smallest =
+    bump.smallest_m != null && bump.smallest_corner
+      ? `, smallest ${mm(bump.smallest_m)} mm at the ${bump.smallest_corner}`
+      : "";
   return (
-    `Front ride height reached ${mm(front.lowest_m)} mm at the ${corner} on this lap` +
-    (datumMm ? `, from a static front datum of ${datumMm} mm${assumed}, minus suspension travel` : "") +
-    `. This model's aero is one fixed lift-area coefficient per axle with no ride-height ` +
-    `dependence, so the downforce figure here is arithmetic from speed and that coefficient: it ` +
-    `cannot respond to these heights and is not a prediction about the car.` +
-    bumpClause
+    `Bump-stop margin ran out on ${bump.corners_exhausted} of ${bump.corners_total} corners` +
+    `${smallest}. That margin is measured against this preset's assumed bump travel, which carries ` +
+    `no bump-stop data: it says the model ran out of travel, not that the car hit its stops. The ` +
+    `aero cannot respond to ride height, so the downforce figure on this lap is arithmetic rather ` +
+    `than a prediction about the car.`
   );
 }
 
@@ -57,7 +72,7 @@ export default function AeroModelRangeNotice({
 }: {
   range: AeroModelRange | null | undefined;
 }) {
-  const sentence = aeroModelRangeSentence(range);
+  const sentence = aeroBumpStopSentence(range);
   if (!sentence) return null;
   return (
     <div
@@ -70,7 +85,7 @@ export default function AeroModelRangeNotice({
           aria-hidden="true"
         />
         <span className="mr-1.5 font-mono text-[10px] font-bold tracking-wider text-slate-300">
-          RIDE HEIGHT AND THE AERO MODEL
+          BUMP STOPS
         </span>
         {sentence}
       </p>

@@ -34,7 +34,7 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
-import AeroModelRangeNotice from "../../components/apexsim/AeroModelRangeNotice";
+import AeroModelRangeNotice, { aeroModelRangeRows } from "../../components/apexsim/AeroModelRangeNotice";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
 import CircuitMapPanel from "../../components/apexsim/CircuitMapPanel";
 import TelemetryStripPanel from "../../components/apexsim/TelemetryStripPanel";
@@ -600,6 +600,12 @@ export default function ApexSimStudioPage() {
                 <dt className="text-gray-400">Setup overrides</dt>
                 <dd className="font-mono text-gray-100">{Object.keys(overrides).length}</dd>
               </div>
+              {aeroModelRangeRows(simResult?.aero_model_range).map((row) => (
+                <div key={row.label} className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">{row.label}</dt>
+                  <dd className="font-mono text-gray-100">{row.value}</dd>
+                </div>
+              ))}
             </dl>
           </StudioCard>
         </>
