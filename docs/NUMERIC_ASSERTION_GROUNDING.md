@@ -44,6 +44,21 @@ The number above does not move. 1712 was always a cap rather than a count to hit
 not rewritten to match a fresh measurement - that would be the same tautology as setting the
 ceiling to whatever the tree happens to weigh today.
 
+## The two counters
+
+The gate reports two counters on every run, because one combined number lets growth in one kind
+hide inside a total.
+
+- **bare** = ungrounded + circular. A literal with nothing behind it, or a value the code under
+  test produced. Charged tightly.
+- **cited** = citation. The test or file names a source that nothing verifies. Bounded loosely.
+
+Their ceilings are declared here as `bare-literal ceiling: N` and `cited ceiling: N`. Neither is
+declared yet, so both counters are reported and neither is enforced; the combined
+`ungrounded ceiling` above stays the enforced backstop, and green means what it meant before. When
+both new ceilings are declared the check fails if either is exceeded. The ceilings are the owner's
+numbers and are not set by the change that introduced the counters.
+
 ### The one counted assertion the phase3h42 conclusion fix adds
 
 `tests/test_phase3h42_numerical_convergence.py::test_distinction_verdict` compares the first-order
