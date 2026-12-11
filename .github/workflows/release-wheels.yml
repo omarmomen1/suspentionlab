@@ -3,7 +3,7 @@ name: Release wheels
 # Wheels for a release: ubuntu, windows and macOS, one artifact set.
 #
 # Why this file exists instead of a tag trigger on ci.yml: adding `tags:` to ci.yml's push
-# trigger would also fire build-images, the vulnerability scan and Deploy to EKS on a tag.
+# trigger would also fire build-images and the vulnerability scan on a tag.
 # This workflow builds artifacts and stops. It has no deploy job and no AWS credentials.
 #
 # Why macOS lives here: the macos-latest leg in ci.yml is cancelled by something outside our
