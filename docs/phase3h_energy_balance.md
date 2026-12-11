@@ -18,9 +18,9 @@
 
 ### 2. Kinetic Energy Verification & Residual Closure
 
-$$\Delta E_{kin, body} = \frac{1}{2} m \left(u(t_{end})^2 - u(t_0)^2\right) = -161391.72\text{ J}$$
-$$W_{chassis, net} = \\int m \cdot u \cdot \frac{du}{dt} dt = -161492.65\text{ J}$$
+$$\Delta E_{kin, body} = \frac{1}{2} m \left(u(t_{end})^2 - u(t_0)^2\right) = -172471.44\text{ J}$$
+$$W_{chassis, net} = \\int m \cdot u \cdot \frac{du}{dt} dt = -172569.63\text{ J}$$
 
-- **Absolute Residual Energy Error**: **$100.94\text{ J}$**
-- **Relative Energy Closure Error**: **$0.063\%$**
+- **Absolute Residual Energy Error**: **$98.19\text{ J}$**
+- **Relative Energy Closure Error**: **$0.057\%$**
 - **First-Principles Energy Gate**: **`CONFIRMED (Closure error < 0.1%)`**
