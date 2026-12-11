@@ -154,6 +154,7 @@ export default function WorkspaceStatusBar() {
               label="Active Vehicle"
               value={shownVehicle.name}
               max={20}
+              maxWide={64}
               className="font-semibold text-white"
             />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
@@ -171,6 +172,7 @@ export default function WorkspaceStatusBar() {
               label="Active Setup"
               value={setup.name}
               max={18}
+              maxWide={64}
               className="font-medium text-gray-200"
             />
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
@@ -193,6 +195,7 @@ export default function WorkspaceStatusBar() {
               label={describeTrackLike(track.name).kind}
               value={track.name}
               max={16}
+              maxWide={64}
               className="font-medium text-gray-200"
             />
             {trackIsDefault ? (
