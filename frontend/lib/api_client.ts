@@ -1944,6 +1944,15 @@ export interface ParetoFrontierResponse {
   candidates_shipped?: number;
   candidates_truncated?: boolean;
   candidates_note?: string | null;
+  /** The road this sweep was optimised on, echoed by the service from the profile it used. */
+  road_profile?: {
+    profile_type?: string;
+    iso_class?: string;
+    amplitude?: number;
+    frequency?: number;
+    duration?: number;
+    speed_mps?: number;
+  } | null;
   validation_state: string;
   solver: string;
 }
