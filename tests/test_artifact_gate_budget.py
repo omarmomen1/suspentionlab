@@ -53,10 +53,17 @@ def test_the_ledger_pins_every_declared_artifact_and_its_reason():
 
     ledger = load_ledger()
     declared = ledger["artifacts"]
+    # Judged as a clean clone sees it, not as this working tree does. The measured-data job fetches
+    # the licensed CSV into data/external/, and on the strength of that file being present every
+    # artifact that needs it looked generatable, so the ledger failed the job for pinning exactly the
+    # artifacts it must pin. The ledger is a statement about the repository; a file a workflow step
+    # downloads is not part of it. The runtime question - is this artifact absent, so a failure that
+    # names it is unproven rather than real - still uses why_unprovable, where presence is the point.
     for a in discover():
-        if a.why_unprovable:
+        reason = a.why_unprovable_in_a_clean_clone
+        if reason:
             assert a.path in declared, f"{a.path} is missing from tests/unproven_artifacts.json"
-            assert declared[a.path] == a.why_unprovable
+            assert declared[a.path] == reason
         else:
             assert a.path not in declared, f"{a.path} is listed unprovable but could be generated"
 
