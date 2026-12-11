@@ -354,7 +354,7 @@ export default function SetupReportsPage() {
             Price and terms
           </h2>
           <div className="mt-6 rounded-2xl border border-signal/40 bg-panel p-6">
-            <div className="text-xs uppercase tracking-[0.14em] text-signal">Available today</div>
+            <div className="text-xs uppercase tracking-[0.14em] text-signal">Start here</div>
             <div className="font-mono text-3xl text-white mt-3">
               EUR 40
               <span className="text-sm text-zinc-400 ml-2 font-sans">
@@ -362,9 +362,8 @@ export default function SetupReportsPage() {
               </span>
             </div>
             <p className="text-sm text-zinc-400 mt-3 leading-relaxed max-w-2xl">
-              The small version, and the only thing you can order right now: send the numbers you
-              already have, get ride frequencies, roll stiffness share and three ranked changes
-              back within a day.
+              The fastest way to see how the numbers come back: one car, one page, 24 hours. The
+              full report and the three-report pack are the same analysis at more depth.
             </p>
             <a
               href={SNAPSHOT_URL}
