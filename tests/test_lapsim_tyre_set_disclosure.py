@@ -38,7 +38,8 @@ def test_absent_coefficients_name_the_generic_set(monkeypatch):
 
     note = routes._tyre_set_assumption(None)
     assert note["tire_set_source"] == "generic_default"
-    assert "not a measurement of this car" in note["tire_set"]
+    assert "generic set that ships with the solver" in note["tire_set"]
+    assert "derived from it" in note["tire_set"]
     assert "tire_calibration" not in note
 
 

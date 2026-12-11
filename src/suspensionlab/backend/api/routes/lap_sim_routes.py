@@ -85,8 +85,8 @@ PRODUCT_TIRE_CALIBRATION_PROVENANCE = (
 # way to tell which coefficients produced it. This statement rides in model_assumptions, which all four
 # responses that apply the calibration now carry.
 TYRE_SET_ASSUMED_MESSAGE = (
-    "Tyre coefficients were not supplied: the generic set that ships with the solver was used, which is "
-    "not a measurement of this car. The lap time, the lateral g and the tyre envelopes are derived from it."
+    "Tyre coefficients were not supplied: the generic set that ships with the solver was used. The lap "
+    "time, the lateral g and the tyre envelopes are derived from it."
 )
 TYRE_SET_SUPPLIED_MESSAGE = (
     "Tyre coefficients were supplied in this request and used as written, apart from the product "
@@ -116,8 +116,8 @@ def _tyre_set_assumption(v_input) -> Dict[str, str]:
     if scale != 1.0:
         note["tire_calibration"] = (
             f"The coefficients in effect were scaled by the product tyre calibration factor {scale:g} "
-            f"({PRODUCT_TIRE_CALIBRATION_VERSION}, dataset {PRODUCT_TIRE_CALIBRATION_DATASET}), so they are "
-            "not the coefficient set as written, whether or not one was supplied."
+            f"({PRODUCT_TIRE_CALIBRATION_VERSION}), so they are not the coefficient set as written, "
+            "whether or not one was supplied."
         )
     return note
 
