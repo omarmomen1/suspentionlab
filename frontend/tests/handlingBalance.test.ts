@@ -9,9 +9,11 @@ import { describe, expect, it } from "vitest";
 import {
   barStepRows,
   kusAtG,
+  kusAtLimitHeroLabel,
   kusAtLimitLabel,
   KUS_AT_LIMIT_DEFAULT_RC_LABEL,
   KUS_AT_LIMIT_KC_LABEL,
+  KUS_AT_LIMIT_UNSOLVED_LABEL,
   KUS_LIMIT_READING_G,
 } from "../lib/handlingBalance";
 
@@ -63,6 +65,37 @@ describe("barStepRows", () => {
     const limit = barStepRows(soft, short).find((r) => r.key === "kus_limit")!;
     expect(limit.after).toBeNull();
     expect(limit.change).toBeNull();
+  });
+});
+
+describe("kusAtLimitHeroLabel", () => {
+  // The sentence the handling diagram route emits when no K&C LUT supplies rc_f / rc_r.
+  const defaulted = ["Roll center heights defaulted (0.05 m front / 0.06 m rear) without a K&C LUT."];
+
+  it("names no source before a solve has returned a notice", () => {
+    const label = kusAtLimitHeroLabel(false, []);
+    expect(label).toBe(KUS_AT_LIMIT_UNSOLVED_LABEL);
+    expect(label).toBe("Understeer at 1 G, RC not known yet");
+    expect(label).not.toContain("K&C");
+    expect(label).not.toContain("default");
+  });
+
+  it("still refuses to quote 1 G bare before a solve", () => {
+    expect(kusAtLimitHeroLabel(false, null).startsWith("Understeer at 1 G, ")).toBe(true);
+    expect(kusAtLimitHeroLabel(false, undefined)).not.toBe("Understeer at 1 G");
+  });
+
+  it("leaves every post-solve label exactly as kusAtLimitLabel gives it", () => {
+    expect(kusAtLimitHeroLabel(true, defaulted)).toBe(KUS_AT_LIMIT_DEFAULT_RC_LABEL);
+    expect(kusAtLimitHeroLabel(true, [])).toBe(KUS_AT_LIMIT_KC_LABEL);
+    expect(kusAtLimitHeroLabel(true, null)).toBe(KUS_AT_LIMIT_KC_LABEL);
+    expect(kusAtLimitHeroLabel(true, ["Roll center migration not modeled."])).toBe(KUS_AT_LIMIT_KC_LABEL);
+  });
+
+  it("is what the handling page calls, with the diagram state, so the label cannot come back", () => {
+    const page = readFileSync(path.resolve(process.cwd(), "app/handling/page.tsx"), "utf8");
+    expect(page).toContain("kusAtLimitHeroLabel(Boolean(diagramData), assumptionsWarnings)");
+    expect(page).not.toContain("kusAtLimitLabel(assumptionsWarnings)");
   });
 });
 
