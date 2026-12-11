@@ -65,12 +65,14 @@ export default function UserMenu() {
   if (!user) {
     return (
       <div className="flex items-center gap-2">
+        {/* The text was the whole hit area: 39x16 px on a phone, with no padding and no larger
+            clickable ancestor. It keeps its look and gains a target a thumb can hit. */}
         <Link href="/auth/login"
-          className="text-xs text-gray-300 hover:text-white transition-colors font-medium">
+          className="inline-flex min-h-[44px] items-center -my-2 text-xs text-gray-300 hover:text-white transition-colors font-medium">
           Sign In
         </Link>
         <Link href="/auth/register"
-          className="text-xs px-3 py-1.5 bg-signal text-carbon font-bold rounded-lg border border-signal
+          className="inline-flex min-h-[44px] items-center px-3 -my-2 text-xs bg-signal text-carbon font-bold rounded-lg border border-signal
             hover:bg-[#d6f56e] transition-colors">
           Get Started
         </Link>
