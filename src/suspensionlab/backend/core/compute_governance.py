@@ -666,10 +666,7 @@ async def inline_compute_guard(
             pass
         raise HTTPException(
             status_code=402,
-            detail=(
-                f"Monthly simulation quota reached ({quota}/{quota} on the {user.plan} plan "
-                f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
-            ),
+            detail=_quota_detail(int(used) - 1, quota, user.plan),
         )
 
     try:
