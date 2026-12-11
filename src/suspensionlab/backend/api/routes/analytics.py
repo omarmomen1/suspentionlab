@@ -61,8 +61,71 @@ async def analyze_report(payload: RaceEngineerRequest):
 
 @router.post("/analyze/verdict", response_model=VerdictResponse)
 async def analyze_verdict(payload: VerdictRequest):
-    """Generate setup verdict from simulation KPIs + optimizer output."""
+    """Generate setup verdict from simulation KPIs + optimizer output.
+
+    A run past critical damping has no sprung damping ratio to judge: the solver
+    answers zeta_s = None, because that mode's poles are real and there is no ratio
+    to read. decision_engine's damping rule compares the ratio to its 0.25 and 0.65
+    guidelines, so the case cannot be scored at all, and a score invented for it
+    would be a fabricated number. The route answers the case here, in the words the
+    quarter-car report and the history row already use, and reports no score.
+    """
     try:
+        # Answered before decision_engine is called. With no damping ratio there is
+        # nothing for its thresholds to compare, and None reaches them as a TypeError
+        # rather than a verdict.
+        if payload.kpis.zeta_s is None:
+            # zeta_s is Optional, so None is two different statements: the solver's own
+            # answer for an overdamped mode (the field was sent as null), or a caller
+            # who left it out. Only the first says anything about the car, and a verdict
+            # must not assert a physical state the request never reported.
+            if "zeta_s" in payload.kpis.model_fields_set:
+                status = "OVERDAMPED"
+                headline = "OVERDAMPED: DAMPING RATIO NOT IDENTIFIABLE"
+                message = (
+                    "The sprung-mass mode has real poles (no oscillation), so a damping "
+                    "ratio is not defined for this run and the damping guidelines cannot be "
+                    "applied. No confidence score is reported for a setup with no damping "
+                    "ratio to judge."
+                )
+                action = (
+                    "Reduce overall damping, especially compression, until the mode becomes "
+                    "oscillatory (a damping ratio of about 0.4 to 0.6). The travel and "
+                    "transmissibility figures are still measured and still apply."
+                )
+                not_evaluated = [
+                    "Confidence was not computed: the run is overdamped, so the solver "
+                    "reports no sprung damping ratio (zeta_s is null) and the damping sanity "
+                    "penalty could not be applied."
+                ]
+            else:
+                status = "NOT_EVALUATED"
+                headline = "NOT EVALUATED: NO DAMPING RATIO WAS SUPPLIED"
+                message = (
+                    "The request carried no sprung damping ratio (zeta_s). This route does "
+                    "not assume one, because a substituted value would be scored as a setup "
+                    "nobody measured. No confidence score is reported without a damping ratio "
+                    "to judge."
+                )
+                action = (
+                    "Send the sprung damping ratio the quarter-car solver reported, or null "
+                    "if that mode is overdamped, and the verdict can be scored."
+                )
+                not_evaluated = [
+                    "Confidence was not computed: the request supplied no sprung damping ratio "
+                    "(zeta_s was absent), so the damping sanity penalty could not be applied."
+                ]
+            return VerdictResponse(
+                status=status,
+                headline=headline,
+                message=message,
+                action=action,
+                score=None,
+                score_label="Not Computable",
+                not_evaluated=not_evaluated,
+                complete=False,
+            )
+
         result = _reconstruct_result(payload.kpis)
         
         params = None
