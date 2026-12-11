@@ -384,6 +384,7 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
         # reach a consumer under the name "sector times".
         d.pop("sector_times_s", None)
         d.pop("sector_times", None)
+        d["lap_is_cyclic"] = bool(result.solver_converged and result.lap_completed)
         if not result.lap_completed:
             d["solver_converged"] = False
             d["lap_time_s"] = None
@@ -407,6 +408,9 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
                 getattr(result, "solver_converged", True) and getattr(result, "lap_completed", True)
             ),
             "solver_warnings": list(getattr(result, "solver_warnings", []) or []),
+            # Machine-readable, so a consumer does not have to parse a sentence to know the numbers
+            # describe a run that is not a cyclic lap.
+            "lap_is_cyclic": False,
             "lap_time_s": None,
             "total_time_s": None,
             "max_speed_kmh": result.max_speed_kmh,
@@ -482,6 +486,9 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
         },
         # Diagnostics and transparency metadata
         "solver_converged":    result.solver_converged,
+        # True only when the run both completed and closed. The numbers are still reported either way;
+        # this flag says whether they describe a cyclic lap.
+        "lap_is_cyclic":       bool(result.solver_converged and getattr(result, "lap_completed", True)),
         "solver_warnings":     result.solver_warnings,
         "model_assumptions":   result.model_assumptions.to_dict() if hasattr(result, "model_assumptions") and hasattr(result.model_assumptions, "to_dict") else {},
         "simulation_metadata": result.simulation_metadata.to_dict() if hasattr(result, "simulation_metadata") and hasattr(result.simulation_metadata, "to_dict") else {},

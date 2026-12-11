@@ -2049,6 +2049,7 @@ class ClosedLoopSimResult:
             "setup_surface":        self.setup_surface,
             # Wave 14: a diverged or incomplete solve must never read as a lap.
             "solver_converged":     bool(self.solver_converged),
+            "lap_is_cyclic":        bool(self.solver_converged and self.lap_completed),
             "lap_completed":        bool(self.lap_completed),
             "solver_warnings":      list(self.solver_warnings),
         }
