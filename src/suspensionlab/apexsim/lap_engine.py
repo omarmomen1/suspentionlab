@@ -89,6 +89,20 @@ class LapConfig:
     travel_table_points: int = 41
 
 
+# A lap is cyclic only when the speed at the start/finish line agrees with the speed coming back to
+# it. closure_tolerance_ms above tests the iteration; this tests the lap. The threshold is a fraction
+# of v(0) and is deliberately not a solver tolerance: it cannot be satisfied by iterating longer, and
+# a test pins it so it cannot be widened to make a track pass.
+#
+# The value comes from what this engine's own tracks do, measured on the presets that ship with it.
+# Tracks that close land at 0.000 % (Silverstone with both presets, the FSAE endurance track with the
+# FSAE preset) and 1.095 % (the elevation circuit with GT3). Tracks that do not land at 6.465 % (the
+# FSAE endurance track with GT3), 13.461 % (Spa with FSAE) and 18.634 % (Spa with GT3). 2 % sits in
+# that empty band, so it separates the two groups without being fitted to either. It excludes Spa
+# with both presets and the FSAE endurance track with the GT3 preset.
+SEAM_CLOSURE_LIMIT_PCT = 2.0
+
+
 @dataclass
 class LapResult:
     """Everything one run produced, including what it could not verify."""
@@ -107,6 +121,7 @@ class LapResult:
     seam_gap_ms: float  # |v(0) - v(end)|, the speed change across the start/finish segment
     seam_gap_pct: float  # that gap as a percentage of v(0)
     seam_excess_ms2: float  # how far the seam segment exceeds the longitudinal limit
+    seam_closed: bool  # whether |v(0) - v(end)| is inside SEAM_CLOSURE_LIMIT_PCT
     lap_completed: bool
     solver_warnings: List[str]
     passes_used: int
@@ -150,6 +165,7 @@ class LapResult:
             "seam_speed_change_ms": self.seam_speed_change_ms,
             "seam_gap_ms": self.seam_gap_ms,
             "seam_gap_pct": self.seam_gap_pct,
+            "seam_closed": self.seam_closed,
             "seam_excess_ms2": self.seam_excess_ms2,
             "lap_completed": self.lap_completed,
             "solver_warnings": list(self.solver_warnings),
@@ -680,23 +696,51 @@ class ApexLapEngine:
             ):
                 break
 
-        solver_converged = bool(
+        # Iteration convergence: v(0) and every node stopped moving between passes.
+        iteration_converged = bool(
             math.isfinite(seam_speed_change)
             and math.isfinite(pass_change)
             and seam_speed_change <= self.config.closure_tolerance_ms
             and pass_change <= self.config.closure_tolerance_ms
         )
         finite = np.all(np.isfinite(speed)) and np.all(speed > 0.0)
+
+        # Physical closure: a converged iteration can still leave the lap open, because the pass
+        # loop stops when v(0) stops moving, not when v(end) meets it. The gap is computed here,
+        # before the verdict, so the verdict can depend on it.
+        seam_gap_ms = float("nan")
+        seam_gap_pct = float("nan")
+        if finite and self.track.closed:
+            seam_gap_ms = abs(float(speed[0]) - float(speed[-1]))
+            seam_gap_pct = (
+                100.0 * seam_gap_ms / float(speed[0]) if float(speed[0]) > 0.0 else float("nan")
+            )
+        seam_closed = bool(
+            finite
+            and self.track.closed
+            and math.isfinite(seam_gap_pct)
+            and seam_gap_pct <= SEAM_CLOSURE_LIMIT_PCT
+        )
+        # A run reports converged only when it converged and the lap closes. Reporting the first
+        # while the second is false is how a lap that does not close came back looking like a result.
+        solver_converged = bool(iteration_converged and seam_closed)
         lap_completed = bool(finite and solver_converged)
         if not finite:
             warnings.append(
                 "the speed solution is non-finite or zero at one or more nodes; no lap time is reported"
             )
-        elif not solver_converged:
+        elif not iteration_converged:
             warnings.append(
                 "the seam speed was still moving by more than %.3f m/s per pass after %d passes; "
                 "the lap time is not converged"
                 % (self.config.closure_tolerance_ms, passes_used)
+            )
+        elif not seam_closed:
+            warnings.append(
+                "the lap does not close: the start/finish speeds differ by %.3f m/s, %.3f %% of v(0), "
+                "past the %.1f %% closure limit. The profile is not cyclic, so the lap time is the "
+                "integral of a lap the car cannot repeat"
+                % (seam_gap_ms, seam_gap_pct, SEAM_CLOSURE_LIMIT_PCT)
             )
 
         # final state at the converged profile
@@ -709,14 +753,8 @@ class ApexLapEngine:
         # the same longitudinal limit as every other one. Report its speed change
         # and whether it is physically consistent, rather than presenting the
         # seam speed's per-pass movement as a closure residual.
-        seam_gap_ms = float("nan")
-        seam_gap_pct = float("nan")
         seam_excess_ms2 = float("nan")
         if finite and self.track.closed:
-            seam_gap_ms = abs(float(speed[0]) - float(speed[-1]))
-            seam_gap_pct = (
-                100.0 * seam_gap_ms / float(speed[0]) if float(speed[0]) > 0.0 else float("nan")
-            )
             a_y_seam = float(speed[-1]) ** 2 * float(kappa_h[-1])
             a_needed = (float(speed[0]) ** 2 - float(speed[-1]) ** 2) / (2.0 * ds)
             cap = self._longitudinal_limit(
@@ -901,6 +939,7 @@ class ApexLapEngine:
             seam_gap_ms=seam_gap_ms,
             seam_gap_pct=seam_gap_pct,
             seam_excess_ms2=seam_excess_ms2,
+            seam_closed=seam_closed,
             lap_completed=lap_completed,
             solver_warnings=warnings,
             passes_used=passes_used,

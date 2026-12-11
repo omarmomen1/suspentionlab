@@ -85,7 +85,7 @@ SPA_PASS_CEILING = 9
 SOLVE_WALL_CEILING_S = 30.0
 
 
-def test_gt3_on_spa_converges_with_realistic_lap_time(record_property):
+def test_gt3_on_spa_does_not_report_a_converged_lap(record_property):
     tracks = reference_tracks()
     tires = reference_tires()
     gt3 = vehicle_presets()["preset-gt3-1300kg"]
@@ -127,8 +127,12 @@ def test_gt3_on_spa_converges_with_realistic_lap_time(record_property):
         f"liveness ceiling (process time {cpu_s:.3f} s). That ceiling is not a performance "
         f"claim; crossing it means the solve hung rather than that it is slow."
     )
-    assert res.solver_converged is True
-    assert res.lap_completed is True
+    # Spa does not close its seam at this preset (18.634 % of v(0) at the time of writing), so the run
+    # must not report converged. This test used to assert the opposite, which is what let a lap that
+    # does not close come back looking like a result.
+    assert res.seam_closed is False
+    assert res.solver_converged is False
+    assert res.lap_completed is False
     assert res.lap_time_s is not None
     assert 124.0 <= res.lap_time_s <= 155.0
     assert res.min_ground_clearance_m > 0.010
