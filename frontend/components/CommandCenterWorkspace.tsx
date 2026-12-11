@@ -801,7 +801,7 @@ export default function CommandCenterWorkspace() {
             <EngineeringCard
               title="Active Solvers & Running Experiments"
               subtitle="Real numerical runs from simulation repository"
-              badge={<EvidenceBadge state="SIMULATED" size="xs" />}
+              badge={<EvidenceBadge state={recentRuns.length > 0 ? "SIMULATED" : "UNVALIDATED"} size="xs" />}
               actions={
                 <Link
                   href="/report"
