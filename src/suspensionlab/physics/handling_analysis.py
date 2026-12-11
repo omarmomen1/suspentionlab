@@ -32,6 +32,13 @@ from suspensionlab.physics.handling_model import (
 )
 from suspensionlab.physics.magic_formula import calc_tire_forces
 
+# The gradient band inside which this diagram cannot tell the steer classes apart. +0.2 and
+# -0.2 deg/g sit on opposite sides of neutral and both fall inside it, so a label that picks
+# one of them asserts something the numbers do not carry. The value is the one this diagram
+# has always used; widening or narrowing it to make a particular car read correctly would be
+# fitting the label to an expected answer rather than reporting what the model computed.
+KUS_CLASS_BAND_DEG_PER_G = 0.3
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Dataclasses & Data Structures
@@ -65,7 +72,12 @@ class HandlingDiagramPoint:
     delta_fz_unsprung_r: float
     aero_downforce_f: float
     aero_downforce_r: float
-    state: str  # UNDERSTEER | NEUTRAL_STEER | OVERSTEER | FRONT_SATURATED | REAR_SATURATED
+    # UNDERSTEER | OVERSTEER | FRONT_SATURATED | REAR_SATURATED, or INDETERMINATE when the
+    # gradient is inside KUS_CLASS_BAND_DEG_PER_G and the point therefore cannot support a
+    # steer class. NEUTRAL_STEER is no longer emitted: it named a class for a value the
+    # diagram cannot resolve, which read as a definite verdict on an understeering car.
+    state: str
+    kus_class_band_deg_per_g: float = KUS_CLASS_BAND_DEG_PER_G
     # Per-wheel friction utilisation, |Fy| / Fz, from the same tire model and the same solved
     # slip angle that produced this point. The page used to scale the axle figure by 0.75,
     # 1.15, 0.78 and 1.08 to make four wheels look plausible; these are the solver's own
@@ -304,7 +316,7 @@ def compute_handling_diagram(
                 delta_fz_unsprung_r=0.0,
                 aero_downforce_f=F_aero_f,
                 aero_downforce_r=F_aero_r,
-                state="NEUTRAL_STEER"
+                state="INDETERMINATE"
             ))
             continue
 
@@ -371,12 +383,15 @@ def compute_handling_diagram(
             st = "FRONT_SATURATED"
         elif sat_r:
             st = "REAR_SATURATED"
-        elif kus_deg_per_g > 0.3:
+        elif kus_deg_per_g > KUS_CLASS_BAND_DEG_PER_G:
             st = "UNDERSTEER"
-        elif kus_deg_per_g < -0.3:
+        elif kus_deg_per_g < -KUS_CLASS_BAND_DEG_PER_G:
             st = "OVERSTEER"
         else:
-            st = "NEUTRAL_STEER"
+            # Inside the band the diagram cannot tell understeer from oversteer, so it says so
+            # instead of naming the nearest class. The gradient itself is still reported on the
+            # point, and the band is reported with it.
+            st = "INDETERMINATE"
 
         points.append(HandlingDiagramPoint(
             ay_g=round(float(ay_g_val), 4),
@@ -421,6 +436,29 @@ def compute_handling_diagram(
     else:
         kus_linear = float(points[1].kus_deg_per_g) if len(points) > 1 else 0.0
 
+    # The steer class the diagram is allowed to assert, decided by the same band the points use.
+    if kus_linear > KUS_CLASS_BAND_DEG_PER_G:
+        kus_class = "UNDERSTEER"
+        kus_class_conclusive = True
+    elif kus_linear < -KUS_CLASS_BAND_DEG_PER_G:
+        kus_class = "OVERSTEER"
+        kus_class_conclusive = True
+    else:
+        kus_class = "INDETERMINATE"
+        kus_class_conclusive = False
+    if kus_class_conclusive:
+        kus_class_verdict = (
+            f"Kus = {kus_linear:+.3f} deg/g, outside the +/-{KUS_CLASS_BAND_DEG_PER_G:.2f} deg/g band "
+            f"this diagram cannot resolve, so the car {'understeers' if kus_class == 'UNDERSTEER' else 'oversteers'} "
+            f"at this gradient."
+        )
+    else:
+        kus_class_verdict = (
+            f"Kus = {kus_linear:+.3f} deg/g, inside the +/-{KUS_CLASS_BAND_DEG_PER_G:.2f} deg/g band this "
+            f"diagram cannot distinguish, so it reports the gradient and the band and does not assign a "
+            f"steer class."
+        )
+
     # Max achievable Ay
     peak_pt = max(points, key=lambda p: p.ay_g)
     ay_peak_g = peak_pt.ay_g
@@ -461,6 +499,10 @@ def compute_handling_diagram(
         "speed_kph": speed_kph,
         "speed_ms": round(V, 2),
         "kus_linear_deg_per_g": round(kus_linear, 3),
+        "kus_class": kus_class,
+        "kus_class_conclusive": kus_class_conclusive,
+        "kus_class_band_deg_per_g": KUS_CLASS_BAND_DEG_PER_G,
+        "kus_class_verdict": kus_class_verdict,
         "critical_speed_ms": v_crit_ms,
         "critical_speed_kph": v_crit_kph,
         "stability_warning": stability_warning,
