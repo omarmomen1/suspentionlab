@@ -121,6 +121,7 @@ class Session:
     generator: TruthModel
     sigma: dict[str, float]
     sigma_rel: dict[str, float] = field(default_factory=dict)
+    road_known: bool = True
     meta: dict = field(default_factory=dict)
 
     @property
@@ -149,8 +150,15 @@ def generate_session(
     manoeuvre: Manoeuvre | None = None,
     sensors: SensorModel | None = None,
     seed: int = 0,
+    measure_road: bool = True,
 ) -> Session:
-    """Simulate one logged session and corrupt it the way a real one is corrupted."""
+    """Simulate one logged session and corrupt it the way a real one is corrupted.
+
+    ``measure_road=False`` produces the session a customer actually has when
+    nobody put a profilometer on the car: the three motion channels and no road
+    input. The identifier refuses it rather than fitting, because a quarter car
+    observed without its input cannot separate the road from the suspension.
+    """
     manoeuvre = manoeuvre or Manoeuvre()
     sensors = sensors or SensorModel()
     model = truth if isinstance(truth, TruthModel) else TruthModel(car=truth)
@@ -197,8 +205,9 @@ def generate_session(
         a_s=a_s,
         a_u=a_u,
         x_susp=x_susp,
-        z_r=z_measured,
+        z_r=z_measured if measure_road else None,
         fs_hz=fs,
+        road_known=measure_road,
         run_index=run_index,
         truth=model.car,
         generator=model,

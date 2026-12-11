@@ -280,5 +280,44 @@ __all__ = [
     "StudyConfig",
     "coverage_study",
     "falsification_study",
+    "cost_scaling",
     "wilson_interval",
 ]
+
+
+def cost_scaling(
+    targets: tuple[int, ...] = (3_200, 6_400, 12_800, 25_600, 51_200),
+    seed: int = 11,
+) -> list[dict]:
+    """Time one identification against session length, so the browser claim has a number.
+
+    A synthetic session is six seconds of data. A customer's is minutes, and the
+    product runs on a free tier with a request budget, so the question is whether
+    the method grows linearly with samples or worse.
+    """
+    import time as _time
+
+    base = Manoeuvre()
+    out: list[dict] = []
+    for target in targets:
+        repeats = max(1, int(round(target / base.total_samples())))
+        runs = tuple(base.runs) * repeats
+        manoeuvre = Manoeuvre(runs=runs, fs_hz=base.fs_hz)
+        session = generate_session(QuarterCarTruth(), manoeuvre, seed=seed)
+        started = _time.perf_counter()
+        result = identify(
+            session,
+            anchor_mass_kg=session.truth.m_s + session.truth.m_u,
+            anchor_sigma_kg=0.02 * (session.truth.m_s + session.truth.m_u),
+        )
+        elapsed = _time.perf_counter() - started
+        out.append(
+            {
+                "samples": session.n_samples,
+                "seconds_of_data": session.n_samples / session.fs_hz,
+                "fit_seconds": elapsed,
+                "microseconds_per_sample": 1e6 * elapsed / session.n_samples,
+                "status": result.status,
+            }
+        )
+    return out

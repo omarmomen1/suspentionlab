@@ -40,6 +40,7 @@ from suspensionlab.calibration.fingerprint.model import (
     PARAMETERS,
     QuarterCarTruth,
     channel_prediction,
+    response_spectrum,
 )
 from suspensionlab.calibration.fingerprint.session import Session
 
@@ -178,6 +179,12 @@ def identify(
     shape; the harness reports that as a failure rather than pretending to a
     number (see ``structural_identifiability``).
     """
+    if not session.road_known or session.z_r is None:
+        return IdentificationResult(
+            status=STATUS_FAILED,
+            message="no road input: a quarter car observed without its input has only "
+            "mass-normalised ratios and an input spectrum to trade against them",
+        )
     if anchor_mass_kg is not None and anchor_sigma_kg is None:
         anchor_sigma_kg = 0.02 * anchor_mass_kg
     anchor = (
@@ -392,6 +399,56 @@ def structural_identifiability(
     )
 
 
+def unknown_input_identifiability(
+    truth: QuarterCarTruth,
+    frequencies_hz: np.ndarray | None = None,
+) -> Identifiability:
+    """What two motion channels can determine when the road is not measured.
+
+    With an unknown input the only input-free quantity is the ratio of the two
+    transfer functions, ``H_wheel / H_body``: the input spectrum cancels. That
+    ratio is invariant to scaling every mass, stiffness and damping together, so
+    at most four of the five parameters survive, and the fifth direction is the
+    all-ones scale vector. This is the structural reason the identifier refuses a
+    session with no measured road; the refusal is not a policy choice.
+    """
+    if frequencies_hz is None:
+        frequencies_hz = np.logspace(np.log10(0.5), np.log10(40.0), 60)
+
+    def ratio(log_theta: np.ndarray) -> np.ndarray:
+        car = QuarterCarTruth(
+            m_s=float(np.exp(log_theta[0])),
+            m_u=float(np.exp(log_theta[1])),
+            k_w=float(np.exp(log_theta[2])),
+            c_w=float(np.exp(log_theta[3])),
+            k_t=float(np.exp(log_theta[4])),
+        )
+        h = response_spectrum(car, frequencies_hz)
+        r = h["a_u"] / h["a_s"]
+        return np.concatenate([r.real, r.imag])
+
+    x = np.log(truth.as_array())
+    step = 1e-4
+    cols = []
+    for i in range(5):
+        xp, xm = x.copy(), x.copy()
+        xp[i] += step
+        xm[i] -= step
+        cols.append((ratio(xp) - ratio(xm)) / (2 * step))
+    jac = np.column_stack(cols)
+    _, sv, vt = np.linalg.svd(jac, full_matrices=False)
+    scale = sv[0] if sv[0] > 0 else 1.0
+    rank = int(np.sum(sv > 1e-6 * scale))
+    return Identifiability(
+        singular_values=sv,
+        null_direction=vt[-1],
+        parameter_names=PARAMETERS,
+        condition_number=float(sv[0] / sv[-1]) if sv[-1] > 0 else float("inf"),
+        rank=rank,
+        anchor_used=False,
+    )
+
+
 @dataclass
 class CannotSee:
     """One thing the session cannot determine, and what would determine it."""
@@ -515,4 +572,5 @@ __all__ = [
     "cannot_see",
     "identify",
     "structural_identifiability",
+    "unknown_input_identifiability",
 ]
