@@ -659,7 +659,21 @@ def run_phase3h_audit():
         cf_aero_domain[cf_id] = p_cf.aero_map.report()
         print(f"  {cf_id:30s} | RMSE: {m_cf['rmse']:.4f} m/s | Exit Err: {exit_err_cf:+.4f} m/s | Energy Err: {integrated_energy_err_j/1e6:.3f} MJ")
 
-    # Quantified contributor classification
+    # Quantified contributor classification. The numbers in these justifications are computed from
+    # the counterfactual results above: they used to be literals copied from an older run (4.482 m/s,
+    # 2.365 m/s, 47.2%, 144.6 kJ), so a refresh published new tables beside old prose.
+    _base_rmse = cf_results["CF_A_Baseline"]["vx_rmse_mps"]
+
+    def _contributor_justification(cf_id: str, label: str) -> str:
+        cf = cf_results[cf_id]
+        drop = _base_rmse - cf["vx_rmse_mps"]
+        pct = (100.0 * drop / _base_rmse) if _base_rmse else 0.0
+        return (
+            f"Zero {label} moves Vx RMSE from {_base_rmse:.4f} m/s to {cf['vx_rmse_mps']:.4f} m/s "
+            f"({pct:.1f}% change) and its counterfactual integrates to "
+            f"{cf['integrated_energy_error_mj']:.3f} MJ of kinetic-energy error."
+        )
+
     contributors_classification = {
         "powertrain_drive_torque": {
             "classification": "PRIMARY CONTRIBUTOR",
@@ -667,15 +681,18 @@ def run_phase3h_audit():
         },
         "aerodynamic_drag": {
             "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Zero aero drag reduces RMSE from 4.482 m/s to 2.365 m/s (47.2% error reduction) and accounts for 144.6 kJ of retarding work.",
+            "justification": _contributor_justification("CF_D_ZeroAeroDrag", "aero drag"),
         },
         "road_grade_gravity": {
             "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Zero grade reduces RMSE from 4.482 m/s to 2.788 m/s (37.8% error reduction) and accounts for 126.2 kJ of gravitational braking.",
+            "justification": _contributor_justification("CF_F_ZeroGrade", "grade"),
         },
         "rolling_resistance": {
             "classification": "NOT SUPPORTED",
-            "justification": "Rolling resistance was already inactive (0.0 N) in the baseline FWD model; zero rolling resistance produces 0.000 m/s delta.",
+            "justification": (
+                "Rolling resistance was already inactive (0.0 N) in the baseline FWD model; zero rolling "
+                f"resistance produces {cf_results['CF_E_ZeroRollingResistance']['delta_rmse_vs_baseline_mps']:+.3f} m/s delta."
+            ),
         },
         "lateral_scrub_coriolis": {
             "classification": "MINOR CONTRIBUTOR",
