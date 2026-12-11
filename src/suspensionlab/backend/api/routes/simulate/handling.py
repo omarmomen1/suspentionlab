@@ -16,10 +16,11 @@ from __future__ import annotations
 
 import logging
 from typing import Any, Dict, List, Optional
+from uuid import UUID
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Response, status
 import numpy as np
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
@@ -86,6 +87,50 @@ class AssumptionNotice(BaseModel):
     assumed_values: Optional[Dict[str, float]] = Field(
         None, description="Every figure when the assumption covers more than one, e.g. both roll center heights."
     )
+
+
+class HandlingComparisonResponse(BaseModel):
+    """The Setup A vs Setup B comparison, declared so a generated client can see its shape.
+
+    Declared from what the handler actually returns, with ``extra="allow"`` so the envelope can
+    never drop a key the comparison adds.
+    """
+
+    model_config = ConfigDict(extra="allow")
+
+    setup_a_name: str = Field(..., description="Name of the baseline setup.")
+    setup_b_name: str = Field(..., description="Name of the changed setup.")
+    speed_kph: float = Field(..., description="Speed the comparison was run at (km/h).")
+    metrics_summary: Dict[str, Any] = Field(..., description="Both setups' scalar metrics side by side.")
+    what_changed: List[Any] = Field(..., description="Parameter deltas between the two setups.")
+    what_improved: List[Any] = Field(..., description="What the change bought, with the figures behind it.")
+    what_got_worse: List[Any] = Field(..., description="What the change cost, with the figures behind it.")
+    why: str = Field(..., description="The physical causality chain connecting the deltas to the outcome.")
+    confidence: Dict[str, Any] = Field(..., description="How well supported the comparison is.")
+    limitations: List[Any] = Field(..., description="What the comparison does not cover.")
+    diagram_a: Dict[str, Any] = Field(..., description="The baseline handling diagram.")
+    diagram_b: Dict[str, Any] = Field(..., description="The changed handling diagram.")
+
+
+class HandlingSweepResponse(BaseModel):
+    """The bounded parameter sweep, declared so a generated client can see its shape."""
+
+    model_config = ConfigDict(extra="allow")
+
+    parameter_name: str = Field(..., description="Which parameter was swept.")
+    speed_kph: float = Field(..., description="Speed each point was evaluated at (km/h).")
+    sweep_results: List[Dict[str, Any]] = Field(..., description="One entry per point: the value, the understeer gradient, the peak lateral acceleration and the limiting axle.")
+
+
+class HandlingInvestigationResponse(BaseModel):
+    """The engineering question raised from a handling finding, declared so a client can see its shape."""
+
+    model_config = ConfigDict(extra="allow")
+
+    question_id: UUID = Field(..., description="Identifier of the Engineering Question that was created; the column is a UUID and it serialises as a string.")
+    title: str = Field(..., description="Title the question was created with.")
+    status: str = Field(..., description="Creation status, e.g. CREATED.")
+    message: str = Field(..., description="Human-readable confirmation naming the question.")
 
 
 class HandlingDiagramRequest(BaseModel):
@@ -661,7 +706,7 @@ async def run_handling_scenario(
         raise HTTPException(status_code=500, detail="Handling scenario simulation failed.")
 
 
-@router.post("/handling/compare", dependencies=_PRO_ONLY)
+@router.post("/handling/compare", response_model=HandlingComparisonResponse, dependencies=_PRO_ONLY)
 async def compare_setups_endpoint(
     req: SetupComparisonRequest,
     response: Response,
@@ -707,7 +752,7 @@ async def compare_setups_endpoint(
         raise HTTPException(status_code=500, detail="Setup comparison failed.")
 
 
-@router.post("/handling/sweep", dependencies=_PRO_ONLY)
+@router.post("/handling/sweep", response_model=HandlingSweepResponse, dependencies=_PRO_ONLY)
 async def parameter_sweep_endpoint(
     req: ParameterSweepRequest,
     response: Response,
@@ -752,7 +797,7 @@ async def parameter_sweep_endpoint(
         raise HTTPException(status_code=500, detail="Parameter sweep failed.")
 
 
-@router.post("/handling/investigate", dependencies=_PRO_ONLY)
+@router.post("/handling/investigate", response_model=HandlingInvestigationResponse, dependencies=_PRO_ONLY)
 async def investigate_handling_finding(
     req: InvestigateHandlingRequest,
     user: UserContext = Depends(require_permission(Permission.SETUP_CREATE)),
