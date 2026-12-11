@@ -1,5 +1,13 @@
 """SuspensionLab PRO — Parameter Identification Engine (Phase 3J).
 
+UNREACHABLE AND NOT TO BE WIRED UP YET: nothing in src constructs this engine, no module
+outside the calibration package imports this engine (the three that import the package take
+its registry and observability modules), its validity labels are the reverse of
+physics/validity.py (here R2 >= 0.70 is called MODEL_SUPPORTED and everything below it
+CORRELATED, while that module defines CORRELATED as the R2 >= 0.70 state and ranks it above
+MODEL_SUPPORTED), and it must not be given a caller until the validity design is settled.
+tests/test_calibration_engine_is_unreachable.py pins the first two clauses.
+
 Orchestrates the complete 9-step parameter identification pipeline:
 1. Candidate parameter registration & domain validation
 2. Cryptographic calibration / blind holdout isolation
