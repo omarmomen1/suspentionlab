@@ -1,0 +1,85 @@
+"""A lap that does not close its start/finish seam must not report converged.
+
+The pass loop stops when v(0) stops moving between passes, not when v(end) meets it. Spa with the GT3
+preset therefore reported solver_converged True and lap_completed True while its start and end speeds
+differed by 6.655 m/s, 18.634 % of v(0). The studio opens on Spa with the GT3 preset selected, so a
+first run with no clicks reported a converged lap that was not cyclic.
+
+The gate is a fraction of v(0) (lap_engine.SEAM_CLOSURE_LIMIT_PCT), stated in the engine with the measured basis
+for the number and pinned here, so it cannot be widened to make a track pass.
+"""
+
+import pytest
+
+from suspensionlab.apexsim import lap_engine
+from suspensionlab.apexsim.lap_engine import ApexLapEngine, LapConfig
+from suspensionlab.apexsim.presets import vehicle_presets
+from suspensionlab.apexsim.rack_kinematics import reference_front_kinematics
+from suspensionlab.apexsim.tire_model import reference_tires
+from suspensionlab.apexsim.track_3d import reference_tracks
+
+
+def _solve(preset_id: str, track_id: str):
+    tires = reference_tires()
+    manifest = vehicle_presets()[preset_id]
+    engine = ApexLapEngine(
+        reference_tracks()[track_id],
+        tires[manifest.tire_front_id],
+        tires[manifest.tire_rear_id],
+        reference_front_kinematics(),
+        LapConfig(),
+    )
+    return engine.solve(manifest)
+
+
+def test_spa_with_the_gt3_preset_does_not_report_converged():
+    run = _solve("preset-gt3-1300kg", "ref-spa-francorchamps")
+
+    assert run.solver_converged is False, "a lap whose ends differ by 6.66 m/s reported converged"
+    assert run.seam_closed is False
+    assert run.lap_completed is False
+    assert run.seam_gap_ms == pytest.approx(6.655, abs=0.05)
+    assert run.seam_gap_pct > lap_engine.SEAM_CLOSURE_LIMIT_PCT
+    assert any("does not close" in warning for warning in run.solver_warnings)
+
+
+def test_spa_with_the_fsae_preset_does_not_report_converged():
+    run = _solve("preset-fsae-300kg", "ref-spa-francorchamps")
+
+    assert run.solver_converged is False, "a lap whose ends differ by 4.11 m/s reported converged"
+    assert run.seam_closed is False
+    assert run.seam_gap_ms == pytest.approx(4.105, abs=0.05)
+
+
+def test_the_reference_circuit_still_converges():
+    """The anti-over-tightening guard: a track that closes must keep its verdict."""
+    run = _solve("preset-gt3-1300kg", "ref-elevation-circuit")
+
+    assert run.seam_closed is True
+    assert run.solver_converged is True
+    assert run.lap_completed is True
+
+
+def test_the_closure_limit_is_pinned_and_separates_the_two_groups():
+    assert lap_engine.SEAM_CLOSURE_LIMIT_PCT == 2.0
+
+    closing = [_solve("preset-gt3-1300kg", "ref-elevation-circuit").seam_gap_pct,
+               _solve("preset-fsae-300kg", "ref-elevation-circuit").seam_gap_pct]
+    open_seams = [_solve("preset-gt3-1300kg", "ref-spa-francorchamps").seam_gap_pct,
+                  _solve("preset-fsae-300kg", "ref-spa-francorchamps").seam_gap_pct]
+
+    assert max(closing) < lap_engine.SEAM_CLOSURE_LIMIT_PCT
+    assert min(open_seams) > lap_engine.SEAM_CLOSURE_LIMIT_PCT
+
+
+def test_the_longitudinal_seam_diagnostic_is_silent_on_an_open_seam():
+    """seam_excess_ms2 answers a different question and is 0.0 on a lap that does not close.
+
+    It asks whether the last segment can absorb the speed difference within the car's longitudinal
+    limit; at 23.42 m of spacing that takes a gap far larger than 6.66 m/s to trip. The closure gate
+    is the check that fires, and this test records why the other one cannot be relied on.
+    """
+    run = _solve("preset-gt3-1300kg", "ref-spa-francorchamps")
+
+    assert run.seam_excess_ms2 == pytest.approx(0.0, abs=1e-9)
+    assert run.seam_closed is False

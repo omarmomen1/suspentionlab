@@ -116,8 +116,11 @@ def test_seam_gap_is_reported_separately_from_the_convergence_metric():
     )
     res = engine.solve(gt3)
 
-    assert res.solver_converged is True
+    # The iteration converged and the lap still does not close: v(0) stopped moving, v(end) never met
+    # it. Both facts are asserted, because the second one is the reason the first is not enough.
     assert res.seam_speed_change_ms <= engine.config.closure_tolerance_ms
+    assert res.seam_closed is False
+    assert res.solver_converged is False
     assert res.seam_gap_ms > 1.0
     assert res.seam_gap_pct == pytest.approx(
         100.0 * res.seam_gap_ms / float(res.speed_profile[0]), rel=1e-12
