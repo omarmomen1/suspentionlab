@@ -32,9 +32,11 @@ interface KPIRibbonProps {
   
   r: any;
   MR: number;
+  /** These cards are from an earlier run than the inputs on screen. */
+  stale?: boolean;
 }
 
-export default function KPIRibbon({ r, MR }: KPIRibbonProps) {
+export default function KPIRibbon({ r, MR, stale = false }: KPIRibbonProps) {
   const f_n_s = r.f_n_s != null ? Number(r.f_n_s).toFixed(2) : "–";
   const f_n_u = r.f_n_u != null ? Number(r.f_n_u).toFixed(2) : "–";
   const zeta_s = r.zeta_s != null ? Number(r.zeta_s).toFixed(3) : "–";
@@ -47,7 +49,13 @@ export default function KPIRibbon({ r, MR }: KPIRibbonProps) {
   const k_w = r.k_w != null ? Math.round(Number(r.k_w)).toLocaleString() : "–";
 
   return (
-    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
+    <>
+      {stale ? (
+        <p data-testid="kpi-ribbon-stale" className="shrink-0 text-xs leading-tight text-zinc-400">
+          These cards are from the previous run.
+        </p>
+      ) : null}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 shrink-0">
       <KPICard
         label="Ride Freq ƒₙ"
         value={f_n_s}
@@ -102,6 +110,7 @@ export default function KPIRibbon({ r, MR }: KPIRibbonProps) {
         sub={`MR = ${Number(MR ?? 1).toFixed(2)}`}
         status="neutral"
       />
-    </div>
+      </div>
+    </>
   );
 }
