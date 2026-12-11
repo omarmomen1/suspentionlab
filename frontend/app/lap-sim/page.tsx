@@ -1204,7 +1204,7 @@ export default function LapSimPage() {
 
   // 3-Tab Track Input Selector: preset (Championship), custom (Architect), csv (Telemetry)
   const [trackInputTab, setTrackInputTab] = useState<TrackInputTab>("preset");
-  const [selectedCircuitId, setSelectedCircuitId] = useState<string>("spa");
+  const [selectedCircuitId, setSelectedCircuitId] = useState<string>("silverstone");
   // Spa elevation profile ON by default for high-relief 3D terrain visualization.
   const [includeElevation, setIncludeElevation] = useState<boolean>(true);
 
