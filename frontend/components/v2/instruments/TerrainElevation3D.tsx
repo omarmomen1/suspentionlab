@@ -75,27 +75,42 @@ export function ElevationProfile2D({ trace }: { trace: TerrainTrace | null | und
 export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | null | undefined }) {
   const wide = useWideViewport();
   const { pts, basePts } = useMemo(() => {
-    if (!trace || !fin(trace.x_m) || !fin(trace.y_m) || !fin(trace.z_m)) return { pts: null, basePts: null };
-    const n = Math.min(trace.x_m.length, trace.y_m.length, trace.z_m.length);
+    // The ribbon is the track's plan view; elevation is a lift applied to it. A circuit with no
+    // elevation profile still has a plan view, so the scene is built whenever x and y exist and the
+    // lift is zero when z is missing or constant. Rendering nothing in that case left a panel with
+    // no picture and no reason.
+    if (!trace || !fin(trace.x_m) || !fin(trace.y_m)) return { pts: null, basePts: null };
+    const lifted = fin(trace.z_m) && hasElevationData(trace);
+    const n = Math.min(trace.x_m.length, trace.y_m.length, lifted ? (trace.z_m as number[]).length : Infinity);
     const step = Math.max(1, Math.floor(n / 800));
     const cx = (range(trace.x_m).min + range(trace.x_m).max) / 2;
     const cy = (range(trace.y_m).min + range(trace.y_m).max) / 2;
-    const z0 = range(trace.z_m).min;
+    const z0 = lifted ? range(trace.z_m as number[]).min : 0;
     const span = Math.max(range(trace.x_m).max - range(trace.x_m).min, range(trace.y_m).max - range(trace.y_m).min, 1);
     const out: number[] = [];
     const base: number[] = [];
     for (let i = 0; i < n; i += step) {
       const px = (trace.x_m[i] - cx) / span * 6;
       const pz = (trace.y_m[i] - cy) / span * 6;
-      out.push(px, ((trace.z_m[i] - z0) * TERRAIN_Z_EXAGGERATION) / span * 6, pz);
+      const z = lifted ? ((trace.z_m as number[])[i] - z0) * TERRAIN_Z_EXAGGERATION : 0;
+      out.push(px, (z / span) * 6, pz);
       base.push(px, 0, pz);
     }
     return { pts: new Float32Array(out), basePts: new Float32Array(base) };
   }, [trace]);
   const readout = <TerrainReadout trace={trace} />;
-  if (!pts || !basePts || !hasElevationData(trace)) return readout;
+  if (!pts || !basePts) return readout;
+  const lifted = hasElevationData(trace);
+  // The scene is drawn for every circuit; only the lift depends on an elevation profile. When there
+  // is none the picture says so instead of leaving the panel blank.
+  const flatNote = lifted ? null : (
+    <p data-testid="terrain-no-elevation" className="m-0 text-xs text-zinc-400">
+      No elevation profile for this circuit: the ribbon is drawn flat and z is not measured.
+    </p>
+  );
   return (
     <div data-testid="terrain-3d">
+      {flatNote}
       {wide ? (
         <div className="h-[360px] lg:h-[420px] border border-white/15 bg-[#0C0F12]">
           <Canvas camera={{ position: [4.8, 3.8, 4.8], fov: 35 }} dpr={[1, 1.75]}>
