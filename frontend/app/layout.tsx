@@ -27,7 +27,7 @@ export const metadata: Metadata = {
 };
 
 import { WorkspaceProvider } from "../contexts/WorkspaceContext";
-import WorkspaceStatusBar from "../components/WorkspaceStatusBar";
+import WorkspaceStatusBarGate from "../components/WorkspaceStatusBarGate";
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -50,7 +50,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               <header role="banner" className="shrink-0">
                 <Navbar />
                 <aside aria-label="Workspace Status Bar" className="pt-[52px]">
-                  <WorkspaceStatusBar />
+                  <WorkspaceStatusBarGate />
                 </aside>
               </header>
 
