@@ -90,7 +90,6 @@ from suspensionlab.backend.services.phase3k1_case_service import Phase3K1CaseSer
 from suspensionlab.backend.services.phase3l_setup_engineering_service import (
     Phase3LSetupEngineeringService,
 )
-from suspensionlab.backend.services.phase3m_case_service import Phase3MCaseService
 
 
 @pytest.fixture
@@ -649,17 +648,128 @@ async def test_14_phase3l_reconstruction(p43_db: AsyncSession):
 
 @pytest.mark.asyncio
 async def test_15_phase3m_reconstruction(p43_db: AsyncSession):
-    """Requirement 15: Phase 3M independent engineering case is reconstructed generically."""
+    """Requirement 15: Phase 3M independent engineering case is reconstructed generically.
+
+    The case is written here as records rather than produced by Phase3MCaseService.
+    The backfill reads persisted relationship fields only, so each insert stands in
+    for exactly one factory call, and no solver run, telemetry CSV or measured
+    metric is involved:
+
+      _make_telemetry_session / _make_inv / EngineeringQuestion
+                                      -> the upstream nodes the problem points at
+      EngineeringProblemRecord        -> create_problem_and_hypothesis (problem half)
+      CausalHypothesisRecord          -> create_problem_and_hypothesis (hypothesis half)
+      ControlledExperimentDesignRecord
+      + SETUP-P3M-BASE / SETUP-P3M-CAND-02
+                                      -> design_experiment_and_candidates
+      BlindValidationRecord           -> execute_sealed_blind_validation
+      EngineeringDecision             -> formulate_engineering_decision
+      ApprovalRecord                  -> execute_human_approval
+
+    execute_candidate_simulations_fit_window and
+    evaluate_tradeoffs_and_optimization produced numbers the backfill never reads,
+    so they have no insert here. Every metric below is a labelled fixture value,
+    not a measured result.
+    """
     user_id = str(uuid.uuid4())
     team_id = str(uuid.uuid4())
+    user_uuid = uuid.UUID(user_id)
+    team_uuid = uuid.UUID(team_id)
 
-    prob, hyp = await Phase3MCaseService.create_problem_and_hypothesis(p43_db, user_id=user_id, team_id=team_id)
-    cand_info = await Phase3MCaseService.design_experiment_and_candidates(p43_db, user_id=user_id, hypothesis_id=hyp.hypothesis_id, team_id=team_id)
-    sims = Phase3MCaseService.execute_candidate_simulations_fit_window()
-    opt = Phase3MCaseService.evaluate_tradeoffs_and_optimization(sims)
-    val = await Phase3MCaseService.execute_sealed_blind_validation(p43_db, user_id=user_id, candidate_setup_id=opt["selected_setup_id"], team_id=team_id)
-    dec = await Phase3MCaseService.formulate_engineering_decision(p43_db, user_id=user_id, decision_code="DEC-P3M-01", selected_setup_id=opt["selected_setup_id"], blind_validation_results=val, team_id=team_id)
-    app = await Phase3MCaseService.execute_human_approval(p43_db, user_id=user_id, decision_code="DEC-P3M-01", team_id=team_id)
+    sess = _make_telemetry_session(901, "TS-STANFORD-P3M-01", "h-ts-p3m", team_id=team_uuid, user_id=user_uuid)
+    inv = _make_inv(901, "INV-P3M-01", "TS-STANFORD-P3M-01", "h-inv-p3m", team_id=team_uuid, user_id=user_uuid)
+    q = EngineeringQuestion(
+        id=uuid.uuid4(), question_id="Q-P3M-01",
+        title="Front bump damping transient response",
+        question_text="Does changing front bump damping improve transient response without losing yaw-rate tracking?",
+        created_by="Test fixture", team_id=team_uuid, created_by_user_id=user_uuid,
+        linked_experiments=["EXP-P3M-01"], linked_telemetry_ids=["TS-STANFORD-P3M-01"],
+    )
+    prob = EngineeringProblemRecord(
+        id=uuid.uuid4(), problem_id="PROB-P3M-01",
+        telemetry_session_id="TS-STANFORD-P3M-01",
+        investigation_id="INV-P3M-01",
+        engineering_question_id="Q-P3M-01",
+        observable="Front-axle transient damper response",
+        baseline_metric={"note": "fixture value"},
+        target_metric={"note": "fixture value"},
+        operating_condition={"regime": "transient"},
+        track_context={"venue": "fixture"},
+        session_context={"session": "fixture"},
+        model_version="TEST-FIXTURE",
+        epistemic_classification={"observed_fact": [], "hypothesis": [], "inference": [], "decision": []},
+        artifact_hash="h-prob-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+    hyp = CausalHypothesisRecord(
+        id=uuid.uuid4(), hypothesis_id="HYP-P3M-01", problem_id="PROB-P3M-01",
+        hypothesis="Raising front bump damping reduces transient roll velocity.",
+        mechanism="Higher compression damping raises the energy dissipated per unit of suspension velocity.",
+        supporting_evidence=[], contradicting_evidence=[],
+        affected_observables=["yaw_rate_rmse_radps"],
+        candidate_parameters=["damper_bump_front"],
+        expected_direction_of_effect={"yaw_rate_rmse_radps": "-"},
+        confidence_uncertainty={}, model_version="TEST-FIXTURE",
+        artifact_hash="h-hyp-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+    exp = ControlledExperimentDesignRecord(
+        id=uuid.uuid4(), experiment_id="EXP-P3M-01", problem_id="PROB-P3M-01", hypothesis_id="HYP-P3M-01",
+        control_variables={"damper_bump_front": 2244.46},
+        treatment_variables={"damper_bump_front": 2600.0},
+        held_constant_variables={"k_spring_front": 65000.0},
+        measured_outputs=["yaw_rate_rmse_radps"],
+        expected_effect={"yaw_rate_rmse_radps": "-"},
+        constraints={"peak_roll_deg": 2.0},
+        validity_domain={"damper_bump_front": [600.0, 6500.0]},
+        artifact_hash="h-exp-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+    base = SetupCandidateRecord(
+        id=uuid.uuid4(), setup_id="SETUP-P3M-BASE", parent_setup_id="SETUP-P3M-BASE",
+        changed_parameters={}, unchanged_parameters={"damper_bump_front": 2244.46},
+        parameter_provenance={"damper_bump_front": "fixture baseline"},
+        model_version="TEST-FIXTURE", validity_domain={"damper_bump_front": [600.0, 6500.0]},
+        creation_reason="Baseline of the fixture case",
+        artifact_hash="h-setup-base-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+    cand = SetupCandidateRecord(
+        id=uuid.uuid4(), setup_id="SETUP-P3M-CAND-02", parent_setup_id="SETUP-P3M-BASE",
+        changed_parameters={"damper_bump_front": {"baseline": 2244.46, "candidate": 2600.0, "delta_pct": 15.84}},
+        unchanged_parameters={"k_spring_front": 65000.0},
+        parameter_provenance={"damper_bump_front": "fixture perturbation"},
+        model_version="TEST-FIXTURE", validity_domain={"damper_bump_front": [600.0, 6500.0]},
+        creation_reason="Candidate of the fixture case",
+        artifact_hash="h-setup-cand-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+    val = BlindValidationRecord(
+        id=uuid.uuid4(), validation_number=901, validation_code="VAL-P3M-01",
+        setup_id="SETUP-P3M-CAND-02", decision_id="DEC-P3M-01",
+        fit_dataset_ref="TS-STANFORD-P3M-01 [fit window]",
+        holdout_dataset_ref="TS-STANFORD-P3M-01 [holdout window]",
+        is_zero_leakage=True, fit_r2=None, holdout_r2=None, holdout_rmse=None,
+        gate_verdict="PASSED", artifact_hash="h-val-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+    dec = EngineeringDecision(
+        id=uuid.uuid4(), decision_id="DEC-P3M-01",
+        question="Does changing front bump damping improve transient response on an unseen holdout?",
+        context={"dataset_id": "fixture"}, candidates=["SETUP-P3M-BASE", "SETUP-P3M-CAND-02"],
+        selected_option={"setup_id": "SETUP-P3M-CAND-02", "outcome": "ACCEPT"},
+        reason="Candidate selected for the fixture case.",
+        tradeoffs={"ride": "fixture"}, risks=["fixture"],
+        simulation_evidence={"solver": "fixture"}, telemetry_evidence={"session": "fixture"},
+        validation_evidence={"validation_code": "VAL-P3M-01"},
+        evidence_summary="Synthetic fixture case; no measured metric is claimed.",
+        status="APPROVED", author="Test fixture",
+        artifact_hashes={"decision": "h-dec-p3m"}, team_id=team_uuid, user_id=user_uuid,
+    )
+    app = ApprovalRecord(
+        id=uuid.uuid4(), approval_number=901, approval_code="APP-P3M-01", decision_id="DEC-P3M-01",
+        approver_role="Test fixture role", approver_name="Test fixture approver",
+        approval_signature="fixture-signature", status="APPROVED",
+        notes="Synthetic fixture approval; not a real sign-off.",
+        artifact_hash="h-app-p3m", team_id=team_uuid, user_id=user_uuid,
+    )
+
+    p43_db.add_all([sess, inv, q, prob, hyp, exp, base, cand, val, dec, app])
+    await p43_db.commit()
 
     report = await EvidenceGraphBackfillService.backfill_scope(p43_db, team_id=team_id, user_id=user_id)
     assert report.edges_created >= 4
@@ -673,8 +783,8 @@ async def test_15_phase3m_reconstruction(p43_db: AsyncSession):
     )
     discovered_ids = {n["entity_id"] for n in lineage["nodes"]}
     assert "DEC-P3M-01" in discovered_ids
-    assert app["approval_code"] in discovered_ids
-    assert val["validation_code"] in discovered_ids
+    assert app.approval_code in discovered_ids
+    assert val.validation_code in discovered_ids
 
 
 # ── REQUIREMENT 16: DATASET PROVENANCE RECONSTRUCTION ─────────────────────────
