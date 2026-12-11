@@ -71,6 +71,7 @@ export default function CommandCenterWorkspace() {
     validation,
     modelVersion,
     telemetry,
+    optimization,
     activeVehicleContext,
   } = useWorkspace();
 
@@ -88,6 +89,33 @@ export default function CommandCenterWorkspace() {
 
   // Real KPI response state from backend
   const [kpiData, setKpiData] = useState<CommandCenterKpiResponse | null>(null);
+
+  // A badge is a claim, so each card's badge is computed from the same data its contents read rather
+  // than typed in. A cold load has no stream and no telemetry session, and both cards say so.
+  const streamMeasured = healthData?.telemetry_freshness?.status === "STREAMING";
+  const telemetryLoaded = activeVehicleContext.telemetrySession !== "No telemetry session";
+  const vehicleLoaded = activeVehicleContext.vehicle !== "No vehicle selected";
+  const runLoaded = Boolean(simulation.activeRunId);
+  // The progression chain: a stage reports its tier only once the workspace has reached it. Nothing
+  // has run on a cold load, so the whole chain reads UNVALIDATED and no stage is marked active.
+  const chain = [
+    { num: "01", name: "Telemetry", desc: "100 Hz MoTeC DAQ", href: "/digital-twin", reached: telemetryLoaded, tier: "MEASURED" },
+    { num: "02", name: "Calibration", desc: "Parameter Identification", href: "/garage", reached: vehicleLoaded, tier: "CALIBRATED" },
+    { num: "03", name: "Simulation", desc: "RK45 ODE Trajectory", href: "/quarter-car", reached: runLoaded, tier: "SIMULATED" },
+    { num: "04", name: "Optimization", desc: "SLSQP Constrained", href: "/optimize", reached: Boolean(optimization?.optimizationId), tier: "PREDICTED" },
+    { num: "05", name: "Validation", desc: "V&V Evidence Suite", href: "/vnv", reached: measuredBacked, tier: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED" },
+    { num: "06", name: "Approval", desc: "HMAC Cryptographic Sign", href: "/setup-sensitivity", reached: false, tier: "APPROVED" },
+  ];
+  const approvedDecision = kpiData?.active_decision?.status === "APPROVED";
+  const chainStages = chain.map((step, index) => ({
+    ...step,
+    reached: step.num === "06" ? approvedDecision : step.reached,
+  }));
+  const reachedCount = chainStages.filter((step) => step.reached).length;
+  const chainWithActive = chainStages.map((step, index) => ({
+    ...step,
+    active: reachedCount > 0 && index === reachedCount - 1,
+  }));
   const [kpisLoading, setKpisLoading] = useState(true);
 
   // Active engineering questions from backend
@@ -354,7 +382,7 @@ export default function CommandCenterWorkspace() {
         <EngineeringCard
           title="Vehicle Health Matrix"
           subtitle="Real-time multi-subsystem engineering health evaluated by deterministic backend rules"
-          badge={<EvidenceBadge state="MEASURED" size="xs" />}
+          badge={<EvidenceBadge state={streamMeasured ? "MEASURED" : "UNVALIDATED"} size="xs" />}
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {/* 1. Model Confidence Score */}
@@ -717,14 +745,7 @@ export default function CommandCenterWorkspace() {
             <span className="text-signal text-xs font-bold">STATEFUL PIPELINE</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2 font-mono">
-            {[
-              { num: "01", name: "Telemetry", desc: "100 Hz MoTeC DAQ", state: "MEASURED", href: "/digital-twin" },
-              { num: "02", name: "Calibration", desc: "Parameter Identification", state: "CALIBRATED", href: "/garage" },
-              { num: "03", name: "Simulation", desc: "RK45 ODE Trajectory", state: "SIMULATED", href: "/quarter-car" },
-              { num: "04", name: "Optimization", desc: "SLSQP Constrained", state: "PREDICTED", href: "/optimize", active: true },
-              { num: "05", name: "Validation", desc: "V&V Evidence Suite", state: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED", href: "/vnv" },
-              { num: "06", name: "Approval", desc: "HMAC Cryptographic Sign", state: "APPROVED", href: "/setup-sensitivity" },
-            ].map((step) => (
+            {chainWithActive.map((step) => (
               <Link
                 key={step.num}
                 href={step.href}
@@ -738,7 +759,7 @@ export default function CommandCenterWorkspace() {
                   <span className={step.active ? "text-signal font-bold" : "text-zinc-400"}>
                     {step.num}
                   </span>
-                  <EvidenceBadge state={step.state} size="xs" />
+                  <EvidenceBadge state={step.reached ? step.tier : "UNVALIDATED"} size="xs" />
                 </div>
                 <div>
                   <div className="text-xs font-bold text-white">{step.name}</div>
@@ -895,7 +916,7 @@ export default function CommandCenterWorkspace() {
         <EngineeringCard
           title="Telemetry Session & High-Frequency Stream Gateway"
           subtitle="Direct MoTeC / AiM DAQ ingestion with synchronized crosshair cursor inspection"
-          badge={<EvidenceBadge state="MEASURED" size="xs" />}
+          badge={<EvidenceBadge state={telemetryLoaded ? "MEASURED" : "UNVALIDATED"} size="xs" />}
         >
           {/* The title named a session and a lap segment nothing had recorded. It reads the workspace's
               neutralised telemetry session, so with nothing loaded it says so - and the empty state

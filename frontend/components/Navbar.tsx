@@ -240,9 +240,13 @@ export default function Navbar() {
             </div>
             <span className="text-xs font-bold text-white tracking-tight whitespace-nowrap">
               Suspension<span className="text-signal">Lab</span>
-              <span className="ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold bg-signal/20 text-signal border border-signal/30 uppercase tracking-widest hidden 2xl:inline-block">
-                PRO
-              </span>
+              {/* Only for an account that actually holds the tier: every visitor at 1440 and up was
+                  reading the brand as "SuspensionLab PRO". */}
+              {(user?.plan === "PRO" || user?.plan === "ENTERPRISE") && (
+                <span className="ml-1.5 px-1.5 py-0.5 rounded text-xs font-semibold bg-signal/20 text-signal border border-signal/30 uppercase tracking-widest hidden 2xl:inline-block">
+                  {user.plan}
+                </span>
+              )}
             </span>
           </Link>
         </div>
