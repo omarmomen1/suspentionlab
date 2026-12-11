@@ -8,7 +8,7 @@
  * These tests read the sentence the page would show, not the source that builds it.
  */
 import { describe, expect, it, vi, afterEach } from "vitest";
-import { refusalCopy, problemOf, staleResultsSentence } from "../lib/handlingSolveStatus";
+import { refusalCopy, problemOf, staleResultsSentence } from "../lib/solveRefusal";
 import { HandlingApi } from "../lib/api_client";
 
 const TRIAL_BODY = {
@@ -75,7 +75,7 @@ describe("a spent trial is recognised by the refusal, not by the status code", (
   it("does not print a body that the old client had already cut in half", () => {
     // The old message sliced the body at 300 characters, so the real trial document arrived
     // unparseable. A fragment must not reach the banner as though it were an answer.
-    const copy = refusalCopy(truncatedThrown());
+    const copy = refusalCopy(truncatedThrown(), "Failed to solve handling dynamics");
     expect(copy.sentence).toBe("Failed to solve handling dynamics");
     expect(copy.sentence).not.toContain('"detail"');
   });

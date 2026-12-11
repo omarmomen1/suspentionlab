@@ -1,7 +1,7 @@
 /**
- * What the handling page says after a solve it did not get.
+ * What a solver page says after a solve it did not get.
  *
- * The page used to print whatever the API client threw. handlingPost built that string itself,
+ * The handling page used to print whatever the API client threw. handlingPost built that string itself,
  * `API 403 Forbidden: <body>`, and sliced the body at 300 characters, so a spent trial reached the
  * banner as a truncated JSON object: `{"detail":{"error":"TRIAL_LIMIT_EXCEEDED","limit_type":"SIM…
  * A person reading that cannot tell a spent budget from a broken solver, and the page had no quota
@@ -10,7 +10,7 @@
  * The refusal is not a status code to guess at. `TrialLimitExceededException` answers 403 with a
  * detail document that names itself (`error: "TRIAL_LIMIT_EXCEEDED"`, `limit_type`, `current_usage`),
  * and lib/apiProblem.ts already reads it: this module only decides which of its sentences the
- * handling page shows, so the same refusal reads the same way here as it does on the other pages.
+ * pages show, so the same refusal reads the same way wherever it is refused.
  */
 import {
   asProblem,
@@ -45,6 +45,9 @@ function readable(message: string, fallback: string): string {
   const withoutPrefix = trimmed.replace(/^API\s+\d{3}\b[^:]*:\s*/, "").trim();
   if (!withoutPrefix) return fallback;
   if (withoutPrefix.startsWith("{") || withoutPrefix.startsWith("<")) return fallback;
+  // A document embedded behind a page's own prefix ("Lap simulation failed: {\"error\":...}") is
+  // still transport. There is no sentence to recover from it, so the caller's sentence stands in.
+  if (withoutPrefix.includes('{"')) return fallback;
   return withoutPrefix;
 }
 
@@ -72,7 +75,7 @@ export function problemOf(err: unknown, fallback: string): ApiProblem {
  * in again does not refill them. Everything else gets the server's message when it sent one a person
  * can read, and the caller's fallback when it only sent transport.
  */
-export function refusalCopy(err: unknown, fallback = "Failed to solve handling dynamics"): RefusalCopy {
+export function refusalCopy(err: unknown, fallback = "The solve did not run."): RefusalCopy {
   const problem = problemOf(err, fallback);
   if (isTrialBudgetProblem(problem) && problem.trialBudget) {
     return { heading: trialBudgetHeading(problem.trialBudget), sentence: trialBudgetSentence(problem.trialBudget) };

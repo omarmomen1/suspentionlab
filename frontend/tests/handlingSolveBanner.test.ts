@@ -13,7 +13,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 (globalThis as any).React = React;
 
 import SolveStatusStrip from "../components/handling/SolveStatusStrip";
-import { problemOf, type SolveStatus } from "../lib/handlingSolveStatus";
+import { problemOf, type SolveStatus } from "../lib/solveRefusal";
 import { problemFromResponse } from "../lib/apiProblem";
 
 const TRIAL_BODY = {

@@ -34,7 +34,7 @@ import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
 import SolveStatusStrip from "../../components/handling/SolveStatusStrip";
-import { problemOf, type SolveStatus } from "../../lib/handlingSolveStatus";
+import { problemOf, type SolveStatus } from "../../lib/solveRefusal";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";

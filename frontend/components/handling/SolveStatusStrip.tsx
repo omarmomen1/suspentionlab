@@ -1,7 +1,8 @@
 "use client";
 
 import React from "react";
-import { refusalCopy, staleResultsSentence, type SolveStatus } from "../../lib/handlingSolveStatus";
+import RefusalBanner from "../solve/RefusalBanner";
+import type { SolveStatus } from "../../lib/solveRefusal";
 
 /**
  * What the handling page says about the last solve, in one place that cannot be missed.
@@ -49,20 +50,9 @@ export default function SolveStatusStrip({ status, hasResults, runId }: SolveSta
     );
   }
 
-  const copy = refusalCopy(status.problem);
   return (
-    <div
-      role="alert"
-      data-testid="handling-solve-refused"
-      className="mb-3 rounded-xl border border-red-800/50 bg-[#1f0a0a] p-3 text-sm text-red-200"
-    >
-      <div className="font-semibold text-red-100">{copy.heading}</div>
-      <div className="mt-1" data-testid="handling-solve-refused-sentence">
-        {copy.sentence}
-      </div>
-      <div className="mt-1 text-red-300/80" data-testid="handling-solve-refused-stale">
-        {staleResultsSentence(hasResults)}
-      </div>
+    <div className="mb-3">
+      <RefusalBanner problem={status.problem} hasResults={hasResults} testId="handling-solve-refused" />
     </div>
   );
 }
