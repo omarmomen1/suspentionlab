@@ -21,11 +21,14 @@ from suspensionlab.shared.models import OptimizeRequest
 
 
 class _Stop:
-    """What L-BFGS-B returns when it runs out of iterations with a small cost."""
+    """What L-BFGS-B returns when it runs out of iterations with a small cost.
+
+    The coordinates are the optimiser's own: the route searches both variables over [0, 1].
+    """
 
     success = False
     fun = 900.0
-    x = [35_100.0, 2_520.0]
+    x = [0.5, 0.5]
     nit = 300
     message = "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT."
 
@@ -33,7 +36,7 @@ class _Stop:
 class _Converged:
     success = True
     fun = 880.0
-    x = [34_000.0, 2_400.0]
+    x = [0.05, 0.0]
     nit = 41
     message = "CONVERGENCE: REL_REDUCTION_OF_F <= FACTR*EPSMCH"
 
@@ -81,16 +84,17 @@ def test_a_stopped_search_is_not_a_success():
 def test_the_best_point_reached_is_still_reported_under_its_own_name():
     body = _run(_Stop())
 
-    assert body["best_ks_reached"] == _Stop.x[0]
-    assert body["best_c_reached"] == _Stop.x[1]
-    assert body["best_cost_reached"] == _Stop.fun
+    assert {"best_ks_reached", "best_c_reached", "reported_rms"} <= set(body), body
+    # The number is the model's own at that point, re-evaluated over the page's own window,
+    # not the optimiser's internal cost: an internal cost is not a number the page can show.
+    assert "best_cost_reached" not in body
     assert body["iterations"] == _Stop.nit
 
 
 def test_a_converged_search_is_still_a_success():
     body = _run(_Converged())
 
-    assert body["status"] == "success"
-    assert body["optimal_ks"] == _Converged.x[0]
-    assert body["optimal_c"] == _Converged.x[1]
+    assert body["status"] == "success", body
+    assert body["improved"] is True, body
     assert "failure_type" not in body
+    assert body["reported_rms"] < body["start_rms"]

@@ -47,7 +47,10 @@ describe("quarter-car Auto-Tune", () => {
 
   it("says what it optimises and that it is a result over the model, not a measurement", () => {
     expect(page).toContain("ISO 2631-1");
-    expect(page).toContain("suspension-travel penalty");
+    // The objective is the number the page reports, and the travel limit is a bound on the
+    // search rather than a penalty added to that number.
+    expect(page).toContain("not a penalty added to that number");
+    expect(page).not.toContain("suspension-travel penalty");
     expect(page.toLowerCase()).toContain("not a measurement");
   });
 

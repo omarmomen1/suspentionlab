@@ -383,12 +383,18 @@ function QuarterCarDashboard() {
         body:    JSON.stringify({ ...buildPayload(), max_travel: 0.08 }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || data?.status !== "success") {
-        showToast(formatApiError(data, "The optimiser did not converge"), "error");
+      // A run that stopped without converging still has a best point, and that point is worth
+      // showing: the page reports the number it reaches and says what it is. Only a run that
+      // could not evaluate the model at all is an error.
+      const notConverged = data?.status === "failed" && data?.failure_type === "not_converged";
+      if (!res.ok || (data?.status === "failed" && !notConverged)) {
+        showToast(formatApiError(data, "The optimiser could not evaluate this setup"), "error");
         return;
       }
-      const optimalKs = typeof data.optimal_ks === "number" ? data.optimal_ks : null;
-      const optimalC  = typeof data.optimal_c  === "number" ? data.optimal_c  : null;
+      const proposedKs = notConverged ? data?.best_ks_reached : data?.optimal_ks;
+      const proposedC  = notConverged ? data?.best_c_reached  : data?.optimal_c;
+      const optimalKs = typeof proposedKs === "number" ? proposedKs : null;
+      const optimalC  = typeof proposedC  === "number" ? proposedC  : null;
       const changes: { key: string; from: number; to: number }[] = [];
       if (optimalKs !== null && Math.abs(optimalKs - params.k_s) > 1) {
         changes.push({ key: "k_s", from: params.k_s, to: Math.round(optimalKs) });
@@ -400,10 +406,19 @@ function QuarterCarDashboard() {
         showToast("The optimiser found no spring or damper change worth making from here", "info");
         return;
       }
+      const reported = typeof data?.reported_rms === "number" ? data.reported_rms.toFixed(3) : null;
+      const started  = typeof data?.start_rms    === "number" ? data.start_rms.toFixed(3)    : null;
       setTuneProposal({
         changes,
-        label: "L-BFGS-B optimum for this model",
-        detail: typeof data.message === "string" ? data.message : "",
+        label: notConverged
+          ? "Best point on a run that did not converge"
+          : "L-BFGS-B optimum for this model",
+        detail: [
+          reported && started
+            ? `RMS body accel (Wk) ${reported} m/s2 at this point, against ${started} where you started.`
+            : "",
+          typeof data.message === "string" ? data.message : "",
+        ].filter(Boolean).join(" "),
       });
     } catch (err) {
       showToast(formatApiError(err, "Failed to reach the optimiser"), "error");
@@ -527,7 +542,7 @@ function QuarterCarDashboard() {
               <Sparkles className="text-signal" size={20} /> Setup Auto-Tuner
             </h3>
             <p className="text-sm text-gray-400 mb-2">
-              A bounded L-BFGS-B search over this quarter-car model. It minimises ISO 2631-1 Wk-weighted RMS body acceleration with a suspension-travel penalty, on the road profile set on this page.
+              A bounded L-BFGS-B search over this quarter-car model. It minimises ISO 2631-1 Wk-weighted RMS body acceleration &mdash; the number this page reports &mdash; on the road profile and duration set on this page. The travel limit is a hard bound on the search, not a penalty added to that number, so the point it proposes is inside your limit.
             </p>
             <p className="text-sm text-gray-400 mb-4">
               It optimises the model, not the car: the result is the best spring rate and damper this solver finds for that input, not a measurement. Applying it re-runs the solver so you can compare.
