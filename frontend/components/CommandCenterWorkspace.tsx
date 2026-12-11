@@ -241,7 +241,11 @@ export default function CommandCenterWorkspace() {
                 {activeVehicleContext.vehicle.toUpperCase()}
               </h1>
               <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 font-mono mt-2">
-                <span>Setup: <strong className="text-white">{activeVehicleContext.setup}</strong> ({activeVehicleContext.setupVersion})</span>
+                <span>
+                  Setup: <strong className="text-white">{activeVehicleContext.setup}</strong>
+                  {/* The version is empty until a real setup is loaded; "()" is a label with nothing in it. */}
+                  {activeVehicleContext.setupVersion ? ` (${activeVehicleContext.setupVersion})` : ""}
+                </span>
                 <span>•</span>
                 <span>Track: <strong className="text-signal">{activeVehicleContext.track}</strong></span>
                 <span>•</span>
@@ -492,7 +496,8 @@ export default function CommandCenterWorkspace() {
                     title="Digital Twin State"
                     provenance={{
                       result: healthData?.digital_twin_health.status || "UNVALIDATED",
-                      source: `Twin ID: ${healthData?.digital_twin_health.twin_id || "active"}`,
+                      // "active" was an id nothing had assigned: a twin that does not exist yet is "none".
+                      source: `Twin ID: ${healthData?.digital_twin_health.twin_id || "none"}`,
                       method: "Bayesian Parameter Identification & Kalman State Estimation",
                       modelVersion: modelVersion,
                       solver: "scipy.optimize.minimize (SLSQP)",
@@ -760,10 +765,11 @@ export default function CommandCenterWorkspace() {
             </div>
           </div>
 
+          {/* "RUN-BASELINE" was a run id nothing had produced. With no run, the graph says so. */}
           <EvidenceGraph
             vehicleRef={vehicle.name}
             setupRef={setup.name}
-            runLabel={simulation.activeRunId || (recentRuns[0]?.label ?? "RUN-BASELINE")}
+            runLabel={simulation.activeRunId || recentRuns[0]?.label || "No run"}
           />
         </div>
 
@@ -891,8 +897,15 @@ export default function CommandCenterWorkspace() {
           subtitle="Direct MoTeC / AiM DAQ ingestion with synchronized crosshair cursor inspection"
           badge={<EvidenceBadge state="MEASURED" size="xs" />}
         >
+          {/* The title named a session and a lap segment nothing had recorded. It reads the workspace's
+              neutralised telemetry session, so with nothing loaded it says so - and the empty state
+              underneath it then agrees instead of contradicting it. */}
           <TelemetryChart
-            title="Active Telemetry Session: Spa FP2 (Lap 4 High-G Segment)"
+            title={
+              activeVehicleContext.telemetrySession === "No telemetry session"
+                ? "No telemetry session loaded"
+                : `Active Telemetry Session: ${activeVehicleContext.telemetrySession}`
+            }
             channelName="Rear Damper Travel RL (mm)"
             unit="mm"
             showResiduals={true}

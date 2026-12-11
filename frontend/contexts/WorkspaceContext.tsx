@@ -483,7 +483,12 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
     track: trackIsDefault ? "No track selected" : track.name,
     session: sessionIsDefault ? "No session" : sessionName,
     modelVersion: modelIsDefault ? "" : modelVersion,
-    telemetrySession: telemetry.sessionId || "No telemetry session",
+    // "sess-live" is the built-in default, not a session anything opened: neutralise it like the
+    // session name above, so no surface can print it as a live session.
+    telemetrySession:
+      telemetry.sessionId && telemetry.sessionId !== DEFAULT_TELEMETRY.sessionId
+        ? telemetry.sessionId
+        : "No telemetry session",
   };
 
   const resetToDefaults = useCallback(() => {
