@@ -59,10 +59,10 @@ def generate_manifest():
     for rel_p in physics_files:
         full_p = os.path.join(PROJECT_ROOT, rel_p)
         if os.path.exists(full_p):
-            file_hashes[rel_p] = {
-                "sha256": sha256_file(full_p),
-                "size_bytes": os.path.getsize(full_p),
-            }
+            # describe() records the raw digest and, for a JSON artifact that writes its own
+            # generation timestamp, the normalized digest the freeze actually asserts.
+            from artifact_digest import describe
+            file_hashes[rel_p] = describe(full_p)
         else:
             file_hashes[rel_p] = {"error": "FILE_NOT_FOUND"}
 
