@@ -360,6 +360,15 @@ export default function Lap14Page() {
               ))}
             </div>
 
+            {result.model_assumptions?.tire_set && (
+              <div role="note" data-testid="tyre-set-note" className="rounded-xl border border-slate-400/30 bg-slate-300/5 p-3 text-sm text-slate-100 max-w-3xl">
+                <p>{result.model_assumptions.tire_set}</p>
+                {result.model_assumptions.tire_calibration && (
+                  <p data-testid="tyre-calibration-note" className="mt-1">{result.model_assumptions.tire_calibration}</p>
+                )}
+              </div>
+            )}
+
             <div className={panelClassName(visibility, "lap14.panel.travel")}>
             <ChartCard
               title="Unsprung travel"

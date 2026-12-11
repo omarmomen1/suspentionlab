@@ -144,7 +144,9 @@ describe("the handling page wires the guard", () => {
   });
 
   it("names the run on screen while solving", () => {
-    expect(page).toContain('data-testid="previous-run-note"');
-    expect(page).toContain("refer to the");
+    // The note lives in the solve-status strip now, which renders it and has its own test for the
+    // words. Here the page only has to hand the strip the run the charts still refer to.
+    expect(page).toContain("<SolveStatusStrip");
+    expect(page).toContain("runId={provenanceData?.handling_run_id}");
   });
 });

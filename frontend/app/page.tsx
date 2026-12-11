@@ -7,6 +7,9 @@ import { useAuth } from "../contexts/AuthContext";
 import { NAV_V2 } from "../lib/navigation";
 import CommandCenterWorkspace from "../components/CommandCenterWorkspace";
 import BenchmarkWall from "../components/v2/BenchmarkWall";
+import FlagshipApexSim from "../components/v2/FlagshipApexSim";
+import FlagshipTwin from "../components/v2/FlagshipTwin";
+import MeasuredValidationPanel from "../components/v2/MeasuredValidationPanel";
 import StatusPill from "../components/v2/StatusPill";
 
 // The 3D canvas is a client-side chunk. While it loads, the panel says what it is about to
@@ -27,15 +30,16 @@ const LandingHero3D = dynamic(() => import("../components/v2/LandingHero3D"), {
   ),
 });
 
-// Claims ledger. Every row names its evidence.
-// No benchmark in this repository compares against measured vehicle data.
+// Claims ledger. Every row names its evidence, and a row that is open says so.
 const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Quarter-car modal frequencies match the exact coupled 2-DOF roots (< 0.5%)", status: "VERIFIED", evidence: "Benchmark B-01" },
   { claim: "Damper cycle energy: linear c_eff = c, bilinear (c_c + c_r)/2", status: "VERIFIED", evidence: "Benchmark B-02" },
   { claim: "Standard .tir files (PKY1 = -15) give positive cornering stiffness", status: "VERIFIED", evidence: "Benchmark B-03" },
   { claim: "Full-car heave mode matches the hand calculation on a symmetric car", status: "VERIFIED", evidence: "Benchmark B-04" },
+  { claim: "Vehicle statics and lateral load transfer against a measured car", status: "VERIFIED", evidence: "NHTSA 1998 Civic, six rows in the measured-data table above, re-run on the current build" },
+  { claim: "Handling diagram reproduces a measured car's understeer behaviour", status: "FAILED", evidence: "Two rows fail on the same car (front weight fraction, understeer slope), and the KIT IONIQ 5 diagram calls an understeering car neutral. Open defect." },
+  { claim: "Transient lap correlation against a measured car", status: "NOT_RUN", evidence: "Stanford VW Golf: partial result from the 5 December build, not re-run on the current build because the dataset is not committed and is not on the harness machine." },
   { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository. Tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)." },
-  { claim: "Validated against measured vehicle data", status: "NOT_RUN", evidence: "No such comparison exists yet" },
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
 
@@ -80,11 +84,13 @@ export default function HomePage() {
           <div className="space-y-6 lg:col-span-7">
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-signal">SuspensionLab Studio</p>
             <h1 className="font-[var(--font-display)] text-3xl font-bold leading-[1.1] tracking-tight sm:text-4xl lg:text-5xl">
-              Suspension kinematics, ride and handling solvers, and a lap simulator in your browser.
+              ApexSim 2.0 runs the lap and shows its own error. Twin is the next flagship.
             </h1>
             <p className="max-w-2xl text-base leading-relaxed text-gray-400">
-              Design double-wishbone geometry from hardpoints, solve ride and handling models, and run closed-loop lap
-              simulations. Every result carries its solver build, run ID and input hash.
+              Two engines carry this product: the lap simulator that ships today, and the twin that
+              fits the model to a customer&apos;s own logged lap. Suspension kinematics, ride and
+              handling solvers sit underneath both. Every result carries its solver build, run ID and
+              input hash.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
               <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
@@ -161,16 +167,51 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 2. Live Benchmark Wall (reads /benchmark-status.json) */}
+      {/* 2. The two flagships */}
+      <section
+        id="flagships"
+        data-testid="flagships"
+        aria-labelledby="flagships-title"
+        className="border-b border-hairline px-4 py-14 sm:px-6"
+      >
+        <div className="mx-auto max-w-[1280px] space-y-6">
+          <div className="max-w-3xl space-y-3">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-signal">The two flagships</p>
+            <h2 id="flagships-title" className="font-[var(--font-display)] text-2xl font-bold text-white sm:text-3xl">
+              One engine runs today. The other one is next.
+            </h2>
+            <p className="text-sm leading-relaxed text-gray-400">
+              ApexSim 2.0 is the lap simulator, and it is live now. Twin is the twin that fits our
+              model to a customer&apos;s own logged lap; it is specified and drawn, not built, and it
+              is not for sale. The two are labelled differently on purpose, because they are at
+              different stages and a page that blurs that is worth nothing to an engineer.
+            </p>
+          </div>
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
+            <div className="lg:col-span-7">
+              <FlagshipApexSim />
+            </div>
+            <div className="lg:col-span-5">
+              <FlagshipTwin />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Measured data: what passed, what failed, and what could not be tested */}
+      <MeasuredValidationPanel />
+
+      {/* 4. Live Benchmark Wall (reads /benchmark-status.json) */}
       <BenchmarkWall />
 
-      {/* 3. Claims ledger */}
+      {/* 5. Claims ledger */}
       <section aria-labelledby="claims-title" className="border-b border-hairline px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-[1280px] space-y-5">
           <h2 id="claims-title" className="font-[var(--font-display)] text-2xl font-bold">Claims ledger</h2>
           <p className="max-w-3xl text-sm text-gray-400">
-            What we claim, what we check it against, and what is still open. We make no on-track or
-            real-vehicle validation claims.
+            What we claim, what we check it against, and what is still open. A row marked VERIFIED
+            is checked against something independent of the code that produced it; a row marked
+            NOT_RUN is open, and says why.
           </p>
           <div className="overflow-x-auto rounded border border-hairline bg-panel">
             <table className="w-full text-left text-xs">
@@ -195,7 +236,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 4. Workspace map (same groups as the navigation) */}
+      {/* 6. Workspace map (same groups as the navigation) */}
       <section aria-labelledby="studios-title" className="border-b border-hairline px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-[1280px] space-y-5">
           <h2 id="studios-title" className="font-[var(--font-display)] text-2xl font-bold">Workspace</h2>
@@ -216,7 +257,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* 5. Open pricing */}
+      {/* 7. Open pricing */}
       <section aria-labelledby="pricing-title" className="px-4 py-14 sm:px-6">
         <div className="mx-auto max-w-[1280px] space-y-5">
           <h2 id="pricing-title" className="font-[var(--font-display)] text-2xl font-bold">Pricing</h2>

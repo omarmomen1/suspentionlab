@@ -516,7 +516,7 @@
       "tests/test_phase6_2_trust_ingestion_sweeps.py::test_49_phase3_artifacts_unchanged",
       "tests/test_phase6_3_fleet_sensitivity.py::test_44_phase3_artifacts_and_manifests_unchanged"
     ],
-    "unproven_guards": 517
+    "unproven_guards": 521
   },
   "guard_reasons": {
     "tests/test_cloud_hardening.py::test_terraform_fmt_check": "host binary missing",
@@ -809,6 +809,7 @@
     "tests/test_phase3h4_transition_blind_validation.py::test_gate_verdict_certification": "licensed_dataset",
     "tests/test_phase3h4_transition_blind_validation.py::test_window_a_blind_validation_metrics": "licensed_dataset",
     "tests/test_phase3h4_transition_blind_validation.py::test_window_b_blind_validation_metrics": "licensed_dataset",
+    "tests/test_phase3h_attitude_join_disclosure.py::test_the_run_ledger_carries_the_attitude_join_record": "phase3h_longitudinal_ledger.json is written by scripts/run_phase3h_forensic.py; data/ is gitignored",
     "tests/test_phase3h_counterfactuals.py::test_aero_drag_counterfactual_impact": "licensed_dataset",
     "tests/test_phase3h_counterfactuals.py::test_counterfactual_artifacts_exist": "licensed_dataset",
     "tests/test_phase3h_counterfactuals.py::test_counterfactual_cases_present": "licensed_dataset",
@@ -1328,6 +1329,7 @@
     "tests/test_phase3h4_transition_blind_validation.py::test_gate_verdict_certification",
     "tests/test_phase3h4_transition_blind_validation.py::test_window_a_blind_validation_metrics",
     "tests/test_phase3h4_transition_blind_validation.py::test_window_b_blind_validation_metrics",
+    "tests/test_phase3h_attitude_join_disclosure.py::test_the_run_ledger_carries_the_attitude_join_record",
     "tests/test_phase3h_counterfactuals.py::test_aero_drag_counterfactual_impact",
     "tests/test_phase3h_counterfactuals.py::test_counterfactual_artifacts_exist",
     "tests/test_phase3h_counterfactuals.py::test_counterfactual_cases_present",
