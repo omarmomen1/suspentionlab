@@ -381,6 +381,11 @@ class AeroDomainRecorder:
         return self._map.evaluate(front, rear, *args, **kwargs)
 
     def __getattr__(self, item: str) -> Any:
+        # Private and dunder names must not be delegated: copy.deepcopy and pickle probe
+        # __deepcopy__ / __getstate__ before the instance is reconstructed, and delegating those
+        # to a _map that does not exist yet recurses until the stack dies.
+        if item.startswith("_"):
+            raise AttributeError(item)
         return getattr(self._map, item)
 
     def report(self) -> Dict[str, Any]:
