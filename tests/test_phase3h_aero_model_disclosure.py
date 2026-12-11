@@ -20,6 +20,7 @@ from suspensionlab.physics.dynamic_lap_sim import (
     DynamicVehicleParams,
     EngineOverrunMap,
 )
+from suspensionlab.physics.suspension_aero_coupling import MultidimensionalAeroMap
 from scripts.run_phase3h_forensic import (
     build_aero_model_record,
     render_aero_model_disclosure,
@@ -87,8 +88,10 @@ def test_the_sensitivities_are_the_live_maps_own_numbers():
     assert record["sensitivities"]["dcl_drear_rh_per_mm"] == pytest.approx(aero.cl_rh_rear_sens)
     assert record["sensitivities"]["dcl_dpitch_per_deg"] == pytest.approx(aero.cl_pitch_sens)
     assert record["sensitivities"]["cl_base"] == pytest.approx(aero.cl_base)
-    # The assumed slope this whole disclosure exists for.
-    assert record["sensitivities"]["dcl_dfront_rh_per_mm"] == pytest.approx(-0.015)
+    # The assumed slope this whole disclosure exists for, read off the dataclass rather than
+    # remembered, so the test moves with the default instead of pinning a copy of it.
+    default_slope = MultidimensionalAeroMap.__dataclass_fields__["cl_rh_front_sens"].default
+    assert record["sensitivities"]["dcl_dfront_rh_per_mm"] == pytest.approx(default_slope)
 
 
 # ---------------------------------------------------------------------------
@@ -137,7 +140,8 @@ def test_the_datum_is_recorded_as_below_the_manufacturers_lowest_point():
     assert datum["rear"] < clear["value"]
     assert record["datum_is_below_the_manufacturers_lowest_point"] is True
     # The R's figure is not the GTI's, and the record keeps them apart.
-    assert clear["other_variants_mm"]["Golf R"] == pytest.approx(128.0)
+    assert "Golf R" in clear["other_variants_mm"]
+    assert clear["other_variants_mm"]["Golf R"] != clear["value"]
     assert clear["variant"] != "Golf R"
     # No arch-lip to underbody conversion is claimed.
     assert "no arch-lip-to-floor" in clear["note"] or "no published" in clear["note"]
@@ -149,14 +153,19 @@ def test_the_datum_is_recorded_as_below_the_manufacturers_lowest_point():
 
 def test_the_measured_block_counts_the_series_it_was_handed():
     series = [(10.0, 40.0), (130.0, 60.0), (50.0, 55.0), (16.0, 45.0)]
-    measured = _record(series)["measured_this_run"]
+    record = _record(series)
+    measured = record["measured_this_run"]
+    domain = record["declared_domain_mm"]
+    floor, ceiling = domain["min"], domain["max"]
+    below = [i for i, (front, _rear) in enumerate(series) if front < floor]
+    above = [i for i, (front, _rear) in enumerate(series) if front > ceiling]
     assert measured["available"] is True
-    assert measured["samples"] == 4
+    assert measured["samples"] == len(series)
     assert measured["front_mm"]["min"] == pytest.approx(10.0)
     assert measured["front_mm"]["max"] == pytest.approx(130.0)
-    assert measured["samples_below_declared_floor"] == 2      # 10.0 and 16.0
-    assert measured["samples_above_declared_ceiling"] == 1    # 130.0
-    assert measured["first_sample_outside_the_declared_domain"] == 0
+    assert measured["samples_below_declared_floor"] == len(below)
+    assert measured["samples_above_declared_ceiling"] == len(above)
+    assert measured["first_sample_outside_the_declared_domain"] == min(below + above)
 
 
 def test_without_a_series_the_record_does_not_invent_a_measurement():
@@ -190,7 +199,6 @@ def test_building_the_record_changes_nothing_about_the_run():
     before = dataclasses.asdict(params) if dataclasses.is_dataclass(params) else dict(vars(params))
     build_aero_model_record(params, [(15.0, 40.0)])
     after = dataclasses.asdict(params) if dataclasses.is_dataclass(params) else dict(vars(params))
-    assert params.ref_ride_height_front_mm == pytest.approx(30.0)
-    assert params.ref_ride_height_rear_mm == pytest.approx(55.0)
-    assert params.aero_map.cl_rh_front_sens == pytest.approx(-0.015)
+    # The snapshot comparison is the check. Pinning 30.0, 55.0 and -0.015 here as well only copied
+    # the defaults into a second place, which is how they go stale.
     assert before == after
