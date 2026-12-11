@@ -242,6 +242,25 @@ export interface ConservationBudgetPayload {
   >;
 }
 
+export interface AeroModelRangeAxle {
+  floor_m: number;
+  below_floor: boolean;
+  corner_samples_below: number;
+  corner_samples: number;
+  lowest_m: number | null;
+  lowest_corner: string | null;
+}
+
+/** Where a lap left the ride-height range the aero model was set up for. */
+export interface AeroModelRange {
+  front: AeroModelRangeAxle;
+  rear: AeroModelRangeAxle;
+  assumed_static_front_datum_mm: number;
+  measured_car: string;
+  published_min_ground_clearance_mm: number;
+  note: string;
+}
+
 export interface SimulateRequest {
   vehicle: VehicleIn;
   track?: TrackIn;
@@ -252,6 +271,7 @@ export interface SimulateRequest {
 
 export interface SimulateResponse {
   run: LapRunContract;
+  aero_model_range?: AeroModelRange;
   truth_manifest: {
     vehicle: VehicleTruthManifest;
     validation: ManifestValidation;

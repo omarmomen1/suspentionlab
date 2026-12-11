@@ -34,6 +34,7 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
+import AeroModelRangeNotice from "../../components/apexsim/AeroModelRangeNotice";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
 import CircuitMapPanel from "../../components/apexsim/CircuitMapPanel";
 import TelemetryStripPanel from "../../components/apexsim/TelemetryStripPanel";
@@ -373,6 +374,7 @@ export default function ApexSimStudioPage() {
     if (tab === "blueprint") {
       return (
         <div className="space-y-4">
+          <AeroModelRangeNotice range={simResult?.aero_model_range ?? null} />
           <CircuitMapPanel
             simResult={simResult}
             selectedTrack={selectedTrack}
