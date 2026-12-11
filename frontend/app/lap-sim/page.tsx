@@ -32,6 +32,9 @@ import {
 import NextStepLink from "../../components/NextStepLink";
 import { formatApiError } from "../../lib/api_client";
 import { useAuth } from "../../contexts/AuthContext";
+import RefusalBanner from "../../components/solve/RefusalBanner";
+import { problemOf } from "../../lib/solveRefusal";
+import { problemFromResponse, type ApiProblem } from "../../lib/apiProblem";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PlanGate from "../../components/PlanGate";
 import Plot from "../../components/sim/Plot";
@@ -1252,6 +1255,8 @@ export default function LapSimPage() {
   const [surfaceBusy, setSurfaceBusy] = useState<boolean>(false);
   const [surfaceMsg, setSurfaceMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The last solve's refusal, kept so it stays on screen instead of scrolling away as a line of JSON.
+  const [refusal, setRefusal] = useState<ApiProblem | null>(null);
   const [hoverDist, setHoverDist] = useState<number | null>(null);
   const [lastRunAt, setLastRunAt] = useState<string | null>(null);
 
@@ -1445,6 +1450,7 @@ export default function LapSimPage() {
   ) => {
     setRunning(true);
     setError(null);
+    setRefusal(null);
     setTrackMapUnavailable(null);
 
     const currentTab = overrideTab ?? trackInputTab;
@@ -1530,20 +1536,24 @@ export default function LapSimPage() {
       });
 
       if (!res.ok) {
-        let errorDetail = `Simulation failed (${res.status})`;
+        // The refusal, not the body. A trial cap answers 403 with a detail document; stringifying it
+        // is what put `{"error":"TRIAL_LIMIT_EXCEEDED",...}` in the banner, and reading only a string
+        // detail is why the object was stringified in the first place.
+        let body: unknown = null;
         try {
-          const errJson = await res.json();
-          if (errJson?.detail) {
-            errorDetail = typeof errJson.detail === "string" ? errJson.detail : JSON.stringify(errJson.detail);
-          } else if (errJson?.message) {
-            errorDetail = errJson.message;
-          }
+          body = await res.json();
         } catch {
-          if (res.statusText) {
-            errorDetail = `${res.status} ${res.statusText}`;
-          }
+          body = null;
         }
-        throw new Error(errorDetail);
+        const problem = problemFromResponse(
+          { status: res.status },
+          body,
+          `Lap simulation failed (${res.status} ${res.statusText})`.trim(),
+        );
+        const failure = new Error(problem.message) as Error & { problem?: unknown; status?: number };
+        failure.problem = problem;
+        failure.status = res.status;
+        throw failure;
       }
 
       const raw = await res.json();
@@ -1690,7 +1700,7 @@ export default function LapSimPage() {
       setResult(simData);
       setLastRunAt(new Date().toLocaleString());
     } catch (e: any) {
-      setError(formatApiError(e, "Lap simulation failed"));
+      setRefusal(problemOf(e, "Lap simulation failed"));
     } finally {
       setRunning(false);
     }
@@ -2067,9 +2077,15 @@ export default function LapSimPage() {
                   <dd className="text-right font-mono text-gray-100 break-words">{trackInputLabel}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-gray-400">Elevation (Spa)</dt>
+                  {/* The control is called what it does; which circuits have a profile is a fact
+                      about the circuit, so it is stated rather than baked into the label. */}
+                  <dt className="text-gray-400">Elevation</dt>
                   <dd className="font-mono text-gray-100">
-                    {selectedCircuitId === "spa" ? (includeElevation ? "Enabled" : "Off") : "No elevation data"}
+                    {selectedCircuitId === "spa"
+                      ? includeElevation
+                        ? "Enabled"
+                        : "Off"
+                      : "No elevation profile for this circuit"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -2236,6 +2252,10 @@ export default function LapSimPage() {
               Open ApexSim 2.0 Studio -&gt;
             </Link>
           </div>
+
+          {refusal && (
+            <RefusalBanner problem={refusal} hasResults={Boolean(result)} testId="lapsim-solve-refused" />
+          )}
 
           {error && (
             <div className="flex items-start gap-2 rounded border border-red-900/50 bg-red-950/40 p-2.5">
@@ -2695,8 +2715,12 @@ export default function LapSimPage() {
                   <section data-testid="terrain-section" className="flex flex-col gap-2 border border-white/10 bg-carbon p-3">
                     <label className="flex items-center gap-2 text-xs text-zinc-300">
                       <input type="checkbox" checked={includeElevation} disabled={selectedCircuitId !== "spa"} onChange={(e) => setIncludeElevation(e.target.checked)} className="accent-[#C8F04B]" />
-                      Include Elevation (Spa)
-                      <span className="text-xs text-zinc-400">{selectedCircuitId !== "spa" ? "Only Spa has elevation data." : "Applies on the next run. Also changes the grade term, so lap time changes."}</span>
+                      Include Elevation
+                      <span className="text-xs text-zinc-400">
+                        {selectedCircuitId !== "spa"
+                          ? "Only Spa sends an elevation profile today, so this circuit has none."
+                          : "Applies on the next run. Also changes the grade term, so lap time changes."}
+                      </span>
                     </label>
                     <TerrainElevation3D trace={result.trace as any} />
                   </section>

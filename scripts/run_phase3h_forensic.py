@@ -317,6 +317,97 @@ def build_attitude_join_record(params: DynamicVehicleParams) -> Dict[str, Any]:
         },
     }
 
+AERO_FLOOR_MM = 5.0
+
+
+class AeroDomainRecorder:
+    """Records what the solver hands the aero map, and whether that is inside the map's domain.
+
+    The map declares its own valid domain (rh_min_mm .. rh_max_mm). The solver never asks, and
+    the AFFINE branch of MultidimensionalAeroMap carries no bounds check, so a run can sit
+    outside the domain the map was built for and still report as if it were inside. This
+    wrapper observes the call boundary, so what it records is what the map actually received
+    rather than a re-derivation of it, and it returns the map's own answer unchanged.
+    """
+
+    def __init__(self, aero_map: Any, label: str) -> None:
+        self._map = aero_map
+        self.label = label
+        self.evaluations = 0
+        self.evaluations_outside = 0
+        self.front_below_min = 0
+        self.front_above_max = 0
+        self.rear_below_min = 0
+        self.rear_above_max = 0
+        self.front_at_floor = 0
+        self.front_sum_mm = 0.0
+        self.rear_sum_mm = 0.0
+        self.front_min_mm = math.inf
+        self.rear_max_mm = -math.inf
+
+    @property
+    def rh_min_mm(self) -> float:
+        return float(getattr(self._map, "rh_min_mm", 0.0))
+
+    @property
+    def rh_max_mm(self) -> float:
+        return float(getattr(self._map, "rh_max_mm", 0.0))
+
+    def evaluate(self, front_rh_mm: float, rear_rh_mm: float, *args: Any, **kwargs: Any) -> Any:
+        front = float(front_rh_mm)
+        rear = float(rear_rh_mm)
+        self.evaluations += 1
+        self.front_sum_mm += front
+        self.rear_sum_mm += rear
+        self.front_min_mm = min(self.front_min_mm, front)
+        self.rear_max_mm = max(self.rear_max_mm, rear)
+        outside = False
+        if front < self.rh_min_mm:
+            self.front_below_min += 1
+            outside = True
+        if front > self.rh_max_mm:
+            self.front_above_max += 1
+            outside = True
+        if rear < self.rh_min_mm:
+            self.rear_below_min += 1
+            outside = True
+        if rear > self.rh_max_mm:
+            self.rear_above_max += 1
+            outside = True
+        if outside:
+            self.evaluations_outside += 1
+        if front <= AERO_FLOOR_MM + 1e-9:
+            self.front_at_floor += 1
+        return self._map.evaluate(front, rear, *args, **kwargs)
+
+    def __getattr__(self, item: str) -> Any:
+        return getattr(self._map, item)
+
+    def report(self) -> Dict[str, Any]:
+        n = self.evaluations
+        return {
+            "label": self.label,
+            "map_domain_mm": {"min": self.rh_min_mm, "max": self.rh_max_mm},
+            "evaluations": n,
+            "evaluations_outside_domain": self.evaluations_outside,
+            "fraction_outside_domain": (self.evaluations_outside / n) if n else 0.0,
+            "axis_violations": {
+                "front_below_min": self.front_below_min,
+                "front_above_max": self.front_above_max,
+                "rear_below_min": self.rear_below_min,
+                "rear_above_max": self.rear_above_max,
+            },
+            "worst_excursion": {
+                "front_min_mm": self.front_min_mm if n else None,
+                "front_below_min_by_mm": max(0.0, self.rh_min_mm - self.front_min_mm) if n else None,
+                "rear_max_mm": self.rear_max_mm if n else None,
+                "rear_above_max_by_mm": max(0.0, self.rear_max_mm - self.rh_max_mm) if n else None,
+            },
+            "solver_floor": {"floor_mm": AERO_FLOOR_MM, "evaluations_at_floor": self.front_at_floor},
+            "mean_front_mm": (self.front_sum_mm / n) if n else None,
+            "mean_rear_mm": (self.rear_sum_mm / n) if n else None,
+        }
+
 
 def run_phase3h_audit():
     print("=" * 80)
@@ -395,6 +486,7 @@ def run_phase3h_audit():
         engine_overrun_map=EngineOverrunMap(is_enabled=True),
     )
     p.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+    p.aero_map = AeroDomainRecorder(p.aero_map, "baseline")
     sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
 
     phi_bias = -0.0293
@@ -530,6 +622,8 @@ def run_phase3h_audit():
     print(f"Exit Speed Error (meas - sim): {reproduced_exit_err:+.4f} m/s (Target: ~+7.37 m/s)")
     print(f"Simulated Exit Speed: {sim_vx_list[-1]:.2f} m/s vs Measured Exit Speed: {sub['Vx_mps'].iloc[-1]:.2f} m/s")
 
+    baseline_aero_domain = p.aero_map.report()
+
     longitudinal_ledger_output = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
         "phase": "PHASE_3H",
@@ -537,6 +631,14 @@ def run_phase3h_audit():
         "maneuver": "HighSpeed S-Curves (t = 54.0s to 63.0s)",
         "sample_count": len(ledger_records),
         "dt_s": dt,
+        "aero_domain": {
+            "note": (
+                "Aero map evaluations recorded at the call boundary. The map's AFFINE branch has "
+                "no bounds check, so a run outside the domain it was built for is not otherwise "
+                "visible in the artifacts. Not a gate: recorded for disclosure only."
+            ),
+            "baseline": baseline_aero_domain,
+        },
         "summary_statistics": {
             "mean_simulated_vx_mps": float(np.mean(sim_vx_list)),
             "mean_measured_vx_mps": float(np.mean(sub["Vx_mps"].values)),
@@ -643,6 +745,8 @@ def run_phase3h_audit():
         ("CF_F_ZeroGrade", "baseline", False, False, False, False, True),
     ]
 
+    cf_aero_domain: Dict[str, Any] = {}
+
     for cf_id, mode, use_gear, zero_eng, zero_aero, zero_rr, zero_grade in cf_configs:
         p_cf = DynamicVehicleParams(
             mass_kg=1530.0, sprung_mass_kg=1410.0, wheelbase_m=2.63, a_m=1.05, b_m=1.58,
@@ -662,6 +766,7 @@ def run_phase3h_audit():
             p_cf.air_density = 0.0
 
         p_cf.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+        p_cf.aero_map = AeroDomainRecorder(p_cf.aero_map, cf_id)
         sim_cf = DiagnosticLapSimulator(params=p_cf, cf_mode=mode, use_meas_gear=use_gear, dt_fixed_s=dt)
 
         st_cf = DynamicVehicleState(
@@ -718,6 +823,7 @@ def run_phase3h_audit():
             "integrated_energy_error_j": integrated_energy_err_j,
             "integrated_energy_error_mj": integrated_energy_err_j / 1e6,
         }
+        cf_aero_domain[cf_id] = p_cf.aero_map.report()
         print(f"  {cf_id:30s} | RMSE: {m_cf['rmse']:.4f} m/s | Exit Err: {exit_err_cf:+.4f} m/s | Energy Err: {integrated_energy_err_j/1e6:.3f} MJ")
 
     # Quantified contributor classification
@@ -751,6 +857,7 @@ def run_phase3h_audit():
         "maneuver": "HighSpeed S-Curves",
         "counterfactuals": cf_results,
         "contributors_classification": contributors_classification,
+        "aero_domain": cf_aero_domain,
     }
 
     with open(COUNTERFACTUALS_JSON, "w", encoding="utf-8") as f:
@@ -983,6 +1090,24 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
     print(f"Generated {ENERGY_BALANCE_MD.name}")
 
     # 4. docs/phase3h_validation_status.md
+    _dom = baseline_aero_domain
+    aero_domain_md = (
+        "### 4. Aero Map Domain Disclosure\n"
+        "The aero map declares a valid domain of "
+        f"{_dom['map_domain_mm']['min']:.1f} to {_dom['map_domain_mm']['max']:.1f} mm ride height, "
+        "and its AFFINE branch carries no bounds check, so the run does not otherwise say when it "
+        "leaves that domain. Recorded at the call boundary over the baseline window:\n\n"
+        f"- Evaluations: {_dom['evaluations']}\n"
+        f"- Outside the map's domain: {_dom['evaluations_outside_domain']} "
+        f"({100.0 * _dom['fraction_outside_domain']:.1f}%)\n"
+        f"- Worst front ride height: {_dom['worst_excursion']['front_min_mm']:.3f} mm "
+        f"({_dom['worst_excursion']['front_below_min_by_mm']:.3f} mm below the floor)\n"
+        f"- Worst rear ride height: {_dom['worst_excursion']['rear_max_mm']:.3f} mm "
+        f"({_dom['worst_excursion']['rear_above_max_by_mm']:.3f} mm above the ceiling)\n"
+        f"- Evaluations at the solver's {_dom['solver_floor']['floor_mm']:.1f} mm clamp: "
+        f"{_dom['solver_floor']['evaluations_at_floor']}\n\n"
+        "Recorded for disclosure, not gated.\n"
+    )
     with open(VALIDATION_STATUS_MD, "w", encoding="utf-8") as f:
         f.write(f"""# SuspensionLab PRO — Phase 3H Validation Status
 ## Authoritative Epistemic Ledger & Gate Status
@@ -1012,7 +1137,10 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 
 - Zero production physics modifications made during Phase 3H.
 - Cause of HighSpeed S-Curves velocity drift conclusively and quantitatively decomposed across Powertrain, Aero Drag, and Uphill Grade.
-""")
+
+---
+
+{aero_domain_md}""")
     print(f"Generated {VALIDATION_STATUS_MD.name}")
     print("\nPhase 3H Forensic Audit Complete: All deliverables generated successfully.")
 

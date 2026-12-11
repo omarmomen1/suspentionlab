@@ -384,7 +384,8 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                         from suspensionlab.physics.handling_model import HandlingParams, simulate_maneuver
 
                         pdump = payload["params"].copy()
-                        if pdump.get("tire_coeffs"):
+                        supplied_tire_coeffs = bool(pdump.get("tire_coeffs"))
+                        if supplied_tire_coeffs:
                             from suspensionlab.physics.magic_formula import TireCoeffs
                             pdump["tire_coeffs"] = TireCoeffs(**pdump["tire_coeffs"])
                         else:
@@ -435,6 +436,23 @@ async def _run_job_async(job_id: str, payload: dict, ctx, span, start_time: floa
                             if isinstance(v, np.ndarray):
                                 raw_res[k] = v.tolist()
                         res = raw_res
+                        # The handling model carries a default Magic Formula 5.2 tyre set. A job that
+                        # carried no coefficients got that set and its result said nothing about it, so
+                        # a queued manoeuvre came back looking like a measurement of the car. Same plain
+                        # wording as the handling route; no calibration clause, because this path applies
+                        # no product tyre calibration.
+                        res.setdefault("model_assumptions", {})
+                        if isinstance(res["model_assumptions"], dict):
+                            res["model_assumptions"].update({
+                                "tire_set_source": "supplied" if supplied_tire_coeffs else "generic_default",
+                                "tire_set": (
+                                    "Tyre coefficients were supplied in this request and used as written."
+                                    if supplied_tire_coeffs else
+                                    "Tyre coefficients were not supplied: the model's default Magic Formula 5.2 set "
+                                    "was used, which is a generic set and not a measurement of this car. The manoeuvre "
+                                    "metrics are derived from it."
+                                ),
+                            })
                         iterations = 600
 
                     elif job_type == "SIMULATE_DURABILITY":
