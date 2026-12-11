@@ -157,7 +157,7 @@ export default function SetupReportsPage() {
       <div className="max-w-6xl mx-auto px-5 sm:px-8 py-14 sm:py-20">
         {/* Hero */}
         <div className="max-w-3xl">
-          <p className="font-mono text-[11px] tracking-[0.18em] text-signal uppercase">
+          <p className="font-mono text-xs tracking-[0.18em] text-signal uppercase">
             SuspensionLab · Setup reports
           </p>
           <h1 className="font-display text-4xl sm:text-5xl leading-[1.05] text-white mt-5">
@@ -299,7 +299,7 @@ export default function SetupReportsPage() {
                   className="w-full h-auto block"
                 />
                 <div className="flex items-center justify-between gap-2 px-3 py-2.5 border-t border-hairline">
-                  <span className="font-mono text-[11px] text-zinc-400 group-hover:text-white transition-colors">
+                  <span className="font-mono text-xs text-zinc-400 group-hover:text-white transition-colors">
                     {page.caption}
                   </span>
                   <ArrowRight
@@ -312,7 +312,7 @@ export default function SetupReportsPage() {
           </div>
 
           <div className="mt-4 rounded-xl border border-hairline bg-panel px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-            <span className="font-mono text-[11px] text-zinc-400">
+            <span className="font-mono text-xs text-zinc-400">
               SR3_XXR_factory_baseline_sample.pdf · 10 pages · 878 KB
             </span>
             <a
