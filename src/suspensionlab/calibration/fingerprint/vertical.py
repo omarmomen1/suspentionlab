@@ -247,11 +247,14 @@ class Run:
 @dataclass(frozen=True)
 class VerticalManoeuvre:
     name: str = "vertical_core"
+    #: Three runs, measured to reproduce the four-run session to a tenth of a
+    #: percent (see docs/fingerprint_session_frequency_content.md). The cleat
+    #: carries the band up to the wheel-hop pole; the two kerb strikes give each
+    #: axle its own ARB twist.
     runs: tuple[Run, ...] = (
-        Run(("FL", "FR"), 0.010, 0.300, 40.0),   # heave + pitch, small
-        Run(("FL", "FR"), 0.020, 0.300, 50.0),   # heave + pitch, large
-        Run(("FL",), 0.030, 0.250, 35.0),        # single wheel, front: roll + ARB split
-        Run(("RL",), 0.030, 0.250, 35.0),        # single wheel, rear
+        Run(("FL", "FR"), 0.020, 0.300, 50.0),   # heave, pitch, damper band
+        Run(("FL",), 0.030, 0.250, 35.0),        # front twist: ARB split
+        Run(("RL",), 0.030, 0.250, 35.0),        # rear twist: ARB split
     )
     fs_hz: float = 500.0
     wheelbase_m: float = 2.62
@@ -365,6 +368,7 @@ __all__ = [
     "RATIOS",
     "Geometry",
     "REFERENCE_MASS_KG",
+    "SE_REFUSAL_THRESHOLD",
     "SPRUNG_RATIOS",
     "TYRE_RATIOS",
     "REFUSALS",
@@ -405,6 +409,13 @@ _LOWER_LOG = np.log(RATIO_BOUNDS[:, 0])
 _UPPER_LOG = np.log(RATIO_BOUNDS[:, 1])
 
 
+#: A parameter whose relative standard error exceeds this is refused with its
+#: number, not printed. Twenty percent serves a 10 mm-cleat session and refuses
+#: one that never reached the wheel-hop band; it is a rule about what the data
+#: bought, not about how hard the customer drove.
+SE_REFUSAL_THRESHOLD = 0.20
+
+
 @dataclass
 class VerticalFit:
     status: str
@@ -414,11 +425,25 @@ class VerticalFit:
     lack_of_fit_q: float = float("nan")
     lack_of_fit_threshold: float = float("nan")
     residual_rms_by_channel: dict[str, float] = field(default_factory=dict)
+    refused: dict[str, dict] = field(default_factory=dict)
     message: str = ""
 
     @property
     def ok(self) -> bool:
         return self.status == "OK"
+
+    @property
+    def reported(self) -> dict[str, float]:
+        """The ratios that passed the interval threshold: what the product prints."""
+        return {n: v for n, v in self.ratios.items() if n in self.ci}
+
+    def refusal_text(self) -> list[str]:
+        """One line per refused parameter, carrying the number it was judged on."""
+        return [
+            f"refused: {name} at {100 * row['relative_se']:.0f}% relative standard error "
+            f"against a {100 * row['threshold']:.0f}% threshold"
+            for name, row in self.refused.items()
+        ]
 
     def covers(self, truth: VehicleTruth) -> dict[str, bool]:
         out = {}
@@ -536,6 +561,15 @@ def fit_vertical(
         lack_of_fit_q=s2,
         lack_of_fit_threshold=1.0 + 4.0 * np.sqrt(2.0 / dof),
     )
+    for name in list(result.ci):
+        rel = result.se_log.get(name, float("nan"))
+        if not np.isfinite(rel) or rel > SE_REFUSAL_THRESHOLD:
+            result.refused[name] = {
+                "relative_se": rel,
+                "threshold": SE_REFUSAL_THRESHOLD,
+                "reason": "interval too wide to print",
+            }
+            del result.ci[name]
     n = session.t.size
     for name in channels:
         start_i = list(channels).index(name) * n

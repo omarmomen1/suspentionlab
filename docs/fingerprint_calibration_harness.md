@@ -209,8 +209,10 @@ lag. Twelve mass-normalised ratios are fitted and eight are reported. Nothing is
 typed in by the customer: geometry comes from the car's manual by selection, and
 no mass is asked for.
 
-Session: 10 mm and 20 mm two-wheel cleats at 40 and 50 km/h, then a 30 mm
-single-wheel kerb strike at the front and at the rear. Channels: four suspension
+Session, three runs: a 20 mm two-wheel cleat at 50 km/h, then a 30 mm
+single-wheel kerb strike at the front and another at the rear. Measured to
+reproduce the four-run session to a tenth of a percent
+(docs/fingerprint_session_frequency_content.md). Channels: four suspension
 pots and the body IMU. Hub accelerometers are not required.
 
 Measured modes: 1.29 Hz ride, 1.62 pitch, 2.27 roll, 12.65 wheel hop. One clean
@@ -260,6 +262,15 @@ the product does not invent that number. Routes to real newtons, in order of
 honesty: wheel-force transducers; CAN powertrain torque with a longitudinal pull
 (3-5% on an EV, 5-15% on an ICE car); a VIN or ECU lookup flagged as a prior with
 its variance carried into the covariance.
+
+## The refusal threshold
+
+A parameter whose relative standard error exceeds 20% is refused **with its
+number**, not silently dropped: "refused: k_arb_r_over_m_s at 26% relative
+standard error against a 20% threshold". Twenty percent serves a 10 mm-cleat
+session (1.5% to 14.2% across the eight ratios) and refuses one that never
+reached the wheel-hop band. It is a rule about what the data bought, not about
+how hard the customer drove.
 
 ## Refusals, printed with every result
 

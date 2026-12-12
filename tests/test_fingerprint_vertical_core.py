@@ -134,3 +134,45 @@ def test_the_refusal_list_covers_every_thing_the_core_cannot_say():
     text = " ".join(f"{r.parameter} {r.reason} {r.unlock}" for r in REFUSALS).lower()
     for required in ("absolute mass", "tyre/mass split", "anti-roll", "lateral", "newtons"):
         assert required in text, f"the refusal list does not mention {required}"
+
+
+def test_the_default_session_is_the_three_run_one():
+    """Three runs reproduce four to a tenth of a percent, so three is the product."""
+    manoeuvre = VerticalManoeuvre()
+    assert len(manoeuvre.runs) == 3
+    wheels = [r.wheels for r in manoeuvre.runs]
+    assert wheels[0] == ("FL", "FR"), "the band up to the wheel-hop pole comes from a two-wheel cleat"
+    assert wheels[1] == ("FL",) and wheels[2] == ("RL",), (
+        "each axle needs its own single-wheel strike for its ARB split"
+    )
+
+
+def test_a_session_that_buys_too_little_refuses_the_parameter_with_its_number():
+    """A refusal says what it was judged against, not just that it failed.
+
+    5 mm inputs everywhere leave the rear ARB above the 20% threshold; 10 mm does
+    not. The rule is about what the data bought, so both cases are asserted.
+    """
+    tiny = VerticalManoeuvre(runs=(
+        Run(("FL", "FR"), 0.005, 0.300, 50.0),
+        Run(("FL",), 0.005, 0.250, 35.0),
+        Run(("RL",), 0.005, 0.250, 35.0),
+    ))
+    fit = fit_vertical(generate_session(TRUTH, tiny, seed=9))
+    assert fit.ok
+    assert "k_arb_r_over_m_s" in fit.refused
+    line = " ".join(fit.refusal_text())
+    assert "relative standard error" in line and "20% threshold" in line, (
+        f"a refusal must carry the number it was judged on, got: {line!r}"
+    )
+    assert "k_arb_r_over_m_s" not in fit.reported
+
+    ten_mm = VerticalManoeuvre(runs=(
+        Run(("FL", "FR"), 0.010, 0.300, 50.0),
+        Run(("FL",), 0.010, 0.250, 35.0),
+        Run(("RL",), 0.010, 0.250, 35.0),
+    ))
+    served = fit_vertical(generate_session(TRUTH, ten_mm, seed=9))
+    assert served.ok and len(served.reported) == 8, (
+        "a 10 mm session should be served with wider intervals, not refused"
+    )
