@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
-from sqlalchemy import Column, String, DateTime, JSON, Integer, Float, Text, Boolean, Index, Uuid
+from sqlalchemy import Column, String, DateTime, JSON, Integer, Float, Text, Boolean, Index, Uuid, CheckConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 
 JSON_TYPE = JSON().with_variant(JSONB, "postgresql")
@@ -198,6 +198,13 @@ class BlindValidationRecord(Base):
     __table_args__ = (
         Index("ix_validations_number", "validation_number", unique=True),
         Index("ix_validations_code", "validation_code", unique=True),
+        # A String(32) with no constraint accepts a typo, and a typo reads as a verdict. The
+        # vocabulary is closed here and in the migration that adds the same constraint to the
+        # database; either alone leaves a hole.
+        CheckConstraint(
+            "gate_verdict IN ('NOT_EVALUATED', 'PASSED', 'FAILED')",
+            name="ck_blind_validations_gate_verdict",
+        ),
     )
 
     id = Column(Uuid(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -214,7 +221,9 @@ class BlindValidationRecord(Base):
     fit_r2 = Column(Float, nullable=True)
     holdout_r2 = Column(Float, nullable=True)  # Must be >= 0.85 for gate pass
     holdout_rmse = Column(Float, nullable=True)
-    gate_verdict = Column(String(32), nullable=False, default="PASSED")  # PASSED | FAILED
+    # NOT_EVALUATED is a real state, not an absence: a record that nothing has evaluated must not
+    # read as a pass. The default was "PASSED", so a row inserted without a verdict claimed one.
+    gate_verdict = Column(String(32), nullable=False, default="NOT_EVALUATED")  # NOT_EVALUATED | PASSED | FAILED
 
     artifact_hash = Column(String(64), nullable=False)
     user_id = Column(Uuid(as_uuid=True), nullable=False)
