@@ -726,7 +726,24 @@ async def _space_chain_status(db: AsyncSession, space: tuple[str, str | None]) -
     expected_prev = "GENESIS"
     for seq, row_hash, prev_hash in rows:
         seq_int = int(seq or 0)
-        if seq_int != expected_seq:
+        if seq_int < expected_seq:
+            # The number this row carries was already taken. A gap means a row is missing;
+            # this means two writers appended at the same sequence number, and the two
+            # branches cannot both be the chain. Reporting it as a gap would read as a
+            # deleted row, which is a different finding with a different consequence.
+            return {
+                "status": "BROKEN",
+                "error": "SEQUENCE_FORK_DETECTED",
+                "sequence_number": seq_int,
+                "expected_sequence": expected_seq,
+                "records": len(rows),
+                "message": (
+                    f"Two rows share sequence number {seq_int} in this sequence space: the "
+                    "chain has forked. That is two writers taking the same number, not a "
+                    "missing row."
+                ),
+            }
+        if seq_int > expected_seq:
             return {
                 "status": "BROKEN",
                 "error": "SEQUENCE_GAP_DETECTED",
@@ -860,7 +877,8 @@ async def verify_audit_scope_detailed(
                 failed_sequence_number=status.get("sequence_number"),
                 expected_sequence=status.get("expected_sequence"),
                 sequence_space=_space_label(space),
-                message="The ledger's own sequence chain is broken; this is not a scoping artifact.",
+                message=status.get("message")
+                or "The ledger's own sequence chain is broken; this is not a scoping artifact.",
             )
         seqs = [int(r.get("sequence_number") or 0) for r in ordered if _sequence_space(r) == space]
         if seqs:

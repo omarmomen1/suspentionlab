@@ -164,7 +164,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
               )}
               {prov?.result_hash && (
                 <span className="text-xs font-mono text-zinc-400">
-                  SHA-256: {prov.result_hash.substring(0, 16)}…
+                  Result SHA-256 (first 16 of 64): {prov.result_hash.substring(0, 16)}…
                 </span>
               )}
             </div>

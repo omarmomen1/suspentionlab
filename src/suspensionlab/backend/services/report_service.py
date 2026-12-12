@@ -57,6 +57,7 @@ ABSENT_REFERENCE = "NOT_SUPPLIED"
 MODAL_PROPERTIES_UNAVAILABLE = "UNAVAILABLE (modal properties could not be computed)"
 COMFORT_NOT_ASSESSED = "NOT ASSESSED (no Wk weighting in this run)"
 VDV_NOT_COMPUTED = "NOT COMPUTED (no acceleration time history)"
+ACCEL_NOT_COMPUTED = "NOT COMPUTED (the run reported no body acceleration)"
 
 # DEF-P2-01: Standard generic ENGINEER role is deliberately excluded from release approval
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}
@@ -785,7 +786,12 @@ async def hydrate_engineering_report(
     z_u_series = list(result.get("z_u") or [])
     accel_series = list(result.get("ddz_s") or result.get("body_accel") or result.get("ddz_s_fl") or [])
 
-    rms_body_accel = float(result.get("rms_body_accel") or 0.0)
+    # Same rule as the travel figures below: a value the run did not compute is not a zero.
+    # This one used to be float(result.get("rms_body_accel") or 0.0), and the metric row for it
+    # was then dropped by a "> 0.0" guard, so the page quietly showed one row fewer instead of
+    # saying the number was never computed.
+    _accel = result.get("rms_body_accel")
+    rms_body_accel = float(_accel) if _accel is not None else None
     # The Wk weighting is applied by the solver, never by this module. When the run does
     # not carry a weighted value there is no ISO 2631 number to report and no band to
     # grade: the unweighted RMS is reported under its own name, and the category is not
@@ -794,8 +800,15 @@ async def hydrate_engineering_report(
     _wk = result.get("rms_body_accel_wk")
     comfort_weighted = _wk is not None
     rms_body_accel_wk = float(_wk) if comfort_weighted else None
-    rms_susp_travel = float(result.get("rms_susp_travel") or 0.0)
-    peak_susp_travel = float(result.get("peak_susp_travel") or 0.0)
+    # A run that did not report suspension travel gets no travel figure. These two used to be
+    # float(result.get(...) or 0.0), which turned an absence into a measured zero: the public
+    # report page prints any number it is given, so a run that never computed travel showed
+    # "Susp Travel 0.00 mm" to whoever opened the link. The Wk-weighted RMS above already
+    # carries its absence as None for the same reason.
+    _travel = result.get("rms_susp_travel")
+    _peak_travel = result.get("peak_susp_travel")
+    rms_susp_travel = float(_travel) if _travel is not None else None
+    peak_susp_travel = float(_peak_travel) if _peak_travel is not None else None
 
     # VDV is the fourth-power integral of the measured body acceleration (never the
     # displacement z_s). It is computed from the time history or not at all: when the
@@ -931,8 +944,12 @@ async def hydrate_engineering_report(
     # under an ISO 2631 Wk heading.
     if comfort_weighted:
         metrics["Wk-Weighted RMS Accel"] = f"{rms_body_accel_wk:.4f} m/s²"
-    elif rms_body_accel > 0.0:
+    elif rms_body_accel is not None:
         metrics["Unweighted RMS Accel"] = f"{rms_body_accel:.4f} m/s²"
+    else:
+        # The row stays and states the gap. Removing it left the reader unable to tell a run
+        # that computed no acceleration from a report that never had the row.
+        metrics["Unweighted RMS Accel"] = ACCEL_NOT_COMPUTED
 
     artifact_hash = build_canonical_artifact_hash(
         run_id=run_label,
@@ -1137,8 +1154,16 @@ async def create_or_get_persisted_report(
             software_build=hydrated["software_build"],
             validation_status=hydrated["validation_status"],
             correlation_pct=hydrated["correlation_pct"],
-            params_hash=hydrated["input_hash"],
-            result_hash=hydrated["result_hash"],
+            # The params column holds the parameter set, so its hash has to be the hash of that
+            # set. It used to be hydrated["input_hash"], which is the hash of the road/dataset
+            # payload, and the public reader recomputes canonical_hash(report.params): the two
+            # could never agree, so every share written here reported tampering.
+            params_hash=canonical_hash(hydrated["params"]),
+            # Same reason as params_hash above: the result column holds the hydrated result
+            # payload, and the reader hashes what is stored, so the column is the hash of that
+            # payload. hydrated["result_hash"] is the run's own hash over the raw solver output
+            # and stays where it belongs, inside the artifact hash.
+            result_hash=canonical_hash(hydrated["result"]),
             input_hash=hydrated["input_hash"],
             artifact_hash=hydrated["artifact_hash"],
             software_version=SOFTWARE_BUILD,
@@ -1151,9 +1176,21 @@ async def create_or_get_persisted_report(
             plot_data=hydrated["plot_data"],
             is_public=False,
         )
-        # Generate initial token signature
+        # Generate initial token signature. The reader verifies _sign(token, params_hash,
+        # result_hash) against the stored columns, so the signature has to be taken over the same
+        # two values; it was taken over the input hash and the run's result hash, which the reader
+        # never checks against.
+        #
+        # Every row written here is signed, including one with no artifact hash. These are two
+        # seals and they cover different things: the artifact hash covers the file, and this HMAC
+        # covers the payload hashes, so it still attests "these params and this result are the ones
+        # that were recorded" when the artifact was never hashed. Whether the file is sealed is
+        # reported separately as unsealed by reported_share_provenance, so nothing is gained by
+        # withdrawing a check that still holds.
         from suspensionlab.backend.api.routes.share_routes import _sign
-        report.signature = _sign(token, hydrated["input_hash"], hydrated["result_hash"])
+        report.signature = _sign(
+            token, canonical_hash(hydrated["params"]), canonical_hash(hydrated["result"])
+        )
         db.add(report)
         await db.commit()
         await db.refresh(report)

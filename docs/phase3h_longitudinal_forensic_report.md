@@ -55,3 +55,23 @@ $$m \cdot \left(\frac{du}{dt} - r \cdot v\right) = \sum F_{x, \text{tires}} - F_
    - The vehicle faces a steep **$+3.83\%$ uphill road grade** extracting $-563.4\text{ N}$ of continuous gravity retarding force.
    - The vehicle faces **$-637.2\text{ N}$ of aerodynamic drag** at $28\text{ m/s}$.
    - Because $839.3\text{ N} < (563.4\text{ N} + 637.2\text{ N} = 1200.6\text{ N})$, the simulated car has negative net acceleration and slows down by $-4.28\text{ m/s}$, while the real car produced enough tractive force ($3298.5\text{ N}$) to accelerate uphill.
+
+---
+
+### 5. Attitude Join Disclosure
+
+The ride-height join applies pitch with the opposite sign to heave, so under braking this run raises the front ride height where a car lowers it. pitch_theta is declared + = nose up at dynamic_lap_sim.py:208, and the join at 1073-1074 reads rh_f = ref_front + (heave - a_m*pitch)*1000 and rh_r = ref_rear + (heave + b_m*pitch)*1000. The same combination drives the per-corner sprung displacements at 1034-1042. This run changes none of it and gates none of it.
+
+Measured on this run's own parameters (80 bar brake from 40 m/s, straight line, 1.0 s, separate simulator instance):
+
+- pitch -1.755 deg, heave -13.743 mm
+- heave contribution to the front ride height -13.743 mm
+- pitch contribution to the front ride height +32.170 mm
+- front ride height handed to the aero map 48.427 mm, rear 5.000 mm
+- the rear value is the solver clamp, not a computed clearance: the join gives -7.151 mm there, under the map's declared floor
+
+Independent witness: the handling model carries no pitch state and maps longitudinal load transfer to corner heave instead. Under braking it gives Fz_front 6485.1 N against Fz_rear 5502.5 N, so the front gains load and the front corner goes down. It does not share this join.
+
+Aero floor: the map is AFFINE with a declared domain of 20.0 to 120.0 mm, while the solver clamps at 5.0 mm. Below the declared floor the linearisation keeps its slope, so it has no behaviour of its own there. The authored nonlinear ground-effect branch, which this run never calls, turns at 23.75 mm front ride height.
+
+What-if, not a result: Measured in a scratch copy of the tree, since discarded. Correcting the pitch sign alone, with no change to the aero map, the ride-height datum or any threshold, in the corner geometry (1034-1042), the ride-height join (1073-1074) and the pitch moment (1368-1372) together keeps the pitch mode restoring at -515.3 per rad against -510.8 at master, and the pinned Stanford baseline then diverges after about 3700 aero evaluations, roughly 3.7 s into the 9 s window, instead of completing: the front sits at the 5.0 mm clamp in 2078 of those evaluations and the rear ride height climbs past 200 mm before the tire thermal derivative raises ValueError on a non-finite slip angle. The mechanism is the one docs/physics_error_register.md:106 already names: below 20 mm the affine map keeps adding downforce as the front drops, so a corrected attitude feeds a positive-feedback bottoming collapse. No RMSE exists for the corrected model on this dataset, so this is not an alternative number.

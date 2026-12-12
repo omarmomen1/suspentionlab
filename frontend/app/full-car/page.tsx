@@ -103,7 +103,7 @@ const AttitudeModel3D = dynamic(() => import("../../components/v2/instruments/At
   loading: () => <p className="text-xs text-[#8a909a] m-0">Loading 3D view</p>,
 });
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 const TABS = [
   { label: "Footprints & Attitude", icon: GitBranch },

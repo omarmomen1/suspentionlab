@@ -79,7 +79,8 @@ describe("the ApexSim seam tooltip says what is known", () => {
   const text = renderedText(solved());
 
   it("reports the seam gap it does know", () => {
-    expect(text).toContain("Start/finish speeds differ by 6.66 m/s (2.9%)");
+    // The percentage is of entry speed; the branch that added the closure gate made that explicit.
+    expect(text).toContain("Start/finish speeds differ by 6.66 m/s (2.9% of entry speed)");
   });
 
   it("says the seam's longitudinal consistency is not evaluated at this node spacing", () => {
@@ -91,6 +92,18 @@ describe("the ApexSim seam tooltip says what is known", () => {
     // belong in the code comment and the PR body, where someone diagnosing the check will look.
     expect(text).not.toContain("9.3 m");
     expect(text).not.toContain("14.8 m/s");
+  });
+
+  it("says a lap whose seam did not close is not cyclic and does not report converged", () => {
+    const open = renderedText(solved({ seam_closed: false }));
+    expect(open).toContain("The lap is not cyclic, so it does not report converged.");
+    expect(open).not.toContain("cyclic within the closure limit");
+    // The closure fact does not replace the one about the longitudinal check: both are in the hover.
+    expect(open).toContain("not evaluated at this node spacing");
+  });
+
+  it("says a closed seam is cyclic within the closure limit", () => {
+    expect(renderedText(solved({ seam_closed: true }))).toContain("cyclic within the closure limit");
   });
 
   it("does not claim the seam is inside a limit nothing tested", () => {
