@@ -36,11 +36,18 @@ Measured on this run, from the values handed to the map:
 - 8051 of 9000 calls to the map below the declared floor, 0 above the declared ceiling
 - first map call outside the declared domain: 142
 
-The manufacturer's published clearance for the car this baseline models is
-133 mm at the lowest point (Golf VII GTI Performance and GTD; Golf R 128 mm, base / Trendline 142 mm, GTE 140 mm).
-A car whose lowest point is 133 mm off the ground cannot have a floor at
-30 mm, so the datum is not merely unsourced: it is contradicted by the
-manufacturer. The 128 mm figure belongs to the Golf R, not the GTI. The hub-centre-to-arch figures in circulation are owner measurements, not manufacturer data, and no published distance from the arch lip to the underbody exists, so no arch-lip-to-floor conversion is made here.
+The manufacturer's published figures for the car this baseline models are two, and neither is a
+floor-to-ground ride height. VWoA's technical specifications give a minimum ground clearance at curb
+weight of 128 mm for the 2017 US Golf GTI and 129 mm for the 2018 US Golf GTI, with the lowest point
+specified. The factory repair manual (Golf Mk7 Typ 5G, GTI running gear) gives 368 +/- 10 mm front
+and 370 +/- 10 mm rear, or 373/375 mm with DCC, measured hub centre to wheel-arch lip at unladen:
+full tank, tools stowed, no occupants. Neither measures the floor's height off the ground, which VW
+does not publish for this car, and converting one into the other needs the arch-lip-to-floor
+distance, which is not published either, so no conversion is made here.
+
+A car whose lowest point is 128 mm off the ground cannot have a floor at 30 mm, so the datum is not
+merely unsourced: it is contradicted by the manufacturer's own figure. The 30 and 55 mm are
+class-typical placeholders, not this car's numbers.
 
 ## 4. What may not be claimed
 

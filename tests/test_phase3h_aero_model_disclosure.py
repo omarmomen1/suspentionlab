@@ -26,7 +26,7 @@ from scripts.run_phase3h_forensic import (
     render_aero_model_disclosure,
 )
 
-MANUFACTURER_CLEARANCE_MM = 133.0
+MINIMUM_CLEARANCE_2017_MM = 128.0   # VWoA 2017 sheet: lowest point unspecified
 
 
 def _audit_params():
@@ -135,14 +135,20 @@ def test_the_datum_is_recorded_as_below_the_manufacturers_lowest_point():
     record = _record()
     clear = record["manufacturer_clearance_mm"]
     datum = record["static_datum_mm"]
-    assert clear["value"] == pytest.approx(MANUFACTURER_CLEARANCE_MM)
+    assert clear["value"] == pytest.approx(MINIMUM_CLEARANCE_2017_MM)
     assert datum["front"] < clear["value"]
     assert datum["rear"] < clear["value"]
     assert record["datum_is_below_the_manufacturers_lowest_point"] is True
-    # The R's figure is not the GTI's, and the record keeps them apart.
-    assert "Golf R" in clear["other_variants_mm"]
-    assert clear["other_variants_mm"]["Golf R"] != clear["value"]
-    assert clear["variant"] != "Golf R"
+    # 128 mm is this car's figure, not another variant's, and the record says so.
+    assert "2017" in clear["variant"]
+    assert "Golf R" not in clear["other_variants_mm"]
+    assert clear["other_variants_mm"]["2018 US Golf GTI"] == pytest.approx(129.0)
+    # The manual's hub-to-arch figures are a different axis and are recorded as such.
+    note = clear["note"]
+    assert "368" in note and "370" in note
+    assert "hub centre to wheel-arch" in note
+    assert "does not publish" in note
+    assert "133" not in note
     # No arch-lip to underbody conversion is claimed.
     assert "no arch-lip-to-floor" in clear["note"] or "no published" in clear["note"]
 
@@ -190,7 +196,13 @@ def test_the_page_carries_the_datum_the_domain_and_the_manufacturer_figure():
     page = _flat(render_aero_model_disclosure(_record()))
     assert "30.0 mm front and 55.0 mm rear" in page
     assert "20.0 to 120.0 mm" in page
-    assert "133 mm at the lowest point" in page
+    assert "128 mm" in page and "129 mm" in page
+    assert "2017 US Golf GTI" in page
+    assert "368 +/- 10 mm" in page and "370 +/- 10 mm" in page
+    assert "hub centre to wheel-arch" in page
+    assert "does not publish" in page
+    assert "133 mm" not in page
+    assert "Golf R" not in page
     assert "contradicted by the manufacturer" in page
 
 

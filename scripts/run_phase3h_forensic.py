@@ -249,20 +249,24 @@ def build_aero_model_record(
             "note": "no setup sheet, no measurement and no corner weights behind either value",
         },
         "manufacturer_clearance_mm": {
-            "value": 133.0,
-            "meaning": "lowest point of the unladen car, not the underbody at an axle",
-            "variant": "Golf VII GTI Performance and GTD",
-            "source_url": "https://www.volkswagen.de/de/besitzer-und-service/ueber-ihr-auto/vorgaengermodelle/kompaktklasse/golf-7.html",
-            "other_variants_mm": {"Golf R": 128.0, "base / Trendline": 142.0, "GTE": 140.0},
+            "value": 128.0,
+            "meaning": "minimum ground clearance at curb weight, lowest point not specified by VW",
+            "variant": "2017 US Golf GTI",
+            "source_document": (
+                "VWoA technical specifications, 2017 and 2018 model-year sheets; the exact sheet URLs "
+                "are held with the research, not in this producer"
+            ),
+            "other_variants_mm": {"2018 US Golf GTI": 129.0},
             "note": (
-                "The 128 mm figure belongs to the Golf R, not the GTI. The hub-centre-to-arch figures "
-                "in circulation are owner measurements, not manufacturer data, and no published "
-                "distance from the arch lip to the underbody exists, so no arch-lip-to-floor "
-                "conversion is made here."
+                "The 128 mm is this car's own figure and 129 mm is the 2018 car's. The factory repair "
+                "manual gives a different measurement on a different axis: 368 +/- 10 mm front and "
+                "370 +/- 10 mm rear, or 373/375 mm with DCC, hub centre to wheel-arch lip at unladen. "
+                "Neither is a front or rear floor-to-ground ride height, which VW does not publish for "
+                "this car, so no arch-lip-to-floor conversion is made here."
             ),
         },
         "datum_is_below_the_manufacturers_lowest_point": bool(
-            datum_front < 133.0 or datum_rear < 133.0
+            datum_front < 128.0 or datum_rear < 128.0
         ),
         "measured_this_run": measured,
     }
@@ -275,7 +279,7 @@ def render_aero_model_disclosure(record: Dict[str, Any]) -> str:
     domain = record["declared_domain_mm"]
     clear = record["manufacturer_clearance_mm"]
     meas = record["measured_this_run"]
-    variants = ", ".join(f"{name} {value:.0f} mm" for name, value in clear["other_variants_mm"].items())
+    variants = ", ".join(f"{value:.0f} mm for the {name}" for name, value in clear["other_variants_mm"].items())
 
     measured_md = "Not measured in this rendering.\n"
     if meas.get("available"):
@@ -323,11 +327,19 @@ The static ride heights are {datum['front']:.1f} mm front and {datum['rear']:.1f
 Measured on this run, from the values handed to the map:
 
 {measured_md}
-The manufacturer's published clearance for the car this baseline models is
-{clear['value']:.0f} mm at the lowest point ({clear['variant']}; {variants}).
+The manufacturer's published figures for the car this baseline models are two, and neither is a
+floor-to-ground ride height. VWoA's technical specifications give a minimum ground clearance at curb
+weight of {clear['value']:.0f} mm for the {clear['variant']} and {variants}, with the lowest point
+not specified. The factory repair manual (Golf Mk7 Typ 5G, GTI running gear) gives 368 +/- 10 mm
+front and 370 +/- 10 mm rear, or 373/375 mm with DCC, measured hub centre to wheel-arch lip at
+unladen: full tank, tools stowed, no occupants. Neither measures the floor's height off the ground,
+which VW does not publish for this car, and converting one into the other needs the arch-lip-to-floor
+distance, which is not published either, so no conversion is made here.
+
 A car whose lowest point is {clear['value']:.0f} mm off the ground cannot have a floor at
 {datum['front']:.0f} mm, so the datum is not merely unsourced: it is contradicted by the
-manufacturer. {clear['note']}
+manufacturer's own figure. The {datum['front']:.0f} and {datum['rear']:.0f} mm are class-typical
+placeholders, not this car's numbers.
 
 ## 4. What may not be claimed
 
