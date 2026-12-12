@@ -1168,7 +1168,15 @@ async def create_or_get_persisted_report(
             artifact_hash=hydrated["artifact_hash"],
             software_version=SOFTWARE_BUILD,
             physics_version=hydrated["physics_version"],
-            provenance="client-asserted" if hydrated["missing_references"] else "verified",
+            # A run this function built from a stored SimulationRun was executed by the server;
+            # that is a fact about who ran it, and a missing tyre or telemetry reference does not
+            # change it. Missing reference metadata used to be written here as "client-asserted",
+            # which told the reader of the share link that the engine had not produced numbers the
+            # engine had produced. The reference gap is now its own state, so the recipient is told
+            # the run is the server's and which part of its lineage is absent.
+            provenance=(
+                "server_executed_missing_references" if hydrated["missing_references"] else "verified"
+            ),
             status="PROPOSED",
             title=title or hydrated["title"],
             notes=notes,

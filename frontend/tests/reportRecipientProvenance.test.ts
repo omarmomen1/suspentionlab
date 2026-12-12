@@ -3,6 +3,7 @@ import {
   LEGACY_PARAMS_REASON,
   LEGACY_PAYLOAD_REASON,
   LEGACY_RESULT_REASON,
+  MISSING_REFERENCES_REASON,
   NO_ARTIFACT_REASON,
   recipientProvenanceBadge,
 } from "../lib/reportProvenance";
@@ -79,9 +80,8 @@ describe("what the recipient of a share link is told", () => {
   });
 
   it("never accuses a client-asserted share of tampering", () => {
-    // A trial-seeded demo report is stamped client-asserted because its run carries no tire or
-    // telemetry reference. Its payload could not be checked against hashes that never described
-    // it, and that used to be painted red.
+    // A share whose contents the client supplied could not be checked against hashes that never
+    // described it, and that used to be painted red.
     const badge = recipientProvenanceBadge({
       status: "client-asserted",
       signature_valid: null,
@@ -95,6 +95,31 @@ describe("what the recipient of a share link is told", () => {
     const badge = recipientProvenanceBadge({ status: "client-asserted" });
     expect(badge.kind).toBe("client_asserted");
     expect(badge.label).toBe("CLIENT-ASSERTED UNVERIFIED DATA");
+    expect(badge.kind === "client_asserted" && badge.reason).toContain("supplied by the client");
+  });
+
+  it("does not call a server-executed run client-asserted because a reference is missing", () => {
+    // The demo link a new trial opens: the server executed the run, sealed it, and the run has no
+    // tyre and no telemetry reference. The reader used to be told the engine had not made it.
+    const badge = recipientProvenanceBadge({
+      status: "server_executed_missing_references",
+      signature_valid: true,
+      tamper_detected: false,
+    });
+    expect(badge.kind).toBe("server_executed_reference_gap");
+    expect(badge.label).toBe("SERVER-EXECUTED, REFERENCES INCOMPLETE");
+    expect(badge.label).not.toMatch(/CLIENT-ASSERTED/);
+    expect(badge.reason).toContain("not client-supplied");
+    expect(badge.kind === "server_executed_reference_gap" && badge.reason).toBe(MISSING_REFERENCES_REASON);
+    expect(badge.reason).not.toMatch(/tamper|compromis|invalid signature/i);
+  });
+
+  it("keeps the two server-executed states apart, so neither borrows the other's words", () => {
+    const noArtifact = recipientProvenanceBadge({ status: "unverified_no_artifact", signature_valid: true });
+    const gap = recipientProvenanceBadge({ status: "server_executed_missing_references", signature_valid: true });
+    expect(noArtifact.kind).not.toBe(gap.kind);
+    expect(gap.kind === "server_executed_reference_gap" && gap.reason).not.toBe(NO_ARTIFACT_REASON);
+    expect(noArtifact.kind === "unsealed_server_run" && noArtifact.reason).not.toBe(MISSING_REFERENCES_REASON);
   });
 
   it("treats a share with no provenance at all as client-asserted, not verified", () => {
