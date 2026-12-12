@@ -13,6 +13,12 @@ import { renderToStaticMarkup } from "react-dom/server";
 
 import { problemFromResponse, validateChange, CHANGE_PASSWORD_ENDPOINT, MIN_PASSWORD_LENGTH } from "../components/ChangePasswordCard";
 import { isAuthEndpointUrl } from "../lib/api";
+import {
+  AFTER_PASSWORD_CHANGE_ROUTE,
+  PASSWORD_CHANGED_NOTICE,
+  finishPasswordChange,
+  passwordChangedNotice,
+} from "../lib/passwordChanged";
 
 describe("a refused password change says which failure it was", () => {
   it("names the current password when the server rejects it", () => {
@@ -116,10 +122,46 @@ describe("the form itself", () => {
     expect(src).not.toMatch(/message:\s*`[^`]*\$\{(current|next|confirm)\}/);
   });
 
-  it("signs the browser out after the change, because the server ended that session", () => {
-    // The card used to leave a signed-in shell behind a session the account no longer had.
-    expect(src).toContain("await logout()");
-    expect(src).toContain("/auth/login?password_changed=1");
+  it("signs the browser out before it redirects, because the server ended that session", async () => {
+    // The card used to leave a signed-in shell behind a session the account no longer had. The
+    // order is the assertion: a redirect first would leave the shell alive for the moment between.
+    const calls: string[] = [];
+    await finishPasswordChange(
+      async () => {
+        calls.push("logout");
+      },
+      (route) => {
+        calls.push(`replace:${route}`);
+      },
+    );
+    expect(calls).toEqual(["logout", `replace:${AFTER_PASSWORD_CHANGE_ROUTE}`]);
+    expect(AFTER_PASSWORD_CHANGE_ROUTE).toBe("/auth/login?password_changed=1");
+  });
+
+  it("does not redirect when the sign-out did not happen", async () => {
+    const calls: string[] = [];
+    await expect(
+      finishPasswordChange(
+        async () => {
+          throw new Error("sign-out failed");
+        },
+        (route) => {
+          calls.push(`replace:${route}`);
+        },
+      ),
+    ).rejects.toThrow("sign-out failed");
+    expect(calls).toEqual([]);
+  });
+
+  it("shows the same sentence on the login page the card claims before it leaves", () => {
+    expect(passwordChangedNotice("?password_changed=1")).toBe(PASSWORD_CHANGED_NOTICE);
+    expect(passwordChangedNotice("?next=/garage&password_changed=1")).toBe(PASSWORD_CHANGED_NOTICE);
+    expect(passwordChangedNotice("")).toBeNull();
+    expect(passwordChangedNotice("?password_changed=0")).toBe(PASSWORD_CHANGED_NOTICE);
+    expect(passwordChangedNotice(null)).toBeNull();
+    // The sentence is the promise: it names sessions, and says this one went too.
+    expect(PASSWORD_CHANGED_NOTICE).toMatch(/Every session on this account was ended/);
+    expect(PASSWORD_CHANGED_NOTICE).toMatch(/including the one you changed it from/);
   });
 
   it("submits once per change, even if the submit arrives twice", () => {

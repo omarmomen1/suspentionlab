@@ -1,4 +1,5 @@
 "use client";
+import { passwordChangedNotice } from "../../../lib/passwordChanged";
 import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -26,12 +27,7 @@ export default function LoginPage() {
   // through the existing clear-cookie route so the form is actually usable.
   useEffect(() => {
     if (typeof window !== "undefined") {
-      const changed = new URLSearchParams(window.location.search).get("password_changed");
-      if (changed) {
-        setNotice(
-          "Password changed. Every session on this account was ended, including the one you changed it from. Sign in with the new password.",
-        );
-      }
+      setNotice(passwordChangedNotice(window.location.search));
     }
     if (checkedRef.current) return;
     checkedRef.current = true;
