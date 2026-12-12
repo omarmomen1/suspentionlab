@@ -200,9 +200,12 @@ class BlindValidationRecord(Base):
         Index("ix_validations_code", "validation_code", unique=True),
         # A String(32) with no constraint accepts a typo, and a typo reads as a verdict. The
         # vocabulary is closed here and in the migration that adds the same constraint to the
-        # database; either alone leaves a hole.
+        # database; either alone leaves a hole. The five values are defined in that migration's
+        # docstring, read off the call sites: PASSED and FAILED are threshold verdicts, UNRESOLVED
+        # is Phase 3N's "the gate could not decide", NOT_EVALUATED is nothing having evaluated the
+        # record, and PASS_CONFIRMED is the Phase 5 reveal label, which no code in src/ writes yet.
         CheckConstraint(
-            "gate_verdict IN ('NOT_EVALUATED', 'PASSED', 'FAILED')",
+            "gate_verdict IN ('NOT_EVALUATED', 'PASSED', 'FAILED', 'UNRESOLVED', 'PASS_CONFIRMED')",
             name="ck_blind_validations_gate_verdict",
         ),
     )
