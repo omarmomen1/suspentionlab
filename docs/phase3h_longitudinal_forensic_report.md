@@ -19,6 +19,50 @@ During Phase 3G.1, the High-Speed S-Curves ($t \in [54.0, 63.0]\text{ s}$) exhib
 
 ---
 
+### 1a. What changed since the 4.4821 run, and why this page does not go back to it
+
+The figures above are the corrected model's, and the agreement with measured $V_x$ got **worse**,
+not better. Regenerating this producer at each commit between the freeze `983d92e1` and master, the
+figure moves at five commits, each of which corrected the model:
+
+| commit | what it corrected | $V_x$ RMSE |
+|---|---|---|
+| `983d92e1` | the frozen tree, which is where the 4.4821 figure comes from | $4.4821$ |
+| `c88b6939` | Wave 2 remediation; moved the figure by $0.0021$ | $4.4800$ |
+| `954be36a` | stopped counting aero downforce twice in the tyre normal loads | $4.5075$ |
+| `0e0316af` | removed the quasi-static lateral load transfer that double-counts the spring transfer | $4.5334$ |
+| `ef6610de` | stopped counting lateral load transfer twice on the spring path | $4.5320$ |
+| `35cc0f7f` | fixed the aero ride-height sign (a sinking body must lower the ride height the aero map sees) | $4.6137$ |
+| `5eb86298` | replaced the open-loop corner-exit driver with a closed-loop one, with an explicit spin outcome | $4.7081$ |
+
+The $4.4821$ figure was produced by a model that counted aero downforce twice, counted lateral load
+transfer twice, had the aero ride-height sign inverted, and ran an open-loop driver on corner exit.
+Four of those five commits removed a double-count or fixed a sign, and every one of them moved the
+fit away from the measurement. The measured-torque counterfactual moves with it: **CF_K went from
+$2.8177$ to $3.0736\text{ m/s}$** (`data/phase3h2_counterfactuals.json`).
+
+So the older figure is not the better one. It agreed with the measurement more closely because the
+model behind it was wrong in four ways that happened to cancel into a smaller error. **$4.7081$ is
+not a better number than $4.4821$; it is a worse number produced by a better model**, and those are
+different statements. This page makes the second one and does not claim an improvement. Nothing here
+is retuned toward the target, because retuning to fit the measurement is what the mandate at the top
+of this page forbids, and keeping the number that agreed better by keeping a model we know is wrong
+is the same retune by another route.
+
+Two tests fail on purpose because of this, and both are listed in `tests/measured_data_worklist.json`
+rather than quietly re-pinned: `test_exact_defect_reproduction` ($4.7081$ against a $4.3$-$4.6$ band)
+and `test_road_grade_counterfactual_impact` (CF_F $3.0425$ against a $3.0\text{ m/s}$ bound, which
+broke at the same commit). The bounds are not moved to follow the output. When the regression is
+explained rather than recorded, the band comes back down.
+
+Both numbers the tests apply are snapshots rather than references. The $4.3$-$4.6$ band and the
+$3.0	ext{ m/s}$ bound were read off a run of the model at `983d92e1`, and nothing outside this
+dataset says the agreement should be better than that. So they record what the producer emitted
+once; they do not certify how well the model ought to fit, and this page reports the agreement
+rather than certifying it.
+
+---
+
 ### 2. Multi-Factor Quantitative Force Decomposition
 
 The continuous longitudinal force balance on the chassis is governed by:

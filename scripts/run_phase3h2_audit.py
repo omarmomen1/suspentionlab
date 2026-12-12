@@ -46,6 +46,24 @@ from suspensionlab.physics.powertrain_lap_sim import PowertrainCorrectedLapSimul
 import sys as _sys
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+def _phase3h_closure_statement() -> str:
+    """The Phase 3H energy-closure figure, read from the artifact rather than remembered.
+
+    This sentence is published in the Phase 3H.1 and 3H.2 pages and in their artifacts. It used to be
+    the literal "0.063%", which stayed in the text after the Phase 3H producer's numbers moved. Read it
+    from the Phase 3H energy-balance artifact so the sentence cannot drift away from the run that
+    produced it.
+    """
+    path = PROJECT_ROOT / "data" / "phase3h_energy_balance.json"
+    if not path.exists():
+        return "internal energy-balance closure for Phase 3H is not measured in this run."
+    metrics = json.loads(path.read_text(encoding="utf-8")).get("closure_metrics", {})
+    pct = metrics.get("relative_closure_error_pct")
+    if pct is None:
+        return "internal energy-balance closure for Phase 3H is not recorded in phase3h_energy_balance.json."
+    return f"internal energy-balance closure demonstrated to {float(pct):.3f}% in Phase 3H."
+
 DATA_DIR = PROJECT_ROOT / "data"
 _sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from phase_artifacts import (  # noqa: E402  (sibling audit helper)
@@ -697,7 +715,7 @@ $$N = \\frac{{\\omega_{{\\text{{engine}}}}}}{{\\omega_{{\\text{{driven\\_wheel}}
 ---
 
 ### 1. Energy Closure Compliance Statement
-- **Compliance Statement**: *"internal energy-balance closure demonstrated to 0.063% in Phase 3H."*
+- **Compliance Statement**: *"{_phase3h_closure_statement()}"*
 - **Epistemic Disclaimer**: Internal energy-balance closure confirms solver mathematical consistency and conservation; it does not claim empirical powertrain validity.
 
 ---

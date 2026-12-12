@@ -37,6 +37,24 @@ import pandas as pd
 import sys as _sys
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
+def _phase3h_closure_statement() -> str:
+    """The Phase 3H energy-closure figure, read from the artifact rather than remembered.
+
+    This sentence is published in the Phase 3H.1 and 3H.2 pages and in their artifacts. It used to be
+    the literal "0.063%", which stayed in the text after the Phase 3H producer's numbers moved. Read it
+    from the Phase 3H energy-balance artifact so the sentence cannot drift away from the run that
+    produced it.
+    """
+    path = PROJECT_ROOT / "data" / "phase3h_energy_balance.json"
+    if not path.exists():
+        return "internal energy-balance closure for Phase 3H is not measured in this run."
+    metrics = json.loads(path.read_text(encoding="utf-8")).get("closure_metrics", {})
+    pct = metrics.get("relative_closure_error_pct")
+    if pct is None:
+        return "internal energy-balance closure for Phase 3H is not recorded in phase3h_energy_balance.json."
+    return f"internal energy-balance closure demonstrated to {float(pct):.3f}% in Phase 3H."
+
 _sys.path.insert(0, str(PROJECT_ROOT / "scripts"))
 from phase_artifacts import NOT_AVAILABLE  # noqa: E402  (sibling audit helper)
 sys.path.insert(0, str(PROJECT_ROOT / "src"))
@@ -482,7 +500,7 @@ def run_phase3h1_audit():
             "integrated_axle_energy_deficit_kj": integrated_power_deficit_j / 1000.0,
         },
         "energy_closure_language_compliance": {
-            "internal_closure_statement": "internal energy-balance closure demonstrated to 0.063% in Phase 3H.",
+            "internal_closure_statement": _phase3h_closure_statement(),
             "epistemic_disclaimer": "Internal energy-balance closure confirms solver numerical consistency only; it does not claim empirical powertrain validity.",
         },
         "records": power_records,
@@ -771,7 +789,7 @@ $$P_{{\\text{{axle}}}} = T_{{\\text{{axle}}}} \\cdot \\omega_{{\\text{{wheel}}}}
 ---
 
 ### 2. Energy Closure Language Compliance
-- **Compliance Statement**: *"internal energy-balance closure demonstrated to 0.063% in Phase 3H."*
+- **Compliance Statement**: *"{_phase3h_closure_statement()}"*
 - **Epistemic Principle**: Internal energy-balance closure verifies solver mathematical consistency only; it does not constitute proof of empirical powertrain model validity.
 """)
     print(f"Generated {POWER_BALANCE_MD.name}")

@@ -25,6 +25,17 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 CF_JSON = PROJECT_ROOT / "data" / "phase3h_counterfactuals.json"
 VALIDATION_STATUS_MD = PROJECT_ROOT / "docs" / "phase3h_validation_status.md"
 
+# The 3.0 m/s bound is not moved. CF_F broke it at the same commit the baseline moved, so the failure
+# message carries the ladder instead of the band moving to admit the new figure.
+GRADE_BOUND_NOTE = (
+    "The 3.0 m/s bound has deliberately not been moved. CF_F walked 2.8139 at 954be36a to 2.9421 at "
+    "35cc0f7f to 3.0425 at 5eb86298 while the baseline moved 4.4821 -> 4.7081 across the five model "
+    "corrections named in tests/test_phase3h_force_ledger.py, the last of which (5eb86298) replaced "
+    "the open-loop corner-exit driver with a closed-loop one. This is a known failure, listed in "
+    "tests/measured_data_worklist.json: do not widen the bound to clear it. See "
+    "docs/phase3h_longitudinal_forensic_report.md section 1a."
+)
+
 
 @pytest.fixture
 def cf_data():
@@ -65,11 +76,19 @@ def test_aero_drag_counterfactual_impact(cf_data):
 
 
 def test_road_grade_counterfactual_impact(cf_data):
-    """Verify zero grade reduces RMSE by > 1.5 m/s."""
+    """Verify zero grade reduces RMSE by > 1.5 m/s.
+
+    The absolute "< 3.0 m/s" no longer holds: CF_F reads 3.0425 against the 4.7081 baseline. The
+    bound stays where it is and this test stays red on purpose, with the drift named in the message
+    below, because a bound that moves to follow the output is a retune and not a check.
+    """
     cf_f = cf_data["counterfactuals"]["CF_F_ZeroGrade"]
     delta_rmse = abs(cf_f["delta_rmse_vs_baseline_mps"])
     assert delta_rmse > 1.5
-    assert cf_f["vx_rmse_mps"] < 3.0
+    assert cf_f["vx_rmse_mps"] < 3.0, (
+        f"CF_F zero-grade RMSE {cf_f['vx_rmse_mps']} m/s is not under the 3.0 m/s bound. "
+        f"{GRADE_BOUND_NOTE}"
+    )
 
 
 def test_zero_engine_torque_counterfactual_impact(cf_data):

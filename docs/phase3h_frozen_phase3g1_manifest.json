@@ -18,10 +18,10 @@
     "phase3g1_state_conditioning.json": "508d383d8f7eb81a42e50e860f0281df5553ced70d258797c9e17ecc345acab1",
     "phase3g1_highspeed_forensic.json": "5195de0512560f16352952ac7f71e58afb885669df6f5e2af27f5c5eb09509a7",
     "phase3g1_pressure_sensitivity.json": "0fe0dd0466cbdc838c724fc8e101daf7f73e0e8836770de6dff3e62031243c30",
-    "phase3g1_regime_audit.md": "d4a0b1e4248213b9572d59eefcb37606da6badad5397ade7b578e40b7841ec91",
-    "phase3g1_state_conditioning.md": "a67c0513a7a8e6e00d006199984b908c654821a1da469961f739e48b9a06cd15",
-    "phase3g1_highspeed_forensic.md": "2962db9acc2245dbe25b98bfa9ff7f3a1dfb72ca98aa268fc31aed1b1a88d4b4",
-    "phase3g1_validation_status.md": "257e2e2bbf2d9658d1e04974b75137a88fc21c7a3a7b7110b16c413bc6b8ab7b"
+    "phase3g1_regime_audit.md": "c6dd3168efd903d98ca8561d7c0f40dd674ce16f421cc466239249dff248faaa",
+    "phase3g1_state_conditioning.md": "cc63fa250329e0b7902758e09a1ae5179526fecfa95b97fe94c8b5ee4e4bb4dc",
+    "phase3g1_highspeed_forensic.md": "2ab29abbca9ea62c468212bb2b205da9db4de91e9d63cd49383e89dd4e0e8791",
+    "phase3g1_validation_status.md": "4c09fc22c018cd23e772fcf8ff93237a2bbf9d6633988866b66de04c6d76001b"
   },
   "baseline_test_count": 155,
   "governance_note": "Phase 3H is audit-only. Zero production physics modifications authorized.",
@@ -40,5 +40,24 @@
     "previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "4a7e3de081ba0b2212ba97e4259c80772434a72e02b4c7e734668d4c4d90e690"
     }
+  },
+  "wave66_docs_refresh_recertification": {
+    "cycle": "WAVE_66_PHASE3H_DOCS_REFRESH",
+    "timestamp_iso": "2026-12-11T16:03:58.733924+00:00",
+    "reason": "Four pinned Phase 3G.1 pages were last written in 983d92e1 (2026-10-12) and the manifest kept their pre-983d92e1 hashes, so every one of them mismatched its pin. The pins are re-certified to the committed files and the old hashes are preserved below. This records the files as they are; it does not restate the numbers inside them.",
+    "previous_hashes": {
+      "phase3g1_regime_audit.md": "d4a0b1e4248213b9572d59eefcb37606da6badad5397ade7b578e40b7841ec91",
+      "phase3g1_state_conditioning.md": "a67c0513a7a8e6e00d006199984b908c654821a1da469961f739e48b9a06cd15",
+      "phase3g1_highspeed_forensic.md": "2962db9acc2245dbe25b98bfa9ff7f3a1dfb72ca98aa268fc31aed1b1a88d4b4",
+      "phase3g1_validation_status.md": "257e2e2bbf2d9658d1e04974b75137a88fc21c7a3a7b7110b16c413bc6b8ab7b"
+    },
+    "re_certified_hashes": {
+      "phase3g1_regime_audit.md": "c6dd3168efd903d98ca8561d7c0f40dd674ce16f421cc466239249dff248faaa",
+      "phase3g1_state_conditioning.md": "cc63fa250329e0b7902758e09a1ae5179526fecfa95b97fe94c8b5ee4e4bb4dc",
+      "phase3g1_highspeed_forensic.md": "2ab29abbca9ea62c468212bb2b205da9db4de91e9d63cd49383e89dd4e0e8791",
+      "phase3g1_validation_status.md": "4c09fc22c018cd23e772fcf8ff93237a2bbf9d6633988866b66de04c6d76001b"
+    },
+    "requires_owner_signature": true,
+    "signature_note": "Editing this frozen file is the owner's ruling, not the lane's. The docs refresh in this branch is his; this block is what needs his signature before it merges."
   }
 }
