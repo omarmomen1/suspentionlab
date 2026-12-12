@@ -442,17 +442,20 @@ class ApexLapEngine:
         corner = CORNERS[corner_index]
         return self._travel.camber_at(corner, travel_m)
 
+    def _corner_capacity(self, c: dict, k: int, fz: float, camber) -> float:
+        """Peak lateral capacity of one tyre: mu_y(Fz, camber) * Fz, scaled by the manifest factor."""
+        if fz <= 1.0:
+            return 0.0
+        tire = self.tire_front if k < 2 else self.tire_rear
+        scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
+        return tire.mu_y(fz, float(camber[k])) * fz * scale
+
     def _capacity(self, c: dict, loads: Tuple[float, ...], camber) -> Tuple[float, float]:
-        """Peak lateral capacity per axle: sum of mu_y(Fz, camber) * Fz."""
+        """Peak lateral capacity per axle: sum of mu_y(Fz, camber) * Fz over its two tyres."""
         front = 0.0
         rear = 0.0
         for k in range(4):
-            fz = float(loads[k])
-            if fz <= 1.0:
-                continue
-            tire = self.tire_front if k < 2 else self.tire_rear
-            scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
-            value = tire.mu_y(fz, float(camber[k])) * fz * scale
+            value = self._corner_capacity(c, k, float(loads[k]), camber)
             if k < 2:
                 front += value
             else:
@@ -527,22 +530,26 @@ class ApexLapEngine:
         mass = c["mass"]
         loads = self._corner_loads(c, node, speed, a_y, 0.0, lltd)
         capacity = self._capacity(c, loads, camber)
-        # friction ellipse remaining after the lateral demand on each corner
-        lat_demand = np.array(
-            [
-                mass * a_y * (0.5 * c["wdf"]),
-                mass * a_y * (0.5 * c["wdf"]),
-                mass * a_y * (0.5 * (1.0 - c["wdf"])),
-                mass * a_y * (0.5 * (1.0 - c["wdf"])),
-            ]
-        )
+        # Friction ellipse, normalised the way the lateral limit is normalised. The axle carries a
+        # lateral demand of mass * a_y * its share of the weight, and each tyre carries the part of
+        # that demand its own capacity can take, so the normalised demand is the axle demand over the
+        # axle capacity - the same quantity _lateral_limit solves for. That is what makes the two
+        # limits agree: at the lateral limit the limiting axle sits at ratio 1 and has no
+        # longitudinal capacity left.
+        #
+        # The per-corner form (per-corner demand over per-corner capacity) is equivalent only if the
+        # demand is split the way the load is. This engine splits it evenly, mass * a_y * 0.5 * wdf
+        # per corner, while the loads carry the transfer, and with that split the longitudinal limit
+        # was not monotone in a_y: transferring load raised the outer tyre's capacity faster than its
+        # share of the demand, so braking could improve as the car cornered harder.
         grip = 0.0
         for k in range(4):
             fz = float(loads[k])
-            cap = capacity[0] if k < 2 else capacity[1]
-            if fz <= 1.0 or cap <= 0.0:
+            axle_cap = capacity[0] if k < 2 else capacity[1]
+            if fz <= 1.0 or axle_cap <= 0.0:
                 continue
-            ratio = min(abs(lat_demand[k]) / cap, 1.0)
+            axle_demand = mass * a_y * (c["wdf"] if k < 2 else (1.0 - c["wdf"]))
+            ratio = min(abs(axle_demand) / axle_cap, 1.0)
             tire = self.tire_front if k < 2 else self.tire_rear
             scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
             mu_x = tire.mu_x(fz, float(camber[k])) * scale
