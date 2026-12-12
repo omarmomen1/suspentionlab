@@ -134,6 +134,18 @@ class Settings(BaseSettings):
     # receipt could ever be delivered. Absent now means the send is refused and logged as an error.
     sendgrid_api_key: str | None = None
     sendgrid_from_email: str = "support@suspensionlab.pro"
+
+    # Which provider the send layer uses, and what that provider needs. The choice is
+    # configuration rather than code: services/email.py reads these and nothing else has to
+    # change when a different provider is picked.
+    email_provider: str = "sendgrid"          # sendgrid | brevo | mailjet | generic
+    email_api_url: str | None = None          # e.g. https://api.brevo.com/v3/smtp/email
+    email_api_key: str | None = None
+    email_api_secret: str | None = None       # Mailjet's second key, basic auth only
+    email_api_from_email: str | None = None
+    email_api_auth: str = "header"            # header | basic
+    email_api_auth_header: str = "api-key"    # the header the key goes in, when auth is header
+    email_api_body: str = "generic"           # generic | brevo
     api_key: Optional[str] = None
     allow_origins: str = "http://localhost:8501,http://localhost:3000,http://localhost:3001"
     trusted_proxy_hosts: str = "127.0.0.1,::1"
