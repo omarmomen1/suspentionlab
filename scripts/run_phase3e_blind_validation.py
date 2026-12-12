@@ -430,8 +430,9 @@ def run_phase3e_blind_evaluation():
         # The baseline cannot be reproduced - 9 of the 11 integrity-ledger entries no longer
         # match, the artifacts embed generation timestamps, and the original bytes were never
         # stored - so a fresh run of this script records a historical reading, not a live pass.
-        "overall_phase3e_status": "RETIRED / UNVERIFIABLE (historical baseline superseded)",
-        "historical_phase3e_status_as_recorded_2026_09_23": "PASS WITH FINDINGS"
+        "overall_phase3e_status": "RETIRED / UNVERIFIABLE (historical baseline superseded)"
+        # The recorded status is not repeated here. It lives in the two Phase 3E documents, which say
+        # when it was recorded; a copy in this script would be a second source for the same fact.
     }
 
     print("\nExecuting blind simulations across all 5 unseen maneuvers...")

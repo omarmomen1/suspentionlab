@@ -16,7 +16,7 @@ import { panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { SETTINGS_INVENTORY, SETTINGS_PANELS } from "./inventory";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 const PLAN_BADGES: Record<string, { label: string; color: string }> = {
   FREE:       { label: "Free Sandbox", color: "text-gray-400 bg-[#1e1e1e]"          },

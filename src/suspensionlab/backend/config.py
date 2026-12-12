@@ -128,6 +128,12 @@ def validate_prod_secrets() -> None:
 
 class Settings(BaseSettings):
     environment: str = "DEV"
+
+    # Transactional email. There is no provider key anywhere by default, and a missing key used to
+    # be treated as "mock it and report success", which hid the fact that no reset, invite or
+    # receipt could ever be delivered. Absent now means the send is refused and logged as an error.
+    sendgrid_api_key: str | None = None
+    sendgrid_from_email: str = "support@suspensionlab.pro"
     api_key: Optional[str] = None
     allow_origins: str = "http://localhost:8501,http://localhost:3000,http://localhost:3001"
     trusted_proxy_hosts: str = "127.0.0.1,::1"
@@ -173,7 +179,10 @@ class Settings(BaseSettings):
     stripe_enterprise_price_id: Optional[str] = None
     
     database_url: str = "sqlite+aiosqlite:///./data/suspensionlab.db"
-    app_base_url: str = "http://localhost:3000"
+    # Where a reset link points. This is the deployed studio, because the only environment that
+    # can send mail is the deployed one; a local run has no provider key and sends nothing.
+    # Override with APP_BASE_URL on the api service.
+    app_base_url: str = "https://suspensionlab-studio.onrender.com"
     sentry_dsn: str = ""
 
     # ── Enterprise SSO (OIDC / SAML) ────────────────────────────────────────

@@ -109,7 +109,10 @@ async def test_shared_report_read_tamper_detection():
     resp_tampered = await get_shared_report(token=token, db=mock_db)
     assert resp_tampered.provenance.payload_verified is False
     assert resp_tampered.provenance.tamper_detected is True
-    assert resp_tampered.provenance.signature_valid is False, "Signature verification must fail on tampered payload"
+    # An unevaluated signature is None, not False: the HMAC is taken over the stored hashes and
+    # the payload no longer matches them, so it cannot be checked against this payload at all.
+    # The tampering is carried by tamper_detected, which is the field that says what was found.
+    assert resp_tampered.provenance.signature_valid is None, "an unchecked signature was reported as failed"
 
 
 @pytest.mark.asyncio
