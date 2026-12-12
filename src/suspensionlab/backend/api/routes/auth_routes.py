@@ -69,7 +69,17 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
             pass  # Handle redis failure gracefully
 
 async def _is_revoked(jti: str) -> bool:
-    return await is_jti_revoked(jti)
+    from suspensionlab.backend.core.errors import AuthenticationError
+    from suspensionlab.backend.security.jwt_utils import RevocationStateUnavailable
+    try:
+        return await is_jti_revoked(jti)
+    except RevocationStateUnavailable:
+        # Fail closed: an unreadable revocation store must not read as "not revoked".
+        raise AuthenticationError(
+            "Your session could not be verified because the revocation store is "
+            "unavailable. Sign in again.",
+            code="revocation_state_unavailable",
+        )
 
 
 # Wave 58: benign-replay grace. A refresh token that was ROTATED (not logged out, not revoked)

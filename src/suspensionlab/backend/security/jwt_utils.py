@@ -213,6 +213,15 @@ class TokenRevocationRegistry:
         return True
 
 
+class RevocationStateUnavailable(RuntimeError):
+    """Revocation state could not be established, so the token cannot be trusted.
+
+    Raised when the in-memory registry, Redis and the durable revoked_tokens table
+    can all fail to answer. Callers must refuse the token rather than treat an
+    unreadable store as "not revoked".
+    """
+
+
 async def is_jti_revoked(jti: str | None) -> bool:
     """
     Check if JTI is revoked. Lookup order: in-memory registry, Redis, then the
@@ -240,9 +249,15 @@ async def is_jti_revoked(jti: str | None) -> bool:
                 select(RevokedToken.jti).where(RevokedToken.jti == jti)
             )
             return res.scalar_one_or_none() is not None
-    except Exception:
-        # DB fallback unavailable; nothing more we can verify against.
-        return False
+    except Exception as exc:
+        # The durable fallback could not be read, so revocation state is unknown.
+        # This used to return False, which accepted a revoked token whenever the
+        # database was unreachable: fail open on the one path that decides whether
+        # a session is still allowed to exist.
+        raise RevocationStateUnavailable(
+            "Revocation state could not be established: the durable revoked_tokens "
+            "store could not be read."
+        ) from exc
 
 
 async def record_revoked_jti(jti: str, exp: float | int | None, reason: str) -> None:
