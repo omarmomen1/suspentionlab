@@ -93,7 +93,12 @@ def create_refresh_token(data: dict[str, Any], expires_delta: timedelta | None =
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=REFRESH_TOKEN_EXPIRE_MINUTES))
     jti = str(uuid.uuid4())
-    to_encode.update({"exp": expire, "type": "refresh", "jti": jti})
+    # iat is what a session cut-off is compared against. Without it a refresh token can only be
+    # judged by its exp, which is seven days out, so a pre-change refresh token would read as
+    # issued in the future and survive the change.
+    to_encode.update(
+        {"exp": expire, "iat": datetime.now(timezone.utc), "type": "refresh", "jti": jti}
+    )
     
     headers = {"kid": JWT_ACTIVE_KEY}
     keys = get_jwt_keys()
@@ -261,8 +266,13 @@ async def record_user_token_cutoff(user_id: str, reason: str = "password_change"
     from suspensionlab.backend.database.models.revoked_token import RevokedToken
 
     marker = user_cutoff_jti(user_id)
+    # The marker has to outlive every credential it must refuse, and the longest-lived one is the
+    # refresh token, not the access token. Sized to the access token it expired after 24 hours
+    # while refresh tokens live for 7 days, so a pre-change refresh token could mint a brand-new
+    # access token in that window and the cut-off would have nothing left to compare against.
     expires_at = (
-        datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
+        datetime.now(timezone.utc)
+        + timedelta(minutes=max(ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_EXPIRE_MINUTES))
     ).replace(tzinfo=None)
 
     async def _write(session) -> None:

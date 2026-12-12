@@ -52,11 +52,24 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
     if not jti or not exp: return
     TokenRevocationRegistry.revoke_jti(jti)
     # Pass B: durable DB record so revocation survives Redis loss.
+    durable = True
     try:
         from suspensionlab.backend.security.jwt_utils import record_revoked_jti
         await record_revoked_jti(jti, exp, reason)
-    except Exception:
-        pass
+    except Exception as exc:
+        # Not silent: the in-process registry still refuses this jti on this worker, and Redis
+        # covers the rest when it is configured, but neither survives a restart, so the loss is
+        # logged. Where a page's promise depends on the durable record, the caller does not use
+        # this helper as its only guard: the password-change cut-off is a separate marker row
+        # whose write is not caught, and the refresh path reads it too.
+        durable = False
+        logger.warning(
+            "durable revocation for jti %s (%s) failed; only the in-process registry and any "
+            "live Redis hold it: %s",
+            jti,
+            reason,
+            exc,
+        )
     now = datetime.now(timezone.utc).timestamp()
     ttl = int(exp - now)
     if ttl > 0:
@@ -67,6 +80,7 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
                 await async_redis.setex(f"revoked:{jti}", ttl, val)
         except Exception:
             pass  # Handle redis failure gracefully
+    return durable
 
 async def _is_revoked(jti: str) -> bool:
     return await is_jti_revoked(jti)
@@ -153,8 +167,25 @@ async def refresh_token_endpoint(
     if not payload:
         raise HTTPException(status_code=401, detail="Refresh token is invalid or expired.")
         
-    if await _is_revoked(payload.get("jti")):
-        if await _recently_rotated(payload.get("jti")):
+    # A password change ends sessions two ways: the per-jti blacklist, and one durable marker row
+    # per account. The refresh token has to answer to both. Before this, refresh checked only the
+    # blacklist, so a lost blacklist write left a pre-change refresh token able to mint a brand-new
+    # access token - one minted after the cut-off, which the cut-off could not refuse.
+    from suspensionlab.backend.security.jwt_utils import revocation_state
+
+    _jti_revoked, _cutoff_at = await revocation_state(
+        payload.get("jti"), payload.get("sub"), db=db
+    )
+    # A refresh token minted before refresh tokens carried `iat` has no issue time, and its exp is
+    # seven days out, so the access-token fallback would read it as issued in the future. Missing
+    # iat is treated as "issued before any cut-off": the safe direction, and it only bites after a
+    # password change, which is exactly when a stale refresh token must not work.
+    _refresh_issued_at = payload.get("iat")
+    _refresh_cut_off = _cutoff_at is not None and (
+        _refresh_issued_at is None or int(float(_refresh_issued_at)) <= int(_cutoff_at)
+    )
+    if _jti_revoked or _refresh_cut_off:
+        if not _refresh_cut_off and await _recently_rotated(payload.get("jti")):
             # Benign concurrent replay inside the grace window: no credentials issued, no wipe.
             response.status_code = 200
             return {"status": "already_rotated"}
