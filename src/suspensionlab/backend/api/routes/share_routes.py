@@ -37,6 +37,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.config import settings
+from suspensionlab.backend.core.share_provenance import share_message
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.shared_report import SharedReport
@@ -128,48 +129,12 @@ class ReportResponse(BaseModel):
 
 
 def _share_message(provenance: str) -> str:
-    """The sentence the caller reads about what they just shared. One sentence per state.
+    """The sentence the caller reads about what they just shared.
 
-    The two-branch version put every non-verified share in the client-asserted branch, so a run
-    the server executed itself, whose only defect was a missing artifact hash, told the caller
-    its contents came from the client.
+    The sentences live in one map in core.share_provenance, shared with the report route, so the
+    two surfaces cannot drift into telling the same share two different things.
     """
-    if provenance == "verified":
-        return "Report shared with hash-sealed engine provenance."
-    if provenance == "unverified_no_artifact":
-        return (
-            "Report shared from a run this server executed, but without a hash seal: no "
-            "artifact hash is on record for it, so the file's integrity is not provable from "
-            "this link. The contents are not client-supplied."
-        )
-    if provenance == "unverified_legacy_params":
-        return (
-            "Report shared from a run this server executed, but this record predates the report "
-            "hash covering its own parameters. Its parameters cannot be checked against it, so "
-            "the link carries no provable seal. Nothing here says the contents changed."
-        )
-    if provenance == "unverified_legacy_result":
-        return (
-            "Report shared from a run this server executed, but this record predates the report "
-            "hash covering its own results. Its results cannot be checked against it, so the "
-            "link carries no provable seal. Nothing here says the contents changed."
-        )
-    if provenance == "unverified_legacy_payload":
-        return (
-            "Report shared from a run this server executed, but this record predates the report "
-            "hash covering its own parameters and results. Neither can be checked against it, so "
-            "the link carries no provable seal. Nothing here says the contents changed."
-        )
-    if provenance == "server_executed_missing_references":
-        return (
-            "Report shared from a run this server executed. Some reference metadata is not set on "
-            "the run (a tyre or telemetry reference, for example), so the report cannot be tied to "
-            "a specific dataset. The contents are not client-supplied."
-        )
-    return (
-        "Report shared. Note: contents were supplied by the client and are labelled "
-        "'client-asserted' — they are NOT verified engine output."
-    )
+    return share_message(provenance)
 
 
 @router.post("/share", response_model=ShareResponse)
