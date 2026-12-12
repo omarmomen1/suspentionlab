@@ -9,6 +9,8 @@ The gate is a fraction of v(0) (lap_engine.SEAM_CLOSURE_LIMIT_PCT), stated in th
 for the number and pinned here, so it cannot be widened to make a track pass.
 """
 
+import sys
+
 import pytest
 
 from suspensionlab.apexsim import lap_engine
@@ -91,10 +93,20 @@ def test_the_longitudinal_seam_diagnostic_is_silent_on_an_open_seam():
     """
     run = _solve("preset-gt3-1300kg", "ref-spa-francorchamps")
 
-    # max(0.0, |a_needed| - cap) is non-negative and exactly zero when the segment absorbs the gap,
-    # so "reported nothing" is the field being falsy - a float is falsy only at zero. The identity
-    # check first, because None would also be falsy and a missing field must not pass as a silent one.
+    # The identity check first, because None is also falsy and a missing field must not pass as a
+    # silent diagnostic.
     assert run.seam_excess_ms2 is not None
-    assert not run.seam_excess_ms2, "the longitudinal diagnostic reported an excess on an open seam"
+    # max(0.0, |a_needed| - cap) is a difference of two sums of order 10 m/s2, so on a segment that
+    # absorbs the gap it lands on rounding dust rather than on an exact zero: 1.8e-15 m/s2 was
+    # measured on an engine whose arithmetic changed while the seam did not. Asserting falsiness
+    # makes that dust a red build nobody can act on, and it says nothing about the seam. The floor
+    # is 64 ulps of the terms being subtracted, which is the most rounding that subtraction can
+    # produce; a real excess sits orders of magnitude above it, because tripping this diagnostic
+    # needs a gap far larger than the 6.66 m/s Spa leaves open.
+    floor = 64.0 * sys.float_info.epsilon * abs(run.peak_long_g) * LapConfig().gravity
+    assert run.seam_excess_ms2 <= floor, (
+        f"the longitudinal diagnostic reported {run.seam_excess_ms2:.3e} m/s2 on an open seam, "
+        f"above the {floor:.3e} m/s2 rounding floor"
+    )
     # The point of the test: a silent diagnostic is not a closed seam. The gate is what fires.
     assert run.seam_closed is False
