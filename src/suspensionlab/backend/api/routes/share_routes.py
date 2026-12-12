@@ -296,7 +296,7 @@ async def create_shared_report(
     # Both used to keep provenance "verified" and receive an HMAC over params and result while
     # the artifact the reader is told is "provably unchanged" had no hash at all. The rule lives
     # in one helper so the create response, the read response and the public page agree.
-    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+    from suspensionlab.backend.core.share_provenance import reported_input_hash, reported_share_provenance
 
     provenance = reported_share_provenance(provenance, artifact_hash)
 
@@ -450,7 +450,7 @@ async def get_shared_report(
     # The stored column can still say "verified" for a share with no artifact hash, written
     # before the rule above existed. Report what the row can actually back rather than what it
     # was labelled, and log it so the count of such rows is visible without a migration.
-    from suspensionlab.backend.core.share_provenance import reported_share_provenance
+    from suspensionlab.backend.core.share_provenance import reported_input_hash, reported_share_provenance
 
     reported_provenance = reported_share_provenance(report.provenance, report.artifact_hash)
     if not tamper_detected and (legacy_params_column or legacy_result_column):
@@ -527,7 +527,9 @@ async def get_shared_report(
             physics_version=report.physics_version,
             params_hash=report.params_hash,
             result_hash=report.result_hash,
-            input_hash=report.input_hash,
+            # A fingerprint taken over an empty object describes nothing. Rows already stored
+            # carry one, so it is recognised here rather than rewritten there.
+            input_hash=reported_input_hash(report.input_hash),
             artifact_hash=report.artifact_hash,
             approval_status=report.status,
             approved_by_email=None,  # PII redacted on unauthenticated public share links

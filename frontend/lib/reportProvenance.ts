@@ -86,3 +86,18 @@ export function recipientProvenanceBadge(prov: ShareProvenanceView | undefined):
     reason: "These contents were supplied by the client that shared them, not produced by the engine.",
   };
 }
+
+/**
+ * What the report prints where an input fingerprint would go.
+ *
+ * The SHA-256 of an empty object is a fingerprint of nothing. The trial seed wrote one into a
+ * run's input_hash, and the report page printed it under "SHA-256 Input Lineage Fingerprint" on
+ * a page whose argument is that every result carries a verifiable input hash. When there is no
+ * input profile to hash, the page says so instead of showing a hash that describes nothing.
+ */
+export const NO_INPUT_LINEAGE =
+  "NOT RECORDED (this run carries no input profile, so there is no input fingerprint to show)";
+
+export function reportedInputLineage(hash?: string | null): string {
+  return hash && hash.trim().length > 0 ? hash : NO_INPUT_LINEAGE;
+}

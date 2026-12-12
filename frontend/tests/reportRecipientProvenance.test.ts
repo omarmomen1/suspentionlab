@@ -4,7 +4,9 @@ import {
   LEGACY_PAYLOAD_REASON,
   LEGACY_RESULT_REASON,
   NO_ARTIFACT_REASON,
+  NO_INPUT_LINEAGE,
   recipientProvenanceBadge,
+  reportedInputLineage,
 } from "../lib/reportProvenance";
 
 /**
@@ -100,6 +102,18 @@ describe("what the recipient of a share link is told", () => {
   it("treats a share with no provenance at all as client-asserted, not verified", () => {
     expect(recipientProvenanceBadge(undefined).kind).toBe("client_asserted");
     expect(recipientProvenanceBadge({}).kind).toBe("client_asserted");
+  });
+
+  it("does not print a fingerprint of an empty object as a run's input lineage", () => {
+    // sha256("{}") is what the trial seed wrote for a run with no input profile, and the page
+    // printed it under "SHA-256 Input Lineage Fingerprint".
+    expect(reportedInputLineage(null)).toBe(NO_INPUT_LINEAGE);
+    expect(reportedInputLineage("")).toBe(NO_INPUT_LINEAGE);
+    expect(reportedInputLineage("   ")).toBe(NO_INPUT_LINEAGE);
+    const real = "d29ad534ccb83c028e768550168cb4e20d485dcb92a7879446590518694f2e6a";
+    expect(reportedInputLineage(real)).toBe(real);
+    expect(NO_INPUT_LINEAGE).toMatch(/NOT RECORDED/);
+    expect(NO_INPUT_LINEAGE).not.toMatch(/[0-9a-f]{32}/);
   });
 
   it("uses the same reason the sender's side states, so the two ends agree", () => {

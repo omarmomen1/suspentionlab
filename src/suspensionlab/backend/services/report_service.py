@@ -40,6 +40,8 @@ from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.audit import canonical_hash
+from suspensionlab.backend.core.share_provenance import EMPTY_INPUT_HASH, reported_input_hash  # noqa: F401
+
 from suspensionlab.backend.security.jwt_utils import get_jwt_keys, JWT_ACTIVE_KEY
 from suspensionlab.backend.core.run_sequence import next_run_seq
 from suspensionlab.physics.comfort_bands import comfort_band
@@ -889,7 +891,9 @@ async def hydrate_engineering_report(
         rear_stability_str = "Baseline run (no comparison)"
 
     # 5. Provenance Hashes
-    input_hash = getattr(run, "input_hash", None) or run.params_hash or canonical_hash(params)
+    input_hash = reported_input_hash(
+        getattr(run, "input_hash", None) or run.params_hash or canonical_hash(params)
+    )
     result_hash = run.result_hash or canonical_hash(result)
     run_label = run.label or f"RUN-{run.seq:06d}"
     doc_id = f"DOC-2026-SL-{run.seq:04d}"
