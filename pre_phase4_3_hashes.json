@@ -45,7 +45,7 @@
         "src/suspensionlab/physics/full_car.py": "54ee9247823f5e49e61ddcdf63734cdbfa64f638836f3f86727596446bea760d",
         "src/suspensionlab/physics/gear_inference.py": "55cd225284e2174ae323ef46907cb541c75b0cf54496cd90a5767b4b9d22e7b9",
         "src/suspensionlab/physics/half_car.py": "1d46321956a545c690449ecfd9f2ea0c0474ad2c413af19953dea12250a34d98",
-        "src/suspensionlab/physics/handling_analysis.py": "d71b52df59ebc183a1ea0f2e3dcd9a995df69a6bac38393b28cf71109a570da9",
+        "src/suspensionlab/physics/handling_analysis.py": "511a7164fe11f03907d28c217325d0e0d77dc064db0cca621356e244d7d46899",
         "src/suspensionlab/physics/handling_model.py": "9c12ebc801d1fbf89e50e35d4ec761257a8938af4adc97ee98b72f43dfc2e27c",
         "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
         "src/suspensionlab/physics/kinematics.py": "67922fba2e8f430339ebea8b1a7b18eecae4bec3af99273883fa4c6314139a77",
@@ -98,6 +98,8 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_handling_label_notes": "Re-certification, handling_analysis.py only, for the handling label: a gradient inside the +/-0.3 deg/g band the diagram cannot resolve is no longer reported as a steer class. NEUTRAL_STEER is gone; those points read INDETERMINATE and the diagram carries kus_class, kus_class_conclusive, kus_class_band_deg_per_g and a verdict sentence that prints the gradient and the band. The band itself is unchanged at 0.3 deg/g and is pinned by tests/test_handling_label_does_not_pick_a_class_inside_the_band.py. No equation, no constant, no physics input and no other frozen file changed. Previous hash preserved in wave_handling_label_previous_hashes.",
+        "wave_handling_label_previous_hashes": {"src/suspensionlab/physics/handling_analysis.py": "d71b52df59ebc183a1ea0f2e3dcd9a995df69a6bac38393b28cf71109a570da9"},
         "wave_lateral_balance_yaw_moment_notes": "Re-certification, single-purpose: the ApexSim lap engine now sets its cornering limit by axle balance (the first axle to saturate sets the limit, the demand split by steady-state yaw balance) instead of by the sum of both axle capacities. tests/apexsim/golden/engine_defaults.json was recaptured with tests/apexsim/golden_capture.py: gt3 circuit 28.056046 -> 28.382338 s, gt3 skidpad 10.011837 -> 10.090873 s, fsae skidpad 8.951673 -> 9.115694 s, fsae circuit unchanged at 30.577594 s; passes_used 7->7, 5->4, 7->6, 2->2. Required by the physics PR that precedes this one, which is red on these three cases by design. No other frozen file moved. Previous hash preserved in wave_lateral_balance_yaw_moment_previous_hashes.",
         "wave_lateral_balance_yaw_moment_previous_hashes": {"tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc"},
         "wave_damper_extrapolation_notes": "Re-certification of physics/quarter_car.py: the run now records when a damper force was taken from past the end of the tabulated curve (np.interp holds the last force flat there) and reports it in the returned result and in diagnostics.warnings. No force changed: the interpolation is untouched and every solve returns the same numbers. What changed is that the run now says when part of its damper force was a held value rather than a computed one.",
