@@ -160,6 +160,8 @@ interface LapSimResponse {
   cyclic_tolerance_ms?: number | null;
   /** What this run's verdict means, when it states one at all: a solver with no closure concept says so. */
   verdict_basis?: string;
+  /** Whether the integration ran its requested duration and stayed finite. null when unreported. */
+  integration_completed?: boolean | null;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -2078,7 +2080,11 @@ export default function LapSimPage() {
                         ? "NO VERDICT"
                         : "CONVERGED"
               }
-              statusDetail={verdictUnknown ? result?.verdict_basis : undefined}
+              // The card must not say less than the header in the state a reader is most likely to be
+              // asking why. LAP INCOMPLETE carries the same sentence the header pill does.
+              statusDetail={
+                verdictUnknown ? result?.verdict_basis : lapIncomplete ? closureDetail : undefined
+              }
               solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
               runId={null}
               heroes={[
