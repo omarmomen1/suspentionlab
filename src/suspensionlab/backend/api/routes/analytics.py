@@ -5,6 +5,7 @@ from suspensionlab.shared.models import RaceEngineerRequest, VerdictRequest, Qua
 from suspensionlab.physics.quarter_car import QuarterCarParams, QuarterCarResult
 from suspensionlab.analytics.race_engineer import generate_race_engineer_report, unevaluated_rules
 from suspensionlab.physics.decision_engine import generate_setup_verdict
+from suspensionlab.backend.api.route_errors import internal_failure
 
 router = APIRouter()
 
@@ -43,6 +44,7 @@ async def analyze_report(payload: RaceEngineerRequest):
             )
             for r in report.recommendations
         ]
+
         # A report that could not check a rule must say so, or a shorter list of
         # findings reads as a clean bill.
         not_evaluated = unevaluated_rules(
@@ -55,9 +57,12 @@ async def analyze_report(payload: RaceEngineerRequest):
             not_evaluated=not_evaluated,
             complete=not not_evaluated,
         )
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
     except Exception as e:
-        logger.exception("analytics request failed: %s", e)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("report generation failed: %s", e)
+        raise internal_failure(e) from e
 
 @router.post("/analyze/verdict", response_model=VerdictResponse)
 async def analyze_verdict(payload: VerdictRequest):
@@ -85,6 +90,9 @@ async def analyze_verdict(payload: VerdictRequest):
                 "check (f_n_u/f_n_s) was applied."
             )
         return VerdictResponse(**verdict, not_evaluated=not_evaluated, complete=not not_evaluated)
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
     except Exception as e:
-        logger.exception("analytics request failed: %s", e)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("verdict generation failed: %s", e)
+        raise internal_failure(e) from e
