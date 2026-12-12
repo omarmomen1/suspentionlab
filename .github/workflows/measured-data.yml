@@ -12,14 +12,15 @@ name: Measured data
 # A failed dataset fetch, a SHA mismatch or a pytest crash fails the "measure" job itself.
 # There is no continue-on-error anywhere in this file.
 #
-# Where the backlog stands today, which is not where it should stop:
-#   current allowance  23 known / 13 unclassified / 5 new
-#   target             0 new
-# The allowance is a ceiling, and a pull request may lower it only by declaring the move in
-# its own description with the reason. It is never inherited silently and it is never the goal.
-# It reads 5 new rather than 6 because #595 widened test_final_verdict_validity's assertion to
-# accept a RETIRED verdict that carries the verdict recorded when the claim was withdrawn, so
-# the failure that assertion produced is no longer a failure. Nothing else moved with it.
+# Where the backlog stands today, and what green means:
+#   tolerated state    23 known / 13 unclassified / 0 new
+#   target             0 known / 0 unclassified
+# The tolerated state is the work list exactly as it stands. Anything outside it is red, so green
+# carries information: the one run that is worse than the twenty before it is the only red one.
+# This file used to describe an allowance of five new failures while scripts/measured_data_report.py
+# had none - the header and the rule disagreed, the rule was the one that ran, and the check was red
+# on every run until it stopped being read. There is no allowance: NEW_ALLOWANCE is 0 in the report
+# script, and a change to it has to be argued for in the pull request that makes it.
 
 on:
   pull_request:
