@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import PlanGate from "../../components/PlanGate";
 import PDFExport from "../../components/PDFExport";
@@ -308,6 +309,16 @@ export default function Lap14Page() {
         </section>
         <p className="text-xs text-zinc-500 max-w-3xl">
           The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. The vehicle is the backend&apos;s lap-sim default car (800 kg). Its springs, anti-roll bars, aero, gearing and tyres are set by the backend and are not shown here, and the workspace vehicle is not used. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
+        </p>
+        <p className="text-xs max-w-3xl">
+          <Link href="/docs/aero-model" className="text-signal hover:underline">
+            What the aero model under this lap is built on -&gt;
+          </Link>
+          <span className="text-zinc-500">
+            {" "}
+            The downforce and drag on this lap come from a model whose sensitivities are assumed and
+            whose declared domain the running code does not enforce. That page is the disclosure.
+          </span>
         </p>
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={run} disabled={busy} className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50">

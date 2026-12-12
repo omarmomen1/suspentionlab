@@ -2390,6 +2390,16 @@ export default function LapSimPage() {
               QSS aero/tire baseline - verify against track telemetry before committing setup changes.
             </div>
           )}
+          {result && (
+            <div
+              className="rounded border border-white/10 bg-panel px-3 py-1 font-mono text-xs text-zinc-300"
+              data-testid="lapsim-aero-model-note"
+            >
+              Aero on this page is one constant CL/CD pair with ride-height sensitivity off by default, plus
+              an optional nonlinear ground-effect branch. Downforce here does not follow ride height, and no
+              figure on this page comes from the ride-height-coupled map.
+            </div>
+          )}
 
           {/* Panels: every visualization on the page, switched by the chips inside the card. */}
           <div className="rounded border border-hairline bg-panel">
