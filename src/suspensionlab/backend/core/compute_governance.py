@@ -490,6 +490,81 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
     return used
 
 
+#: How long a synchronous route may hold a response open. The studio's rewrite hop gives up at
+#: 30 s and answers 500 text/plain, so a bound at or above the hop is decoration: the route can
+#: never reach it, and the client is cut with no answer. Twenty seconds leaves the hop room to
+#: deliver, and a solve that cannot finish in it is refused honestly rather than cut silently.
+#: The studio's rewrite hop gives up here and answers 500 text/plain. Named so the synchronous
+#: bound can be compared against it rather than against a bare number.
+PROXY_HOP_DEADLINE_S = 30.0
+
+#: Measured on production, 12 Dec 2026, /simulate/full-car, through the studio proxy:
+#:   profile step,    duration  5 s (default) ->  4.9 s
+#:   profile step,    duration 12 s             ->  6.6 s
+#:   profile step,    duration 60 s (schema max)-> 14.6 s
+#:   profile iso8608, duration 30 s             -> 25.8 s, answered
+#:   profile iso8608, duration 60 s             -> cut by the proxy at 31.2 s, 500 to the client
+#: The last one is the defect this bound exists for. 26 s sits above the heaviest input measured
+#: answering (25.8 s) and below the hop's cut, so a solve that would have finished is not
+#: refused, and one that would have been cut is refused with a sentence instead.
+#:
+#: Two caveats a future reader needs: this was fitted to one deployment on one afternoon, so a
+#: slower instance moves it; and 25.8 s against a 31.2 s cut is five seconds of margin, which is
+#: not comfortable. The durable fix is to make this route queued, which removes the bound; that
+#: becomes a release blocker rather than a backlog item if the 60 s duration cap is ever widened,
+#: because that is what would put ordinary inputs past the hop.
+SYNC_SOLVE_DEADLINE_S = 26.0
+
+#: What a synchronous route says when it runs out of that time. It names only what the product
+#: can actually do: there is no queued /simulate/full-car route to send anyone to (the worker
+#: knows SIMULATE_FULL, but no endpoint enqueues it), so the advice is the two knobs that move
+#: the cost - a shorter duration, or a step profile instead of iso8608.
+SYNC_SOLVE_TOO_HEAVY = (
+    "This input is too heavy for a synchronous solve: it did not finish within "
+    f"{SYNC_SOLVE_DEADLINE_S:.0f} seconds, so it was stopped rather than left to be cut by the "
+    "proxy. Shorten the duration, or use a step profile rather than an ISO 8608 one. Nothing was "
+    "charged for this attempt."
+)
+
+
+async def assert_simulation_quota(db, user_id: str, plan: str) -> None:
+    """Refuse a run this account has no quota left for, without spending one.
+
+    The check and the charge are separate calls because a synchronous route has to refuse
+    before it starts work it may not be able to answer, and record the run only once it has an
+    answer to hand back. A cut or failed solve must cost nothing.
+    """
+    from fastapi import HTTPException
+
+    used = await get_monthly_usage(user_id, db)
+    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+    if used is not None and used >= quota:
+        raise HTTPException(status_code=402, detail=_quota_detail(used, quota, str(plan)))
+
+
+async def record_simulation_usage(db, user_id: str) -> None:
+    """Record one run after its answer exists. Never raises.
+
+    A meter that fails must not throw away an answer the user is about to receive, and it must
+    not turn a delivered solve into an error page. The failure is logged for the operator.
+    """
+    try:
+        from suspensionlab.backend.core.redis_client import get_async_redis_conn
+
+        redis_conn = get_async_redis_conn()
+        if redis_conn is not None:
+            usage_key = monthly_usage_key(user_id)
+            await redis_conn.incr(usage_key)
+            await redis_conn.expire(usage_key, MONTHLY_USAGE_TTL_S)
+            return
+    except Exception:
+        logger.warning("record_simulation_usage: Redis incr failed for %s, using DB", user_id)
+    try:
+        await record_monthly_usage_db(db, user_id)
+    except Exception:
+        logger.warning("record_simulation_usage: DB record failed for %s", user_id, exc_info=True)
+
+
 async def assert_user_concurrency(db, user_id: str, plan: str) -> None:
     """
     Reject new jobs when the user already has too many PENDING/RUNNING jobs.
