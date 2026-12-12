@@ -252,9 +252,20 @@ def build_aero_model_record(
             "value": 128.0,
             "meaning": "minimum ground clearance at curb weight, lowest point not specified by VW",
             "variant": "2017 US Golf GTI",
+            "source_urls": {
+                "2018 US Golf GTI": (
+                    "https://media.vw.com/assets/documents/original/"
+                    "7896-2018GolfGTITechnicalSpecifications.pdf"
+                ),
+            },
             "source_document": (
-                "VWoA technical specifications, 2017 and 2018 model-year sheets; the exact sheet URLs "
-                "are held with the research, not in this producer"
+                "VWoA technical specifications, 2017 and 2018 model-year sheets. The 2018 sheet is "
+                "linked above and reads Ground Clearance 5.1/129. The 2017 sheet reports 5.0/128 but "
+                "its URL returns the media site's application shell rather than the document from this "
+                "environment, so it is named without a link until someone can open it. The manual "
+                "figures are from VW Golf 2015 repair manual, Suspension/Wheels/Steering, Edition "
+                "03.2016, 'Raising wheel bearing assembly to unladen position', front and rear axle, "
+                "read in undated reproductions rather than the edition itself."
             ),
             "other_variants_mm": {"2018 US Golf GTI": 129.0},
             "note": (
