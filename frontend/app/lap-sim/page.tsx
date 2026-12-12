@@ -69,7 +69,7 @@ import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
 export const lapSimSpringRateLabel = (axle: "Front" | "Rear") =>
   `${axle} Spring Rate (${SPRING_RATE_AXIS_TEXT.seat})`;
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 // ─── Types & Contracts ────────────────────────────────────────────────────────
 

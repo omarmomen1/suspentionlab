@@ -100,7 +100,8 @@ export default function BenchmarkWall() {
                   </dl>
                   {b.pending && (
                     <p className="mt-3 flex items-center gap-2 text-xs text-gray-400">
-                      <StatusPill status="NOT_RUN" label="In progress" />
+                      {/* The status is NOT_RUN; "In progress" said a run was under way when none was. */}
+                      <StatusPill status="NOT_RUN" />
                       <span>
                         Measured tire fit: {b.pending.reason}
                       </span>

@@ -11,7 +11,7 @@ import {
 } from "./telemetryClient";
 import { apiFetch } from "../api";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 /** Wave 15 item 4: a socket that never opens must not hang the monitor. */
 const SOCKET_OPEN_TIMEOUT_MS = 4000;
@@ -243,8 +243,12 @@ export function useLiveTelemetry(token: string | null) {
   const connect = useCallback(() => {
     cleanupSocket();
 
-    const wsProtocol = API_BASE.startsWith("https") ? "wss:" : "ws:";
-    const host = API_BASE.replace(/^https?:\/\//, "");
+    // Same-origin by default: take the scheme and host from the page the user is on, so the
+    // socket needs no build-time variable. An explicit API base still wins.
+    const pageOrigin = typeof window !== "undefined" ? window.location.origin : "";
+    const origin = API_BASE || pageOrigin;
+    const wsProtocol = origin.startsWith("https") ? "wss:" : "ws:";
+    const host = origin.replace(/^https?:\/\//, "");
     // Wave 6 cookie-only auth: when no explicit token is supplied, omit the
     // query param so the backend authenticates via the HttpOnly sl_token
     // cookie (sent automatically on same-origin WebSocket handshakes).

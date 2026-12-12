@@ -39,6 +39,10 @@ from suspensionlab.backend.security.rate_limit import RateLimiter
 from suspensionlab.backend.security.permissions import Permission, get_role_permissions
 from suspensionlab.backend.config import settings
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -311,8 +315,15 @@ class ForgotPasswordRequest(BaseModel):
 
 
 @router.post("/forgot-password", dependencies=[Depends(RateLimiter("rate_limit_login"))])
-async def forgot_password(req: ForgotPasswordRequest, db: AsyncSession = Depends(get_db_dependency)):
-    """Generate a signed, time-limited reset token and send via email."""
+async def forgot_password(req: ForgotPasswordRequest, request: Request, db: AsyncSession = Depends(get_db_dependency)):
+    """Generate a signed, time-limited reset token and send via email.
+
+    One identical answer on every path: found or not, delivered or not. The response must not
+    distinguish an address that has an account from one that does not, and it must not report a
+    delivery that did not happen - the failure is recorded in the log with the request id, where
+    an operator can see it and the caller cannot.
+    """
+    request_id = getattr(request.state, "request_id", None) if request is not None else None
     result = await db.execute(
         select(User).where(User.email == req.email.lower(), User.deleted_at.is_(None))
     )
@@ -322,7 +333,15 @@ async def forgot_password(req: ForgotPasswordRequest, db: AsyncSession = Depends
         from suspensionlab.backend.services.email import send_password_reset_email
         from datetime import timedelta
         reset_token = create_password_reset_token(str(user.id), expires_delta=timedelta(hours=1))
-        await send_password_reset_email(user.email, reset_token)
+        delivered = await send_password_reset_email(user.email, reset_token)
+        if not delivered:
+            # Loud here, silent to the caller: the response is the same whether or not this fires.
+            logger.error(
+                "password reset for user %s was NOT delivered (request_id=%s): "
+                "transactional mail is not configured on this service",
+                user.id,
+                request_id,
+            )
     return {"status": "ok", "message": "If an account with that email exists, a reset link has been sent."}
 
 

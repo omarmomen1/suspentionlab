@@ -36,7 +36,7 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Damper cycle energy: linear c_eff = c, bilinear (c_c + c_r)/2", status: "VERIFIED", evidence: "Benchmark B-02" },
   { claim: "Standard .tir files (PKY1 = -15) give positive cornering stiffness", status: "VERIFIED", evidence: "Benchmark B-03" },
   { claim: "Full-car heave mode matches the hand calculation on a symmetric car", status: "VERIFIED", evidence: "Benchmark B-04" },
-  { claim: "Vehicle statics and lateral load transfer against a measured car", status: "VERIFIED", evidence: "NHTSA 1998 Civic, six rows in the measured-data table above, re-run on the current build" },
+  { claim: "Vehicle statics and lateral load transfer against a measured car", status: "VERIFIED", evidence: "NHTSA 1998 Civic, six rows in the measured-data table above, produced on 5967d1ac and not re-run since" },
   { claim: "Handling diagram reproduces a measured car's understeer behaviour", status: "FAILED", evidence: "Two rows fail on the same car (front weight fraction, understeer slope), and the KIT IONIQ 5 diagram calls an understeering car neutral. Open defect." },
   { claim: "Transient lap correlation against a measured car", status: "NOT_RUN", evidence: "Stanford VW Golf: partial result from the 5 December build, not re-run on the current build because the dataset is not committed and is not on the harness machine." },
   { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository. Tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)." },
