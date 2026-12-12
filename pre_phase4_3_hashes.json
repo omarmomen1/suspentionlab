@@ -4,7 +4,7 @@
         "docs/phase3e_frozen_phase3d_manifest.json": "360e546c23a89b8272a5459172eb12723a9da74f671abe60d976c2f8b3f97b09",
         "docs/phase3g_frozen_phase3f1_manifest.json": "cf12041144244a73c99549a17f020353852baad293d3263484a96326a28e2462",
         "docs/phase3h1_frozen_phase3h_manifest.json": "b426e6987c6be6aeee334bf410333be84cc55802448f45b0d28aea891de98bdd",
-        "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e",
+        "docs/phase3h_frozen_phase3g1_manifest.json": "c62de16793132cc96e9e3956d756f90749b21104783df767446698983692d72c",
         "docs/phase3o_preregistration_manifest.json": "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83",
         "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
     },
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "aero_ride_height_datum_provenance_notes": "Re-certification, single-purpose: the aero ride-height datum's provenance note now records the published VW figures and says which axis each measures, instead of saying no figure exists. No number in the datum changed and no computation changed; the manifest's text did, so its pin moves.",
+        "aero_ride_height_datum_provenance_previous_hashes": {
+            "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e"
+        },
         "wave_lateral_balance_yaw_moment_notes": "Re-certification, single-purpose: the ApexSim lap engine now sets its cornering limit by axle balance (the first axle to saturate sets the limit, the demand split by steady-state yaw balance) instead of by the sum of both axle capacities. tests/apexsim/golden/engine_defaults.json was recaptured with tests/apexsim/golden_capture.py: gt3 circuit 28.056046 -> 28.382338 s, gt3 skidpad 10.011837 -> 10.090873 s, fsae skidpad 8.951673 -> 9.115694 s, fsae circuit unchanged at 30.577594 s; passes_used 7->7, 5->4, 7->6, 2->2. Required by the physics PR that precedes this one, which is red on these three cases by design. No other frozen file moved. Previous hash preserved in wave_lateral_balance_yaw_moment_previous_hashes.",
         "wave_lateral_balance_yaw_moment_previous_hashes": {"tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc"},
         "wave_damper_extrapolation_notes": "Re-certification of physics/quarter_car.py: the run now records when a damper force was taken from past the end of the tabulated curve (np.interp holds the last force flat there) and reports it in the returned result and in diagnostics.warnings. No force changed: the interpolation is untouched and every solve returns the same numbers. What changed is that the run now says when part of its damper force was a held value rather than a computed one.",

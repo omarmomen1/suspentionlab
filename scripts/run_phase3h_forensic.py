@@ -471,11 +471,7 @@ def run_phase3h_audit():
                 "(DynamicVehicleParams.ref_ride_height_front_mm / _rear_mm defaults)"
             ),
             "provenance_note": (
-                "No derivation, document or measured static ride height for this car exists in the "
-                "repository. These two numbers are class-typical placeholders the aero path adds the "
-                "heave and pitch displacement to before the map is evaluated, so every aero force in "
-                "this run depends on them. Replace them with a measured static ride height and the "
-                "label moves to MEASURED."
+                "VW publishes figures for this car, and none of them is the axis this map uses. The factory repair manual (Golf Mk7 Typ 5G, GTI running gear) gives a ride height of 368 +/- 10 mm front and 370 +/- 10 mm rear, or 373/375 mm with DCC, measured hub centre to wheel-arch lip at unladen - full tank, tools stowed, no occupants - as a step in its own wheel-alignment procedure. VWoA's technical specifications give a minimum ground clearance at curb weight of 128 mm for the 2017 car and 129 mm for 2018, with the lowest point unspecified. Neither is a front or rear floor-to-ground ride height, which VW does not publish for this car, and converting either into one is a derivation rather than a document. So the two numbers here are class-typical placeholders, not this car's: the aero path adds the heave and pitch displacement to them before the map is evaluated, and every aero force in this run depends on them. Replace them with a measured floor-to-ground static ride height and the label moves to MEASURED."
             ),
         },
         "physics_files_sha256": physics_hashes,

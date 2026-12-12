@@ -62,3 +62,22 @@ def test_the_datum_is_recorded_as_assumed_because_nothing_sources_it():
     assert datum["provenance"] in LABELS
     note = datum["provenance_note"].lower()
     assert "no setup sheet" in note or "class-typical" in note, note
+
+
+def test_the_note_records_the_published_figures_and_which_axis_each_measures():
+    """A disclosure that says nobody published anything is false, and reads as not having looked.
+
+    VW publishes a hub-to-arch ride height for the GTI running gear (368 +/- 10 front, 370 +/- 10 rear,
+    373/375 with DCC, unladen) and a minimum ground clearance at curb weight (128 mm for 2017, 129 mm
+    for 2018). Neither is a front or rear floor-to-ground height, which VW does not publish for this
+    car, and that is why the datum stays ASSUMED. The note has to carry both halves: what exists, and
+    why it is not the axis the map uses.
+    """
+    note = _datum()["provenance_note"]
+    low = note.lower()
+    assert "128" in note and "129" in note, note
+    assert "368" in note and "370" in note, note
+    assert "hub centre to wheel-arch" in low, note
+    assert "floor-to-ground" in low, note
+    assert "does not publish" in low, note
+    assert "no derivation, document or measured static ride height for this car exists" not in low, note
