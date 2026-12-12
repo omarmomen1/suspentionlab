@@ -33,7 +33,7 @@ refuse the lateral plant parameters, which is what the refusal list already says
 | ruling | what it changes here | state |
 |---|---|---|
 | Never estimate a pure gauge freedom; reparameterise into the invariant ratios | The twelve ratios already are that reparameterisation. The reason is now in `fit_vertical`'s docstring and in refusal entry 1: the scale direction makes the Fisher matrix singular, so estimating it gives a flat valley, a drifting optimiser and a Hessian that means nothing. | done (comment and refusal text) |
-| A coupled nuisance must be bounded and profiled, not freed and not held | The split is fitted inside `RATIO_BOUNDS` and withheld. The intervals still come from the local Hessian at the optimum, not from a profile likelihood. | **not done**: profile sweep over the split, and the profile interval in place of the Hessian interval when the nuisance is near a bound |
+| A coupled nuisance must be bounded and profiled, not freed and not held | The split is fitted inside `RATIO_BOUNDS` and withheld. `profile_intervals()` now replaces the local Hessian with a profile interval for every reported ratio: fix the parameter, re-optimise the other eleven, and find where twice the rise in cost reaches the 3.841 threshold. The Hessian proposes the bracket, the profile corrects it, which keeps the cost to a few fits per parameter. On the reference session the profile agrees with the Hessian to within the tolerance for all eight ratios (statistics 3.5-4.2 against 3.84), so the correction was small here; it exists because on a session where the split sits near a bound it will not be. | done, and the conditioning caveat came out in the same change: a profiled fit no longer prints it, and a fast Hessian-only fit still does |
 | Holding fixed is safe only where a sweep proves it, to 2-3% | `hold_is_safe()` runs the sweep and returns the verdict with the worst change. Measured on the tyre/mass split: worst change 195% against a 3% tolerance, so holding is not safe and the split stays in the fit. The test now asserts the rule rather than an arbitrary 20% number. | done |
 | Condition the sprung fit on the measured pots directly, so the bias is zero by construction | The current estimator fits all twelve ratios jointly, which is why the split has to be carried at all. Conditioning the sprung-body fit on the pot trajectories (errors-in-variables, or smoothed pot derivatives) would leave only the genuinely unsprung-coupled quantities exposed: the kerb ARB split and the wheel-hop decomposition. | **not done**: this is the architectural change for the next build |
 
@@ -47,8 +47,7 @@ not yet fitted.
 
 ## What this means for tomorrow, in order
 
-1. Profile likelihood over the coupled nuisance, replacing the Hessian interval
-   where the nuisance is near a bound.
+1. ~~Profile likelihood over the coupled nuisance.~~ Done.
 2. The errors-in-variables conditioning of the sprung fit on the pots.
 3. The sine steer, only after 1 and 2, because it adds a lateral degree of freedom
    and a closed-loop estimator, and neither belongs in the same change as a

@@ -374,6 +374,7 @@ __all__ = [
     "REFUSALS",
     "held_value_sensitivity",
     "hold_is_safe",
+    "profile_intervals",
     "information_by_band",
     "specific_damper_map",
     "RATIO_BOUNDS",
@@ -427,6 +428,10 @@ class VerticalFit:
     lack_of_fit_threshold: float = float("nan")
     residual_rms_by_channel: dict[str, float] = field(default_factory=dict)
     refused: dict[str, dict] = field(default_factory=dict)
+    profile: dict[str, dict] = field(default_factory=dict)
+    x: np.ndarray | None = None
+    cost: float = float("nan")
+    free_ratios: tuple[str, ...] = ()
     message: str = ""
 
     @property
@@ -439,12 +444,25 @@ class VerticalFit:
         return {n: v for n, v in self.ratios.items() if n in self.ci}
 
     def refusal_text(self) -> list[str]:
-        """One line per refused parameter, carrying the number it was judged on."""
-        return [
+        """One line per refused parameter, carrying the number it was judged on.
+
+        A fit that did not profile its intervals carries the conditioning caveat,
+        because its intervals are the local Hessian at the fitted nuisance. A
+        profiled fit drops it: the caveat exists for as long as the approximation
+        it describes, and no longer.
+        """
+        lines = [
             f"refused: {name} at {100 * row['relative_se']:.0f}% relative standard error "
             f"against a {100 * row['threshold']:.0f}% threshold"
             for name, row in self.refused.items()
         ]
+        if not self.profile:
+            lines.append(
+                "caveat: these intervals are the local Hessian at the fitted tyre/mass "
+                "split, so they are conditional on it. Read the width as a lower bound on "
+                "the uncertainty. A profiled fit removes this caveat."
+            )
+        return lines
 
     def covers(self, truth: VehicleTruth) -> dict[str, bool]:
         out = {}
@@ -472,6 +490,7 @@ def fit_vertical(
                                  "a_heave", "a_pitch", "a_roll"),
     free_ratios: tuple[str, ...] = RATIOS,
     max_nfev: int = 300,
+    profile: bool = True,
 ) -> VerticalFit:
     """Fit the scale-free ratios of the 7-DOF vertical model to one session.
 
@@ -533,7 +552,23 @@ def fit_vertical(
         blocks.append(wall)
         return np.concatenate(blocks)
 
-    fit = least_squares(residual, x0, method="lm", max_nfev=max_nfev)
+    def refit(x_start: np.ndarray, fixed_index: int | None = None, fixed_value: float = 0.0,
+              nfev: int = max_nfev):
+        """Least squares with one free parameter optionally pinned."""
+        if fixed_index is None:
+            return least_squares(residual, x_start, method="lm", max_nfev=nfev)
+        free = np.ones(len(x_start), dtype=bool)
+        free[fixed_index] = False
+
+        def pinned(z: np.ndarray) -> np.ndarray:
+            x = np.empty_like(x_start)
+            x[free] = z
+            x[fixed_index] = fixed_value
+            return residual(x)
+
+        return least_squares(pinned, x_start[free], method="lm", max_nfev=nfev)
+
+    fit = refit(x0)
     if not np.all(np.isfinite(fit.x)) or fit.status <= 0:
         return VerticalFit(status="CALIBRATION_FAILED", message=f"fit did not converge: {fit.message}")
     outside = [free_ratios[i] for i in range(len(free_ratios)) if not (lower[i] <= fit.x[i] <= upper[i])]
@@ -575,6 +610,16 @@ def fit_vertical(
                 "reason": "interval too wide to print",
             }
             del result.ci[name]
+    result.x = fit.x.copy()
+    result.cost = float(fit.cost)
+    result.free_ratios = tuple(free_ratios)
+
+    if profile and result.ci:
+        profiled = profile_intervals(session, result)
+        for name, row in profiled.items():
+            result.ci[name] = row["profile"]
+        result.profile = profiled
+
     n = session.t.size
     for name in channels:
         start_i = list(channels).index(name) * n
@@ -625,18 +670,6 @@ REFUSALS: tuple[Refusal, ...] = (
         "No unlock needed: this is a rule about how the refusal is implemented, and this "
         "module fits all twelve ratios and reports eight.",
         "structural",
-    ),
-    Refusal(
-        "every interval printed beside a reported ratio (until the profile likelihood lands)",
-        "Each interval comes from the local Hessian at the fitted tyre/mass split, so it is "
-        "CONDITIONAL on where that split landed. It is not a lower bound on the truth, it is "
-        "a lower bound on the uncertainty. Until the profile likelihood replaces the Hessian, "
-        "read the width as conditional and treat the true uncertainty as at least this wide.",
-        "This entry has an end date: it comes out in the same change that adds the profile "
-        "sweep over the coupled nuisance. It is in the output, not only in the branch notes, "
-        "because an interval honest to two significant figures and silent about its "
-        "conditioning is the failure this harness exists to catch.",
-        "conditional_interval",
     ),
     Refusal(
         "the split between spring and anti-roll bar on an axle",
@@ -773,7 +806,7 @@ def held_value_sensitivity(
                 held[free_index[mass_name]] = rho
                 held[free_index[tyre_name]] = omega2 - k_w / rho
             NOMINAL_RATIOS[:] = held
-            fit = fit_vertical(session, free_ratios=SPRUNG_RATIOS)
+            fit = fit_vertical(session, free_ratios=SPRUNG_RATIOS, profile=False)
             fits.append(fit)
             if fit.ok:
                 for name in SPRUNG_RATIOS:
@@ -868,3 +901,123 @@ def information_by_band(
                 "information": total,
             })
     return rows
+
+
+def profile_intervals(
+    session: VerticalSession,
+    fit: VerticalFit,
+    names: tuple[str, ...] | None = None,
+    target: float = 3.841458820694124,
+    tolerance: float = 0.5,
+    max_iterations: int = 8,
+) -> dict[str, dict]:
+    """Profile likelihood intervals for the reported ratios.
+
+    The Hessian interval is a local statement: it assumes the cost is quadratic
+    around the optimum and that every other parameter sits where the fit left it.
+    With a coupled nuisance like the tyre/mass split that assumption is exactly
+    what fails, so the interval is conditional on the nuisance rather than honest
+    about it.
+
+    The profile is the honest version: fix the parameter, re-optimise everything
+    else, and find where twice the rise in cost reaches the 95% chi-square
+    threshold. The Hessian interval proposes the bracket and the profile corrects
+    it, which keeps the cost to a few fits per parameter instead of a full sweep.
+
+    Returns, per parameter, the profile interval, the statistic at its ends, and
+    whether it needed correcting away from the Hessian.
+    """
+    from scipy.optimize import least_squares
+
+    if fit.x is None or not np.isfinite(fit.cost):
+        return {}
+    names = names or tuple(fit.ci)
+    dz_r = np.gradient(session.z_r, 1.0 / session.fs_hz, axis=1)
+    free_index = np.array([RATIOS.index(n) for n in fit.free_ratios])
+    fixed_values = np.delete(NOMINAL_RATIOS, free_index)
+    lower = _LOWER_LOG[free_index]
+    upper = _UPPER_LOG[free_index]
+
+    def expand(x: np.ndarray) -> np.ndarray:
+        full = np.empty(len(RATIOS))
+        full[free_index] = np.exp(np.clip(x, -20.0, 20.0))
+        full[np.delete(np.arange(len(RATIOS)), free_index)] = fixed_values
+        return full
+
+    def residual(x: np.ndarray) -> np.ndarray:
+        ratios = expand(x)
+        params = session.truth.params_from_ratios(ratios)
+        A, B, C, _ = _output_matrices(params)
+        dt = 1.0 / session.fs_hz
+        u = np.vstack([session.z_r, dz_r])
+        poles, vectors = np.linalg.eig(A)
+        vectors_inv = np.linalg.inv(vectors)
+        hold = (np.exp(poles * dt) - 1.0) / poles
+        modal_input = (vectors_inv @ B) * hold[:, None]
+        modal_output = C @ vectors
+        discrete = np.exp(poles * dt)
+        y = np.zeros((C.shape[0], session.z_r.shape[1]), dtype=complex)
+        for m in range(poles.size):
+            if np.max(np.abs(modal_output[:, m])) < 1e-12:
+                continue
+            row = np.zeros(session.z_r.shape[1], dtype=complex)
+            for j in range(u.shape[0]):
+                if abs(modal_input[m, j]) < 1e-15:
+                    continue
+                row += modal_input[m, j] * lfilter([1.0], [1.0, -discrete[m]], u[j])
+            y += np.outer(modal_output[:, m], row)
+        predicted = {name: y[i].real for i, name in enumerate(CHANNELS)}
+        blocks = []
+        for name in ("travel_fl", "travel_fr", "travel_rl", "travel_rr", "a_heave", "a_pitch", "a_roll"):
+            measured = session.channels[name]
+            floor = np.sqrt(
+                session.sigma[name] ** 2
+                + (session.sigma_rel.get(name, 0.0) * np.abs(measured)) ** 2
+            )
+            blocks.append((predicted[name] - measured) / floor)
+        wall = (np.maximum(0.0, lower - x) + np.maximum(0.0, x - upper)) / 0.01
+        blocks.append(wall)
+        return np.concatenate(blocks)
+
+    def statistic(index: int, value: float) -> float:
+        x = fit.x.copy()
+        x[index] = value
+        free = np.ones(len(x), dtype=bool)
+        free[index] = False
+
+        def pinned(z: np.ndarray) -> np.ndarray:
+            xx = np.empty_like(x)
+            xx[free] = z
+            xx[index] = value
+            return residual(xx)
+
+        out = least_squares(pinned, x[free], method="lm", max_nfev=120)
+        return float(2.0 * (out.cost - fit.cost))
+
+    results: dict[str, dict] = {}
+    for name in names:
+        if name not in fit.free_ratios or name not in fit.ci:
+            continue
+        index = fit.free_ratios.index(name)
+        centre = fit.x[index]
+        lo_h, hi_h = np.log(fit.ci[name][0]), np.log(fit.ci[name][1])
+        out = {}
+        for side, bound in (("lower", lo_h), ("upper", hi_h)):
+            a, b = centre, bound          # a inside, b outside
+            stat_b = statistic(index, b)
+            iterations = 0
+            while abs(stat_b - target) > tolerance and iterations < max_iterations:
+                iterations += 1
+                if stat_b < target:       # bracket too narrow: go further out
+                    a, b = b, centre + 2.0 * (b - centre)
+                else:                     # bracket too wide: bisect inward
+                    b = 0.5 * (a + b)
+                stat_b = statistic(index, b)
+            out[side] = (float(np.exp(b)), stat_b, iterations)
+        results[name] = {
+            "profile": (out["lower"][0], out["upper"][0]),
+            "hessian": fit.ci[name],
+            "statistic": (out["lower"][1], out["upper"][1]),
+            "iterations": (out["lower"][2], out["upper"][2]),
+        }
+    return results

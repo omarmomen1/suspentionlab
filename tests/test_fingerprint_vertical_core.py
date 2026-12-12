@@ -55,7 +55,7 @@ def test_scaling_every_mass_and_stiffness_leaves_the_car_identical():
 def test_four_pots_and_the_body_imu_recover_the_sprung_ratios():
     """No hub accelerometers: the session carries pots and the body IMU only."""
     session = generate_session(TRUTH, seed=3)
-    fit = fit_vertical(session)
+    fit = fit_vertical(session, profile=False)
     assert fit.ok, fit.message
     assert fit.lack_of_fit_q < 1.5, (
         f"the model does not explain pots and IMU alone: Q {fit.lack_of_fit_q:.2f}"
@@ -75,7 +75,7 @@ def test_the_tyre_split_is_fitted_but_not_reported():
     not printed.
     """
     session = generate_session(TRUTH, seed=3)
-    fit = fit_vertical(session)
+    fit = fit_vertical(session, profile=False)
     assert fit.ok
     for name in TYRE_RATIOS:
         assert name in fit.ratios, "the tyre split must be estimated, not held"
@@ -110,14 +110,14 @@ def test_the_anti_roll_split_needs_the_single_wheel_run():
         Run(("FL", "FR"), 0.020, 0.300, 50.0),
     ))
     session = generate_session(TRUTH, cleats_only, seed=4)
-    fit = fit_vertical(session)
+    fit = fit_vertical(session, profile=False)
     assert not fit.ok, "the ARB split was reported from a session with no single-wheel input"
 
 
 def test_the_damper_map_is_specific_force_against_wheel_velocity():
     """No mass anchor means no newton: the axis is N/kg, corner sprung-mass referenced."""
     session = generate_session(TRUTH, seed=5)
-    fit = fit_vertical(session)
+    fit = fit_vertical(session, profile=False)
     assert fit.ok
     damper = specific_damper_map(fit, TRUTH.geometry)
     for axle in ("front", "rear"):
@@ -132,10 +132,7 @@ def test_the_damper_map_is_specific_force_against_wheel_velocity():
 def test_the_refusal_list_covers_every_thing_the_core_cannot_say():
     """The refusal list is the product, so its coverage is tested like code."""
     kinds = {r.kind for r in REFUSALS}
-    assert {"structural", "needs_manoeuvre", "needs_sensor", "out_of_model",
-            "conditional_interval"} <= kinds, (
-        "the interval conditioning caveat must be in the output, not only in the branch notes"
-    )
+    assert {"structural", "needs_manoeuvre", "needs_sensor", "out_of_model"} <= kinds
     text = " ".join(f"{r.parameter} {r.reason} {r.unlock}" for r in REFUSALS).lower()
     for required in ("absolute mass", "tyre/mass split", "anti-roll", "lateral", "newtons"):
         assert required in text, f"the refusal list does not mention {required}"
@@ -163,7 +160,7 @@ def test_a_session_that_buys_too_little_refuses_the_parameter_with_its_number():
         Run(("FL",), 0.005, 0.250, 35.0),
         Run(("RL",), 0.005, 0.250, 35.0),
     ))
-    fit = fit_vertical(generate_session(TRUTH, tiny, seed=9))
+    fit = fit_vertical(generate_session(TRUTH, tiny, seed=9), profile=False)
     assert fit.ok
     assert "k_arb_r_over_m_s" in fit.refused
     line = " ".join(fit.refusal_text())
@@ -177,7 +174,40 @@ def test_a_session_that_buys_too_little_refuses_the_parameter_with_its_number():
         Run(("FL",), 0.010, 0.250, 35.0),
         Run(("RL",), 0.010, 0.250, 35.0),
     ))
-    served = fit_vertical(generate_session(TRUTH, ten_mm, seed=9))
+    served = fit_vertical(generate_session(TRUTH, ten_mm, seed=9), profile=False)
     assert served.ok and len(served.reported) == 8, (
         "a 10 mm session should be served with wider intervals, not refused"
     )
+
+
+def test_the_profiled_interval_replaces_the_conditional_one_and_drops_its_caveat():
+    """The caveat has an end date: it goes when the profile lands, in the same change.
+
+    The fast path reports the local Hessian at the fitted nuisance and must say
+    so. The profiled path re-optimises every other ratio for each value of the
+    parameter it is bounding, so the interval is no longer conditional, and the
+    caveat is gone.
+    """
+    session = generate_session(TRUTH, seed=7)
+    fast = fit_vertical(session, profile=False)
+    assert fast.ok
+    assert any("caveat" in line for line in fast.refusal_text()), (
+        "the Hessian path must print its conditioning caveat"
+    )
+
+    profiled = fit_vertical(session)
+    assert profiled.ok
+    assert profiled.profile, "the profiled path did not produce profile intervals"
+    assert not any("caveat" in line for line in profiled.refusal_text()), (
+        "the profiled path still prints the conditioning caveat"
+    )
+    for name, row in profiled.profile.items():
+        lo, hi = row["profile"]
+        h_lo, h_hi = row["hessian"]
+        assert lo <= hi
+        assert 0.8 < (hi - lo) / (h_hi - h_lo) < 1.25, (
+            f"{name}: profile interval is {100 * (hi - lo) / (h_hi - h_lo):.0f}% of the "
+            "Hessian one, which is too far apart for a local correction to explain"
+        )
+    arb = profiled.profile["k_arb_r_over_m_s"]
+    assert arb["profile"][0] <= TRUTH.ratios()[RATIOS.index("k_arb_r_over_m_s")] <= arb["profile"][1]
