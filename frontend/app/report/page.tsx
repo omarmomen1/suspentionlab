@@ -889,6 +889,8 @@ function ReportContent() {
                   shareProvenance === "unverified_legacy_result" ||
                   shareProvenance === "unverified_legacy_payload"
                 ? "This record predates the report hash covering its own payload, so part or all of it cannot be checked against the seal and the link carries none. Nothing here says the contents changed. The link below grants public read access to the report as it stands:"
+                : shareProvenance === "server_executed_missing_references"
+                ? "This run was executed by the server, so the contents are engine output. Some reference metadata is not set on the run (a tyre or telemetry reference, for example), so the report cannot be tied to a specific dataset. The link below grants public read access to the report as it stands:"
                 : shareProvenance === "client-asserted"
                 ? "This link shares content the client supplied, not engine output. It is labelled client-asserted and carries no engine seal. The link below grants public read access to the report as it stands:"
                 : "The link below grants public read access to the report as it stands:"}
