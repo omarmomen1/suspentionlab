@@ -26,7 +26,12 @@ def test_defaults_unchanged(case):
     old, new = GOLDEN[case], NOW[case]
     assert "error" not in old and "error" not in new
     assert new["manifest_run_hash"] == old["manifest_run_hash"]
-    assert new["run_hash"] == old["run_hash"]
+    # run_hash now identifies the run (car, track, tyres, kinematics, settings, engine version), so
+    # it is no longer the manifest fingerprint this record stored. The car is still pinned by the
+    # manifest hash above; the run fingerprint is pinned by tests/apexsim/test_run_fingerprint.py
+    # and gets recaptured with the next physics re-baseline. What matters here is that it is no
+    # longer just the manifest hash, so the record cannot silently go back to being one.
+    assert new["run_hash"] != new["manifest_run_hash"]
     assert float(new["lap_time_s"]) == pytest.approx(float(old["lap_time_s"]), rel=1e-12)
     assert new["passes_used"] == old["passes_used"]
     if NOW["_env"] != GOLDEN["_env"]:

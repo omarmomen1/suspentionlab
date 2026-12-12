@@ -26,6 +26,10 @@ curvature and to the suspension's kinematics:
   travel, via a precomputed travel table.
 * bumpstop engagement adds roll stiffness to that axle, which moves the lateral
   load-transfer distribution (LLTD) and therefore the balance.
+* run identity: ``LapResult.run_hash`` covers the manifest, the track geometry,
+  both tyre models, the rack hardpoints, the solver settings and the engine
+  version (see :mod:`suspensionlab.apexsim.run_fingerprint`), so two runs that
+  differ in any input the solver reads cannot share a hash.
 
 The speed profile is solved with cyclic backward (braking) and forward
 (traction) passes over the closed loop, iterated until the profile stops
@@ -58,6 +62,7 @@ import numpy as np
 
 from suspensionlab.apexsim.aero_map import AeroMapEvaluator, AeroMapRangeError
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics
+from suspensionlab.apexsim.run_fingerprint import run_fingerprint, source_digest
 from suspensionlab.apexsim.tire_model import TireModel
 from suspensionlab.shared.lateral_transfer import limit_lateral_transfer
 from suspensionlab.apexsim.track_3d import AIR_DENSITY, GRAVITY, Track3D
@@ -125,7 +130,11 @@ class LapResult:
     lap_completed: bool
     solver_warnings: List[str]
     passes_used: int
+    #: The run fingerprint: car, track, tyres, kinematics, solver settings and engine version.
+    #: It changes when any of them changes, so it identifies the run and not only the car.
     run_hash: str
+    #: The vehicle manifest's own fingerprint, which identifies the car on its own.
+    manifest_run_hash: str
     confidence_tier: str
     epistemic_warnings: List[str]
     understeer_gradient_deg_per_g: float
@@ -171,6 +180,7 @@ class LapResult:
             "solver_warnings": list(self.solver_warnings),
             "passes_used": self.passes_used,
             "run_hash": self.run_hash,
+            "manifest_run_hash": self.manifest_run_hash,
             "confidence_tier": self.confidence_tier,
             "epistemic_warnings": list(self.epistemic_warnings),
             "sector_times_s": list(self.sector_times_s),
@@ -270,6 +280,12 @@ class ApexLapEngine:
             raise LapEngineError("sectors must be at least 1")
         self._travel = _TravelTable(
             rack, -0.5 * rack.bumpstop_travel_m, rack.bumpstop_travel_m, self.config.travel_table_points
+        )
+
+    def run_hash(self, manifest: VehicleTruthManifest) -> str:
+        """The fingerprint of one run: the car, the track, the tyres, the kinematics and the solver."""
+        return run_fingerprint(
+            manifest, self.track, self.tire_front, self.tire_rear, self.rack, self.config
         )
 
     # ── manifest-derived constants ───────────────────────────────────────
@@ -573,6 +589,13 @@ class ApexLapEngine:
         self._rollover_capped = False
         validation = manifest.validate_manifest()
         warnings: List[str] = list(validation.epistemic_warnings)
+        run_hash = self.run_hash(manifest)
+        if source_digest() is None:
+            warnings.append(
+                "RUN_HASH_NO_SOURCE: this deployment does not ship the engine's source files, so "
+                "run_hash covers the engine version, revision, settings and every input but not the "
+                "code that produced the lap"
+            )
 
         n = self.track.node_count
         ds = self.track.ds
@@ -943,7 +966,8 @@ class ApexLapEngine:
             lap_completed=lap_completed,
             solver_warnings=warnings,
             passes_used=passes_used,
-            run_hash=validation.run_hash,
+            run_hash=run_hash,
+            manifest_run_hash=validation.run_hash,
             confidence_tier=validation.confidence_tier.value,
             epistemic_warnings=validation.epistemic_warnings,
             understeer_gradient_deg_per_g=float(understeer),
