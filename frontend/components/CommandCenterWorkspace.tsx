@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { buildDecisionChain } from "../lib/decisionChain";
 import Link from "next/link";
 import { gateValidatedTier } from "../lib/v2/status";
 import { backendStateCopy } from "../lib/serviceStatus";
@@ -96,26 +97,18 @@ export default function CommandCenterWorkspace() {
   const telemetryLoaded = activeVehicleContext.telemetrySession !== "No telemetry session";
   const vehicleLoaded = activeVehicleContext.vehicle !== "No vehicle selected";
   const runLoaded = Boolean(simulation.activeRunId);
-  // The progression chain: a stage reports its tier only once the workspace has reached it. Nothing
-  // has run on a cold load, so the whole chain reads UNVALIDATED and no stage is marked active.
-  const chain = [
-    { num: "01", name: "Telemetry", desc: "100 Hz MoTeC DAQ", href: "/digital-twin", reached: telemetryLoaded, tier: "MEASURED" },
-    { num: "02", name: "Calibration", desc: "Parameter Identification", href: "/garage", reached: vehicleLoaded, tier: "CALIBRATED" },
-    { num: "03", name: "Simulation", desc: "RK45 ODE Trajectory", href: "/quarter-car", reached: runLoaded, tier: "SIMULATED" },
-    { num: "04", name: "Optimization", desc: "SLSQP Constrained", href: "/optimize", reached: Boolean(optimization?.optimizationId), tier: "PREDICTED" },
-    { num: "05", name: "Validation", desc: "V&V Evidence Suite", href: "/vnv", reached: measuredBacked, tier: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED" },
-    { num: "06", name: "Approval", desc: "HMAC Cryptographic Sign", href: "/setup-sensitivity", reached: false, tier: "APPROVED" },
-  ];
-  const approvedDecision = kpiData?.active_decision?.status === "APPROVED";
-  const chainStages = chain.map((step, index) => ({
-    ...step,
-    reached: step.num === "06" ? approvedDecision : step.reached,
-  }));
-  const reachedCount = chainStages.filter((step) => step.reached).length;
-  const chainWithActive = chainStages.map((step, index) => ({
-    ...step,
-    active: reachedCount > 0 && index === reachedCount - 1,
-  }));
+  // The progression chain is built by a pure function so the gating rule can be asserted: a stage
+  // reports its tier only once the workspace has reached it, and runLoaded is the workspace's own
+  // activeRunId - a run the reader merely viewed never advances this chain.
+  const chainStages = buildDecisionChain({
+    telemetryLoaded,
+    vehicleLoaded,
+    runLoaded,
+    optimizationId: optimization?.optimizationId,
+    measuredBacked,
+    approvedDecision: kpiData?.active_decision?.status === "APPROVED",
+    validationTier: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED",
+  });
   const [kpisLoading, setKpisLoading] = useState(true);
 
   // Active engineering questions from backend
@@ -745,7 +738,7 @@ export default function CommandCenterWorkspace() {
             <span className="text-signal text-xs font-bold">STATEFUL PIPELINE</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2 font-mono">
-            {chainWithActive.map((step) => (
+            {chainStages.map((step) => (
               <Link
                 key={step.num}
                 href={step.href}
@@ -759,7 +752,7 @@ export default function CommandCenterWorkspace() {
                   <span className={step.active ? "text-signal font-bold" : "text-zinc-400"}>
                     {step.num}
                   </span>
-                  <EvidenceBadge state={step.reached ? step.tier : "UNVALIDATED"} size="xs" />
+                  <EvidenceBadge state={step.badge} size="xs" />
                 </div>
                 <div>
                   <div className="text-xs font-bold text-white">{step.name}</div>
