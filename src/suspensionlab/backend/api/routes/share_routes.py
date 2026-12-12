@@ -128,7 +128,7 @@ class ReportResponse(BaseModel):
 
 
 def _share_message(provenance: str) -> str:
-    """The sentence the caller reads about what they just shared. Three states, not two.
+    """The sentence the caller reads about what they just shared. One sentence per state.
 
     The two-branch version put every non-verified share in the client-asserted branch, so a run
     the server executed itself, whose only defect was a missing artifact hash, told the caller
@@ -159,6 +159,12 @@ def _share_message(provenance: str) -> str:
             "Report shared from a run this server executed, but this record predates the report "
             "hash covering its own parameters and results. Neither can be checked against it, so "
             "the link carries no provable seal. Nothing here says the contents changed."
+        )
+    if provenance == "server_executed_missing_references":
+        return (
+            "Report shared from a run this server executed. Some reference metadata is not set on "
+            "the run (a tyre or telemetry reference, for example), so the report cannot be tied to "
+            "a specific dataset. The contents are not client-supplied."
         )
     return (
         "Report shared. Note: contents were supplied by the client and are labelled "
