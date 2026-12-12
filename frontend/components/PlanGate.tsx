@@ -84,7 +84,7 @@ export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string
 }
 
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
-  const { user, loading, entitlement, retryEntitlement } = useAuth();
+  const { user, loading, entitlement, entitlementOutcome, sessionExpired, retryEntitlement } = useAuth();
   const pathname = usePathname();
   const signIn = signInHref(pathname);
   // One chip per page: the first compact gate to render owns it, the rest stay quiet.
@@ -97,7 +97,28 @@ export default function PlanGate({ required, children, overlay = false, compact 
   // "PRO REQUIRED" because a request was slow or the check fell over.
   const state = gateState(entitlement ?? (loading ? "loading" : "ready"), user, requiredLevel);
 
+  // A "failed" check is two different answers, and the card may only describe the one it got.
+  // "session-expired" means the server answered - 401, and the refresh could not restore it - so
+  // saying "the access check did not come back" is false. That case says the session ended and
+  // offers the way back in. "unanswered" (a 5xx, a proxy error, a dropped connection) is the case
+  // the original sentence was written for, and it keeps it word for word.
+  const sessionEnded = state === "retry" && entitlementOutcome === "session-expired";
   if (state === "retry") {
+    // One layer, not two: while the Session expired modal is open it is the thing that says the
+    // session ended and it carries the action, so the card behind it stays out of the way.
+    if (sessionEnded && sessionExpired) return null;
+    if (compact && sessionEnded) {
+      if (!ownsChip) return null;
+      return (
+        <Link
+          href={signIn}
+          data-testid="plan-gate-session-ended-chip"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-signal/40 bg-signal/10 text-xs font-semibold text-signal hover:bg-signal/20"
+        >
+          Session ended. Sign in.
+        </Link>
+      );
+    }
     if (compact) {
       if (!ownsChip) return null;
       return (
@@ -109,6 +130,37 @@ export default function PlanGate({ required, children, overlay = false, compact 
         >
           Check access again
         </button>
+      );
+    }
+    if (sessionEnded) {
+      return (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="plan-gate-session-ended"
+          className="my-8 mx-auto max-w-xl rounded-2xl bg-[#0e0f14] border border-signal/30 p-6 text-center space-y-3"
+        >
+          <p className="text-sm font-semibold text-white">Your session has ended</p>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            The server answered, and it does not recognise this session any more, so this page cannot say
+            whether {feature ? `"${feature}"` : "it"} is on your account. Signing in again lets you carry on.
+            Nothing on your plan has changed.
+          </p>
+          <Link
+            href={signIn}
+            data-testid="plan-gate-session-ended-signin"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:bg-[#d6f56e] transition-colors"
+          >
+            Sign in again
+          </Link>
+          <p className="text-xs text-slate-500">
+            Still failing after signing in? Your plan is on{" "}
+            <Link href="/settings#billing" className="underline hover:text-slate-300">
+              settings
+            </Link>
+            .
+          </p>
+        </div>
       );
     }
     return (

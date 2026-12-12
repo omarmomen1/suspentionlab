@@ -67,6 +67,20 @@ interface AuthContextValue {
    * not the same as the server refusing: a gate must never turn it into a paywall.
    */
   entitlement: EntitlementState;
+  /**
+   * What the last entitlement check actually said, when it said anything.
+   *
+   * `entitlement === "failed"` covers two different things - the server answered "no session"
+   * for a tab that held one, and the check never came back at all - and a page cannot say which
+   * from the state alone. The handling page printed "the access check did not come back" over a
+   * 401, which is a false statement about the check rather than a missing one. This carries the
+   * outcome so copy can be branched on it. Null until a check has run.
+   *
+   * THIS IS AN OUTCOME LABEL, NOT A DECISION. It is derived from what the check already computed
+   * and is for wording only. Nothing that gates access, sets a plan or writes a session may read
+   * it: the moment anything does, it becomes a second source of truth for entitlement.
+   */
+  entitlementOutcome: "profile" | "anonymous" | "session-expired" | "unanswered" | null;
   /** Re-run the entitlement check after it failed. */
   retryEntitlement: () => Promise<void>;
   sessionExpired: boolean;
@@ -115,6 +129,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionRestoredAt, setSessionRestoredAt] = useState(0);
   const markSessionRestored = useCallback(() => setSessionRestoredAt((n) => n + 1), []);
   const [entitlement, setEntitlement] = useState<EntitlementState>("loading");
+  const [entitlementOutcome, setEntitlementOutcome] = useState<
+    "profile" | "anonymous" | "session-expired" | "unanswered" | null
+  >(null);
   const didInitRef = useRef(false);
   // True once this tab has held an authenticated session. Anonymous visitors on
   // public pages must never see "Session expired".
@@ -136,6 +153,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         // Cookie-only auth: the HttpOnly sl_token cookie is sent automatically.
         const outcome = await checkEntitlement(hadSessionRef.current, fetch, resolveApiUrl("/auth/me"));
+        setEntitlementOutcome(outcome.kind);
         switch (outcome.kind) {
           case "profile": {
             // A check that started before a deliberate sign-out must not resurrect the
@@ -382,7 +400,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token: null, loading, entitlement, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
+    <AuthContext.Provider value={{ user, token: null, loading, entitlement, entitlementOutcome, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
       {children}
       {sessionExpired && <ReAuthModal />}
     </AuthContext.Provider>
