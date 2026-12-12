@@ -2553,8 +2553,9 @@ class TransientManeuverResult:
             # here used to come from a serialiser default, which read as a verdict nobody produced.
             "solver_converged": None,
             "verdict_basis": (
-                "No convergence verdict applies: this is a transient maneuver solver, not a "
-                "closed-loop lap. There is no seam to close, so no closure residual exists for this run."
+                "This run does not carry a convergence verdict: the transient maneuver solver closes "
+                "no seam, so no closure residual exists for it. Whether the integration behaved is not "
+                "reported by this result."
             ),
             "closure_residual_ms": None,
             "cyclic_passes_used": None,
