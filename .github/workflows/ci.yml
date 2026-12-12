@@ -68,6 +68,14 @@ jobs:
       - name: Check the tree against the declared ungrounded ceiling
         run: python3 scripts/audit/numeric_assertions.py --check-ceiling docs/NUMERIC_ASSERTION_GROUNDING.md
 
+      - name: Every generated page names the build that produced it
+        # The page list is derived from the scripts that write pages, so a new producer's page is
+        # checked by existing rather than by being declared. A page with no stamp fails here unless
+        # it is on the allowlist in scripts/page_provenance.py with a written reason, and that list
+        # may only shrink. This step runs unconditionally: a gate behind a condition is a gate that
+        # can be skipped, which is how the artifact gate came to pass on a machine with no artifact.
+        run: python3 scripts/page_provenance.py
+
   # ── 2. Python Unit Tests ────────────────────────────────────────────────────
   # ── 2. Python Unit Tests, sharded ───────────────────────────────────────────
   # This was one serial pytest process: 46m13s on 52c5b21a (3274 passed, 534

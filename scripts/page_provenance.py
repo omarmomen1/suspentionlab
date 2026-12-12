@@ -14,6 +14,7 @@ second one, so a page cannot accumulate them.
 """
 from __future__ import annotations
 
+import ast
 import re
 import subprocess
 from datetime import datetime, timezone
@@ -65,26 +66,43 @@ def stamp_page(path: Path, commit: Optional[str] = None, now: Optional[datetime]
 # The declared page list and the gate.
 # ---------------------------------------------------------------------------------------------
 
-# Pages a producer in this repository writes, and which therefore have to carry a stamp.
-DECLARED_PAGES = (
-    "docs/phase3h_longitudinal_forensic_report.md",
-    "docs/phase3h_powertrain_audit.md",
-    "docs/phase3h_energy_balance.md",
-    "docs/phase3h_validation_status.md",
-)
+# The declaration is derived from the tree (see declared_pages below): every docs page a script opens
+# for writing. A hand-maintained list would only protect itself, because the next producer that writes
+# a new page would pass the gate by being absent from it.
 
-# Pages that were generated before this mechanism existed. Each needs a written reason, and the
-# count may only shrink: the gate fails for a page with no stamp that is not listed here, so a new
-# page cannot join this list without someone deleting an entry and explaining it.
+# Pages generated before this mechanism existed. Each needs a written reason, and the recorded count
+# may only shrink: the gate fails for a page with no stamp that is not listed here, so a new page
+# cannot join this list without someone deleting an entry and saying why.
 UNSTAMPED_UNTIL_REGENERATED = {
-    "docs/phase3h_longitudinal_forensic_report.md":
-        "written before the stamp existed; the producer that writes it needs the licensed dataset, so "
-        "it cannot be regenerated here. Its numbers were last produced at 983d92e1 on 2026-10-12, which "
-        "is git history rather than page text - the exact defect this gate removes.",
-    "docs/phase3h_powertrain_audit.md": "same producer and same reason as the forensic report",
-    "docs/phase3h_energy_balance.md": "same producer and same reason as the forensic report",
-    "docs/phase3h_validation_status.md": "same producer and same reason as the forensic report",
+    "docs/phase3f1_actuator_provenance.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f1_force_closure.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f1_low_pressure_audit.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f1_validation_status.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f_brake_architecture.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f_longitudinal_force_ledger.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f_preflight_consistency.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3f_validation_report.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3h1_gear_ratio_audit.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3h1_power_balance.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3h1_powertrain_integrity.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3h1_validation_status.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3h_energy_balance.md": (
+        "written before the stamp existed; the producer that writes it needs the licensed dataset. Its "
+        "numbers were last produced at 983d92e1 on 2026-10-12, which is git history rather than page "
+        "text - the exact defect this gate removes."
+    ),
+    "docs/phase3h_longitudinal_forensic_report.md": (
+        "written before the stamp existed; the producer that writes it needs the licensed dataset. Its "
+        "numbers were last produced at 983d92e1 on 2026-10-12, which is git history rather than page "
+        "text - the exact defect this gate removes."
+    ),
+    "docs/phase3h_powertrain_audit.md": "written before the stamp existed; producer needs the licensed dataset",
+    "docs/phase3h_validation_status.md": "written before the stamp existed; producer needs the licensed dataset",
 }
+
+# The allowlist may only shrink. Raising this needs the same written reason next to it that every
+# other recorded number in this repository needs.
+UNSTAMPED_CEILING = 16
 
 
 def check_pages(pages=None, root=None, allow_unstamped=None):
@@ -97,7 +115,7 @@ def check_pages(pages=None, root=None, allow_unstamped=None):
     An empty declaration is a problem too: a list that matches nothing would otherwise report success.
     """
     root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
-    declared = tuple(DECLARED_PAGES if pages is None else pages)
+    declared = declared_pages(root) if pages is None else tuple(pages)
     allow = UNSTAMPED_UNTIL_REGENERATED if allow_unstamped is None else dict(allow_unstamped)
     problems = []
     if not declared:
@@ -117,10 +135,80 @@ def check_pages(pages=None, root=None, allow_unstamped=None):
     return problems
 
 
+# ---------------------------------------------------------------------------------------------
+# The declaration is derived from the tree, not hand-maintained.
+# ---------------------------------------------------------------------------------------------
+
+def _literal_path(node):
+    """Resolve `PROJECT_ROOT / "docs" / "x.md"` or a bare "docs/x.md" to a repo-relative path."""
+    if isinstance(node, ast.Constant) and isinstance(node.value, str):
+        return node.value if node.value.startswith("docs/") else None
+    if isinstance(node, ast.BinOp) and isinstance(node.op, ast.Div):
+        parts = []
+        cur = node
+        while isinstance(cur, ast.BinOp) and isinstance(cur.op, ast.Div):
+            parts.append(cur.right)
+            cur = cur.left
+        parts.append(cur)
+        names = []
+        for p in reversed(parts):
+            if isinstance(p, ast.Constant) and isinstance(p.value, str):
+                names.append(p.value)
+        joined = "/".join(names)
+        idx = joined.find("docs/")
+        return joined[idx:] if idx >= 0 else None
+    return None
+
+
+def declared_pages(root=None):
+    """Every docs page a script in this repository opens for writing.
+
+    Derived rather than listed, because a hand-maintained list only protects itself: the next
+    producer that writes a new page would pass the gate by being absent from it, which is how the
+    artifact gate came to pass on a machine where the artifact was missing.
+
+    The scan is an AST walk over scripts/*.py: a call to open(<path>, "w") whose first argument
+    resolves to a docs/...md literal, where the argument is either a string literal or a module-level
+    name bound to one. Reads are not collected - a script that hashes a page for a manifest is not
+    its producer.
+    """
+    root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    found = set()
+    for script in sorted((root / "scripts").glob("*.py")):
+        try:
+            tree = ast.parse(script.read_text(encoding="utf-8"))
+        except SyntaxError:
+            continue
+        consts = {}
+        for node in tree.body:
+            if isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
+                value = _literal_path(node.value)
+                if value:
+                    consts[node.targets[0].id] = value
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Name) or node.func.id != "open":
+                continue
+            mode = None
+            if len(node.args) > 1 and isinstance(node.args[1], ast.Constant):
+                mode = node.args[1].value
+            for kw in node.keywords:
+                if kw.arg == "mode" and isinstance(kw.value, ast.Constant):
+                    mode = kw.value.value
+            if not isinstance(mode, str) or "w" not in mode:
+                continue
+            if not node.args:
+                continue
+            arg = node.args[0]
+            path = consts.get(arg.id) if isinstance(arg, ast.Name) else _literal_path(arg)
+            if path and path.startswith("docs/") and path.endswith(".md"):
+                found.add(path)
+    return tuple(sorted(found))
+
+
 if __name__ == "__main__":
     import sys
     found = check_pages()
     for p in found:
         print(p)
-    print(f"{len(DECLARED_PAGES)} declared, {len(UNSTAMPED_UNTIL_REGENERATED)} allowed unstamped, {len(found)} problems")
+    print(f"{len(declared_pages())} declared, {len(UNSTAMPED_UNTIL_REGENERATED)} allowed unstamped, {len(found)} problems")
     sys.exit(1 if found else 0)

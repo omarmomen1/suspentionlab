@@ -38,7 +38,12 @@ def test_stamping_twice_replaces_rather_than_accumulates(tmp_path: Path):
 # ---------------------------------------------------------------------------------------------
 # The gate. Every test here is about failing, because a gate that cannot fail is decoration.
 # ---------------------------------------------------------------------------------------------
-from scripts.page_provenance import DECLARED_PAGES, UNSTAMPED_UNTIL_REGENERATED, check_pages
+from scripts.page_provenance import (
+    UNSTAMPED_CEILING,
+    UNSTAMPED_UNTIL_REGENERATED,
+    check_pages,
+    declared_pages,
+)
 
 
 def test_the_gate_fails_a_page_that_exists_without_a_stamp(tmp_path: Path):
@@ -70,7 +75,39 @@ def test_every_declared_page_exists_and_is_stamped_or_excused_in_writing():
     A page with no stamp is only acceptable when it is on the allowlist, and every allowlist entry
     must name why. This is the assertion that fails when someone adds a generated page and forgets.
     """
+    derived = declared_pages()
     for rel, reason in UNSTAMPED_UNTIL_REGENERATED.items():
-        assert rel in DECLARED_PAGES, f"{rel} is excused but not declared"
+        assert rel in derived, f"{rel} is excused but no script writes it"
         assert reason.strip(), f"{rel} is excused with no reason"
     assert check_pages() == []
+
+
+def test_the_declaration_is_derived_from_the_tree_not_listed(tmp_path: Path):
+    """A new producer's page must be declared by existing, or the gate protects its own list.
+
+    This is the hole the hand list had: a page nobody declared passed the gate by being absent from
+    it, which is the artifact gate's failure with a different shape.
+    """
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "docs").mkdir()
+    (tmp_path / "scripts" / "producer.py").write_text(
+        'from pathlib import Path\n'
+        'ROOT = Path(__file__).resolve().parents[1]\n'
+        'NEW_PAGE = ROOT / "docs" / "phase9_brand_new.md"\n'
+        'with open(NEW_PAGE, "w", encoding="utf-8") as f:\n'
+        '    f.write("# new")\n',
+        encoding="utf-8",
+    )
+    assert "docs/phase9_brand_new.md" in declared_pages(root=tmp_path)
+    (tmp_path / "docs" / "phase9_brand_new.md").write_text("# new\n\nno stamp\n", encoding="utf-8")
+    problems = check_pages(root=tmp_path, allow_unstamped={})
+    assert problems and "carries no build stamp" in problems[0], problems
+
+
+def test_the_allowlist_may_only_shrink_and_every_entry_says_why():
+    assert len(UNSTAMPED_UNTIL_REGENERATED) <= UNSTAMPED_CEILING, (
+        f"{len(UNSTAMPED_UNTIL_REGENERATED)} excused pages against a recorded ceiling of {UNSTAMPED_CEILING}; "
+        "raising it needs a written reason beside the number"
+    )
+    for rel, reason in UNSTAMPED_UNTIL_REGENERATED.items():
+        assert reason.strip(), rel
