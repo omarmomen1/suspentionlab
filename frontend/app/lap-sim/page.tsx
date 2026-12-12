@@ -160,6 +160,8 @@ interface LapSimResponse {
   cyclic_tolerance_ms?: number | null;
   /** What this run's verdict means, when it states one at all: a solver with no closure concept says so. */
   verdict_basis?: string;
+  /** Whether the integration ran its requested duration and stayed finite. null when unreported. */
+  integration_completed?: boolean | null;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -1808,6 +1810,9 @@ export default function LapSimPage() {
   // Wave 14 item 2: a non-converged solve is not a lap time either.
   const lapNotConverged = !!result && result.solver_converged === false;
   const verdictUnknown = !!result && result.solver_converged == null;
+  // A run whose integration did not finish is FAILED, not NO_VERDICT: the question applies, and the
+  // answer is that the numbers are not a result. The sentence says which failure it was.
+  const integrationFailed = !!result && result.integration_completed === false;
   const solverWarnings: string[] = Array.isArray(result?.solver_warnings) ? result!.solver_warnings! : [];
 
   // Wave 14 item 4: motion ratios come from the active vehicle when it has them.
@@ -1852,7 +1857,9 @@ export default function LapSimPage() {
     ? { label: running ? "RUNNING" : "NOT RUN", tone: "idle" as const }
     : lapIncomplete
       ? { label: "INCOMPLETE", tone: "bad" as const, title: closureDetail }
-      : lapNotConverged
+      : integrationFailed
+        ? { label: "FAILED", tone: "bad" as const, title: result.verdict_basis }
+        : lapNotConverged
         ? { label: "NOT CONVERGED", tone: "warn" as const, title: closureDetail }
         : verdictUnknown
           ? { label: "NO VERDICT", tone: "idle" as const, title: result.verdict_basis }
@@ -2065,20 +2072,22 @@ export default function LapSimPage() {
               // its own state rather than NOT_RUN, because VerdictRail reads NOT_RUN as "nothing ran" and
               // would tell the reader that on a run that did run.
               status={
-                !result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NO_VERDICT" : "VERIFIED"
+                !result ? null : lapIncomplete || integrationFailed ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NO_VERDICT" : "VERIFIED"
               }
               statusLabel={
                 !result
                   ? undefined
                   : lapIncomplete
                     ? "LAP INCOMPLETE"
+                    : integrationFailed
+                      ? "FAILED"
                     : lapNotConverged
                       ? "NOT CONVERGED"
                       : verdictUnknown
                         ? "NO VERDICT"
                         : "CONVERGED"
               }
-              statusDetail={verdictUnknown ? result?.verdict_basis : undefined}
+              statusDetail={verdictUnknown || integrationFailed ? result?.verdict_basis : undefined}
               solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
               runId={null}
               heroes={[

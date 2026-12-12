@@ -2518,6 +2518,11 @@ class TransientManeuverResult:
     metrics: Dict[str, Any] = field(default_factory=dict)
     provenance: Dict[str, Any] = field(default_factory=dict)
     validity_record: Optional[PhysicsValidityRecord] = None
+    # Three values, not two. True: the integration ran its requested duration (or stopped on its own
+    # end condition) and stayed finite. False: it did not, so the numbers below are not a result.
+    # None: this path does not report it - and None must never be read as completed, which is the
+    # default this field replaces.
+    integration_completed: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -2552,10 +2557,19 @@ class TransientManeuverResult:
             # None rather than True is the difference between "unknown" and "converged": a boolean
             # here used to come from a serialiser default, which read as a verdict nobody produced.
             "solver_converged": None,
+            "integration_completed": self.integration_completed,
             "verdict_basis": (
                 "This run does not carry a convergence verdict: the transient maneuver solver closes "
-                "no seam, so no closure residual exists for it. Whether the integration behaved is not "
-                "reported by this result."
+                "no seam, so no closure residual exists for it. "
+                + (
+                    "The integration completed over the requested duration and stayed finite; whether "
+                    "it behaved physically is a separate question this record does not answer."
+                    if self.integration_completed is True
+                    else "The integration did not complete: the run did not reach its requested end "
+                    "with finite values, so the numbers here are not a result."
+                    if self.integration_completed is False
+                    else "This result does not report whether the integration completed."
+                )
             ),
             "closure_residual_ms": None,
             "cyclic_passes_used": None,
@@ -2940,6 +2954,16 @@ def solve_transient_maneuver(
         metrics=metrics,
         provenance={"maneuver": mtype, "initial_speed_mps": initial_speed_mps, "tire_model": t_mode},
         validity_record=val_record,
+        # Stated where the solver knows it, rather than defaulted in the serialiser. The only early
+        # exit in the loop is the braking maneuver reaching a standstill, which is its own end
+        # condition, so what is left to check is that the values are finite: a diverged integration
+        # produces non-finite states and must not read as a completed run.
+        integration_completed=bool(
+            len(arr_u) > 0
+            and np.all(np.isfinite(arr_u))
+            and np.all(np.isfinite(arr_ay))
+            and np.all(np.isfinite(arr_ax))
+        ),
     )
 
 

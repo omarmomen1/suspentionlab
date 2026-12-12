@@ -33,7 +33,7 @@
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
         "src/suspensionlab/physics/digital_twin.py": "e7ae267b2c6332033f0b6f0363502fe8cbd8797ef3994e50c1cc292aca969904",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "0280f0719162b6cb05ba3f038509bd0955c21becdac848d15f74f0e778629bc7",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "maneuver_integration_completed_notes": "Re-certification, single-purpose: the transient maneuver result now states whether its integration completed, three-valued so that an unreported path says None rather than True. No integration arithmetic changed; the result contract did, so its pin moves.",
+        "maneuver_integration_completed_previous_hashes": {
+            "src/suspensionlab/physics/dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04"
+        },
         "maneuver_verdict_basis_notes": "Re-certification, single-purpose: the transient maneuver result now states that no convergence verdict applies to it, and the shared serialiser no longer manufactures one from a default. No integration arithmetic changed; the module's serialiser text did, so its pin moves.",
         "maneuver_verdict_basis_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"
