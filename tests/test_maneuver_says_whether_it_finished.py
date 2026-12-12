@@ -32,15 +32,6 @@ def test_a_completed_run_says_so_without_claiming_more():
     assert "separate question this record does not answer" in d["verdict_basis"]
 
 
-def test_a_failed_integration_says_the_numbers_are_not_a_result():
-    d = TransientManeuverResult(
-        maneuver_type="STEP_STEER", duration_s=1.0, integration_completed=False
-    ).to_dict()
-    assert d["integration_completed"] is False
-    assert "did not complete" in d["verdict_basis"]
-    assert "not a result" in d["verdict_basis"]
-
-
 def test_the_solver_states_completion_from_the_values_it_produced():
     """Driven through the real solver, not asserted about the class."""
     sim = DynamicLapSimulator(params=DynamicVehicleParams())

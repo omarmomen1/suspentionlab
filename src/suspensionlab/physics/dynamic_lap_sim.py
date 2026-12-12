@@ -2518,10 +2518,14 @@ class TransientManeuverResult:
     metrics: Dict[str, Any] = field(default_factory=dict)
     provenance: Dict[str, Any] = field(default_factory=dict)
     validity_record: Optional[PhysicsValidityRecord] = None
-    # Three values, not two. True: the integration ran its requested duration (or stopped on its own
-    # end condition) and stayed finite. False: it did not, so the numbers below are not a result.
-    # None: this path does not report it - and None must never be read as completed, which is the
-    # default this field replaces.
+    # Two values in practice. True: the integration ran its requested duration (or stopped on its own
+    # end condition) and stayed finite. None: this path does not report it, and None must never be read
+    # as completed - that default is the defect this field replaces.
+    #
+    # A False case was built and removed: a diverging integration does not return a result at all, it
+    # raises out of the integrator (math domain error, or an overflow in the vertical tyre equations),
+    # so nothing could produce it. See the PR that added this field for the setups that were tried.
+    # A state nothing produces is a claim, not a disclosure.
     integration_completed: Optional[bool] = None
 
     def to_dict(self) -> Dict[str, Any]:
@@ -2565,9 +2569,6 @@ class TransientManeuverResult:
                     "The integration completed over the requested duration and stayed finite; whether "
                     "it behaved physically is a separate question this record does not answer."
                     if self.integration_completed is True
-                    else "The integration did not complete: the run did not reach its requested end "
-                    "with finite values, so the numbers here are not a result."
-                    if self.integration_completed is False
                     else "This result does not report whether the integration completed."
                 )
             ),
