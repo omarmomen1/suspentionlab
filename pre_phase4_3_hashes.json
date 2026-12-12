@@ -25,7 +25,7 @@
         "src/suspensionlab/physics/capability_contract.py": "d76d20712e1f030effe1c2b61d29b37db8edd5b14259e2a30ac47d7b16e58571",
         "src/suspensionlab/physics/confidence_banner.py": "61be73a7ab3dd9484b135d3fe433e2551c4124bb4cfe65fb17732e105e681c26",
         "src/suspensionlab/physics/constrained_optimization.py": "f76d0435aded1332b583d265fa6592f6dc79857d80ffd19038abaaea4d35472f",
-        "src/suspensionlab/physics/constraint_optimizer.py": "54781877f1a798276a9987302905952bc89269e87718ff9a314b34999ded0fce",
+        "src/suspensionlab/physics/constraint_optimizer.py": "36b0d46d3410bae3f0570154ccee78af24f523437a1a58041a10242a6b7653e9",
         "src/suspensionlab/physics/contracts.py": "afb71fc4b9f7bc4a50e0c8eb544a83047bb1f084870a223443d6b12c9b05dbfe",
         "src/suspensionlab/physics/corner_analysis.py": "902a319ed56a72962bf672def24158884db6d11c1a3fd1172579fcfe67b9a2a2",
         "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_setup_constraints_declared_are_enforced_notes": "SetupConstraints declared susp_travel_front_max_mm (60.0), susp_travel_rear_max_mm (60.0) and tire_load_variation_max_n (3000.0) with defaults, and check_constraints never compared any of them to anything: a caller who set a 20 mm travel limit got all_hard_satisfied True from a check that never ran. All three are now evaluated from telemetry the function already receives - peak travel as the static ride height less the lowest ride height in the lap, load variation as the largest peak-to-peak swing of one corner's load - and named in a new not_evaluated list when no lap result was supplied, rather than counted as satisfied. No solver, coefficient or default changed; the only behaviour change is that a setup exceeding one of the three now reports the constraint as unsatisfied. tests/test_setup_constraints_declared_are_enforced.py fails 5 of 5 before and passes 5 of 5 after.",
+        "wave_setup_constraints_declared_are_enforced_previous_hashes": {
+            "src/suspensionlab/physics/constraint_optimizer.py": "54781877f1a798276a9987302905952bc89269e87718ff9a314b34999ded0fce"
+        },
         "maneuver_verdict_basis_notes": "Re-certification, single-purpose: the transient maneuver result now states that no convergence verdict applies to it, and the shared serialiser no longer manufactures one from a default. No integration arithmetic changed; the module's serialiser text did, so its pin moves.",
         "maneuver_verdict_basis_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"

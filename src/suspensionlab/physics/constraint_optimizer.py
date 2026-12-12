@@ -341,6 +341,42 @@ class ConstraintDrivenOptimizer:
             c.aero_balance_min, c.aero_balance_max, "fraction"
         )
 
+        # Suspension travel and tire load variation. These three were declared on SetupConstraints
+        # with defaults and never compared against anything: a caller who set a travel limit was told
+        # the setup passed a check that never ran. Both figures come from telemetry this function
+        # already receives, so nothing new is solved - peak travel is the static ride height less the
+        # lowest ride height in the lap, and load variation is the largest peak-to-peak swing of one
+        # corner's load. With no telemetry there is nothing to compare, and they are named as not
+        # evaluated rather than quietly counted as satisfied.
+        travel_f = travel_r = load_variation = None
+        if lap_result is not None:
+            rh_f_trace = getattr(lap_result, "ride_height_front", None)
+            rh_r_trace = getattr(lap_result, "ride_height_rear", None)
+            if rh_f_trace is not None and len(rh_f_trace):
+                travel_f = max(0.0, float(sus.ride_height_front - np.min(rh_f_trace)))
+            if rh_r_trace is not None and len(rh_r_trace):
+                travel_r = max(0.0, float(sus.ride_height_rear - np.min(rh_r_trace)))
+            loads = getattr(lap_result, "wheel_loads_n", None)
+            if loads is not None and np.asarray(loads).size:
+                loads = np.asarray(loads, dtype=float)
+                if loads.ndim == 2 and loads.shape[0] == 4 and loads.shape[1] > 0:
+                    load_variation = float(np.max(loads.max(axis=1) - loads.min(axis=1)))
+
+        not_evaluated: List[str] = []
+        for key, value, hi, unit, cname in (
+            ("susp_travel_front", travel_f, c.susp_travel_front_max_mm, "mm", "susp_travel_front_max_mm"),
+            ("susp_travel_rear", travel_r, c.susp_travel_rear_max_mm, "mm", "susp_travel_rear_max_mm"),
+            ("tire_load_variation", load_variation, c.tire_load_variation_max_n, "N", "tire_load_variation_max_n"),
+        ):
+            if value is None:
+                not_evaluated.append(
+                    f"{cname} was not applied: no lap telemetry was supplied, so there is nothing "
+                    "to compare it against."
+                )
+                continue
+            results[key] = _check(key, value, None, hi, unit)
+
+        results["not_evaluated"] = not_evaluated
         results["all_hard_satisfied"] = all_ok
         return results
 
