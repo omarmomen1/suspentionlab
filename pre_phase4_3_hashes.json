@@ -30,7 +30,7 @@
         "src/suspensionlab/physics/corner_analysis.py": "902a319ed56a72962bf672def24158884db6d11c1a3fd1172579fcfe67b9a2a2",
         "src/suspensionlab/physics/damper_model.py": "0c4be9d355141f676356439b273b4ea32e32ef2fc34b7def8c9c7becfe351d0c",
         "src/suspensionlab/physics/decision_dashboard.py": "e810af5fce00da21a316a0600a62a56f4bc8c75c0159246ce1744760713e4890",
-        "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
+        "src/suspensionlab/physics/decision_engine.py": "e8e7cd2573be0923d26f866d68959f3b5204873e2e27e8dfe09c97126fa32526",
         "src/suspensionlab/physics/digital_twin.py": "e7ae267b2c6332033f0b6f0363502fe8cbd8797ef3994e50c1cc292aca969904",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
         "src/suspensionlab/physics/dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_verdict_answers_an_overdamped_setup_notes": "decision_engine.generate_setup_verdict treated a missing damping ratio as 0.0 and _calculate_confidence compared it to 0.25, so POST /api/v1/analyze/verdict answered an overdamped setup - whose own KPIs legally carry zeta_s = None - with HTTP 400 'check the submitted parameters', blaming the caller for a TypeError. The None fallback also read result.metrics, which QuarterCarResult does not have, so guarding the comparison alone would have published a CONFLICT verdict reading 'zeta = 0.00'. Both are replaced by an OVERDAMPED verdict that reports no ratio, and the route reports the ratio rule as not applied. No physics changed: no coefficient, threshold, solver path or score weight moved. tests/test_verdict_answers_an_overdamped_setup.py fails 5 of 5 before this change and passes 5 of 5 after.",
+        "wave_verdict_answers_an_overdamped_setup_previous_hashes": {
+            "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def"
+        },
         "maneuver_verdict_basis_notes": "Re-certification, single-purpose: the transient maneuver result now states that no convergence verdict applies to it, and the shared serialiser no longer manufactures one from a default. No integration arithmetic changed; the module's serialiser text did, so its pin moves.",
         "maneuver_verdict_basis_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"

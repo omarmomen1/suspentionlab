@@ -29,11 +29,15 @@ def _calculate_confidence(result: QuarterCarResult, opt_success: bool, status: s
         score -= 20.0
 
     # 3. Damping Sanity Penalty (Target ζ ≈ 0.35 to 0.45)
-    zeta = getattr(result, "zeta_s", 0.0)
-    if zeta < 0.25:
-        score -= (0.25 - zeta) * 100.0  # Heavy penalty for severe underdamping
-    elif zeta > 0.65:
-        score -= (zeta - 0.65) * 50.0   # Moderate penalty for overdamping
+    # None means the setup is overdamped: the characteristic equation has real roots, so there is no
+    # damping ratio to compare with anything. Scoring the absence as 0.0 applied the full
+    # underdamping penalty to a setup that is not underdamped, on a ratio the solver never produced.
+    zeta = getattr(result, "zeta_s", None)
+    if zeta is not None:
+        if zeta < 0.25:
+            score -= (0.25 - zeta) * 100.0  # Heavy penalty for severe underdamping
+        elif zeta > 0.65:
+            score -= (zeta - 0.65) * 50.0   # Moderate penalty for overdamping
 
     # 4. Travel Compliance Penalty (Target < 50mm)
     peak_travel_mm = getattr(result, "peak_susp_travel", 0.0) * 1000.0
@@ -73,9 +77,12 @@ def generate_setup_verdict(result: QuarterCarResult, optimizer_output: Dict[str,
         verdict.update({"score": score, "score_label": label})
         return verdict
 
+    # No fallback to 0.0. The old one read result.metrics, which QuarterCarResult does not have - that
+    # field is on QuarterCarKPIs and _reconstruct_result deletes it from the dump - so it always
+    # produced 0.0 and turned "no ratio" into "dangerously underdamped". None means overdamped and is
+    # reported as such below.
     new_zeta = getattr(result, "zeta_s", None)
-    if new_zeta is None:
-        new_zeta = getattr(result, "metrics", {}).get("zeta_s", 0.0)
+    damping_ratio_defined = new_zeta is not None
     peak_travel_mm = getattr(result, "peak_susp_travel", 0.0) * 1000.0
     fn_ratio = getattr(result, "f_n_u", 0.0) / getattr(result, "f_n_s", 1e-9)
     mass_ratio = getattr(params, "m_u", 0.0) / getattr(params, "m_s", 1e-9) if params else 0.0
@@ -87,6 +94,21 @@ def generate_setup_verdict(result: QuarterCarResult, optimizer_output: Dict[str,
             "headline": "CONFLICT DETECTED: HARDWARE ARCHITECTURE FLAW",
             "message": f"Optimizer forced a numerical solution, but the hardware is compromised. Unsprung mass ratio is extreme (m_u/m_s = {mass_ratio:.2f}) or modal separation is critically tight ({fn_ratio:.2f}x).",
             "action": "Reject setup. You are in solid-axle territory. You cannot fix this with damping alone. Physically reduce unsprung mass or significantly stiffen tire rate."
+        }
+    elif not damping_ratio_defined:
+        verdict = {
+            "status": "OVERDAMPED",
+            "headline": "OVERDAMPED: NO DAMPING RATIO TO JUDGE",
+            "message": (
+                "This setup is overdamped, so the characteristic equation has real roots and no "
+                "damping ratio is defined for it. None was computed and none is reported, so the "
+                "0.35-0.45 target could not be checked against it."
+            ),
+            "action": (
+                "Judge this setup on the metrics that are defined - peak travel and "
+                "transmissibility - or soften the damper until the response is underdamped if a "
+                "damping ratio is what you need."
+            ),
         }
     elif new_zeta > 0.65:
         verdict = {
@@ -120,5 +142,7 @@ def generate_setup_verdict(result: QuarterCarResult, optimizer_output: Dict[str,
     # Append Score (Now properly passing params!)
     score, label = _calculate_confidence(result, opt_success, verdict["status"], params)
     verdict.update({"score": score, "score_label": label})
+    # Read by the route and turned into not_evaluated; it is not part of VerdictResponse.
+    verdict["damping_ratio_defined"] = damping_ratio_defined
     
     return verdict
