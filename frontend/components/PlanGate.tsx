@@ -83,6 +83,11 @@ export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string
   );
 }
 
+/**
+ * Copy rule for this component: it is shared by every studio, so it never reads the pathname to pick a
+ * sentence. When one page needs words the others cannot honestly say, the page passes them in - see
+ * docs/ui-copy-rules.md, which also covers why a string may only be as specific as the state behind it.
+ */
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
   const { user, loading, entitlement, entitlementOutcome, sessionExpired, retryEntitlement } = useAuth();
   const pathname = usePathname();
