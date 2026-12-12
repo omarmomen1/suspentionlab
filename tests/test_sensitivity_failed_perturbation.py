@@ -54,7 +54,7 @@ class _Payload:
 
 def _run(monkeypatch, solver):
     monkeypatch.setattr(S, "_run_one", solver)
-    return asyncio.run(S.sensitivity_analysis(_Payload(PARAMS, {"profile_type": "step"})))
+    return asyncio.run(S.run_tornado_solve(_Payload(PARAMS, {"profile_type": "step"})))
 
 
 async def _deterministic_solver(params_dict, profile_dict):
