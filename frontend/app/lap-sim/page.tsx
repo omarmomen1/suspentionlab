@@ -158,6 +158,8 @@ interface LapSimResponse {
   closure_residual_ms?: number | null;
   cyclic_passes_used?: number;
   cyclic_tolerance_ms?: number | null;
+  /** What this run's verdict means, when it states one at all: a solver with no closure concept says so. */
+  verdict_basis?: string;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -2058,10 +2060,25 @@ export default function LapSimPage() {
           <>
             <ReferenceLapCard circuitId={selectedCircuitId} custom={trackInputTab !== "preset"} />
             <VerdictRail
-              status={!result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : "VERIFIED"}
-              statusLabel={
-                !result ? undefined : lapIncomplete ? "LAP INCOMPLETE" : lapNotConverged ? "NOT CONVERGED" : "CONVERGED"
+              // The rail is the card people read first, so it carries the same three states as the pill:
+              // a run that states no verdict must not fall through to VERIFIED here either. The data-status
+              // attribute reads NOT_RUN because the six-state model has no "no verdict" state; the visible
+              // label and the detail sentence are the truthful part. A seventh state is its own change.
+              status={
+                !result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NOT_RUN" : "VERIFIED"
               }
+              statusLabel={
+                !result
+                  ? undefined
+                  : lapIncomplete
+                    ? "LAP INCOMPLETE"
+                    : lapNotConverged
+                      ? "NOT CONVERGED"
+                      : verdictUnknown
+                        ? "NO VERDICT"
+                        : "CONVERGED"
+              }
+              statusDetail={verdictUnknown ? result?.verdict_basis : undefined}
               solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
               runId={null}
               heroes={[
