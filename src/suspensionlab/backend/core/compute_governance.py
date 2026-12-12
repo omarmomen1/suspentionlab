@@ -504,16 +504,19 @@ PROXY_HOP_DEADLINE_S = 30.0
 #:   profile step,    duration 60 s (schema max)-> 14.6 s
 #:   profile iso8608, duration 30 s             -> 25.8 s, answered
 #:   profile iso8608, duration 60 s             -> cut by the proxy at 31.2 s, 500 to the client
-#: The last one is the defect this bound exists for. 26 s sits above the heaviest input measured
-#: answering (25.8 s) and below the hop's cut, so a solve that would have finished is not
-#: refused, and one that would have been cut is refused with a sentence instead.
+#: The last one is the defect this bound exists for. The bound is set from the hop, not from the
+#: measured answer: 29 s is one second under the hop's own deadline, so the route answers before
+#: the hop gives up and refuses only what the hop would have cut. An earlier draft used 26 s,
+#: fitted to the 25.8 s measurement, and that was wrong in the same way this fix is about: every
+#: solve finishing between 26 s and the hop's cut answers today and would have been refused, so a
+#: bound drawn from the slowest observation would have turned working inputs into errors.
 #:
-#: Two caveats a future reader needs: this was fitted to one deployment on one afternoon, so a
-#: slower instance moves it; and 25.8 s against a 31.2 s cut is five seconds of margin, which is
-#: not comfortable. The durable fix is to make this route queued, which removes the bound; that
-#: becomes a release blocker rather than a backlog item if the 60 s duration cap is ever widened,
-#: because that is what would put ordinary inputs past the hop.
-SYNC_SOLVE_DEADLINE_S = 26.0
+#: Two caveats a future reader needs: the hop's cut was measured at 31.2 s on one deployment on
+#: one afternoon against a configured 30 s, so a slower instance moves both numbers together; and
+#: the durable fix is to make this route queued, which removes the bound. That becomes a release
+#: blocker rather than a backlog item if the 60 s duration cap is ever widened, because that is
+#: what would put ordinary inputs past the hop.
+SYNC_SOLVE_DEADLINE_S = 29.0
 
 #: What a synchronous route says when it runs out of that time. It names only what the product
 #: can actually do: there is no queued /simulate/full-car route to send anyone to (the worker
