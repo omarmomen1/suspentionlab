@@ -1,0 +1,174 @@
+; ===========================================================================
+; INTERNAL VALIDATION ONLY. Not product data. No runtime code path reads this file.
+;
+; A Magic Formula 5.2 (PAC2002) fit to the KIT inner-drum measurements vendored at
+; datasets/kit_inner_drum_2025. The fit is a derivative of CC BY-NC-SA 4.0 data, so it
+; carries the same licence and stays out of the shipped application.
+;
+;   Tyre data: KIT inner-drum measurements, Bühler, Zhang and Gießler, Karlsruhe Institute of Technology, DOI 10.35097/p0rr2jc5wmf0drf8, CC BY-NC-SA 4.0.
+;
+; What it was fitted from: 205/55 R17 91H summer tyre, anonymised, 641 mm overall diameter,
+; 2.4 bar only, about 80 km/h, dry asphalt A0-11, ambient 18.7-22.8 C, at 1250, 4000 and
+; 6000 N. Slip angle -8 to +8 deg; slip ratio -40 to +52 percent depending on load; combined
+; slip at 1.14 and 5.55 deg. FNOMIN is the middle measured load, not a rated load.
+;
+; What it cannot do: this is one tyre at one pressure on an inner drum. No pressure or
+; temperature scaling, no turn slip, no transients, no camber sweep beyond one pair at
+; 4000 N. Coefficients the data does not constrain are left at the Magic Formula's neutral
+; value, which means this file is a validation fit and not a tyre anybody should model a car
+; with.
+;
+; Fit quality against the measurements it was fitted to (see docs/validation/kit-tyre-fit.md):
+;   lateral   RMSE 56.3 N over 198 points
+;   longitudinal RMSE 104.4 N over 365 points
+;   combined  RMSE 203.3 N over 428 points
+; The dataset's own repeat pairs bound meaningful agreement at about
+; 4.3 percent of peak lateral force and 18 Nm of aligning moment.
+; A fit tighter than that is measuring the bench's repeatability, not the tyre.
+; ===========================================================================
+
+[MDI_HEADER]
+FILE_TYPE             = 'tir'
+FILE_VERSION          = 3.0
+FILE_FORMAT           = 'ASCII'
+! : TIRE_VERSION : PAC2002
+! : COMMENT : KIT inner-drum fit, internal validation only, CC BY-NC-SA 4.0
+! : COMMENT : Nom. section width (m) 0.205
+! : COMMENT : Nom. aspect ratio (-) 55
+! : COMMENT : Rim radius (m) 0.2159
+! : COMMENT : Infl. pressure (Pa) 240000
+! : COMMENT : Measurement ID KIT_PLOT_DATA, DOI 10.35097/p0rr2jc5wmf0drf8
+! : COMMENT : Test speed (m/s) 22.2
+! : COMMENT : Road surface Asphalt A0-11
+! : COMMENT : Road condition Dry
+
+[UNITS]
+LENGTH                = 'meter'
+FORCE                 = 'newton'
+ANGLE                 = 'radian'
+MASS                  = 'kg'
+TIME                  = 'second'
+
+[MODEL]
+PROPERTY_FILE_FORMAT  = 'PAC2002'
+FITTYP                = 52
+USE_MODE              = 14
+LONGVL                = 22.2
+TYRESIDE              = 'LEFT'
+
+[DIMENSION]
+UNLOADED_RADIUS       = 0.3205
+WIDTH                 = 0.205
+ASPECT_RATIO          = 0.55
+RIM_RADIUS            = 0.2159
+RIM_WIDTH             = 0.1651
+
+[VERTICAL]
+VERTICAL_STIFFNESS    = 250000
+VERTICAL_DAMPING      = 50
+BREFF                 = 8.4
+DREFF                 = 0.27
+FREFF                 = 0.07
+FNOMIN                = 4000
+
+[OPERATING_CONDITIONS]
+INFLPRES              = 240000
+
+[LONG_SLIP_RANGE]
+KPUMIN                = -0.40
+KPUMAX                = 0.52
+
+[SLIP_ANGLE_RANGE]
+ALPMIN                = -0.1396
+ALPMAX                = 0.1396
+
+[INCLINATION_ANGLE_RANGE]
+CAMMIN                = -0.18
+CAMMAX                = 0.18
+
+[VERTICAL_FORCE_RANGE]
+FZMIN                 = 1250
+FZMAX                 = 6000
+
+[SCALING_COEFFICIENTS]
+LFZO                  = 1
+LCX                   = 1
+LMUX                  = 1
+LEX                   = 1
+LKX                   = 1
+LHX                   = 1
+LVX                   = 1
+LCY                   = 1
+LMUY                  = 1
+LEY                   = 1
+LKY                   = 1
+LHY                   = 1
+LVY                   = 1
+LGAY                  = 1
+; LKYG is this model's name for LGAY (camber scale on Fy). Both are written so the file
+; is explicit for the parser that reads it and for a reader used to TYDEX names.
+LKYG                  = 1
+LXAL                  = 1
+LYKA                  = 1
+LVYKA                 = 1
+LS                    = 1
+LMX                   = 1
+LMY                   = 1
+
+[LATERAL_COEFFICIENTS]
+; --- pure lateral
+PCY1                  = 1.4786773
+PDY1                  = 1.0056296
+PDY2                  = -0.13794579
+PDY3                  = 0
+PEY1                  = 0.14103572
+PEY2                  = -0.73032265
+PEY3                  = 0
+PEY4                  = 0
+PKY1                  = -31.387953
+PKY2                  = 3.1658608
+PKY3                  = 0
+PHY1                  = 0.0012321197
+PHY2                  = 0.00020210936
+PHY3                  = 0
+PVY1                  = 0.0065976371
+PVY2                  = -0.0012391294
+PVY3                  = 0
+PVY4                  = 0
+
+[LONGITUDINAL_COEFFICIENTS]
+; --- pure longitudinal
+PCX1                  = 1.4620184
+PDX1                  = 1.0792331
+PDX2                  = -0.059496193
+PDX3                  = 0
+PEX1                  = 0.63184575
+PEX2                  = 0.015258689
+PEX3                  = -0.21502579
+PEX4                  = 0
+PKX1                  = 33.528354
+PKX2                  = 0.41186477
+PKX3                  = 1.0418127
+PHX1                  = 0.00031374045
+PHX2                  = 0.00083919411
+PVX1                  = 0.0025283497
+PVX2                  = -0.0076259297
+
+[COMBINED_SLIP]
+; --- combined slip
+RBX1                  = 32.171565
+RBX2                  = -12.104897
+RBX3                  = 0
+RCX1                  = 0.83272467
+RHX1                  = -6.5908422e-05
+RBY1                  = 16.881412
+RBY2                  = 10.15518
+RBY3                  = 0
+RCY1                  = 0.97829975
+RHY1                  = -0.02300018
+
+; --- what the data did not constrain, left at the Magic Formula neutral value
+; PDY3 PKY3 PHY3 PVY3 PVY4: one camber pair at 4000 N only, and its effect on the peak
+;   is smaller than the bench's own repeat spread, so no camber term is fitted.
+; RBX3 REX1 REX2 RBY3 REY1 REY2 RVY1-RVY6: this model's combined-slip path does not
+;   read them (it is a similarity weighting plus a friction ellipse).
