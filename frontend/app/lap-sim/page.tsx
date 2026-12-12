@@ -163,9 +163,11 @@ interface LapSimResponse {
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
-  max_speed_kmh: number;
-  min_speed_kmh: number;
-  avg_speed_kmh: number;
+  // Absent on the not-converged failure path, which carries no lap and therefore no speed or energy
+  // summary. Optional rather than defaulted: a zero here would print as a result.
+  max_speed_kmh?: number;
+  min_speed_kmh?: number;
+  avg_speed_kmh?: number;
   max_lat_g?: number;
   max_long_g?: number;
   max_braking_g?: number;
@@ -173,9 +175,10 @@ interface LapSimResponse {
   min_rh_front_mm?: number;
   min_rh_rear_mm?: number;
   bottoming_events_count?: number;
+  // energy_used_kj is optional for the same reason; see the mapping below.
   front_lltd_estimated?: boolean;
   setup_surface?: SetupSurfaceResult;
-  energy_used_kj: number;
+  energy_used_kj?: number;
   understeer_pct?: number;
   trace: {
     s_m: number[];
@@ -1593,9 +1596,11 @@ export default function LapSimPage() {
         solver_warnings: Array.isArray(raw.solver_warnings) ? raw.solver_warnings : [],
         outcome: raw.outcome,
         sector_times: parsedSectors,
-        max_speed_kmh: raw.max_speed_kmh ?? 0,
-        min_speed_kmh: raw.min_speed_kmh ?? 0,
-        avg_speed_kmh: raw.avg_speed_kmh ?? 0,
+        // Undefined when the wire omits it: the rows below drop a field the run did not produce
+        // rather than printing a zero the run never measured.
+        max_speed_kmh: typeof raw.max_speed_kmh === "number" ? raw.max_speed_kmh : undefined,
+        min_speed_kmh: typeof raw.min_speed_kmh === "number" ? raw.min_speed_kmh : undefined,
+        avg_speed_kmh: typeof raw.avg_speed_kmh === "number" ? raw.avg_speed_kmh : undefined,
         max_lat_g: raw.max_lat_g ?? raw.telemetry?.max_lat_g,
         max_long_g: raw.max_long_g,
         max_braking_g: raw.max_braking_g,
@@ -1603,8 +1608,9 @@ export default function LapSimPage() {
         front_lltd_estimated: raw.front_lltd_pct == null,
         min_rh_front_mm: raw.min_rh_front_mm ?? raw.telemetry?.min_rh_front_mm,
         min_rh_rear_mm: raw.min_rh_rear_mm ?? raw.telemetry?.min_rh_rear_mm,
-        bottoming_events_count: raw.bottoming_events_count ?? 0,
-        energy_used_kj: raw.energy_used_kj ?? 0,
+        bottoming_events_count:
+          typeof raw.bottoming_events_count === "number" ? raw.bottoming_events_count : undefined,
+        energy_used_kj: typeof raw.energy_used_kj === "number" ? raw.energy_used_kj : undefined,
         understeer_pct: raw.understeer_pct,
         trace: {
           s_m: Array.isArray(raw.trace?.s_m) ? raw.trace.s_m : (Array.isArray(raw.telemetry?.distances) ? raw.telemetry.distances : trackDistances),
@@ -1874,7 +1880,12 @@ export default function LapSimPage() {
           tone: !result ? "plain" : !lapIncomplete && !lapNotConverged ? "ok" : "bad",
         };
       case "lapsim.number.top_speed":
-        return { id, label: "Top Speed", value: result ? result.max_speed_kmh.toFixed(0) : "Not run", unit: "km/h" };
+        return {
+          id,
+          label: "Top Speed",
+          value: result?.max_speed_kmh != null ? result.max_speed_kmh.toFixed(0) : result ? "Not available" : "Not run",
+          unit: "km/h",
+        };
       case "lapsim.number.max_lat_g":
         return {
           id,
@@ -1921,12 +1932,22 @@ export default function LapSimPage() {
           unit: "mm",
         };
       case "lapsim.number.energy":
-        return { id, label: "Mechanical Energy", value: result ? result.energy_used_kj.toFixed(0) : "Not run", unit: "kJ" };
+        return {
+          id,
+          label: "Mechanical Energy",
+          value: result?.energy_used_kj != null ? result.energy_used_kj.toFixed(0) : result ? "Not available" : "Not run",
+          unit: "kJ",
+        };
       case "lapsim.number.bottoming":
         return {
           id,
           label: "Bottoming Events",
-          value: result ? `${result.bottoming_events_count ?? 0}` : "Not run",
+          value:
+            result && result.bottoming_events_count != null
+              ? String(result.bottoming_events_count)
+              : result
+                ? "Not available"
+                : "Not run",
           tone: result && (result.bottoming_events_count ?? 0) > 0 ? "warn" : "ok",
         };
       default:
@@ -1965,7 +1986,10 @@ export default function LapSimPage() {
     ),
     kpiRow("Min ride height F", result?.min_rh_front_mm != null ? num(result.min_rh_front_mm) : null, "mm"),
     kpiRow("Min ride height R", result?.min_rh_rear_mm != null ? num(result.min_rh_rear_mm) : null, "mm"),
-    kpiRow("Bottoming events", result ? `${result.bottoming_events_count ?? 0}` : null),
+    kpiRow(
+      "Bottoming events",
+      result && result.bottoming_events_count != null ? String(result.bottoming_events_count) : null,
+    ),
     kpiRow("Mechanical energy", result ? num(result.energy_used_kj, 0) : null, "kJ"),
     kpiRow("Understeer", result?.understeer_pct != null ? num(result.understeer_pct) : null, "%"),
     kpiRow("Mass", num(cfg.mass, 0), "kg"),
@@ -2100,7 +2124,10 @@ export default function LapSimPage() {
                 },
                 {
                   label: "Bottoming Events",
-                  value: result ? `${result.bottoming_events_count ?? 0}` : null,
+                  value:
+                    result && result.bottoming_events_count != null
+                      ? String(result.bottoming_events_count)
+                      : null,
                 },
               ]}
             />
