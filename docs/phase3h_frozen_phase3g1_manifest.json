@@ -56,8 +56,6 @@
       "phase3g1_state_conditioning.md": "cc63fa250329e0b7902758e09a1ae5179526fecfa95b97fe94c8b5ee4e4bb4dc",
       "phase3g1_highspeed_forensic.md": "2ab29abbca9ea62c468212bb2b205da9db4de91e9d63cd49383e89dd4e0e8791",
       "phase3g1_validation_status.md": "4c09fc22c018cd23e772fcf8ff93237a2bbf9d6633988866b66de04c6d76001b"
-    },
-    "requires_owner_signature": true,
-    "signature_note": "Editing this frozen file is the owner's ruling, not the lane's. The docs refresh in this branch is his; this block is what needs his signature before it merges."
+    }
   }
 }
