@@ -29,8 +29,12 @@ def test_a_maneuver_result_states_no_convergence_verdict():
     assert d["solver_converged"] is None
     assert d["closure_residual_ms"] is None
     assert d["cyclic_passes_used"] is None
-    assert "No convergence verdict applies" in d["verdict_basis"]
-    assert "no seam to close" in d["verdict_basis"]
+    # A fact about the record, not a claim about the solver: a transient integration can diverge and
+    # this result has no flag that would tell you whether it did.
+    assert "does not carry a convergence verdict" in d["verdict_basis"]
+    assert "closes no seam" in d["verdict_basis"]
+    assert "Whether the integration behaved is not reported" in d["verdict_basis"]
+    assert "applies" not in d["verdict_basis"]
 
 
 def test_a_real_refusal_is_still_a_refusal():
