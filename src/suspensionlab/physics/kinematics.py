@@ -626,6 +626,19 @@ def _extract_py(
     )
 
 
+def _unset_or_float(value: object, default: float = 0.0) -> float:
+    """An optional scalar input: None means unset, and unset means the default.
+
+    `static_camber_deg` and `static_toe_deg` are optional, and a caller may pass
+    None for either. None is not a number and not a zero vector: it means the
+    upright has no manufactured inclination to add, which is what the native
+    binding does with it too (the is_none() guards in pybind_module.cpp).
+    """
+    if value is None:
+        return default
+    return float(value)
+
+
 def _solve_py(
     hp_raw: dict,
     z_min: float,
@@ -668,8 +681,8 @@ def _solve_py(
         # spindle's manufactured inclination in the upright is separate), so
         # it is an explicit optional input. Added to the rotation-induced
         # camber/toe at every step.
-        "static_camber_deg": float(hp_raw.get("static_camber_deg", 0.0)),
-        "static_toe_deg": float(hp_raw.get("static_toe_deg", 0.0)),
+        "static_camber_deg": _unset_or_float(hp_raw.get("static_camber_deg")),
+        "static_toe_deg": _unset_or_float(hp_raw.get("static_toe_deg")),
         "UWI_fwd":    np.array(hp_raw["UWI_fwd"], dtype=np.float64),
         "UWI_aft":    np.array(hp_raw["UWI_aft"], dtype=np.float64),
         "LWI_fwd":    np.array(hp_raw["LWI_fwd"], dtype=np.float64),
