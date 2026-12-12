@@ -4,7 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import Link from "next/link";
 import {
   User, CreditCard, Key, Shield, ExternalLink, Copy, CheckCircle2,
-  Trash2, Plus, AlertTriangle, Loader2, Users, Building2, Laptop, Smartphone, Globe, RefreshCw
+  Trash2, Plus, Loader2, Users, Building2, Laptop, Smartphone, Globe, RefreshCw
 } from "lucide-react";
 import { EnterpriseApi, UserSession } from "../../lib/api_client";
 import StudioShell from "../../components/studio/StudioShell";
@@ -28,6 +28,7 @@ const PLAN_BADGES: Record<string, { label: string; color: string }> = {
 import { type LucideIcon } from "lucide-react";
 import TeamSettings from "../../components/TeamSettings";
 import WebhooksCard from "../../components/WebhooksCard";
+import ChangePasswordCard from "../../components/ChangePasswordCard";
 import { Zap } from "lucide-react";
 
 function SectionCard({ title, icon: Icon, children }: {
@@ -542,16 +543,9 @@ export default function SettingsPage() {
             {isShown("security") && (
               <SectionCard title="Security & Active Sessions" icon={Shield}>
                 <div className="space-y-6">
-                  <div className="flex items-start gap-3 p-4 bg-signal/20 border border-signal/30 rounded-xl">
-                    <AlertTriangle size={16} className="text-signal shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-semibold text-signal">Password reset</p>
-                      <p className="text-xs text-gray-400 max-w-sm">
-                        To reset password or manage cryptographic credentials, contact{" "}
-                        <a href="mailto:support@suspensionlab.pro" className="text-signal hover:underline">support@suspensionlab.pro</a>.
-                      </p>
-                    </div>
-                  </div>
+                  {/* A password that can only be changed by emailing support is a password nobody
+                      can rotate: the panel now changes it in place and says what that ended. */}
+                  <ChangePasswordCard />
 
                   <div>
                     <div className="flex items-center justify-between mb-3">
