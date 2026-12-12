@@ -310,6 +310,11 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=12, max_length=128)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=12, max_length=128)
+
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
@@ -382,6 +387,83 @@ async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(g
 
     await _blacklist_jti(payload, reason="password_reset_used")
     return {"status": "ok"}
+
+@router.post("/change-password", dependencies=[Depends(RateLimiter("rate_limit_login"))])
+async def change_password(
+    request: Request,
+    req: ChangePasswordRequest,
+    db: AsyncSession = Depends(get_db_dependency),
+):
+    """Change the signed-in account's password and end every session that predates it.
+
+    The sessions are revoked the same way reset-password revokes them, and for the same reason:
+    every UserSession row for the user is deleted and each JTI is written to the durable
+    revocation table, which the auth check consults after the in-memory registry and Redis. A
+    change-password that left old tokens alive would leave whoever holds the previous password
+    signed in for the rest of the access-token lifetime, which is the whole point of changing it.
+
+    The current password is required, so a stolen access token alone cannot lock the owner out.
+    """
+    from suspensionlab.backend.security.jwt_utils import decode_access_token_with_reason
+    from suspensionlab.backend.core.errors import AuthenticationError
+
+    auth_header = request.headers.get("Authorization", "")
+    token = None
+    if auth_header.startswith("Bearer "):
+        token = auth_header.removeprefix("Bearer ").strip()
+    else:
+        token = request.cookies.get("sl_token")
+    if not token:
+        raise AuthenticationError(
+            "Missing or invalid Authorization header or cookie.", code="auth_required"
+        )
+    payload, refusal = decode_access_token_with_reason(token)
+    if not payload:
+        if refusal == "expired":
+            raise AuthenticationError("Token has expired. Sign in again.", code="token_expired")
+        raise AuthenticationError("Token is invalid or expired.", code="token_invalid")
+    if await _is_revoked(payload.get("jti")):
+        raise AuthenticationError("Token has been revoked.", code="token_revoked")
+
+    import uuid as _uuid
+    try:
+        user_uuid = _uuid.UUID(str(payload["sub"]))
+    except (ValueError, KeyError):
+        raise HTTPException(status_code=401, detail="Invalid token subject.")
+
+    result = await db.execute(
+        select(User).where(User.id == user_uuid, User.deleted_at.is_(None))
+    )
+    user: User | None = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    loop = asyncio.get_running_loop()
+    is_valid, _needs_rehash = await loop.run_in_executor(
+        None, verify_password, req.current_password, user.password_hash
+    )
+    if not is_valid:
+        # Authenticated caller, so this is not an enumeration answer: it says the current
+        # password did not match, and nothing about the account.
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+
+    user.password_hash = await loop.run_in_executor(None, hash_password, req.new_password)
+
+    # Same revocation as reset-password: delete every session row and record each JTI durably.
+    from sqlalchemy import delete
+    sessions_res = await db.execute(select(UserSession).where(UserSession.user_id == user.id))
+    for sess in sessions_res.scalars().all():
+        if getattr(sess, "jti", None):
+            await _blacklist_jti(
+                {"jti": sess.jti, "exp": payload.get("exp")},
+                reason="password_change_session_invalidation",
+            )
+    await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    await db.commit()
+
+    logger.info("password changed for user %s; all prior sessions revoked", user.id)
+    return {"status": "ok"}
+
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
