@@ -54,6 +54,34 @@ def test_no_live_surface_claims_phase_3e_passed() -> None:
     )
 
 
+def _recorded_status_line(name: str) -> str:
+    text = (ROOT / name).read_text(encoding="utf-8")
+    lines = [l for l in text.splitlines() if "as recorded" in l and "PASS WITH FINDINGS" in l]
+    assert lines, f"{name} no longer records the status it is retained for"
+    return lines[0]
+
+
+def test_the_recorded_status_is_dated_by_this_document_not_by_the_run() -> None:
+    """The status line says all three facts, and the producer does not keep a second copy.
+
+    The line used to read "as recorded on 2026-09-23", which reads as though a record from that
+    date exists. None does: the documents were committed on 2026-12-07, the 2026-09-23 timestamp
+    is the run's own, and the artifact bytes were never stored. A reader cannot tell those apart
+    unless the line says which date is which.
+    """
+    for name in ("docs/phase3e_blind_validation_report.md", "docs/phase3e_epistemic_validation_matrix.md"):
+        line = _recorded_status_line(name)
+        assert "2026-12-07" in line, f"{name} does not say when the status was recorded: {line}"
+        assert "2026-09-23" in line, f"{name} does not name the run the status describes: {line}"
+        assert "never stored" in line, f"{name} does not say the artifact bytes were never stored: {line}"
+
+    producer = (ROOT / "scripts" / "run_phase3e_blind_validation.py").read_text(encoding="utf-8")
+    assert "PASS WITH FINDINGS" not in producer, (
+        "scripts/run_phase3e_blind_validation.py hardcodes the recorded status again; the documents "
+        "are the only place it may live"
+    )
+
+
 def test_the_two_phase_3e_documents_carry_the_retirement() -> None:
     for name in ("docs/phase3e_blind_validation_report.md", "docs/phase3e_epistemic_validation_matrix.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
