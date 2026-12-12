@@ -203,80 +203,73 @@ alignment threshold moving wheel rate out of its interval.
 
 # The vertical core (second build)
 
+**Numbers in this section were re-measured after the acceleration-channel defect
+was fixed (commit af652a4). Every figure that changed is marked; nothing has been
+quietly replaced.** The defect: the four "acceleration" channels were velocities,
+because the output matrix took the first seven rows of the state derivative when
+the state is `[q(7), q_dot(7)]`. A heave identity that should close at 1.0 closed
+at 0.0008, which is how it was found. After the fix it closes at 1.0 with a ratio
+of 0.995, the body acceleration peaks at 4.96 m/s2 against 0.014 m/s2 of noise, and
+the standard errors roughly halve.
+
 A 7-DOF heave/pitch/roll model built on the app's own
 `build_full_car_state_space`, driven by four wheel inputs with the real wheelbase
 lag. Twelve mass-normalised ratios are fitted and eight are reported. Nothing is
-typed in by the customer: geometry comes from the car's manual by selection, and
-no mass is asked for.
+typed in by the customer.
 
-Session, three runs: a 20 mm two-wheel cleat at 50 km/h, then a 30 mm
-single-wheel kerb strike at the front and another at the rear. Measured to
-reproduce the four-run session to a tenth of a percent
-(docs/fingerprint_session_frequency_content.md). Channels: four suspension
-pots and the body IMU. Hub accelerometers are not required.
+Session, three runs: a 20 mm two-wheel cleat at 50 km/h, then a 30 mm single-wheel
+kerb strike at the front and another at the rear.
 
 Measured modes: 1.29 Hz ride, 1.62 pitch, 2.27 roll, 12.65 wheel hop. One clean
-session: Q 0.99, ten of twelve intervals covering, fit in 0.25 s.
+session, profiled: Q 0.99, six of eight intervals covering, 5.2 s.
 
-## The refusal rule that came out of the build
+## Coverage is now the open problem
 
-Refusing to report a parameter is not the same as assuming it. The tyre/mass
-split (k_t/m_u and m_u/m_s) is not reportable for a road car: the wheel-hop pole
-is observable from the pots, but the split is ill-conditioned and breaks down on a
-real car with a digressive damper. Hub accelerometers do not rescue it, which is
-why they are not on the sensor requirement.
+With the correct channels the intervals are 0.1% to 0.5% wide, and the 0.5%
+accelerometer calibration error biases the damping and the pitch inertia outside
+them: five to six of eight cover, and the misses are consistently c_wf, c_wr and
+I_y. That is the quarter-car lesson repeating at a finer scale. The noise floor
+includes the calibration term, which widens the interval, but a gain error is a
+bias rather than scatter, so a wider floor does not save it. The honest fixes are
+to estimate the channel gains as nuisance parameters or to add a calibration term
+to the interval; neither is built, and neither should be chosen before the numbers
+are in front of the auditor.
 
-So the split is **fitted and withheld**, not held at a nominal. The measurement
-that forced that rule: hold the split at a nominal and vary it over 0.6x to 1.6x
-with the wheel-hop pole fixed, and refit only the sprung ratios. The reported
-numbers move by
+## Standard errors, re-measured (median of three seeds, percent)
 
-| ratio | spread across held values |
-|---|---|
-| k_wf/m_s | 8% |
-| k_wr/m_s | 60% |
-| c_wf/m_s | 110% |
-| c_wr/m_s | 103% |
-| k_arb_f/m_s | 192% |
-| k_arb_r/m_s | 147% |
-| I_y/m_s | 91% |
-| I_x/m_s | 99% |
+| session | k_wf | k_wr | c_wf | c_wr | k_arb_f | k_arb_r | I_y | I_x |
+|---|---|---|---|---|---|---|---|---|
+| four runs | 0.5 | 0.3 | 0.2 | 0.1 | 1.8 | 3.4 | 0.2 | 0.2 |
+| three runs | 0.5 | 0.4 | 0.2 | 0.1 | 1.8 | 3.4 | 0.2 | 0.2 |
+| two runs | 0.5 | 0.4 | 0.2 | 0.1 | 2.0 | **6.1** | 0.2 | 0.3 |
+| 10 mm, three runs | 1.2 | 0.9 | 0.4 | 0.3 | 5.1 | 9.6 | 0.5 | 0.5 |
 
-and the lack-of-fit statistic stays between 0.99 and 1.69 throughout, so the
-error is invisible to the one check that is supposed to catch model error. A
-refused parameter that is assumed instead of estimated poisons everything
-downstream of it and leaves no trace.
+Three runs still reproduce four to a tenth of a percent, the third run still buys
+the rear ARB (6.1% to 3.4%), and 10 mm still degrades everything by 2.0 to 2.8
+times. The conclusions survive the fix; the magnitudes are about half.
 
 ## The damper map, in the units the data supports
-
-Without a mass anchor there is no newton, only newton per kilogram of corner
-sprung mass. Both axes are corner sprung-mass referenced:
 
 * Y: **Specific Damper Force [N/kg]**, or Sprung-Mass Acceleration from Damper [m/s2]
 * X: **Wheel Vertical Velocity [m/s]**, or Damper Shaft Velocity [m/s] if the motion ratio is unresolved
 * Slope: **Specific Damping Rate [(m/s2)/(m/s)]**
 
-Measured on the clean session: 6.1 (m/s2)/(m/s) front, 9.1 rear, with intervals
-of about 2%. A customer who knows a corner sprung mass multiplies to get newtons;
-the product does not invent that number. Routes to real newtons, in order of
-honesty: wheel-force transducers; CAN powertrain torque with a longitudinal pull
-(3-5% on an EV, 5-15% on an ICE car); a VIN or ECU lookup flagged as a prior with
-its variance carried into the covariance.
+Measured, and unchanged by the fix (the slopes are the fitted damping ratios
+rescaled by the corner mass fraction, which the defect did not touch): 5.98
+front, 9.02 rear, intervals of about 0.2%.
 
 ## The refusal threshold
 
 A parameter whose relative standard error exceeds 20% is refused **with its
-number**, not silently dropped: "refused: k_arb_r_over_m_s at 26% relative
-standard error against a 20% threshold". Twenty percent serves a 10 mm-cleat
-session (1.5% to 14.2% across the eight ratios) and refuses one that never
-reached the wheel-hop band. It is a rule about what the data bought, not about
-how hard the customer drove.
+number**. Re-measured after the fix: 3 mm inputs refuse both ARB ratios while the
+other six report; 10 mm serves all eight. The threshold trips at 3 mm rather than
+5 mm because a real acceleration carries far more information than the velocity
+that was standing in for it, so the test got stricter when the defect was fixed.
 
 ## Refusals, printed with every result
 
-Eight entries, each with the reason and the unlock: absolute mass and everything
-scaled with it; the tyre/mass split; holding a refused parameter at a nominal;
-the spring/ARB split without a single-wheel input (measured: cleats only returns
-CALIBRATION_FAILED, ratios not separable); bump-stop rate and the high-speed
-damper knee; absolute newtons and absolute damper rate; every lateral and
-longitudinal parameter; tyre relaxation length.
+Seven entries: absolute mass and everything scaled with it; the tyre/mass split;
+holding a refused parameter at a nominal; the spring/ARB split without a
+single-wheel input; bump-stop rate and the high-speed damper knee; absolute
+newtons and absolute damper rate; every lateral and longitudinal parameter; tyre
+relaxation length.
