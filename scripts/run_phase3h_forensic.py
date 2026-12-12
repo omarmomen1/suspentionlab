@@ -258,6 +258,17 @@ def build_aero_model_record(
                     "7896-2018GolfGTITechnicalSpecifications.pdf"
                 ),
             },
+            "document_sha256": {
+                "2017 US Golf GTI": "e1ecc2b8ffebcc845294846722460f28d118bc557830a95af592b0cf21760b6a",
+                "2018 US Golf GTI": "06a56fd31ba130036bca98562eaa275e6f3f98612f17685f30aa80362a872700",
+            },
+            "document_sha256_note": (
+                "Reported by the research lane that holds both sheets, so a reader holding the document "
+                "can check it even while the 2017 address does not serve it. The 2018 sheet's content "
+                "was read here independently (Ground Clearance 5.1/129 through the media URL); the "
+                "byte-level digests were not recomputed in this environment, because the media host "
+                "returns its application shell to a direct fetch from here."
+            ),
             "source_document": (
                 "VWoA technical specifications, 2017 and 2018 model-year sheets. The 2018 sheet is "
                 "linked above and reads Ground Clearance 5.1/129. The 2017 sheet reports 5.0/128 but "
