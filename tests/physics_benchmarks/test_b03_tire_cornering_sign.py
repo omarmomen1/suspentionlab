@@ -43,7 +43,7 @@ def test_b03_negative_pky1_gives_positive_stiffness_and_about_pdy1_g(record):
         reference="Wave 5A abs(PKY1) fix. Peak grip is the model output for this synthetic .tir, "
                   "not a measurement.",
         pending={"measured_tire_fit": "NOT_RUN",
-                 "reason": "No measured tire data in this repository; tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)."},
+                 "reason": "No measured tire data is fitted into the product; two reference tires are assumed class-typical baselines (ASSUMED_DEFAULT) and the third is a published coefficient set for a 235/60 R16 road tire (PUBLISHED_REF), which is still not a measurement of any tire modelled here."},
     )
     assert fy_pos > 0 > fy_neg
     assert stiffness > 0
