@@ -47,3 +47,15 @@ def test_the_solver_states_completion_from_the_values_it_produced():
     result = solve_transient_maneuver(sim, maneuver_type="STEP_STEER", initial_speed_mps=30.0, duration_s=0.2)
     assert result.integration_completed is True, result.integration_completed
     assert np.all(np.isfinite(result.speeds))
+
+
+def test_braking_to_a_standstill_is_a_finished_run_not_a_failed_one():
+    """The one early exit that looks like a failure and is not: the braking maneuver stops on its own
+    end condition. It must report completed, or every threshold-braking run reads as a failed
+    integration."""
+    sim = DynamicLapSimulator(params=DynamicVehicleParams())
+    result = solve_transient_maneuver(
+        sim, maneuver_type="THRESHOLD_BRAKING", initial_speed_mps=30.0, duration_s=10.0
+    )
+    assert result.integration_completed is True, result.integration_completed
+    assert result.duration_s < 10.0, "the run stopped on its own condition rather than the duration"
