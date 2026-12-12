@@ -153,11 +153,13 @@ interface LapSimResponse {
   lap_time_s: number;
   lap_completed?: boolean;
   /** Wave 14: false when the cyclic boundary iteration never closed. */
-  solver_converged?: boolean;
+  solver_converged?: boolean | null;
   /** What that verdict was measured on: |v(0) - v(end)| before the ends are made equal. */
   closure_residual_ms?: number | null;
   cyclic_passes_used?: number;
   cyclic_tolerance_ms?: number | null;
+  /** What this run's verdict means, when it states one at all: a solver with no closure concept says so. */
+  verdict_basis?: string;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -1583,7 +1585,8 @@ export default function LapSimPage() {
       const simData: LapSimResponse = {
         lap_time_s: rawLapTime,
         lap_completed: raw.lap_completed ?? true,
-        solver_converged: raw.solver_converged ?? true,
+        // Unknown stays unknown: the server saying nothing is not the server saying converged.
+        solver_converged: typeof raw.solver_converged === "boolean" ? raw.solver_converged : null,
         closure_residual_ms: typeof raw.closure_residual_ms === "number" ? raw.closure_residual_ms : null,
         cyclic_passes_used: typeof raw.cyclic_passes_used === "number" ? raw.cyclic_passes_used : undefined,
         cyclic_tolerance_ms: typeof raw.cyclic_tolerance_ms === "number" ? raw.cyclic_tolerance_ms : null,
@@ -1804,6 +1807,7 @@ export default function LapSimPage() {
   const lapIncomplete = result?.lap_completed === false;
   // Wave 14 item 2: a non-converged solve is not a lap time either.
   const lapNotConverged = !!result && result.solver_converged === false;
+  const verdictUnknown = !!result && result.solver_converged == null;
   const solverWarnings: string[] = Array.isArray(result?.solver_warnings) ? result!.solver_warnings! : [];
 
   // Wave 14 item 4: motion ratios come from the active vehicle when it has them.
@@ -1850,7 +1854,9 @@ export default function LapSimPage() {
       ? { label: "INCOMPLETE", tone: "bad" as const, title: closureDetail }
       : lapNotConverged
         ? { label: "NOT CONVERGED", tone: "warn" as const, title: closureDetail }
-        : { label: "CONVERGED", tone: "ok" as const, title: closureDetail };
+        : verdictUnknown
+          ? { label: "NO VERDICT", tone: "idle" as const, title: result.verdict_basis }
+          : { label: "CONVERGED", tone: "ok" as const, title: closureDetail };
 
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
@@ -2054,10 +2060,25 @@ export default function LapSimPage() {
           <>
             <ReferenceLapCard circuitId={selectedCircuitId} custom={trackInputTab !== "preset"} />
             <VerdictRail
-              status={!result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : "VERIFIED"}
-              statusLabel={
-                !result ? undefined : lapIncomplete ? "LAP INCOMPLETE" : lapNotConverged ? "NOT CONVERGED" : "CONVERGED"
+              // The rail is the card people read first, so it carries the same three states as the pill:
+              // a run that states no verdict must not fall through to VERIFIED here either. NO_VERDICT is
+              // its own state rather than NOT_RUN, because VerdictRail reads NOT_RUN as "nothing ran" and
+              // would tell the reader that on a run that did run.
+              status={
+                !result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NO_VERDICT" : "VERIFIED"
               }
+              statusLabel={
+                !result
+                  ? undefined
+                  : lapIncomplete
+                    ? "LAP INCOMPLETE"
+                    : lapNotConverged
+                      ? "NOT CONVERGED"
+                      : verdictUnknown
+                        ? "NO VERDICT"
+                        : "CONVERGED"
+              }
+              statusDetail={verdictUnknown ? result?.verdict_basis : undefined}
               solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
               runId={null}
               heroes={[
