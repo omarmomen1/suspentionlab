@@ -1137,6 +1137,7 @@ def fit_sprung_conditioned(
     session: VerticalSession,
     band_hz: tuple[float, float] = (0.5, 25.0),
     window: str = "hann",
+    eiv: bool = True,
 ) -> SprungFit:
     """Fit the sprung ratios with the pots as regressors, in the frequency domain.
 
@@ -1185,12 +1186,30 @@ def fit_sprung_conditioned(
     a_pitch = spectrum(session.channels["a_pitch"])
     a_roll = spectrum(session.channels["a_roll"])
 
-    def lstsq(regressors: list[np.ndarray], response: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
-        """Complex least squares with real coefficients, and its covariance."""
+    def lstsq(regressors: list[np.ndarray], response: np.ndarray,
+              regressor_noise: np.ndarray | None = None) -> tuple[np.ndarray, np.ndarray, float]:
+        """Complex least squares with real coefficients, and its covariance.
+
+        ``regressor_noise`` is the expected noise energy in each regressor, summed
+        over the band. Subtracting it from the normal matrix is the corrected-score
+        estimator: ordinary least squares assumes the regressors are exact, and a
+        noisy regressor attenuates its own coefficient towards zero. The pot's
+        derivative is the noisy one, because its noise grows with omega, which is
+        why the damping is the parameter that suffers.
+        """
         X = np.column_stack(regressors)
         Y = response
         normal = (X.conj().T @ X).real
         rhs = (X.conj().T @ Y).real
+        if regressor_noise is not None:
+            corrected = normal - np.diag(regressor_noise)
+            if np.all(np.linalg.eigvalsh(corrected) > 0):
+                normal = corrected
+            else:
+                # The correction cannot make the problem indefinite. If it would,
+                # the noise model is wrong for this session and the honest move is
+                # the uncorrected matrix plus a note, not a negative variance.
+                regressor_noise = None
         beta = np.linalg.solve(normal, rhs)
         residual = Y - X @ beta
         sigma2 = float(np.mean(np.abs(residual) ** 2)) / max(len(Y) - len(regressors), 1) * len(Y)
@@ -1200,9 +1219,19 @@ def fit_sprung_conditioned(
     # Stage A: heave. Regressors carry the minus sign of the force balance.
     front_sum = T["fl"] + T["fr"]
     rear_sum = T["rl"] + T["rr"]
+    window_energy = float(np.sum(taper ** 2))
+    sigma_travel = session.sigma["travel_fl"]
+    n_bins = omega.size
+    heave_noise = np.array([
+        2.0 * sigma_travel ** 2 * window_energy * n_bins,
+        2.0 * sigma_travel ** 2 * window_energy * n_bins,
+        2.0 * sigma_travel ** 2 * window_energy * float(np.sum(omega ** 2)),
+        2.0 * sigma_travel ** 2 * window_energy * float(np.sum(omega ** 2)),
+    ])
     beta, cov, res_heave = lstsq(
         [-front_sum, -rear_sum, -1j * omega * front_sum, -1j * omega * rear_sum],
         a_heave,
+        regressor_noise=heave_noise if eiv else None,
     )
     k_wf_over_m_s, k_wr_over_m_s, c_wf_over_m_s, c_wr_over_m_s = beta
 

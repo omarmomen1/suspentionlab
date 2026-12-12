@@ -376,3 +376,36 @@ floor is not a fix for it.
 The floor does not make the estimator unbiased and it is not meant to: it makes the
 printed number honest about what was measured with. Errors-in-variables is still the
 thing that would remove the bias, and it is still not built.
+
+
+## Errors-in-variables: built, correct, and not the bottleneck
+
+The conditioned fit's regressors are measured, not exact, so ordinary least
+squares attenuates each coefficient toward zero and understates its covariance.
+The corrected-score form is now in `fit_sprung_conditioned`: subtract the expected
+noise energy of each regressor from the normal matrix before solving, with the pot
+noise (0.2 mm) and the band setting that energy. It is guarded: if the correction
+would make the normal matrix indefinite the code keeps the uncorrected one rather
+than produce a negative variance.
+
+The effect is small, and that is the finding. On one session the point estimates
+move by 0.1% to 0.2% and the interval widths by 0.01%, because a 0.2 mm pot on a
+20 mm signal has a regressor signal-to-noise of about a hundred in amplitude and
+ten thousand in energy. Coverage across three sixty-session blocks, before and
+after:
+
+| block | c_wf | c_wr | I_y | I_x |
+|---|---|---|---|---|
+| 1000 | 0.93 to 0.93 | 0.98 to 0.98 | 0.93 to 0.93 | 0.82 to 0.92 |
+| 2000 | 0.95 to 0.95 | 0.93 to 0.97 | 0.80 to 0.82 | 0.83 to 0.87 |
+| 3000 | 0.90 to 0.93 | 0.92 to 0.92 | 0.82 to 0.80 | 0.87 to 0.83 |
+
+The first block looks like a fix and the third looks like the opposite. At sixty
+sessions a three-point move is inside the sampling noise, so the honest reading is
+that **EIV does not change coverage**, and the eight-of-eight in the first block is
+not a result. What EIV does is remove a bias of a tenth of a percent, which is
+smaller than the calibration bias that remains.
+
+The remaining shortfall is the calibration gain error, and EIV cannot address it: a
+scale error on a channel is not regressor noise. That is the question with the
+auditor, and the floor is the part that stands on arithmetic until it is answered.

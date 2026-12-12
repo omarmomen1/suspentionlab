@@ -311,3 +311,32 @@ def test_the_output_says_which_part_of_the_interval_is_the_sensor():
     assert loose["calibration_share"] < 0.05, (
         f"the loosest ratio should be data-limited: {loose['calibration_share']:.2f}"
     )
+
+
+def test_errors_in_variables_corrects_the_regressor_noise_and_not_the_calibration_bias():
+    """EIV is built, and it is not the thing that fixes coverage.
+
+    The pot noise is 0.2 mm on a 20 mm signal, so the corrected-score term moves
+    the point estimates by a tenth of a percent or so. The remaining shortfall is
+    the calibration gain error, which EIV does not address: a scale error on a
+    channel is not regressor noise. This test pins the distinction so that a later
+    change cannot claim EIV fixed coverage when what moved was a floor.
+    """
+    session = generate_session(TRUTH, seed=17)
+    plain = fit_sprung_conditioned(session, eiv=False)
+    corrected = fit_sprung_conditioned(session, eiv=True)
+    assert plain.ok and corrected.ok
+    for name in SPRUNG_RATIOS:
+        shift = abs(corrected.ratios[name] / plain.ratios[name] - 1.0)
+        assert shift < 0.01, (
+            f"{name} moved {100 * shift:.2f}% under EIV, which is far more than the pot "
+            "noise can justify: the correction is doing something else"
+        )
+    # And the intervals are essentially the same width, so EIV is not quietly
+    # widening them to buy coverage.
+    for name in SPRUNG_RATIOS:
+        lo_p, hi_p = plain.ci[name]
+        lo_c, hi_c = corrected.ci[name]
+        w_p = (hi_p - lo_p) / plain.ratios[name]
+        w_c = (hi_c - lo_c) / corrected.ratios[name]
+        assert abs(w_c / w_p - 1.0) < 0.05, f"{name}: EIV changed the width by more than 5%"
