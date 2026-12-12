@@ -128,8 +128,8 @@ UNSTAMPED_UNTIL_REGENERATED = {
     "docs/phase3h4_shift_energy_accounting.md": 'generated before the stamp existed; its producer needs the licensed dataset, so it cannot be regenerated here',
     "docs/phase3h4_shift_transition_validation.md": 'generated before the stamp existed; its producer needs the licensed dataset, so it cannot be regenerated here',
     "docs/phase3h4_telemetry_independence.md": 'generated before the stamp existed; its producer needs the licensed dataset, so it cannot be regenerated here',
-    "docs/phase3h_energy_balance.md": 'written before the stamp existed; its numbers were last produced at 983d92e1 on 2026-10-12, which is git history rather than page text - the exact defect this gate removes',
-    "docs/phase3h_longitudinal_forensic_report.md": 'written before the stamp existed; its numbers were last produced at 983d92e1 on 2026-10-12, which is git history rather than page text - the exact defect this gate removes',
+    "docs/phase3h_energy_balance.md": 'written before the stamp existed and last produced at 983d92e1 on 2026-10-12, which is git history rather than page text - the exact defect this gate removes; the dataset is not fetched in this environment',
+    "docs/phase3h_longitudinal_forensic_report.md": 'written before the stamp existed and last produced at 983d92e1 on 2026-10-12, which is git history rather than page text - the exact defect this gate removes; the dataset is not fetched in this environment',
     "docs/phase3h_powertrain_audit.md": 'generated before the stamp existed; its producer needs the licensed dataset, so it cannot be regenerated here',
     "docs/phase3h_validation_status.md": 'generated before the stamp existed; its producer needs the licensed dataset, so it cannot be regenerated here',
 }
@@ -261,5 +261,17 @@ if __name__ == "__main__":
     found = check_pages()
     for p in found:
         print(p)
-    print(f"{len(declared_pages())} declared, {len(UNSTAMPED_UNTIL_REGENERATED)} allowed unstamped, {len(found)} problems")
+    declared = declared_pages()
+    stamped = sum(
+        1 for rel in declared
+        if any(STAMP_RE.match(ln) for ln in (Path(__file__).resolve().parents[1] / rel).read_text(encoding="utf-8").splitlines())
+    )
+    # Declared, stamped and allowed are separate numbers on purpose. "58 declared, 58 allowed, 0 problems"
+    # reads as health; the true sentence is that nothing in this tree is stamped and the ceiling is the
+    # whole population. The pass condition is unchanged - only the sentence is.
+    print(
+        f"{len(declared)} declared, {stamped} stamped, "
+        f"{len(UNSTAMPED_UNTIL_REGENERATED)} allowed unstamped (ceiling {UNSTAMPED_CEILING}), "
+        f"{len(found)} problems"
+    )
     sys.exit(1 if found else 0)
