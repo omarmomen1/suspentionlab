@@ -62,10 +62,22 @@ Widening to 40 Hz raises the residual by half; narrowing to 15 Hz doubles the re
 ARB bias, because that information lives higher. 25 Hz is the compromise and it is
 where the code says so.
 
-**Errors-in-variables is not built.** The regressor noise grows with omega while the
-accelerometer noise does not, which biases the damping low; the proper treatment is
-EIV with the pot noise model, and that is named in the docstring where the band is
-defined rather than left as a surprise.
+**Errors-in-variables is built and measured, and it does not change coverage.** The
+regressor noise grows with omega while the accelerometer noise does not, which biases
+the damping low, and that was the one correction that could have closed the interval
+gap. It is now implemented as corrected-score on the heave regressors: each
+regressor's expected noise energy is subtracted from the normal matrix before
+solving, with the energy set by the 0.2 mm pot noise and the band, and a guard that
+keeps the uncorrected matrix if the correction would make it indefinite rather than
+printing a negative variance. It moves point estimates by 0.1-0.2% and interval
+widths by 0.01%, because the regressor amplitude signal-to-noise is about 100 and the
+energy signal-to-noise about 10^4, so the attenuation it corrects was never large.
+Across three 60-session blocks seven of eight parameters still cover. One block
+reached eight of eight and it is not reported as a result: a three-point move at 60
+sessions is inside sampling noise and the third block moves the other way. The
+remaining shortfall is a calibration gain error, which is a scale error on a channel
+rather than regressor noise, so this correction cannot reach it by construction. The
+0.54% calibration floor was not widened to produce any of this.
 
 ## The conditioned fit does NOT fix the ARB split
 
@@ -112,7 +124,7 @@ and longitudinal parameter; tyre relaxation length.
 
 ## Tests
 
-22 pass in 24 s. They assert structure and rates rather than fitted values: the
+25 pass in 24 s. They assert structure and rates rather than fitted values: the
 scale symmetry of both models, rank 5 of 6 without an anchor and 4 of 5 with an
 unknown road, both refusals, the lack-of-fit false-positive rate, the falsification
 detection rate, the 0.1% alignment threshold, the three-run session shape, both
