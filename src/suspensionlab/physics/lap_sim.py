@@ -2063,6 +2063,12 @@ class ClosedLoopSimResult:
         }
 
 
+# The cyclic closure tolerance, in m/s: a lap counts as closed when |v(0) - v(end)| is at or below it.
+# It lives here so the solver, the warning it writes and the tests that check it all read one name; a
+# tolerance written twice is two facts that can drift apart.
+CYCLIC_CLOSURE_TOLERANCE_MS = 0.01
+
+
 def simulate_lap(
     vehicle: Optional[Union[LapSimVehicle, VehicleParameters, Dict[str, Any]]] = None,
     track: Optional[Union[str, List[TrackSegment]]] = "spa",
@@ -2308,7 +2314,7 @@ def simulate_lap(
         v_sol[-1] = v_closed
 
     # Wave 14 item 1: convergence is the cyclic closure residual, not an assumption.
-    CYCLIC_TOL_MS = 0.01
+    CYCLIC_TOL_MS = CYCLIC_CLOSURE_TOLERANCE_MS
     solver_converged = True
     solver_warnings: List[str] = []
     if is_closed:
