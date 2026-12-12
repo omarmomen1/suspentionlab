@@ -22,6 +22,7 @@ export type RecipientBadge =
   | { kind: "verified"; label: string; reason: string }
   | { kind: "tampered"; label: string; reason: string }
   | { kind: "unsealed_server_run"; label: string; reason: string }
+  | { kind: "server_executed_reference_gap"; label: string; reason: string }
   | { kind: "client_asserted"; label: string; reason: string };
 
 /** Why a record written before the params_hash fix can carry no provable seal. */
@@ -38,6 +39,17 @@ export const LEGACY_RESULT_REASON =
 export const LEGACY_PAYLOAD_REASON =
   "This record was created before the report hash covered its own parameters and results, so " +
   "neither can be checked against it. Nothing here says the contents moved.";
+
+/**
+ * Why a server-executed run can read as unproven without the reader being told the engine did
+ * not make it. A trial's seeded run carries no tyre reference and no telemetry reference, so the
+ * report cannot be tied to a dataset. That is a gap in the run's lineage, not in who ran it, and
+ * the sentence the recipient reads has to say which of the two they have.
+ */
+export const MISSING_REFERENCES_REASON =
+  "This run was executed by the server, and its contents are the engine's own output. Some " +
+  "reference metadata is not set on the run (a tyre or telemetry reference, for example), so the " +
+  "report cannot be tied to a specific dataset. The contents are not client-supplied.";
 
 /** Why a server-executed share can carry no seal. The sender reads the same fact. */
 export const NO_ARTIFACT_REASON =
@@ -60,6 +72,16 @@ export function recipientProvenanceBadge(prov: ShareProvenanceView | undefined):
   // rather than the first.
   if (prov?.status === "unverified_no_artifact") {
     return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: NO_ARTIFACT_REASON };
+  }
+
+  // The server ran it and sealed it; the run is missing reference metadata. Calling that
+  // client-asserted told a buyer the demo report was theirs, not the engine's.
+  if (prov?.status === "server_executed_missing_references") {
+    return {
+      kind: "server_executed_reference_gap",
+      label: "SERVER-EXECUTED, REFERENCES INCOMPLETE",
+      reason: MISSING_REFERENCES_REASON,
+    };
   }
   if (prov?.status === "unverified_legacy_params") {
     return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_PARAMS_REASON };
