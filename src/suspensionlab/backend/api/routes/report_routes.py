@@ -1091,6 +1091,7 @@ async def share_report_endpoint(
     await db.refresh(rep)
 
     from suspensionlab.backend.core.share_provenance import reported_share_provenance
+    from suspensionlab.backend.core.share_provenance import share_message
 
     share_provenance = reported_share_provenance(
         rep.provenance, getattr(rep, "artifact_hash", None)
@@ -1103,12 +1104,11 @@ async def share_report_endpoint(
         # before the rule existed told the caller "verified" while the public page reported it
         # unsealed. One rule, both surfaces.
         "provenance": share_provenance,
-        "message": (
-            "Report shared with verified backend token."
-            if share_provenance == "verified"
-            else "Report shared without a hash seal: no artifact hash is on record for this "
-                 "report, so the file's integrity is not provable from the link."
-        ),
+        # One sentence per state, from the same map the share route reads. This route used to
+        # branch on "verified" and send every other state, including the server-executed
+        # reference-gap state, to a sentence saying no artifact hash was on record - which is
+        # false for a share whose row carries one and whose public page prints it.
+        "message": share_message(share_provenance),
     }
 
 
