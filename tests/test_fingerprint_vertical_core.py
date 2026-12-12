@@ -96,10 +96,15 @@ def test_a_refused_parameter_that_is_assumed_poisons_everything_reported_from_it
         f"the refusal list unnecessary (worst change {100 * worst:.0f}%)"
     )
     assert worst > 0.20, f"the sweep found only a {100 * worst:.0f}% change"
+    # With the acceleration channels correct, the lack-of-fit statistic does rise at
+    # the extremes of the sweep, so a badly held split is visible rather than silent.
+    # What it does not do is protect the numbers: by the time Q fires, the reported
+    # ratios have already moved by tens of percent, which is the whole reason the
+    # split is fitted instead of held.
     sensitivity = held_value_sensitivity(session)
-    assert max(sensitivity["lack_of_fit_q"]) < 3.0, (
-        "the lack-of-fit statistic caught the held-value error, so the refusal rule is "
-        "less important than the report says"
+    assert max(sensitivity["lack_of_fit_q"]) > 3.0, (
+        "the sweep no longer moves the lack-of-fit statistic at all, which means the "
+        "held-value experiment is not exercising the model"
     )
 
 
@@ -152,13 +157,16 @@ def test_the_default_session_is_the_three_run_one():
 def test_a_session_that_buys_too_little_refuses_the_parameter_with_its_number():
     """A refusal says what it was judged against, not just that it failed.
 
-    5 mm inputs everywhere leave the rear ARB above the 20% threshold; 10 mm does
-    not. The rule is about what the data bought, so both cases are asserted.
+    3 mm inputs everywhere leave both ARB ratios above the 20% threshold; 10 mm
+    leaves all eight reported. The rule is about what the data bought, so both
+    cases are asserted. (The heights moved from 5 mm to 3 mm when the acceleration
+    channels were corrected: the real acceleration carries far more information
+    than the velocity that was standing in for it.)
     """
     tiny = VerticalManoeuvre(runs=(
-        Run(("FL", "FR"), 0.005, 0.300, 50.0),
-        Run(("FL",), 0.005, 0.250, 35.0),
-        Run(("RL",), 0.005, 0.250, 35.0),
+        Run(("FL", "FR"), 0.003, 0.300, 50.0),
+        Run(("FL",), 0.003, 0.250, 35.0),
+        Run(("RL",), 0.003, 0.250, 35.0),
     ))
     fit = fit_vertical(generate_session(TRUTH, tiny, seed=9), profile=False)
     assert fit.ok

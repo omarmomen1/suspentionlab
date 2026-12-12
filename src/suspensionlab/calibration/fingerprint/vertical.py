@@ -184,9 +184,12 @@ def _output_matrices(params: FullCarParams) -> tuple[np.ndarray, np.ndarray, np.
     # through tyre damping, which is zero here, but the column keeps the shape
     # honest if a car with tyre damping is ever fitted).
     B8 = np.hstack([B, np.zeros((B.shape[0], 4))])
-    # accelerations come straight out of the state derivative
-    C_acc = A[0:7, :]
-    D_acc = B8[0:7, :]
+    # Accelerations come out of the derivative of the velocity half of the state:
+    # the state is [q(7), q_dot(7)], so rows 0-6 of A x + B u are the velocities
+    # and rows 7-13 are the accelerations. Using rows 0-6 here labelled a velocity
+    # as an acceleration and put the wrong noise model on it.
+    C_acc = A[7:14, :]
+    D_acc = B8[7:14, :]
     C = np.vstack([C_travel, C_acc])
     D = np.vstack([np.zeros((4, 8)), D_acc])
     return A, B8, C, D
