@@ -118,6 +118,19 @@ unknown road, both refusals, the lack-of-fit false-positive rate, the falsificat
 detection rate, the 0.1% alignment threshold, the three-run session shape, both
 sides of the 20% refusal threshold, and the conditioned fit's parameter vector.
 
+## The conditioned fit's intervals are not yet trustworthy
+
+Sixty sessions, every fit succeeding, coverage of the 95% interval against a mean
+width: k_wf 0.97 at 17.7%, k_wr 0.98 at 7.3%, c_wf 0.82 at 3.0%, c_wr 0.65 at
+1.3%, k_arb_f 0.93 at 21.7%, k_arb_r 0.98 at 59.6%, I_y 0.62 at 1.4%, I_x 0.77 at
+2.7%.
+
+The tight ones under-cover. The mechanism is errors-in-variables: the pot noise is
+amplified by omega in the derivative, so the regressor is not noise-free, which
+biases the coefficients and makes the covariance too small. Until that is built,
+the honest statement is that the point estimates are good to a few percent and the
+intervals are not to be quoted.
+
 ## Known gaps
 
 - The joint (non-conditioned) fit under-covers on c_wf, c_wr and I_y: with the

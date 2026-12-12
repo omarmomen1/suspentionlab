@@ -316,3 +316,35 @@ dominated by the springs, so the ARB is a small residual of two large terms and 
 0.6% error in k_wr moves it by 26%. That is the collinearity that makes the roll
 stiffness *distribution* unrefusable, and it is why that distribution stays on the
 refusal list while the roll *totals* do not.
+
+## The conditioned fit's intervals are not yet trustworthy either
+
+Sixty sessions, same car, every fit succeeding:
+
+| ratio | coverage of the 95% interval | mean interval width |
+|---|---|---|
+| k_wf/m_s | 0.97 | 17.7% |
+| k_wr/m_s | 0.98 | 7.3% |
+| c_wf/m_s | 0.82 | 3.0% |
+| c_wr/m_s | 0.65 | 1.3% |
+| k_arb_f/m_s | 0.93 | 21.7% |
+| k_arb_r/m_s | 0.98 | 59.6% |
+| I_y/m_s | 0.62 | 1.4% |
+| I_x/m_s | 0.77 | 2.7% |
+
+The pattern is the same one the quarter car taught, at a finer scale: the
+parameters whose intervals are tight are the ones that under-cover. Damping and
+pitch inertia are recovered to a fraction of a percent and their intervals are
+1.3% to 3% wide, but the error distribution is shifted by a tenth to two tenths of
+a percent and the interval assumes white noise on a regression whose regressors are
+themselves noisy.
+
+The mechanism has a name and it is already in the code: errors-in-variables. The
+pot noise is amplified by omega in the derivative, so the regressor is not
+noise-free, which biases the coefficients toward zero and makes the covariance too
+small. The wide-interval parameters over-cover (0.98 at 60% width) for the same
+reason in reverse: their bias is small next to their scatter.
+
+So the conditioned fit is a better estimator and its intervals are not yet an
+honest instrument. Until EIV is built, the honest statement is: the point estimates
+are good to a few percent and the intervals are not to be quoted.
