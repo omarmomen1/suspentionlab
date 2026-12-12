@@ -1,3 +1,4 @@
+import asyncio
 from fastapi import APIRouter, HTTPException, Depends
 from sqlalchemy.ext.asyncio import AsyncSession
 import logging
@@ -6,7 +7,14 @@ import numpy as np
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key, require_permission, require_plan
 from suspensionlab.backend.security.permissions import Permission
-from suspensionlab.backend.core.compute_governance import bounded_run, assert_user_concurrency, meter_simulation
+from suspensionlab.backend.core.compute_governance import (
+    SYNC_SOLVE_DEADLINE_S,
+    SYNC_SOLVE_TOO_HEAVY,
+    assert_simulation_quota,
+    assert_user_concurrency,
+    bounded_run,
+    record_simulation_usage,
+)
 from suspensionlab.shared.models import FullCarSimulateRequest, PlanTier
 from suspensionlab.physics.arb_units import full_car_arb_from_wheel_rates
 from suspensionlab.physics.full_car import FullCarParams, FourCornerRoadProfile, FullCarDivergedError
@@ -31,8 +39,10 @@ async def simulate_full_car(
 ):
     try:
         await assert_user_concurrency(db, str(user.user_id), getattr(user, "plan", "FREE"))
-        # Pass B: record usage (Redis primary, DB fallback) so the meter reflects actual runs.
-        await meter_simulation(db, str(user.user_id), str(getattr(user, "plan", "FREE")))
+        # Refuse before the work, charge after the answer. The run used to be metered here,
+        # before the solve, so a solve the proxy cut at 30 s still cost the user a run for an
+        # answer they never received.
+        await assert_simulation_quota(db, str(user.user_id), str(getattr(user, "plan", "FREE")))
         pdump = payload.params.model_dump()
         # Wave 11 item 1: no silent 30% asymmetry. A default run is symmetric.
         asymmetry = pdump.pop("road_asymmetry", 1.0)
@@ -62,7 +72,9 @@ async def simulate_full_car(
             z_rrl=z_road_r,
             z_rrr=z_road_rr
         )
-        raw_res = await bounded_run(run_full_car_analysis_hd, p, profile, timeout=45.0, model="full_car")
+        raw_res = await bounded_run(
+            run_full_car_analysis_hd, p, profile, timeout=SYNC_SOLVE_DEADLINE_S, model="full_car"
+        )
         res_dict = _serialize_numpy(raw_res)
         # Wave 11 item 1: echo the excitation actually used so the page can show it.
         # Wave 11 item 2: state where roll and load transfer come from.
@@ -80,6 +92,8 @@ async def simulate_full_car(
         })
         res_dict["metadata"] = meta
         res_dict["road_asymmetry"] = float(asymmetry)
+        # The answer exists, so this run is charged: once, and only now.
+        await record_simulation_usage(db, str(user.user_id))
         return res_dict
     except HTTPException:
         raise
@@ -91,8 +105,13 @@ async def simulate_full_car(
             status_code=422,
             detail={"code": FullCarDivergedError.status, "message": str(e)},
         )
-    except TimeoutError:
-        raise HTTPException(status_code=504, detail="Full-car simulation timed out.")
+    except (asyncio.TimeoutError, TimeoutError):
+        # bounded_run re-raises asyncio.TimeoutError, which on this interpreter is not the
+        # builtin TimeoutError: catching only the builtin sent a real timeout to the generic
+        # handler, so a solve that ran out of time was reported as bad parameters.
+        # Not "timed out": this route stopped itself well inside the proxy's own limit, so the
+        # client has an answer it can act on instead of a cut connection. Nothing was charged.
+        raise HTTPException(status_code=504, detail=SYNC_SOLVE_TOO_HEAVY)
     except Exception as e:
         logger.exception("Unhandled error in /simulate/full-car: %s", e)
         raise HTTPException(status_code=400, detail="Full-car simulation failed. Check the submitted parameters and try again.")
