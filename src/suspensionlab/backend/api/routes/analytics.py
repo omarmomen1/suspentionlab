@@ -72,11 +72,20 @@ async def analyze_verdict(payload: VerdictRequest):
         optimizer_output = payload.optimizer_output.model_dump()
         
         verdict = generate_setup_verdict(result, optimizer_output, params)
+        # Popped because it is not part of VerdictResponse: an overdamped setup has no damping ratio
+        # for the verdict to judge, so the ratio rule did not run and the response has to say so
+        # rather than leave a score that reads as if every rule had been applied.
+        damping_ratio_defined = verdict.pop("damping_ratio_defined", True)
         # decision_engine's hardware-architecture rule needs both halves: the
         # modal separation f_n_u/f_n_s (supplied) and the unsprung-to-sprung mass
         # ratio (only knowable from params). With params absent the mass-ratio
         # half cannot run, and the score silently reflects a different setup.
         not_evaluated = []
+        if not damping_ratio_defined:
+            not_evaluated.append(
+                "The damping-ratio check (target 0.35-0.45) was not applied: the setup is "
+                "overdamped, so no damping ratio is defined for it and none was computed."
+            )
         if params is None:
             not_evaluated.append(
                 "Hardware architecture was only partly evaluated: params was not "
