@@ -43,7 +43,7 @@ from typing import Any, Dict, List
 
 import pytest
 from sqlalchemy import select
-from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import Base
 from suspensionlab.backend.database.models.evidence_graph import (
@@ -94,17 +94,9 @@ from suspensionlab.backend.services.phase3m_case_service import Phase3MCaseServi
 
 
 @pytest.fixture
-async def p43_db():
-    """In-memory SQLite async database with complete schema for Phase 4.3 testing."""
-    engine = create_async_engine("sqlite+aiosqlite:///:memory:", echo=False)
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
-
-    session_factory = async_sessionmaker(engine, expire_on_commit=False, class_=AsyncSession)
-    async with session_factory() as session:
-        yield session
-
-    await engine.dispose()
+async def p43_db(pg_session: AsyncSession):
+    """Runs on DATABASE_URL; see pg_session for why this cannot be SQLite."""
+    yield pg_session
 
 
 def _make_telemetry_session(
