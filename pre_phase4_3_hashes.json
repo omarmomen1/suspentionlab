@@ -77,7 +77,7 @@
         "src/suspensionlab/physics/solver_contract.py": "12f5f5f75960882a49435fc40bf5871215a3b359071ce0d1ed999d593914c2c3",
         "src/suspensionlab/physics/solvers.py": "3f7ceb98455da0e1ef6e26b2a1e946651221166f19cbc1beb18d3abc87ddff79",
         "src/suspensionlab/physics/surrogate_models.py": "f5fa528a8ee793c980e25e05144389272ba37493e828d10e8d623404a1affac2",
-        "src/suspensionlab/physics/suspension_aero_coupling.py": "dbab6610f2483dc166ebf0d42cd9c8d62718cdeb2662cf50858c62df5f73591b",
+        "src/suspensionlab/physics/suspension_aero_coupling.py": "6000931915bc64d6d97f99c9e5b6c04ba9d7440c6c2f94b614199aa885295d7b",
         "src/suspensionlab/physics/telemetry_analysis.py": "54bea6c45bed3633a8a4a2f4b8b390267c46e0046924a9325c1eff3d4d041e4a",
         "src/suspensionlab/physics/telemetry_dataset.py": "599e84fc02a0597fb567c1244a713ed2e3345aae4370ec3fc7d83c4495a6d82e",
         "src/suspensionlab/physics/telemetry_decimation.py": "71a6532bb9ad691a865ff824d4d44ff8f16053d0c2b4b03e237e390d87b00cf3",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_aero_domain_docstrings_notes": "Both check_bounds docstrings in suspension_aero_coupling.py described the operating domain as a validated wind tunnel domain: AeroGridMap5D.check_bounds said 'the validated 5D wind tunnel/CFD domain' and MultidimensionalAeroMap.check_bounds said 'the validated wind tunnel domain (front RH >= 20mm)'. docs/phase3h_aero_model_disclosure.md section 4, published in #633, says no output of the Phase 3H run may be described as validated, certified or wind-tunnel-backed, and that no ride-height figure is a statement that the model was inside a range where it is known to be right. Nothing in the file cites a wind tunnel source for the 20.0-120.0 mm interval, so the docstrings now call it a modelling domain and point at the disclosure. Docstrings only: no coefficient, bound, solver path or number changed.",
+        "wave_aero_domain_docstrings_previous_hashes": {
+            "src/suspensionlab/physics/suspension_aero_coupling.py": "dbab6610f2483dc166ebf0d42cd9c8d62718cdeb2662cf50858c62df5f73591b"
+        },
         "lapsim_closure_residual_on_the_wire_notes": "Re-certification, single-purpose: the lap engine's result contract now carries the numbers the convergence verdict was judged on - closure_residual_ms (|v(0) - v(end)| measured before the cyclic ends are made equal), cyclic_passes_used and cyclic_tolerance_ms - so a consumer sees the figure and not only the verdict. No computation changed: each field is a copy of a value the solver already computed at the site where it decided solver_converged, so the pin moved because the module's text did. tests/test_lapsim_closure_residual_on_the_wire.py proves the published residual is the solver's own residual rather than a recomputation in the route.",
         "lapsim_closure_residual_on_the_wire_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "c9680c8c2bf12e8095b43b2063c5fbbd0e63840f9316fa1d3a36c7ea81e3c2f8"
