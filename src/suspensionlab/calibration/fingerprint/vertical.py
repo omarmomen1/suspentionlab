@@ -373,6 +373,7 @@ __all__ = [
     "TYRE_RATIOS",
     "REFUSALS",
     "held_value_sensitivity",
+    "hold_is_safe",
     "information_by_band",
     "specific_damper_map",
     "RATIO_BOUNDS",
@@ -475,7 +476,11 @@ def fit_vertical(
     """Fit the scale-free ratios of the 7-DOF vertical model to one session.
 
     Absolute mass is not fitted and not reported: the model is scale invariant, so
-    the ratios are everything the data can support. A fit that leaves the
+    the ratios are everything the data can support. The scale direction is a pure
+    gauge freedom: the Fisher matrix is singular along it, so estimating it gives
+    a flat valley, a drifting optimiser and a Hessian that means nothing. The
+    answer is to reparameterise into the invariant ratios, which is what this
+    function does, not to bound the gauge parameter and hope. A fit that leaves the
     physical box, or whose standard errors exceed 500%, is refused.
     """
     from scipy.optimize import least_squares
@@ -705,6 +710,26 @@ def specific_damper_map(fit: VerticalFit, geometry: Geometry) -> dict:
             "to_newtons": "multiply the specific force by the corner's sprung mass",
         }
     return out
+
+
+def hold_is_safe(
+    session: VerticalSession,
+    tolerance: float = 0.03,
+    factors: tuple[float, ...] = (0.6, 0.8, 1.0, 1.25, 1.6),
+) -> tuple[bool, float]:
+    """May a refused parameter be held at a nominal? Only if a sweep proves it.
+
+    The rule the auditor set: fix a nuisance only if moving it across its whole
+    physical range changes every printed parameter by less than a small fraction
+    of tolerance, 2 to 3 percent. This runs that sweep and returns the verdict
+    with the worst change it found, so the decision is a measurement rather than a
+    preference. The tyre/mass split fails it by two orders of magnitude.
+    """
+    sensitivity = held_value_sensitivity(session, factors=factors)
+    worst = max(
+        abs(v) for v in sensitivity["spread_by_parameter"].values() if np.isfinite(v)
+    ) if sensitivity["spread_by_parameter"] else float("inf")
+    return (worst <= tolerance, float(worst))
 
 
 def held_value_sensitivity(

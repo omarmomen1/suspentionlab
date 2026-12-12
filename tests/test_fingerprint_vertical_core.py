@@ -19,6 +19,7 @@ from suspensionlab.calibration.fingerprint.vertical import (
     fit_vertical,
     generate_session,
     held_value_sensitivity,
+    hold_is_safe,
     simulate,
     specific_damper_map,
 )
@@ -89,12 +90,13 @@ def test_a_refused_parameter_that_is_assumed_poisons_everything_reported_from_it
     percent while the lack-of-fit statistic stays near 1, so the error is silent.
     """
     session = generate_session(TRUTH, seed=3)
-    sensitivity = held_value_sensitivity(session)
-    worst = max(sensitivity["spread_by_parameter"].values())
-    assert worst > 0.20, (
-        "holding the refused split at a nominal barely moves the reported ratios, which "
-        f"would mean the rule in the refusal list is unnecessary (worst spread {worst:.2f})"
+    safe, worst = hold_is_safe(session, tolerance=0.03)
+    assert not safe, (
+        "the sweep says the split may be held to within 3%, which would make the rule in "
+        f"the refusal list unnecessary (worst change {100 * worst:.0f}%)"
     )
+    assert worst > 0.20, f"the sweep found only a {100 * worst:.0f}% change"
+    sensitivity = held_value_sensitivity(session)
     assert max(sensitivity["lack_of_fit_q"]) < 3.0, (
         "the lack-of-fit statistic caught the held-value error, so the refusal rule is "
         "less important than the report says"
