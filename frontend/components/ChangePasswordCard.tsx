@@ -1,6 +1,8 @@
 "use client";
 import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { apiFetch } from "../lib/api";
+import { useAuth } from "../contexts/AuthContext";
 
 /**
  * Change the signed-in account's password from Settings > Security & Sessions.
@@ -107,6 +109,8 @@ export default function ChangePasswordCard() {
   const [next, setNext] = useState("");
   const [confirm, setConfirm] = useState("");
   const [busy, setBusy] = useState(false);
+  const { logout } = useAuth();
+  const router = useRouter();
   const inFlight = useRef(false);
   const [problem, setProblem] = useState<ChangePasswordProblem | null>(null);
   const [changed, setChanged] = useState<string | null>(null);
@@ -152,6 +156,11 @@ export default function ChangePasswordCard() {
       setCurrent("");
       setNext("");
       setConfirm("");
+      // The server ended the session this browser was using, so end it here too rather than
+      // leaving a signed-in shell behind a session the account no longer has. The login page
+      // carries the same sentence, so the reader sees it after the redirect.
+      await logout();
+      router.replace("/auth/login?password_changed=1");
     } catch {
       setProblem({
         field: null,

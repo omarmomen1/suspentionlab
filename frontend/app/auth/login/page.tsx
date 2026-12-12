@@ -15,6 +15,9 @@ export default function LoginPage() {
   const [showPwd,  setShowPwd]  = useState(false);
   const [loading,  setLoading]  = useState(false);
   const [error,    setError]    = useState<string | null>(null);
+  // Set by the change-password card, which signs the browser out because the server ended the
+  // session it was using. The sentence is the one the card shows before it redirects here.
+  const [notice,   setNotice]   = useState<string | null>(null);
   const checkedRef = useRef(false);
 
   // The middleware used to bounce this page on any signature-valid cookie, including a
@@ -22,6 +25,14 @@ export default function LoginPage() {
   // a live session goes where the visitor was headed; a refused cookie is cleared here
   // through the existing clear-cookie route so the form is actually usable.
   useEffect(() => {
+    if (typeof window !== "undefined") {
+      const changed = new URLSearchParams(window.location.search).get("password_changed");
+      if (changed) {
+        setNotice(
+          "Password changed. Every session on this account was ended, including the one you changed it from. Sign in with the new password.",
+        );
+      }
+    }
     if (checkedRef.current) return;
     checkedRef.current = true;
     const redirect = typeof window !== "undefined"
@@ -117,6 +128,17 @@ export default function LoginPage() {
             </button>
           </div>
         </div>
+
+        {notice && (
+          <div
+            role="status"
+            aria-live="polite"
+            data-testid="password-changed-notice"
+            className="text-xs text-signal bg-signal/10 border border-signal/30 rounded-lg px-3 py-2"
+          >
+            {notice}
+          </div>
+        )}
 
         {error && (
           <div
