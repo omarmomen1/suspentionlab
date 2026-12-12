@@ -396,15 +396,18 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
         return d
     # Wave 14 item 1: never let a non-converged or incomplete closed-loop solve
     # read as a lap time. lap_completed / solver_converged come from the solver.
-    if not getattr(result, "lap_completed", True) or not getattr(result, "solver_converged", True):
+    # Identity tests, not truthiness: a result that states no convergence verdict (None) is not a
+    # refusal, and must not be turned into one here. Only False refuses.
+    if getattr(result, "lap_completed", True) is False or getattr(result, "solver_converged", None) is False:
         _coords, _unavailable = _track_coordinates_or_reason(result.distances, result.curvatures)
         d = {
             "status": "terminated" if not getattr(result, "lap_completed", True) else "not_converged",
             "model_version": result.model_version,
             "lap_completed": bool(getattr(result, "lap_completed", True)),
             # An aborted run is not a converged run, whatever the iteration said.
-            "solver_converged": bool(
-                getattr(result, "solver_converged", True) and getattr(result, "lap_completed", True)
+            "solver_converged": (
+                None if getattr(result, "solver_converged", None) is None
+                else bool(getattr(result, "solver_converged") and getattr(result, "lap_completed", True))
             ),
             "solver_warnings": list(getattr(result, "solver_warnings", []) or []),
             # The figure the verdict was measured on, on the failure path too: a refusal that does not
@@ -486,7 +489,7 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
             "ggv_type":           getattr(result, "ggv_type", "INTERPOLATED_PRE_COMPUTED"),
         },
         # Diagnostics and transparency metadata
-        "solver_converged":    result.solver_converged,
+        "solver_converged":    getattr(result, "solver_converged", None),
         "solver_warnings":     result.solver_warnings,
         # What the verdict was measured on. A converged run reports the residual it reached; an open
         # circuit reports None because no cyclic closure is required.

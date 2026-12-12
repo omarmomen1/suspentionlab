@@ -2548,6 +2548,17 @@ class TransientManeuverResult:
             },
             "provenance": self.provenance,
             "validity_record": self.validity_record.to_dict() if self.validity_record and hasattr(self.validity_record, "to_dict") else None,
+            # A transient maneuver has no lap to close, so no convergence verdict applies. Saying
+            # None rather than True is the difference between "unknown" and "converged": a boolean
+            # here used to come from a serialiser default, which read as a verdict nobody produced.
+            "solver_converged": None,
+            "verdict_basis": (
+                "No convergence verdict applies: this is a transient maneuver solver, not a "
+                "closed-loop lap. There is no seam to close, so no closure residual exists for this run."
+            ),
+            "closure_residual_ms": None,
+            "cyclic_passes_used": None,
+            "cyclic_tolerance_ms": None,
         }
 
 

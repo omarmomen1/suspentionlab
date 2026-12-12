@@ -33,7 +33,7 @@
         "src/suspensionlab/physics/decision_engine.py": "5603087edeec65131e065ea334dbb6190ae8d04e10ab3497d6e469192ea42def",
         "src/suspensionlab/physics/digital_twin.py": "e7ae267b2c6332033f0b6f0363502fe8cbd8797ef3994e50c1cc292aca969904",
         "src/suspensionlab/physics/domain_admissibility.py": "3e520b5f60b5e312a643f6857793577fa7a83fd74495fbad5ff68d0ee9b3c094",
-        "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
+        "src/suspensionlab/physics/dynamic_lap_sim.py": "eae03e72313fd8da6b608919e6d3c5f2b286e5415a6d15aaf3d9a4fcb90258dd",
         "src/suspensionlab/physics/engine_torque_model.py": "54e8cc611cdea64de52da11c8a3512d7cd3267ac01d75d80f494e013d62ddfd5",
         "src/suspensionlab/physics/engineering_failure.py": "c04dc2c105724fbc4330971ba29c123d0866236c16153c97489f5b24823716f1",
         "src/suspensionlab/physics/engineering_git.py": "5af05e9ce4aba4f25d096420f3917966943535ad48582f0a8be0d738c4bf216e",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "maneuver_verdict_basis_notes": "Re-certification, single-purpose: the transient maneuver result now states that no convergence verdict applies to it, and the shared serialiser no longer manufactures one from a default. No integration arithmetic changed; the module's serialiser text did, so its pin moves.",
+        "maneuver_verdict_basis_previous_hashes": {
+            "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"
+        },
         "lapsim_closure_residual_on_the_wire_notes": "Re-certification, single-purpose: the lap engine's result contract now carries the numbers the convergence verdict was judged on - closure_residual_ms (|v(0) - v(end)| measured before the cyclic ends are made equal), cyclic_passes_used and cyclic_tolerance_ms - so a consumer sees the figure and not only the verdict. No computation changed: each field is a copy of a value the solver already computed at the site where it decided solver_converged, so the pin moved because the module's text did. tests/test_lapsim_closure_residual_on_the_wire.py proves the published residual is the solver's own residual rather than a recomputation in the route.",
         "lapsim_closure_residual_on_the_wire_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "c9680c8c2bf12e8095b43b2063c5fbbd0e63840f9316fa1d3a36c7ea81e3c2f8"
