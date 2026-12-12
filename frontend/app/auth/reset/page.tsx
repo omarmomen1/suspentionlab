@@ -53,12 +53,11 @@ function ResetForm() {
         setPassword("");
         setConfirm("");
       } else {
+        // One message for every refusal. The service distinguishes an invalid token from an
+        // already-used one, and repeating that here would turn this page into the oracle the
+        // endpoint stopped being. A token that never existed and one that expired read the same.
         setIsSuccess(false);
-        setMessage(
-          typeof body?.detail === "string" && body.detail
-            ? body.detail
-            : "That reset link could not be used. Request a new one."
-        );
+        setMessage("That reset link could not be used. Request a new one.");
       }
     } catch {
       setIsSuccess(false);
