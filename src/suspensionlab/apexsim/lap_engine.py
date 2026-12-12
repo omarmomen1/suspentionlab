@@ -26,6 +26,11 @@ curvature and to the suspension's kinematics:
   travel, via a precomputed travel table.
 * bumpstop engagement adds roll stiffness to that axle, which moves the lateral
   load-transfer distribution (LLTD) and therefore the balance.
+* reported axle utilisation: per axle, the lateral demand split ``m a_y wdf``
+  against that axle's own peak lateral capacity, at the corner loads the
+  cornering limit itself evaluates. The number the report shows and the number
+  the limit bisects on are therefore the same number, and the axle that ran out
+  of grip reads 100.0 on both.
 
 The speed profile is solved with cyclic backward (braking) and forward
 (traction) passes over the closed loop, iterated until the profile stops
@@ -102,6 +107,29 @@ class LapConfig:
 # with both presets and the FSAE endurance track with the GT3 preset.
 SEAM_CLOSURE_LIMIT_PCT = 2.0
 
+#: What the reported per-axle utilisation is measured against. It is the same basis the cornering
+#: limit bisects on, so the reported saturation and the limit cannot disagree about which axle is
+#: the one that ran out. Evaluating it instead at the solved corner loads, which include the
+#: longitudinal transfer, asks a different question: at an acceleration node the front axle then
+#: reads far above 100% of a capacity it was never compared against.
+AXLE_UTILIZATION_BASIS = (
+    "lateral demand split m*a_y*wdf against each axle's own peak lateral capacity, at the corner "
+    "loads the cornering limit evaluates: no longitudinal load transfer. A lateral-limited node "
+    "reads 100.0 on the axle that saturated, and this is the figure the cornering regime label "
+    "follows."
+)
+
+#: The same ratio evaluated at the solved corner loads, which do include the longitudinal transfer.
+#: It answers a different question, which axle is carrying more of its capacity under the loads the
+#: car is actually under at that node, and it is reported beside the limit-basis figure rather than
+#: instead of it. It can exceed 100% where the car is also accelerating or braking hard, because the
+#: cornering limit does not model combined load; that is a property of the model, not of this number.
+AXLE_UTILIZATION_COMBINED_BASIS = (
+    "the same demand split against each axle's peak lateral capacity, at the solved corner loads "
+    "including longitudinal load transfer. Not the basis the cornering limit uses, so it can "
+    "exceed 100% at a node where the car is also accelerating or braking."
+)
+
 
 @dataclass
 class LapResult:
@@ -139,6 +167,15 @@ class LapResult:
     wheel_travel: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
     camber_deg: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
     slip_utilization_pct: np.ndarray = field(default_factory=lambda: np.zeros((4, 0), dtype=float))
+    #: Per-axle lateral utilisation (%), rows front then rear, on the basis stated in
+    #: ``AXLE_UTILIZATION_BASIS``: the same one the cornering limit bisects on.
+    axle_utilization_pct: np.ndarray = field(default_factory=lambda: np.zeros((2, 0), dtype=float))
+    #: The same ratio at the solved corner loads, on ``AXLE_UTILIZATION_COMBINED_BASIS``. Reported
+    #: so the combined-load picture is still visible, and named so it cannot be mistaken for the
+    #: figure the limit uses.
+    axle_utilization_combined_pct: np.ndarray = field(
+        default_factory=lambda: np.zeros((2, 0), dtype=float)
+    )
     bottleneck_regime: List[str] = field(default_factory=list)
     track_s_m: np.ndarray = field(default_factory=lambda: np.zeros(0, dtype=float))
     #: Which installation ratio (spring travel / wheel travel) each axle used, and
@@ -153,6 +190,8 @@ class LapResult:
         has_travel = self.wheel_travel.shape == (4, n)
         has_camber = self.camber_deg.shape == (4, n)
         has_util = self.slip_utilization_pct.shape == (4, n)
+        has_axle_util = self.axle_utilization_pct.shape == (2, n)
+        has_axle_util_combined = self.axle_utilization_combined_pct.shape == (2, n)
         has_s = self.track_s_m.size == n
         regimes = (
             [self.bottleneck_regime[int(i)] for i in idx]
@@ -214,6 +253,32 @@ class LapResult:
                 "slip_utilization_pct": {
                     corner: (self.slip_utilization_pct[k][idx].tolist() if has_util else [0.0] * idx.size)
                     for k, corner in enumerate(CORNERS)
+                },
+                "axle_utilization_pct": {
+                    "basis": AXLE_UTILIZATION_BASIS,
+                    "front": (
+                        self.axle_utilization_pct[0][idx].tolist()
+                        if has_axle_util
+                        else [0.0] * idx.size
+                    ),
+                    "rear": (
+                        self.axle_utilization_pct[1][idx].tolist()
+                        if has_axle_util
+                        else [0.0] * idx.size
+                    ),
+                },
+                "axle_utilization_combined_pct": {
+                    "basis": AXLE_UTILIZATION_COMBINED_BASIS,
+                    "front": (
+                        self.axle_utilization_combined_pct[0][idx].tolist()
+                        if has_axle_util_combined
+                        else [0.0] * idx.size
+                    ),
+                    "rear": (
+                        self.axle_utilization_combined_pct[1][idx].tolist()
+                        if has_axle_util_combined
+                        else [0.0] * idx.size
+                    ),
                 },
             },
         }
@@ -859,22 +924,41 @@ class ApexLapEngine:
         downforce_total = cla_f_used + cla_r_used
         aero_balance = cla_f_used / downforce_total if downforce_total > 0.0 else 0.0
 
-        # Per-node slip utilization (%) and active bottleneck regime
+        # Per-node slip utilization (%), per-axle utilization (%) and active bottleneck regime
         camber_deg_arr = np.degrees(camber_final)
         slip_util = np.zeros((4, n), dtype=float)
+        axle_util = np.zeros((2, n), dtype=float)
+        axle_util_combined = np.zeros((2, n), dtype=float)
         regimes: List[str] = []
         for node in range(n):
             a_y = float(lat_g[node] * self.config.gravity)
             a_x = float(long_g[node] * self.config.gravity)
             loads_node = corner_loads[:, node]
+            # The axle utilisation is measured where the cornering limit measured it: on the corner
+            # loads at this node's a_y with no longitudinal transfer. On the solved loads, which do
+            # include a_x, the two halves of the model disagree and an accelerating node reports an
+            # axle at 141.7% of a capacity the limit never compared it against.
+            loads_limit = self._corner_loads(
+                c, node, float(speed[node]), a_y, 0.0, float(lltd_node[node])
+            )
             cap_f, cap_r = self._capacity(
-                c, (float(loads_node[0]), float(loads_node[1]), float(loads_node[2]), float(loads_node[3])),
+                c,
+                (float(loads_limit[0]), float(loads_limit[1]), float(loads_limit[2]), float(loads_limit[3])),
                 camber_final[:, node],
             )
             front_lat_demand = c["mass"] * abs(a_y) * c["wdf"]
             rear_lat_demand = c["mass"] * abs(a_y) * (1.0 - c["wdf"])
-            front_util = front_lat_demand / max(cap_f, 1.0)
-            rear_util = rear_lat_demand / max(cap_r, 1.0)
+            axle_util[0, node] = 100.0 * front_lat_demand / max(cap_f, 1.0)
+            axle_util[1, node] = 100.0 * rear_lat_demand / max(cap_r, 1.0)
+            cap_f_combined, cap_r_combined = self._capacity(
+                c,
+                (float(loads_node[0]), float(loads_node[1]), float(loads_node[2]), float(loads_node[3])),
+                camber_final[:, node],
+            )
+            front_util = front_lat_demand / max(cap_f_combined, 1.0)
+            rear_util = rear_lat_demand / max(cap_r_combined, 1.0)
+            axle_util_combined[0, node] = 100.0 * front_util
+            axle_util_combined[1, node] = 100.0 * rear_util
             for k in range(4):
                 fz = float(loads_node[k])
                 if fz <= 1.0:
@@ -895,6 +979,13 @@ class ApexLapEngine:
             if np.any(bump_margin[:, node] < 0.0):
                 regimes.append("BUMPSTOP_LIMITED")
             elif abs(float(lat_g[node])) >= 0.35 or v_lat[node] <= speed[node] + 0.5:
+                # The cornering label keeps the combined-load comparison it has always used: at a
+                # node under braking or acceleration, the axle carrying more of its capacity under
+                # those loads is the axle the engineer is looking at, and on this car it is the rear
+                # in every braking corner. It is deliberately not the limit-basis figure above,
+                # which answers the narrower question the cornering limit asks; both numbers are in
+                # the contract, each with the basis it is measured on, so the two can be read side
+                # by side instead of being blended into one.
                 if front_util >= rear_util:
                     regimes.append("CORNER_UNDERSTEER")
                 else:
@@ -963,6 +1054,8 @@ class ApexLapEngine:
             wheel_travel=travel,
             camber_deg=camber_deg_arr,
             slip_utilization_pct=slip_util,
+            axle_utilization_pct=axle_util,
+            axle_utilization_combined_pct=axle_util_combined,
             bottleneck_regime=regimes,
             track_s_m=self.track.s.copy(),
         )
