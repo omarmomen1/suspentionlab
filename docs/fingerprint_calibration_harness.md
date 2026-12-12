@@ -205,7 +205,14 @@ alignment threshold moving wheel rate out of its interval.
 
 **Numbers in this section were re-measured after the acceleration-channel defect
 was fixed (commit af652a4). Every figure that changed is marked; nothing has been
-quietly replaced.** The defect: the four "acceleration" channels were velocities,
+quietly replaced.** The old figures, for comparison, so a reader can see the
+estimator did not improve, a channel was corrected: four-run standard errors were
+0.7/0.7/0.9/0.5/3.0/5.4/0.6/0.9 percent and are now 0.5/0.3/0.2/0.1/1.8/3.4/0.2/0.2;
+the two-run rear ARB was 9.9% and is now 6.1%; the damper bands were 6.5-16.2 Hz
+with a 12.4 Hz peak and are now 6.5-27.5 Hz with a 16.3 Hz peak. The bands widened
+because an accelerometer weights high frequencies by omega squared where a velocity
+channel does not, which is the defect teaching a piece of physics rather than just
+being deleted. The defect: the four "acceleration" channels were velocities,
 because the output matrix took the first seven rows of the state derivative when
 the state is `[q(7), q_dot(7)]`. A heave identity that should close at 1.0 closed
 at 0.0008, which is how it was found. After the fix it closes at 1.0 with a ratio
@@ -273,3 +280,39 @@ holding a refused parameter at a nominal; the spring/ARB split without a
 single-wheel input; bump-stop rate and the high-speed damper knee; absolute
 newtons and absolute damper rate; every lateral and longitudinal parameter; tyre
 relaxation length.
+
+## The conditioned sprung fit (item 2)
+
+The sprung-body equations involve only the suspension travel and its rate, which
+the pots measure, plus the body accelerations the IMU measures. So the sprung fit
+needs no unsprung model at all, and the tyre/mass split cannot bias it because the
+split is not in the estimator. That is the architectural change the auditor asked
+for, and it is now built as `fit_sprung_conditioned`.
+
+Three linear regressions, all closed form, no nonlinear search:
+
+1. **Heave.** `z_s_ddot` regressed on `-(t_fl+t_fr)`, `-(t_rl+t_rr)` and their
+   rates gives the four stiffness and damping ratios.
+2. **Pitch.** `I_y/m_s * pitch_ddot = a(k_wf/m_s (t_fl+t_fr) + ...) - b(...)`, one
+   unknown once stage 1 is in.
+3. **Roll.** `I_x/m_s * roll_ddot + tw_f * alpha_f * u_f + tw_r * alpha_r * u_r = rhs`
+   where `u` is the left-right travel difference and the ARB enters as a couple
+   across the track. Three unknowns, one regression.
+
+**Derivatives are taken as j*omega, not by smoothing the pot.** A Savitzky-Golay
+derivative of a 0.2 mm-noise pot left the heave identity closing to 6% with a
+residual of 0.118 against a 0.014 noise floor, and that error is the difference
+between recovering the damping and not. The frequency-domain derivative is exact
+for the signal; what remains is the pot noise amplified by omega, which is why the
+band stops at 25 Hz (40 Hz raises the residual from 2.0 to 3.0, 15 Hz pushes the
+rear ARB bias from 7% to 20%) and why the proper next step is errors-in-variables
+rather than a wider band.
+
+Measured, one session: k_wf +1.6%, k_wr +0.8%, c_wf +1.1%, c_wr +0.6%,
+k_arb_f -0.8%, I_y -0.1%, I_x +1.6%, and **k_arb_r +26%**. Seven of eight cover.
+
+The rear ARB bias is systematic and it is the interesting one. The roll moment is
+dominated by the springs, so the ARB is a small residual of two large terms and a
+0.6% error in k_wr moves it by 26%. That is the collinearity that makes the roll
+stiffness *distribution* unrefusable, and it is why that distribution stays on the
+refusal list while the roll *totals* do not.

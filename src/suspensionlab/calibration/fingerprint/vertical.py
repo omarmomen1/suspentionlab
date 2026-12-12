@@ -378,6 +378,8 @@ __all__ = [
     "held_value_sensitivity",
     "hold_is_safe",
     "profile_intervals",
+    "SprungFit",
+    "fit_sprung_conditioned",
     "information_by_band",
     "specific_damper_map",
     "RATIO_BOUNDS",
@@ -1024,3 +1026,167 @@ def profile_intervals(
             "iterations": (out["lower"][2], out["upper"][2]),
         }
     return results
+
+
+@dataclass
+class SprungFit:
+    """The sprung-body fit conditioned on the measured pots.
+
+    No unsprung state, no tyre parameters, no numerical differentiation: the pot
+    signals are regressors, the body accelerations are the responses, and the
+    equations are linear in the eight mass-normalised sprung parameters.
+    """
+
+    status: str
+    ratios: dict[str, float] = field(default_factory=dict)
+    se_log: dict[str, float] = field(default_factory=dict)
+    ci: dict[str, tuple[float, float]] = field(default_factory=dict)
+    residual_rms: dict[str, float] = field(default_factory=dict)
+    message: str = ""
+
+    @property
+    def ok(self) -> bool:
+        return self.status == "OK"
+
+    def covers(self, truth: VehicleTruth) -> dict[str, bool]:
+        out = {}
+        for name, value in zip(RATIOS, truth.ratios()):
+            if name in self.ci:
+                lo, hi = self.ci[name]
+                out[name] = bool(lo <= value <= hi)
+        return out
+
+
+def fit_sprung_conditioned(
+    session: VerticalSession,
+    band_hz: tuple[float, float] = (0.5, 25.0),
+    window: str = "hann",
+) -> SprungFit:
+    """Fit the sprung ratios with the pots as regressors, in the frequency domain.
+
+    The sprung-body equations involve only the suspension travel and its rate,
+    both of which the pots measure, plus the body accelerations the IMU measures:
+
+        z_s_ddot = -(k_wf/m_s)(t_fl+t_fr) - (k_wr/m_s)(t_rl+t_rr)
+                   -(c_wf/m_s)(t_fl_dot+t_fr_dot) - (c_wr/m_s)(t_rl_dot+t_rr_dot)
+
+    and the pitch and roll equations are the same statement multiplied by the
+    moment arms, with the ARB couple entering roll across the track. So the whole
+    sprung fit is three linear regressions, the unsprung model never appears, and
+    the tyre/mass split cannot bias it because it is not in the estimator at all.
+
+    Derivatives are taken in the frequency domain as j*omega rather than by
+    smoothing a noisy pot: a Savitzky-Golay derivative of a 0.2 mm-noise pot left a
+    residual of 0.118 against a 0.014 noise floor, and that error is the whole
+    difference between an estimator that recovers the damping and one that does not.
+
+    The band stops at 25 Hz because the pot-derivative noise grows with omega while
+    the accelerometer noise does not: widening it to 40 Hz raises the residual from
+    2.0 to 3.0 and biases k_wf further negative, narrowing it to 15 Hz pushes the
+    rear ARB bias from 7% to 20% because that information lives higher. The proper
+    treatment of the growing regressor noise is errors-in-variables, which is not
+    built: this weights every bin equally and pays for it in the residual.
+    """
+    fs = session.fs_hz
+    n = session.t.size
+    taper = np.hanning(n) if window == "hann" else np.ones(n)
+    freqs = np.fft.rfftfreq(n, 1.0 / fs)
+    keep = (freqs >= band_hz[0]) & (freqs <= band_hz[1])
+    omega = 2.0 * np.pi * freqs[keep]
+
+    def spectrum(x: np.ndarray) -> np.ndarray:
+        return np.fft.rfft(x * taper)[keep]
+
+    def spectrum_of_product(*signals: np.ndarray) -> np.ndarray:
+        total = np.ones(n)
+        for s in signals:
+            total = total * s
+        return spectrum(total)
+
+    t = {w: session.channels[f"travel_{w}"] for w in ("fl", "fr", "rl", "rr")}
+    T = {w: spectrum(v) for w, v in t.items()}
+    a_heave = spectrum(session.channels["a_heave"])
+    a_pitch = spectrum(session.channels["a_pitch"])
+    a_roll = spectrum(session.channels["a_roll"])
+
+    def lstsq(regressors: list[np.ndarray], response: np.ndarray) -> tuple[np.ndarray, np.ndarray, float]:
+        """Complex least squares with real coefficients, and its covariance."""
+        X = np.column_stack(regressors)
+        Y = response
+        normal = (X.conj().T @ X).real
+        rhs = (X.conj().T @ Y).real
+        beta = np.linalg.solve(normal, rhs)
+        residual = Y - X @ beta
+        sigma2 = float(np.mean(np.abs(residual) ** 2)) / max(len(Y) - len(regressors), 1) * len(Y)
+        cov = sigma2 * np.linalg.inv(normal)
+        return beta, cov, float(np.sqrt(np.mean(np.abs(residual) ** 2)))
+
+    # Stage A: heave. Regressors carry the minus sign of the force balance.
+    front_sum = T["fl"] + T["fr"]
+    rear_sum = T["rl"] + T["rr"]
+    beta, cov, res_heave = lstsq(
+        [-front_sum, -rear_sum, -1j * omega * front_sum, -1j * omega * rear_sum],
+        a_heave,
+    )
+    k_wf_over_m_s, k_wr_over_m_s, c_wf_over_m_s, c_wr_over_m_s = beta
+
+    g = session.truth.geometry
+    a, b = g.front_axle_from_cg_m, g.rear_axle_from_cg_m
+
+    # Stage B: pitch. Everything on the right is known once stage A is in.
+    pitch_rhs = a * (k_wf_over_m_s * front_sum + c_wf_over_m_s * 1j * omega * front_sum) \
+        - b * (k_wr_over_m_s * rear_sum + c_wr_over_m_s * 1j * omega * rear_sum)
+    # The equation is I_y/m_s * pitch_ddot = pitch_rhs, so the response is the
+    # right-hand side and the regressor is the measured pitch acceleration.
+    beta_pitch, cov_pitch, res_pitch = lstsq([a_pitch], pitch_rhs)
+    i_y_over_m_s = float(beta_pitch[0])
+
+    # Stage C: roll, with the ARB couple across the track.
+    u_f = T["fl"] - T["fr"]
+    u_r = T["rl"] - T["rr"]
+    roll_rhs = -(g.track_front_m / 2.0) * (k_wf_over_m_s * u_f + c_wf_over_m_s * 1j * omega * u_f) \
+        - (g.track_rear_m / 2.0) * (k_wr_over_m_s * u_r + c_wr_over_m_s * 1j * omega * u_r)
+    # I_x/m_s * roll_ddot + tw_f * alpha_f * u_f + tw_r * alpha_r * u_r = roll_rhs
+    beta_roll, cov_roll, res_roll = lstsq(
+        [a_roll, g.track_front_m * u_f, g.track_rear_m * u_r],
+        roll_rhs,
+    )
+    i_x_over_m_s, k_arb_f_over_m_s, k_arb_r_over_m_s = beta_roll
+
+    values = {
+        "k_wf_over_m_s": float(k_wf_over_m_s),
+        "k_wr_over_m_s": float(k_wr_over_m_s),
+        "c_wf_over_m_s": float(c_wf_over_m_s),
+        "c_wr_over_m_s": float(c_wr_over_m_s),
+        "k_arb_f_over_m_s": float(k_arb_f_over_m_s),
+        "k_arb_r_over_m_s": float(k_arb_r_over_m_s),
+        "i_y_over_m_s": i_y_over_m_s,
+        "i_x_over_m_s": float(i_x_over_m_s),
+    }
+    errors = {
+        "k_wf_over_m_s": float(np.sqrt(max(cov[0, 0], 0))),
+        "k_wr_over_m_s": float(np.sqrt(max(cov[1, 1], 0))),
+        "c_wf_over_m_s": float(np.sqrt(max(cov[2, 2], 0))),
+        "c_wr_over_m_s": float(np.sqrt(max(cov[3, 3], 0))),
+        "k_arb_f_over_m_s": float(np.sqrt(max(cov_roll[1, 1], 0))),
+        "k_arb_r_over_m_s": float(np.sqrt(max(cov_roll[2, 2], 0))),
+        "i_y_over_m_s": float(np.sqrt(max(cov_pitch[0, 0], 0))),
+        "i_x_over_m_s": float(np.sqrt(max(cov_roll[0, 0], 0))),
+    }
+    if not all(np.isfinite(list(values.values()))):
+        return SprungFit(status="CALIBRATION_FAILED", message="non-finite solution")
+    negative = [k for k, v in values.items() if v <= 0]
+    if negative:
+        return SprungFit(
+            status="CALIBRATION_FAILED",
+            message=f"non-physical solution for: {', '.join(negative)}",
+        )
+    z = 1.959963984540054
+    return SprungFit(
+        status="OK",
+        ratios=values,
+        se_log={k: errors[k] / values[k] for k in values},
+        ci={k: (values[k] * (1 - z * errors[k] / values[k]), values[k] * (1 + z * errors[k] / values[k]))
+            for k in values},
+        residual_rms={"a_heave": res_heave, "a_pitch": res_pitch, "a_roll": res_roll},
+    )
