@@ -369,6 +369,7 @@ __all__ = [
     "TYRE_RATIOS",
     "REFUSALS",
     "held_value_sensitivity",
+    "information_by_band",
     "specific_damper_map",
     "RATIO_BOUNDS",
     "Refusal",
@@ -718,3 +719,81 @@ def held_value_sensitivity(
             name: (sum(v) / len(v)) if v else float("nan") for name, v in spreads.items()
         },
     }
+
+
+def information_by_band(
+    truth: VehicleTruth,
+    manoeuvre: VerticalManoeuvre | None = None,
+    parameters: tuple[str, ...] = SPRUNG_RATIOS,
+    frequencies_hz: np.ndarray | None = None,
+) -> list[dict]:
+    """Which frequency band carries each parameter, and which manoeuvre supplies it.
+
+    A session is defined by its frequency content, not by the name of the
+    manoeuvre. For each run type this computes, per parameter, the squared
+    sensitivity of the measured channels at each frequency, weights it by that
+    run's own road spectrum, and reports the band where most of the information
+    sits. It is a linear, local statement: it says where the information is, not
+    how well a nonlinear fit would do.
+    """
+    manoeuvre = manoeuvre or VerticalManoeuvre()
+    fs = manoeuvre.fs_hz
+    if frequencies_hz is None:
+        frequencies_hz = np.linspace(0.5, 60.0, 400)
+
+    params = truth.params_from_ratios(truth.ratios())
+    A, B, C, _ = _output_matrices(params)
+    sigma = Sensors().sigma()
+    channels = ("travel_fl", "travel_fr", "travel_rl", "travel_rr", "a_heave", "a_pitch", "a_roll")
+    channel_rows = {name: CHANNELS.index(name) for name in channels}
+
+    def transfer(theta_ratios: np.ndarray, input_index: int) -> np.ndarray:
+        p = truth.params_from_ratios(theta_ratios)
+        A_, B_, C_, _ = _output_matrices(p)
+        out = np.zeros((len(channels), frequencies_hz.size), dtype=complex)
+        for k, f in enumerate(frequencies_hz):
+            s = 2j * np.pi * f
+            h = C_ @ np.linalg.solve(s * np.eye(14) - A_, B_[:, input_index])
+            out[:, k] = h[[channel_rows[c] for c in channels]]
+        return out
+
+    base = truth.ratios()
+    step = 1e-4
+    sensitivity = {}
+    for name in parameters:
+        i = RATIOS.index(name)
+        up, down = base.copy(), base.copy()
+        up[i] *= np.exp(step)
+        down[i] *= np.exp(-step)
+        d = (transfer(up, 0) - transfer(down, 0)) / (2 * step)
+        weight = np.array([1.0 / sigma[c] ** 2 for c in channels])
+        sensitivity[name] = (np.abs(d) ** 2 * weight[:, None]).sum(axis=0)
+
+    rng = np.random.default_rng(7)
+    rows: list[dict] = []
+    for run in manoeuvre.runs:
+        z_r, _ = _road(VerticalManoeuvre(runs=(run,), fs_hz=fs, wheelbase_m=manoeuvre.wheelbase_m),
+                       truth, rng, 0.0)
+        signal = z_r[0] - z_r[0].mean()
+        spectrum = np.abs(np.fft.rfft(signal)) ** 2 / signal.size
+        freqs = np.fft.rfftfreq(signal.size, 1.0 / fs)
+        psd = np.interp(frequencies_hz, freqs, spectrum)
+        for name in parameters:
+            info = sensitivity[name] * psd
+            total = float(np.sum(info))
+            if total <= 0:
+                continue
+            cumulative = np.cumsum(info) / total
+            lo = float(frequencies_hz[np.searchsorted(cumulative, 0.1)])
+            hi = float(frequencies_hz[np.searchsorted(cumulative, 0.9)])
+            peak = float(frequencies_hz[int(np.argmax(info))])
+            rows.append({
+                "run": run.wheels,
+                "height_mm": run.height_m * 1000,
+                "speed_kmh": run.speed_kmh,
+                "parameter": name,
+                "peak_hz": peak,
+                "band_80pct_hz": (lo, hi),
+                "information": total,
+            })
+    return rows

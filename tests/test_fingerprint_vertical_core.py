@@ -81,7 +81,7 @@ def test_the_tyre_split_is_fitted_but_not_reported():
         assert name not in fit.ci, "the tyre split must not carry a reported interval"
 
 
-def test_holding_the_refused_split_at_a_nominal_biases_what_is_reported():
+def test_a_refused_parameter_that_is_assumed_poisons_everything_reported_from_it():
     """The measurement behind the refusal rule.
 
     Vary the held tyre split over a plausible range with the wheel-hop pole fixed
