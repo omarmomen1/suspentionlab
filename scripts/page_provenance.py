@@ -100,8 +100,11 @@ UNSTAMPED_UNTIL_REGENERATED = {
     "docs/phase3h_validation_status.md": "written before the stamp existed; producer needs the licensed dataset",
 }
 
-# The allowlist may only shrink. Raising this needs the same written reason next to it that every
-# other recorded number in this repository needs.
+# The allowlist may only shrink, and this number is held rather than raised. A page that cannot be
+# stamped is stamped, or its allowlist entry says in writing why it cannot be - the ceiling is not
+# moved to accommodate it. This is the rule the numeric-assertion ceiling states and does not enforce:
+# a number that can be raised to turn a red run green stops being a standard and becomes a record of
+# what the tree happened to weigh on the day it was written. Hold it, never raise it.
 UNSTAMPED_CEILING = 16
 
 
