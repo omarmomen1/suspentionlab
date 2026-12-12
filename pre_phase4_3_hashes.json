@@ -77,7 +77,7 @@
         "src/suspensionlab/physics/solver_contract.py": "12f5f5f75960882a49435fc40bf5871215a3b359071ce0d1ed999d593914c2c3",
         "src/suspensionlab/physics/solvers.py": "3f7ceb98455da0e1ef6e26b2a1e946651221166f19cbc1beb18d3abc87ddff79",
         "src/suspensionlab/physics/surrogate_models.py": "f5fa528a8ee793c980e25e05144389272ba37493e828d10e8d623404a1affac2",
-        "src/suspensionlab/physics/suspension_aero_coupling.py": "dbab6610f2483dc166ebf0d42cd9c8d62718cdeb2662cf50858c62df5f73591b",
+        "src/suspensionlab/physics/suspension_aero_coupling.py": "6d3aade6bdbbd1b981747682dec5397ffdbc0f6f9433ac00616280142789adbe",
         "src/suspensionlab/physics/telemetry_analysis.py": "54bea6c45bed3633a8a4a2f4b8b390267c46e0046924a9325c1eff3d4d041e4a",
         "src/suspensionlab/physics/telemetry_dataset.py": "599e84fc02a0597fb567c1244a713ed2e3345aae4370ec3fc7d83c4495a6d82e",
         "src/suspensionlab/physics/telemetry_decimation.py": "71a6532bb9ad691a865ff824d4d44ff8f16053d0c2b4b03e237e390d87b00cf3",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_coupled_validity_both_axles_notes": "CoupledVehicleModel.solve marked a converged state EXTRAPOLATED only when the FRONT ride height fell below the aero map's floor: the condition was `elif rh_f < 20.0`, one end of one axle. A state at 29.35 mm front and 9.35 mm rear came back MODEL_SUPPORTED, which set the optimiser's aero_validity score to 1.0 - a hard constraint with lower_bound 1.0 - for a candidate outside the declared 20-120 mm box. The assessment now tests both axles at both ends and takes the floor and ceiling from the map instead of restating 20.0, matching what check_bounds on the same map has always done. No coefficient, solver path or number changed: only which states are labelled outside the domain. tests/test_coupled_validity_tests_both_axles.py fails on master (1 of 3) and passes here.",
+        "wave_coupled_validity_both_axles_previous_hashes": {
+            "src/suspensionlab/physics/suspension_aero_coupling.py": "dbab6610f2483dc166ebf0d42cd9c8d62718cdeb2662cf50858c62df5f73591b"
+        },
         "maneuver_verdict_basis_notes": "Re-certification, single-purpose: the transient maneuver result now states that no convergence verdict applies to it, and the shared serialiser no longer manufactures one from a default. No integration arithmetic changed; the module's serialiser text did, so its pin moves.",
         "maneuver_verdict_basis_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"

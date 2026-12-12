@@ -817,8 +817,17 @@ class CoupledVehicleModel:
                 converged = True
                 break
 
-        # Epistemic validity assessment: evaluate final equilibrium state
+        # Epistemic validity assessment: evaluate final equilibrium state.
+        # Both axles, both ends. The condition here used to be `elif rh_f < 20.0`, which tested one
+        # end of one axle: a state at 29 mm front and 9 mm rear came back MODEL_SUPPORTED, and the
+        # optimiser's aero_validity score read 1.0 for a candidate outside the declared box.
+        # check_bounds on the same map has always tested both axles at both ends; this now agrees
+        # with it, and takes the floor and ceiling from the map rather than restating 20.0.
         bottomed_out = bool(rh_f <= 1.0 or rh_r <= 1.0)
+        rh_floor = float(getattr(self.aero, "rh_min_mm", 20.0))
+        rh_ceiling = float(getattr(self.aero, "rh_max_mm", 120.0))
+        below_floor = [(n, v) for n, v in (("Front", rh_f), ("Rear", rh_r)) if v < rh_floor]
+        above_ceiling = [(n, v) for n, v in (("Front", rh_f), ("Rear", rh_r)) if v > rh_ceiling]
         v_warnings: list[str] = []
         if bottomed_out or rh_f <= 0.0 or rh_r <= 0.0:
             v_status = PhysicsValidityStatus.UNSUPPORTED
@@ -831,12 +840,19 @@ class CoupledVehicleModel:
                 "Aerodynamic porpoising limit cycle detected: suspension oscillation between pre-stall "
                 f"and post-stall ground effect regimes prevented equilibrium convergence (residual={last_residual:.4f} > {self.tol})."
             )
-        elif rh_f < 20.0:
+        elif below_floor or above_ceiling:
             v_status = PhysicsValidityStatus.EXTRAPOLATED
-            v_warnings.append(
-                f"Front ride height ({rh_f:.1f} mm) is below the 20.0 mm aerodynamic safety boundary. "
-                "Airflow is subject to boundary layer separation and ground-effect stall; model results are extrapolated."
-            )
+            for axle, value in below_floor:
+                v_warnings.append(
+                    f"{axle} ride height ({value:.1f} mm) is below the {rh_floor:.1f} mm aerodynamic "
+                    "safety boundary. Airflow is subject to boundary layer separation and ground-effect "
+                    "stall; model results are extrapolated."
+                )
+            for axle, value in above_ceiling:
+                v_warnings.append(
+                    f"{axle} ride height ({value:.1f} mm) is above the {rh_ceiling:.1f} mm ceiling of the "
+                    "aerodynamic map's declared domain; model results are extrapolated."
+                )
         elif not converged:
             v_status = PhysicsValidityStatus.NUMERICALLY_FAILED
             v_warnings.append(
