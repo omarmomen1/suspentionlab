@@ -70,3 +70,33 @@ so.
 
 Tyre relaxation length is below everything: it acts under 1 Hz in a way that the
 body modes bury, and no road input at this sensor set separates it.
+
+## Three runs, and what a smaller cleat costs
+
+Median standard error over three seeds, same car, same seeds:
+
+| session | k_wf | k_wr | c_wf | c_wr | k_arb_f | k_arb_r | I_y | I_x | Q |
+|---|---|---|---|---|---|---|---|---|---|
+| four runs (as built) | 0.7 | 0.7 | 0.9 | 0.5 | 3.0 | 5.4 | 0.6 | 0.9 | 1.01 |
+| three runs (cleat 20, front kerb 30, rear kerb 30) | 0.7 | 0.8 | 1.0 | 0.6 | 3.1 | **5.2** | 0.7 | 1.0 | 1.01 |
+| two runs (cleat 20, front kerb 30) | 0.7 | 0.9 | 1.1 | 0.6 | 3.4 | **9.9** | 0.8 | 1.5 | 1.01 |
+| 10 mm only (same three-run structure, every input 10 mm) | 1.7 | 2.0 | 2.4 | 1.5 | 8.8 | 14.2 | 1.8 | 2.7 | 1.01 |
+
+All figures are percent. **Three runs match the four-run baseline**: adding a rear
+kerb strike pulls the rear ARB from 9.9% back to 5.2%, so the third run buys
+exactly the thing the second run could not, and four runs buy nothing that three
+do not.
+
+**At 10 mm nothing fails first.** Every parameter degrades by 2.4 to 2.8 times,
+close to the factor of three that an amplitude-squared information law predicts,
+and the ordering does not change: the ARB split is the loosest before and after.
+The reason is that the cleat's *height* sets the amplitude while its *length and
+the road speed* set the band. A 10 mm cleat at the same speed has the same 12 Hz
+content as a 20 mm one, so the damper keeps its information and loses only
+signal-to-noise.
+
+So a customer with a 10 mm cleat and nothing bigger should be served, with
+intervals about 2.5 times wider, not refused. What would refuse them is a
+threshold on the interval rather than on the cleat: on this car the 10 mm session
+lands at 1.5% to 14.2%, and a threshold at 20% relative standard error would
+serve it and refuse a session that never reaches the wheel-hop band at all.
