@@ -2061,11 +2061,11 @@ export default function LapSimPage() {
             <ReferenceLapCard circuitId={selectedCircuitId} custom={trackInputTab !== "preset"} />
             <VerdictRail
               // The rail is the card people read first, so it carries the same three states as the pill:
-              // a run that states no verdict must not fall through to VERIFIED here either. The data-status
-              // attribute reads NOT_RUN because the six-state model has no "no verdict" state; the visible
-              // label and the detail sentence are the truthful part. A seventh state is its own change.
+              // a run that states no verdict must not fall through to VERIFIED here either. NO_VERDICT is
+              // its own state rather than NOT_RUN, because VerdictRail reads NOT_RUN as "nothing ran" and
+              // would tell the reader that on a run that did run.
               status={
-                !result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NOT_RUN" : "VERIFIED"
+                !result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NO_VERDICT" : "VERIFIED"
               }
               statusLabel={
                 !result
