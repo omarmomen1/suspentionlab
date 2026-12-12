@@ -33,3 +33,44 @@ def test_stamping_twice_replaces_rather_than_accumulates(tmp_path: Path):
     assert len(stamps) == 1, stamps
     assert "abcdef01" in stamps[0] and "2026-12-13T07:00:00Z" in stamps[0]
     assert text.count("Body text.") == 1
+
+
+# ---------------------------------------------------------------------------------------------
+# The gate. Every test here is about failing, because a gate that cannot fail is decoration.
+# ---------------------------------------------------------------------------------------------
+from scripts.page_provenance import DECLARED_PAGES, UNSTAMPED_UNTIL_REGENERATED, check_pages
+
+
+def test_the_gate_fails_a_page_that_exists_without_a_stamp(tmp_path: Path):
+    (tmp_path / "page.md").write_text("# A title\n\nNo stamp here.\n", encoding="utf-8")
+    problems = check_pages(["page.md"], root=tmp_path, allow_unstamped={})
+    assert problems and "carries no build stamp" in problems[0], problems
+
+
+def test_the_gate_fails_a_declared_page_that_does_not_exist(tmp_path: Path):
+    problems = check_pages(["absent.md"], root=tmp_path, allow_unstamped={})
+    assert problems and "does not exist" in problems[0], problems
+
+
+def test_the_gate_fails_an_empty_declaration():
+    problems = check_pages([], allow_unstamped={})
+    assert problems and "no pages are declared" in problems[0], problems
+
+
+def test_the_gate_passes_a_stamped_page(tmp_path: Path):
+    page = tmp_path / "page.md"
+    page.write_text("# A title\n\nBody.\n", encoding="utf-8")
+    stamp_page(page, commit="4f6cf574", now=datetime(2026, 12, 12, 9, 19, 11, tzinfo=timezone.utc))
+    assert check_pages(["page.md"], root=tmp_path, allow_unstamped={}) == []
+
+
+def test_every_declared_page_exists_and_is_stamped_or_excused_in_writing():
+    """The real list, against the real tree.
+
+    A page with no stamp is only acceptable when it is on the allowlist, and every allowlist entry
+    must name why. This is the assertion that fails when someone adds a generated page and forgets.
+    """
+    for rel, reason in UNSTAMPED_UNTIL_REGENERATED.items():
+        assert rel in DECLARED_PAGES, f"{rel} is excused but not declared"
+        assert reason.strip(), f"{rel} is excused with no reason"
+    assert check_pages() == []

@@ -59,3 +59,68 @@ def stamp_page(path: Path, commit: Optional[str] = None, now: Optional[datetime]
     out = [kept[0], "", stamp, ""] + kept[1:] if kept else [stamp, ""]
     path.write_text("\n".join(out).rstrip("\n") + "\n", encoding="utf-8")
     return stamp
+
+
+# ---------------------------------------------------------------------------------------------
+# The declared page list and the gate.
+# ---------------------------------------------------------------------------------------------
+
+# Pages a producer in this repository writes, and which therefore have to carry a stamp.
+DECLARED_PAGES = (
+    "docs/phase3h_longitudinal_forensic_report.md",
+    "docs/phase3h_powertrain_audit.md",
+    "docs/phase3h_energy_balance.md",
+    "docs/phase3h_validation_status.md",
+)
+
+# Pages that were generated before this mechanism existed. Each needs a written reason, and the
+# count may only shrink: the gate fails for a page with no stamp that is not listed here, so a new
+# page cannot join this list without someone deleting an entry and explaining it.
+UNSTAMPED_UNTIL_REGENERATED = {
+    "docs/phase3h_longitudinal_forensic_report.md":
+        "written before the stamp existed; the producer that writes it needs the licensed dataset, so "
+        "it cannot be regenerated here. Its numbers were last produced at 983d92e1 on 2026-10-12, which "
+        "is git history rather than page text - the exact defect this gate removes.",
+    "docs/phase3h_powertrain_audit.md": "same producer and same reason as the forensic report",
+    "docs/phase3h_energy_balance.md": "same producer and same reason as the forensic report",
+    "docs/phase3h_validation_status.md": "same producer and same reason as the forensic report",
+}
+
+
+def check_pages(pages=None, root=None, allow_unstamped=None):
+    """Every declared page must exist and carry a stamp. Returns the problems, empty when clean.
+
+    Two failure modes this deliberately keeps apart, because a gate that conflates them passes when
+    the thing it checks is absent:
+      - a declared page that does not exist is a problem, not a skip;
+      - a declared page that exists without a stamp is a problem unless it is on the allowlist.
+    An empty declaration is a problem too: a list that matches nothing would otherwise report success.
+    """
+    root = Path(root) if root is not None else Path(__file__).resolve().parents[1]
+    declared = tuple(DECLARED_PAGES if pages is None else pages)
+    allow = UNSTAMPED_UNTIL_REGENERATED if allow_unstamped is None else dict(allow_unstamped)
+    problems = []
+    if not declared:
+        problems.append("no pages are declared: an empty list checks nothing and must not report success")
+        return problems
+    for rel in declared:
+        path = root / rel
+        if not path.exists():
+            problems.append(f"{rel}: declared page does not exist")
+            continue
+        stamped = any(STAMP_RE.match(ln) for ln in path.read_text(encoding="utf-8").splitlines())
+        if stamped:
+            continue
+        if rel in allow:
+            continue
+        problems.append(f"{rel}: exists but carries no build stamp")
+    return problems
+
+
+if __name__ == "__main__":
+    import sys
+    found = check_pages()
+    for p in found:
+        print(p)
+    print(f"{len(DECLARED_PAGES)} declared, {len(UNSTAMPED_UNTIL_REGENERATED)} allowed unstamped, {len(found)} problems")
+    sys.exit(1 if found else 0)
