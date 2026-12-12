@@ -200,7 +200,7 @@
    "category": "stale_pin_with_finding",
    "pinned": "Vx RMSE 4.3-4.6 m/s, exit error 7.0-7.6 m/s",
    "measured": "Vx RMSE 4.708072 m/s, exit error +7.656437 m/s",
-   "note": "The band is a reproduction guard written against the model at 983d92e1, and it is not moved to follow the output. Vx RMSE walked 4.4821 -> 4.5075 -> 4.5334 -> 4.5320 -> 4.6137 -> 4.7081 across 954be36a (aero downforce counted twice), 0e0316af (quasi-static lateral load transfer), ef6610de (lateral transfer counted twice on the spring path), 35cc0f7f (aero ride-height sign) and 5eb86298 (CORNER_EXIT closed-loop driver). Four of those removed a double-count or fixed a sign; the fit got worse as the model got more correct. Do not re-pin: this test is the only thing still saying the published figure moved.",
+   "note": "The band is a reproduction guard written against the model at 983d92e1, and it is not moved to follow the output. Vx RMSE walked 4.4821 -> 4.5075 -> 4.5334 -> 4.5320 -> 4.6137 -> 4.7081 across 954be36a (aero downforce counted twice), 0e0316af (quasi-static lateral load transfer), ef6610de (lateral transfer counted twice on the spring path), 35cc0f7f (aero ride-height sign) and 5eb86298 (CORNER_EXIT closed-loop driver). Four of those removed a double-count or fixed a sign; the fit got worse as the model got more correct. Do not re-pin: this test is the only thing still saying the published figure moved. The band itself is a snapshot, not a reference: it was read off a run of the model at 983d92e1, that model has since had four corrections, and nothing outside this dataset says the agreement should be 4.3-4.6. A number in this file is not a validated claim.",
    "source": "Measured 12 Dec 2026 on origin/master 4e685c12 with data/external/stanford_vw_golf_thunderhill_2023_11.csv (sha256 489adbf0..., 16934088 bytes) after scripts/run_phase3h_forensic.py, /usr/bin/python3.10 with PYTHONPATH=src: 2 failed, 9 passed across tests/test_phase3h_force_ledger.py and tests/test_phase3h_counterfactuals.py."
   },
   {
@@ -208,7 +208,7 @@
    "category": "stale_pin_with_finding",
    "pinned": "CF_F zero-grade Vx RMSE < 3.0 m/s",
    "measured": "3.042455 m/s against a 4.708072 m/s baseline (delta -1.6656)",
-   "note": "CF_F crossed 3.0 at the same commit the baseline moved: 2.8139 at 954be36a, 2.9421 at 35cc0f7f, 3.0425 at 5eb86298. Same five corrections as test_exact_defect_reproduction. The delta bound (> 1.5) still passes, so only the absolute figure fails. Do not re-pin: the bound is not moved to follow the output.",
+   "note": "CF_F crossed 3.0 at the same commit the baseline moved: 2.8139 at 954be36a, 2.9421 at 35cc0f7f, 3.0425 at 5eb86298. Same five corrections as test_exact_defect_reproduction. The delta bound (> 1.5) still passes, so only the absolute figure fails. Do not re-pin: the bound is not moved to follow the output. The 3.0 bound is the same kind of snapshot as the 4.3-4.6 band: read off a run of the model at 983d92e1, no external reference for it.",
    "source": "Measured 12 Dec 2026 on origin/master 4e685c12 with data/external/stanford_vw_golf_thunderhill_2023_11.csv (sha256 489adbf0..., 16934088 bytes) after scripts/run_phase3h_forensic.py, /usr/bin/python3.10 with PYTHONPATH=src: 2 failed, 9 passed across tests/test_phase3h_force_ledger.py and tests/test_phase3h_counterfactuals.py."
   }
  ]
