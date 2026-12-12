@@ -277,9 +277,38 @@ async def verify_api_key(
                 from suspensionlab.backend.core.errors import AuthenticationError
                 raise AuthenticationError("Invalid token type. Only access tokens are allowed here.")
             
-            from suspensionlab.backend.security.jwt_utils import is_jti_revoked
-            if await is_jti_revoked(payload.get("jti")):
-                log_audit_event("LOGIN_FAILURE", ip=ip, metadata={"reason": "Revoked Bearer token"})
+            from suspensionlab.backend.security.jwt_utils import (
+                revocation_state,
+                token_issued_at,
+            )
+
+            # One lookup answers both questions: is this exact jti revoked, and has this account
+            # been cut off since it was issued. Access tokens are not stored, so a password change
+            # cannot enumerate them; the cut-off is what ends them on every worker.
+            jti_revoked, cutoff_at = await revocation_state(
+                payload.get("jti"), payload.get("sub"), db=db
+            )
+            issued_at = token_issued_at(payload)
+            # Boundary: a token minted in the same second as the cut-off is refused. The change
+            # and the token can land in the same second, and the safe direction is to ask someone
+            # to sign in again rather than let them through.
+            # The cut-off is compared at whole-second resolution because that is the resolution
+            # a JWT's exp and iat carry: a token minted in the same second as the change is
+            # refused, and one minted in the next second is a new session. The safe direction at
+            # the boundary is to ask for a sign-in.
+            cut_off = (
+                cutoff_at is not None
+                and issued_at is not None
+                and issued_at <= int(cutoff_at)
+            )
+            if jti_revoked or cut_off:
+                log_audit_event(
+                    "LOGIN_FAILURE",
+                    ip=ip,
+                    metadata={
+                        "reason": "Revoked Bearer token" if jti_revoked else "Token predates a session cut-off"
+                    },
+                )
                 from suspensionlab.backend.core.errors import AuthenticationError
                 # A stable code, so a client can tell a revoked session from an expired
                 # one and from a rejected API key. The human sentence stays.

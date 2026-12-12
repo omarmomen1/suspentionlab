@@ -77,6 +77,12 @@ describe("the form itself", () => {
     expect(src).not.toMatch(/message:\s*`[^`]*\$\{(current|next|confirm)\}/);
   });
 
+  it("signs the browser out after the change, because the server ended that session", () => {
+    // The card used to leave a signed-in shell behind a session the account no longer had.
+    expect(src).toContain("await logout()");
+    expect(src).toContain("/auth/login?password_changed=1");
+  });
+
   it("submits once per change, even if the submit arrives twice", () => {
     // A ref, not the busy state: state has not re-rendered by the time a second submit can arrive.
     expect(src).toContain("if (inFlight.current) return;");
