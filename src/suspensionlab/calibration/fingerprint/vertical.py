@@ -279,6 +279,17 @@ class Sensors:
     road_gain_sigma: float = 0.005
     adc_bits: int = 16
 
+    def calibration_sigma_rel(self) -> float:
+        """The relative uncertainty a calibration error puts on every fitted ratio.
+
+        A gain error on the pots scales the regressor; a gain error on the IMU
+        scales the response. Both land on the coefficient as a relative error, and
+        they are independent, so they add in quadrature. This is arithmetic, not a
+        modelling choice: a 0.5% gain error cannot be excluded, so no interval
+        narrower than it is defensible however good the fit looks.
+        """
+        return float(np.hypot(self.travel_gain_sigma, self.accel_gain_sigma))
+
     def sigma(self) -> dict[str, float]:
         g = 9.80665
         accel = self.accel_density_ug_rthz * 1e-6 * g * np.sqrt(self.bandwidth_hz)
@@ -434,6 +445,7 @@ class VerticalFit:
     residual_rms_by_channel: dict[str, float] = field(default_factory=dict)
     refused: dict[str, dict] = field(default_factory=dict)
     profile: dict[str, dict] = field(default_factory=dict)
+    sigma_cal_rel: float = 0.0
     x: np.ndarray | None = None
     cost: float = float("nan")
     free_ratios: tuple[str, ...] = ()
@@ -447,6 +459,29 @@ class VerticalFit:
     def reported(self) -> dict[str, float]:
         """The ratios that passed the interval threshold: what the product prints."""
         return {n: v for n, v in self.ratios.items() if n in self.ci}
+
+    def interval_breakdown(self, name: str) -> dict:
+        """How much of a printed interval is the sensor and how much is the data."""
+        if name not in self.ci or not self.sigma_cal_rel:
+            return {}
+        lo, hi = self.ci[name]
+        value = self.ratios.get(name, float("nan"))
+        total = (hi - lo) / (2 * 1.959963984540054) / value if value else float("nan")
+        data = max(total ** 2 - self.sigma_cal_rel ** 2, 0.0) ** 0.5
+        return {
+            "total_relative": total,
+            "data_relative": data,
+            "calibration_relative": self.sigma_cal_rel,
+            "calibration_share": (self.sigma_cal_rel ** 2) / (total ** 2) if total else float("nan"),
+        }
+
+    def interval_note(self) -> str:
+        if not self.sigma_cal_rel:
+            return ""
+        return (
+            f"every printed interval includes a {100 * self.sigma_cal_rel:.2f}% calibration term "
+            "in quadrature with the fit: that part of the width is the sensor, not the car"
+        )
 
     def refusal_text(self) -> list[str]:
         """One line per refused parameter, carrying the number it was judged on.
@@ -624,6 +659,17 @@ def fit_vertical(
         for name, row in profiled.items():
             result.ci[name] = row["profile"]
         result.profile = profiled
+
+    # Floor every printed interval at the calibration error, in quadrature. A
+    # narrower interval would assert a precision the instrument does not have.
+    cal = Sensors().calibration_sigma_rel()
+    result.sigma_cal_rel = cal
+    for name, (lo, hi) in list(result.ci.items()):
+        value = result.ratios[name]
+        implied = (hi - lo) / (2 * 1.959963984540054) / value if value else 0.0
+        total = float(np.hypot(implied, cal))
+        z = 1.959963984540054
+        result.ci[name] = (value * (1 - z * total), value * (1 + z * total))
 
     n = session.t.size
     for name in channels:
@@ -1042,11 +1088,41 @@ class SprungFit:
     se_log: dict[str, float] = field(default_factory=dict)
     ci: dict[str, tuple[float, float]] = field(default_factory=dict)
     residual_rms: dict[str, float] = field(default_factory=dict)
+    sigma_cal_rel: float = 0.0
     message: str = ""
 
     @property
     def ok(self) -> bool:
         return self.status == "OK"
+
+    def interval_breakdown(self, name: str) -> dict:
+        """How much of this interval is the sensor and how much is the data.
+
+        The two are added in quadrature: the fit's own standard error, and the
+        calibration error that no fit can remove. A customer can act on the split,
+        because the calibration half is theirs to shrink and the other half is the
+        car's.
+        """
+        if name not in self.ci or not self.sigma_cal_rel:
+            return {}
+        lo, hi = self.ci[name]
+        value = self.ratios[name]
+        total = (hi - lo) / (2 * 1.959963984540054) / value if value else float("nan")
+        data = max(total ** 2 - self.sigma_cal_rel ** 2, 0.0) ** 0.5
+        return {
+            "total_relative": total,
+            "data_relative": data,
+            "calibration_relative": self.sigma_cal_rel,
+            "calibration_share": (self.sigma_cal_rel ** 2) / (total ** 2) if total else float("nan"),
+        }
+
+    def interval_note(self) -> str:
+        if not self.sigma_cal_rel:
+            return ""
+        return (
+            f"every printed interval includes a {100 * self.sigma_cal_rel:.2f}% calibration term "
+            "in quadrature with the fit: that part of the width is the sensor, not the car"
+        )
 
     def covers(self, truth: VehicleTruth) -> dict[str, bool]:
         out = {}
@@ -1182,11 +1258,16 @@ def fit_sprung_conditioned(
             message=f"non-physical solution for: {', '.join(negative)}",
         )
     z = 1.959963984540054
+    # The interval is the fit's own standard error and the calibration error added
+    # in quadrature. The floor is not a fudge: an interval narrower than the gain
+    # error would be asserting a precision the instrument does not have.
+    cal = Sensors().calibration_sigma_rel()
+    total = {k: float(np.hypot(errors[k] / values[k], cal)) for k in values}
     return SprungFit(
         status="OK",
         ratios=values,
-        se_log={k: errors[k] / values[k] for k in values},
-        ci={k: (values[k] * (1 - z * errors[k] / values[k]), values[k] * (1 + z * errors[k] / values[k]))
-            for k in values},
+        se_log=total,
+        ci={k: (values[k] * (1 - z * total[k]), values[k] * (1 + z * total[k])) for k in values},
         residual_rms={"a_heave": res_heave, "a_pitch": res_pitch, "a_roll": res_roll},
+        sigma_cal_rel=cal,
     )

@@ -345,6 +345,34 @@ noise-free, which biases the coefficients toward zero and makes the covariance t
 small. The wide-interval parameters over-cover (0.98 at 60% width) for the same
 reason in reverse: their bias is small next to their scatter.
 
-So the conditioned fit is a better estimator and its intervals are not yet an
-honest instrument. Until EIV is built, the honest statement is: the point estimates
-are good to a few percent and the intervals are not to be quoted.
+So the conditioned fit is a better estimator and its intervals were not yet an
+honest instrument. Two things follow, and they are different.
+
+**The floor.** Every printed interval now includes the calibration error in
+quadrature with the fit: 0.54% relative, from 0.2% on the pots and 0.5% on the IMU.
+That is arithmetic rather than a modelling choice, because a 0.5% gain error cannot
+be excluded and an interval narrower than it would assert a precision the instrument
+does not have. The output reports the split per parameter, so a reader is told which
+part of the width is the sensor and which is the car. For c_wr the calibration term
+is 72% of the interval; for k_arb_r it is 0.1%.
+
+**What the floor does to coverage**, sixty sessions, same car:
+
+| ratio | coverage before the floor | after | calibration share |
+|---|---|---|---|
+| k_wf/m_s | 0.97 | 0.97 | 1.4% |
+| k_wr/m_s | 0.98 | 0.98 | 7.8% |
+| c_wf/m_s | 0.82 | 0.93 | 32.8% |
+| c_wr/m_s | 0.65 | 0.98 | 72.3% |
+| k_arb_f/m_s | 0.93 | 0.93 | 1.0% |
+| k_arb_r/m_s | 0.98 | 0.98 | 0.1% |
+| I_y/m_s | 0.62 | 0.93 | 69.5% |
+| I_x/m_s | 0.77 | 0.82 | 38.6% |
+
+Seven of eight now cover at 0.93 to 0.98. I_x is the exception at 0.82 with a 38.6%
+calibration share, so its shortfall is a residual bias rather than width, and the
+floor is not a fix for it.
+
+The floor does not make the estimator unbiased and it is not meant to: it makes the
+printed number honest about what was measured with. Errors-in-variables is still the
+thing that would remove the bias, and it is still not built.

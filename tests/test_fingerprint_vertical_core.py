@@ -14,6 +14,7 @@ from suspensionlab.calibration.fingerprint.vertical import (
     SPRUNG_RATIOS,
     TYRE_RATIOS,
     Run,
+    Sensors,
     VehicleTruth,
     VerticalManoeuvre,
     fit_sprung_conditioned,
@@ -268,3 +269,45 @@ def test_the_pot_derivative_in_the_frequency_domain_beats_smoothing_it():
     # The residual is above the accelerometer floor (pot-noise amplification) and
     # well below the signal, which is the regime the report describes.
     assert session.sigma["a_heave"] < fit.residual_rms["a_heave"] < 10.0 * session.sigma["a_heave"] * 50
+
+
+def test_no_printed_interval_is_narrower_than_the_calibration_error():
+    """The floor is arithmetic, not a preference.
+
+    A 0.5% gain error cannot be excluded, so an interval narrower than it would be
+    asserting a precision the instrument does not have, whatever the fit says. The
+    floor cannot be quietly removed by a later change that makes the fit look
+    tighter, because the test recomputes the bound from the sensor model.
+    """
+    session = generate_session(TRUTH, seed=13)
+    calibration = Sensors().calibration_sigma_rel()
+    assert 0.004 < calibration < 0.007, (
+        f"calibration bound {calibration:.4f} is not what the sensor model says"
+    )
+    for fit in (fit_sprung_conditioned(session), fit_vertical(session, profile=False)):
+        assert fit.ok, fit.message
+        assert abs(fit.sigma_cal_rel - calibration) < 1e-9
+        for name in SPRUNG_RATIOS:
+            lo, hi = fit.ci[name]
+            half_width_relative = (hi - lo) / 2.0 / fit.ratios[name]
+            assert half_width_relative >= 1.959963984540054 * calibration * 0.999, (
+                f"{name}: printed half-width {100 * half_width_relative:.2f}% is below the "
+                f"calibration bound {100 * 1.96 * calibration:.2f}%"
+            )
+
+
+def test_the_output_says_which_part_of_the_interval_is_the_sensor():
+    """A customer can act on the split: the calibration half is theirs to shrink."""
+    session = generate_session(TRUTH, seed=13)
+    fit = fit_sprung_conditioned(session)
+    note = fit.interval_note()
+    assert "calibration" in note and "sensor" in note, note
+    tight = fit.interval_breakdown("c_wr_over_m_s")
+    loose = fit.interval_breakdown("k_arb_r_over_m_s")
+    assert tight["calibration_share"] > 0.5, (
+        "the tightest ratio should be mostly calibration-limited: "
+        f"{tight['calibration_share']:.2f}"
+    )
+    assert loose["calibration_share"] < 0.05, (
+        f"the loosest ratio should be data-limited: {loose['calibration_share']:.2f}"
+    )

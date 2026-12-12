@@ -118,7 +118,22 @@ unknown road, both refusals, the lack-of-fit false-positive rate, the falsificat
 detection rate, the 0.1% alignment threshold, the three-run session shape, both
 sides of the 20% refusal threshold, and the conditioned fit's parameter vector.
 
-## The conditioned fit's intervals are not yet trustworthy
+## Every printed interval is floored at the calibration error
+
+A 0.2% gain error on the pots and 0.5% on the IMU put a 0.54% relative uncertainty
+on every fitted ratio that no fit can remove. Each printed interval now includes it
+in quadrature with the fit's own standard error, and the output reports the split,
+so a reader is told which part of the width is the sensor and which is the car:
+72% calibration for c_wr, 0.1% for k_arb_r.
+
+This is arithmetic, not a preference. An interval narrower than the gain error would
+assert a precision the instrument does not have. Coverage over sixty sessions, before
+and after: c_wr 0.65 to 0.98, I_y 0.62 to 0.93, c_wf 0.82 to 0.93, I_x 0.77 to 0.82,
+and the four already above 0.93 unchanged. Seven of eight now cover at 0.93 to 0.98;
+I_x's remaining shortfall is a bias, not a width, and the floor is not offered as a
+fix for it.
+
+## The conditioned fit's intervals before the floor
 
 Sixty sessions, every fit succeeding, coverage of the 95% interval against a mean
 width: k_wf 0.97 at 17.7%, k_wr 0.98 at 7.3%, c_wf 0.82 at 3.0%, c_wr 0.65 at
@@ -127,9 +142,9 @@ width: k_wf 0.97 at 17.7%, k_wr 0.98 at 7.3%, c_wf 0.82 at 3.0%, c_wr 0.65 at
 
 The tight ones under-cover. The mechanism is errors-in-variables: the pot noise is
 amplified by omega in the derivative, so the regressor is not noise-free, which
-biases the coefficients and makes the covariance too small. Until that is built,
-the honest statement is that the point estimates are good to a few percent and the
-intervals are not to be quoted.
+biases the coefficients and makes the covariance too small. Until that is built the point
+estimates are good to a few percent and the bias is not removed by the floor; the
+floor only makes the printed interval honest about the instrument.
 
 ## Known gaps
 
