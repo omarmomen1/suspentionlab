@@ -211,7 +211,12 @@ class AeroGridMap5D:
         pitch_deg: float = 0.0,
         roll_deg: float = 0.0,
     ) -> Tuple[bool, List[str]]:
-        """Verify operating state is strictly within the validated 5D wind tunnel/CFD domain."""
+        """Verify the operating state is inside the grid this map was defined on.
+
+        The grid edges are a modelling domain, not a measured one: no ride height, downforce or
+        balance figure from this map says the aero model is right in that range. See
+        docs/phase3h_aero_model_disclosure.md section 4.
+        """
         warnings_list: List[str] = []
         if not (self.speeds[0] <= v <= self.speeds[-1]):
             warnings_list.append(f"Speed {v:.1f} m/s outside domain [{self.speeds[0]:.1f}, {self.speeds[-1]:.1f}].")
@@ -352,7 +357,13 @@ class MultidimensionalAeroMap:
     yaw_max_deg: float = 15.0
 
     def check_bounds(self, front_rh_mm: float, rear_rh_mm: float, pitch_deg: float, yaw_deg: float) -> bool:
-        """Verify operating state is strictly within the validated wind tunnel domain (front RH >= 20mm)."""
+        """Verify the operating state is inside the assumed ride-height, pitch and yaw box.
+
+        Front and rear ride height must sit in the 20-120 mm this model was built around; the
+        20 mm edge is the value the model treats as a floor, not a measured limit. The box is a
+        modelling bound, not a wind-tunnel-validated one: see
+        docs/phase3h_aero_model_disclosure.md section 4.
+        """
         return (
             self.rh_min_mm <= front_rh_mm <= self.rh_max_mm and
             self.rh_min_mm <= rear_rh_mm <= self.rh_max_mm and
