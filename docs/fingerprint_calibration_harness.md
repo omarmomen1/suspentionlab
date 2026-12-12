@@ -200,3 +200,72 @@ The tests assert structure and rates, not fitted values: the scale symmetry, ran
 5 of 6 without an anchor, rank 4 of 5 with an unknown road, the refusals, the
 lack-of-fit false-positive rate, the falsification detection rate, and the 0.1%
 alignment threshold moving wheel rate out of its interval.
+
+# The vertical core (second build)
+
+A 7-DOF heave/pitch/roll model built on the app's own
+`build_full_car_state_space`, driven by four wheel inputs with the real wheelbase
+lag. Twelve mass-normalised ratios are fitted and eight are reported. Nothing is
+typed in by the customer: geometry comes from the car's manual by selection, and
+no mass is asked for.
+
+Session: 10 mm and 20 mm two-wheel cleats at 40 and 50 km/h, then a 30 mm
+single-wheel kerb strike at the front and at the rear. Channels: four suspension
+pots and the body IMU. Hub accelerometers are not required.
+
+Measured modes: 1.29 Hz ride, 1.62 pitch, 2.27 roll, 12.65 wheel hop. One clean
+session: Q 0.99, ten of twelve intervals covering, fit in 0.25 s.
+
+## The refusal rule that came out of the build
+
+Refusing to report a parameter is not the same as assuming it. The tyre/mass
+split (k_t/m_u and m_u/m_s) is not reportable for a road car: the wheel-hop pole
+is observable from the pots, but the split is ill-conditioned and breaks down on a
+real car with a digressive damper. Hub accelerometers do not rescue it, which is
+why they are not on the sensor requirement.
+
+So the split is **fitted and withheld**, not held at a nominal. The measurement
+that forced that rule: hold the split at a nominal and vary it over 0.6x to 1.6x
+with the wheel-hop pole fixed, and refit only the sprung ratios. The reported
+numbers move by
+
+| ratio | spread across held values |
+|---|---|
+| k_wf/m_s | 8% |
+| k_wr/m_s | 60% |
+| c_wf/m_s | 110% |
+| c_wr/m_s | 103% |
+| k_arb_f/m_s | 192% |
+| k_arb_r/m_s | 147% |
+| I_y/m_s | 91% |
+| I_x/m_s | 99% |
+
+and the lack-of-fit statistic stays between 0.99 and 1.69 throughout, so the
+error is invisible to the one check that is supposed to catch model error. A
+refused parameter that is assumed instead of estimated poisons everything
+downstream of it and leaves no trace.
+
+## The damper map, in the units the data supports
+
+Without a mass anchor there is no newton, only newton per kilogram of corner
+sprung mass. Both axes are corner sprung-mass referenced:
+
+* Y: **Specific Damper Force [N/kg]**, or Sprung-Mass Acceleration from Damper [m/s2]
+* X: **Wheel Vertical Velocity [m/s]**, or Damper Shaft Velocity [m/s] if the motion ratio is unresolved
+* Slope: **Specific Damping Rate [(m/s2)/(m/s)]**
+
+Measured on the clean session: 6.1 (m/s2)/(m/s) front, 9.1 rear, with intervals
+of about 2%. A customer who knows a corner sprung mass multiplies to get newtons;
+the product does not invent that number. Routes to real newtons, in order of
+honesty: wheel-force transducers; CAN powertrain torque with a longitudinal pull
+(3-5% on an EV, 5-15% on an ICE car); a VIN or ECU lookup flagged as a prior with
+its variance carried into the covariance.
+
+## Refusals, printed with every result
+
+Eight entries, each with the reason and the unlock: absolute mass and everything
+scaled with it; the tyre/mass split; holding a refused parameter at a nominal;
+the spring/ARB split without a single-wheel input (measured: cleats only returns
+CALIBRATION_FAILED, ratios not separable); bump-stop rate and the high-speed
+damper knee; absolute newtons and absolute damper rate; every lateral and
+longitudinal parameter; tyre relaxation length.

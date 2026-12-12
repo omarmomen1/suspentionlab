@@ -53,6 +53,18 @@ RATIOS = (
 #: matrices have numbers the repo's validator accepts.
 REFERENCE_MASS_KG = 1_000.0
 
+#: The sprung ratios: what four pots and a body IMU carry, per the auditor's
+#: reading. These are the product's output.
+SPRUNG_RATIOS = (
+    "k_wf_over_m_s", "k_wr_over_m_s", "c_wf_over_m_s", "c_wr_over_m_s",
+    "k_arb_f_over_m_s", "k_arb_r_over_m_s", "i_y_over_m_s", "i_x_over_m_s",
+)
+
+#: The tyre ratios: only separable with hub accelerometers, and even then the
+#: inversion is ill-conditioned on a real car with a digressive damper. Refused
+#: for road cars; the wheel-hop pole itself is still reported, as a pole.
+TYRE_RATIOS = ("k_tf_over_m_uf", "k_tr_over_m_ur", "m_uf_over_m_s", "m_ur_over_m_s")
+
 CHANNELS = ("travel_fl", "travel_fr", "travel_rl", "travel_rr",
             "a_heave", "a_pitch", "a_roll", "a_hub_fl", "a_hub_fr", "a_hub_rl", "a_hub_rr")
 
@@ -353,7 +365,11 @@ __all__ = [
     "RATIOS",
     "Geometry",
     "REFERENCE_MASS_KG",
+    "SPRUNG_RATIOS",
+    "TYRE_RATIOS",
     "REFUSALS",
+    "held_value_sensitivity",
+    "specific_damper_map",
     "RATIO_BOUNDS",
     "Refusal",
     "Run",
@@ -425,7 +441,9 @@ def _residual(
 def fit_vertical(
     session: VerticalSession,
     start: np.ndarray | None = None,
-    channels: tuple[str, ...] = FIT_CHANNELS,
+    channels: tuple[str, ...] = ("travel_fl", "travel_fr", "travel_rl", "travel_rr",
+                                 "a_heave", "a_pitch", "a_roll"),
+    free_ratios: tuple[str, ...] = RATIOS,
     max_nfev: int = 300,
 ) -> VerticalFit:
     """Fit the scale-free ratios of the 7-DOF vertical model to one session.
@@ -437,10 +455,20 @@ def fit_vertical(
     from scipy.optimize import least_squares
 
     dz_r = np.gradient(session.z_r, 1.0 / session.fs_hz, axis=1)
-    x0 = np.log(start if start is not None else NOMINAL_RATIOS)
+    free_index = np.array([RATIOS.index(n) for n in free_ratios])
+    fixed = np.delete(NOMINAL_RATIOS, free_index)
+    x0 = np.log(NOMINAL_RATIOS[free_index] if start is None else np.asarray(start)[free_index])
+    lower = _LOWER_LOG[free_index]
+    upper = _UPPER_LOG[free_index]
+
+    def expand(x: np.ndarray) -> np.ndarray:
+        full = np.empty(len(RATIOS))
+        full[free_index] = np.exp(np.clip(x, -20.0, 20.0))
+        full[np.delete(np.arange(len(RATIOS)), free_index)] = fixed
+        return full
 
     def residual(x: np.ndarray) -> np.ndarray:
-        ratios = np.exp(np.clip(x, -20.0, 20.0))
+        ratios = expand(x)
         params = session.truth.params_from_ratios(ratios)
         A, B, C, _ = _output_matrices(params)
         dt = 1.0 / session.fs_hz
@@ -470,20 +498,20 @@ def fit_vertical(
                 + (session.sigma_rel.get(name, 0.0) * np.abs(measured)) ** 2
             )
             blocks.append((predicted[name] - measured) / floor)
-        wall = (np.maximum(0.0, _LOWER_LOG - x) + np.maximum(0.0, x - _UPPER_LOG)) / 0.01
+        wall = (np.maximum(0.0, lower - x) + np.maximum(0.0, x - upper)) / 0.01
         blocks.append(wall)
         return np.concatenate(blocks)
 
     fit = least_squares(residual, x0, method="lm", max_nfev=max_nfev)
     if not np.all(np.isfinite(fit.x)) or fit.status <= 0:
         return VerticalFit(status="CALIBRATION_FAILED", message=f"fit did not converge: {fit.message}")
-    outside = [RATIOS[i] for i in range(len(RATIOS)) if not (_LOWER_LOG[i] <= fit.x[i] <= _UPPER_LOG[i])]
+    outside = [free_ratios[i] for i in range(len(free_ratios)) if not (lower[i] <= fit.x[i] <= upper[i])]
     if outside:
         return VerticalFit(status="CALIBRATION_FAILED", message=f"fit left the box for: {', '.join(outside)}")
 
     jac = fit.jac
     n_res = fit.fun.size
-    dof = max(n_res - len(RATIOS), 1)
+    dof = max(n_res - len(free_ratios), 1)
     s2 = float(2.0 * fit.cost / dof)
     try:
         cov = np.linalg.inv(jac.T @ jac)
@@ -494,13 +522,16 @@ def fit_vertical(
         return VerticalFit(status="CALIBRATION_FAILED", message="ratios not separable: relative SE above 500%")
 
     z = 1.959963984540054
-    ratios = np.exp(fit.x)
+    full = expand(fit.x)
     result = VerticalFit(
         status="OK",
-        ratios={n: float(ratios[i]) for i, n in enumerate(RATIOS)},
-        se_log={n: float(se[i]) for i, n in enumerate(RATIOS)},
+        ratios={n: float(full[i]) for i, n in enumerate(RATIOS)},
+        se_log={n: float(se[i]) for i, n in enumerate(free_ratios)},
+        # Only the sprung ratios carry a reported interval. The tyre split is
+        # estimated (so it cannot bias anything) and withheld (because its
+        # interval would not survive a real car).
         ci={n: (float(np.exp(fit.x[i] - z * se[i])), float(np.exp(fit.x[i] + z * se[i])))
-            for i, n in enumerate(RATIOS)},
+            for i, n in enumerate(free_ratios) if n in SPRUNG_RATIOS},
         lack_of_fit_q=s2,
         lack_of_fit_threshold=1.0 + 4.0 * np.sqrt(2.0 / dof),
     )
@@ -534,13 +565,26 @@ REFUSALS: tuple[Refusal, ...] = (
         "structural",
     ),
     Refusal(
-        "absolute unsprung mass and absolute tyre rate",
-        "Only the ratio k_t/m_u and the ratio m_u/m_s are observable from motion. With hub "
-        "accelerometers the tyre-mode split is available as a ratio; the absolute value is "
-        "not, because it is the same scale direction.",
-        "Static unsprung weighing, or wheel-force transducers. Hub accelerometers alone "
-        "give the ratio, not the value.",
-        "needs_sensor",
+        "the tyre/mass split (k_t/m_u and m_u/m_s as separate numbers)",
+        "The wheel-hop pole is observable from the pots, but splitting it into tyre "
+        "stiffness and unsprung mass is ill-conditioned: pot displacement rolls off "
+        "against hub acceleration, and on a real car with a digressive damper or tyre "
+        "damping the inversion breaks down. Hub accelerometers do not rescue it for a "
+        "road car, which is why they are not on the sensor requirement.",
+        "Nothing available from a road car. Wheel-force transducers or a static unsprung "
+        "weighing would pin it. The split is still FITTED, so it cannot bias what is "
+        "reported, and only its own value is refused.",
+        "structural",
+    ),
+    Refusal(
+        "holding a refused parameter at a nominal instead of fitting it",
+        "Measured: with the tyre split held at a nominal and varied 0.6x to 1.6x, the "
+        "reported sprung ratios move by 8% to 192% (damping 110%, ARB 192%) while the "
+        "lack-of-fit statistic stays between 0.99 and 1.69, so the error is invisible. "
+        "A refused parameter must be estimated and then withheld, never assumed.",
+        "No unlock needed: this is a rule about how the refusal is implemented, and this "
+        "module fits all twelve ratios and reports eight.",
+        "structural",
     ),
     Refusal(
         "the split between spring and anti-roll bar on an axle",
@@ -559,6 +603,21 @@ REFUSALS: tuple[Refusal, ...] = (
         "needs_manoeuvre",
     ),
     Refusal(
+        "Newtons: any absolute force or absolute damper rate",
+        "Without a mass anchor the damper map is a specific force: newton per kilogram of "
+        "corner sprung mass, against wheel vertical velocity. A customer multiplies by "
+        "their corner sprung mass to get newtons, and that multiplication is theirs.",
+        "Three routes, in order of honesty: pushrod load cells or wheel-force transducers "
+        "(rare outside prototype and formula cars, best accuracy); CAN powertrain torque or "
+        "EV battery power with a longitudinal pull (3-5% on an EV, 5-15% on an ICE car, "
+        "because CAN torque is an ECU estimate); a VIN or ECU lookup as a prior, honest "
+        "only if the axis is flagged as prior-scaled and the prior variance is carried into "
+        "the covariance, since a stripped or ballasted car can be 100-250 kg off factory "
+        "spec. Static sag does not help, it cancels mass against gravity; coastdown needs "
+        "drag, which is also unknown.",
+        "needs_sensor",
+    ),
+    Refusal(
         "every lateral and longitudinal parameter",
         "This model has no lateral degree of freedom and no tyre lateral model. No "
         "manoeuvre in this session excites them.",
@@ -575,3 +634,87 @@ REFUSALS: tuple[Refusal, ...] = (
         "out_of_model",
     ),
 )
+
+
+def specific_damper_map(fit: VerticalFit, geometry: Geometry) -> dict:
+    """The damper map in the units the data can actually support.
+
+    Without a mass anchor there is no newton, only newton per kilogram of sprung
+    mass. Both axes are corner sprung-mass referenced: the specific force is
+    force divided by that corner's sprung mass, and the velocity is the wheel's
+    vertical velocity (or the damper shaft's, if the motion ratio is unresolved,
+    in which case the velocity axis is the shaft's and the ratio is not applied).
+
+    A customer who knows their corner sprung mass multiplies by it to get newtons.
+    That multiplication is theirs, and the product does not invent it.
+    """
+    front_fraction = (geometry.rear_axle_from_cg_m / geometry.wheelbase_m) / 2.0
+    rear_fraction = (geometry.front_axle_from_cg_m / geometry.wheelbase_m) / 2.0
+    out = {}
+    for axle, ratio_name, fraction in (
+        ("front", "c_wf_over_m_s", front_fraction),
+        ("rear", "c_wr_over_m_s", rear_fraction),
+    ):
+        rate = fit.ratios[ratio_name] / fraction
+        se = fit.se_log.get(ratio_name, float("nan")) * rate
+        out[axle] = {
+            "y_axis": "Specific Damper Force [N/kg]",
+            "y_axis_alt": "Sprung-Mass Acceleration from Damper [m/s2]",
+            "x_axis": "Wheel Vertical Velocity [m/s]",
+            "slope": rate,
+            "slope_units": "[(m/s2)/(m/s)]",
+            "slope_se": se,
+            "slope_ci": (rate * (1 - 1.96 * fit.se_log.get(ratio_name, 0.0)),
+                         rate * (1 + 1.96 * fit.se_log.get(ratio_name, 0.0))),
+            "corner_sprung_mass_fraction": fraction,
+            "to_newtons": "multiply the specific force by the corner's sprung mass",
+        }
+    return out
+
+
+def held_value_sensitivity(
+    session: VerticalSession, factors: tuple[float, ...] = (0.6, 0.8, 1.0, 1.25, 1.6)
+) -> dict:
+    """What holding a refused parameter at a nominal does to the reported ones.
+
+    The question a refusal has to answer: if the thing we refuse to report is
+    wrong by 20%, how wrong are the things we do report? The tyre/mass split is
+    varied here with the wheel-hop frequency held fixed, so only the split moves,
+    and the sprung ratios are refitted at each split.
+    """
+    truth = session.truth
+    base_nominal = NOMINAL_RATIOS.copy()
+    free_index = {n: RATIOS.index(n) for n in RATIOS}
+    truth_ratios = truth.ratios()
+    spreads = {name: [] for name in SPRUNG_RATIOS}
+    fits = []
+    try:
+        for k in factors:
+            held = base_nominal.copy()
+            for axle, tyre_name, mass_name, k_w in (
+                ("f", "k_tf_over_m_uf", "m_uf_over_m_s", truth_ratios[0]),
+                ("r", "k_tr_over_m_ur", "m_ur_over_m_s", truth_ratios[1]),
+            ):
+                rho_true = truth_ratios[free_index[mass_name]]
+                omega2 = (k_w + truth_ratios[free_index[tyre_name]] * rho_true) / rho_true
+                rho = rho_true * k
+                held[free_index[mass_name]] = rho
+                held[free_index[tyre_name]] = omega2 - k_w / rho
+            NOMINAL_RATIOS[:] = held
+            fit = fit_vertical(session, free_ratios=SPRUNG_RATIOS)
+            fits.append(fit)
+            if fit.ok:
+                for name in SPRUNG_RATIOS:
+                    spreads[name].append(fit.ratios[name] / truth_ratios[free_index[name]] - 1.0)
+    finally:
+        NOMINAL_RATIOS[:] = base_nominal
+    return {
+        "factors": list(factors),
+        "lack_of_fit_q": [f.lack_of_fit_q for f in fits],
+        "spread_by_parameter": {
+            name: (max(v) - min(v)) if v else float("nan") for name, v in spreads.items()
+        },
+        "bias_by_parameter": {
+            name: (sum(v) / len(v)) if v else float("nan") for name, v in spreads.items()
+        },
+    }

@@ -1,0 +1,136 @@
+"""The vertical core's guard rails: symmetries, refusals and what a refusal costs.
+
+Same discipline as the quarter-car tests: structure and rates, not fitted values.
+Every assertion here stays true when the estimator changes.
+"""
+
+from __future__ import annotations
+
+import numpy as np
+
+from suspensionlab.calibration.fingerprint.vertical import (
+    REFUSALS,
+    RATIOS,
+    SPRUNG_RATIOS,
+    TYRE_RATIOS,
+    Run,
+    VehicleTruth,
+    VerticalManoeuvre,
+    fit_vertical,
+    generate_session,
+    held_value_sensitivity,
+    simulate,
+    specific_damper_map,
+)
+
+TRUTH = VehicleTruth()
+
+
+def test_scaling_every_mass_and_stiffness_leaves_the_car_identical():
+    """The 7-DOF model has the same scale symmetry as the quarter car.
+
+    It is why no absolute mass is fitted or reported, and why the refusal list
+    opens with it.
+    """
+    session = generate_session(TRUTH, seed=2)
+    base = simulate(TRUTH, session.z_r, np.gradient(session.z_r, 1 / session.fs_hz, axis=1), session.fs_hz)
+    for factor in (0.6, 1.5):
+        scaled = VehicleTruth(
+            m_s=TRUTH.m_s * factor, i_x=TRUTH.i_x * factor, i_y=TRUTH.i_y * factor,
+            m_uf=TRUTH.m_uf * factor, m_ur=TRUTH.m_ur * factor,
+            k_wf=TRUTH.k_wf * factor, k_wr=TRUTH.k_wr * factor,
+            c_wf=TRUTH.c_wf * factor, c_wr=TRUTH.c_wr * factor,
+            k_arb_f=TRUTH.k_arb_f * factor, k_arb_r=TRUTH.k_arb_r * factor,
+            k_tf=TRUTH.k_tf * factor, k_tr=TRUTH.k_tr * factor,
+        )
+        other = simulate(scaled, session.z_r, np.gradient(session.z_r, 1 / session.fs_hz, axis=1), session.fs_hz)
+        for channel in ("travel_fl", "a_heave", "a_pitch", "a_roll"):
+            peak = np.max(np.abs(base[channel]))
+            assert np.max(np.abs(other[channel] - base[channel])) < 1e-8 * peak, (
+                f"{channel} moved under a uniform scale by {factor}"
+            )
+
+
+def test_four_pots_and_the_body_imu_recover_the_sprung_ratios():
+    """No hub accelerometers: the session carries pots and the body IMU only."""
+    session = generate_session(TRUTH, seed=3)
+    fit = fit_vertical(session)
+    assert fit.ok, fit.message
+    assert fit.lack_of_fit_q < 1.5, (
+        f"the model does not explain pots and IMU alone: Q {fit.lack_of_fit_q:.2f}"
+    )
+    covered = [n for n in SPRUNG_RATIOS if fit.covers(TRUTH)[n]]
+    assert len(covered) >= 6, f"only {len(covered)} of 8 sprung ratios covered at one seed"
+    for name in SPRUNG_RATIOS:
+        assert abs(fit.ratios[name] / TRUTH.ratios()[RATIOS.index(name)] - 1.0) < 0.10, (
+            f"{name} off by more than 10% on a clean session"
+        )
+
+
+def test_the_tyre_split_is_fitted_but_not_reported():
+    """Refusing to report a parameter is not the same as assuming it.
+
+    The split stays in the fit so it cannot bias the sprung ratios; it is simply
+    not printed.
+    """
+    session = generate_session(TRUTH, seed=3)
+    fit = fit_vertical(session)
+    assert fit.ok
+    for name in TYRE_RATIOS:
+        assert name in fit.ratios, "the tyre split must be estimated, not held"
+        assert name not in fit.ci, "the tyre split must not carry a reported interval"
+
+
+def test_holding_the_refused_split_at_a_nominal_biases_what_is_reported():
+    """The measurement behind the refusal rule.
+
+    Vary the held tyre split over a plausible range with the wheel-hop pole fixed
+    and refit only the sprung ratios: the reported numbers move by tens of
+    percent while the lack-of-fit statistic stays near 1, so the error is silent.
+    """
+    session = generate_session(TRUTH, seed=3)
+    sensitivity = held_value_sensitivity(session)
+    worst = max(sensitivity["spread_by_parameter"].values())
+    assert worst > 0.20, (
+        "holding the refused split at a nominal barely moves the reported ratios, which "
+        f"would mean the rule in the refusal list is unnecessary (worst spread {worst:.2f})"
+    )
+    assert max(sensitivity["lack_of_fit_q"]) < 3.0, (
+        "the lack-of-fit statistic caught the held-value error, so the refusal rule is "
+        "less important than the report says"
+    )
+
+
+def test_the_anti_roll_split_needs_the_single_wheel_run():
+    """A two-wheel bump carries no ARB twist: the split must be refused without a kerb."""
+    cleats_only = VerticalManoeuvre(runs=(
+        Run(("FL", "FR"), 0.010, 0.300, 40.0),
+        Run(("FL", "FR"), 0.020, 0.300, 50.0),
+    ))
+    session = generate_session(TRUTH, cleats_only, seed=4)
+    fit = fit_vertical(session)
+    assert not fit.ok, "the ARB split was reported from a session with no single-wheel input"
+
+
+def test_the_damper_map_is_specific_force_against_wheel_velocity():
+    """No mass anchor means no newton: the axis is N/kg, corner sprung-mass referenced."""
+    session = generate_session(TRUTH, seed=5)
+    fit = fit_vertical(session)
+    assert fit.ok
+    damper = specific_damper_map(fit, TRUTH.geometry)
+    for axle in ("front", "rear"):
+        row = damper[axle]
+        assert row["y_axis"] == "Specific Damper Force [N/kg]"
+        assert row["x_axis"] == "Wheel Vertical Velocity [m/s]"
+        assert row["slope"] > 0
+        lo, hi = row["slope_ci"]
+        assert lo < row["slope"] < hi
+
+
+def test_the_refusal_list_covers_every_thing_the_core_cannot_say():
+    """The refusal list is the product, so its coverage is tested like code."""
+    kinds = {r.kind for r in REFUSALS}
+    assert {"structural", "needs_manoeuvre", "needs_sensor", "out_of_model"} <= kinds
+    text = " ".join(f"{r.parameter} {r.reason} {r.unlock}" for r in REFUSALS).lower()
+    for required in ("absolute mass", "tyre/mass split", "anti-roll", "lateral", "newtons"):
+        assert required in text, f"the refusal list does not mention {required}"
