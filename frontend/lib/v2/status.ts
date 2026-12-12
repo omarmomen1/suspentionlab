@@ -1,5 +1,5 @@
 /**
- * V2 truth model: six display states and the single canonical adapter from
+ * V2 truth model: seven display states and the single canonical adapter from
  * backend status strings.
  *
  * Source enums (src/suspensionlab): PhysicsValidityStatus, confidence_banner
@@ -12,7 +12,17 @@
  */
 import { asProblem, isAccessProblem, isNetworkFailure, isSessionProblem, isUnansweredProblem, problemFromThrown } from "../apiProblem";
 
-export const V2_STATES = ["NOT_RUN", "RUNNING", "VERIFIED", "WARNING", "OUT_OF_DOMAIN", "FAILED"] as const;
+export const V2_STATES = [
+  "NOT_RUN",
+  "RUNNING",
+  "VERIFIED",
+  "WARNING",
+  "OUT_OF_DOMAIN",
+  "FAILED",
+  // Ran, and the solver states no verdict for it. Distinct from NOT_RUN because something did run:
+  // the maneuver solver has no seam to close, so it has nothing to converge on and says so.
+  "NO_VERDICT",
+] as const;
 export type V2Status = (typeof V2_STATES)[number];
 
 export const V2_LABEL: Record<V2Status, string> = {
@@ -22,6 +32,7 @@ export const V2_LABEL: Record<V2Status, string> = {
   WARNING: "Warning",
   OUT_OF_DOMAIN: "Out of domain",
   FAILED: "Failed",
+  NO_VERDICT: "No verdict",
 };
 
 // One entry per backend value. Keys are unique by construction of an object literal;
