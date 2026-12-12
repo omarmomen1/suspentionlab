@@ -53,7 +53,7 @@
         "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
         "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
         "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
-        "src/suspensionlab/physics/lap_sim.py": "c9680c8c2bf12e8095b43b2063c5fbbd0e63840f9316fa1d3a36c7ea81e3c2f8",
+        "src/suspensionlab/physics/lap_sim.py": "a189f9fd63798fe08f031f6c7d3c99ec5868687b3e0f52a521c3615ea1d7be0b",
         "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
         "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
         "src/suspensionlab/physics/magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "lapsim_closure_residual_on_the_wire_notes": "Re-certification, single-purpose: the lap engine's result contract now carries the numbers the convergence verdict was judged on - closure_residual_ms (|v(0) - v(end)| measured before the cyclic ends are made equal), cyclic_passes_used and cyclic_tolerance_ms - so a consumer sees the figure and not only the verdict. No computation changed: each field is a copy of a value the solver already computed at the site where it decided solver_converged, so the pin moved because the module's text did. tests/test_lapsim_closure_residual_on_the_wire.py proves the published residual is the solver's own residual rather than a recomputation in the route.",
+        "lapsim_closure_residual_on_the_wire_previous_hashes": {
+            "src/suspensionlab/physics/lap_sim.py": "c9680c8c2bf12e8095b43b2063c5fbbd0e63840f9316fa1d3a36c7ea81e3c2f8"
+        },
         "wave_lateral_balance_yaw_moment_notes": "Re-certification, single-purpose: the ApexSim lap engine now sets its cornering limit by axle balance (the first axle to saturate sets the limit, the demand split by steady-state yaw balance) instead of by the sum of both axle capacities. tests/apexsim/golden/engine_defaults.json was recaptured with tests/apexsim/golden_capture.py: gt3 circuit 28.056046 -> 28.382338 s, gt3 skidpad 10.011837 -> 10.090873 s, fsae skidpad 8.951673 -> 9.115694 s, fsae circuit unchanged at 30.577594 s; passes_used 7->7, 5->4, 7->6, 2->2. Required by the physics PR that precedes this one, which is red on these three cases by design. No other frozen file moved. Previous hash preserved in wave_lateral_balance_yaw_moment_previous_hashes.",
         "wave_lateral_balance_yaw_moment_previous_hashes": {"tests/apexsim/golden/engine_defaults.json": "1c47410cf81060acc2c490fde2aaf58f633cbb0ec1f5e9beb6650b0599ccecfc"},
         "wave_damper_extrapolation_notes": "Re-certification of physics/quarter_car.py: the run now records when a damper force was taken from past the end of the tabulated curve (np.interp holds the last force flat there) and reports it in the returned result and in diagnostics.warnings. No force changed: the interpolation is untouched and every solve returns the same numbers. What changed is that the run now says when part of its damper force was a held value rather than a computed one.",
