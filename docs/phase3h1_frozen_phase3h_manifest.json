@@ -8,7 +8,7 @@
     "sha256": "489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3"
   },
   "physics_files_sha256": {
-    "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
+    "dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",
     "brake_distribution.py": "15338e921252e35afc9ee543fdb996464e4784b36e1ce18e05c8832e392a57ea",
     "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
     "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209"
@@ -39,6 +39,14 @@
     "reason": "Physics files remediated in Wave 5A-2. Previous (Wave 5A / original phase) hashes preserved below.",
     "previous_hashes": {
       "src/suspensionlab/physics/dynamic_lap_sim.py": "4a7e3de081ba0b2212ba97e4259c80772434a72e02b4c7e734668d4c4d90e690"
+    }
+  },
+  "maneuver_verdict_basis_recertification": {
+    "cycle": "MANEUVER_VERDICT_BASIS_DISCLOSURE",
+    "timestamp_iso": "2026-12-12T14:40:00+00:00",
+    "reason": "dynamic_lap_sim.py re-certified in PR #666: the transient maneuver result now states that no convergence verdict applies to it, and the shared serialiser no longer manufactures one from a default. No integration arithmetic changed; the module's serialiser text did, so its pin moves. This manifest was the fifth place pinning the file and the only one the Physics and Golden Deploy Gate does not reach, so the omission surfaced on the next PR's Measured data run rather than on #666 itself.",
+    "previous_hashes": {
+      "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"
     }
   }
 }
