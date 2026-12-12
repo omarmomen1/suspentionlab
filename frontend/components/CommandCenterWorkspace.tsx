@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from "react";
+import { buildDecisionChain } from "../lib/decisionChain";
 import Link from "next/link";
 import { gateValidatedTier } from "../lib/v2/status";
 import { backendStateCopy } from "../lib/serviceStatus";
@@ -69,9 +70,9 @@ export default function CommandCenterWorkspace() {
     tire,
     simulation,
     validation,
-    sessionName,
     modelVersion,
     telemetry,
+    optimization,
     activeVehicleContext,
   } = useWorkspace();
 
@@ -89,6 +90,25 @@ export default function CommandCenterWorkspace() {
 
   // Real KPI response state from backend
   const [kpiData, setKpiData] = useState<CommandCenterKpiResponse | null>(null);
+
+  // A badge is a claim, so each card's badge is computed from the same data its contents read rather
+  // than typed in. A cold load has no stream and no telemetry session, and both cards say so.
+  const streamMeasured = healthData?.telemetry_freshness?.status === "STREAMING";
+  const telemetryLoaded = activeVehicleContext.telemetrySession !== "No telemetry session";
+  const vehicleLoaded = activeVehicleContext.vehicle !== "No vehicle selected";
+  const runLoaded = Boolean(simulation.activeRunId);
+  // The progression chain is built by a pure function so the gating rule can be asserted: a stage
+  // reports its tier only once the workspace has reached it, and runLoaded is the workspace's own
+  // activeRunId - a run the reader merely viewed never advances this chain.
+  const chainStages = buildDecisionChain({
+    telemetryLoaded,
+    vehicleLoaded,
+    runLoaded,
+    optimizationId: optimization?.optimizationId,
+    measuredBacked,
+    approvedDecision: kpiData?.active_decision?.status === "APPROVED",
+    validationTier: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED",
+  });
   const [kpisLoading, setKpisLoading] = useState(true);
 
   // Active engineering questions from backend
@@ -231,18 +251,35 @@ export default function CommandCenterWorkspace() {
                 <span className="text-zinc-400">•</span>
                 <span className="text-signal font-bold">{mode} WORKSPACE</span>
                 <span className="text-zinc-400">•</span>
-                <span className="text-gray-400">SESSION: {sessionName}</span>
+                {/* The context neutralises the built-in session name to "No session" (activeVehicleContext,
+                    WorkspaceContext.tsx) and every other surface reads that. This one read the raw state, so a
+                    signed-in workspace with nothing loaded printed "Spa FP2 Engineering Investigation" as if it
+                    were a session somebody had opened. */}
+                <span className="text-gray-400">SESSION: {activeVehicleContext.session}</span>
               </div>
 
               <h1 className="text-2xl sm:text-4xl font-extrabold text-white tracking-tight">
                 {activeVehicleContext.vehicle.toUpperCase()}
               </h1>
               <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400 font-mono mt-2">
-                <span>Setup: <strong className="text-white">{activeVehicleContext.setup}</strong> ({activeVehicleContext.setupVersion})</span>
+                <span>
+                  Setup: <strong className="text-white">{activeVehicleContext.setup}</strong>
+                  {/* The version is empty until a real setup is loaded; "()" is a label with nothing in it. */}
+                  {activeVehicleContext.setupVersion ? ` (${activeVehicleContext.setupVersion})` : ""}
+                </span>
                 <span>•</span>
                 <span>Track: <strong className="text-signal">{activeVehicleContext.track}</strong></span>
                 <span>•</span>
-                <span>Model Version: <strong className="text-signal">{activeVehicleContext.modelVersion}</strong></span>
+                {/* An unversioned build neutralises the model version to "". Printing the label and then nothing
+                    reads as a value that failed to load; say that no version is claimed instead. */}
+                <span>
+                  Model Version:{" "}
+                  {activeVehicleContext.modelVersion ? (
+                    <strong className="text-signal">{activeVehicleContext.modelVersion}</strong>
+                  ) : (
+                    <strong className="text-gray-400">not set</strong>
+                  )}
+                </span>
                 <span>•</span>
                 <span>Telemetry Session: <strong className="text-rose-400">{activeVehicleContext.telemetrySession}</strong></span>
               </div>
@@ -338,7 +375,7 @@ export default function CommandCenterWorkspace() {
         <EngineeringCard
           title="Vehicle Health Matrix"
           subtitle="Real-time multi-subsystem engineering health evaluated by deterministic backend rules"
-          badge={<EvidenceBadge state="MEASURED" size="xs" />}
+          badge={<EvidenceBadge state={streamMeasured ? "MEASURED" : "UNVALIDATED"} size="xs" />}
         >
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
             {/* 1. Model Confidence Score */}
@@ -480,7 +517,8 @@ export default function CommandCenterWorkspace() {
                     title="Digital Twin State"
                     provenance={{
                       result: healthData?.digital_twin_health.status || "UNVALIDATED",
-                      source: `Twin ID: ${healthData?.digital_twin_health.twin_id || "active"}`,
+                      // "active" was an id nothing had assigned: a twin that does not exist yet is "none".
+                      source: `Twin ID: ${healthData?.digital_twin_health.twin_id || "none"}`,
                       method: "Bayesian Parameter Identification & Kalman State Estimation",
                       modelVersion: modelVersion,
                       solver: "scipy.optimize.minimize (SLSQP)",
@@ -700,14 +738,7 @@ export default function CommandCenterWorkspace() {
             <span className="text-signal text-xs font-bold">STATEFUL PIPELINE</span>
           </div>
           <div className="grid grid-cols-2 md:grid-cols-6 gap-2 font-mono">
-            {[
-              { num: "01", name: "Telemetry", desc: "100 Hz MoTeC DAQ", state: "MEASURED", href: "/digital-twin" },
-              { num: "02", name: "Calibration", desc: "Parameter Identification", state: "CALIBRATED", href: "/garage" },
-              { num: "03", name: "Simulation", desc: "RK45 ODE Trajectory", state: "SIMULATED", href: "/quarter-car" },
-              { num: "04", name: "Optimization", desc: "SLSQP Constrained", state: "PREDICTED", href: "/optimize", active: true },
-              { num: "05", name: "Validation", desc: "V&V Evidence Suite", state: gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED", href: "/vnv" },
-              { num: "06", name: "Approval", desc: "HMAC Cryptographic Sign", state: "APPROVED", href: "/setup-sensitivity" },
-            ].map((step) => (
+            {chainStages.map((step) => (
               <Link
                 key={step.num}
                 href={step.href}
@@ -721,7 +752,7 @@ export default function CommandCenterWorkspace() {
                   <span className={step.active ? "text-signal font-bold" : "text-zinc-400"}>
                     {step.num}
                   </span>
-                  <EvidenceBadge state={step.state} size="xs" />
+                  <EvidenceBadge state={step.badge} size="xs" />
                 </div>
                 <div>
                   <div className="text-xs font-bold text-white">{step.name}</div>
@@ -748,10 +779,11 @@ export default function CommandCenterWorkspace() {
             </div>
           </div>
 
+          {/* "RUN-BASELINE" was a run id nothing had produced. With no run, the graph says so. */}
           <EvidenceGraph
             vehicleRef={vehicle.name}
             setupRef={setup.name}
-            runLabel={simulation.activeRunId || (recentRuns[0]?.label ?? "RUN-BASELINE")}
+            runLabel={simulation.activeRunId || recentRuns[0]?.label || "No run"}
           />
         </div>
 
@@ -762,7 +794,7 @@ export default function CommandCenterWorkspace() {
             <EngineeringCard
               title="Active Solvers & Running Experiments"
               subtitle="Real numerical runs from simulation repository"
-              badge={<EvidenceBadge state="SIMULATED" size="xs" />}
+              badge={<EvidenceBadge state={recentRuns.length > 0 ? "SIMULATED" : "UNVALIDATED"} size="xs" />}
               actions={
                 <Link
                   href="/report"
@@ -877,10 +909,17 @@ export default function CommandCenterWorkspace() {
         <EngineeringCard
           title="Telemetry Session & High-Frequency Stream Gateway"
           subtitle="Direct MoTeC / AiM DAQ ingestion with synchronized crosshair cursor inspection"
-          badge={<EvidenceBadge state="MEASURED" size="xs" />}
+          badge={<EvidenceBadge state={telemetryLoaded ? "MEASURED" : "UNVALIDATED"} size="xs" />}
         >
+          {/* The title named a session and a lap segment nothing had recorded. It reads the workspace's
+              neutralised telemetry session, so with nothing loaded it says so - and the empty state
+              underneath it then agrees instead of contradicting it. */}
           <TelemetryChart
-            title="Active Telemetry Session: Spa FP2 (Lap 4 High-G Segment)"
+            title={
+              activeVehicleContext.telemetrySession === "No telemetry session"
+                ? "No telemetry session loaded"
+                : `Active Telemetry Session: ${activeVehicleContext.telemetrySession}`
+            }
             channelName="Rear Damper Travel RL (mm)"
             unit="mm"
             showResiduals={true}

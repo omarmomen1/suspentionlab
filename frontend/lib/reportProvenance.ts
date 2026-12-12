@@ -24,6 +24,21 @@ export type RecipientBadge =
   | { kind: "unsealed_server_run"; label: string; reason: string }
   | { kind: "client_asserted"; label: string; reason: string };
 
+/** Why a record written before the params_hash fix can carry no provable seal. */
+export const LEGACY_PARAMS_REASON =
+  "This record was created before the report hash covered its own parameters, so the parameters " +
+  "cannot be checked against it. Nothing here says the contents moved.";
+
+/** Why a record written before the result hash covered its own results can carry no seal. */
+export const LEGACY_RESULT_REASON =
+  "This record was created before the report hash covered its own results, so the results cannot " +
+  "be checked against it. Nothing here says the contents moved.";
+
+/** Both columns predate the seal covering its own payload. */
+export const LEGACY_PAYLOAD_REASON =
+  "This record was created before the report hash covered its own parameters and results, so " +
+  "neither can be checked against it. Nothing here says the contents moved.";
+
 /** Why a server-executed share can carry no seal. The sender reads the same fact. */
 export const NO_ARTIFACT_REASON =
   "This run was executed by the server, but no artifact hash is on record for it, so the " +
@@ -39,6 +54,23 @@ export function recipientProvenanceBadge(prov: ShareProvenanceView | undefined):
     };
   }
 
+  // Unsealed and unproven states are answered before tampering, because a link that carries no
+  // seal cannot be accused of breaking one. The server sets tamper_detected only when a hash
+  // recorded over this payload disagrees with it, so this order is the second line of defence
+  // rather than the first.
+  if (prov?.status === "unverified_no_artifact") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: NO_ARTIFACT_REASON };
+  }
+  if (prov?.status === "unverified_legacy_params") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_PARAMS_REASON };
+  }
+  if (prov?.status === "unverified_legacy_result") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_RESULT_REASON };
+  }
+  if (prov?.status === "unverified_legacy_payload") {
+    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: LEGACY_PAYLOAD_REASON };
+  }
+
   const isTampered = Boolean(prov?.tamper_detected) || (prov?.signature_valid === false && prov?.status === "verified");
   if (isTampered) {
     return {
@@ -46,12 +78,6 @@ export function recipientProvenanceBadge(prov: ShareProvenanceView | undefined):
       label: "TAMPER DETECTED / INVALID SIGNATURE",
       reason: "The payload retrieved from storage does not match the signature recorded at creation.",
     };
-  }
-
-  // The server ran it; only the seal over the artifact is missing. That is not the same
-  // as content the client supplied, and the reader is told which one they have.
-  if (prov?.status === "unverified_no_artifact") {
-    return { kind: "unsealed_server_run", label: "SERVER-EXECUTED, NOT SEALED", reason: NO_ARTIFACT_REASON };
   }
 
   return {

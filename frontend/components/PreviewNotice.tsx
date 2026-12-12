@@ -29,7 +29,9 @@ export default function PreviewNotice() {
       aria-label="Preview build notice"
       className="shrink-0 flex items-center gap-3 border-t border-[rgba(255,255,255,0.10)] bg-[#0C0F12] px-6 py-1.5 text-xs leading-[1.4] text-zinc-400"
     >
-      <p className="min-w-0 flex-1 truncate">
+      {/* Wrapped, not truncated: the sentence names the one thing a first-time visitor has to know
+          before a solve feels broken, and at 390 px a single line cut it at "running ...". */}
+      <p className="min-w-0 flex-1">
         <span
           aria-hidden
           className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[#C8F04B] align-middle"

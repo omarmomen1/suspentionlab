@@ -883,7 +883,15 @@ function ReportContent() {
             <p className="text-xs text-gray-400">
               {shareProvenance === "verified"
                 ? "This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:"
-                : "This link was created without a hash seal: the artifact hash could not be recorded for this report, so the file's integrity is not provable from this link. It still grants public read access to the report as it stands:"}
+                : shareProvenance === "unverified_no_artifact"
+                ? "This run was executed by the server, but no artifact hash is on record for it, so the link carries no seal. The contents are not client-supplied. The link below grants public read access to the report as it stands:"
+                : shareProvenance === "unverified_legacy_params" ||
+                  shareProvenance === "unverified_legacy_result" ||
+                  shareProvenance === "unverified_legacy_payload"
+                ? "This record predates the report hash covering its own payload, so part or all of it cannot be checked against the seal and the link carries none. Nothing here says the contents changed. The link below grants public read access to the report as it stands:"
+                : shareProvenance === "client-asserted"
+                ? "This link shares content the client supplied, not engine output. It is labelled client-asserted and carries no engine seal. The link below grants public read access to the report as it stands:"
+                : "The link below grants public read access to the report as it stands:"}
             </p>
             {shareMessage && shareProvenance !== "verified" && (
               <p className="text-xs text-gray-500">{shareMessage}</p>

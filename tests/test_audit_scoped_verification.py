@@ -272,3 +272,74 @@ async def test_user_id_textual_form_is_canonicalised_before_hashing(test_db: Asy
     is_valid, details = await verify_audit_db_chain_detailed(test_db, user_id=dashed)
     assert is_valid is True, details
     assert details["total_records"] == 2
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# 4. A FORK IS NAMED AS A FORK, NOT AS A GAP
+# ─────────────────────────────────────────────────────────────────────────────
+
+async def _two_clean_rows(db: AsyncSession) -> tuple[AuditLog, AuditLog]:
+    """A healthy two-row chain in the shared teamless space."""
+    user_id = str(uuid.uuid4())
+    for event in ("LOGIN_SUCCESS", "SIMULATION_START"):
+        await record_audit_event(
+            db=db, event_type=event, user_id=user_id, ip="10.0.0.1", metadata={"event": event}
+        )
+    parent, taken = await _rows(db)
+    return parent, taken
+
+
+async def _fork_at(db: AsyncSession, parent: AuditLog, taken: AuditLog) -> AuditLog:
+    """
+    Add the row shape two pods produce when both take the same sequence number:
+    a second row at that number, internally consistent, linking to the same
+    predecessor. record_audit_event cannot build this from one process - the
+    lock serialises a single event loop - which is why it is written by hand.
+    """
+    rival_data = {"event": "EXPORT_PDF"}
+    envelope = build_canonical_audit_envelope(
+        event_type="EXPORT_PDF",
+        user_id=str(taken.user_id),
+        team_id=None,
+        organization_id=None,
+        ip="10.0.0.2",
+        artifact_id=None,
+        sequence_number=taken.sequence_number,
+        timestamp=taken.timestamp,
+        event_data=rival_data,
+    )
+    rival = AuditLog(
+        sequence_number=taken.sequence_number,
+        event="EXPORT_PDF",
+        user_id=taken.user_id,
+        ip="10.0.0.2",
+        timestamp=taken.timestamp,
+        event_data=rival_data,
+        previous_hash=parent.hash,
+        hash=compute_audit_hash(parent.hash, envelope),
+    )
+    db.add(rival)
+    await db.commit()
+    return rival
+
+
+@pytest.mark.asyncio
+async def test_a_forked_sequence_is_named_as_a_fork(test_db: AsyncSession):
+    """
+    Two writers taking the same number is a fork, not a gap. A gap says a row is
+    missing; a fork says two rows claim one number and the chain has two branches.
+    They are different findings with different consequences, so the verifier must
+    say which one it found rather than reporting both as "expected N+1, found N".
+    """
+    parent, taken = await _two_clean_rows(test_db)
+    assert await verify_audit_db_chain(test_db) is True
+
+    await _fork_at(test_db, parent, taken)
+    rows = await _rows(test_db)
+    forked = [r for r in rows if r.sequence_number == taken.sequence_number]
+
+    is_valid, details = await verify_audit_db_chain_detailed(test_db)
+
+    assert len(forked) == 2, "the fixture must put two rows on one sequence number"
+    assert (is_valid, details["error"]) == (False, "SEQUENCE_FORK_DETECTED"), details
+    assert details["failed_sequence_number"] == taken.sequence_number

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useWorkspace, DEFAULT_VEHICLE_ID, DEFAULT_SETUP_ID, DEFAULT_TRACK_ID } from "../contexts/WorkspaceContext";
 import { useAuth } from "../contexts/AuthContext";
@@ -19,7 +19,34 @@ import {
   Sparkles,
 } from "lucide-react";
 
+/**
+ * The fade at a cut edge of the phone row. The bar's own colour is opaque for the last 40% of the
+ * band, so a value that runs off the edge dissolves into the bar rather than being sliced mid-word;
+ * the remaining 60% is the soft ramp back to the content.
+ */
+const STRIP_EDGE_FADE_RIGHT =
+  "linear-gradient(to left, #09090c 0%, #09090c 40%, rgba(9,9,12,0.72) 68%, rgba(9,9,12,0) 100%)";
+const STRIP_EDGE_FADE_LEFT =
+  "linear-gradient(to right, #09090c 0%, #09090c 40%, rgba(9,9,12,0.72) 68%, rgba(9,9,12,0) 100%)";
+
 export default function WorkspaceStatusBar() {
+  // Which sides of the phone row have content off-screen. A 2 px slack keeps sub-pixel layout from
+  // lighting an edge that has nothing behind it.
+  const stripRowRef = useRef<HTMLDivElement | null>(null);
+  const [stripEdges, setStripEdges] = useState({ left: false, right: false });
+  const updateStripEdges = useCallback(() => {
+    const el = stripRowRef.current;
+    if (!el) return;
+    const left = el.scrollLeft > 2;
+    const right = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+    setStripEdges((prev) => (prev.left === left && prev.right === right ? prev : { left, right }));
+  }, []);
+  useEffect(() => {
+    updateStripEdges();
+    window.addEventListener("resize", updateStripEdges);
+    return () => window.removeEventListener("resize", updateStripEdges);
+  }, [updateStripEdges]);
+
   const {
     mode,
     setMode,
@@ -73,12 +100,36 @@ export default function WorkspaceStatusBar() {
   };
 
   return (
-    <div id="workspace-status-bar" className="w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
+    <div id="workspace-status-bar" className="relative w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
+      {/* A phone shows one row that scrolls sideways. Where it is cut, the row fades out instead of
+          ending mid-word, and the fade appears only on the side that still has content behind it, so
+          nothing is ever hidden once the row has been scrolled to its end. */}
+      <div
+        aria-hidden
+        data-strip-edge="left"
+        style={{ opacity: stripEdges.left ? 1 : 0, backgroundImage: STRIP_EDGE_FADE_LEFT }}
+        className="pointer-events-none absolute inset-y-0 left-0 z-10 w-14 transition-opacity duration-150 sm:hidden"
+      />
+      <div
+        aria-hidden
+        data-strip-edge="right"
+        style={{ opacity: stripEdges.right ? 1 : 0, backgroundImage: STRIP_EDGE_FADE_RIGHT }}
+        className="pointer-events-none absolute inset-y-0 right-0 z-10 w-14 transition-opacity duration-150 sm:hidden"
+      />
       {/* ── Sleek Collapsed Ribbon (Default State - Zero Horizontal Scrollbar) ── */}
-      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-mono">
+      {/* On a phone the bar is one scrollable row: every value stays whole, the bar stays one row
+          tall, and the page itself never scrolls sideways. From sm up there is room, so it wraps. */}
+      <div
+        ref={stripRowRef}
+        onScroll={updateStripEdges}
+        style={{ scrollbarWidth: "none" }}
+        className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-nowrap items-center justify-between gap-x-3 gap-y-1 overflow-x-auto whitespace-nowrap text-xs font-mono [&::-webkit-scrollbar]:hidden sm:flex-wrap sm:overflow-visible sm:whitespace-normal"
+      >
         
         {/* Left: Essential Context Summary */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+        {/* The context takes the room it has from sm up, so the status cluster stays on the first
+            line instead of being pushed onto one of its own. */}
+        <div className="flex flex-nowrap items-center gap-x-2.5 gap-y-1 sm:min-w-0 sm:flex-1 sm:flex-wrap [&>*]:shrink-0">
           {/* Read-Only Workspace Environment Indicator */}
           <div
             className="px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-gray-300 font-bold text-xs tracking-wider flex items-center gap-1.5 shrink-0 cursor-default"
@@ -94,11 +145,17 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
+            {/* TruncatedLabel does the truncation, with its tooltip and its aria-label carrying the
+                whole value. It is given no width or CSS truncation of its own: the chip clipped a
+                second time on top of the middle ellipsis, which is what read as broken ("GT3
+                class-typi…not measur…", two cuts inside one chip). The row scrolls on a phone and
+                wraps above it, so the label never needs the container to cut it. */}
             <TruncatedLabel
               label="Active Vehicle"
               value={shownVehicle.name}
-              max={28}
-              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] truncate min-w-[5ch] inline-block align-middle"
+              max={20}
+              maxWide={64}
+              className="font-semibold text-white"
             />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {shownVehicle.version}
@@ -114,8 +171,9 @@ export default function WorkspaceStatusBar() {
             <TruncatedLabel
               label="Active Setup"
               value={setup.name}
-              max={26}
-              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] truncate min-w-[5ch] inline-block align-middle"
+              max={18}
+              maxWide={64}
+              className="font-medium text-gray-200"
             />
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
@@ -136,8 +194,9 @@ export default function WorkspaceStatusBar() {
             <TruncatedLabel
               label={describeTrackLike(track.name).kind}
               value={track.name}
-              max={24}
-              className="font-medium text-gray-200 max-w-[130px] truncate min-w-[5ch] inline-block align-middle"
+              max={16}
+              maxWide={64}
+              className="font-medium text-gray-200"
             />
             {trackIsDefault ? (
               <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>

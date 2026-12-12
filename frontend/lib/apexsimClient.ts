@@ -168,6 +168,7 @@ export interface LapRunContract {
   seam_gap_ms: number;
   seam_gap_pct: number;
   seam_excess_ms2: number;
+  seam_closed?: boolean;
   lap_completed: boolean;
   solver_warnings: string[];
   passes_used: number;

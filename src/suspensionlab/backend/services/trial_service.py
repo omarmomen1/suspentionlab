@@ -47,6 +47,7 @@ from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.security.jwt_utils import hash_password
 from suspensionlab.backend.core.run_sequence import next_run_seq
+from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.services.experiment_service import (
     evaluate_simulation_kpis,
     compute_reproducibility_hash,
@@ -349,6 +350,25 @@ class TrialLimitExceededException(HTTPException):
             "how_to_request_continuation": how_to_request_continuation or HOW_TO_REQUEST_CONTINUATION_TEXT,
         }
         super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+def seeded_run_hashes(
+    params: Dict[str, Any], kpis: Dict[str, Any], profile: Optional[Dict[str, Any]] = None
+) -> Dict[str, str]:
+    """The hash columns a seeded run must carry: each one is the hash of the payload beside it.
+
+    Seeding used to stamp one combined reproducibility hash into both columns, truncated into
+    params_hash (params_hash=repro_hash[:16], result_hash=repro_hash). A report minted from such a
+    run can never verify: the reader hashes the stored payload and compares it to the column, and
+    a truncated combined hash of something else cannot match it. The demo report that gets shared
+    with prospects was accused of tampering for exactly this reason, so the seed now stamps the
+    hash of each payload it stores.
+    """
+    return {
+        "params_hash": canonical_hash(params or {}),
+        "result_hash": canonical_hash(kpis or {}),
+        "input_hash": canonical_hash(profile or {}),
+    }
 
 
 def _trial_run_versions() -> Dict[str, str]:
@@ -715,8 +735,7 @@ class TrialService:
             result=baseline_kpis,
             warnings=[],
             **_trial_run_versions(),
-            params_hash=repro_hash[:16],
-            result_hash=repro_hash,
+            **seeded_run_hashes(base_params, baseline_kpis),
         )
         db.add(sim_run)
 
@@ -2191,8 +2210,7 @@ class TrialService:
             result=baseline_kpis,
             warnings=[],
             **_trial_run_versions(),
-            params_hash=repro_hash[:16],
-            result_hash=repro_hash,
+            **seeded_run_hashes(base_params, baseline_kpis),
         )
         db.add(sim_run)
 

@@ -21,7 +21,7 @@ import { hoverLabel } from "../../components/sim/theme";
 import { cornerBasisNotice, springRateHint, wheelRateNPerM } from "../../lib/activeBasis";
 import { springRateLabel } from "../../lib/springRateAxis";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 const DARK_BASE = {
   paper_bgcolor: "transparent",

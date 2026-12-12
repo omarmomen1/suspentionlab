@@ -132,7 +132,8 @@ export default function MeasuredValidationPanel() {
             <code className="rounded border border-hairline bg-carbon px-1.5 py-0.5 font-mono text-xs text-gray-200 [overflow-wrap:anywhere]">
               {THE_CAR.command}
             </code>{" "}
-            on master <span className="v2-num text-gray-200">{THE_CAR.build}</span>.
+            on <span className="v2-num text-gray-200">{THE_CAR.build}</span>. These rows are a snapshot:
+            they were produced on that commit and no build since has re-run them.
           </p>
         </div>
 

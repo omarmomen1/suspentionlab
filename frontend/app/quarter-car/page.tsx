@@ -80,7 +80,7 @@ import { promptModal, alertModal } from "../../components/sim/ModalHost";
 import PlotTabs, { type PlotTabDef } from "../../components/sim/PlotTabs";
 import { maxOf, minOf } from "../../lib/array";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 const ROAD_PROFILES = [
   { label: "Step Input",              value: "step"    },
