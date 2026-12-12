@@ -384,7 +384,11 @@ async def sso_callback(
 
     access = create_access_token({"sub": user_ctx["id"], "email": user_ctx["email"],
                                   "plan": user_ctx["plan"], "team_id": user_ctx["team_id"]})
-    refresh = create_refresh_token({"sub": user_ctx["id"], "email": user_ctx["email"]})
+    # Same as SAML: this flow issues the seven-day hint cookie, so the shape travels with the
+    # refresh token and /auth/refresh renews it in that shape.
+    refresh = create_refresh_token(
+        {"sub": user_ctx["id"], "email": user_ctx["email"], "flow": "persistent"}
+    )
 
     response = RedirectResponse(
         f"{settings.app_base_url.rstrip('/')}/auth/login?sso=success", status_code=302

@@ -204,11 +204,21 @@ async def refresh_token_endpoint(
         "email": user.email,
         "plan": user.plan,
     })
-    new_refresh_token = create_refresh_token({
+    # The login flow's cookie shape travels with the refresh token, because the browser does not
+    # send a cookie's Max-Age back: the server cannot otherwise tell a session cookie from a
+    # seven-day one. SAML and SSO issue the long-lived shape and stamp "flow": "persistent"; the
+    # email, second-login and trial flows issue session cookies and stamp nothing. A token minted
+    # before this claim existed carries none and is treated as the session shape, so a refresh
+    # can never lengthen a cookie that was meant to die with the browser.
+    carried_flow = payload.get("flow")
+    new_refresh_claims = {
         "sub": str(user.id),
         "email": user.email,
         "plan": user.plan,
-    })
+    }
+    if carried_flow:
+        new_refresh_claims["flow"] = carried_flow
+    new_refresh_token = create_refresh_token(new_refresh_claims)
     
     new_payload = decode_refresh_token(new_refresh_token)
     if new_payload:
@@ -237,6 +247,20 @@ async def refresh_token_endpoint(
     csrf_token = secrets.token_urlsafe(32)
     response.set_cookie(key="csrf_token", value=csrf_token, httponly=False, samesite="lax", secure=is_secure, path="/")
     
+    # Renew the readable hint with the tokens it hints about, in the shape the login gave it.
+    # Without this the hint expired while the session behind it was still valid, and a
+    # signed-in visitor was shown the login form instead of being bounced away from it.
+    authed_max_age = 60 * 60 * 24 * 7 if carried_flow == "persistent" else None
+    response.set_cookie(
+        key="sl_authed",
+        value="true",
+        httponly=False,
+        samesite="lax",
+        secure=is_secure,
+        path="/",
+        max_age=authed_max_age,
+    )
+
     return {"token": new_access_token, "refresh_token": new_refresh_token}
 
 class RegisterRequest(BaseModel):
