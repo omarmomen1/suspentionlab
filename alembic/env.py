@@ -4,6 +4,14 @@ import sys
 from sqlalchemy.ext.asyncio import create_async_engine
 from alembic import context
 
+# Apply alembic.ini's logging configuration. Without this the [logger_alembic] level in
+# alembic.ini is never read, so a successful `upgrade head` prints nothing and a deploy log
+# cannot show which revision it applied. tests/test_alembic_logging_is_configured.py holds it.
+from logging.config import fileConfig
+
+if context.config.config_file_name is not None:
+    fileConfig(context.config.config_file_name)
+
 # Ensure src is in sys.path
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
