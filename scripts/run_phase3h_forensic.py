@@ -52,6 +52,7 @@ from suspensionlab.physics.brake_distribution import (
     BrakeDistributionController,
 )
 
+from scripts.page_provenance import stamp_page
 DATA_PATH = PROJECT_ROOT / "data" / "external" / "stanford_vw_golf_thunderhill_2023_11.csv"
 
 # Output Deliverables
@@ -1033,6 +1034,7 @@ $$m \\cdot \\left(\\frac{{du}}{{dt}} - r \\cdot v\\right) = \\sum F_{{x, \\text{
 
 {attitude_join_md}""")
     print(f"Generated {LONGITUDINAL_FORENSIC_MD.name}")
+    stamp_page(LONGITUDINAL_FORENSIC_MD)
 
     # 2. docs/phase3h_powertrain_audit.md
     with open(POWERTRAIN_AUDIT_MD, "w", encoding="utf-8") as f:
@@ -1063,6 +1065,7 @@ The simulator applies **too little positive drive torque** during throttle trans
 - In the simulator, $268.4\\text{{ Nm}}$ yields only $+839.3\\text{{ N}}$, resulting in continuous decelerating drag.
 """)
     print(f"Generated {POWERTRAIN_AUDIT_MD.name}")
+    stamp_page(POWERTRAIN_AUDIT_MD)
 
     # 3. docs/phase3h_energy_balance.md
     with open(ENERGY_BALANCE_MD, "w", encoding="utf-8") as f:
@@ -1094,6 +1097,7 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 - **First-Principles Energy Gate**: **`CONFIRMED (Closure error < 0.1%)`**
 """)
     print(f"Generated {ENERGY_BALANCE_MD.name}")
+    stamp_page(ENERGY_BALANCE_MD)
 
     # 4. docs/phase3h_validation_status.md
     _dom = baseline_aero_domain
@@ -1148,6 +1152,7 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 
 {aero_domain_md}""")
     print(f"Generated {VALIDATION_STATUS_MD.name}")
+    stamp_page(VALIDATION_STATUS_MD)
     print("\nPhase 3H Forensic Audit Complete: All deliverables generated successfully.")
 
 
