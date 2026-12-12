@@ -93,6 +93,18 @@ def compare(results: dict[str, str], worklist: list[dict]):
     return known, new, fixed, not_run
 
 
+# The number of unlisted failures this check is allowed to accept. It is zero, and it is written
+# down as a number rather than left implicit in a boolean so that widening it is a visible edit to
+# one constant instead of a change nobody notices. The workflow header used to claim an allowance
+# of five while this file had none: the header said five were tolerated, the code failed on the
+# first one, and the check was red on every run until everyone learned to read past it. A tolerance
+# that is declared in one place and executed in another is worse than no tolerance.
+#
+# The tolerated state is the work list itself: 23 known, 13 of them unclassified. Green means the
+# run completed, every listed test still fails as listed, and nothing outside the list fails.
+NEW_ALLOWANCE = 0
+
+
 def render(results, worklist, known, new, fixed, not_run) -> tuple[str, str, str]:
     by_cat = {k: [w for w in known if w["category"] == k] for k in CAT_KEYS}
     n_known, n_unc = len(known), len(by_cat["unclassified"])
@@ -103,7 +115,7 @@ def render(results, worklist, known, new, fixed, not_run) -> tuple[str, str, str
         head += f", {len(fixed)} fixed to remove"
     if not_run:
         head += f", {len(not_run)} not run"
-    verdict = "attention" if (new or fixed or not_run) else "ok"
+    verdict = "attention" if (len(new) > NEW_ALLOWANCE or fixed or not_run) else "ok"
 
     L = [f"# Measured data: {head}", ""]
     L.append(f"Run: {len(results)} tests, {counts['passed']} passed, {counts['failed']} failed, {counts['skipped']} skipped.")
