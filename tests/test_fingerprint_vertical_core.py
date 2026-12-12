@@ -132,7 +132,10 @@ def test_the_damper_map_is_specific_force_against_wheel_velocity():
 def test_the_refusal_list_covers_every_thing_the_core_cannot_say():
     """The refusal list is the product, so its coverage is tested like code."""
     kinds = {r.kind for r in REFUSALS}
-    assert {"structural", "needs_manoeuvre", "needs_sensor", "out_of_model"} <= kinds
+    assert {"structural", "needs_manoeuvre", "needs_sensor", "out_of_model",
+            "conditional_interval"} <= kinds, (
+        "the interval conditioning caveat must be in the output, not only in the branch notes"
+    )
     text = " ".join(f"{r.parameter} {r.reason} {r.unlock}" for r in REFUSALS).lower()
     for required in ("absolute mass", "tyre/mass split", "anti-roll", "lateral", "newtons"):
         assert required in text, f"the refusal list does not mention {required}"

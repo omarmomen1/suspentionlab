@@ -627,6 +627,18 @@ REFUSALS: tuple[Refusal, ...] = (
         "structural",
     ),
     Refusal(
+        "every interval printed beside a reported ratio (until the profile likelihood lands)",
+        "Each interval comes from the local Hessian at the fitted tyre/mass split, so it is "
+        "CONDITIONAL on where that split landed. It is not a lower bound on the truth, it is "
+        "a lower bound on the uncertainty. Until the profile likelihood replaces the Hessian, "
+        "read the width as conditional and treat the true uncertainty as at least this wide.",
+        "This entry has an end date: it comes out in the same change that adds the profile "
+        "sweep over the coupled nuisance. It is in the output, not only in the branch notes, "
+        "because an interval honest to two significant figures and silent about its "
+        "conditioning is the failure this harness exists to catch.",
+        "conditional_interval",
+    ),
+    Refusal(
         "the split between spring and anti-roll bar on an axle",
         "A two-wheel bump moves both corners together, so the ARB carries no twist and only "
         "the sum of spring and bar appears. The split needs one wheel moving alone.",
