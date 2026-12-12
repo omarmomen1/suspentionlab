@@ -19,6 +19,21 @@ During Phase 3G.1, the High-Speed S-Curves ($t \in [54.0, 63.0]\text{ s}$) exhib
 
 ---
 
+### 1a. What changed since the 4.4821 run
+
+The figures above are the corrected model's, and the agreement with measured $V_x$ got **worse**,
+not better. The same producer on the tree at `983d92e1` emitted $V_x$ RMSE $4.4821\text{ m/s}$ and
+exit error $+7.3330\text{ m/s}$; this tree emits $4.7081$ and $+7.6564$. The shift tracks the
+December corrections, and the measured-torque counterfactual moves with it: **CF_K went from
+$2.8177$ to $3.0736\text{ m/s}$** (`data/phase3h2_counterfactuals.json`). The model was corrected
+and the fit moved away from the target. Nothing here is retuned toward the target, because retuning
+to fit the measurement is what the mandate at the top of this page forbids, and the alternative -
+keeping the number that agreed better by keeping a model we know is wrong - is the same retune by
+another route. `tests/test_phase3h_force_ledger.py` records this shift in the reproduction band's
+comment rather than certifying it, and the band comes back down if the regression is ever explained.
+
+---
+
 ### 2. Multi-Factor Quantitative Force Decomposition
 
 The continuous longitudinal force balance on the chassis is governed by:
