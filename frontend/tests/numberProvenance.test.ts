@@ -202,7 +202,13 @@ describe("a loaded setup only claims the fields it actually carried", () => {
 
   it("is what the handling workspace seed marks from, so a vehicle with no mass cannot badge a default YOURS", () => {
     const page = readFileSync(path.resolve(process.cwd(), "app/handling/page.tsx"), "utf8");
-    expect(page).toContain("seededFromVehicle");
-    expect(page).toContain('if (typeof value !== "number" || !Number.isFinite(value)) continue;');
+    // The seed now runs through lib/handlingDraft.ts, which reports which fields it actually set.
+    // The page may only badge the fields in that report, so a vehicle that carries no mass cannot
+    // turn the page's own default into the reader's number. The field list is built through a guard
+    // that skips anything that is not a finite number.
+    expect(page).toContain("applyVehicleSeed(");
+    expect(page).toContain("for (const change of seed.changed)");
+    expect(page).toContain('if (typeof value === "number" && Number.isFinite(value)) fields.push');
+    expect(page).not.toContain('["m", workspaceVehicle.mass_kg]');
   });
 });
