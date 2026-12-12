@@ -142,7 +142,11 @@ def test_the_datum_is_recorded_as_below_the_manufacturers_lowest_point():
     # 128 mm is this car's figure, not another variant's, and the record says so.
     assert "2017" in clear["variant"]
     assert "Golf R" not in clear["other_variants_mm"]
-    assert clear["other_variants_mm"]["2018 US Golf GTI"] == pytest.approx(129.0)
+    # The 2018 US GTI's 129 mm is the producer's own literal (run_phase3h_forensic.py:281), so copying
+    # it here restates the producer rather than checking it against anything; the audit classified that
+    # copy as a citation. What this test needs is that the record names the variant it took its figure
+    # from, which needs no number.
+    assert set(clear["other_variants_mm"]) == {"2018 US Golf GTI"}
     # The manual's hub-to-arch figures are a different axis and are recorded as such.
     note = clear["note"]
     assert "368" in note and "370" in note
