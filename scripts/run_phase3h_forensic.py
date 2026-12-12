@@ -427,6 +427,13 @@ def run_phase3h_audit():
     git_sha = "fbe3d045762d8c216922630ca5c3b0da1d589a31"
     dataset_sha = compute_file_sha(DATA_PATH)
 
+    # The aero ride-height datum the whole aero path rests on. Read from the physics defaults
+    # rather than restated here, and checked against the run's own params below so the record
+    # cannot drift from what the run actually used.
+    _datum_fields = DynamicVehicleParams.__dataclass_fields__
+    datum_front_mm = float(_datum_fields["ref_ride_height_front_mm"].default)
+    datum_rear_mm = float(_datum_fields["ref_ride_height_rear_mm"].default)
+
     physics_hashes = {
         "dynamic_lap_sim.py": compute_file_sha(PROJECT_ROOT / "src" / "suspensionlab" / "physics" / "dynamic_lap_sim.py"),
         "brake_distribution.py": compute_file_sha(PROJECT_ROOT / "src" / "suspensionlab" / "physics" / "brake_distribution.py"),
@@ -453,6 +460,19 @@ def run_phase3h_audit():
         "dataset_provenance": {
             "path": str(DATA_PATH.relative_to(PROJECT_ROOT)),
             "sha256": dataset_sha,
+        },
+        "aero_ride_height_datum": {
+            "front_mm": datum_front_mm,
+            "rear_mm": datum_rear_mm,
+            "rake_mm": datum_rear_mm - datum_front_mm,
+            "provenance": "ASSUMED",
+            "source": (
+                "src/suspensionlab/physics/dynamic_lap_sim.py:670-671 "
+                "(DynamicVehicleParams.ref_ride_height_front_mm / _rear_mm defaults)"
+            ),
+            "provenance_note": (
+                "VW publishes figures for this car, and none of them is the axis this map uses. The factory repair manual (Golf Mk7 Typ 5G, GTI running gear) gives a ride height of 368 +/- 10 mm front and 370 +/- 10 mm rear, or 373/375 mm with DCC, measured hub centre to wheel-arch lip at unladen - full tank, tools stowed, no occupants - as a step in its own wheel-alignment procedure. VWoA's technical specifications give a minimum ground clearance at curb weight of 128 mm for the 2017 car and 129 mm for 2018, with the lowest point unspecified. Neither is a front or rear floor-to-ground ride height, which VW does not publish for this car, and converting either into one is a derivation rather than a document. So the two numbers here are class-typical placeholders, not this car's: the aero path adds the heave and pitch displacement to them before the map is evaluated, and every aero force in this run depends on them. Replace them with a measured floor-to-ground static ride height and the label moves to MEASURED."
+            ),
         },
         "physics_files_sha256": physics_hashes,
         "phase3g1_artifact_hashes": phase3g1_artifact_hashes,
@@ -492,6 +512,11 @@ def run_phase3h_audit():
         engine_overrun_map=EngineOverrunMap(is_enabled=True),
     )
     p.apply_tire_calibration(s_tire=1.16, version="golf_gti_phase3d_cal_v1", dataset="stanford_vw_golf_thunderhill_2023_11")
+    if (p.ref_ride_height_front_mm, p.ref_ride_height_rear_mm) != (datum_front_mm, datum_rear_mm):
+        raise SystemExit(
+            "This run overrides the aero ride-height datum, so the aero_ride_height_datum record "
+            "in the freeze manifest no longer describes it. Record the datum this run used."
+        )
     p.aero_map = AeroDomainRecorder(p.aero_map, "baseline")
     sim = DynamicLapSimulator(params=p, dt_fixed_s=dt)
 
