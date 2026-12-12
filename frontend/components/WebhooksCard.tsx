@@ -11,7 +11,7 @@ import { useAuth } from "../contexts/AuthContext";
  * exactly once at creation.
  */
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 interface WebhookEndpoint {
   id: string;
