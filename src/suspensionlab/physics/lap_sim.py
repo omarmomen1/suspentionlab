@@ -2010,6 +2010,12 @@ class ClosedLoopSimResult:
     solver_converged:     bool = True
     lap_completed:        bool = True
     solver_warnings:      List[str] = field(default_factory=list)
+    # The number solver_converged was judged on: |v(0) - v(end)| measured before the cyclic ends are
+    # made equal, plus the pass count and the tolerance it was compared against. Without these a
+    # consumer sees a verdict, and on a failed run a sentence, but never the figure itself.
+    closure_residual_ms:  Optional[float] = None
+    cyclic_passes_used:   int = 0
+    cyclic_tolerance_ms:  float = 0.01
     model_version:        str = "QSS-3PASS-CLOSED-LOOP-v5"
 
     detected_speed_units: Optional[str] = None
@@ -2049,6 +2055,9 @@ class ClosedLoopSimResult:
             "setup_surface":        self.setup_surface,
             # Wave 14: a diverged or incomplete solve must never read as a lap.
             "solver_converged":     bool(self.solver_converged),
+            "closure_residual_ms":  self.closure_residual_ms,
+            "cyclic_passes_used":   int(self.cyclic_passes_used),
+            "cyclic_tolerance_ms":  float(self.cyclic_tolerance_ms),
             "lap_completed":        bool(self.lap_completed),
             "solver_warnings":      list(self.solver_warnings),
         }
@@ -2785,6 +2794,9 @@ def simulate_lap(
         bottoming_events_count=bottoming_count,
         setup_surface=setup_surface,
         solver_converged=solver_converged,
+        closure_residual_ms=(float(closure_residual) if closure_residual is not None else None),
+        cyclic_passes_used=int(cyclic_passes_used),
+        cyclic_tolerance_ms=float(CYCLIC_TOL_MS),
         lap_completed=lap_completed,
         solver_warnings=solver_warnings,
         distances=dist,
