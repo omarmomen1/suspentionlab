@@ -6,6 +6,8 @@ route must not reach physics-bearing code through a provenance helper.
 """
 from __future__ import annotations
 
+import hashlib
+
 
 def reported_share_provenance(stored_provenance, artifact_hash) -> str:
     """The provenance a share may report, given what is stored against it.
@@ -21,3 +23,22 @@ def reported_share_provenance(stored_provenance, artifact_hash) -> str:
     if stored_provenance == "verified" and not artifact_hash:
         return "unverified_no_artifact"
     return stored_provenance
+
+
+# The SHA-256 of the canonical empty object. A fingerprint taken over nothing is the fingerprint
+# of nothing, and one was printed on the report page as a run's input lineage. Computed with the
+# stdlib here rather than imported, because this module is on the share routes' import path and
+# the solver-gate scanner walks imports: a share route must not reach physics-bearing code. The
+# equality with canonical_hash({}) is asserted in tests, so the two cannot drift apart silently.
+EMPTY_INPUT_HASH = hashlib.sha256(b"{}").hexdigest()
+
+
+def reported_input_hash(value):
+    """The input-lineage fingerprint a run may show, or None when there is none to show.
+
+    The trial seed wrote the empty-object hash into input_hash for a run that carries no input
+    profile. Recognising the value is enough: no stored row is rewritten and no seal is recomputed.
+    """
+    if not value or value == EMPTY_INPUT_HASH:
+        return None
+    return value
