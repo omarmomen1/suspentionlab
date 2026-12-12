@@ -67,6 +67,11 @@ DEFAULT_SIMULATION_LIMIT = 50
 DEFAULT_VEHICLE_LIMIT = 1
 DEFAULT_TELEMETRY_STORAGE_LIMIT_BYTES = 52428800  # 50 MB
 
+# Actions that spend a trial's solver budget. A FREE account with no trial record
+# has no budget for these, so the routes that reach them through the trial service
+# refuse instead of running the solver for free.
+TRIAL_METERED_ACTIONS = frozenset({"simulate"})
+
 # ─── FORMULA STUDENT DEMO SPECS & SETUPS ─────────────────────────────────────
 FS_VEHICLE_SPECS = {
     "car_ref": "SLP-FS-EV-01",
@@ -798,12 +803,21 @@ class TrialService:
         user: Any,
         action: str = "simulate",
         delta: int = 1,
+        free_requires_trial: bool = False,
     ) -> Optional[Trial]:
         """
         Verifies trial expiration and quotas.
         If user is on an Enterprise / Pro license, this is a non-blocking no-op.
         If user is on a Trial, authoritatively validates expiration and quotas.
         Raises TrialLimitExceededException (HTTP 403) on any violation.
+
+        free_requires_trial=True is for the routes that reach the solver through the
+        trial service itself. A FREE account has no trial record and no licence, so
+        there is no budget to spend and nothing to charge; without this it fell
+        through the no-op branch and ran the solver for free (measured Dec 8:
+        POST /api/v1/trials/simulate returned 200 COMPLETED with runs_used null).
+        Routes that carry their own plan gate keep their own refusal, so the flag
+        stays off there and their message to the customer does not change.
         """
         u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
         o_id = getattr(user, "organization_id", None)
@@ -812,12 +826,49 @@ class TrialService:
         # Non-trial enterprise accounts are not subject to trial limits
         trial = await TrialService.get_trial_for_user(db, user_id=u_id, organization_id=o_id)
         if not trial:
-            if str(plan).upper() == "TRIAL":
+            plan_upper = str(plan).upper()
+            if plan_upper == PlanTier.TRIAL.value:
                 # Fallback: Plan claims trial but record missing
                 raise HTTPException(
                     status_code=status.HTTP_403_FORBIDDEN,
                     detail="Trial record could not be found or has been removed.",
                 )
+            # A FREE account has neither a licence nor a trial record, so there is no
+            # budget to spend and nothing to charge. Only the metered solver action
+            # changes, and only on the routes that ask for this check: free-tier work
+            # that passes action="vehicle" / "decision" / "telemetry_upload" keeps
+            # working, because those are limits a trial carries, not a licence the
+            # free tier lacks.
+            if (
+                free_requires_trial
+                and plan_upper == PlanTier.FREE.value
+                and action in TRIAL_METERED_ACTIONS
+            ):
+                raise TrialLimitExceededException(
+                    limit_type="NO_TRIAL_OR_LICENSE",
+                    what_limit_was_reached="No evaluation trial and no licence on this account",
+                    current_usage={
+                        "simulations_used": None,
+                        "simulations_limit": None,
+                        "days_remaining": None,
+                        "expires_at": None,
+                    },
+                    what_remains_available=[
+                        "Free-tier studios and your saved setups",
+                        "Reading any results already in your workspace",
+                        "Starting a 7-day evaluation with 50 solver runs",
+                        "Activating a PRO licence",
+                    ],
+                    how_to_request_continuation=(
+                        "Start the 7-day evaluation from the evaluation page, or activate a licence at "
+                        "https://suspensionlab.pro/pricing"
+                    ),
+                    message=(
+                        "This account is on the Free plan and has no evaluation trial. Solver runs need a "
+                        "7-day evaluation or a licence."
+                    ),
+                )
+            # A paid account (PRO / TEAM / ENTERPRISE) is not subject to trial limits.
             return None
 
         now_utc = datetime.now(timezone.utc)
@@ -1186,7 +1237,9 @@ class TrialService:
         using SuspensionParetoOptimizer on the Formula Student EV platform.
         Enforces server-authoritative trial access and consumes 1 simulation run quota.
         """
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+        await TrialService.assert_trial_access(
+            db, user, action="simulate", delta=1, free_requires_trial=True
+        )
 
         opt = SuspensionParetoOptimizer()
         base_qc = QuarterCarParams(
@@ -1260,7 +1313,9 @@ class TrialService:
         on the Formula Student EV platform (SLP-FS-EV-01).
         Enforces server-authoritative trial access and consumes 1 simulation run quota.
         """
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+        await TrialService.assert_trial_access(
+            db, user, action="simulate", delta=1, free_requires_trial=True
+        )
 
         from suspensionlab.physics.kinematics_facade import solve_kinematics
         from suspensionlab.physics.kinematics_sensitivity import compute_hardpoint_sensitivity
@@ -1317,7 +1372,9 @@ class TrialService:
         decomposition on the Formula Student EV platform.
         Enforces server-authoritative trial access and consumes 1 simulation run quota.
         """
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+        await TrialService.assert_trial_access(
+            db, user, action="simulate", delta=1, free_requires_trial=True
+        )
 
         from suspensionlab.physics.handling_diagram_bounded import compute_handling_diagram_bounded as compute_handling_diagram
         from suspensionlab.physics.handling_model import HandlingParams
@@ -1374,7 +1431,9 @@ class TrialService:
         on the Formula Student Michigan Autocross circuit.
         Enforces server-authoritative trial access and consumes 1 simulation run quota.
         """
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+        await TrialService.assert_trial_access(
+            db, user, action="simulate", delta=1, free_requires_trial=True
+        )
 
         from suspensionlab.physics.lap_sim import (
             LapSimVehicle, MassProperties, AeroMap, PowertrainModel,
