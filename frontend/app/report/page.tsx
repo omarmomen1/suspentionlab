@@ -15,6 +15,7 @@ import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { classifyReportLoadError } from "../../lib/reportLoadError";
 import { createRunLoadGuard } from "../../lib/reportLoadOnce";
+import { reportedInputLineage } from "../../lib/reportProvenance";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { alertModal } from "../../components/sim/ModalHost";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
