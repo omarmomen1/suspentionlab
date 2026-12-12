@@ -2087,7 +2087,15 @@ export default function LapSimPage() {
                         ? "NO VERDICT"
                         : "CONVERGED"
               }
-              statusDetail={verdictUnknown || integrationFailed ? result?.verdict_basis : undefined}
+              // The card must not say less than the header in the state a reader is most likely to be
+              // asking why. LAP INCOMPLETE carries the same sentence the header pill does.
+              statusDetail={
+                verdictUnknown || integrationFailed
+                  ? result?.verdict_basis
+                  : lapIncomplete
+                    ? closureDetail
+                    : undefined
+              }
               solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
               runId={null}
               heroes={[
