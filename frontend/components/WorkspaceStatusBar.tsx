@@ -60,6 +60,8 @@ export default function WorkspaceStatusBar() {
     telemetry,
     sessionName,
     modelVersion,
+    confirmedRunId,
+    runCheck,
     resetToDefaults,
   } = useWorkspace();
 
@@ -366,10 +368,26 @@ export default function WorkspaceStatusBar() {
                   </div>
                 </div>
                 <Link
-                  href={`/report?run_id=${encodeURIComponent(simulation.activeRunId || "latest")}`}
+                  href={
+                    runCheck === "confirmed" && confirmedRunId
+                      ? `/report?run_id=${encodeURIComponent(confirmedRunId)}`
+                      : "/report"
+                  }
                   className="mt-3 text-xs text-signal hover:underline font-semibold flex items-center gap-1 truncate"
                 >
-                  Active Run: {simulation.activeRunId || "no run yet"} <ExternalLink size={10} />
+                  {/* The bar used to print the workspace's remembered run id. A remembered id is not
+                      a run: the registry has to return it first (see confirmedRunId in the context),
+                      and until it answers this line says so rather than printing something that may
+                      be false. */}
+                  Active Run:{" "}
+                  {runCheck === "confirmed" && confirmedRunId
+                    ? confirmedRunId
+                    : runCheck === "checking"
+                    ? "checking…"
+                    : runCheck === "unverified"
+                    ? "not verified"
+                    : "no run yet"}{" "}
+                  <ExternalLink size={10} />
                 </Link>
               </div>
 
