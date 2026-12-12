@@ -150,7 +150,8 @@ export interface SetupSurfaceResult {
 }
 
 interface LapSimResponse {
-  lap_time_s: number;
+  /** Null when the run produced no lap time: a non-converged run has none, and zero is not one. */
+  lap_time_s: number | null;
   lap_completed?: boolean;
   /** Wave 14: false when the cyclic boundary iteration never closed. */
   solver_converged?: boolean | null;
@@ -1571,7 +1572,14 @@ export default function LapSimPage() {
           ? raw.track_map_unavailable
           : null
       );
-      const rawLapTime = raw.lap_time_s ?? raw.total_time_s ?? 0;
+      // Null, not zero. The route sends lap_time_s: null on a run that did not converge, and a zero
+      // here became the baseline every later delta was measured from.
+      const rawLapTime =
+        typeof raw.lap_time_s === "number"
+          ? raw.lap_time_s
+          : typeof raw.total_time_s === "number"
+            ? raw.total_time_s
+            : null;
       let parsedSectors = Array.isArray(raw.sector_times) ? raw.sector_times : (Array.isArray(raw.sector_times_s) ? raw.sector_times_s : []);
       if (!parsedSectors || parsedSectors.length < 3 || parsedSectors[1] <= 0 || parsedSectors[2] <= 0) {
         // No fabricated 30/36/34% splits - unknown sectors stay unknown (UI shows N/A).
@@ -1876,7 +1884,7 @@ export default function LapSimPage() {
               ? "INCOMPLETE"
               : lapNotConverged
                 ? "NOT CONVERGED"
-                : formatLapTime(result.lap_time_s),
+                : formatLapTime(result.lap_time_s ?? undefined),
           tone: !result ? "plain" : !lapIncomplete && !lapNotConverged ? "ok" : "bad",
         };
       case "lapsim.number.top_speed":
@@ -2061,7 +2069,7 @@ export default function LapSimPage() {
                 ? `Setup A Pinned (${
                     typeof pinnedBaseline.lap.lap_time_s === "number" && Number.isFinite(pinnedBaseline.lap.lap_time_s)
                       ? `${pinnedBaseline.lap.lap_time_s.toFixed(3)}s`
-                      : "Pinned"
+                      : "no lap time"
                   })`
                 : "Pin as Baseline (Setup A)"}
             </button>
