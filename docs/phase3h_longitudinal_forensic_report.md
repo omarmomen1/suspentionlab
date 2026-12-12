@@ -55,6 +55,12 @@ and `test_road_grade_counterfactual_impact` (CF_F $3.0425$ against a $3.0\text{ 
 broke at the same commit). The bounds are not moved to follow the output. When the regression is
 explained rather than recorded, the band comes back down.
 
+Both numbers the tests apply are snapshots rather than references. The $4.3$-$4.6$ band and the
+$3.0	ext{ m/s}$ bound were read off a run of the model at `983d92e1`, and nothing outside this
+dataset says the agreement should be better than that. So they record what the producer emitted
+once; they do not certify how well the model ought to fit, and this page reports the agreement
+rather than certifying it.
+
 ---
 
 ### 2. Multi-Factor Quantitative Force Decomposition
