@@ -277,13 +277,25 @@ def test_residual_analysis_channel_epistemic_tiering():
     y_tel = np.sin(t) + rng.normal(0, 0.02, len(t))
     y_sim = np.sin(t)
 
+    # The data is declared measured, which is now required for the top tier: a caller that says
+    # nothing about where the data came from gets MODEL_SUPPORTED, because the label is a claim
+    # about the data's origin. The guard the tiering is about - R2, holdout, bias, lag - is
+    # unchanged; only the evidence for the word is.
     res = compute_residuals(
         {"vert_g": y_tel.tolist()},
         {"vert_g": y_sim.tolist()},
         sample_rate_hz=20.0,
+        is_empirical_telemetry=True,
     )
 
     channel_metric = res.channels["vert_g"]
     assert channel_metric.correlation_r2 >= 0.85
     assert channel_metric.r2_holdout >= 0.80
     assert channel_metric.epistemic_label == "EMPIRICALLY_VALIDATED"
+
+    undeclared = compute_residuals(
+        {"vert_g": y_tel.tolist()},
+        {"vert_g": y_sim.tolist()},
+        sample_rate_hz=20.0,
+    )
+    assert undeclared.channels["vert_g"].epistemic_label == "MODEL_SUPPORTED"

@@ -403,6 +403,7 @@ class AIEngineeringToolRegistry:
         csv_content: Optional[str] = None,
         session_id: Optional[str] = None,
         team_id: Optional[str] = None,
+        is_empirical_telemetry: bool = False,
         user_context: Optional[Any] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
@@ -412,14 +413,21 @@ class AIEngineeringToolRegistry:
         )
         from suspensionlab.physics.telemetry_analysis import analyse_session
 
-        if not csv_content:
+        # A tool observes no upload, so it derives nothing from provenance and nothing from the
+        # request: a request field may not promote data the server did not observe. Fabricated
+        # here means synthetic, whatever the request said.
+        fabricated = not csv_content
+        if fabricated:
             lines = ["time,speed,lat_g,vert_g,roll_deg,pitch_deg,tire_load_fl"]
             t = np.linspace(0, 10.0, 101)
             for ti in t:
                 lines.append(f"{ti:.2f},28.5,1.25,1.02,0.15,0.05,4200.0")
             csv_content = "\n".join(lines)
 
-        res = analyse_session(csv_content)
+        res = analyse_session(
+            csv_content,
+            is_empirical_telemetry=False,
+        )
         if res.n_samples == 0 or not res.channels:
             raise ValueError("Invalid telemetry dataset: zero valid samples or missing mapped channels.")
 
@@ -448,6 +456,7 @@ class AIEngineeringToolRegistry:
         sim_data: Optional[Dict[str, Any]] = None,
         run_id: Optional[str] = None,
         tolerance: Optional[float] = None,
+        is_empirical_telemetry: bool = False,
         user_context: Optional[Any] = None,
         **kwargs: Any,
     ) -> Dict[str, Any]:
@@ -455,7 +464,10 @@ class AIEngineeringToolRegistry:
         AIEngineeringToolRegistry._check_authorization("get_residuals", user_context, "telemetry:read")
         from suspensionlab.physics.residual_analysis import compute_residuals
 
-        if telemetry_data is None or sim_data is None:
+        # A tool observes no upload, so it derives nothing from provenance and nothing from the
+        # request. Fabricated here means synthetic, whatever the request said.
+        fabricated = telemetry_data is None or sim_data is None
+        if fabricated:
             t = np.linspace(0, 5.0, 51)
             sim_signal = np.sin(2 * np.pi * 1.5 * t) * 0.02
             noise = np.cos(2 * np.pi * 12.0 * t) * 0.003
@@ -463,7 +475,10 @@ class AIEngineeringToolRegistry:
             sim_data = {"susp_travel": sim_signal, "damper_force": sim_signal * 2000.0}
 
         tol = tolerance if tolerance is not None else 0.05
-        report = compute_residuals(telemetry_data, sim_data)
+        report = compute_residuals(
+            telemetry_data, sim_data,
+            is_empirical_telemetry=False,
+        )
         d = report.to_dict()
         obj_id = run_id or f"RESID-{hashlib.sha256(json.dumps(list(telemetry_data.keys())).encode()).hexdigest()[:8]}"
         return make_tool_envelope(

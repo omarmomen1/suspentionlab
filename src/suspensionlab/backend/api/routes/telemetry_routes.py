@@ -993,7 +993,8 @@ async def analyse_telemetry(
     # Run analysis pipeline
     try:
         from suspensionlab.physics.telemetry_analysis import analyse_session
-        result = await bounded_run(analyse_session, csv_content, params_dict)
+        # The route parsed an uploaded file: that is the evidence, not a request field.
+        result = await bounded_run(analyse_session, csv_content, params_dict, True)
     except Exception as exc:
         logger.exception("Analysis failed: %s", exc)
         raise HTTPException(status_code=500, detail="Analysis failed.")
@@ -1254,6 +1255,8 @@ async def calibrate_forward_model_endpoint(
                 target_telemetry=ds,
                 nominal_params=nom_dict,
                 evidence_sessions=evidence_sessions,
+                # The route parsed an uploaded file: that is the evidence, not a request field.
+                is_empirical_telemetry=True,
             )
         )
     except Exception as exc:
@@ -1290,7 +1293,10 @@ async def post_track_delta_analysis_endpoint(
     from suspensionlab.physics.post_track_loop import evaluate_post_track_proposal
 
     ds = TelemetryDataset.from_csv_string(csv_content)
-    report = evaluate_post_track_proposal(proposal_data=prop_data, telemetry_dataset=ds)
+    # The route parsed an uploaded file: that is the evidence, not a request field.
+    report = evaluate_post_track_proposal(
+        proposal_data=prop_data, telemetry_dataset=ds, is_empirical_telemetry=True
+    )
     return report.to_dict()
 
 

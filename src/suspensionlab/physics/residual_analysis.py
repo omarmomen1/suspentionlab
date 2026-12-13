@@ -116,9 +116,17 @@ def compute_residuals(
     simulation_data: Dict[str, np.ndarray | List[float]],
     sample_rate_hz: float = 100.0,
     epistemic_labels: Optional[Dict[str, str]] = None,
-    is_empirical_telemetry: bool = True,
+    is_empirical_telemetry: bool = False,
 ) -> ResidualAnalysisReport:
-    """Compute channel-by-channel residual metrics and driving phase attributions."""
+    """Compute channel-by-channel residual metrics and driving phase attributions.
+
+    ``is_empirical_telemetry`` is the evidence that the data being compared came from a physical
+    measurement rather than a simulation. It defaults to False, because EMPIRICALLY_VALIDATED is a
+    claim about the data's origin and the absence of a field saying "this is not measured" is not
+    evidence that it is. A caller that knows the data is measured passes True, or puts
+    ``is_empirical_telemetry: True`` in ``telemetry_data``; anything else is labelled
+    MODEL_SUPPORTED, which is what a fit inside the model's assumptions supports.
+    """
     channel_metrics: Dict[str, ChannelResidualMetrics] = {}
     r2_scores: List[float] = []
 
@@ -274,6 +282,8 @@ def compute_residuals(
         )
 
         # Epistemic labeling
+        # Evidence first: the caller's flag, then the telemetry dict's own declaration. Neither
+        # present means unproven, which is not the same as measured.
         is_empirical = bool(telemetry_data.get("is_empirical_telemetry", is_empirical_telemetry))
         if epistemic_labels and ch in epistemic_labels:
             label = epistemic_labels[ch]
