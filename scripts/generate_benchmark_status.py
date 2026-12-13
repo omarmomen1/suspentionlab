@@ -35,7 +35,7 @@ BENCHMARKS = [
     ("B-02", "test_b02_damper_cycle_energy.py", "Damper cycle energy",
      "Linear c_eff = c and bilinear (c_c + c_r)/2 through the Wave 5A phase integral."),
     ("B-03", "test_b03_tire_cornering_sign.py", "Tire cornering sign",
-     "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. A fit against measured tire data is NOT_RUN; the tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)."),
+     "Standard .tir with PKY1 = -15.0 gives positive cornering stiffness. A fit against measured tire data is NOT_RUN; two reference tires are assumed class-typical baselines (ASSUMED_DEFAULT) and the third is a published coefficient set for a 235/60 R16 road tire (PUBLISHED_REF), which is published data about a different tire, not a measurement of any tire modelled here."),
     ("B-04", "test_b04_full_car_heave.py", "Full-car heave mode",
      "Symmetric 4-corner heave vs the exact quarter-car hand calculation, plus roll/pitch symmetry."),
     ("B-05", "test_b05_half_car_pitch_plane.py", "Half-car pitch plane",
