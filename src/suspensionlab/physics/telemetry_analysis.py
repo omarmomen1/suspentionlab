@@ -216,6 +216,7 @@ def _stat(arr: list[float] | None, fn) -> float | None:
 def analyse_session(
     csv_content: str,
     model_params: dict | None = None,
+    is_empirical_telemetry: bool = False,
 ) -> TelemetryAnalysisResult:
     """
     Run the full telemetry analysis pipeline on a raw CSV string.
@@ -232,6 +233,10 @@ def analyse_session(
     csv_content  : str   Raw CSV file content.
     model_params : dict  Optional quarter-car model parameters for comparison.
                          Keys: 'm_s', 'm_u', 'k_s', 'c', 'k_t', 'MR', etc.
+    is_empirical_telemetry : bool
+                         Whether the CSV came from a physical measurement. Only the caller knows,
+                         so it is passed in rather than assumed: an undeclared dataset is labelled
+                         MODEL_SUPPORTED, which is a warning, not a verification.
 
     Returns
     -------
@@ -311,7 +316,10 @@ def analyse_session(
                 "lat_g": pred_lat_g,
                 "vert_g": pred_vert_g,
             }
-            residuals = compute_residuals(data, sim_dict, sample_rate_hz=sample_rate_hz)
+            residuals = compute_residuals(
+                data, sim_dict, sample_rate_hz=sample_rate_hz,
+                is_empirical_telemetry=is_empirical_telemetry,
+            )
 
 
             # Helper to build a row
