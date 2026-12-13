@@ -107,6 +107,7 @@ type HandlingNumberKey =
 const HANDLING_DEFAULT_ORIGIN_REASON =
   "generic example car in app/handling/page.tsx (1200 kg, 0.40 m CG height, 1.6 m tracks, 30 kN/m springs, 20/10 kNm/rad ARBs). Not a measurement of your car.";
 
+import { AxleUtilisationCaption } from "../../components/handling/AxleUtilisationCaption";
 import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
@@ -1218,6 +1219,7 @@ the badge for where its current value came from. &quot;Roll
                     config={{ responsive: true, displayModeBar: true }}
                   />
                 </PlotBox>
+                <AxleUtilisationCaption />
 
                 {/* Sideslip vs Ay */}
                 <PlotBox>
