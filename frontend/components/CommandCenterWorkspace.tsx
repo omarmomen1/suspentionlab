@@ -249,6 +249,24 @@ export default function CommandCenterWorkspace() {
   // The run this page is holding: the workspace's own run when the registry lists it, otherwise the
   // newest artifact the page received. Null means the page has nothing to show, and the cards say so.
   const held = heldRun(confirmedRunId, recentRuns);
+
+  // The six tiles below read these and nothing else. A tile with no payload field for its number
+  // says "not reported"; it does not fall back to a plausible value, a zero, or a state word that
+  // reads like an answer.
+  const mc = healthData?.model_confidence ?? null;
+  const tf = healthData?.telemetry_freshness ?? null;
+  const sh = healthData?.simulation_health ?? null;
+  const vh = healthData?.validation_health ?? null;
+  const dt = healthData?.digital_twin_health ?? null;
+  const oe = healthData?.operating_envelope ?? null;
+  const notReported = <span className="text-xs font-mono text-gray-500">not reported</span>;
+
+  // Counters a payload did send, so a provenance popover can show what it read instead of a
+  // confidence nobody computed.
+  const counters = (entries: Record<string, number | null | undefined>): Record<string, number> | undefined => {
+    const kept = Object.entries(entries).filter(([, v]) => typeof v === "number" && Number.isFinite(v));
+    return kept.length > 0 ? Object.fromEntries(kept as [string, number][]) : undefined;
+  };
   // The solve state this card may print. `simulation.status` belongs to `confirmedRunId` - both are
   // written by the same event - so it may describe a run the workspace ran. For an artifact the
   // workspace did not run, this page knows nothing about the solve and says UNKNOWN.
@@ -352,7 +370,7 @@ export default function CommandCenterWorkspace() {
               label={kpiLapDelta?.label || "Lap Time Delta"}
               value={kpiLapDelta?.value ?? null}
               unit={kpiLapDelta?.unit || "s"}
-              state={kpiLapDelta?.state || "UNVALIDATED"}
+              state={kpiLapDelta?.state}
               emptyReason={healthError ?? kpiLapDelta?.empty_reason}
               delta={kpiLapDelta?.delta}
               provenance={kpiLapDelta?.provenance}
@@ -363,7 +381,7 @@ export default function CommandCenterWorkspace() {
               label={kpiLateralGrip?.label || "Peak Lateral Grip"}
               value={kpiLateralGrip?.value ?? null}
               unit={kpiLateralGrip?.unit || "G"}
-              state={kpiLateralGrip?.state || "UNVALIDATED"}
+              state={kpiLateralGrip?.state}
               emptyReason={healthError ?? kpiLateralGrip?.empty_reason}
               delta={kpiLateralGrip?.delta}
               provenance={kpiLateralGrip?.provenance}
@@ -374,7 +392,7 @@ export default function CommandCenterWorkspace() {
               label={kpiRearStability?.label || "Rear Stability (Entry)"}
               value={kpiRearStability?.value ?? null}
               unit={kpiRearStability?.unit || "%"}
-              state={kpiRearStability?.state || "UNVALIDATED"}
+              state={kpiRearStability?.state}
               emptyReason={healthError ?? kpiRearStability?.empty_reason}
               delta={kpiRearStability?.delta}
               provenance={kpiRearStability?.provenance}
@@ -385,7 +403,7 @@ export default function CommandCenterWorkspace() {
               label={kpiAeroVariance?.label || "Aero Platform Variance"}
               value={kpiAeroVariance?.value ?? null}
               unit={kpiAeroVariance?.unit || "mm"}
-              state={kpiAeroVariance?.state || "UNVALIDATED"}
+              state={kpiAeroVariance?.state}
               emptyReason={healthError ?? kpiAeroVariance?.empty_reason}
               delta={kpiAeroVariance?.delta}
               provenance={kpiAeroVariance?.provenance}
@@ -396,7 +414,7 @@ export default function CommandCenterWorkspace() {
               label={kpiCorrelation?.label || "Model Correlation"}
               value={kpiCorrelation?.value ?? null}
               unit={kpiCorrelation?.unit || "%"}
-              state={kpiCorrelation?.state || "UNVALIDATED"}
+              state={kpiCorrelation?.state}
               emptyReason={healthError ?? kpiCorrelation?.empty_reason}
               delta={kpiCorrelation?.delta}
               provenance={kpiCorrelation?.provenance}
@@ -420,27 +438,27 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Model Confidence Score"
                     provenance={{
-                      result: healthData?.model_confidence.score ? `${healthData.model_confidence.score}%` : "N/A",
-                      source: "Model Validity Engine (quarter_car)",
-                      method: "Weighted composite check of parameter envelopes & telemetry correlation",
-                      modelVersion: modelVersion,
-                      solver: "Automated Rule Evaluator",
-                      backend: "Python / Pydantic",
-                      validation: gateState(healthData?.model_confidence.status),
-                      confidence: healthData?.model_confidence.score ? healthData.model_confidence.score / 100 : 0.5,
+                      result: mc?.score != null ? `${mc.score}%` : null,
+                      source: mc?.model ? `Model validity report (${mc.model})` : null,
+                      method: mc?.summary ?? null,
+                      modelVersion: modelVersion || null,
+                      solver: null,
+                      backend: null,
+                      validation: mc ? gateState(mc.status) : null,
+                      confidence: mc?.score != null ? mc.score / 100 : null,
                     }}
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.model_confidence.score ? `${healthData.model_confidence.score}%` : "UNVALIDATED"}
+                  {mc?.score != null ? `${mc.score}%` : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={gateState(healthData?.model_confidence.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
-                  {healthData?.model_confidence.band || "UNVALIDATED"}
+              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+                <span className={gateState(mc?.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
+                  {mc?.band ?? notReported}
                 </span>
                 <span className="text-zinc-400">
-                  {healthData?.model_confidence.checks_pass ?? 0}/{healthData?.model_confidence.checks_total ?? 0}
+                  {mc?.checks_pass != null && mc?.checks_total != null ? `${mc.checks_pass}/${mc.checks_total}` : notReported}
                 </span>
               </div>
             </div>
@@ -453,27 +471,40 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Telemetry Freshness"
                     provenance={{
-                      result: healthData?.telemetry_freshness.status || "IDLE",
-                      source: healthData?.telemetry_freshness.dataset_name || "MoTeC Gateway",
-                      method: "High-Frequency Stream Ingestion (100 Hz)",
-                      modelVersion: "DAQ-v4.1",
-                      solver: "Ring Buffer Crosshair Indexer",
-                      backend: "FastAPI WebSocket Gateway",
-                      validation: healthData?.telemetry_freshness.status === "STREAMING" ? "MEASURED" : "UNVALIDATED",
-                      confidence: 0.95,
+                      result: tf?.status ?? null,
+                      source: tf?.dataset_name ?? tf?.session_id ?? null,
+                      method: tf ? "Gateway counters from GET /telemetry/stats" : null,
+                      modelVersion: null,
+                      solver: null,
+                      backend: null,
+                      validation: null,
+                      confidence: null,
+                      inputs: counters({
+                        "Packets received": tf?.packets_received,
+                        "Packets valid": tf?.packets_valid,
+                        "Dropped": tf?.dropped_packets,
+                        "Rate (Hz)": tf?.rate_hz,
+                      }),
+                      limitations: tf
+                        ? ["The stats payload carries no channel count and no nominal sample rate; the rate shown is the packet rate the gateway reports now."]
+                        : undefined,
                     }}
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.telemetry_freshness.status === "STREAMING" ? "STREAMING" : (healthData?.telemetry_freshness.sample_rate_hz ? `${healthData.telemetry_freshness.sample_rate_hz} Hz` : "IDLE")}
+                  {tf?.rate_hz != null ? `${tf.rate_hz} Hz` : tf?.status === "IDLE" ? "IDLE" : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={healthData?.telemetry_freshness.status === "STREAMING" ? "text-signal font-bold" : "text-gray-400"}>
-                  {healthData?.telemetry_freshness.status || "IDLE"}
+              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+                <span className={tf?.status === "STREAMING" ? "text-signal font-bold" : "text-gray-400"}>
+                  {tf?.status ?? notReported}
                 </span>
                 <span className="text-zinc-400">
-                  {healthData?.telemetry_freshness.channels_count ? `${healthData.telemetry_freshness.channels_count} Ch` : "0 Ch"}
+                  {tf?.channels_count != null
+                    ? `${tf.channels_count} Ch`
+                    : tf?.packets_received != null
+                      ? `${tf.packets_received} pkt`
+                      : notReported}
                 </span>
               </div>
             </div>
@@ -486,25 +517,30 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Simulation Health"
                     provenance={{
-                      result: healthData?.simulation_health.status || "UNVALIDATED",
-                      source: healthData?.simulation_health.last_run_label || "No Active Run",
-                      method: "Runge-Kutta 4th/5th order adaptive step-size integration",
-                      modelVersion: modelVersion,
-                      solver: "scipy.integrate.solve_ivp (RK45)",
-                      backend: "NumPy Vectorized C-Extension",
-                      validation: "SIMULATED",
-                      confidence: 0.92,
+                      result: sh?.verdict ?? null,
+                      source: sh?.last_run_label ? `Run ${sh.last_run_label}` : null,
+                      method: sh?.headline ?? null,
+                      modelVersion: modelVersion || null,
+                      solver: null,
+                      backend: null,
+                      validation: sh?.status ?? null,
+                      confidence: null,
+                      limitations: [
+                        "The run decision payload carries a verdict, a headline and the checks that did not pass. It carries no convergence residual and no solver or backend name, so those slots say not reported.",
+                      ],
                     }}
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.simulation_health.status || "IDLE"}
+                  {sh?.status ?? notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-signal font-bold">{healthData?.simulation_health.residuals_clean ? "CLEAN" : "PENDING"}</span>
+              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+                <span className={sh?.status === "HEALTHY" ? "text-signal font-bold" : "text-signal"}>
+                  {sh?.verdict ?? notReported}
+                </span>
                 <span className="text-zinc-400 truncate max-w-[70px]">
-                  {healthData?.simulation_health.last_run_label || "No Run"}
+                  {sh?.last_run_label ?? notReported}
                 </span>
               </div>
             </div>
@@ -517,27 +553,30 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Validation Suite"
                     provenance={{
-                      result: healthData?.validation_health.correlation_pct != null ? `${healthData.validation_health.correlation_pct}%` : "NO TELEMETRY DATASET",
-                      source: "Verification & Validation Test Suite",
-                      method: "Automated regression tests against physical conservation laws",
-                      modelVersion: modelVersion,
-                      solver: "V&V Engine",
-                      backend: "Python unittest / Pytest",
-                      validation: gateState(healthData?.validation_health.status),
-                      confidence: 0.90,
+                      result: vh?.correlation_pct != null ? `${vh.correlation_pct}%` : null,
+                      source: vh ? "Verification & Validation suite (POST /vnv/run)" : null,
+                      method:
+                        vh && vh.cases_passed != null && vh.cases_total != null
+                          ? `${vh.cases_passed} of ${vh.cases_total} cases passed`
+                          : null,
+                      modelVersion: modelVersion || null,
+                      solver: null,
+                      backend: null,
+                      validation: vh ? gateState(vh.status) : null,
+                      confidence: null,
                     }}
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.validation_health.correlation_pct != null ? `${healthData.validation_health.correlation_pct}%` : "NO TELEMETRY DATASET"}
+                  {vh?.correlation_pct != null ? `${vh.correlation_pct}%` : "NO TELEMETRY DATASET"}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className={gateState(healthData?.validation_health.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
-                  {gateState(healthData?.validation_health.status)}
+              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+                <span className={gateState(vh?.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
+                  {vh ? gateState(vh.status) : notReported}
                 </span>
                 <span className="text-zinc-400">
-                  {healthData?.validation_health.cases_passed ?? 0}/{healthData?.validation_health.cases_total ?? 0}
+                  {vh?.cases_passed != null && vh?.cases_total != null ? `${vh.cases_passed}/${vh.cases_total}` : notReported}
                 </span>
               </div>
             </div>
@@ -550,26 +589,29 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Digital Twin State"
                     provenance={{
-                      result: healthData?.digital_twin_health.status || "UNVALIDATED",
+                      result: dt?.status ?? null,
                       // "active" was an id nothing had assigned: a twin that does not exist yet is "none".
-                      source: `Twin ID: ${healthData?.digital_twin_health.twin_id || "none"}`,
-                      method: "Bayesian Parameter Identification & Kalman State Estimation",
-                      modelVersion: modelVersion,
-                      solver: "scipy.optimize.minimize (SLSQP)",
-                      backend: "Fortran SLSQP Core",
-                      validation: "ESTIMATED",
-                      confidence: healthData?.digital_twin_health.confidence ?? null,
+                      source: dt?.twin_id ? `Twin ${dt.twin_id}` : null,
+                      method:
+                        dt?.calibration_count != null
+                          ? `${dt.calibration_count} calibrations recorded on this twin`
+                          : null,
+                      modelVersion: modelVersion || null,
+                      solver: null,
+                      backend: null,
+                      validation: dt?.status ?? null,
+                      confidence: dt?.confidence ?? null,
                     }}
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.digital_twin_health.identified_freq_hz ? `${healthData.digital_twin_health.identified_freq_hz} Hz` : "SYNCED"}
+                  {dt?.identified_freq_hz != null ? `${dt.identified_freq_hz} Hz` : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-signal font-bold">{gateState(healthData?.digital_twin_health.status)}</span>
-                <span className="text-zinc-400">
-                  {healthData?.digital_twin_health.calibration_count ?? 0} Calibrations
+              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+                <span className="truncate text-signal font-bold">{dt ? gateState(dt.status) : notReported}</span>
+                <span className="shrink-0 text-zinc-400">
+                  {dt?.calibration_count != null ? `${dt.calibration_count} Calibrations` : notReported}
                 </span>
               </div>
             </div>
@@ -582,24 +624,33 @@ export default function CommandCenterWorkspace() {
                   <WhyButton
                     title="Operating Envelope"
                     provenance={{
-                      result: healthData?.operating_envelope.status || "UNVALIDATED",
-                      source: "Telemetry vs Limit Envelopes",
-                      method: "Multi-Axis Boundary Check (Travel, Roll Angle, Normal Load)",
-                      modelVersion: modelVersion,
-                      solver: "Threshold Comparator",
-                      backend: "Python Vectorized",
-                      validation: "WITHIN_LIMITS",
-                      confidence: 0.95,
+                      result: oe?.status ?? null,
+                      source: null,
+                      method: null,
+                      modelVersion: null,
+                      solver: null,
+                      backend: null,
+                      validation: null,
+                      confidence: null,
+                      limitations: [
+                        "No endpoint this card reads runs an operating-envelope check. Nothing on this tile is evidence that the car is inside one.",
+                      ],
                     }}
                   />
                 </div>
                 <div className="text-lg font-bold text-white font-mono">
-                  {healthData?.operating_envelope.travel_utilization_pct ? `${healthData.operating_envelope.travel_utilization_pct}% Used` : "WITHIN_LIMITS"}
+                  {oe?.travel_utilization_pct != null ? `${oe.travel_utilization_pct}% Used` : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between text-xs font-mono">
-                <span className="text-signal font-bold">{healthData?.operating_envelope.status || "WITHIN_LIMITS"}</span>
-                <span className="text-zinc-400">Travel &lt; 50mm</span>
+              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+                <span className="text-signal font-bold">{oe?.status ?? notReported}</span>
+                <span className="text-zinc-400">
+                  {oe?.slip_envelope_safe === null || oe?.slip_envelope_safe === undefined
+                    ? notReported
+                    : oe.slip_envelope_safe
+                      ? "Slip envelope safe"
+                      : "Slip envelope breached"}
+                </span>
               </div>
             </div>
           </div>
@@ -893,7 +944,6 @@ export default function CommandCenterWorkspace() {
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="text-xs text-zinc-400">{r.result_hash?.substring(0, 12)}</span>
-                          <EvidenceBadge state={gateValidatedTier("VALIDATED", measuredBacked) ?? "UNVALIDATED"} size="xs" />
                         </div>
                       </Link>
                     ))
@@ -927,21 +977,26 @@ export default function CommandCenterWorkspace() {
                 {kpiData?.active_decision?.decision_id ? (
                   <DecisionCard
                     decision={{
-                      runLabel: kpiData.active_decision.decision_id,
-                      verdict: kpiData.active_decision.status === "APPROVED" ? "GOOD" : "WARNING",
+                      // The payload has no run label for this decision; the id is a decision id, and
+                      // the card used to print it after the word "Run".
+                      runLabel: null,
+                      // GET /questions/kpis/command-center returns a decision lifecycle status
+                      // (PROPOSED / APPROVED / REJECTED) and no run verdict, so the banner has no
+                      // verdict to print. It used to print WARNING for anything not APPROVED, which
+                      // turned "nobody has approved this yet" into a finding about the setup.
+                      verdict: null,
                       headline: kpiData.active_decision.headline || "Engineering Decision",
-                      primaryReason: kpiData.active_decision.reason || "Approved setup candidate.",
+                      primaryReason: kpiData.active_decision.reason,
                       layers: {
                         evidence: [],
-                        raw_data: {
-                          params_hash: "canonical-hash-verified",
-                          result_hash: kpiData.active_decision.approval_signature || "verified",
-                        },
+                        // This payload carries no params hash and no result hash.
+                        // "canonical-hash-verified" and "verified" were the card vouching for itself.
+                        raw_data: {},
                       },
                       proposalId: kpiData.active_decision.decision_id,
-                      approvalStatus: (kpiData.active_decision.status as any) || "APPROVED",
-                      approvedRole: kpiData.active_decision.author || "Not recorded",
-                      approvalSignature: kpiData.active_decision.approval_signature || "UNSIGNED",
+                      approvalStatus: kpiData.active_decision.status,
+                      approvedRole: kpiData.active_decision.approver,
+                      approvalSignature: kpiData.active_decision.approval_signature,
                     }}
                   />
                 ) : (

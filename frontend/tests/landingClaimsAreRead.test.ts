@@ -54,6 +54,35 @@ const CLAIM_PATTERNS: { name: string; pattern: RegExp; instead: string }[] = [
     pattern: /"Lap \d[^"]*"/,
     instead: "read the lap the run recorded, or say there is no run",
   },
+  {
+    // A null the reader sees is absence. `?? 0` turns "the payload did not say" into "the answer is
+    // zero": 0 of 0 checks passed, 0 channels, 0 calibrations. Scoped to a JSX expression because a
+    // `?? 0` inside arithmetic (a counter, an index clamp, an SVG coordinate) never reaches a reader.
+    name: "a missing number shown as zero",
+    pattern: /\{[^}]*\?\?\s*0\b[^}]*\}/,
+    instead: "render null as 'not reported' instead of defaulting the number to 0",
+  },
+  {
+    // The same defect one word over: a state default that asserts an outcome the payload never
+    // reported. UNVALIDATED is deliberately not in this list - it is the fail-closed word, and a
+    // surface that shows it has claimed nothing.
+    name: "a state word defaulted in",
+    pattern:
+      /(\|\||\?\?)\s*"(WITHIN_LIMITS|HEALTHY|APPROVED|SYNCED|MEASURED|VALIDATED|STREAMING|IDLE|PENDING|SIMULATED|ESTIMATED|DEGRADED|FAILED|WARNING|VERIFIED|NOT_RUN|PROPOSED)"/,
+    instead: "let the state be null and render it as 'not reported', or read it from the payload",
+  },
+  {
+    // A confidence is a number. 0.95 typed into a provenance popover reads as a computed figure.
+    name: "confidence written by hand",
+    pattern: /confidence:\s*(0|1)(\.\d+)?\s*[,}]/,
+    instead: "read the confidence the payload reported, or leave it out",
+  },
+  {
+    // An audit trail that names a version, a solver or a backend the payload never mentioned.
+    name: "solver, backend or model version written by hand",
+    pattern: /\b(modelVersion|backend|solver):\s*"[^"]+"/,
+    instead: "read it from the payload that produced the value, or pass null and let the popover say not reported",
+  },
 ];
 
 /**
@@ -91,6 +120,28 @@ const KNOWN: { file: string; match: string; reason: string }[] = [
     file: "components/engineering/ParameterTrustMap.tsx",
     match: "VEH-GT3-04",
     reason: "a hardcoded vehicle entity on /parameter-trust; remove when that page reads real entities",
+  },
+  {
+    file: "components/engineering/ParameterTrustMap.tsx",
+    match: "conflicts_count ?? 0",
+    reason:
+      "the /parameter-trust conflict counter reads 0 before that page has a trust assessment; it belongs to the same page as the fabricated entities above",
+  },
+  {
+    file: "components/engineering/BlindCalibrationView.tsx",
+    match: "outcome_statistics",
+    reason:
+      "the blind-calibration counts on /blind default to 0 while the summary loads; that page is not in this sweep and its numbers need the same treatment, one surface at a time",
+  },
+  {
+    file: "components/engineering/BlindCalibrationView.tsx",
+    match: "eligible_sample_size ?? 0",
+    reason: "sample size behind the Brier score on /blind; same page, same follow-up as the counts above",
+  },
+  {
+    file: "components/engineering/BlindCalibrationView.tsx",
+    match: "history?.evaluations.length ?? 0",
+    reason: "'showing N of M' on /blind before the history loads; same page, same follow-up",
   },
 ];
 

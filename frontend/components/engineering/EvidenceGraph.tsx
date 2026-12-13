@@ -218,18 +218,24 @@ export default function EvidenceGraph({
     if (vehicleRef) {
       return { type: "VehicleProfile", id: vehicleRef };
     }
-    // Default fallback to decision if nothing provided
-    return { type: "EngineeringDecision", id: "DEC-P3K1-01" };
+    // Nothing to root on. This used to fall back to "DEC-P3K1-01", a decision id no database holds,
+    // so a graph with no subject asked the traversal API about an entity that never existed and
+    // rendered the 404 as though it were this workspace's record. No subject is a state the card
+    // can show, not a default it can guess.
+    return null;
   }, [propRootType, propRootId, runLabel, setupRef, vehicleRef]);
+
+  const rootType = effectiveRoot?.type ?? "";
+  const rootId = effectiveRoot?.id ?? "";
 
   // Default direction: BACKWARD for decisions and approvals (tracing upstream evidence), FORWARD for questions/sessions
   const defaultDir: "FORWARD" | "BACKWARD" = useMemo(() => {
     if (initialDirection) return initialDirection;
-    if (["EngineeringDecision", "Approval", "BlindValidation"].includes(effectiveRoot.type)) {
+    if (["EngineeringDecision", "Approval", "BlindValidation"].includes(effectiveRoot?.type ?? "")) {
       return "BACKWARD";
     }
     return "FORWARD";
-  }, [initialDirection, effectiveRoot.type]);
+  }, [initialDirection, effectiveRoot?.type]);
 
   const [direction, setDirection] = useState<"FORWARD" | "BACKWARD">(defaultDir);
   const [depth, setDepth] = useState<number>(initialDepth);
@@ -257,9 +263,16 @@ export default function EvidenceGraph({
 
   // Fetch traversal from authoritative Phase 4.2 API
   const fetchGraph = useCallback(async () => {
-    setLoading(true);
     setErrorStatus("NONE");
     setErrorMessage(null);
+    if (!effectiveRoot) {
+      // Nothing to ask about, so nothing is asked. An empty graph is the honest answer.
+      setGraphData(null);
+      setSelectedNode(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
 
     try {
       const res = await EvidenceGraphApi.traverseEvidenceGraph({
@@ -297,7 +310,7 @@ export default function EvidenceGraph({
     } finally {
       setLoading(false);
     }
-  }, [effectiveRoot.type, effectiveRoot.id, direction, depth, relationshipFilter, entityTypeFilter]);
+  }, [effectiveRoot?.type, effectiveRoot?.id, direction, depth, relationshipFilter, entityTypeFilter]);
 
   useEffect(() => {
     fetchGraph();
@@ -331,6 +344,7 @@ export default function EvidenceGraph({
       // In backward traversal, path is Target -> Root. In forward traversal, Root -> Target.
       const rawSrc = direction === "BACKWARD" ? targetNode : effectiveRoot;
       const rawTgt = direction === "BACKWARD" ? effectiveRoot : targetNode;
+      if (!rawSrc || !rawTgt) return;
       const s = resolveTypeAndId(rawSrc);
       const t = resolveTypeAndId(rawTgt);
 
@@ -474,8 +488,8 @@ export default function EvidenceGraph({
           {/* Root identifier badge */}
           <div className="px-2.5 py-1 rounded-lg bg-neutral-800/80 border border-neutral-700/80 text-xs font-mono flex items-center gap-1.5">
             <span className="text-neutral-400">ROOT:</span>
-            <span className="text-signal font-bold">{effectiveRoot.type}</span>
-            <span className="text-neutral-300">{effectiveRoot.id}</span>
+            <span className="text-signal font-bold">{rootType || "none"}</span>
+            <span className="text-neutral-300">{rootId}</span>
           </div>
         </div>
 
@@ -652,15 +666,28 @@ export default function EvidenceGraph({
           </div>
         )}
 
+        {/* No subject: the caller passed no run, setup, vehicle or entity to trace. */}
+        {!effectiveRoot && (
+          <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-neutral-400">
+            <Network size={40} className="mx-auto text-zinc-300 mb-3" />
+            <h3 className="text-base font-bold text-white mb-1">No Entity To Trace</h3>
+            <p className="text-xs max-w-sm leading-relaxed">
+              This graph roots on a run, a setup or a vehicle. Nothing was passed in, so there is nothing to
+              draw. It does not default to a decision id: a graph of an entity that does not exist is not
+              evidence.
+            </p>
+          </div>
+        )}
+
         {/* Error States */}
-        {!loading && errorStatus !== "NONE" && (
+        {effectiveRoot && !loading && errorStatus !== "NONE" && (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
             {errorStatus === "NOT_FOUND" && (
               <div className="max-w-md space-y-3">
                 <AlertCircle size={40} className="mx-auto text-signal" />
                 <h3 className="text-base font-bold text-white">Entity Not Found in Evidence Graph</h3>
                 <p className="text-xs text-neutral-400 leading-relaxed font-sans leading-relaxed">
-                  {effectiveRoot.type}:{effectiveRoot.id} does not exist in the authoritative database.
+                  {rootType}:{rootId} does not exist in the authoritative database.
                 </p>
               </div>
             )}
@@ -700,12 +727,12 @@ export default function EvidenceGraph({
         )}
 
         {/* Empty State */}
-        {!loading && errorStatus === "NONE" && (!graphData || graphData.nodes.length === 0) && (
+        {effectiveRoot && !loading && errorStatus === "NONE" && (!graphData || graphData.nodes.length === 0) && (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-neutral-400">
             <Network size={40} className="mx-auto text-zinc-300 mb-3" />
             <h3 className="text-base font-bold text-white mb-1">No Evidence Relationships Recorded</h3>
             <p className="text-xs max-w-sm leading-relaxed">
-              No authoritative relationships originate from or target {effectiveRoot.type}:{effectiveRoot.id} within
+              No authoritative relationships originate from or target {rootType}:{rootId} within
               the current workspace scope.
             </p>
           </div>
@@ -826,7 +853,7 @@ export default function EvidenceGraph({
               {/* DOM Nodes Layer */}
               {layout.nodes.map((node) => {
                 const isRoot =
-                  node.entity_type === effectiveRoot.type && node.entity_id === effectiveRoot.id;
+                  node.entity_type === rootType && node.entity_id === rootId;
                 const isSelected =
                   selectedNode?.entity_type === node.entity_type &&
                   selectedNode?.entity_id === node.entity_id;
@@ -886,7 +913,7 @@ export default function EvidenceGraph({
         {!loading && errorStatus === "NONE" && graphData && viewMode === "accessible_list" && (
           <div className="flex-1 overflow-auto p-6 bg-[#0a0a0d] space-y-4">
             <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl text-xs font-mono text-neutral-300">
-              <span>Linear Provenance Chain ({direction} traversal from {effectiveRoot.type}:{effectiveRoot.id})</span>
+              <span>Linear Provenance Chain ({direction} traversal from {rootType}:{rootId})</span>
             </div>
 
             <ol className="space-y-3 font-mono text-xs">
@@ -926,8 +953,8 @@ export default function EvidenceGraph({
                     ENTITY DETAILS
                   </span>
                 </div>
-                {selectedNode.entity_type === effectiveRoot.type &&
-                  selectedNode.entity_id === effectiveRoot.id && (
+                {selectedNode.entity_type === rootType &&
+                  selectedNode.entity_id === rootId && (
                     <span className="text-xs font-mono px-2 py-0.5 rounded bg-black/30 text-zinc-100 border border-signal/40 font-bold">
                       ROOT
                     </span>
@@ -995,7 +1022,7 @@ export default function EvidenceGraph({
             {/* Actions */}
             <div className="space-y-2 pt-4 border-t border-neutral-800">
               {/* Explain Provenance Path to/from Root */}
-              {selectedNode.entity_id !== effectiveRoot.id && (
+              {selectedNode.entity_id !== rootId && (
                 <button
                   type="button"
                   onClick={() => handleExplainPath(selectedNode)}

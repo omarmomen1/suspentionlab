@@ -6,6 +6,8 @@ export interface NumbersRow {
   label: string;
   value: string;
   unit?: string;
+  /** Where the number came from, when the label alone does not say. Shown under the value. */
+  note?: string;
 }
 
 export interface NumbersColumnProps {
@@ -42,12 +44,15 @@ export default function NumbersColumn({
         </header>
         <dl className="divide-y divide-white/5">
           {rows.map((r) => (
-            <div key={r.label} className="flex items-baseline justify-between gap-2 px-3 py-1.5">
-              <dt className="text-xs text-gray-400">{r.label}</dt>
-              <dd className="font-mono text-xs tabular-nums text-gray-100">
-                {r.value}
-                {r.unit ? <span className="ml-1 text-gray-500">{r.unit}</span> : null}
-              </dd>
+            <div key={r.label} className="px-3 py-1.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <dt className="text-xs text-gray-400">{r.label}</dt>
+                <dd className="font-mono text-xs tabular-nums text-gray-100">
+                  {r.value}
+                  {r.unit ? <span className="ml-1 text-gray-500">{r.unit}</span> : null}
+                </dd>
+              </div>
+              {r.note ? <p className="mt-0.5 text-xs leading-snug text-gray-500">{r.note}</p> : null}
             </div>
           ))}
         </dl>

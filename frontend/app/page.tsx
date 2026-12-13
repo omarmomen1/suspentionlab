@@ -39,7 +39,11 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Vehicle statics and lateral load transfer against a measured car", status: "VERIFIED", evidence: "NHTSA 1998 Civic, six rows in the measured-data table above, produced on 5967d1ac and not re-run since" },
   { claim: "Handling diagram reproduces a measured car's understeer behaviour", status: "FAILED", evidence: "Two rows fail on the same car (front weight fraction, understeer slope), and the KIT IONIQ 5 diagram calls an understeering car neutral. Open defect." },
   { claim: "Transient lap correlation against a measured car", status: "NOT_RUN", evidence: "Stanford VW Golf: partial result from the 5 December build, not re-run on the current build because the dataset is not committed and is not on the harness machine." },
-  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository. Tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)." },
+  // The last clause used to read "Tire models are assumed class-typical baselines, not published
+  // data (ASSUMED_DEFAULT)", which #700 made false for one of the three: the benchmark wall about
+  // eighty lines above this row names the third as a published coefficient set. One page cannot
+  // say both. No fit against measured tyre data exists, and that part of the row was and is true.
+  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository, so nothing here is a fit. Two of the three reference tires are assumed class-typical baselines (ASSUMED_DEFAULT); the third is a published 235/60 R16 coefficient set (PUBLISHED_REF), which is published data about a different tire, not a measurement of any tire modelled here." },
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
 
