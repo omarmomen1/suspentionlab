@@ -348,7 +348,9 @@ class MultidimensionalAeroMap:
     lut_cd_table: Optional[np.ndarray] = None
     lut_cop_table: Optional[np.ndarray] = None
 
-    # Valid operating boundaries (20mm safety boundary to prevent aero separation stall)
+    # A modelling floor chosen on this model, not a measured stall point: nothing in this
+    # repository fixes 20 mm with wind tunnel or rig data, and the disclosure says so
+    # (docs/phase3h_aero_model_disclosure.md, section 4). The number itself is unchanged.
     rh_min_mm: float = 20.0
     rh_max_mm: float = 120.0
     pitch_min_deg: float = -4.0
@@ -498,7 +500,7 @@ class MultidimensionalAeroMap:
             cm = cl * (self.cop_base - cop)
             if not self.check_bounds(front_rh_mm, rear_rh_mm, pitch_deg, yaw_deg=0.0):
                 is_extrapolated = True
-                warnings_list.append(f"Operating point (rh_f={front_rh_mm:.1f} mm) outside validated envelope.")
+                warnings_list.append(f"Operating point (rh_f={front_rh_mm:.1f} mm) outside the envelope this model assumes, not outside a validated one.")
 
         if front_rh_mm <= 1.0 or rear_rh_mm <= 1.0:
             status = PhysicsValidityStatus.UNSUPPORTED
@@ -845,8 +847,10 @@ class CoupledVehicleModel:
         elif rh_f < 20.0:
             v_status = PhysicsValidityStatus.EXTRAPOLATED
             v_warnings.append(
-                f"Front ride height ({rh_f:.1f} mm) is below the 20.0 mm aerodynamic safety boundary. "
-                "Airflow is subject to boundary layer separation and ground-effect stall; model results are extrapolated."
+                f"Front ride height ({rh_f:.1f} mm) is below the 20.0 mm floor this model is defined on. "
+                "Nothing in this repository measures a stall point there: the floor is a modelling choice, "
+                "and figures below it are extrapolated from the model rather than measured. "
+                "See docs/phase3h_aero_model_disclosure.md section 4."
             )
         elif not converged:
             v_status = PhysicsValidityStatus.NUMERICALLY_FAILED
