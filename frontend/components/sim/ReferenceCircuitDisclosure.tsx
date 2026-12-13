@@ -20,7 +20,7 @@ export function ReferenceCircuitDisclosure({
   return (
     <p
       data-testid={testId}
-      className={`text-[11px] leading-snug text-zinc-400 ${className}`.trim()}
+      className={`text-xs leading-snug text-zinc-400 ${className}`.trim()}
     >
       {REFERENCE_GEOMETRY_DISCLOSURE}
     </p>
