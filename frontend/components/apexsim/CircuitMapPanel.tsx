@@ -2,6 +2,7 @@
 
 import React, { useMemo, useState } from "react";
 import EmptyState from "../v2/EmptyState";
+import { ReferenceCircuitDisclosure } from "../sim/ReferenceCircuitDisclosure";
 import type {
   SimulateResponse,
   TrackCornerMarker,
@@ -192,6 +193,13 @@ export default function CircuitMapPanel({
               </>
             )}
           </p>
+          {/* The panel header is where a reader meets the circuit: its name, its length and the
+              DERIVED chip. The sentence saying the shape behind the name is ours belongs here,
+              not behind the inputs drawer, where a lap can be run without ever meeting it. */}
+          <ReferenceCircuitDisclosure
+            testId="apexsim-reference-geometry-disclosure"
+            className="mt-1 max-w-2xl"
+          />
         </div>
 
         <div className="flex flex-wrap gap-1 rounded border border-hairline bg-carbon p-1">
