@@ -4,7 +4,8 @@
     python scripts/measured_data_report.py select
         print the test files that read a data/ artifact or the Stanford dataset (one per line)
     python scripts/measured_data_report.py report --junit FILE [--worklist FILE] [--github-output FILE]
-        write the step summary and the headline, and print one verdict line
+        write the step summary and the headline, print one verdict line, and exit 1 when the
+        verdict is not ok (0 when it is)
 
 A listed test that still fails is KNOWN. A failing test that is not listed is NEW. A listed
 test that now passes is FIXED and must be removed from the list. A listed test that did not
@@ -173,7 +174,14 @@ def main() -> int:
         with open(args.github_output, "a", encoding="utf-8") as fh:
             fh.write(f"headline={head}\nverdict={verdict}\n")
     print(f"{head} | verdict={verdict}")
-    return 0
+    # The exit code has to agree with the verdict this script just computed, or the verdict is a
+    # sentence nobody acts on. Until now main() returned 0 whatever it said, so the only thing that
+    # turned 'attention' into a red was a shell conditional in the workflow - which meant the rule
+    # could not be exercised locally and the allowance described in the workflow header was never
+    # code. This is additive rather than a tightening: the workflow already exits 1 on a verdict
+    # that is not ok, so nothing changes in CI except that a broken verdict path now shows up as a
+    # broken verdict path instead of passing quietly.
+    return 0 if verdict == "ok" else 1
 
 
 if __name__ == "__main__":
