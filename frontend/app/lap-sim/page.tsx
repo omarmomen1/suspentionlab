@@ -57,6 +57,7 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { LAPSIM_INVENTORY, LAPSIM_NUMBERS, LAPSIM_PANELS } from "../../components/studio/inventories";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { ReferenceLapDisclosure } from "../../components/sim/ReferenceLapDisclosure";
+import { CHAMPIONSHIP_CIRCUITS } from "../../lib/championshipCircuits";
 import VerdictRail from "../../components/v2/VerdictRail";
 
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
@@ -212,103 +213,6 @@ interface LapSimResponse {
   ggv?: any;
   track_coordinates?: { x: number[]; y: number[]; is_closed?: boolean };
 }
-
-// ─── Championship Circuits Catalog (Mode 1: Preset) ───────────────────────────
-
-interface ChampionshipCircuit {
-  id: string;
-  name: string;
-  country: string;
-  totalLengthM: number;
-  sectorBoundaries: [number, number]; // [End of S1, End of S2]
-  description: string;
-  corners: Array<{ id: number; name: string; distM: number; radiusM: number; sign: 1 | -1 }>;
-}
-
-const CHAMPIONSHIP_CIRCUITS: ChampionshipCircuit[] = [
-  {
-    id: "spa",
-    name: "Spa-Francorchamps",
-    country: "Belgium",
-    totalLengthM: 7004,
-    sectorBoundaries: [2240, 5120],
-    description: "High power & downforce: Raidillon compression, Kemmel straight, and Pouhon double apex.",
-    corners: [
-      { id: 1, name: "La Source", distM: 380, radiusM: 35, sign: 1 },
-      { id: 2, name: "Eau Rouge", distM: 1100, radiusM: 160, sign: -1 },
-      { id: 3, name: "Raidillon", distM: 1350, radiusM: 140, sign: 1 },
-      { id: 5, name: "Les Combes", distM: 3050, radiusM: 65, sign: 1 },
-      { id: 6, name: "Malmedy", distM: 3250, radiusM: 70, sign: -1 },
-      { id: 7, name: "Rivage", distM: 3750, radiusM: 42, sign: 1 },
-      { id: 8, name: "Speakers Corner", distM: 4100, radiusM: 55, sign: -1 },
-      { id: 10, name: "Pouhon", distM: 4800, radiusM: 115, sign: -1 },
-      { id: 12, name: "Fagnes", distM: 5450, radiusM: 68, sign: 1 },
-      { id: 14, name: "Stavelot", distM: 5900, radiusM: 85, sign: 1 },
-      { id: 17, name: "Blanchimont", distM: 6450, radiusM: 220, sign: -1 },
-      { id: 19, name: "Bus Stop Chicane", distM: 6850, radiusM: 28, sign: 1 },
-    ],
-  },
-  {
-    id: "silverstone",
-    name: "Silverstone GP",
-    country: "United Kingdom",
-    totalLengthM: 5891,
-    sectorBoundaries: [1980, 4020],
-    description: "High lateral aero load: Copse, Maggotts-Becketts-Chapel complex, and Stowe.",
-    corners: [
-      { id: 1, name: "Abbey", distM: 420, radiusM: 155, sign: 1 },
-      { id: 2, name: "Farm Curve", distM: 750, radiusM: 240, sign: -1 },
-      { id: 3, name: "Village", distM: 1120, radiusM: 38, sign: 1 },
-      { id: 4, name: "The Loop", distM: 1320, radiusM: 30, sign: -1 },
-      { id: 6, name: "Brooklands", distM: 2450, radiusM: 72, sign: -1 },
-      { id: 7, name: "Luffield", distM: 2780, radiusM: 45, sign: 1 },
-      { id: 9, name: "Copse", distM: 3380, radiusM: 175, sign: 1 },
-      { id: 10, name: "Maggotts", distM: 3720, radiusM: 160, sign: -1 },
-      { id: 11, name: "Becketts", distM: 3950, radiusM: 95, sign: 1 },
-      { id: 12, name: "Chapel", distM: 4180, radiusM: 185, sign: -1 },
-      { id: 15, name: "Stowe", distM: 4950, radiusM: 110, sign: 1 },
-      { id: 16, name: "Vale", distM: 5450, radiusM: 35, sign: -1 },
-      { id: 17, name: "Club", distM: 5680, radiusM: 60, sign: 1 },
-    ],
-  },
-  {
-    id: "monza",
-    name: "Monza",
-    country: "Italy",
-    totalLengthM: 5793,
-    sectorBoundaries: [1850, 3920],
-    description: "Temple of Speed: minimal aerodynamic drag, heavy chicane braking zones.",
-    corners: [
-      { id: 1, name: "Variante del Rettifilo (T1)", distM: 1150, radiusM: 28, sign: 1 },
-      { id: 2, name: "Rettifilo Exit (T2)", distM: 1280, radiusM: 32, sign: -1 },
-      { id: 3, name: "Curva Grande", distM: 1780, radiusM: 260, sign: 1 },
-      { id: 4, name: "Variante della Roggia", distM: 2620, radiusM: 36, sign: -1 },
-      { id: 6, name: "Curva di Lesmo 1", distM: 3120, radiusM: 78, sign: 1 },
-      { id: 7, name: "Curva di Lesmo 2", distM: 3450, radiusM: 65, sign: 1 },
-      { id: 8, name: "Variante Ascari (T8)", distM: 4520, radiusM: 80, sign: -1 },
-      { id: 9, name: "Ascari Apex 2 (T9)", distM: 4680, radiusM: 70, sign: 1 },
-      { id: 11, name: "Curva Parabolica", distM: 5420, radiusM: 105, sign: 1 },
-    ],
-  },
-  {
-    id: "fsae_michigan",
-    name: "FSAE Michigan Endurance",
-    country: "United States",
-    totalLengthM: 1450,
-    sectorBoundaries: [480, 980],
-    description: "Formula SAE autocross: tight hairpins, rapid transient slaloms, mechanical grip dominance.",
-    corners: [
-      { id: 1, name: "North Slalom Entry", distM: 120, radiusM: 22, sign: -1 },
-      { id: 2, name: "North Hairpin", distM: 280, radiusM: 14, sign: 1 },
-      { id: 4, name: "Chicane 1", distM: 450, radiusM: 18, sign: -1 },
-      { id: 6, name: "West Sweeper", distM: 620, radiusM: 38, sign: 1 },
-      { id: 8, name: "Keyhole", distM: 810, radiusM: 16, sign: -1 },
-      { id: 10, name: "South Hairpin", distM: 940, radiusM: 12, sign: 1 },
-      { id: 12, name: "South Slalom", distM: 1180, radiusM: 20, sign: -1 },
-      { id: 14, name: "Final 180 Carousel", distM: 1360, radiusM: 24, sign: 1 },
-    ],
-  },
-];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -2215,7 +2119,8 @@ export default function LapSimPage() {
                   ))}
                 </div>
                 {trackInputTab === "preset" && (
-                  <div className="grid grid-cols-2 gap-1">
+                  <>
+                    <div className="grid grid-cols-2 gap-1">
                     {CHAMPIONSHIP_CIRCUITS.map((c) => (
                       <button
                         key={c.id}
@@ -2231,6 +2136,17 @@ export default function LapSimPage() {
                       </button>
                     ))}
                   </div>
+                  {/* Where the radii come from, shown only for a circuit that has a published
+                      set. The FSAE layout is ours, so it has nothing to cite and shows nothing. */}
+                  {activeCircuit.radiiSource && (
+                    <p
+                      data-testid="lapsim-corner-radii-source"
+                      className="mt-1 text-xs leading-snug text-zinc-500"
+                    >
+                      {activeCircuit.radiiSource}
+                    </p>
+                  )}
+                  </>
                 )}
                 {trackInputTab === "custom" && (
                   <div className="flex items-center justify-between gap-2 font-mono text-xs">
