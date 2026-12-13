@@ -212,7 +212,9 @@ function TerrainScene({ pts, basePts }: { pts: Float32Array; basePts: Float32Arr
   );
 }
 
-/** Track ribbon lifted by z(s), drawn x5 vertically (labelled). One canvas, hidden below 640 px. */
+/** Track ribbon lifted by z(s), drawn x5 vertically (labelled). One canvas, mounted at lg and up:
+ *  useWideViewport() below reads LG_MIN_PX = 1024 px, and under that the 2D profile renders in
+ *  its place. This comment used to say 640, which was never the number the code used. */
 export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | null | undefined }) {
   const wide = useWideViewport();
   const { pts, basePts } = useMemo(() => {
