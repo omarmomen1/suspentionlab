@@ -15,11 +15,17 @@ from datetime import datetime, timedelta, timezone
 import pytest
 from sqlalchemy import select
 
+import jwt
 from suspensionlab.backend.database.models.revoked_token import RevokedToken
 from suspensionlab.backend.database.models.user import User
 from suspensionlab.backend.security.jwt_utils import (
+    ACCESS_TOKEN_EXPIRE_MINUTES,
+    ALGORITHM,
+    JWT_ACTIVE_KEY,
     create_access_token,
+    get_jwt_keys,
     hash_password,
+    user_cutoff_jti,
     verify_password,
 )
 
@@ -40,6 +46,51 @@ async def _signed_in(db_session) -> tuple[User, str]:
     await db_session.commit()
     token = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan})
     return user, token
+
+
+async def _place_cutoff_in_the_past(db_session, user: User) -> int:
+    """Move the cut-off a minute back and return it, so both boundary tokens are already issued.
+
+    The cut-off is stamped by the password change at "now", and a token minted one second after
+    now is a second in the future, which PyJWT refuses as an immature signature - the boundary
+    could not be asserted without either sleeping or moving the mark. Moving the mark keeps the
+    server's rule untouched and makes the two seconds the test cares about both in the past.
+    """
+    row = (
+        await db_session.execute(
+            select(RevokedToken).where(RevokedToken.jti == user_cutoff_jti(str(user.id)))
+        )
+    ).scalar_one()
+    row.revoked_at = datetime.now(timezone.utc) - timedelta(seconds=60)
+    await db_session.commit()
+    stamped = row.revoked_at
+    # A naive column value is UTC, which is how the server reads it too.
+    epoch = stamped.timestamp() if stamped.tzinfo else stamped.replace(tzinfo=timezone.utc).timestamp()
+    return int(epoch)
+
+
+def _token_issued_at(user: User, issued_at_epoch: int) -> str:
+    """An access token carrying an explicit iat, so the boundary can be asserted without a clock.
+
+    `create_access_token` always stamps `iat` with now, which made the boundary test a race: if the
+    clock ticked between the password change and the mint, the token was a second past the cut-off
+    and the server correctly let it through. This mints the same claims with the second chosen by
+    the test instead.
+
+    The payload is rebuilt here rather than borrowed from `create_access_token`, so a claim added
+    to that function is not covered by this test until it is added here too.
+    """
+    keys = get_jwt_keys()
+    payload = {
+        "sub": str(user.id),
+        "email": user.email,
+        "plan": user.plan,
+        "exp": datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES),
+        "iat": issued_at_epoch,
+        "type": "access",
+        "jti": str(uuid.uuid4()),
+    }
+    return jwt.encode(payload, keys[JWT_ACTIVE_KEY], algorithm=ALGORITHM, headers={"kid": JWT_ACTIVE_KEY})
 
 
 @pytest.mark.asyncio
@@ -95,17 +146,17 @@ async def test_a_token_issued_after_the_change_still_works(client, db_session):
     )
     assert resp.status_code == 200, resp.text
 
-    # The boundary rule: a token minted in the same second as the change is refused, because the
-    # change and the token can land in the same second and the safe direction is a sign-in.
-    same_second = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan})
+    # The boundary rule, asserted at the two seconds that matter and minted with an explicit iat
+    # rather than read from the clock, so the verdict depends on the boundary and not on how fast
+    # the machine happened to be between the change and the mint.
+    cut_off = await _place_cutoff_in_the_past(db_session, user)
+
+    same_second = _token_issued_at(user, cut_off)
     blocked = await client.get("/auth/me", headers={"Authorization": f"Bearer {same_second}"})
     assert blocked.status_code == 401, "a token minted in the cut-off's own second was let through"
 
-    # Sign in with the new password, which is what the page tells the user to do. JWTs carry
-    # whole-second times, so the next second is the first one that is unambiguously after.
-    import time
-    time.sleep(1.05)
-    fresh = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan})
+    # JWTs carry whole-second times, so the next second is the first one unambiguously after it.
+    fresh = _token_issued_at(user, cut_off + 1)
     me = await client.get("/auth/me", headers={"Authorization": f"Bearer {fresh}"})
     assert me.status_code == 200, "the new session was refused by its own cut-off: " + me.text
 
