@@ -1,5 +1,6 @@
 "use client";
 
+import { modelVersionLabel } from "../../lib/lapSimModelVersion";
 import { buildLapSimVehicle } from "../../lib/lapSimVehicle";
 import ReferenceLapCard from "../../components/lapSim/ReferenceLapCard";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
@@ -1548,7 +1549,7 @@ export default function LapSimPage() {
         ggv_envelope: raw.ggv_envelope ?? raw.ggv,
         corner_opportunities: raw.corner_opportunities,
         setup_surface: raw.setup_surface ?? raw.telemetry?.setup_surface,
-        model_version: raw.model_version ?? "ApexSim-Contract",
+        model_version: modelVersionLabel(raw.model_version) ?? "",
       };
 
       // Top 3 Corner Opportunities for CSV mode
