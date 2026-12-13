@@ -490,6 +490,7 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
         },
         # Diagnostics and transparency metadata
         "solver_converged":    getattr(result, "solver_converged", None),
+        "verdict_basis":       getattr(result, "verdict_basis", None),
         "solver_warnings":     result.solver_warnings,
         # What the verdict was measured on. A converged run reports the residual it reached; an open
         # circuit reports None because no cyclic closure is required.
