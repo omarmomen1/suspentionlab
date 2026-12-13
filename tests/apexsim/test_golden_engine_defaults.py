@@ -1,7 +1,10 @@
 """Wave 27 golden gate: the lap engine's default behaviour must not change unannounced.
 
-A case with no declared change must be identical: run hash, lap time at 1e-12, pass count, and the
-content hashes of the speed profile, corner loads, ride heights and sector times.
+A case with no declared change must be identical: manifest hash, lap time at ten decimal places,
+pass count, and the content hashes of the speed profile, corner loads, ride heights and sector
+times. The result's run_hash is no longer the manifest fingerprint - it now identifies the whole
+run - so the gate asserts both that it matches the record and that it differs from the manifest
+hash.
 
 A case that declares a change - previous_lap_time_s and a reason, both written by the recapture that
 made it - must match its recorded lap time, must actually differ from the previous one, and must
@@ -50,7 +53,12 @@ def test_defaults_unchanged_or_the_change_is_declared(case):
         )
     else:
         assert new["manifest_run_hash"] == old["manifest_run_hash"], case
+        # run_hash identifies the run (car, track, tyres, kinematics, settings, engine version)
+        # rather than the manifest, so the gate holds it to two things at once: it must match the
+        # recorded fingerprint, and it must not be the manifest hash, so the record cannot silently
+        # go back to storing one.
         assert new["run_hash"] == old["run_hash"], case
+        assert new["run_hash"] != new["manifest_run_hash"], case
         assert new["passes_used"] == old["passes_used"], case
 
     for key in ("seam_speed_change_ms", "seam_gap_ms", "seam_excess_ms2",

@@ -92,7 +92,10 @@ def test_an_unattributable_difference_is_refused(fsae_engine, fsae_manifest):
 def test_manifest_validation_travels_with_the_result(fsae_engine, fsae_manifest):
     result = fsae_engine.solve(fsae_manifest)
     validation = fsae_manifest.validate_manifest()
-    assert result.run_hash == validation.run_hash
+    # The manifest's verdict travels as its own field; run_hash is the run fingerprint now, so it
+    # must not be the manifest hash or a result could not say which track and engine made it.
+    assert result.manifest_run_hash == validation.run_hash
+    assert result.run_hash != validation.run_hash
     assert result.confidence_tier == validation.confidence_tier.value
     assert result.epistemic_warnings == validation.epistemic_warnings
     assert result.confidence_tier == "MIXED_ASSUMED"
