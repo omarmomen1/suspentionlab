@@ -7,6 +7,7 @@ import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
 import { isUnansweredProblem, NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
+import ReAuthGate from "../components/auth/ReAuthGate";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -401,7 +402,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthContext.Provider value={{ user, token: null, loading, entitlement, entitlementOutcome, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
-      {children}
+      {/* The page behind the modal is not a second way to sign in: while the modal is open it is
+          hidden, inert and out of the accessibility tree, so the modal holds the only credential
+          form a reader can reach. */}
+      <ReAuthGate hidden={sessionExpired}>{children}</ReAuthGate>
       {sessionExpired && <ReAuthModal />}
     </AuthContext.Provider>
   );
