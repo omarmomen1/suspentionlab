@@ -60,25 +60,44 @@ def test_analyse_session_does_not_claim_empirical_by_default(residual_calls):
     assert residual_calls[-1].get("is_empirical_telemetry") is False
 
 
-def test_analyze_telemetry_passes_the_request_flag(monkeypatch):
-    from suspensionlab.physics.ai_engineering_authority import AIEngineeringToolRegistry
+def test_the_route_derives_empirical_from_the_parsed_upload(monkeypatch):
+    """POST /telemetry/analyse parsed a file, so it says so - and no request field is involved."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from suspensionlab.backend.api.routes import telemetry_routes
 
     seen: list[dict] = []
 
-    def spy(csv_content, model_params=None, is_empirical_telemetry=False):
-        seen.append({"empirical": is_empirical_telemetry, "csv": csv_content})
+    async def fake_bounded_run(fn, *args):
+        seen.append({"args": args})
         raise RuntimeError("stop after the call")
 
-    monkeypatch.setattr(ta, "analyse_session", spy)
+    monkeypatch.setattr(telemetry_routes, "bounded_run", fake_bounded_run)
+    monkeypatch.setattr(telemetry_routes, "_validate_telemetry_csv_schema", lambda _c: None)
 
-    with pytest.raises(RuntimeError):
-        AIEngineeringToolRegistry.analyze_telemetry(
-            csv_content=_csv(), is_empirical_telemetry=True, user_context=None
+    async def _read(*_a):
+        return _bytes(_csv())
+
+    upload = SimpleNamespace(content_type="text/csv", filename="session.csv", read=_read)
+    db = SimpleNamespace(commit=_noop, refresh=_noop)
+
+    # The route wraps a pipeline failure in an HTTPException; what matters is the call it made.
+    with pytest.raises(Exception):
+        asyncio.run(
+            telemetry_routes.analyse_telemetry(
+                file=upload, model_params=None, session_name=None,
+                user=SimpleNamespace(user_id="u", team_id=None), db=db, gate=None,
+            )
         )
-    assert seen[-1]["empirical"] is True
+    assert seen, "the route never reached the analysis"
+    assert seen[-1]["args"][-1] is True, (
+        "the route parsed an uploaded file and did not derive the empirical fact from it"
+    )
 
 
-def test_analyze_telemetry_fabricated_data_is_never_empirical(monkeypatch):
+def test_a_request_claiming_empirical_over_generated_data_still_reports_model_supported(monkeypatch):
+    """The hole: a client asserting empirical cannot promote data the server did not observe."""
     from suspensionlab.physics.ai_engineering_authority import AIEngineeringToolRegistry
 
     seen: list[dict] = []
@@ -89,10 +108,26 @@ def test_analyze_telemetry_fabricated_data_is_never_empirical(monkeypatch):
 
     monkeypatch.setattr(ta, "analyse_session", spy)
 
+    # The tool fabricated the CSV and the request claims it is empirical.
     with pytest.raises(RuntimeError):
         AIEngineeringToolRegistry.analyze_telemetry(
             csv_content=None, is_empirical_telemetry=True, user_context=None
         )
     assert seen[-1]["empirical"] is False, (
-        "a fabricated dataset was declared measured because the request asked for it"
+        "a request promoted data the server generated itself"
     )
+
+    # Even a supplied CSV cannot be promoted by the request: the tool observed no upload.
+    with pytest.raises(RuntimeError):
+        AIEngineeringToolRegistry.analyze_telemetry(
+            csv_content=_csv(), is_empirical_telemetry=True, user_context=None
+        )
+    assert seen[-1]["empirical"] is False
+
+
+async def _noop(*_a, **_k):
+    return None
+
+
+def _bytes(text: str) -> bytes:
+    return text.encode("utf-8")

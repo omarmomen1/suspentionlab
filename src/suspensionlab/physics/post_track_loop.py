@@ -122,6 +122,7 @@ def evaluate_post_track_proposal(
     proposal_data: Dict[str, Any],
     telemetry_dataset: TelemetryDataset,
     nominal_baseline: Optional[Dict[str, Any]] = None,
+    is_empirical_telemetry: bool = False,
 ) -> PostTrackAnalysisReport:
     """
     Step 12: Evaluate a SetupProposal against real measured telemetry recorded on track.
@@ -142,6 +143,7 @@ def evaluate_post_track_proposal(
         target_telemetry=telemetry_dataset,
         nominal_params=base_params,
         evidence_sessions=1,
+        is_empirical_telemetry=is_empirical_telemetry,
     )
 
     k_s_actual = base_params.get("k_s", 30000.0)

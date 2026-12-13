@@ -413,7 +413,9 @@ class AIEngineeringToolRegistry:
         )
         from suspensionlab.physics.telemetry_analysis import analyse_session
 
-        # Fabricated here means synthetic, whatever the request said.
+        # A tool observes no upload, so it derives nothing from provenance and nothing from the
+        # request: a request field may not promote data the server did not observe. Fabricated
+        # here means synthetic, whatever the request said.
         fabricated = not csv_content
         if fabricated:
             lines = ["time,speed,lat_g,vert_g,roll_deg,pitch_deg,tire_load_fl"]
@@ -424,7 +426,7 @@ class AIEngineeringToolRegistry:
 
         res = analyse_session(
             csv_content,
-            is_empirical_telemetry=False if fabricated else bool(is_empirical_telemetry),
+            is_empirical_telemetry=False,
         )
         if res.n_samples == 0 or not res.channels:
             raise ValueError("Invalid telemetry dataset: zero valid samples or missing mapped channels.")
@@ -462,7 +464,8 @@ class AIEngineeringToolRegistry:
         AIEngineeringToolRegistry._check_authorization("get_residuals", user_context, "telemetry:read")
         from suspensionlab.physics.residual_analysis import compute_residuals
 
-        # Fabricated here means synthetic, whatever the request said.
+        # A tool observes no upload, so it derives nothing from provenance and nothing from the
+        # request. Fabricated here means synthetic, whatever the request said.
         fabricated = telemetry_data is None or sim_data is None
         if fabricated:
             t = np.linspace(0, 5.0, 51)
@@ -474,7 +477,7 @@ class AIEngineeringToolRegistry:
         tol = tolerance if tolerance is not None else 0.05
         report = compute_residuals(
             telemetry_data, sim_data,
-            is_empirical_telemetry=False if fabricated else bool(is_empirical_telemetry),
+            is_empirical_telemetry=False,
         )
         d = report.to_dict()
         obj_id = run_id or f"RESID-{hashlib.sha256(json.dumps(list(telemetry_data.keys())).encode()).hexdigest()[:8]}"
