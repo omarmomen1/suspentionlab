@@ -163,3 +163,31 @@ def test_the_published_set_carries_the_published_values():
     # plain multiplier would multiply the peak friction away.
     assert "LMUV" not in tire.coefficients
     assert tire.mu_y(tire.fz0) == pytest.approx(1.0489, rel=1e-6)
+
+def test_the_claims_ledger_row_states_the_split_rather_than_softening_it():
+    """
+    The landing page's claims ledger is the summary a buyer reads first, and it used to say every
+    reference tire was "not published data (ASSUMED_DEFAULT)" while the benchmark wall about eighty
+    lines above named the third as a published coefficient set. One page, two answers.
+
+    Pinned here because it is the same claim this file exists for: what the user reads must match
+    what the provenance actually is, and "published" must not read as "measured".
+    """
+    from pathlib import Path
+
+    page = (Path(__file__).resolve().parents[2] / "frontend" / "app" / "page.tsx").read_text(encoding="utf-8")
+    row = next(
+        line for line in page.splitlines() if 'claim: "Tire model fit against measured tire data"' in line
+    )
+
+    # The stale clause that contradicted the benchmark wall.
+    assert "not published data" not in row
+    # The split: two assumed presets, one published set, and the published one named as such.
+    assert "two of the three" in row.lower()
+    assert "ASSUMED_DEFAULT" in row
+    assert "PUBLISHED_REF" in row
+    # Published, and still not a measurement of anything modelled here.
+    assert "not a measurement of any tire modelled here" in row
+    # And what the published copies do not tell us.
+    assert "load and camber ranges" in row
+    assert "not known" in row
