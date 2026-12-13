@@ -283,7 +283,7 @@ def test_15_phase3o_historical_artifacts_untouched():
     p3o_manifest = PROJECT_ROOT / "docs/phase3o_preregistration_manifest.json"
     assert p3o_manifest.exists()
     p3o_sha = hashlib.sha256(p3o_manifest.read_bytes()).hexdigest().lower()
-    expected_p3o_sha = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification of docs/phase3o_preregistration_manifest.json; previous 407477e5...
+    expected_p3o_sha = "d5cb1f1adc5fa2c451f052f49dfedf34c0f43456423535fc8afb41ed603b77a0"  # maneuver_verdict_basis re-certification of docs/phase3o_preregistration_manifest.json, which now records why its dynamic_lap_sim.py pin is knowingly behind the module; previous d114c27b...
     assert p3o_sha == expected_p3o_sha, f"CRITICAL: Phase 3O manifest modified: {p3o_sha} != {expected_p3o_sha}"
 
 

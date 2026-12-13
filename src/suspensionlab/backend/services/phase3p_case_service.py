@@ -74,7 +74,7 @@ class Phase3PCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: ff3b8e10f1bc36bda4f5185088fc18a3191b188e565e8b82de8cf8c922bd4f8b
-    PROTOCOL_SHA256 = "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 6fde7b96...
+    PROTOCOL_SHA256 = "5e59036058f7161d9f688066c24b8505f5ea3cd379ebdd1198229a70548e7f3c"  # maneuver_verdict_basis re-certification: the manifest's protected_physics_manifest pin now names the module's current bytes; previous dd5471c6...
 
     MANIFEST_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_manifest.json"
     BLOCKERS_PATH = PROJECT_ROOT / "docs" / "phase3p_preregistration_blockers.md"
