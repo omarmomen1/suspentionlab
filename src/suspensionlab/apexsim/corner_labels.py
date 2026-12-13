@@ -14,11 +14,14 @@ within LABEL_CONTEXT_M of the same place.
 - LABEL_WINDOW_M = 150 m. A corner's entry-to-exit span on these circuits is 200 to 400 m, so the apex
   is inside 150 m of the label if the label is on the corner at all; a window wide enough to reach the
   next corner would defeat the purpose.
-- LABEL_DIP_FRACTION = 0.15. A named corner is a place the car slows for. An absolute speed floor would
+- LABEL_DIP_FRACTION = 0.06. A named corner is a place the car slows for. An absolute speed floor would
   have been simpler and it is wrong: Copse and Becketts are real corners taken fast, and a 150 km/h
-  floor withdraws them while keeping nothing extra. A 15 percent dip against the surrounding 300 m is
-  the smallest dip that separated real corners from flat-out plateaus on these three circuits, where
-  every surviving corner dips by 18 to 73 percent and every rejected label dips by 0.
+  floor withdraws them while keeping nothing extra.
+  The value is a separation rather than a choice. Measured on all three reference circuits today, every
+  corner the run actually has dips by 18 to 73 percent and every withdrawn label dips by 0.0 percent,
+  so the band between 0 and 18 percent is empty and any number inside it gives the same answer on every
+  circuit. 0.06 sits in the middle of that empty band on purpose: a threshold at the edge of the data
+  would withdraw a real corner the first time one moved, and nothing would say so.
 - A flat plateau is not a dip. On a top-speed straight every point is a local minimum by ``<=``, and
   the dip test is what separates that from a corner.
 
@@ -32,7 +35,7 @@ from typing import Any, Dict, List, Sequence, Tuple
 import numpy as np
 
 LABEL_WINDOW_M = 150.0
-LABEL_DIP_FRACTION = 0.15
+LABEL_DIP_FRACTION = 0.06
 LABEL_CONTEXT_M = 300.0
 
 

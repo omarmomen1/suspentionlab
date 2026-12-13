@@ -76,6 +76,17 @@ def test_every_printed_corner_label_sits_on_a_corner_the_run_has(track_id):
             f"{dip:.3f} within {LABEL_WINDOW_M:.0f} m of it - the filter is too strict there"
         )
 
+    # The band has to stay empty: a label prints exactly when it dips at least the threshold, so no value
+    # lies between the deepest withdrawn label and the shallowest printed one. If a future change moves a
+    # corner into that band, this says so instead of the label quietly disappearing.
+    printed_dips = [d for d in (_dip_at(speed_kph, result.track_s_m, float(l["s_m"])) for l in kept) if d is not None]
+    withdrawn_dips = [d for d in (_dip_at(speed_kph, result.track_s_m, float(l["s_m"])) for l in dropped) if d is not None]
+    if printed_dips and withdrawn_dips:
+        assert min(printed_dips) >= LABEL_DIP_FRACTION > max(withdrawn_dips), (
+            f"{track_id}: the band is not empty - shallowest printed dip {min(printed_dips):.3f}, "
+            f"deepest withdrawn {max(withdrawn_dips):.3f}, threshold {LABEL_DIP_FRACTION}"
+        )
+
     print(
         f"\n{track_id}: {len(kept)} label(s) printed, {len(dropped)} withdrawn"
         + (": " + ", ".join(f"{d.get('label')} at {float(d['s_m']):.0f} m" for d in dropped) if dropped else "")
