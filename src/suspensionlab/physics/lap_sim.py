@@ -2090,6 +2090,7 @@ class ClosedLoopSimResult:
             "closure_residual_ms":  self.closure_residual_ms,
             "cyclic_passes_used":   int(self.cyclic_passes_used),
             "cyclic_tolerance_ms":  float(self.cyclic_tolerance_ms),
+            "lap_is_cyclic":        bool(self.solver_converged and self.lap_completed),
             "lap_completed":        bool(self.lap_completed),
             "solver_warnings":      list(self.solver_warnings),
             "verdict_basis":        self.verdict_basis,
