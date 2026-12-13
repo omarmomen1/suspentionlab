@@ -608,6 +608,7 @@ class ApexLapEngine:
         # was not monotone in a_y: transferring load raised the outer tyre's capacity faster than its
         # share of the demand, so braking could improve as the car cornered harder.
         grip = 0.0
+        grip_axle = [0.0, 0.0]
         for k in range(4):
             fz = float(loads[k])
             axle_cap = capacity[0] if k < 2 else capacity[1]
@@ -618,11 +619,16 @@ class ApexLapEngine:
             tire = self.tire_front if k < 2 else self.tire_rear
             scale = c["mu_scale_f"] if k < 2 else c["mu_scale_r"]
             mu_x = tire.mu_x(fz, float(camber[k])) * scale
-            grip += mu_x * fz * math.sqrt(max(0.0, 1.0 - ratio * ratio))
+            spare = mu_x * fz * math.sqrt(max(0.0, 1.0 - ratio * ratio))
+            grip += spare
+            grip_axle[0 if k < 2 else 1] += spare
+        bias = c["brake_balance"]
         if braking:
-            return max(0.0, min(grip, c["brake_max"])) / mass
+            front_axle = grip_axle[0] / max(bias, 1e-9)
+            rear_axle = grip_axle[1] / max(1.0 - bias, 1e-9)
+            return max(0.0, min(min(front_axle, rear_axle), c["brake_max"])) / mass
         power_limit = c["power"] / max(speed, 1.0)
-        return max(0.0, min(grip, c["drive_max"], power_limit)) / mass
+        return max(0.0, min(grip_axle[1], c["drive_max"], power_limit)) / mass
 
     def _refresh_aero_nodes(self, c: dict, travel: np.ndarray) -> None:
         """Per-node CLA from the carried travel (previous pass). No-op without a map."""
@@ -699,16 +705,40 @@ class ApexLapEngine:
             speed = np.minimum(previous, np.minimum(np.minimum(v_lat, v_crest), v_cap))
             speed = np.where(np.isfinite(speed), speed, v_cap)
 
-            # backward pass: braking
+            # backward pass: braking, solved jointly rather than iterated.
+            #
+            # The braking capacity at a node depends on the node's own lateral acceleration,
+            # a_y = v^2 kappa, which is the quantity this pass is trying to find. Evaluating the
+            # capacity at the previous pass's speed and taking one step is a fixed-point iteration
+            # whose convergence is not the same as the solution: near a saturated friction ellipse
+            # the map moves the speed in the direction that raises the capacity it is competing
+            # with, so the iterate can settle on a speed the joint frontier does not allow. Here the
+            # reachability equation v^2 = v_next^2 + 2 a_x(v) ds is solved for v directly, with
+            # a_x(v) taken on the frontier at that same v.
             for node in range(n - 1, -1, -1):
                 nxt = (node + 1) % n
-                a_y = speed[node] * speed[node] * float(kappa_h[node])
-                decel = self._longitudinal_limit(
-                    c, node, speed[node], a_y, float(lltd_node[node]), camber[:, node], braking=True
-                )
-                limit = math.sqrt(max(speed[nxt] ** 2 + 2.0 * decel * ds, 0.0))
-                if limit < speed[node]:
-                    speed[node] = limit
+                v_next = float(speed[nxt])
+                v_now = float(speed[node])
+                lltd_here = float(lltd_node[node])
+                kh_node = float(kappa_h[node])
+
+                def reachable(v: float) -> float:
+                    decel = self._longitudinal_limit(
+                        c, node, v, v * v * kh_node, lltd_here, camber[:, node], braking=True
+                    )
+                    return math.sqrt(max(v_next * v_next + 2.0 * decel * ds, 0.0))
+
+                if reachable(v_now) >= v_now:
+                    continue
+                lo = v_next if reachable(v_next) >= v_next else v_next
+                hi = v_now
+                for _ in range(48):
+                    mid = 0.5 * (lo + hi)
+                    if reachable(mid) >= mid:
+                        lo = mid
+                    else:
+                        hi = mid
+                speed[node] = 0.5 * (lo + hi)
 
             # forward pass: traction
             for node in range(n):
