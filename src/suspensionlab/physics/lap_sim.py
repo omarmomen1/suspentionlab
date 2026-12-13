@@ -1244,7 +1244,7 @@ def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
     """Flat built-in circuits (z = 0)."""
     track_key = name.lower().strip()
 
-    if track_key in ("spa", "spa_francorchamps", "spa-francorchamps"):
+    if track_key in ("spa", "spa_francorchamps", "spa-francorchamps", "ref-spa-francorchamps"):
         # Realistic Published Spa-Francorchamps: 7004.0 m official length (Zero artificial curvature shrinkage)
         features = [
             (250.0, 0.0, 0.0, -1.0, 1),      # Start/Finish straight
@@ -1268,7 +1268,7 @@ def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
             (90.0, 28.0, 1.0, 0.0, 3),       # Bus Stop chicane (~28m)
             (614.0, 0.0, 0.0, 0.0, 3),       # Finish straight
         ]
-    elif track_key in ("silverstone", "silverstone_gp"):
+    elif track_key in ("silverstone", "silverstone_gp", "ref-silverstone-gp"):
         # Realistic Published Silverstone GP: 5891.0 m official length (Zero artificial curvature shrinkage)
         features = [
             (320.0, 0.0, 0.0, 0.0, 1),       # Hamilton Straight

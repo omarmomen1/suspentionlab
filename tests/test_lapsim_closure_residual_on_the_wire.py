@@ -8,6 +8,14 @@ sees zero, on a failed run as much as a good one.
 
 These tests pin the disclosure, not the clamp: the residual, the pass count and the tolerance reach
 the contract and the route on both verdicts, and an open circuit says no closure was required.
+
+They run on the FSAE circuit rather than on Spa or Silverstone, deliberately. The assertion is that
+the residual the verdict was measured on reaches the wire, and that is a property of the disclosure
+path rather than of the circuit: any closed loop the solver terminates on proves it. The reference
+circuits are sampled at 21 to 23 m, which is wider than their own tightest corners (Spa's is 6.27 m),
+so a solve there costs minutes per test - this file went from 9 s to about 130 s - without testing
+anything more. The geometry question those circuits do test is in
+tests/apexsim/test_reference_tracks_close.py, where it belongs.
 """
 import numpy as np
 import pytest
@@ -18,7 +26,7 @@ from suspensionlab.backend.api.routes.lap_sim_routes import _result_to_dict
 
 def test_a_real_closed_circuit_reports_the_residual_the_verdict_used():
     """The residual is the verdict's own number, so the two must agree on a real solve."""
-    run = simulate_lap(track="ref-silverstone-gp", is_closed=True)
+    run = simulate_lap(track="fsae", is_closed=True)
 
     assert run.closure_residual_ms is not None, "a closed circuit must report the residual it measured"
     # Neither the pass count nor the tolerance is asserted by value here. Both were restatements of the
@@ -32,14 +40,14 @@ def test_a_real_closed_circuit_reports_the_residual_the_verdict_used():
 
 
 def test_an_open_circuit_reports_no_residual_and_says_why():
-    run = simulate_lap(track="ref-silverstone-gp", is_closed=False)
+    run = simulate_lap(track="fsae", is_closed=False)
 
     assert run.closure_residual_ms is None
     assert any("no cyclic closure is required" in w for w in run.solver_warnings)
 
 
 def test_the_contract_carries_the_residual_and_passes():
-    run = simulate_lap(track="ref-silverstone-gp", is_closed=True)
+    run = simulate_lap(track="fsae", is_closed=True)
     contract = run.to_contract_dict()
 
     assert contract["closure_residual_ms"] == pytest.approx(run.closure_residual_ms)
@@ -54,7 +62,7 @@ def test_the_route_carries_the_residual_on_a_refused_run():
     _result_to_dict's success path reads GGV arrays the endpoint attaches after the solve, so it cannot
     be driven from a bare result here without reproducing the endpoint.
     """
-    run = simulate_lap(track="ref-silverstone-gp", is_closed=True)
+    run = simulate_lap(track="fsae", is_closed=True)
     run.solver_converged = False
     run.closure_residual_ms = 0.42
     run.solver_warnings = ["Cyclic closure did not converge"]
