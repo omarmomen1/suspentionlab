@@ -1,0 +1,25 @@
+{
+  "_note": "The products this repository knows about, as they stood in the live store on 2026-12-08, read from suspendlab.gumroad.com. Seat counts and prices are facts about the listings, not measurements of anything in this repo, so they live here as data rather than as literals in a test. If a listing changes, this file changes with it.",
+  "products": {
+    "pro_engineer_pass": {
+      "id": "n7Fkrczdx5j7Q7qFeY2irQ==",
+      "price_usd": 79,
+      "seats_per_purchase": null
+    },
+    "team_pass": {
+      "id": "kp5RZMFTS1F9vKa3wbEtVg==",
+      "price_usd": null,
+      "seats_per_purchase": null,
+      "sold_per_seat": true,
+      "seats_when_no_quantity": 1
+    },
+    "legacy_ten_seat_race_team_pass": {
+      "id": "mq3mROfA_H8Ivwux9gYzLg==",
+      "price_usd": 499,
+      "seats_per_purchase": 10
+    }
+  },
+  "period_end_tolerance_seconds": 2,
+  "_period_end_tolerance_note": "A chosen band, not a measurement: the stored period end and the requested one are computed on different clocks, so an exact comparison would flake. Two seconds absorbs clock and rounding noise and still fails a period end that is actually wrong.",
+  "_seats_when_no_quantity_note": "Gumroad sends quantity on every verified purchase, so this is the defensive path only. One seat is the honest reading of a single purchase that names no quantity: zero would refuse a buyer who paid, and more than one would invent seats nobody bought."
+}

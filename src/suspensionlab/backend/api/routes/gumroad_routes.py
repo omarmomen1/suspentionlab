@@ -12,6 +12,7 @@ import uuid as _uuid
 import hashlib
 import hmac
 import time
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from urllib.parse import parse_qs
 
@@ -174,7 +175,7 @@ def _configured_team_product_ids() -> list[str]:
 
 
 def _configured_product_ids() -> list[str]:
-    """Every product id this server maps to a plan (Pro or Team Pass)."""
+    """Every product id named in the two settings, Pro ids first."""
     ids = _configured_pro_product_ids()
     for tid in _configured_team_product_ids():
         if tid not in ids:
@@ -182,44 +183,227 @@ def _configured_product_ids() -> list[str]:
     return ids
 
 
+# ── The store this server sells from ─────────────────────────────────────────
+#
+# Gumroad's license verification can only be asked about one product at a time,
+# so the server has to know which products exist before a buyer's key arrives.
+# That knowledge used to live only in the two settings above, which meant a buyer
+# could activate only if someone had remembered to edit a Render environment
+# variable after every store change. On 2026-12-08 the store had drifted from
+# those settings: the Pro Engineer Pass on sale was not listed, so every Pro key
+# was refused, and the ten-seat Race Team pass was listed as Pro, so a $499 buyer
+# was granted one Pro seat and no team at all.
+#
+# The table below is the server's own record of the products it sells, keyed by
+# the product id Gumroad returns with the purchase, so the plan follows the
+# purchase that was actually verified instead of a list that has to be kept true
+# by hand. A product deleted and re-created in the store keeps its permalink and
+# gets a new id, so permalinks are listed too and a key sold on the re-created
+# product still maps. Every id and permalink here was read from the live store
+# (suspendlab.gumroad.com/l/...), never inferred.
+#
+# The settings still work: an id they name that this table does not know is
+# allowed under the plan of the list it is in. For a product the table knows, the
+# table decides, because a stale setting is the drift this table exists to stop.
+
+
+@dataclass(frozen=True)
+class KnownGumroadProduct:
+    product_id: str
+    plan: PlanTier
+    name: str
+    # Slugs that identify this product: the /l/ permalink a buyer sees and the
+    # canonical permalink Gumroad returns on a purchase.
+    permalinks: tuple[str, ...] = ()
+    # Fixed-seat product: one purchase carries this many seats whatever the
+    # quantity says. None means the product is sold per seat, and the quantity on
+    # the purchase is the seat count.
+    seats_per_purchase: int | None = None
+
+
+KNOWN_GUMROAD_PRODUCTS: tuple[KnownGumroadProduct, ...] = (
+    KnownGumroadProduct(
+        product_id="n7Fkrczdx5j7Q7qFeY2irQ==",
+        plan=PlanTier.PRO,
+        name="SuspensionLab Studio - Pro Engineer Pass",
+        permalinks=("suspensionlab-pro", "geryu"),
+    ),
+    KnownGumroadProduct(
+        product_id="kp5RZMFTS1F9vKa3wbEtVg==",
+        plan=PlanTier.ENTERPRISE,
+        name="SuspensionLab Studio - Team Pass",
+        permalinks=("suspensionlab-team-pass", "atrcrg"),
+    ),
+    KnownGumroadProduct(
+        product_id="mq3mROfA_H8Ivwux9gYzLg==",
+        plan=PlanTier.ENTERPRISE,
+        name="SuspensionLab Studio - Race Team & FSAE Pass (10 Seats)",
+        permalinks=("suspensionlab-team", "bvyew"),
+        seats_per_purchase=10,
+    ),
+)
+
+
+def _normalise_permalink(raw: str | None) -> str:
+    """Reduce anything a purchase calls a permalink to the bare slug."""
+    value = (raw or "").strip().lower()
+    if not value:
+        return ""
+    if "/l/" in value:
+        value = value.split("/l/", 1)[1]
+    value = value.split("?", 1)[0].split("#", 1)[0]
+    return value.strip("/")
+
+
+def _known_product_by_id(product_id: str | None) -> KnownGumroadProduct | None:
+    pid = (product_id or "").strip()
+    if not pid:
+        return None
+    for product in KNOWN_GUMROAD_PRODUCTS:
+        if product.product_id == pid:
+            return product
+    return None
+
+
+def _known_product_by_permalink(*permalinks: str | None) -> KnownGumroadProduct | None:
+    slugs = {_normalise_permalink(p) for p in permalinks}
+    slugs.discard("")
+    if not slugs:
+        return None
+    for product in KNOWN_GUMROAD_PRODUCTS:
+        if slugs.intersection(product.permalinks):
+            return product
+    return None
+
+
+def _purchase_permalinks(purchase: dict) -> list[str]:
+    """Every permalink-shaped value Gumroad puts on a purchase."""
+    values: list[str] = []
+    for key in ("permalink", "product_permalink", "custom_permalink"):
+        raw = purchase.get(key)
+        if isinstance(raw, str):
+            values.append(raw)
+    return values
+
+
+def _known_product_ids() -> list[str]:
+    """Product ids this server can map to a plan: the table, then any configured."""
+    ids = [product.product_id for product in KNOWN_GUMROAD_PRODUCTS]
+    for pid in _configured_product_ids():
+        if pid not in ids:
+            ids.append(pid)
+    return ids
+
+
+@dataclass(frozen=True)
+class _VerifiedProduct:
+    plan: PlanTier
+    known: KnownGumroadProduct | None = None
+
+
+def _resolve_verified_product(
+    purchase: dict, candidate_plan: PlanTier, payload: dict[str, str]
+) -> _VerifiedProduct | None:
+    """Map the purchase Gumroad verified to a plan, or None when it is unknown.
+
+    The purchase's own product identity decides first, by id and then by
+    permalink. Only when Gumroad's response names no product at all does the
+    candidate that succeeded decide, and then only among products this server
+    knows or lists.
+    """
+    product_id = str(purchase.get("product_id") or "").strip()
+    known = _known_product_by_id(product_id) or _known_product_by_permalink(*_purchase_permalinks(purchase))
+    if known is not None:
+        return _VerifiedProduct(known.plan, known)
+    if product_id:
+        if product_id in _configured_pro_product_ids():
+            return _VerifiedProduct(PlanTier.PRO)
+        if product_id in _configured_team_product_ids():
+            return _VerifiedProduct(PlanTier.ENTERPRISE)
+        return None
+    if "product_permalink" in payload:
+        # The permalink lookup pins no product id; the purchase is the one that
+        # permalink names, so the candidate's plan stands.
+        return _VerifiedProduct(candidate_plan, _known_product_by_permalink(payload.get("product_permalink")))
+    return _VerifiedProduct(candidate_plan, _known_product_by_id(payload.get("product_id")))
+
+
+def _seats_for_purchase(purchase: dict, known: KnownGumroadProduct | None) -> int:
+    """Seats the verified purchase covers.
+
+    A per-seat product (the Team Pass) carries its seat count in the purchase
+    quantity. A fixed-seat product (the legacy ten-seat Race Team pass) sells a
+    block of seats per purchase, so the quantity multiplies that block.
+    """
+    quantity = _purchase_seat_count(purchase)
+    if known is not None and known.seats_per_purchase is not None:
+        blocks = 1 if quantity is None or quantity < 1 else quantity
+        return known.seats_per_purchase * blocks
+    return 1 if quantity is None else quantity
+
+
 def _build_gumroad_verify_candidates(license_key: str) -> list[tuple[PlanTier, dict[str, str]]]:
     """Build ordered (target_plan, payload) candidates for Gumroad license verification.
 
-    One candidate per configured product id. The permalink is used only when no
-    product id is configured at all, which is the pre-existing fallback.
+    Configured ids come first, so an operator's list still decides what is asked
+    about first. The known products follow, by id and then by permalink, so a
+    buyer whose product is missing from the configured list, or whose product was
+    re-created in the store under a new id, is still asked about and still maps.
+    The permalink setting is the last resort, used only when no product id is
+    configured at all, which is the pre-existing fallback.
     """
     pro_ids = _configured_pro_product_ids()
     team_ids = _configured_team_product_ids()
     permalink = (settings.gumroad_product_permalink or "").strip()
 
     candidates: list[tuple[PlanTier, dict[str, str]]] = []
-    for pro_id in pro_ids:
-        candidates.append((PlanTier.PRO, {"product_id": pro_id, "license_key": license_key, "increment_uses_count": "false"}))
-    if not pro_ids and permalink:
-        candidates.append((PlanTier.PRO, {"product_permalink": permalink, "license_key": license_key, "increment_uses_count": "false"}))
+    tried_ids: list[str] = []
+    tried_permalinks: list[str] = []
 
+    def add(plan: PlanTier, product_id: str | None = None, product_permalink: str | None = None) -> None:
+        if product_id is not None:
+            if product_id in tried_ids:
+                return
+            tried_ids.append(product_id)
+            payload = {"product_id": product_id, "license_key": license_key, "increment_uses_count": "false"}
+            candidates.append((plan, payload))
+            return
+        slug = _normalise_permalink(product_permalink)
+        if not slug or slug in tried_permalinks:
+            return
+        tried_permalinks.append(slug)
+        payload = {"product_permalink": slug, "license_key": license_key, "increment_uses_count": "false"}
+        candidates.append((plan, payload))
+
+    for pro_id in pro_ids:
+        add(PlanTier.PRO, product_id=pro_id)
+    if not pro_ids and permalink:
+        add(PlanTier.PRO, product_permalink=permalink)
     for team_id in team_ids:
-        if team_id not in pro_ids:
-            candidates.append((PlanTier.ENTERPRISE, {"product_id": team_id, "license_key": license_key, "increment_uses_count": "false"}))
+        add(PlanTier.ENTERPRISE, product_id=team_id)
+    for product in KNOWN_GUMROAD_PRODUCTS:
+        add(product.plan, product_id=product.product_id)
+    for product in KNOWN_GUMROAD_PRODUCTS:
+        if product.permalinks:
+            add(product.plan, product_permalink=product.permalinks[0])
 
     return candidates
 
 
-async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier]:
-    """Verify a Gumroad license against every configured product id.
+async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier, KnownGumroadProduct | None]:
+    """Verify a Gumroad license against every product this server knows.
 
-    The plan comes from the product the purchase actually belongs to, never from
-    the position of that product in the configured list. A purchase Gumroad
-    accepts for a product this server does not map to a plan is refused with the
-    product id named, rather than being granted or downgraded silently.
+    The plan comes from the product the purchase actually belongs to, mapped
+    through KNOWN_GUMROAD_PRODUCTS, never from the position of that product in a
+    configured list. A purchase Gumroad accepts for a product this server does
+    not map to a plan is refused with the product id named, rather than being
+    granted or downgraded silently.
     """
     candidates = _build_gumroad_verify_candidates(license_key)
     if not candidates:
         raise HTTPException(status_code=503, detail="Gumroad configuration is missing.")
 
     url = "https://api.gumroad.com/v2/licenses/verify"
-    pro_ids = _configured_pro_product_ids()
-    team_ids = _configured_team_product_ids()
 
     async with httpx.AsyncClient() as client:
         for candidate_plan, payload in candidates:
@@ -232,17 +416,12 @@ async def _verify_with_gumroad(license_key: str) -> tuple[dict, PlanTier]:
 
             if data.get("success"):
                 purchase = data.get("purchase", {}) or {}
+                resolved = _resolve_verified_product(purchase, candidate_plan, payload)
+                if resolved is not None:
+                    return data, resolved.plan, resolved.known
                 purchase_product_id = str(purchase.get("product_id") or "").strip()
-                if purchase_product_id and purchase_product_id in team_ids:
-                    return data, PlanTier.ENTERPRISE
-                if purchase_product_id and purchase_product_id in pro_ids:
-                    return data, PlanTier.PRO
-                if "product_permalink" in payload:
-                    # The permalink lookup pins no product id; the purchase is the
-                    # one that permalink names, so the candidate's plan stands.
-                    return data, candidate_plan
                 logger.error(
-                    "Gumroad accepted a license for product id %r, which is not configured here.",
+                    "Gumroad accepted a license for product id %r, which this server does not know.",
                     purchase_product_id,
                 )
                 raise HTTPException(
@@ -303,7 +482,7 @@ async def verify_gumroad_license(
 
         return await _apply_license_upgrade(db, user_data, verified.plan, license_key)
 
-    data, target_plan = await _verify_with_gumroad(license_key)
+    data, target_plan, known_product = await _verify_with_gumroad(license_key)
 
     # Check if the license is refunded or cancelled
     purchase = data.get("purchase", {})
@@ -319,8 +498,7 @@ async def verify_gumroad_license(
     # seat at all. The key is not redeemed when it is refused.
     seats: int | None = None
     if target_plan == PlanTier.ENTERPRISE:
-        bought = _purchase_seat_count(purchase)
-        seats = 1 if bought is None else bought
+        seats = _seats_for_purchase(purchase, known_product)
         if seats < TEAM_PASS_MIN_SEATS:
             raise HTTPException(
                 status_code=400,
@@ -429,7 +607,9 @@ async def _handle_gumroad_subscription_end(
     license_key = str(form.get("license_key", "") or "").strip()
     product_id = str(form.get("product_id", "") or "").strip()
 
-    known_products = _configured_product_ids()
+    # Known products, not only configured ones: a cancellation for a product this
+    # server sells must be accepted even when the configured list has drifted.
+    known_products = _known_product_ids()
     if not license_key or not product_id:
         logger.warning("Gumroad %s rejected: missing product_id or license_key.", resource_name)
         raise HTTPException(
@@ -438,14 +618,14 @@ async def _handle_gumroad_subscription_end(
         )
     if product_id not in known_products:
         logger.warning(
-            "Gumroad %s rejected: product id %r is not configured here (configured: %s).",
+            "Gumroad %s rejected: product id %r is not known here (known: %s).",
             resource_name, product_id, ", ".join(known_products) or "none",
         )
         raise HTTPException(
             status_code=403,
             detail=(
                 f"Gumroad {resource_name} notification refused: product id {product_id!r} is not a "
-                f"SuspensionLab product configured on this server (configured: "
+                f"SuspensionLab product known to this server (known: "
                 f"{', '.join(known_products) or 'none'}). Nothing was changed."
             ),
         )
