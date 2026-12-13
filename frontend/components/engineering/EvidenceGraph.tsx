@@ -245,7 +245,7 @@ export default function EvidenceGraph({
   const [graphData, setGraphData] = useState<EvidenceGraphTraversalResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
   const [errorStatus, setErrorStatus] = useState<
-    "NONE" | "NOT_FOUND" | "UNAUTHORIZED" | "TENANT_BOUNDARY" | "SERVER_ERROR"
+    "NONE" | "NOT_FOUND" | "ENDPOINT_MISSING" | "UNAUTHORIZED" | "TENANT_BOUNDARY" | "SERVER_ERROR"
   >("NONE");
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
@@ -296,7 +296,17 @@ export default function EvidenceGraph({
       }
     } catch (err: any) {
       const msg = err?.message || String(err);
-      if (msg.includes("404") || msg.toLowerCase().includes("not found")) {
+      if (msg.includes("404")) {
+        // A 404 means two different things here. The API's own not-found names the entity it
+        // could not find; a missing or misrouted route answers with FastAPI's bare
+        // {"detail":"Not Found"}. Only the first is evidence that the entity is not in the
+        // database, and asserting the database claim on the second is how an undeployed endpoint
+        // makes the page say a run that exists does not.
+        const body = msg.slice(msg.indexOf(":") + 1).trim();
+        const routeMissing =
+          body === "" || body === "Not Found" || /^\{"detail"\s*:\s*"Not Found"\}$/i.test(body);
+        setErrorStatus(routeMissing ? "ENDPOINT_MISSING" : "NOT_FOUND");
+      } else if (msg.toLowerCase().includes("not found")) {
         setErrorStatus("NOT_FOUND");
       } else if (msg.includes("401") || msg.includes("403") || msg.toLowerCase().includes("unauthorized")) {
         setErrorStatus("UNAUTHORIZED");
@@ -682,6 +692,17 @@ export default function EvidenceGraph({
         {/* Error States */}
         {effectiveRoot && !loading && errorStatus !== "NONE" && (
           <div className="flex-1 flex flex-col items-center justify-center p-8 text-center">
+            {errorStatus === "ENDPOINT_MISSING" && (
+              <div className="max-w-md space-y-3">
+                <AlertCircle size={40} className="mx-auto text-signal" />
+                <h3 className="text-base font-bold text-white">Lineage Could Not Be Read</h3>
+                <p className="text-xs text-neutral-400 leading-relaxed font-sans">
+                  The lineage API did not answer for {rootType}:{rootId}. Nothing was looked up, so this
+                  graph makes no claim about whether that record exists.
+                </p>
+              </div>
+            )}
+
             {errorStatus === "NOT_FOUND" && (
               <div className="max-w-md space-y-3">
                 <AlertCircle size={40} className="mx-auto text-signal" />
