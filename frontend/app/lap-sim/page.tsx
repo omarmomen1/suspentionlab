@@ -163,6 +163,8 @@ interface LapSimResponse {
   cyclic_tolerance_ms?: number | null;
   /** What this run's verdict means, when it states one at all: a solver with no closure concept says so. */
   verdict_basis?: string;
+  /** Machine-readable: false when the numbers describe a run that is not a cyclic lap. */
+  lap_is_cyclic?: boolean;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
@@ -1506,6 +1508,8 @@ export default function LapSimPage() {
         closure_residual_ms: typeof raw.closure_residual_ms === "number" ? raw.closure_residual_ms : null,
         cyclic_passes_used: typeof raw.cyclic_passes_used === "number" ? raw.cyclic_passes_used : undefined,
         cyclic_tolerance_ms: typeof raw.cyclic_tolerance_ms === "number" ? raw.cyclic_tolerance_ms : null,
+        // Unknown stays unknown here too: a server that says nothing about cyclicity has not claimed it.
+        lap_is_cyclic: typeof raw.lap_is_cyclic === "boolean" ? raw.lap_is_cyclic : undefined,
         solver_warnings: Array.isArray(raw.solver_warnings) ? raw.solver_warnings : [],
         outcome: raw.outcome,
         sector_times: parsedSectors,
@@ -1881,6 +1885,10 @@ export default function LapSimPage() {
     // The number behind the CONVERGED pill, on the page rather than only in a hover.
     kpiRow("Closure residual", result ? num(result.closure_residual_ms, 4) : null, "m/s"),
     kpiRow("Cyclic passes", result && result.cyclic_passes_used ? String(result.cyclic_passes_used) : null),
+    // Keep the numbers - they describe a run that really happened - and say what they are not.
+    ...(result && result.lap_is_cyclic === false
+      ? [{ label: "Numbers describe", value: "a non-cyclic run, not a lap" }]
+      : []),
     kpiRow("Sector 1", num(s1Time), "s"),
     kpiRow("Sector 2", num(s2Time), "s"),
     kpiRow("Sector 3", num(s3Time), "s"),
@@ -2269,7 +2277,8 @@ export default function LapSimPage() {
           {result && lapNotConverged && !lapIncomplete && (
             <div className="flex items-center gap-2 rounded border border-white/15 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
               <AlertTriangle size={12} className="shrink-0 text-zinc-400" />
-              SOLVER NOT CONVERGED - the cyclic boundary never closed, so this is not a converged lap time.
+              SOLVER NOT CONVERGED - the cyclic boundary never closed. The numbers below describe this
+              run; they are not a lap.
             </div>
           )}
           {result && solverWarnings.length > 0 && (
