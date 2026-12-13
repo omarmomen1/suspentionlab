@@ -15,6 +15,7 @@ sys.path.insert(0, "src")
 
 from suspensionlab.apexsim.lap_engine import ApexLapEngine, LapConfig
 from suspensionlab.apexsim.presets import vehicle_presets
+from suspensionlab.apexsim import run_fingerprint
 from suspensionlab.apexsim.rack_kinematics import reference_front_kinematics
 from suspensionlab.apexsim.tire_model import reference_tires
 from suspensionlab.apexsim.track_3d import elevation_circuit, flat_skidpad
@@ -54,6 +55,12 @@ def capture(previous: dict = None, reason: str = "") -> dict:
                 "reason": reason if changed else prior.get("reason", ""),
                 "run_hash": r.run_hash,
                 "manifest_run_hash": manifest.run_hash(),
+                # Recorded so a captured lap names the track and the engine that produced it, not
+                # only the car. Absent from records captured before the run fingerprint existed.
+                "track_name": track.name,
+                "track_node_count": int(track.node_count),
+                "solver_version": str(run_fingerprint._package_version()),
+                "solver_revision": int(run_fingerprint.SOLVER_REVISION),
                 "passes_used": r.passes_used,
                 "seam_speed_change_ms": repr(r.seam_speed_change_ms),
                 "seam_gap_ms": repr(r.seam_gap_ms),

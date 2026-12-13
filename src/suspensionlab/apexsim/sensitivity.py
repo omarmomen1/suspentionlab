@@ -218,7 +218,10 @@ class SensitivityAnalyser:
 
     # ── helpers ──────────────────────────────────────────────────────────
     def _solve(self, manifest: VehicleTruthManifest) -> LapResult:
-        key = manifest.run_hash()
+        # Keyed on the run fingerprint, not the manifest's: the cache holds results of this engine,
+        # and the fingerprint is what says two requests are the same run. It also keeps the cache
+        # honest if the same analyser is ever pointed at a second engine or track.
+        key = self.engine.run_hash(manifest)
         cached = self._cache.get(key)
         if cached is None:
             cached = self.engine.solve(manifest)
