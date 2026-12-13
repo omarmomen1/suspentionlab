@@ -451,6 +451,14 @@ export default function SettingsPage() {
                   </div>
                 ) : (
                   <>
+                    {/* The password card says changing the password ends every session. It is silent on
+                        keys, which survive that by design - revoking them would break an integration
+                        someone set up on purpose - so the reader is told here rather than left to
+                        assume either way. */}
+                    <p data-testid="api-keys-password-note" className="mb-4 text-xs leading-relaxed text-zinc-400">
+                      Changing your password does not revoke these keys. They keep working, so an integration
+                      you set up on purpose does not break. Revoke a key here when you want it to stop.
+                    </p>
                     {/* New key shown once */}
                     {newKeyValue && (
                       <div className="mb-4 p-4 bg-signal/30 border border-signal/40 rounded-xl">
