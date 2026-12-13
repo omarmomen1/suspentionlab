@@ -1,21 +1,27 @@
 /**
  * lib/aeroExtrapolation.ts
  *
- * The Studio lap page shows downforce and drag for the whole lap. The aero map those figures
- * come from is only defined down to a floor, and on a lap whose front ride height goes under
- * it the figures below the floor are extrapolation rather than the map. Nothing on the page
- * said so; this turns the lap's own ride-height trace into the sentence that does.
+ * The model is only defined above a front ride-height floor. A lap whose front ride height
+ * goes under that floor is a lap the model was not set up for, and nothing on the page said
+ * so; this turns the lap's own ride-height trace into the sentence that does.
+ *
+ * It says that and nothing more. The aero on this page is one constant CL/CD pair with the
+ * ride-height sensitivity at zero (lap_sim.py, cl_rh_sens = 0.0, and the solver calls
+ * downforce_front(v) with no ride height), so there is no ride-height-dependent downforce or
+ * drag here to extrapolate. An earlier version of the sentence claimed the figures below the
+ * floor were extrapolated, which is true of the ride-height-coupled map in
+ * suspension_aero_coupling.py and false of this page.
  *
  * The floor is the same 20.0 mm the 14-DOF disclosure uses, so the two routes say the same
  * thing about the same limit.
  */
 
-/** Front ride height below which the aero map is extrapolated, in mm. */
+/** The front ride-height floor the model is only defined above, in mm. */
 export const AERO_FLOOR_MM = 20.0;
 
 export type AeroExtrapolation = {
   /** True when at least one sample of the lap is under the floor. */
-  extrapolated: boolean;
+  belowFloor: boolean;
   /** How many samples are under the floor. */
   belowCount: number;
   /** How many samples the trace has. */
@@ -27,7 +33,7 @@ export type AeroExtrapolation = {
 };
 
 const EMPTY: AeroExtrapolation = {
-  extrapolated: false,
+  belowFloor: false,
   belowCount: 0,
   totalCount: 0,
   lowestMm: null,
@@ -35,8 +41,8 @@ const EMPTY: AeroExtrapolation = {
 };
 
 /**
- * Reads the lap's front ride-height trace and reports whether the aero figures for that lap
- * include extrapolation below the map's floor.
+ * Reads the lap's front ride-height trace and reports how much of the lap sits under the floor
+ * the model is only defined above.
  *
  * A lap with no trace reports nothing rather than a clean bill: an absent trace is not
  * evidence that the car stayed above the floor.
@@ -53,18 +59,19 @@ export function aeroExtrapolation(frontRideHeightMm: readonly number[] | undefin
     if (v < lowest) lowest = v;
   }
   if (below === 0) {
-    return { extrapolated: false, belowCount: 0, totalCount: values.length, lowestMm: lowest, sentence: null };
+    return { belowFloor: false, belowCount: 0, totalCount: values.length, lowestMm: lowest, sentence: null };
   }
   return {
-    extrapolated: true,
+    belowFloor: true,
     belowCount: below,
     totalCount: values.length,
     lowestMm: lowest,
+    // Two claims, both checkable against the numbers beside it: how much of the front trace is
+    // under the floor, and that 20.0 mm is the floor the model is only defined above. It makes
+    // no claim about downforce or drag, because on this page neither depends on ride height.
     sentence:
-      `${below} of ${values.length} samples below the ${AERO_FLOOR_MM.toFixed(1)} mm floor, ` +
-      `lowest ${lowest.toFixed(2)} mm. Downforce and drag below that floor are extrapolated, not measured.`,
+      `${below} of ${values.length} front ride-height samples below the ${AERO_FLOOR_MM.toFixed(1)} mm floor, ` +
+      `lowest ${lowest.toFixed(2)} mm. The model is only defined above that floor.`,
   };
 }
 
-/** The chip shown beside the existing simulation-only chip when the lap extrapolates. */
-export const AERO_EXTRAPOLATED_CHIP = "AERO EXTRAPOLATED";
