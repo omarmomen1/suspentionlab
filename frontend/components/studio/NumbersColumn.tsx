@@ -13,6 +13,12 @@ export interface NumbersRow {
 export interface NumbersColumnProps {
   rows: NumbersRow[];
   title?: string;
+  /**
+   * One line saying what the rows below are worth, for a page whose run did not finish cleanly.
+   * Rendered inside the card, above the rows, so the caveat travels with the numbers rather than
+   * living in a banner the reader may have scrolled past.
+   */
+  note?: ReactNode;
   /** Everything else the page can be given: presets, uploads, hardpoints. Revealed, never removed. */
   allInputs?: ReactNode;
   allInputsLabel?: string;
@@ -31,6 +37,7 @@ export interface NumbersColumnProps {
 export default function NumbersColumn({
   rows,
   title = "Numbers",
+  note,
   allInputs,
   allInputsLabel = "All inputs",
   allInputsHint = "Presets, tire file, hardpoints and overrides for this run.",
@@ -42,6 +49,14 @@ export default function NumbersColumn({
         <header className="border-b border-hairline px-3 py-2">
           <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">{title}</h2>
         </header>
+        {note ? (
+          <p
+            data-testid="studio-numbers-note"
+            className="border-b border-hairline bg-carbon px-3 py-2 font-mono text-xs leading-relaxed text-zinc-300"
+          >
+            {note}
+          </p>
+        ) : null}
         <dl className="divide-y divide-white/5">
           {rows.map((r) => (
             <div key={r.label} className="px-3 py-1.5">
