@@ -11,6 +11,12 @@ not comparable to the real circuit. That remains true and this record does not c
 disclosure does not say, and a reader cannot infer, is **how far off** - and the answer is large enough
 that it belongs in the record with its sources rather than in a conversation.
 
+**Related item.** `tests/test_number_provenance_lapsim_gt3_baseline.py` asserts that nothing in
+`lap_sim.py` describes the GT3 defaults as a published baseline, because no series publishes one. This
+record is the other half of that item: the defaults are not published figures, and a lap built on them
+runs 34 percent under a real GT3 lap at the same circuit. Neither claim depends on the other, and the
+test is unchanged.
+
 ## The lap, against a real GT3 at the same circuit
 
 | | lap time | source |
