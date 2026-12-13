@@ -39,6 +39,7 @@ from suspensionlab.apexsim.sensitivity import (
 )
 from suspensionlab.apexsim.telemetry_diagnosis import TelemetryError, diagnose, parse_csv
 from suspensionlab.apexsim.tire_model import TireModel, reference_tires
+from suspensionlab.apexsim.corner_labels import labels_the_run_supports
 from suspensionlab.apexsim.track_3d import Track3D, reference_tracks
 from suspensionlab.apexsim.truth_registry import (
     AeroMapSpec,
@@ -340,6 +341,12 @@ def _run_payload(
 ) -> dict:
     validation = manifest.validate_manifest()
     track_dict = track.to_dict(max_profile_nodes=400)
+    # A label prints only where this run actually slows down for it. The reference tracks place their
+    # labels at declared lap fractions rather than at derived corner positions, so without this a label
+    # can name a corner the run does not have - see apexsim/corner_labels.py for the measured case.
+    labels_kept, _labels_dropped = labels_the_run_supports(
+        track_dict["corner_labels"], result.track_s_m, result.speed_profile
+    )
     return {
         "run": result.to_contract_dict(),
         "aero_model_range": aero_model_range_report(result, manifest),
@@ -354,7 +361,7 @@ def _run_payload(
             "source_ref": track.source_ref,
             "length_m": track.length_m,
             "sector_splits": track_dict["sector_splits"],
-            "corner_labels": track_dict["corner_labels"],
+            "corner_labels": labels_kept,
             "s_m": track_dict["profile"]["s_m"],
             "x_m": track_dict["profile"]["x_m"],
             "y_m": track_dict["profile"]["y_m"],
