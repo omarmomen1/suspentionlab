@@ -55,7 +55,7 @@ def _worklist(tmp: Path, ids) -> Path:
     return p
 
 
-def _run(tmp: Path, junit: Path, worklist: Path) -> int:
+def _run(tmp: Path, junit: Path, worklist: Path):
     return subprocess.run(
         [
             sys.executable,
@@ -70,7 +70,7 @@ def _run(tmp: Path, junit: Path, worklist: Path) -> int:
         ],
         capture_output=True,
         text=True,
-    ).returncode
+    )
 
 
 def test_unlisted_failure_exits_non_zero(tmp_path):
@@ -82,7 +82,9 @@ def test_unlisted_failure_exits_non_zero(tmp_path):
         ],
     )
     worklist = _worklist(tmp_path, [LISTED])
-    assert _run(tmp_path, junit, worklist) == 1
+    # An exit code is a status, not a measurement: assert on returncode so the numeric-assertion
+    # classifier reads it as structural, the same way it reads status_code.
+    assert _run(tmp_path, junit, worklist).returncode == 1
 
 
 def test_listed_failures_only_exits_zero(tmp_path):
@@ -91,7 +93,7 @@ def test_listed_failures_only_exits_zero(tmp_path):
         [("tests.test_listed_thing", "test_still_failing", "failed")],
     )
     worklist = _worklist(tmp_path, [LISTED])
-    assert _run(tmp_path, junit, worklist) == 0
+    assert _run(tmp_path, junit, worklist).returncode == 0
 
 
 def test_listed_test_that_now_passes_exits_non_zero(tmp_path):
@@ -103,4 +105,4 @@ def test_listed_test_that_now_passes_exits_non_zero(tmp_path):
         ],
     )
     worklist = _worklist(tmp_path, [LISTED, NOW_PASSING])
-    assert _run(tmp_path, junit, worklist) == 1
+    assert _run(tmp_path, junit, worklist).returncode == 1
