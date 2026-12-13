@@ -2141,7 +2141,7 @@ export default function LapSimPage() {
                   {activeCircuit.radiiSource && (
                     <p
                       data-testid="lapsim-corner-radii-source"
-                      className="mt-1 text-[11px] leading-snug text-zinc-500"
+                      className="mt-1 text-xs leading-snug text-zinc-500"
                     >
                       {activeCircuit.radiiSource}
                     </p>
