@@ -463,7 +463,13 @@ class TestTheSimulateRoutes:
             return None
 
         monkeypatch.setattr(module, "assert_user_concurrency", allow)
-        monkeypatch.setattr(module, "meter_simulation", allow)
+        # #572 moved metering on these two routes from "charge before the solve" to "check the
+        # quota before any solver time, record the run only once the answer exists", so a solve
+        # that times out, diverges or fails costs nothing. meter_simulation is no longer imported
+        # by full_car or half_car; the two calls that replace it are stubbed here. quarter_car
+        # still calls meter_simulation directly and is untouched by this.
+        monkeypatch.setattr(module, "assert_simulation_quota", allow)
+        monkeypatch.setattr(module, "record_simulation_usage", allow)
 
     async def test_full_car_unexpected_failure_is_a_5xx(self, monkeypatch):
         self._step_aside(monkeypatch, full_car)
@@ -517,4 +523,11 @@ class TestTheSimulateRoutes:
             await half_car.simulate_half_car(payload=self._payload(HalfCarSimulateRequest), user=USER, db=None)
 
         assert raised.value.status_code == 504
-        assert "timed out" in str(raised.value.detail)
+        # Assert the decision rather than the sentence. #572 stopped holding the response and made a
+        # timeout cost nothing, so what this pins is: the run was stopped rather than left running
+        # behind the proxy, and the attempt was not charged. It used to pin the phrase "timed out",
+        # which teaches the next person that rewording is the thing to avoid instead of that
+        # restoring the charge is.
+        detail = str(raised.value.detail)
+        assert "stopped rather than left to be cut by the proxy" in detail
+        assert "Nothing was charged" in detail
