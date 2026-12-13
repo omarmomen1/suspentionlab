@@ -6,8 +6,8 @@ import { hasSessionHint } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
-import { isUnansweredProblem, NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
 import ReAuthGate from "../components/auth/ReAuthGate";
+import { loginWithPassword } from "../lib/authLogin";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -238,36 +238,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchMe]);
 
   const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    const res = await fetch(resolveApiUrl("/auth/login"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email, password }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      // A 5xx with no problem document came from something in between, not from the
-      // API, so the login never reached it. "Login failed" would read as a rejected
-      // password; say what the page can actually know.
-      if (isUnansweredProblem({ status: res.status, requestId: err.request_id })) {
-        throw new Error(NETWORK_FAILURE_MESSAGE);
-      }
-      throw new Error(err.detail ?? "Login failed");
-    }
-    // Server sets HttpOnly sl_token / sl_refresh_token cookies; the token in the
-    // JSON body is intentionally NOT stored anywhere client-side.
-    const data = await res.json();
-    const userObj: AuthUser = {
-      user_id: data.user_id,
-      email: data.email,
-      name: data.name,
-      plan: data.plan ?? "FREE",
-      onboarding_complete: data.onboarding_complete ?? true,
-      is_trial: data.is_trial ?? (data.plan === "TRIAL"),
-      trial_status: data.trial_status,
-      trial_expires_at: data.trial_expires_at,
-      redirect_url: data.redirect_url,
-    };
+    // The round trip lives in lib/authLogin so it can be tested without the provider, and it
+    // resolves only with a body that proves a session. A 2xx with no user in it used to close
+    // the session-expired modal while signing nobody in: the modal closes on a resolved login,
+    // so a resolved login has to mean a session.
+    const userObj = (await loginWithPassword(
+      email,
+      password,
+      resolveApiUrl("/auth/login"),
+      resolveApiUrl("/auth/me")
+    )) as AuthUser;
     cachedUser = userObj;
     lastFetchTime = Date.now();
     hadSessionRef.current = true;
