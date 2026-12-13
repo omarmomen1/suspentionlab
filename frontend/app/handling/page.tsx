@@ -107,7 +107,7 @@ type HandlingNumberKey =
 const HANDLING_DEFAULT_ORIGIN_REASON =
   "generic example car in app/handling/page.tsx (1200 kg, 0.40 m CG height, 1.6 m tracks, 30 kN/m springs, 20/10 kNm/rad ARBs). Not a measurement of your car.";
 
-import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
+import { ROLL_DISTRIBUTION_INPUT_LABEL, rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
@@ -865,7 +865,7 @@ function HandlingDashboard() {
             { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
             { label: "Roll stiffness F", value: withTrack(kRollFront, params.tw_f), unit: "" },
             { label: "Roll stiffness R", value: withTrack(kRollRear, params.tw_r), unit: "" },
-            { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
+            { label: ROLL_DISTRIBUTION_INPUT_LABEL, value: (params.roll_dist * 100).toFixed(1), unit: "%" },
             { label: "Vehicle speed", value: params.v_init_kph.toFixed(0), unit: "km/h" },
             { label: "Maneuver", value: params.maneuver_type },
           ],
