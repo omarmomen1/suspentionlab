@@ -301,6 +301,29 @@ def _build_unidentifiable_report(
     )
 
 
+def holdout_validity_status(
+    holdout_r2: float, is_empirical_telemetry: bool
+) -> PhysicsValidityStatus:
+    """What a held-out fit supports: correlation, never empirical validation.
+
+    A held-out fit on one dataset reproduces samples of the same recording. physics/validity.py
+    defines EMPIRICALLY_VALIDATED as "verified directly against authentic physical sensor
+    measurements", and confidence_banner.py:38 narrows it further to a result meeting all seven
+    scientific criteria; neither is established by this number. CORRELATED is the state that says
+    what was computed ("outputs correlate with external benchmarks, R2 >= 0.70"), and the number
+    itself stays in data_provenance with a flag for whether it cleared the threshold, so a reader
+    can still tell a good fit from a poor one.
+
+    The non-empirical path is unchanged: MODEL_SUPPORTED above the threshold, SIMULATION_ESTIMATE
+    below it.
+    """
+    if is_empirical_telemetry:
+        return PhysicsValidityStatus.CORRELATED
+    if holdout_r2 >= 0.70:
+        return PhysicsValidityStatus.MODEL_SUPPORTED
+    return PhysicsValidityStatus.SIMULATION_ESTIMATE
+
+
 def identify_suspension_parameters(
     target_telemetry: Union[Dict[str, Any], Any],
     nominal_params: Dict[str, float],
@@ -821,10 +844,7 @@ def identify_suspension_parameters(
     else:
         overall_state = IdentifiabilityState.IDENTIFIABLE
         overall_conf = float(np.mean(conf_list)) if conf_list else 0.85
-        if is_empirical_telemetry:
-            v_status = PhysicsValidityStatus.EMPIRICALLY_VALIDATED if holdout_r2 >= 0.70 else PhysicsValidityStatus.CORRELATED
-        else:
-            v_status = PhysicsValidityStatus.MODEL_SUPPORTED if holdout_r2 >= 0.70 else PhysicsValidityStatus.SIMULATION_ESTIMATE
+        v_status = holdout_validity_status(holdout_r2, is_empirical_telemetry)
         is_valid = True
         warnings = []
 
@@ -836,6 +856,7 @@ def identify_suspension_parameters(
             "identifiability_state": overall_state.value,
             "fisher_condition_number": cond_num,
             "holdout_r2": holdout_r2,
+            "holdout_meets_correlation_threshold": bool(holdout_r2 >= 0.70),
             "train_r2": train_r2,
             "overall_confidence": overall_conf,
             "excitation_source": "measured" if excitation_measured else "reconstructed_from_output",
