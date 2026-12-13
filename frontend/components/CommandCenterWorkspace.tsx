@@ -449,11 +449,11 @@ export default function CommandCenterWorkspace() {
                     }}
                   />
                 </div>
-                <div className="text-lg font-bold text-white font-mono">
+                <div className="font-bold text-white font-mono leading-tight break-words [overflow-wrap:anywhere] text-[clamp(0.72rem,1.15vw,0.95rem)]">
                   {mc?.score != null ? `${mc.score}%` : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
                 <span className={gateState(mc?.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
                   {mc?.band ?? notReported}
                 </span>
@@ -491,11 +491,11 @@ export default function CommandCenterWorkspace() {
                     }}
                   />
                 </div>
-                <div className="text-lg font-bold text-white font-mono">
+                <div className="font-bold text-white font-mono leading-tight break-words [overflow-wrap:anywhere] text-[clamp(0.72rem,1.15vw,0.95rem)]">
                   {tf?.rate_hz != null ? `${tf.rate_hz} Hz` : tf?.status === "IDLE" ? "IDLE" : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
                 <span className={tf?.status === "STREAMING" ? "text-signal font-bold" : "text-gray-400"}>
                   {tf?.status ?? notReported}
                 </span>
@@ -531,15 +531,15 @@ export default function CommandCenterWorkspace() {
                     }}
                   />
                 </div>
-                <div className="text-lg font-bold text-white font-mono">
+                <div className="font-bold text-white font-mono leading-tight break-words [overflow-wrap:anywhere] text-[clamp(0.72rem,1.15vw,0.95rem)]">
                   {sh?.status ?? notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
                 <span className={sh?.status === "HEALTHY" ? "text-signal font-bold" : "text-signal"}>
                   {sh?.verdict ?? notReported}
                 </span>
-                <span className="text-zinc-400 truncate max-w-[70px]">
+                <span className="text-zinc-400">
                   {sh?.last_run_label ?? notReported}
                 </span>
               </div>
@@ -567,11 +567,11 @@ export default function CommandCenterWorkspace() {
                     }}
                   />
                 </div>
-                <div className="text-lg font-bold text-white font-mono">
+                <div className="font-bold text-white font-mono leading-tight break-words [overflow-wrap:anywhere] text-[clamp(0.72rem,1.15vw,0.95rem)]">
                   {vh?.correlation_pct != null ? `${vh.correlation_pct}%` : "NO TELEMETRY DATASET"}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
                 <span className={gateState(vh?.status) === "VALIDATED" ? "text-signal font-bold" : "text-signal"}>
                   {vh ? gateState(vh.status) : notReported}
                 </span>
@@ -604,13 +604,13 @@ export default function CommandCenterWorkspace() {
                     }}
                   />
                 </div>
-                <div className="text-lg font-bold text-white font-mono">
+                <div className="font-bold text-white font-mono leading-tight break-words [overflow-wrap:anywhere] text-[clamp(0.72rem,1.15vw,0.95rem)]">
                   {dt?.identified_freq_hz != null ? `${dt.identified_freq_hz} Hz` : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
-                <span className="truncate text-signal font-bold">{dt ? gateState(dt.status) : notReported}</span>
-                <span className="shrink-0 text-zinc-400">
+              <div className="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
+                <span className="text-signal font-bold">{dt ? gateState(dt.status) : notReported}</span>
+                <span className="text-zinc-400">
                   {dt?.calibration_count != null ? `${dt.calibration_count} Calibrations` : notReported}
                 </span>
               </div>
@@ -638,11 +638,11 @@ export default function CommandCenterWorkspace() {
                     }}
                   />
                 </div>
-                <div className="text-lg font-bold text-white font-mono">
+                <div className="font-bold text-white font-mono leading-tight break-words [overflow-wrap:anywhere] text-[clamp(0.72rem,1.15vw,0.95rem)]">
                   {oe?.travel_utilization_pct != null ? `${oe.travel_utilization_pct}% Used` : notReported}
                 </div>
               </div>
-              <div className="mt-2 pt-2 border-t border-white/5 flex items-center justify-between gap-2 text-xs font-mono">
+              <div className="mt-2 pt-2 border-t border-white/5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-mono">
                 <span className="text-signal font-bold">{oe?.status ?? notReported}</span>
                 <span className="text-zinc-400">
                   {oe?.slip_envelope_safe === null || oe?.slip_envelope_safe === undefined
