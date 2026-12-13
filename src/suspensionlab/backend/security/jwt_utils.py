@@ -303,6 +303,15 @@ async def record_user_token_cutoff(user_id: str, reason: str = "password_change"
         await _write(session)
 
 
+class RevocationStateUnavailable(RuntimeError):
+    """Revocation state could not be established, so the token cannot be trusted.
+
+    Raised when the in-memory registry, Redis and the durable revoked_tokens table all
+    fail to answer. Callers must refuse the token rather than read an unreadable store
+    as "not revoked": that is the direction that lets a revoked session keep working.
+    """
+
+
 async def revocation_state(jti: str | None, user_id: str | None, db=None) -> tuple[bool, float | None]:
     """Is this jti revoked, and when was this user's last token cut-off.
 
@@ -353,9 +362,15 @@ async def revocation_state(jti: str | None, user_id: str | None, db=None) -> tup
             elif marker and row_jti == marker and revoked_at is not None:
                 cutoff = revoked_at.timestamp() if revoked_at.tzinfo else revoked_at.replace(tzinfo=timezone.utc).timestamp()
         return revoked, cutoff
-    except Exception:
-        # DB fallback unavailable; nothing more we can verify against.
-        return False, None
+    except Exception as exc:
+        # The durable store could not be read, so neither the jti nor the account cut-off
+        # can be established. Returning (False, None) here accepted a revoked token
+        # whenever the database was unreachable, which is fail-open on the one check that
+        # decides whether a session may still be used.
+        raise RevocationStateUnavailable(
+            "Revocation state could not be established: the durable revoked_tokens store "
+            "could not be read."
+        ) from exc
 
 
 async def is_jti_revoked(jti: str | None) -> bool:
@@ -385,9 +400,13 @@ async def is_jti_revoked(jti: str | None) -> bool:
                 select(RevokedToken.jti).where(RevokedToken.jti == jti)
             )
             return res.scalar_one_or_none() is not None
-    except Exception:
-        # DB fallback unavailable; nothing more we can verify against.
-        return False
+    except Exception as exc:
+        # Same rule as revocation_state: an unreadable store is not an answer. Returning
+        # False here accepted a revoked token whenever the database was unreachable.
+        raise RevocationStateUnavailable(
+            "Revocation state could not be established: the durable revoked_tokens store "
+            "could not be read."
+        ) from exc
 
 
 async def record_revoked_jti(jti: str, exp: float | int | None, reason: str) -> None:

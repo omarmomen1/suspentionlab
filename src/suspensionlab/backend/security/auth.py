@@ -14,7 +14,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.user import User
+import logging
+
 from suspensionlab.backend.security.audit import log_audit_event
+
+logger = logging.getLogger(__name__)
 from suspensionlab.backend.security.jwt_utils import decode_access_token, decode_access_token_with_reason
 from suspensionlab.shared.models import PlanTier
 
@@ -278,6 +282,7 @@ async def verify_api_key(
                 raise AuthenticationError("Invalid token type. Only access tokens are allowed here.")
             
             from suspensionlab.backend.security.jwt_utils import (
+                RevocationStateUnavailable,
                 revocation_state,
                 token_issued_at,
             )
@@ -285,9 +290,28 @@ async def verify_api_key(
             # One lookup answers both questions: is this exact jti revoked, and has this account
             # been cut off since it was issued. Access tokens are not stored, so a password change
             # cannot enumerate them; the cut-off is what ends them on every worker.
-            jti_revoked, cutoff_at = await revocation_state(
-                payload.get("jti"), payload.get("sub"), db=db
-            )
+            try:
+                jti_revoked, cutoff_at = await revocation_state(
+                    payload.get("jti"), payload.get("sub"), db=db
+                )
+            except RevocationStateUnavailable as exc:
+                # "Could not verify" is not "not revoked". The store being unreadable used to
+                # read as a clean token; now it refuses the request, and says so loudly on the
+                # way out so an outage is visible instead of silently permissive.
+                logger.critical(
+                    "Revocation state unavailable; refusing bearer token. %s", exc
+                )
+                log_audit_event(
+                    "LOGIN_FAILURE",
+                    ip=ip,
+                    metadata={"reason": "Revocation state unavailable"},
+                )
+                from suspensionlab.backend.core.errors import AuthenticationError
+                raise AuthenticationError(
+                    "Your session could not be verified because the revocation store is "
+                    "unavailable. Sign in again.",
+                    code="revocation_state_unavailable",
+                ) from exc
             issued_at = token_issued_at(payload)
             # Boundary: a token minted in the same second as the cut-off is refused. The change
             # and the token can land in the same second, and the safe direction is to ask someone

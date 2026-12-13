@@ -83,7 +83,20 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
     return durable
 
 async def _is_revoked(jti: str) -> bool:
-    return await is_jti_revoked(jti)
+    # Four doors ask this question (verify, refresh, /auth/me, logout). An unreadable
+    # revocation store is not a "no": it refuses with its own code so a client
+    # re-authenticates instead of retrying against a store that cannot answer.
+    from suspensionlab.backend.security.jwt_utils import RevocationStateUnavailable
+    try:
+        return await is_jti_revoked(jti)
+    except RevocationStateUnavailable as exc:
+        logger.critical("Revocation state unavailable; refusing token. %s", exc)
+        from suspensionlab.backend.core.errors import AuthenticationError
+        raise AuthenticationError(
+            "Your session could not be verified because the revocation store is "
+            "unavailable. Sign in again.",
+            code="revocation_state_unavailable",
+        ) from exc
 
 
 # Wave 58: benign-replay grace. A refresh token that was ROTATED (not logged out, not revoked)
@@ -171,11 +184,24 @@ async def refresh_token_endpoint(
     # per account. The refresh token has to answer to both. Before this, refresh checked only the
     # blacklist, so a lost blacklist write left a pre-change refresh token able to mint a brand-new
     # access token - one minted after the cut-off, which the cut-off could not refuse.
-    from suspensionlab.backend.security.jwt_utils import revocation_state
-
-    _jti_revoked, _cutoff_at = await revocation_state(
-        payload.get("jti"), payload.get("sub"), db=db
+    from suspensionlab.backend.security.jwt_utils import (
+        RevocationStateUnavailable,
+        revocation_state,
     )
+
+    try:
+        _jti_revoked, _cutoff_at = await revocation_state(
+            payload.get("jti"), payload.get("sub"), db=db
+        )
+    except RevocationStateUnavailable as exc:
+        logger.critical("Revocation state unavailable; refusing refresh. %s", exc)
+        raise HTTPException(
+            status_code=401,
+            detail=(
+                "Your session could not be verified because the revocation store is "
+                "unavailable. Sign in again."
+            ),
+        ) from exc
     # A refresh token minted before refresh tokens carried `iat` has no issue time, and its exp is
     # seven days out, so the access-token fallback would read it as issued in the future. Missing
     # iat is treated as "issued before any cut-off": the safe direction, and it only bites after a
@@ -768,9 +794,23 @@ async def get_me(request: Request, db: AsyncSession = Depends(get_db_dependency)
         if refusal == "expired":
             raise AuthenticationError("Token has expired. Sign in again.", code="token_expired")
         raise AuthenticationError("Token is invalid or expired.", code="token_invalid")
-    from suspensionlab.backend.security.jwt_utils import revocation_state, token_issued_at
+    from suspensionlab.backend.security.jwt_utils import (
+        RevocationStateUnavailable,
+        revocation_state,
+        token_issued_at,
+    )
 
-    _jti_revoked, _cutoff_at = await revocation_state(payload.get("jti"), payload.get("sub"), db=db)
+    try:
+        _jti_revoked, _cutoff_at = await revocation_state(
+            payload.get("jti"), payload.get("sub"), db=db
+        )
+    except RevocationStateUnavailable as exc:
+        logger.critical("Revocation state unavailable; refusing session read. %s", exc)
+        raise AuthenticationError(
+            "Your session could not be verified because the revocation store is "
+            "unavailable. Sign in again.",
+            code="revocation_state_unavailable",
+        ) from exc
     _issued_at = token_issued_at(payload)
     if _jti_revoked or (
         _cutoff_at is not None and _issued_at is not None and _issued_at <= int(_cutoff_at)
