@@ -81,11 +81,16 @@ def test_the_axle_at_100_is_the_axle_the_limit_saturated(vehicle_id, track_id):
 
 
 def test_the_cornering_label_follows_the_combined_load_figure():
-    """The label keeps its own basis, and the contract says so rather than blending the two.
+    """At the limit the two bases now name the same axle, because the limit carries the longitudinal demand.
 
-    On this lap the two bases name different axles at some nodes at the limit, because the
-    cornering limit does not model combined load. That disagreement is the documented
-    simplification; the point of these tests is that it is visible, not that it is gone.
+    This test used to assert that the two bases named different axles at some nodes at the limit,
+    because the cornering limit did not model combined load. That was the documented simplification.
+    On the joint frontier the limit does carry the longitudinal demand - the axle that saturates has
+    no longitudinal capacity left, which is asserted in
+    tests/apexsim/test_joint_frontier_binds_the_right_axis.py - so the disagreement is gone because
+    the model got more honest, not because the assertion was inconvenient. A test that asserts a
+    limitation has to change when the limitation is retired, and this note is here so nobody
+    restores the old disagreement as a regression guard.
     """
     _, result = _run(*CASES[0])
     front_limit, rear_limit = result.axle_utilization_pct
@@ -101,9 +106,12 @@ def test_the_cornering_label_follows_the_combined_load_figure():
         for n in at_limit
         if (front_limit[n] >= rear_limit[n]) != (front_combined[n] >= rear_combined[n])
     ]
-    # some limit nodes do disagree, which is exactly why the two series are reported separately
-    assert disagreements
-    assert all(result.bottleneck_regime[n].startswith("CORNER") for n in disagreements)
+    # No limit node disagrees any more: the limit is where the longitudinal demand is already spent,
+    # so both bases name the same axle. The series are still reported separately, because they are
+    # measured on different bases and a future change could separate them again.
+    assert not disagreements, (
+        f"{len(disagreements)} nodes at the limit name different axles on the two bases: {disagreements[:8]}"
+    )
 
 
 def test_the_reported_number_is_not_the_combined_load_one():
