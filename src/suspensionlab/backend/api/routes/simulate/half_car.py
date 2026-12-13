@@ -5,6 +5,7 @@ import logging
 import numpy as np
 
 from suspensionlab.backend.database.core import get_db_dependency
+from suspensionlab.backend.api.route_errors import internal_failure
 from suspensionlab.backend.security.auth import verify_api_key, require_permission, require_plan
 from suspensionlab.backend.security.permissions import Permission
 from suspensionlab.backend.core.compute_governance import (
@@ -59,4 +60,4 @@ async def simulate_half_car(
         raise HTTPException(status_code=504, detail=SYNC_SOLVE_TOO_HEAVY)
     except Exception as e:
         logger.exception("Unhandled error in /simulate/half-car: %s", e)
-        raise HTTPException(status_code=400, detail="Half-car simulation failed. Check the submitted parameters and try again.")
+        raise internal_failure(e) from e

@@ -51,6 +51,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.database.core import get_db_dependency
+from suspensionlab.backend.api.route_errors import internal_failure
 from suspensionlab.backend.database.models.solver_exchange import (
     ExchangeOperationState,
     ExchangeOperationType,
@@ -1136,8 +1137,12 @@ async def preflight_cosim_contract(
         return await _cosim_service.preflight_validate_contract(db=db, contract_identifier=contract_id, user=user)
     except FileNotFoundError as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
     except Exception as e:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("co-simulation preflight failed: %s", e)
+        raise internal_failure(e) from e
 
 
 @router.post("/cosim/contracts/{contract_id}/execute", response_model=JobResponseDTO)
