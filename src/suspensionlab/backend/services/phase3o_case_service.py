@@ -184,6 +184,28 @@ class Phase3OCaseService:
         }
 
     @classmethod
+    def protected_physics_status(cls) -> Dict[str, str]:
+        """Per protected file: "match", "modified" (bytes differ) or "missing" (not found).
+
+        The same comparison verify_pre_execution_integrity makes, on its own. That method also
+        hashes the licensed dataset, so its only caller skips on every CI path and the physics
+        comparison inside it never ran there: the pin it compared sat stale for weeks with
+        nothing in a position to notice. This one needs nothing but the module bytes, so a test
+        can reach it. A missing file is an environment problem, not tampering, and must never be
+        reported as a modification.
+        """
+        base_dir = cls.PROJECT_ROOT / "src" / "suspensionlab" / "physics"
+        out: Dict[str, str] = {}
+        for filename, expected_sha in cls.PROTECTED_PHYSICS.items():
+            file_path = base_dir / filename
+            if not file_path.exists():
+                out[filename] = "missing"
+                continue
+            actual_sha = hashlib.sha256(file_path.read_bytes()).hexdigest().lower()
+            out[filename] = "match" if actual_sha == expected_sha.lower() else "modified"
+        return out
+
+    @classmethod
     def execute_simulation(
         cls,
         s_tire: float,

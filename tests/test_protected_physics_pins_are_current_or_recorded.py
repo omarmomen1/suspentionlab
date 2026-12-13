@@ -117,3 +117,14 @@ def test_no_suspension_outlives_the_pin_it_describes():
                 leftovers[f"{manifest_name}[{filename}]"] = "record names bytes the module no longer has"
     assert not leftovers, f"Suspension records outlived what they describe: {leftovers}"
 
+
+def test_the_phase3o_comparison_has_a_caller_that_does_not_need_the_licensed_dataset():
+    """The comparison was right all along; what was wrong is that nothing reached it.
+
+    verify_pre_execution_integrity also hashes the licensed Stanford CSV, so its only caller
+    skips on every CI path and the physics comparison inside it never ran there. This caller
+    needs nothing but the module bytes, which is why the stale pin it compares is now visible.
+    """
+    status = Phase3OCaseService.protected_physics_status()
+    assert set(status) == set(Phase3OCaseService.PROTECTED_PHYSICS)
+    assert sorted(f for f, state in status.items() if state != "match") == []
