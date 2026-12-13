@@ -2099,6 +2099,11 @@ class ClosedLoopSimResult:
 # The cyclic closure tolerance, in m/s: a lap counts as closed when |v(0) - v(end)| is at or below it.
 # It lives here so the solver, the warning it writes and the tests that check it all read one name; a
 # tolerance written twice is two facts that can drift apart.
+#
+# The suffix is wrong: this holds metres per second, not milliseconds. Renaming it to
+# CYCLIC_CLOSURE_TOLERANCE_MPS is part of the units rename that also takes closure_residual_ms to
+# closure_residual_mps and CYCLIC_TOL_MS to CYCLIC_TOL_MPS, so that no identifier in this module ends
+# in _MS while holding a velocity. That rename is one change, not three, and this name goes with it.
 CYCLIC_CLOSURE_TOLERANCE_MS = 0.01
 
 
