@@ -1,6 +1,15 @@
 # SuspensionLab PRO — Phase 3H.1 Validation Status
 ## Authoritative Epistemic Ledger & Gate Status
 
+> **Mixed-run results; not a current validation benchmark.** The forensic report includes later
+> replay values and older comparison text. The counterfactual deltas, energy figures and
+> downstream attribution have not been refreshed as one set. Do not compare them as results
+> from the same run. Three reproduction tests in the Phase 3H suites still assert the earlier
+> 4.4821 m/s figures and fail against the current model; they are tracked on the
+> measured-data worklist and are not evidence of a regression.
+
+---
+
 ---
 
 ### 1. Epistemic Classification of Candidate Contributors
