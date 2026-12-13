@@ -9,7 +9,7 @@ import type { ReactNode } from "react";
 // ribbon only prints signed-out defaults, and the notice describes a solver the
 // page does not have. Kept as a list so other marketing routes can be added
 // without touching the root layout.
-const ROUTES_WITHOUT_WORKSPACE_CHROME = ["/setup-reports"];
+const ROUTES_WITHOUT_WORKSPACE_CHROME = ["/setup-reports", "/licensing"];
 
 export default function PublicChromeGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
