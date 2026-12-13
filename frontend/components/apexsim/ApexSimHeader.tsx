@@ -193,7 +193,11 @@ export default function ApexSimHeader({
                 : run.solver_converged
                   ? "CONVERGED"
                   : "UNCONVERGED"}{" "}
-              · {run.passes_used}p · seam Δ {run.seam_speed_change_ms.toFixed(4)} m/s/pass
+              {/* The gap is the number that makes the lap non-cyclic, so it is the number beside
+                  the words. The per-pass delta stays, after it: on a run that never iterated that
+                  delta is zero, and a zero beside a warning reads as nothing to see. */}
+              · gap {run.seam_gap_ms.toFixed(2)} m/s ({run.seam_gap_pct.toFixed(1)}%) ·{" "}
+              {run.passes_used}p · seam Δ {run.seam_speed_change_ms.toFixed(4)} m/s/pass
             </div>
           )}
 
