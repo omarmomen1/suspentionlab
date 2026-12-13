@@ -328,7 +328,10 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
               prohibited.
             </p>
             <div className="text-xs font-mono text-gray-400 space-y-1 bg-gray-950 p-3 rounded border border-gray-800">
-              <div>SUBMISSION HASH: {session.submission_hash || submission?.submission_hash || "VERIFIED"}</div>
+              {/* A missing hash printed the word VERIFIED, which read as a check that had passed. */}
+              <div>
+                SUBMISSION HASH: {session.submission_hash || submission?.submission_hash || "not reported"}
+              </div>
               {session.locked_at && <div>LOCKED AT: {session.locked_at}</div>}
               {session.visible_context_hash && <div>CONTEXT SNAPSHOT HASH: {session.visible_context_hash}</div>}
             </div>
