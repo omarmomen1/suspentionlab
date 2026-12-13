@@ -1,6 +1,9 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
+import { ReportsApi } from "../lib/api_client";
+import { runCheckFailure } from "../lib/heldRun";
+import { useAuth } from "./AuthContext";
 
 export interface VehicleState {
   id: string;
@@ -167,8 +170,29 @@ export interface WorkspaceContextType {
   activeDecisionId: string | null;
   setActiveDecisionId: (id: string | null) => void;
   activeVehicleContext: ActiveVehicleContext;
+  /**
+   * The workspace's run, confirmed against the run registry. Null unless the registry returned it.
+   *
+   * `simulation.activeRunId` is a memory: it is written to localStorage and outlives the run it
+   * names, because a trial reset deletes the account's runs and re-seeds a new one under a new
+   * label. Every surface that prints a run id reads this instead, so a page cannot name a run the
+   * database does not have.
+   */
+  confirmedRunId: string | null;
+  /** How far the confirmation of `simulation.activeRunId` has got. */
+  runCheck: RunCheck;
   resetToDefaults: () => void;
 }
+
+/**
+ * "none"       the workspace remembers no run
+ * "checking"   a remembered run id is being checked against the registry
+ * "confirmed"  the registry returned it
+ * "missing"    the registry answered 404: it was reset out from under this browser, and the id
+ *              has been cleared from the workspace
+ * "unverified" the registry could not be reached, so nothing may claim the run exists
+ */
+export type RunCheck = "none" | "checking" | "confirmed" | "missing" | "unverified";
 
 export const DEFAULT_VEHICLE_ID = "gt3-spec-baseline";
 export const DEFAULT_SETUP_ID = "setup-spa-v28";
@@ -290,6 +314,10 @@ const DEFAULT_SESSION_NAME = "Spa FP2 Engineering Investigation";
 const DEFAULT_MODEL_VERSION = "unversioned 7-DOF quarter car";
 
 export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
+  // A signed-out visitor can still be carrying a remembered run id from a previous session. There
+  // is no session to confirm it with, so nothing may print it: the id is unverified, not a run.
+  const { user } = useAuth();
+  const userId = user?.user_id ?? null;
   const [mode, setModeState] = useState<WorkspaceMode>("PRODUCTION");
   const [vehicle, setVehicleState] = useState<VehicleState>(DEFAULT_VEHICLE);
   const [pageVehicle, setPageVehicleState] = useState<PageVehicle | null>(null);
@@ -303,6 +331,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
   const [sessionName, setSessionNameState] = useState<string>(DEFAULT_SESSION_NAME);
   const [modelVersion, setModelVersionState] = useState<string>(DEFAULT_MODEL_VERSION);
   const [digitalTwinId, setDigitalTwinIdState] = useState<string>("active");
+  const [confirmedRunId, setConfirmedRunId] = useState<string | null>(null);
+  const [runCheck, setRunCheck] = useState<RunCheck>("none");
 
   // Workflow continuity IDs
   const [activeQuestionId, setActiveQuestionIdState] = useState<string | null>(null);
@@ -347,6 +377,62 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
       if (sessOpt) setActiveOptimizationIdState(sessOpt);
     } catch {}
   }, []);
+
+  // A remembered run id is a claim about the database, so the database confirms it before any
+  // surface prints it. The workspace kept `simulation.activeRunId` in localStorage (see STORAGE_KEY
+  // above), and a trial reset deletes the account's runs and re-seeds one under a new label
+  // (scripts/reset_trial.py). The browser then holds an id that no longer exists, and on the 13 Dec
+  // build the landing page printed it in four places, including a converged solve for it.
+  //
+  // 404 is the only answer that clears it: any other failure (backend asleep, 5xx) leaves the id in
+  // place and reports "unverified", because a network problem is not evidence that the run is gone.
+  useEffect(() => {
+    const remembered = simulation.activeRunId;
+    if (!remembered || !userId) {
+      setConfirmedRunId(null);
+      setRunCheck("none");
+      return;
+    }
+
+    let cancelled = false;
+    setConfirmedRunId(null);
+    setRunCheck("checking");
+
+    // A hung request must not hold the page in "checking" for ever: the surfaces downstream wait
+    // for this answer before they fetch. After ten seconds the run is simply unverified.
+    const giveUp = setTimeout(() => {
+      if (cancelled) return;
+      setRunCheck((prev) => (prev === "checking" ? "unverified" : prev));
+    }, 10000);
+
+    ReportsApi.getRun(remembered)
+      .then(() => {
+        if (cancelled) return;
+        clearTimeout(giveUp);
+        setConfirmedRunId(remembered);
+        setRunCheck("confirmed");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        clearTimeout(giveUp);
+        setConfirmedRunId(null);
+        if (runCheckFailure(err) === "missing") {
+          setRunCheck("missing");
+          setSimulationState((prev) =>
+            prev.activeRunId === remembered
+              ? { ...prev, activeRunId: null, status: "IDLE", progress: 0, lastResult: null }
+              : prev
+          );
+        } else {
+          setRunCheck("unverified");
+        }
+      });
+
+    return () => {
+      cancelled = true;
+      clearTimeout(giveUp);
+    };
+  }, [simulation.activeRunId, userId]);
 
   // Sync to localStorage
   useEffect(() => {
@@ -559,6 +645,8 @@ export function WorkspaceProvider({ children }: { children: React.ReactNode }) {
         activeDecisionId,
         setActiveDecisionId,
         activeVehicleContext,
+        confirmedRunId,
+        runCheck,
         resetToDefaults,
       }}
     >

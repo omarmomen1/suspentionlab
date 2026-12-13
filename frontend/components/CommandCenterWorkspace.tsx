@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from "react";
 import { buildDecisionChain } from "../lib/decisionChain";
+import { heldRun } from "../lib/heldRun";
 import Link from "next/link";
 import { gateValidatedTier } from "../lib/v2/status";
 import { backendStateCopy } from "../lib/serviceStatus";
@@ -31,6 +32,7 @@ import {
   Plus,
 } from "lucide-react";
 import { useWorkspace } from "../contexts/WorkspaceContext";
+import type { SimulationWorkspaceState } from "../contexts/WorkspaceContext";
 import {
   EvidenceBadge,
   ValidationBadge,
@@ -74,6 +76,10 @@ export default function CommandCenterWorkspace() {
     telemetry,
     optimization,
     activeVehicleContext,
+    // A remembered run id is not a run: the context checks it against the registry and hands back
+    // only what the registry returned. Everything on this page that names a run reads this.
+    confirmedRunId,
+    runCheck,
   } = useWorkspace();
 
   // Live Vehicle Health Matrix state (from actual backend)
@@ -96,7 +102,7 @@ export default function CommandCenterWorkspace() {
   const streamMeasured = healthData?.telemetry_freshness?.status === "STREAMING";
   const telemetryLoaded = activeVehicleContext.telemetrySession !== "No telemetry session";
   const vehicleLoaded = activeVehicleContext.vehicle !== "No vehicle selected";
-  const runLoaded = Boolean(simulation.activeRunId);
+  const runLoaded = Boolean(confirmedRunId);
   // The progression chain is built by a pure function so the gating rule can be asserted: a stage
   // reports its tier only once the workspace has reached it, and runLoaded is the workspace's own
   // activeRunId - a run the reader merely viewed never advances this chain.
@@ -119,8 +125,14 @@ export default function CommandCenterWorkspace() {
   const [proposals, setProposals] = useState<SetupProposalResponse[]>([]);
   const [proposalsLoading, setProposalsLoading] = useState(true);
 
-  // Recent simulation runs
+  // Recent simulation runs. `runsLoading` is separate from an empty list on purpose: a card that
+  // says "nothing recorded" before the registry has answered is asserting an absence it has not
+  // checked, which is the same defect as asserting a run that is not there.
   const [recentRuns, setRecentRuns] = useState<any[]>([]);
+  const [runsLoading, setRunsLoading] = useState(true);
+  // "The registry answered with no runs" and "the registry did not answer" are different facts, and
+  // a card that prints the first when the second happened is asserting an absence it never checked.
+  const [runsError, setRunsError] = useState<string | null>(null);
 
   // Telemetry overlay toggle
   const [activeTelemetryTab, setActiveTelemetryTab] = useState<"trace" | "quadrants">("trace");
@@ -140,6 +152,7 @@ export default function CommandCenterWorkspace() {
     setKpisLoading(true);
     setQuestionsLoading(true);
     setHealthError(null);
+    setRunsError(null);
 
     try {
       const [hRes, kpiRes, qRes, propRes, runsRes] = await Promise.all([
@@ -150,7 +163,7 @@ export default function CommandCenterWorkspace() {
             c: setup.c_damper_rear || 2800,
           },
           telemetryCorrelation: validation.correlation_pct ? validation.correlation_pct / 100 : undefined,
-          activeRunLabel: simulation.activeRunId || undefined,
+          activeRunLabel: confirmedRunId || undefined,
         }).catch(() => null),
         QuestionsApi.getCommandCenterKpis(activeVehicleContext.vehicle, activeVehicleContext.setup).catch((err) => {
           console.warn("Could not load command center KPIs:", err);
@@ -161,7 +174,10 @@ export default function CommandCenterWorkspace() {
           return { questions: [], total: 0 };
         }),
         DigitalTwinApi.listProposals("active").catch(() => ({ proposals: [] })),
-        ReportsApi.listRuns(5).catch(() => ({ total: 0, runs: [] })),
+        ReportsApi.listRuns(5).catch((err: unknown) => {
+          setRunsError(err instanceof Error ? err.message : "Run registry unavailable");
+          return { total: 0, runs: [] };
+        }),
       ]);
 
       if (hRes) setHealthData(hRes);
@@ -189,12 +205,17 @@ export default function CommandCenterWorkspace() {
       setKpisLoading(false);
       setQuestionsLoading(false);
       setProposalsLoading(false);
+      setRunsLoading(false);
     }
   };
 
   useEffect(() => {
+    // Wait for the registry to say whether the remembered run exists before asking the backend to
+    // assess health for it: otherwise the health matrix is computed against a run id that may be
+    // gone, and its Solver Status tile prints that id back onto the page.
+    if (runCheck === "checking") return;
     refreshBackendData();
-  }, [vehicle.id, setup.id, simulation.activeRunId]);
+  }, [vehicle.id, setup.id, confirmedRunId, runCheck]);
 
   const handleCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -224,6 +245,19 @@ export default function CommandCenterWorkspace() {
       setIsCreating(false);
     }
   };
+
+  // The run this page is holding: the workspace's own run when the registry lists it, otherwise the
+  // newest artifact the page received. Null means the page has nothing to show, and the cards say so.
+  const held = heldRun(confirmedRunId, recentRuns);
+  // The solve state this card may print. `simulation.status` belongs to `confirmedRunId` - both are
+  // written by the same event - so it may describe a run the workspace ran. For an artifact the
+  // workspace did not run, this page knows nothing about the solve and says UNKNOWN.
+  const solverState: SimulationWorkspaceState["status"] | "UNKNOWN" =
+    !held ? "IDLE" : held.label === confirmedRunId ? simulation.status : "UNKNOWN";
+  const computeMs =
+    typeof held?.compute_seconds === "number" && Number.isFinite(held.compute_seconds)
+      ? Math.round(held.compute_seconds * 1000)
+      : null;
 
   // Extract KPI slots safely
   const kpiLapDelta = kpiData?.kpis?.[0];
@@ -779,12 +813,28 @@ export default function CommandCenterWorkspace() {
             </div>
           </div>
 
-          {/* "RUN-BASELINE" was a run id nothing had produced. With no run, the graph says so. */}
-          <EvidenceGraph
-            vehicleRef={vehicle.name}
-            setupRef={setup.name}
-            runLabel={simulation.activeRunId || recentRuns[0]?.label || "No run"}
-          />
+          {/* The graph roots on a run the registry returned, never on the id the browser remembered.
+              "RUN-BASELINE" was a run id nothing had produced; RUN-E7A13738 was worse, a real id the
+              database had since reset, which the page kept printing after the run was deleted. With
+              no run to root on the graph is not hidden: the card says what it is missing and why. */}
+          {held ? (
+            <EvidenceGraph
+              vehicleRef={vehicle.name}
+              setupRef={setup.name}
+              runLabel={held.label}
+            />
+          ) : (
+            <div className="p-8 rounded-3xl bg-white/[0.02] border border-white/[0.06] text-center font-mono text-xs space-y-2">
+              <div className="text-gray-300 font-bold uppercase tracking-wider">No run loaded</div>
+              <p className="text-zinc-400 max-w-md mx-auto font-sans">
+                {runsLoading
+                  ? "Reading the run registry…"
+                  : runsError
+                  ? "The run registry could not be read, so this page has no run to root on. That is not the same as having none: retry when the backend answers."
+                  : "The evidence graph roots on a simulation run, and the registry returned none for this account. Run a solve and the lineage appears here."}
+              </p>
+            </div>
+          )}
         </div>
 
         {/* ── 6. ACTIVE EXPERIMENTS & RECENT DECISIONS SPLIT ────────────── */}
@@ -794,7 +844,9 @@ export default function CommandCenterWorkspace() {
             <EngineeringCard
               title="Active Solvers & Running Experiments"
               subtitle="Real numerical runs from simulation repository"
-              badge={<EvidenceBadge state={recentRuns.length > 0 ? "SIMULATED" : "UNVALIDATED"} size="xs" />}
+              badge={
+                runsLoading ? null : <EvidenceBadge state={held ? "SIMULATED" : "UNVALIDATED"} size="xs" />
+              }
               actions={
                 <Link
                   href="/report"
@@ -806,19 +858,27 @@ export default function CommandCenterWorkspace() {
               }
             >
               <div className="space-y-3 font-mono text-xs">
+                {/* Every line below is read from the run this card is holding, or says the run did
+                    not report it. It used to read: status COMPLETED whenever any run was listed, the
+                    literal "Residual < 1e-6 across window", a literal 38 ms, and the workspace's
+                    remembered run id - four typed claims, one of them about a run that did not exist. */}
                 <SimulationStatus
-                  solverName="scipy.integrate.solve_ivp (RK45)"
-                  status={recentRuns.length > 0 ? "COMPLETED" : "IDLE"}
-                  convergence={recentRuns.length > 0 ? "Residual < 1e-6 across window" : "AWAITING SIMULATION"}
-                  executionTimeMs={38}
-                  lastRunLabel={simulation.activeRunId || (recentRuns[0]?.label ?? "NONE")}
+                  solverName={simulation.solverInfo.solver}
+                  status={runsLoading ? "UNKNOWN" : solverState}
+                  convergence={null}
+                  executionTimeMs={computeMs}
+                  lastRunLabel={runsLoading ? null : held?.label ?? null}
                 />
 
                 <div className="space-y-2">
                   <div className="text-xs text-gray-400 uppercase font-bold tracking-wider">
                     Recent Immutable Run Artifacts:
                   </div>
-                  {recentRuns.length > 0 ? (
+                  {runsLoading ? (
+                    <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center text-xs text-zinc-400 font-mono">
+                      READING RUN REGISTRY…
+                    </div>
+                  ) : recentRuns.length > 0 ? (
                     recentRuns.map((r, i) => (
                       <Link
                         key={i}
@@ -839,7 +899,7 @@ export default function CommandCenterWorkspace() {
                     ))
                   ) : (
                     <div className="p-4 rounded-xl bg-white/[0.02] border border-white/[0.06] text-center text-xs text-zinc-400 font-mono">
-                      NO IMMUTABLE RUN ARTIFACTS RECORDED
+                      {runsError ? "RUN REGISTRY UNREADABLE - no list of runs was returned" : "NO IMMUTABLE RUN ARTIFACTS RECORDED"}
                     </div>
                   )}
                 </div>
