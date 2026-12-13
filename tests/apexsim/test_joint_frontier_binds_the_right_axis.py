@@ -140,13 +140,13 @@ def test_the_arb_sign_follows_the_axle_the_lap_is_sensitive_to(track_id):
     stiffer = _run(track_id, roll_stiffness_front_nm_per_rad=2250.0)[2].lap_time_s
     delta = stiffer - base
     if rear_gain > front_gain:
-        assert delta < 0.0, (
+        assert stiffer < base, (
             f"{track_id}: one per cent more rear grip is worth {rear_gain:.4f} s against "
             f"{front_gain:.4f} s at the front, so the car is rear-limited and a stiffer front bar "
             f"should gain time, and it lost {delta:+.4f} s"
         )
     else:
-        assert delta > 0.0, (
+        assert stiffer > base, (
             f"{track_id}: one per cent more front grip is worth {front_gain:.4f} s against "
             f"{rear_gain:.4f} s at the rear, so the car is front-limited and a stiffer front bar "
             f"should cost time, and it gained {-delta:+.4f} s"
