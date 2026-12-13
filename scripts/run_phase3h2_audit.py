@@ -9,6 +9,11 @@ Executes:
 6. Generates all 6 JSON data files and 6 Markdown reports.
 """
 
+# NOTE (13 Dec 2026): this producer currently emits mixed-vintage prose - later replay values
+# beside older comparison text. Do not run it to produce a published artifact until the
+# post-release Phase 3H refresh. The rendered pages carry the same notice.
+# No logic, literal or template in this file has been changed.
+
 from datetime import datetime, timezone
 import hashlib
 import json
