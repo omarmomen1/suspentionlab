@@ -53,7 +53,7 @@
         "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
         "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
         "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
-        "src/suspensionlab/physics/lap_sim.py": "a189f9fd63798fe08f031f6c7d3c99ec5868687b3e0f52a521c3615ea1d7be0b",
+        "src/suspensionlab/physics/lap_sim.py": "12827485450f15c4d3dbe377e6af5a42f533be596f80a5c1d4ea3326e6f33b8a",
         "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
         "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
         "src/suspensionlab/physics/magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "wave_open_circuit_no_verdict_previous_hashes": {
+            "src/suspensionlab/physics/lap_sim.py": "a189f9fd63798fe08f031f6c7d3c99ec5868687b3e0f52a521c3615ea1d7be0b"
+        },
+        "wave_open_circuit_no_verdict_notes": "Re-certification, single-purpose: on an open circuit the run left solver_converged True even though nothing iterated - one forward pass, one backward pass, no seam to close and no residual to measure - and the page printed CONVERGED beside it. That is the sentence a reader treats as permission to trust the number. The field is now None on that path, the dataclass default is None so a forgetful path cannot claim convergence, and the serialiser passes None through instead of coercing it to False. Closed circuits are unchanged and still earn their True on the residual, which the third test in tests/test_open_circuit_carries_no_verdict.py pins: if that ever stops being true, the change is wrong and the test says so. The wire gains verdict_basis for the null case. No lap time, load or other solver output changed on any path.",
         "wave_joint_frontier_solve_previous_hashes": {
             "tests/apexsim/golden/engine_defaults.json": "e9393308f7e5fa8a84872ec54a4d904652858f116aa3cdb0d486034f4e8e6a8a",
             "tests/apexsim/test_golden_engine_defaults.py": "291bb84809905883303915bd29d03a6b3a54deb4398521a26f0a31b16b71525e"
