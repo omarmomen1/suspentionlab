@@ -48,8 +48,8 @@
         "src/suspensionlab/physics/handling_analysis.py": "d71b52df59ebc183a1ea0f2e3dcd9a995df69a6bac38393b28cf71109a570da9",
         "src/suspensionlab/physics/handling_model.py": "9c12ebc801d1fbf89e50e35d4ec761257a8938af4adc97ee98b72f43dfc2e27c",
         "src/suspensionlab/physics/hil_interface.py": "92d34d0ec48d78fe6771b5eaec38ed894945bb2c6ec332ac5ab9b0eb92da3c6e",
-        "src/suspensionlab/physics/kinematics.py": "67922fba2e8f430339ebea8b1a7b18eecae4bec3af99273883fa4c6314139a77",
-        "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656",
+        "src/suspensionlab/physics/kinematics.py": "b798bb24699c5815e1f839a682b8ededdedad615ce8254b45b81e363366da2d0",
+        "src/suspensionlab/physics/kinematics_facade.py": "b2a70e0ee9c0a3066aadceb0202140b2551769aa6631a48297b56cd1446baa7e",
         "src/suspensionlab/physics/kinematics_sensitivity.py": "21ec2eaa13fbaca1a9336a31e328f0d52f4fc5e1b30ad8ca7232bda626921f12",
         "src/suspensionlab/physics/kinematics_tensor_lut.py": "67136ae863b4e3c70bb4c8f51cd1d04536ba808273adec22da4e889f18477a63",
         "src/suspensionlab/physics/lap_delta.py": "577b82190f658d0102540e42429dd1e88c9b2a9d1657aba53cfc938a46be1f5d",
@@ -98,6 +98,11 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "kinematics_none_static_alignment_previous_hashes": {
+            "src/suspensionlab/physics/kinematics.py": "67922fba2e8f430339ebea8b1a7b18eecae4bec3af99273883fa4c6314139a77",
+            "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656"
+        },
+        "kinematics_none_static_alignment_notes": "Re-certification, single-purpose: the native binding carries explicit is_none() guards for static_camber_deg and static_toe_deg, so an unset alignment is an intended contract, but the Python facade passed that None through to float() on a list and raised TypeError, and the model filled an unset alignment with a zero vector instead of leaving it unset. Both now keep None as None. Two files moved: kinematics.py and kinematics_facade.py. Nothing else in either file changed, no coefficient moved and no solver path was touched. The behaviour is latent rather than live: both production entry points take validated Pydantic input where these fields default to 0.0, so no HTTP request can deliver None today. Numeric-assertion ceiling unchanged at 1712; nothing paid down to make room.",
         "wave_open_circuit_no_verdict_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "a189f9fd63798fe08f031f6c7d3c99ec5868687b3e0f52a521c3615ea1d7be0b"
         },
