@@ -19,11 +19,16 @@ from suspensionlab.physics.lap_sim import KNOWN_BUILTIN_TRACKS, get_builtin_trac
 
 
 def test_an_unknown_track_name_raises_and_names_the_known_ones():
+    # "ref-nurburgring-gp" rather than a nonsense string: it is shaped exactly like the ids the app
+    # sends, and it is not one of the ids lap_sim resolves, so it exercises the case that matters -
+    # an id the page could plausibly ask for and the solver does not have. The two ApexSim ids that
+    # used to land in the fallback, ref-spa-francorchamps and ref-silverstone-gp, now resolve to the
+    # real circuits, so they can no longer stand in for an unknown name here.
     with pytest.raises(ValueError) as excinfo:
-        get_builtin_track("ref-silverstone-gp")
+        get_builtin_track("ref-nurburgring-gp")
 
     message = str(excinfo.value)
-    assert "ref-silverstone-gp" in message
+    assert "ref-nurburgring-gp" in message
     for name in ("spa", "silverstone", "monza"):
         assert name in message
 
