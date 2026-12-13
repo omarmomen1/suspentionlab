@@ -2007,7 +2007,37 @@ class ClosedLoopSimResult:
     arb_balance:          float = 0.0
     avg_power_kw:         float = 0.0
     terminal_velocity_kmh: float = 0.0
-    solver_converged:     bool = True
+    solver_converged:     Optional[bool] = None
+
+    @property
+    def verdict_basis(self) -> str:
+        """Why this run does or does not carry a convergence verdict, in one sentence.
+
+        The page shows this beside NO VERDICT. A None with no explanation is a shrug, and the
+        explanation is the part a reader needs: whether nothing iterated, or something iterated and
+        missed.
+        """
+        if self.solver_converged is None:
+            return (
+                "No convergence verdict applies to this run: the circuit is open, so there is no "
+                "seam to close and the solver makes a single forward/backward pass. Nothing "
+                "iterated, so there is nothing that could have converged. The lap time is a model "
+                "output, not a solved equilibrium."
+            )
+        residual = self.closure_residual_ms
+        residual_text = "not recorded" if residual is None else f"{float(residual):.4f} m/s"
+        tolerance = self.cyclic_tolerance_ms
+        tolerance_text = "not recorded" if tolerance is None else f"{float(tolerance)} m/s"
+        if self.solver_converged:
+            return (
+                f"Cyclic closure converged: |v(0) - v(end)| = {residual_text} after "
+                f"{int(self.cyclic_passes_used)} pass(es), against a tolerance of {tolerance_text}."
+            )
+        return (
+            f"Cyclic closure did not converge: |v(0) - v(end)| = {residual_text} after "
+            f"{int(self.cyclic_passes_used)} pass(es), against a tolerance of {tolerance_text}. "
+            f"The reported lap time is not a converged closed-loop lap."
+        )
     lap_completed:        bool = True
     solver_warnings:      List[str] = field(default_factory=list)
     # The number solver_converged was judged on: |v(0) - v(end)| measured before the cyclic ends are
@@ -2054,12 +2084,15 @@ class ClosedLoopSimResult:
             "corner_opportunities": self.corner_opportunities,
             "setup_surface":        self.setup_surface,
             # Wave 14: a diverged or incomplete solve must never read as a lap.
-            "solver_converged":     bool(self.solver_converged),
+            "solver_converged":     (
+                None if self.solver_converged is None else bool(self.solver_converged)
+            ),
             "closure_residual_ms":  self.closure_residual_ms,
             "cyclic_passes_used":   int(self.cyclic_passes_used),
             "cyclic_tolerance_ms":  float(self.cyclic_tolerance_ms),
             "lap_completed":        bool(self.lap_completed),
             "solver_warnings":      list(self.solver_warnings),
+            "verdict_basis":        self.verdict_basis,
         }
 
 
@@ -2321,8 +2354,13 @@ def simulate_lap(
                 "The reported lap time is not a converged closed-loop lap."
             )
     else:
+        # No seam, no residual, no passes to converge: there is no verdict to give. True here was
+        # the page printing CONVERGED over a single forward/backward pass that never iterated, which
+        # is the one claim a reader takes as "this number can be trusted".
+        solver_converged = None
         solver_warnings.append(
-            "Open circuit: no cyclic closure is required, single forward/backward pass."
+            "Open circuit: no cyclic closure is required, single forward/backward pass. No "
+            "convergence verdict applies, because nothing iterated."
         )
 
     lap_completed = True
