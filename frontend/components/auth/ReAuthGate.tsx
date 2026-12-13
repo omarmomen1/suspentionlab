@@ -21,7 +21,16 @@ import type { ReactNode } from "react";
  * `display: contents` keeps the wrapper out of layout: the app shell's flex and grid parents see the
  * same children they saw before, so nothing moves when this is added.
  */
-export default function ReAuthGate({ hidden, children }: { hidden: boolean; children: ReactNode }) {
+export default function ReAuthGate({
+  hidden,
+  // Optional, as React's own PropsWithChildren makes it: the gate is a wrapper, and wrapping nothing
+  // is not an error. Declaring it required made `createElement(Gate, { hidden }, child)` fail to
+  // typecheck, because createElement's props parameter is typed as the whole prop object.
+  children,
+}: {
+  hidden: boolean;
+  children?: ReactNode;
+}) {
   return (
     <div
       data-testid="reauth-gated-content"
