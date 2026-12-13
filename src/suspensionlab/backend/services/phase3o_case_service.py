@@ -62,12 +62,12 @@ class Phase3OCaseService:
     # Wave 5A re-certification: docs/phase3*_preregistration_manifest.json was
     # re-certified after the magic_formula.py PKY1 fix (original hash preserved
     # in the manifest's wave5a_recertification block). Previous: 26e30aa08800f4756b7f219f736daddfd481ece9f5a2831469602e959631b88c
-    PROTOCOL_SHA256 = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 407477e5...
+    PROTOCOL_SHA256 = "d5cb1f1adc5fa2c451f052f49dfedf34c0f43456423535fc8afb41ed603b77a0"  # maneuver_verdict_basis re-certification: the manifest now records, against its dynamic_lap_sim.py pin, that the pin is knowingly behind the module and what ends that; previous d114c27b...
     HISTORICAL_PROTOCOL_VERSION = "1.0.0-frozen"
     HISTORICAL_PROTOCOL_SHA256 = "1704bbf7213bc85064b6e60b2a6745589b3b01a6d3a59b2b2cd9630f99e81100"  # wave_tyre_14dof_utilisation re-certification (dynamic_lap_sim.py); previous 407477e5...
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",  # Maneuver verdict basis re-certification: #666 added five disclosure keys to the transient maneuver result and moved no coefficient, threshold, branch or solver step; previous 0a1968af...; before that the downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
         "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
@@ -182,6 +182,28 @@ class Phase3OCaseService:
             "phase3n_evidence": cls.phase3n_evidence(),
             "firewall_status": "HOLDOUTS_SEALED",
         }
+
+    @classmethod
+    def protected_physics_status(cls) -> Dict[str, str]:
+        """Per protected file: "match", "modified" (bytes differ) or "missing" (not found).
+
+        The same comparison verify_pre_execution_integrity makes, on its own. That method also
+        hashes the licensed dataset, so its only caller skips on every CI path and the physics
+        comparison inside it never ran there: the pin it compared sat stale for weeks with
+        nothing in a position to notice. This one needs nothing but the module bytes, so a test
+        can reach it. A missing file is an environment problem, not tampering, and must never be
+        reported as a modification.
+        """
+        base_dir = cls.PROJECT_ROOT / "src" / "suspensionlab" / "physics"
+        out: Dict[str, str] = {}
+        for filename, expected_sha in cls.PROTECTED_PHYSICS.items():
+            file_path = base_dir / filename
+            if not file_path.exists():
+                out[filename] = "missing"
+                continue
+            actual_sha = hashlib.sha256(file_path.read_bytes()).hexdigest().lower()
+            out[filename] = "match" if actual_sha == expected_sha.lower() else "modified"
+        return out
 
     @classmethod
     def execute_simulation(

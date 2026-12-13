@@ -152,6 +152,15 @@
     "universal_identifiability_claimed": false
   },
   "governance_classification": "FROZEN_PRE_REGISTRATION_PROTOCOL",
+  "maneuver_verdict_basis_recertification": {
+    "cycle": "MANEUVER_VERDICT_BASIS",
+    "timestamp_iso": "2026-12-13T12:30:00.000000+00:00",
+    "reason": "dynamic_lap_sim.py moved from 0a1968af to 8350d784 when #666 added five disclosure keys to the transient maneuver result (solver_converged, verdict_basis, closure_residual_ms, cyclic_passes_used, cyclic_tolerance_ms). No coefficient, threshold, branch condition, solver step or arithmetic moved, so nothing this protocol asserts moved. This manifest's pin was the one place the change was never recorded, and no test reads this key, so it drifted unnoticed until a pin audit on 2026-12-13. The pin now names the bytes the module has; tests/test_protected_physics_pins_are_current_or_recorded.py fails if it drifts again.",
+    "previous_hashes": {
+      "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"
+    },
+    "commit": "MANEUVER_VERDICT_BASIS"
+  },
   "metrics_and_governance_rules": {
     "bootstrap_configuration": {
       "algorithm": "PAIRED_MOVING_BLOCK_BOOTSTRAP",
@@ -253,7 +262,7 @@
   ],
   "protected_physics_manifest": {
     "brake_distribution.py": "15338e921252e35afc9ee543fdb996464e4784b36e1ce18e05c8832e392a57ea",
-    "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",
+    "dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",
     "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
     "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",
     "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209"

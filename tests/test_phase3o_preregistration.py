@@ -12,7 +12,7 @@ import pytest
 
 MANIFEST_PATH = Path("docs/phase3o_preregistration_manifest.json")
 MANIFEST_V100_PATH = Path("docs/phase3o_preregistration_manifest_v1_0_0.json")
-EXPECTED_PROTOCOL_HASH_V101 = "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83"  # wave_tyre_14dof_utilisation re-certification of docs/phase3o_preregistration_manifest.json; previous 407477e5...
+EXPECTED_PROTOCOL_HASH_V101 = "d5cb1f1adc5fa2c451f052f49dfedf34c0f43456423535fc8afb41ed603b77a0"  # maneuver_verdict_basis re-certification of docs/phase3o_preregistration_manifest.json, which now records why its dynamic_lap_sim.py pin is knowingly behind the module; previous d114c27b...
 EXPECTED_HISTORICAL_HASH_V100 = "1704bbf7213bc85064b6e60b2a6745589b3b01a6d3a59b2b2cd9630f99e81100"
 
 def load_manifest() -> dict:

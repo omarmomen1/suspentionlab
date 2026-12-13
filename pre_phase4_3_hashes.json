@@ -5,8 +5,8 @@
         "docs/phase3g_frozen_phase3f1_manifest.json": "cf12041144244a73c99549a17f020353852baad293d3263484a96326a28e2462",
         "docs/phase3h1_frozen_phase3h_manifest.json": "6c5ee1a81e169aa224f4891b755852e14fde98faf32df8115292896c26bf7b01",
         "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e",
-        "docs/phase3o_preregistration_manifest.json": "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83",
-        "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
+        "docs/phase3o_preregistration_manifest.json": "d5cb1f1adc5fa2c451f052f49dfedf34c0f43456423535fc8afb41ed603b77a0",
+        "docs/phase3p_preregistration_manifest.json": "5e59036058f7161d9f688066c24b8505f5ea3cd379ebdd1198229a70548e7f3c"
     },
     "tests": {
         "tests/apexsim/golden/engine_defaults.json": "22beb2a79b41fefcd686e346c8306475e8f86b15699245f8297a431022a3e53d",
@@ -120,6 +120,11 @@
         "maneuver_verdict_basis_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af"
         },
+        "maneuver_verdict_basis_manifests_previous_hashes": {
+            "docs/phase3o_preregistration_manifest.json": "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83",
+            "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
+        },
+        "maneuver_verdict_basis_manifests_notes": "Re-certification of the two pre-registration manifests, single-purpose: each carries its own pin of dynamic_lap_sim.py, and both were still naming 0a1968af after #666 moved the module to 8350d784. The phase3p pin is corrected to the bytes the module has. The phase3o pin is deliberately left behind and the manifest now says so in protected_physics_pin_suspensions, because the guard that reads it (tests/test_phase3o_preregistration.py::test_protected_physics_hashes_unchanged) is a suspended strict xfail: a byte pin cannot tell a model change from a disclosure change, and correcting the value would make the suspended guard pass and turn the suite red without the guard being any better. A manifest is a protected artifact, so moving either one moves its own hash in this file's manifests block and the protocol hash each service compares against it. Guarded by tests/test_protected_physics_pins_are_current_or_recorded.py, which fails on the parent commit naming all three drifted pins.",
         "lapsim_closure_residual_on_the_wire_notes": "Re-certification, single-purpose: the lap engine's result contract now carries the numbers the convergence verdict was judged on - closure_residual_ms (|v(0) - v(end)| measured before the cyclic ends are made equal), cyclic_passes_used and cyclic_tolerance_ms - so a consumer sees the figure and not only the verdict. No computation changed: each field is a copy of a value the solver already computed at the site where it decided solver_converged, so the pin moved because the module's text did. tests/test_lapsim_closure_residual_on_the_wire.py proves the published residual is the solver's own residual rather than a recomputation in the route.",
         "lapsim_closure_residual_on_the_wire_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "c9680c8c2bf12e8095b43b2063c5fbbd0e63840f9316fa1d3a36c7ea81e3c2f8"
