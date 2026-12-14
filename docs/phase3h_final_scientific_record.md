@@ -189,8 +189,11 @@ The following discrepancies remain documented and unresolved in the frozen basel
    - Future phases (Phase 3I) must formally pre-register these terms in the production ledger rather than silently absorbing them.
 2. **High-Speed Aerodynamic Drag vs Grade Topography Decoupling**:
    - In HighSpeed S-Curves ($t \in [54.0, 63.0]\text{ s}$), CF_K (measured torque replay) yields $V_x\text{ RMSE} = 2.818\text{ m/s}$, while zeroing aerodynamic drag (CF_P) drops error to $1.956\text{ m/s}$ and zeroing road grade (CF_Q) drops error to $2.460\text{ m/s}$.
-   - This indicates that remaining velocity error under measured torque is predominantly governed by the aerodynamic force coefficient ($C_d = 0.950$) and the GPS/LiDAR road grade angle profile ($\theta_{\text{grade}} \approx +3.83\%$).
-3. **Discrete Shift Timing Jitter ($11\text{ ms}$)**:
+   - This shows the sensitivity of the remaining error to two model terms: the aero drag term and the GPS/LiDAR road grade angle profile ($\theta_{\text{grade}} \approx +3.83\%$). It establishes what the fit depends on in the model, not what caused the error in the car.
+   - The drag term's coefficient is not established in this repo. The $C_d = 0.950$ named here previously is the default `cd_base` of `NonlinearGroundEffectConfig` (`src/suspensionlab/physics/suspension_aero_coupling.py:79`), the configuration of a branch this run never calls. The AFFINE path this run does evaluate computes its drag coefficient as `cd_base` 1.1 plus a ride-height term (`:318`, `:449-453`), which at the mean ride height this run reports for its baseline window, 29.7 mm, gives 1.011 before the yaw term. No measurement of this car's drag exists in this repo or in this dataset, so the aero share of the drop above is the sensitivity of an assumed term.
+3. **Aero Drag Attribution Withdrawn (2026-12-14)**:
+   - The aero drag share of the HighSpeed S-Curves error was previously attributed to a named drag coefficient ($C_d = 0.950$). That coefficient is not the one this run evaluates, and the drag term itself is built from dataclass defaults with no citation and no test data behind them, so the share measures an assumed term rather than this car's drag. The pre-withdrawal text is in git history, in this file as it stood at commit b90407d6.
+4. **Discrete Shift Timing Jitter ($11\text{ ms}$)**:
    - The endogenous upshift trigger occurs at $12.711\text{ s}$, compared to the authentic vehicle upshift trigger at $12.700\text{ s}$ (an offset of $+0.011\text{ s}$). This jitter is well within the pre-registered tolerance of $\pm 0.050\text{ s}$, but reflects the absence of predictive driver shift anticipation.
 
 ---
