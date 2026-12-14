@@ -239,8 +239,37 @@ class VehicleInput(BaseModel):
 # Helpers
 # ─────────────────────────────────────────────────────────────────────────────
 
+_COUPLING_REFUSAL = (
+    "use_coupling is not available: the coupled iteration needs a vehicle whose aero map is "
+    "verified against ride height, and no profile this API can express declares one. Every "
+    "vehicle here is built from one static cl_base/cd_base pair, so coupling would apply a "
+    "race-car aero map to the vehicle that was sent. Omit use_coupling, or supply a measured "
+    "ride-height aero map through a profile that declares it."
+)
+
+
+def _refuse_coupled_iteration(use_coupling: Any) -> None:
+    """Fail closed on the coupled iteration, wherever the request expresses it.
+
+    Two paths reach the solver: routes that parse a `VehicleInput` (through `_build_vehicle`) and
+    `/lap-sim/simulate`, which hands a plain dict to the QSS solver. A guard on one of them is not
+    a guard, so both call this.
+    """
+    if use_coupling:
+        raise HTTPException(422, _COUPLING_REFUSAL)
+
+
 def _build_vehicle(vehicle_input: Optional[VehicleInput]) -> LapSimVehicle:
     """Construct a LapSimVehicle from API input overrides."""
+    # Fail closed on the coupled iteration. It evaluates a ride-height-dependent aero map, and no
+    # vehicle this API can express owns one: every profile here is a single static cl_base/cd_base
+    # pair, so turning coupling on applies a race-car aero map (the AeroMap default is cl 2.20 /
+    # cd 0.90 over 1.60 m2) to whatever vehicle was sent. The frontend never sets this flag, so
+    # refusing it costs no product surface; a direct API caller can, and a client-side default is
+    # not a guard.
+    if vehicle_input is not None:
+        _refuse_coupled_iteration(vehicle_input.use_coupling)
+
     mp = MassProperties()
     ae = AeroMap()
     pt = PowertrainModel()
@@ -727,6 +756,13 @@ async def simulate_lap_endpoint(
       - Telemetry CSV / data: [{time_s, speed_ms, lat_g}]
       - Vehicle & Suspension parameters
     """
+    # Refused before any track or vehicle work: /simulate hands the vehicle to the solver as a
+    # plain dict, so it never passes through _build_vehicle and needs the same refusal here.
+    _refuse_coupled_iteration(request_data.get("use_coupling"))
+    _vehicle_payload = request_data.get("vehicle")
+    if isinstance(_vehicle_payload, dict):
+        _refuse_coupled_iteration(_vehicle_payload.get("use_coupling"))
+
     # 1. Track resolution
     mode_arg = str(request_data.get("mode", "")).lower().strip()
     track_arg = request_data.get("track", "spa")
