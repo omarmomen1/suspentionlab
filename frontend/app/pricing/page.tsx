@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Check, Zap, Shield, Building2, ArrowRight, ExternalLink } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { sameSoldPlan } from "../../lib/planNames";
+import { PRICING_PATH, resolvePurchaseLink } from "../../lib/gumroadLinks";
 
 const PLANS = [
   {
@@ -96,8 +97,12 @@ const FAQS = [
 export default function PricingPage() {
   const { user } = useAuth();
   const currentPlanKey = (user?.plan || "FREE").toUpperCase();
-  const gumroadProUrl = process.env.NEXT_PUBLIC_GUMROAD_PRO_URL?.trim() || "";
-  const gumroadTeamUrl = process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL?.trim() || "";
+  // Fail closed. A tier shows a Gumroad button only when the configured product is
+  // one the API can honour for that purchase: a Pro link must be the per-seat Pro
+  // product, a team link the per-seat Team Pass this page sells. Anything else,
+  // including the ten-seat fixed bundle, falls through to the card's /pricing link.
+  const gumroadProUrl = resolvePurchaseLink("pro", process.env.NEXT_PUBLIC_GUMROAD_PRO_URL);
+  const gumroadTeamUrl = resolvePurchaseLink("team", process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL);
 
   return (
     <div className="min-h-full bg-black pt-[44px]">
@@ -146,9 +151,9 @@ export default function PricingPage() {
             }
 
             const showProGumroad =
-              !isCurrentPlan && !isEnterpriseUser && plan.planKey === "PRO" && Boolean(gumroadProUrl);
+              !isCurrentPlan && !isEnterpriseUser && plan.planKey === "PRO" && gumroadProUrl !== PRICING_PATH;
             const showTeamGumroad =
-              !isCurrentPlan && plan.planKey === "ENTERPRISE" && Boolean(gumroadTeamUrl);
+              !isCurrentPlan && plan.planKey === "ENTERPRISE" && gumroadTeamUrl !== PRICING_PATH;
 
             return (
               <div

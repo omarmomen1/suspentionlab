@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signInHref } from "../lib/signInHref";
 import { claimAccessChip, releaseAccessChip } from "../lib/compactAccessChip";
+import { PRICING_PATH, resolvePurchaseLink } from "../lib/gumroadLinks";
 
 interface PlanGateProps {
   required: "PRO" | "ENTERPRISE";
@@ -88,6 +89,29 @@ export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string
  * sentence. When one page needs words the others cannot honestly say, the page passes them in - see
  * docs/ui-copy-rules.md, which also covers why a string may only be as specific as the state behind it.
  */
+const UPGRADE_CTA_CLASS =
+  "inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors";
+
+/**
+ * The upgrade button. It links out to Gumroad only when the resolver returned a
+ * checkout this button is allowed to sell; /pricing renders as an internal link so
+ * a buyer is never sent to a listing that cannot honour the purchase.
+ */
+function PurchaseLink({ href, label }: { href: string; label: string }) {
+  if (href === PRICING_PATH) {
+    return (
+      <Link href={PRICING_PATH} className={UPGRADE_CTA_CLASS}>
+        {label}
+      </Link>
+    );
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={UPGRADE_CTA_CLASS}>
+      {label}
+    </a>
+  );
+}
+
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
   const { user, loading, entitlement, entitlementOutcome, sessionExpired, retryEntitlement } = useAuth();
   const pathname = usePathname();
@@ -97,6 +121,12 @@ export default function PlanGate({ required, children, overlay = false, compact 
   const ownsChip = claimAccessChip(pathname ?? "", chipId.current);
   useEffect(() => () => releaseAccessChip(pathname ?? "", chipId.current), [pathname]);
   const requiredLevel = PLAN_LEVELS[required] ?? 1;
+  // Fail closed: a purchase button renders a checkout only when the configured
+  // product is one the API can honour for that button, otherwise it goes to
+  // /pricing. The team button sells Team Pass per seat, so the ten-seat fixed
+  // bundle is refused even though the server table knows it.
+  const proCheckoutHref = resolvePurchaseLink("pro", process.env.NEXT_PUBLIC_GUMROAD_PRO_URL);
+  const teamCheckoutHref = resolvePurchaseLink("team", process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL);
   // A paywall is only allowed after the server has actually answered. An unresolved or
   // failed entitlement check is not an answer: a paying customer must never be shown
   // "PRO REQUIRED" because a request was slow or the check fell over.
@@ -309,39 +339,9 @@ export default function PlanGate({ required, children, overlay = false, compact 
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
         {required === "ENTERPRISE" ? (
-          process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL ? (
-            <a
-              href={process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-            >
-              Unlock Team Pass ($499 per seat/yr) -&gt;
-            </a>
-          ) : (
-            <Link
-              href="/pricing"
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-            >
-              Unlock Team Pass ($499 per seat/yr) -&gt;
-            </Link>
-          )
-        ) : process.env.NEXT_PUBLIC_GUMROAD_PRO_URL ? (
-          <a
-            href={process.env.NEXT_PUBLIC_GUMROAD_PRO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-          >
-            Unlock Pro Pass on Gumroad ($79/mo) -&gt;
-          </a>
+          <PurchaseLink href={teamCheckoutHref} label="Unlock Team Pass ($499 per seat/yr) ->" />
         ) : (
-          <Link
-            href="/pricing"
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-          >
-            Unlock Pro Pass on Gumroad ($79/mo) -&gt;
-          </Link>
+          <PurchaseLink href={proCheckoutHref} label="Unlock Pro Pass on Gumroad ($79/mo) ->" />
         )}
         {!user && (
           <Link

@@ -251,7 +251,7 @@ KNOWN_GUMROAD_PRODUCTS: tuple[KnownGumroadProduct, ...] = (
     KnownGumroadProduct(
         product_id="x-z05JyRsxJ_druSGL6fRQ==",
         plan=PlanTier.PRO,
-        name="pro",
+        name="SuspensionLab Studio - Pro Engineer Pass (earlier listing, still on sale at $50)",
         permalinks=("sltma",),
     ),
 )
