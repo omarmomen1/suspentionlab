@@ -1077,8 +1077,8 @@ def run_phase3h_audit():
             "justification": "Replaying measured engine torque with proper gear multiplication reduces RMSE significantly. The simulator severely under-predicts tractive torque due to gear ratio clamping.",
         },
         "aerodynamic_drag": {
-            "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Zero aero drag reduces RMSE from 4.482 m/s to 2.365 m/s (47.2% error reduction) and accounts for 144.6 kJ of retarding work.",
+            "classification": "NOT SUPPORTED",
+            "justification": "The drag force in this run is computed from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area 1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds no measurement of this car's drag. Zeroing it reduces the model's RMSE from 4.482 m/s to 2.365 m/s, which measures the sensitivity of the fit to an assumed term and does not establish drag as a cause of the discrepancy in the car.",
         },
         "road_grade_gravity": {
             "classification": "PRIMARY CONTRIBUTOR",
@@ -1240,7 +1240,7 @@ $$m \\cdot \\left(\\frac{{du}}{{dt}} - r \\cdot v\\right) = \\sum F_{{x, \\text{
 | Longitudinal Term | Mean Force | Total Work Over 9.0s | Cumulative $\\Delta V_x$ Effect | Contributor Status |
 | :--- | :---: | :---: | :---: | :--- |
 | **Powertrain Axle Drive Torque** | $+839.3\\text{{ N}}$ (sim) vs $+3298.5\\text{{ N}}$ (meas) | $+191.3\\text{{ kJ}}$ | Under-delivers by $-8.18\\text{{ m/s}}$ | **`PRIMARY CONTRIBUTOR`** |
-| **Aerodynamic Drag ($F_{{\\text{{drag}}}}$)** | $-637.2\\text{{ N}}$ | $-144.6\\text{{ kJ}}$ | $-3.75\\text{{ m/s}}$ | **`PRIMARY CONTRIBUTOR`** |
+| **Aerodynamic Drag ($F_{{\\text{{drag}}}}$)** | $-637.2\\text{{ N}}$ (model term) | $-144.6\\text{{ kJ}}$ | $-3.75\\text{{ m/s}}$ | **`NOT SUPPORTED`** |
 | **Road Grade Gravity ($F_{{\\text{{grade}}}}$)** | $-563.4\\text{{ N}}$ ($+3.83\\%$ uphill) | $-126.2\\text{{ kJ}}$ | $-3.38\\text{{ m/s}}$ | **`PRIMARY CONTRIBUTOR`** |
 | **Lateral Scrub & Coriolis ($m \\cdot u \\cdot r \\cdot v$)** | $-161.2\\text{{ N}}$ | $-37.0\\text{{ kJ}}$ | $-0.95\\text{{ m/s}}$ | **`MINOR CONTRIBUTOR`** |
 | **Rolling Resistance ($F_{{\\text{{rr}}}}$)** | $0.0\\text{{ N}}$ (sim) | $0.0\\text{{ kJ}}$ | $0.00\\text{{ m/s}}$ | **`NOT SUPPORTED`** |
@@ -1263,13 +1263,24 @@ $$m \\cdot \\left(\\frac{{du}}{{dt}} - r \\cdot v\\right) = \\sum F_{{x, \\text{
 
 ### 4. Forensic Determination
 1. The error does **NOT** stem from braking.
-2. The error stems from a **three-way compound interaction**:
+2. In the simulation the net deceleration comes from a **three-way compound interaction**, and the drag share of it is an assumed term rather than a measured one (section 6):
    - The simulator transmission ratio clamps to $gr = 4.2$ instead of the measured total ratio $13.585$, starving axle torque to $268.4\\text{{ Nm}}$ ($839.3\\text{{ N}}$ tractive force).
    - The vehicle faces a steep **$+3.83\\%$ uphill road grade** extracting $-563.4\\text{{ N}}$ of continuous gravity retarding force.
-   - The vehicle faces **$-637.2\\text{{ N}}$ of aerodynamic drag** at $28\\text{{ m/s}}$.
+   - The simulated car's drag term averages **$-637.2\\text{{ N}}$** over the window. That force is computed from a drag coefficient and a $1.6\\text{{ m}}^2$ frontal area that are model assumptions, and the real car's drag is not measured in this dataset, so the force the real car faced is unknown.
    - Because $839.3\\text{{ N}} < (563.4\\text{{ N}} + 637.2\\text{{ N}} = 1200.6\\text{{ N}})$, the simulated car has negative net acceleration and slows down by $-4.28\\text{{ m/s}}$, while the real car produced enough tractive force ($3298.5\\text{{ N}}$) to accelerate uphill.
 
-{attitude_join_md}""")
+{attitude_join_md}
+
+---
+
+### 6. Aero drag attribution: withdrawn 2026-12-14
+
+The aero drag row in section 2 was classified `PRIMARY CONTRIBUTOR` until this revision. It is now `NOT SUPPORTED`, and the drag figures in sections 2 and 4 are labelled as the model's own term. The force is computed from dataclass defaults in `src/suspensionlab/physics/suspension_aero_coupling.py` - `cd_base` 1.1 with a ride-height sensitivity, over `frontal_area` 1.6 m2 (:317-320) - with no citation, no table and no test data behind them. No measurement of this car's drag exists in this repo or in this dataset.
+
+So the force balance in section 4 is a true statement about the simulation and not a statement about the car: the simulated car decelerates because its assumed drag term is large, and how large that term should be is not established here. The $-3.75\\text{{ m/s}}$, the $-144.6\\text{{ kJ}}$ and the $-2.117\\text{{ m/s}}$ RMSE reduction in sections 2 and 3 all measure that assumed term.
+
+The pre-withdrawal text is in git history, in this file as it stood at commit b90407d6.
+""")
     print(f"Generated {LONGITUDINAL_FORENSIC_MD.name}")
 
     # 1b. docs/phase3h_aero_model_disclosure.md
@@ -1377,7 +1388,7 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 | Subsystem / Mechanism | Epistemic Classification | Quantitative Impact |
 | :--- | :---: | :--- |
 | **Powertrain Tractive Under-Delivery** | **`PRIMARY CONTRIBUTOR`** | Axle torque under-delivered by $786.5\\text{{ Nm}}$ ($74.6\\%$); transmission ratio clamped to 4.2 vs 13.585. |
-| **Aerodynamic Drag ($F_{{drag}}$)** | **`PRIMARY CONTRIBUTOR`** | Zero aero reduces RMSE by $2.117\\text{{ m/s}}$ ($47.2\\%$ error reduction); consumes $144.6\\text{{ kJ}}$ of power. |
+| **Aerodynamic Drag ($F_{{drag}}$)** | **`NOT SUPPORTED`** | Zero aero reduces the model's RMSE by $2.117\\text{{ m/s}}$ ($47.2\\%$ error reduction); the term it removes is $144.6\\text{{ kJ}}$ computed from an assumed drag coefficient and an assumed $1.6\\text{{ m}}^2$ frontal area, not from this car's drag. Withdrawn as a cause of the discrepancy; see section 5. |
 | **Road Grade Gravity ($F_{{grade}}$)** | **`PRIMARY CONTRIBUTOR`** | Zero grade reduces RMSE by $1.694\\text{{ m/s}}$ ($37.8\\%$ error reduction); extracts $126.2\\text{{ kJ}}$ of energy. |
 | **Rolling Resistance ($F_{{rr}}$)** | **`NOT SUPPORTED`** | Inactive ($0.0\\text{{ N}}$) in baseline FWD model; zero impact on the discrepancy. |
 | **Body Coriolis Scrub ($m \\cdot u \\cdot r \\cdot v$)** | **`MINOR CONTRIBUTOR`** | Contributes $37.0\\text{{ kJ}}$ ($11.6\\%$) of chassis speed loss during transient roll reversals. |
@@ -1394,11 +1405,20 @@ $$W_{{chassis, net}} = \\\\int m \\cdot u \\cdot \\frac{{du}}{{dt}} dt = {w_chas
 **PHASE 3H GATE VERDICT: `PASS WITH FINDINGS`**
 
 - Zero production physics modifications made during Phase 3H.
-- Cause of HighSpeed S-Curves velocity drift conclusively and quantitatively decomposed across Powertrain, Aero Drag, and Uphill Grade.
+- HighSpeed S-Curves velocity drift decomposed quantitatively across the simulated force terms: powertrain under-delivery, the model's aero drag term, and uphill grade. The aero share rests on assumed coefficients (section 5), so this is a decomposition of the simulation and not a measured attribution for the car.
 
 ---
 
-{aero_domain_md}""")
+{aero_domain_md}
+
+---
+
+### 5. Aero drag attribution: withdrawn 2026-12-14
+
+The aero drag row in section 1 was classified `PRIMARY CONTRIBUTOR` until this revision. It is now `NOT SUPPORTED`. The drag force in this run is a term built from dataclass defaults in `src/suspensionlab/physics/suspension_aero_coupling.py` with no citation, no table and no test data behind them (`cl_base` 3.2, `cd_base` 1.1, `frontal_area` 1.6 m2 at :317-320), and this repo holds no measurement of this car's drag. A term with an assumed coefficient cannot establish that drag caused the discrepancy, and the $2.117\\text{{ m/s}}$ and $144.6\\text{{ kJ}}$ above are properties of that assumed term.
+
+The pre-withdrawal text is in git history, in this file as it stood at commit b90407d6.
+""")
     print(f"Generated {VALIDATION_STATUS_MD.name}")
     print("\nPhase 3H Forensic Audit Complete: All deliverables generated successfully.")
 
