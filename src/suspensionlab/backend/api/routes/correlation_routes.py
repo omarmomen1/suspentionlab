@@ -49,6 +49,12 @@ async def get_correlation_cockpit_endpoint(
     synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),
     model_params_json: Optional[str] = Query(None, description="Optional JSON string of setup parameters"),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    # This GET runs the quarter-car solver through the correlation service, so it is
+    # admitted and metered like any other solver route. It used to run with no gate and
+    # no meter: the router's require_plan(PRO) below says which page shows the feature,
+    # not that the compute behind it is free, and TRIAL sits at the same privilege level
+    # as PRO, so an evaluation account could solve here without spending a run.
+    gate: Any = Depends(solver_gate),
 ):
     """
     Primary interface for: 'How well does our virtual vehicle match the real vehicle?' (Section 1).
@@ -112,6 +118,9 @@ async def get_channel_detail_endpoint(
     sample_rate_hz: float = Query(100.0, ge=10.0, le=1000.0),
     synthetic: bool = Query(False, description="Explicitly ask for the synthetic sample trace. Never the default."),
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    # Runs the quarter-car and half-car solvers through the correlation service, so it
+    # carries the same gate and the same meter as the cockpit above.
+    gate: Any = Depends(solver_gate),
 ):
     """
     Single-channel detailed signal breakdown (Section 5):
