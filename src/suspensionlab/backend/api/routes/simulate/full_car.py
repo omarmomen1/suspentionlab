@@ -44,6 +44,17 @@ async def simulate_full_car(
         # before the solve, so a solve the proxy cut at 30 s still cost the user a run for an
         # answer they never received.
         await assert_simulation_quota(db, str(user.user_id), str(getattr(user, "plan", "FREE")))
+        # The evaluation allowance is a second budget, and this route was not spending it: a
+        # TRIAL account solved here without its trial counter moving, so the 50-run evaluation had
+        # no ceiling on this page at all. Read the budget before the work - a refusal costs
+        # nothing - and record the run only once an answer exists, exactly as the monthly meter
+        # beside it does.
+        trial_user = None
+        if getattr(user, "is_trial", False):
+            from suspensionlab.backend.services.trial_service import TrialService
+
+            await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+            trial_user = user
         pdump = payload.params.model_dump()
         # Wave 11 item 1: no silent 30% asymmetry. A default run is symmetric.
         asymmetry = pdump.pop("road_asymmetry", 1.0)
@@ -95,6 +106,9 @@ async def simulate_full_car(
         res_dict["road_asymmetry"] = float(asymmetry)
         # The answer exists, so this run is charged: once, and only now.
         await record_simulation_usage(db, str(user.user_id))
+        # The answer exists, so the evaluation run is spent: once, and only now.
+        if trial_user is not None:
+            await TrialService.record_trial_usage(db, trial_user, action="simulate", delta=1)
         return res_dict
     except HTTPException:
         raise
