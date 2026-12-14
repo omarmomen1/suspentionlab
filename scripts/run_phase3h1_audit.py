@@ -171,6 +171,59 @@ class Diagnostic3H1Simulator(DynamicLapSimulator):
         return derivs
 
 
+def build_contributor_classification(
+    gear_correction_delta_mps: float,
+    gear_correction_pct: float,
+) -> Dict[str, Dict[str, str]]:
+    """The Phase 3H.1 contributor classification, as data.
+
+    Lifted out of the audit run so the claims it makes can be asserted without the licensed dataset,
+    the simulation or the gitignored artifacts. The two gear-correction figures are passed in because
+    they are derived from this run's own counterfactuals; everything else is a judgement about what
+    the evidence supports.
+
+    ``aerodynamic_drag`` is NOT_SUPPORTED, not a contributor: the drag force in this run is computed
+    from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area
+    1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds
+    no measurement of the car's drag. Withdrawn 2026-12-14; docs/phase3h1_validation_status.md
+    section 3.
+    """
+    return {
+        "transmission_gear_clamping_discrepancy": {
+            "classification": "PRIMARY_CONTRIBUTOR",
+            "justification": (
+                "Simulator clamped gear from 3rd (physical ratio 5.6426) to 6th (ratio 4.200), "
+                f"under-delivering axle torque by 36.9%. Correcting ratio in CF_B2 drops RMSE by "
+                f"{gear_correction_delta_mps:.3f} m/s ({gear_correction_pct:.1f}%)."
+            ),
+        },
+        "synthetic_engine_torque_envelope": {
+            "classification": "SECONDARY_CONTRIBUTOR",
+            "justification": "Synthetic linear throttle relationship produces ~73.1 Nm vs 86.28 Nm measured on CAN, contributing 15.3% error at the crankshaft.",
+        },
+        "aerodynamic_drag": {
+            "classification": "NOT_SUPPORTED",
+            "justification": "The drag force in this run is computed from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area 1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds no measurement of this car's drag. Zeroing it (CF_D) reduces the model's RMSE by 2.117 m/s, which measures the sensitivity of the fit to an assumed term and does not establish drag as a cause of the discrepancy in the car.",
+        },
+        "road_grade_gravity": {
+            "classification": "PRIMARY_CONTRIBUTOR",
+            "justification": "Zero grade (CF_F) reduces RMSE by 1.694 m/s (37.8% reduction) and accounts for 126.2 kJ of gravitational resistance.",
+        },
+        "lateral_scrub_coriolis": {
+            "classification": "MINOR_CONTRIBUTOR",
+            "justification": "Kinematic body-frame coupling (m * u * r * v) contributes 37.0 kJ (11.6%) of longitudinal speed loss during roll reversals.",
+        },
+        "rolling_resistance": {
+            "classification": "NOT_SUPPORTED",
+            "justification": "Rolling resistance was already inactive (0.0 N) in baseline FWD simulation; produces 0.000 m/s delta in CF_E.",
+        },
+        "can_bus_gearratio_channel_semantics": {
+            "classification": "UNIDENTIFIABLE",
+            "justification": "Raw CAN channel value 13.585 is exactly 2.4076x physical ratio. Without original CAN DBC scaling factor, raw channel scaling is unidentifiable, but physical kinematic ratio N_total = 5.6426 is directly confirmed.",
+        },
+    }
+
+
 def run_phase3h1_audit():
     print("=" * 80)
     print("SUSPENSIONLAB PRO — PHASE 3H.1 AUDIT ENGINE")
@@ -602,40 +655,9 @@ def run_phase3h1_audit():
     _gear_correction_delta_mps = _cf_a_rmse - _cf_b2_rmse
     _gear_correction_pct = _gear_correction_delta_mps / _cf_a_rmse * 100.0
 
-    final_classifications = {
-        "transmission_gear_clamping_discrepancy": {
-            "classification": "PRIMARY_CONTRIBUTOR",
-            "justification": (
-                "Simulator clamped gear from 3rd (physical ratio 5.6426) to 6th (ratio 4.200), "
-                f"under-delivering axle torque by 36.9%. Correcting ratio in CF_B2 drops RMSE by "
-                f"{_gear_correction_delta_mps:.3f} m/s ({_gear_correction_pct:.1f}%)."
-            ),
-        },
-        "synthetic_engine_torque_envelope": {
-            "classification": "SECONDARY_CONTRIBUTOR",
-            "justification": "Synthetic linear throttle relationship produces ~73.1 Nm vs 86.28 Nm measured on CAN, contributing 15.3% error at the crankshaft.",
-        },
-        "aerodynamic_drag": {
-            "classification": "PRIMARY_CONTRIBUTOR",
-            "justification": "Zero aero drag (CF_D) reduces RMSE by 2.117 m/s (47.2% reduction) and accounts for 144.6 kJ of retarding work.",
-        },
-        "road_grade_gravity": {
-            "classification": "PRIMARY_CONTRIBUTOR",
-            "justification": "Zero grade (CF_F) reduces RMSE by 1.694 m/s (37.8% reduction) and accounts for 126.2 kJ of gravitational resistance.",
-        },
-        "lateral_scrub_coriolis": {
-            "classification": "MINOR_CONTRIBUTOR",
-            "justification": "Kinematic body-frame coupling (m * u * r * v) contributes 37.0 kJ (11.6%) of longitudinal speed loss during roll reversals.",
-        },
-        "rolling_resistance": {
-            "classification": "NOT_SUPPORTED",
-            "justification": "Rolling resistance was already inactive (0.0 N) in baseline FWD simulation; produces 0.000 m/s delta in CF_E.",
-        },
-        "can_bus_gearratio_channel_semantics": {
-            "classification": "UNIDENTIFIABLE",
-            "justification": "Raw CAN channel value 13.585 is exactly 2.4076x physical ratio. Without original CAN DBC scaling factor, raw channel scaling is unidentifiable, but physical kinematic ratio N_total = 5.6426 is directly confirmed.",
-        },
-    }
+    final_classifications = build_contributor_classification(
+        _gear_correction_delta_mps, _gear_correction_pct
+    )
 
     counterfactuals_output = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
@@ -788,7 +810,7 @@ $$P_{{\\text{{axle}}}} = T_{{\\text{{axle}}}} \\cdot \\omega_{{\\text{{wheel}}}}
 | :--- | :---: | :--- |
 | **Gear Clamping Discrepancy** | **`PRIMARY_CONTRIBUTOR`** | 6th gear (4.20) forced vs 3rd gear (5.6426); correcting ratio in CF_B2 drops RMSE from {_cf_a_rmse:.3f} to {_cf_b2_rmse:.3f} m/s (-{_gear_correction_pct:.1f}%). |
 | **Synthetic Torque Curve Error** | **`SECONDARY_CONTRIBUTOR`** | Crankshaft torque error is 15.3% (73.1 Nm vs 86.28 Nm); compounds at the axle. |
-| **Aerodynamic Drag Road Load** | **`PRIMARY_CONTRIBUTOR`** | CF_D (Zero Aero) reduces RMSE by 2.117 m/s (-47.2%); consumes 144.6 kJ retarding work. |
+| **Aerodynamic Drag Road Load** | **`NOT_SUPPORTED`** | CF_D (Zero Aero) reduces the model's RMSE by 2.117 m/s (-47.2%); the term it removes is 144.6 kJ of retarding work computed from an assumed drag coefficient and an assumed 1.6 m2 frontal area, not from this car's drag. Withdrawn as a cause of the discrepancy; see section 3. |
 | **Road Grade Gravity Road Load** | **`PRIMARY_CONTRIBUTOR`** | CF_F (Zero Grade) reduces RMSE by 1.694 m/s (-37.8%); extracts 126.2 kJ retarding work. |
 | **Lateral Scrub & Coriolis** | **`MINOR_CONTRIBUTOR`** | Body-frame kinematic coupling accounts for 37.0 kJ (11.6%) of chassis deceleration. |
 | **Rolling Resistance** | **`NOT_SUPPORTED`** | Inactive (0.0 N) in baseline FWD model; produces 0.000 m/s delta in CF_E. |
@@ -803,6 +825,16 @@ $$P_{{\\text{{axle}}}} = T_{{\\text{{axle}}}} \\cdot \\omega_{{\\text{{wheel}}}}
 - Engine torque provenance resolved: Synthetic model $T \\approx 360\\text{{ Nm}} \\times \\text{{throttle}}$ verified with $15.3\\%$ error envelope.
 - Power balance independently calculated: Axle power under-delivered by $19.03\\text{{ kW}}$ ($47.5\\%$).
 - All 9 counterfactuals evaluated and reproducible with zero production physics changes.
+
+---
+
+### 3. Aero drag attribution: withdrawn 2026-12-14
+
+The aerodynamic drag row in section 1 was classified `PRIMARY_CONTRIBUTOR` until this revision. It is now `NOT_SUPPORTED`, because the drag force in this run is not this car's drag: it is a term built from dataclass defaults in `src/suspensionlab/physics/suspension_aero_coupling.py` with no citation, no table and no test data behind them (`cl_base` 3.2, `cd_base` 1.1, `frontal_area` 1.6 m2 at :317-320), and no measurement of this car's drag exists in this repo or in this dataset.
+
+What the figures above still say: zeroing the model's drag term improves the model's agreement with the measurement by 2.117 m/s, and that term accounts for 144.6 kJ of retarding work in the simulated force balance. Both are properties of the assumed term, so they are a statement about the sensitivity of the simulation and not evidence that aerodynamic drag caused the discrepancy in the car.
+
+The pre-withdrawal text is in git history, in this file as it stood at commit b90407d6.
 """)
     print(f"Generated {VALIDATION_STATUS_MD.name}")
     print("\nPhase 3H.1 Audit Engine Complete: All deliverables successfully generated.")
