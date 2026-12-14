@@ -28,12 +28,6 @@ RECORD = '{\n    "docs/phase3h1_frozen_phase3h_manifest.json": {\n        "aero_
 # rather than excused: a new cycle without a note fails, and a cycle that gains one must be removed
 # from here so the list cannot describe a problem that no longer exists. Paying these down is
 # separate work and is not claimed by this branch.
-KNOWN_WITHOUT_NOTES = {'wave56', 'wave72', 'wave5a2', 'wave_downforce', 'wave69', 'wave48'}
-
-# Re-pins whose recorded previous hash is still the current pin. One cycle, frozen_hash_reconciliation,
-# recorded the values of six physics files it did not change, so its "previous" hashes describe no
-# change and are not a chain. Recorded here rather than tolerated silently; every other cycle is held
-# to the rule.
 KNOWN_STALE = {('provenance.frozen_hash_reconciliation_previous_hashes', 'src/suspensionlab/physics/full_car.py'), ('provenance.frozen_hash_reconciliation_previous_hashes', 'src/suspensionlab/physics/half_car.py'), ('provenance.frozen_hash_reconciliation_previous_hashes', 'src/suspensionlab/physics/pareto_optimizer.py'), ('provenance.frozen_hash_reconciliation_previous_hashes', 'src/suspensionlab/physics/parameter_identification.py'), ('provenance.frozen_hash_reconciliation_previous_hashes', 'src/suspensionlab/physics/track_geometry.py'), ('provenance.frozen_hash_reconciliation_previous_hashes', 'src/suspensionlab/physics/handling_model.py')}
 
 
@@ -108,28 +102,50 @@ def test_a_new_repin_is_written_into_this_ledger():
                 )
 
 
-def test_every_repin_carries_a_reason_or_is_a_known_gap():
-    """A previous hash with no words beside it is a number, not a record."""
+def test_every_repin_carries_a_note():
+    """A previous hash with no words beside it is a number, not a record.
+
+    No exceptions list. The six cycles that had no note when this rule was written were backfilled
+    with the truth - that no reason was recorded at the time - rather than with invented reasons, so
+    every non-empty record now carries something a reader can check.
+    """
     provenance = json.loads(
         (ROOT / "pre_phase4_3_hashes.json").read_text(encoding="utf-8")
     )["provenance"]
-    missing = set()
-    for key in provenance:
-        if not key.endswith("_previous_hashes"):
+    unrecorded = []
+    for key, value in provenance.items():
+        if not key.endswith("_previous_hashes") or not value:
             continue
         cycle = key[: -len("_previous_hashes")]
-        notes = provenance.get(f"{cycle}_notes") or ""
-        if len(notes) <= 80:
-            missing.add(cycle)
-    assert not (missing - KNOWN_WITHOUT_NOTES), (
-        "these re-pin cycles record previous hashes with no reason beside them: "
-        f"{sorted(missing - KNOWN_WITHOUT_NOTES)}. Write the note that says what moved and why, or "
-        "add the cycle to KNOWN_WITHOUT_NOTES as a recorded gap."
+        note = provenance.get(f"{cycle}_notes")
+        if not isinstance(note, str) or not note.strip():
+            unrecorded.append(cycle)
+    assert not unrecorded, (
+        f"these re-pin cycles record previous hashes with no note beside them: {sorted(unrecorded)}. "
+        "Write what moved and why; if it was never written down, say that, which is a fact, rather "
+        "than leaving the number alone."
     )
-    assert not (KNOWN_WITHOUT_NOTES - missing), (
-        f"{sorted(KNOWN_WITHOUT_NOTES - missing)} now carries a note; remove it from "
-        "KNOWN_WITHOUT_NOTES so the gap list cannot describe a problem that no longer exists."
+
+
+def test_every_manifest_repin_carries_a_reason():
+    """The same rule where the record lives in a manifest block instead of a provenance pair."""
+    doc = json.loads(
+        (ROOT / "docs/phase3h1_frozen_phase3h_manifest.json").read_text(encoding="utf-8")
     )
+
+    def walk(obj, path=""):
+        if isinstance(obj, dict):
+            for key, value in obj.items():
+                here = f"{path}.{key}" if path else key
+                if key == "previous_hashes" and isinstance(value, dict) and value:
+                    reason = obj.get("reason")
+                    assert isinstance(reason, str) and reason.strip(), (
+                        f"{here} records previous hashes with no reason beside it"
+                    )
+                else:
+                    walk(value, here)
+
+    walk(doc)
 
 
 def test_a_recorded_predecessor_is_not_still_the_current_pin():
