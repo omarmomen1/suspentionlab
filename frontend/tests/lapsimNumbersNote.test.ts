@@ -18,6 +18,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import NumbersColumn from "../components/studio/NumbersColumn";
+import { aeroAssumptionNote } from "../lib/lapSimNumbersNote";
 import { numbersNote } from "../lib/lapSimNumbersNote";
 
 const root = path.resolve(__dirname, "..");
@@ -183,5 +184,20 @@ describe("what the Numbers column says about figures that are not a lap's", () =
     expect(page).toContain('typeof result.solver_converged === "boolean" ? result.solver_converged : null');
     expect(page).toContain("completed: result.lap_completed !== false");
     expect(page).not.toMatch(/note:\s*\n?\s*result && lapNotConverged && !lapIncomplete/);
+  });
+});
+
+describe("the aero figures say they are assumptions", () => {
+  it("names the estimate and the dimensionless Cd, and does not imply the published CdA", () => {
+    const note = aeroAssumptionNote({ cl: 1.65, cd: 0.7, frontal_area: 2.02 });
+    expect(note).toContain("unmeasured reference estimate");
+    expect(note).toContain("Cl 1.65");
+    expect(note).toContain("Cd 0.70");
+    // Cd is dimensionless here, so the drag area is Cd x area; 0.70 x 2.02 is about 1.41 m2.
+    expect(note).toContain("Cd x 2.02 m2 = 1.41 m2");
+    // The published 0.70 for this car is a CdA in m2: the sentence must not let a reader think the
+    // page is already using it.
+    expect(note).toContain("different quantity");
+    expect(note).toContain("does not use it");
   });
 });
