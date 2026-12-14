@@ -351,7 +351,7 @@ async def _no_lease_rows(maker) -> int:
 
 @pytest.mark.asyncio
 async def test_a_principal_with_no_account_uuid_is_refused_with_a_sentence_not_a_crash(capped_app, monkeypatch):
-    """503 and a message, never a 500 from inside the gate, and nothing spent."""
+    """403 and a message, never a 500 from inside the gate, and nothing spent."""
     from fastapi import HTTPException  # noqa: F401  (documents the shape the route must answer)
     from suspensionlab.backend.api.main import app
 
@@ -364,7 +364,7 @@ async def test_a_principal_with_no_account_uuid_is_refused_with_a_sentence_not_a
     finally:
         app.dependency_overrides.pop(verify_api_key, None)
 
-    assert response.status_code == 503, response.text
+    assert response.status_code == 403, response.text
     detail = response.json()["detail"]
     assert "could not be matched to an account" in detail
     assert "nothing was charged" in detail
@@ -384,7 +384,7 @@ async def test_the_lease_refuses_an_unidentifiable_principal_itself(capped_app):
         with pytest.raises(HTTPException) as excinfo:
             await inline_leases.acquire_lease(user_id="test-user-id", plan=PLAN)
 
-    assert excinfo.value.status_code == 503
+    assert excinfo.value.status_code == 403
     assert excinfo.value.detail == UNIDENTIFIABLE_PRINCIPAL_DETAIL
 
 
@@ -409,4 +409,4 @@ async def test_the_inline_guard_on_the_other_routes_refuses_it_the_same_way(capp
         with pytest.raises(HTTPException) as excinfo:
             await guard.__anext__()
 
-    assert excinfo.value.status_code == 503
+    assert excinfo.value.status_code == 403

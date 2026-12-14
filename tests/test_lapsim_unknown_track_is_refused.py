@@ -64,7 +64,7 @@ def test_the_api_already_refused_a_track_name_it_could_not_resolve():
     mock_user.is_admin = True
     # A real account carries a UUID, and the quota gate now takes the concurrency lease before the
     # body is parsed, so the principal has to be shaped like one. With a non-UUID id the lease
-    # refuses the request (503, "could not be matched to an account") and the route's own 400 is
+    # refuses the request (403, "could not be matched to an account") and the route's own 400 is
     # never reached - which would have made this test about the gate rather than about unknown
     # tracks. The malformed-principal case has its own test in
     # tests/test_solver_routes_are_gated_at_cap.py.

@@ -692,7 +692,7 @@ async def simulation_quota_admission(
 
     Rejected means untouched. Accepted means charged.
 
-    A principal whose id is not an account UUID is refused with 503 by the lease rather than
+    A principal whose id is not an account UUID is refused with 403 by the lease rather than
     raising inside it (`inline_leases.UnidentifiablePrincipal`): the request does not run, so the
     cap cannot be skipped for it, and the route answers a sentence instead of a stack trace.
     """
