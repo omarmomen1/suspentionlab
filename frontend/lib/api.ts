@@ -149,12 +149,16 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
 export class ApiError extends Error {
   readonly status: number;
   readonly renderRouting: string | null;
+  /** The response body as it arrived, so a caller can show the API's own sentence rather than
+   *  a reconstructed one. Empty when the body could not be read. */
+  readonly body: string;
 
-  constructor(message: string, status: number, renderRouting: string | null) {
+  constructor(message: string, status: number, renderRouting: string | null, body: string = "") {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.renderRouting = renderRouting;
+    this.body = body;
   }
 }
 
@@ -170,6 +174,7 @@ export async function apiJson<T>(url: string, options: RequestInit = {}): Promis
       `API ${res.status} ${res.statusText}: ${body.slice(0, 300)}`,
       res.status,
       res.headers.get("x-render-routing"),
+      body,
     );
   }
   return (await res.json()) as T;

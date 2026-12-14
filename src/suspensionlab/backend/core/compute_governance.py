@@ -705,6 +705,48 @@ async def simulation_quota_admission(
         yield user
 
 
+async def simulation_quota_admission_sync(
+    request: Request,
+    user: UserContext = Depends(verify_api_key),
+) -> AsyncGenerator[UserContext, None]:
+    """The same monthly cap, for handlers FastAPI runs in a threadpool.
+
+    `simulation_quota_admission` leaves the charge to the handler, because an async handler can
+    await `record_simulation_usage` once it has an answer. A `def` handler cannot: it runs in a
+    worker thread with no event loop, so there is nothing for it to await. The charge therefore
+    happens here, on the way out, and only when the handler returned rather than raised - a
+    refusal, a 422 from the solver, or any other exception spends nothing, which is the same
+    "a failed solve costs nothing" rule the async routes follow.
+
+    The cap, the sentence and the counter are the ones the v1 solver routes use: 402 before the
+    body is parsed, the plan and the month named in the message, one row in `usage_counters`.
+
+    It does NOT take the inline concurrency lease. That cap is a separate decision for this
+    surface: the ApexSim routes already carry a rate limit, and introducing a new 429 on an API
+    that machine clients call is a change nobody asked for here.
+    """
+    from suspensionlab.backend.database.core import SessionLocal
+
+    plan = str(getattr(user, "plan", "FREE"))
+    await assert_simulation_quota(None, str(user.user_id), plan)
+
+    completed = False
+    try:
+        yield user
+        completed = True
+    finally:
+        if completed:
+            try:
+                async with SessionLocal() as meter_db:
+                    await record_simulation_usage(meter_db, str(user.user_id))
+            except Exception:  # pragma: no cover - metering must not fail the response
+                logger.warning(
+                    "simulation_quota_admission_sync: could not record the run for %s",
+                    getattr(user, "user_id", None),
+                    exc_info=True,
+                )
+
+
 async def inline_compute_guard(
     request: Request,
     user: UserContext = Depends(verify_api_key),
