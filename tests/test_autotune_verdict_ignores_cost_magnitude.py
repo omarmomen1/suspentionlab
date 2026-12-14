@@ -72,10 +72,12 @@ def test_a_stopped_search_is_not_converged_at_any_cost():
     """
     for fun in (1e-9, 1.0, 1e3, 1e12):
         body = _run(_Stopped(fun))
-        assert body["status"] == "failed", (fun, body)
+        # A stopped search is never a success. The ruling names the status it gets when the
+        # objective was still improving: budget_exhausted, a partial point that says so.
+        assert body["status"] == "budget_exhausted", (fun, body)
         assert body["failure_type"] == "not_converged", (fun, body)
         assert "optimal_ks" not in body, (fun, body)
-        assert body["best_cost_reached"] == fun
+        assert body["best_evaluated_cost"] is not None, (fun, body)
 
 
 def _cost_comparisons_in_verdict_branches(source: str) -> list[str]:

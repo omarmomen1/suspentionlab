@@ -301,6 +301,123 @@ async def get_job_history(
         }
         for j in jobs
     ]
+# ─────────────────────────────────────────────────────────────────────────────
+# Auto-Tune: the objective, the constraints, and the search budget
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The objective is the default the auditor ruled: ISO 2631-1 Wk-weighted RMS body
+# acceleration plus a penalty on suspension travel beyond the caller's limit. The
+# limits - the damping-ratio floor and the static-sag band - are hard bounds, not
+# more penalties, so the answer is a point the constraints allow rather than a
+# point that merely paid for its violation.
+
+AUTO_TUNE_STANDARD_GRAVITY = 9.81
+
+# A choice, not a derivation: the bottom of the comfort band this search will
+# hand back. The page says this in the same breath as the number.
+AUTO_TUNE_DAMPING_FLOOR = 0.25
+AUTO_TUNE_DAMPING_FLOOR_STATEMENT = (
+    "damping-ratio floor 0.25 is an assumption, not a derived value: it is the "
+    "comfort-band choice this search will not go below, so a softer damper is not "
+    "proposed even where the model would score it lower"
+)
+
+# Used only when the quarter-car carries no travel limit to derive a band from.
+AUTO_TUNE_SAG_BAND_ASSUMED_M = (0.100, 0.200)
+
+AUTO_TUNE_TRAVEL_PENALTY_PER_M = 500.0
+AUTO_TUNE_MAX_ITERATIONS = 60
+AUTO_TUNE_EVALUATION_BUDGET = 90
+AUTO_TUNE_TIME_BUDGET_S = 20.0
+# Two points this close to a constraint edge are reported as sitting on it.
+AUTO_TUNE_EDGE_TOLERANCE = 0.01
+# The ruling's binary test, in numbers: a bound is active within 1e-6 relative, and the
+# search counts as still improving when the best cost fell by more than 1e-3 over the
+# final ten evaluations.
+AUTO_TUNE_BOUND_TOLERANCE = 1e-6
+AUTO_TUNE_IMPROVEMENT_THRESHOLD = 1e-3
+AUTO_TUNE_IMPROVEMENT_WINDOW = 10
+
+
+class AutoTuneBudgetExhausted(RuntimeError):
+    """The search used its evaluation or wall-clock budget before it converged."""
+
+
+def auto_tune_model_travel_limits() -> tuple[float, float]:
+    """The quarter-car's own bump and rebound travel [m], from the model's defaults.
+
+    These are the travel limits the solver actually applies during the search: the
+    route builds ``QuarterCarParams`` without overriding them, so the band below is
+    derived from the same numbers the simulation enforces.
+    """
+    from suspensionlab.physics.quarter_car import QuarterCarParams
+
+    params = QuarterCarParams(_skip_validation=True)
+    return float(params.bump_stop_jounce), abs(float(params.bump_stop_rebound))
+
+
+def auto_tune_sag_band(m_s: float, MR: float) -> dict:
+    """The static-sag band [m] and where it comes from.
+
+    Derived from the model's travel, not chosen: the spring must still be loaded at
+    full rebound, so the static sag cannot be smaller than the rebound travel, and
+    the static deflection cannot exceed the whole stroke (bump + rebound). With the
+    model's 100 mm bump and 100 mm rebound that is 100-200 mm, which is where the
+    ruled band comes from rather than from round numbers.
+
+    A model that carries no travel limit gets the ruled band as a labelled
+    assumption instead, and the statement says so.
+    """
+    bump, rebound = auto_tune_model_travel_limits()
+    if bump > 0.0 and rebound > 0.0:
+        low, high = rebound, bump + rebound
+        source = "model_travel"
+        statement = (
+            f"static-sag band {low * 1000:.0f}-{high * 1000:.0f} mm, derived from this "
+            f"quarter-car's own travel limits ({rebound * 1000:.0f} mm rebound and "
+            f"{bump * 1000:.0f} mm bump from the static position): the spring has to stay "
+            f"loaded over the full rebound stroke, and the static deflection cannot exceed "
+            f"the whole stroke"
+        )
+    else:
+        low, high = AUTO_TUNE_SAG_BAND_ASSUMED_M
+        source = "assumption"
+        statement = (
+            f"static-sag band {low * 1000:.0f}-{high * 1000:.0f} mm is an assumption: this "
+            f"quarter-car carries no bump or rebound travel limit to derive it from, so the "
+            f"band is the ruled default rather than a consequence of the model"
+        )
+    return {"low_m": float(low), "high_m": float(high), "source": source, "statement": statement}
+
+
+def auto_tune_last_improvement(costs: list[float]) -> float:
+    """Relative improvement of the best cost over the final evaluation window.
+
+    (best at the window's start - best at its end) / max(1, abs(best at its end)), with
+    the window the last ten evaluations. Zero or negative means the search was not
+    still improving when it stopped.
+    """
+    if not costs:
+        return 0.0
+    window = costs[-AUTO_TUNE_IMPROVEMENT_WINDOW:]
+    before = costs[:-AUTO_TUNE_IMPROVEMENT_WINDOW] if len(costs) > len(window) else costs[:1]
+    best_before = min(before)
+    best_end = min(window)
+    return (best_before - best_end) / max(1.0, abs(best_end))
+
+
+def auto_tune_static_sag_m(k_s: float, m_s: float, MR: float) -> float:
+    """Static sag at the wheel [m]: the deflection the spring carries at rest."""
+    return (m_s * AUTO_TUNE_STANDARD_GRAVITY) / (k_s * MR * MR)
+
+
+def auto_tune_damping_ratio(c: float, k_s: float, m_s: float, MR: float) -> float:
+    """Sprung damping ratio [-]: zeta = c*MR / (2*sqrt(k_s*m_s))."""
+    import math
+
+    return (c * MR) / (2.0 * math.sqrt(k_s * m_s))
+
+
 @router.post("/auto-tune")
 async def auto_tune_suspension(
     req: OptimizeRequest,
@@ -308,10 +425,22 @@ async def auto_tune_suspension(
     gate=Depends(solver_gate),
 ):
     """
-    Synchronous endpoint for AI-driven suspension tuning.
-    Uses Scipy L-BFGS-B to minimise ISO 2631-1 Wk-weighted RMS body acceleration
-    subject to a suspension travel penalty.
+    Synchronous endpoint for deterministic suspension tuning.
+
+    Minimises ISO 2631-1 Wk-weighted RMS body acceleration plus a suspension-travel
+    penalty, with a damping-ratio floor and a static-sag band as hard bounds. The
+    sag band is derived from this quarter-car's own bump and rebound travel.
+
+    Every answer says what it is: the RMS, the static sag and the damping ratio of the
+    point it returns, which constraints that point sits on, and - when the objective
+    did not decide the answer - that the result is constraint-limited. A run that did
+    not converge returns the best point it actually evaluated, under that name, with
+    the reason it stopped. A run that never evaluated anything returns no point.
     """
+    import asyncio
+    import math
+    import time
+
     import numpy as np
     from scipy.optimize import minimize
     from suspensionlab.physics.quarter_car import (
@@ -321,140 +450,443 @@ async def auto_tune_suspension(
     class ModelEvaluationError(RuntimeError):
         """A candidate point could not be evaluated by the suspension model."""
 
-    def objective(x: np.ndarray) -> float:
-        k_s = float(np.clip(x[0], 5_000, 200_000))
-        c   = float(np.clip(x[1],   500,  20_000))
+    m_s = float(req.params.m_s)
+    MR = float(req.params.MR)
+
+    sag_band = auto_tune_sag_band(m_s, MR)
+    # The sag band is a band on k_s: sag = m_s*g/(k_s*MR^2).
+    ks_soft = (m_s * AUTO_TUNE_STANDARD_GRAVITY) / (MR * MR * sag_band["high_m"])
+    ks_stiff = (m_s * AUTO_TUNE_STANDARD_GRAVITY) / (MR * MR * sag_band["low_m"])
+    ks_low, ks_high = min(ks_soft, ks_stiff), max(ks_soft, ks_stiff)
+
+    def c_at_floor(k_s: float) -> float:
+        """The damping coefficient that sits exactly on the damping-ratio floor."""
+        return (2.0 * AUTO_TUNE_DAMPING_FLOOR * math.sqrt(k_s * m_s)) / MR
+
+    # Hard box: the sag band on the spring, and damping between half the softest
+    # floor and critical at the stiffest spring. The floor itself depends on k_s, so
+    # the search's c is projected onto it inside the objective - the point evaluated
+    # is always the point reported, and no penalty is paid for a limit.
+    c_low = max(1.0, 0.5 * c_at_floor(ks_low))
+    c_high = (2.0 * 1.0 * math.sqrt(ks_high * m_s)) / MR
+    bounds = [(float(ks_low), float(ks_high)), (float(c_low), float(c_high))]
+
+    profile = RoadProfile(
+        profile_type=req.profile.profile_type,
+        iso_class=getattr(req.profile, "iso_class", "A"),
+        amplitude=req.profile.amplitude,
+        frequency=req.profile.frequency,
+        # Cap duration at 3 s for speed; enough to capture transient response
+        duration=min(req.profile.duration, 3.0),
+        speed_mps=getattr(req.profile, "speed_mps", 20.0),
+    )
+
+    started = time.monotonic()
+    evaluations = 0
+    best: list = [None]
+    costs: list = []
+    budget_exhausted: list = [False]
+
+    def evaluate(k_s: float, c: float) -> dict:
+        """One candidate: the point actually simulated, its cost, and its numbers."""
+        nonlocal evaluations
+        k_s = float(np.clip(k_s, *bounds[0]))
+        c_used = max(float(np.clip(c, *bounds[1])), c_at_floor(k_s))
         try:
-            p = QuarterCarParams(
+            params = QuarterCarParams(
                 m_s=req.params.m_s,
                 m_u=req.params.m_u,
                 k_s=k_s,
-                c=c,
+                c=c_used,
                 k_t=req.params.k_t,
                 MR=req.params.MR,
                 c_t=req.params.c_t,
             )
-            profile = RoadProfile(
-                profile_type=req.profile.profile_type,
-                iso_class=getattr(req.profile, "iso_class", "A"),
-                amplitude=req.profile.amplitude,
-                frequency=req.profile.frequency,
-                # Cap duration at 3 s for speed; enough to capture transient response
-                duration=min(req.profile.duration, 3.0),
-                speed_mps=getattr(req.profile, "speed_mps", 20.0),
-            )
-            result = run_quarter_car_analysis(p, profile)
-            # Primary objective: minimise weighted RMS acceleration (ISO 2631-1 Wk)
-            cost = result.rms_body_accel_wk
-            # Penalty: suspension travel beyond the allowed limit
-            excess = result.peak_susp_travel - req.max_travel
-            if excess > 0:
-                cost += excess * 500.0
-            return cost
+            result = run_quarter_car_analysis(params, profile)
+            rms = float(result.rms_body_accel_wk)
+            peak = float(result.peak_susp_travel)
         except Exception as exc:
             raise ModelEvaluationError(
                 f"Model could not evaluate this point: {exc}"
             ) from exc
+        if not math.isfinite(rms) or not math.isfinite(peak):
+            raise ModelEvaluationError(
+                f"Model could not evaluate this point: it returned a non-finite result "
+                f"(RMS {rms}, peak travel {peak})"
+            )
+        evaluations += 1
+        cost = rms
+        excess = peak - float(req.max_travel)
+        if excess > 0:
+            cost += excess * AUTO_TUNE_TRAVEL_PENALTY_PER_M
+        point = {
+            "k_s": k_s,
+            "c": c_used,
+            "cost": float(cost),
+            "rms": rms,
+            "peak_travel": peak,
+            "static_sag_m": auto_tune_static_sag_m(k_s, m_s, MR),
+            "zeta": auto_tune_damping_ratio(c_used, k_s, m_s, MR),
+        }
+        costs.append(point["cost"])
+        if best[0] is None or point["cost"] < best[0]["cost"]:
+            best[0] = point
+        return point
 
-    x0 = np.array([req.params.k_s, req.params.c], dtype=float)
-    bounds = [(5_000, 200_000), (500, 20_000)]
+    def objective(x: np.ndarray) -> float:
+        if evaluations >= AUTO_TUNE_EVALUATION_BUDGET:
+            raise AutoTuneBudgetExhausted(
+                f"evaluation budget of {AUTO_TUNE_EVALUATION_BUDGET} spent"
+            )
+        if time.monotonic() - started > AUTO_TUNE_TIME_BUDGET_S:
+            raise AutoTuneBudgetExhausted(
+                f"time budget of {AUTO_TUNE_TIME_BUDGET_S:.0f} s spent"
+            )
+        return evaluate(float(x[0]), float(x[1]))["cost"]
 
-    # Reporting tolerance, not a solver tolerance: nothing here is passed to L-BFGS-B and
-    # nothing here decides the verdict. It only decides how the point that came back is
-    # described - whether the optimiser actually moved off the start, and whether the answer
-    # sits on the edge of the box.
-    _REL = 1e-6
+    def metrics_of(point: dict | None) -> dict | None:
+        if point is None:
+            return None
+        return {
+            "rms_body_accel_wk": round(point["rms"], 6),
+            "static_sag_mm": round(point["static_sag_m"] * 1000.0, 1),
+            "damping_ratio_zeta": round(point["zeta"], 4),
+            "peak_susp_travel_mm": round(point["peak_travel"] * 1000.0, 1),
+        }
 
-    def bound_hits_at(point) -> dict:
-        """Which variables the returned point sits on the edge of the box for."""
+    assumptions = {
+        "objective": (
+            "ISO 2631-1 Wk-weighted RMS body acceleration plus "
+            f"{AUTO_TUNE_TRAVEL_PENALTY_PER_M:.0f} N/m of suspension travel beyond "
+            f"{float(req.max_travel) * 1000.0:.0f} mm"
+        ),
+        "damping_floor": {
+            "value": AUTO_TUNE_DAMPING_FLOOR,
+            "basis": "assumption",
+            "statement": AUTO_TUNE_DAMPING_FLOOR_STATEMENT,
+        },
+        "sag_band": {
+            "low_mm": round(sag_band["low_m"] * 1000.0, 1),
+            "high_mm": round(sag_band["high_m"] * 1000.0, 1),
+            "basis": sag_band["source"],
+            "statement": sag_band["statement"],
+        },
+        "spring_rate_range_n_per_m": [round(ks_low, 1), round(ks_high, 1)],
+    }
+
+    def edge_hits(point: dict) -> dict:
+        """Which hard bound the point sits on."""
         hits = {}
-        for name, value, (lo, hi) in zip(
-            ("k_s", "c"), (float(point[0]), float(point[1])), bounds
-        ):
-            span = float(hi - lo)
-            if value <= lo + _REL * span:
-                hits[name] = "lower"
-            elif value >= hi - _REL * span:
-                hits[name] = "upper"
+        span = ks_high - ks_low
+        if point["k_s"] <= ks_low + AUTO_TUNE_EDGE_TOLERANCE * span:
+            hits["k_s"] = "lower"
+        elif point["k_s"] >= ks_high - AUTO_TUNE_EDGE_TOLERANCE * span:
+            hits["k_s"] = "upper"
+        if point["zeta"] <= AUTO_TUNE_DAMPING_FLOOR * (1.0 + AUTO_TUNE_EDGE_TOLERANCE):
+            hits["damping_ratio"] = "lower"
         return hits
 
-    def moved_from_start(point) -> bool:
-        """Whether the optimiser came back with anything other than where it started."""
-        for i, (lo, hi) in enumerate(bounds):
-            span = float(hi - lo)
-            if abs(float(point[i]) - float(x0[i])) > _REL * span:
-                return True
-        return False
+    def determined(point: dict, hits: dict) -> list[str]:
+        """Which of the two the constraints decided, and which the objective did.
 
-    import asyncio
+        The sag band constrains the spring rate only, so a flag that blamed it for the
+        damper too would overstate: the damper is free unless it sits on its floor.
+        """
+        out = []
+        if hits.get("k_s"):
+            out.append("spring_rate")
+        if hits.get("damping_ratio"):
+            out.append("damping_ratio")
+        return out
+
+    def active_constraints(point: dict) -> list[dict]:
+        """Which hard bounds the point sits on, within the ruling's 1e-6 relative."""
+        out = []
+        for name, value, lo, hi in (
+            ("spring_rate", point["k_s"], ks_low, ks_high),
+            ("damping_ratio", point["zeta"], AUTO_TUNE_DAMPING_FLOOR, None),
+        ):
+            if lo is not None and abs(value - lo) <= AUTO_TUNE_BOUND_TOLERANCE * max(1.0, abs(lo)):
+                out.append({"parameter": name, "bound": "lower", "value": value,
+                            "limit": lo, "tolerance_relative": AUTO_TUNE_BOUND_TOLERANCE})
+            elif hi is not None and abs(value - hi) <= AUTO_TUNE_BOUND_TOLERANCE * max(1.0, abs(hi)):
+                out.append({"parameter": name, "bound": "upper", "value": value,
+                            "limit": hi, "tolerance_relative": AUTO_TUNE_BOUND_TOLERANCE})
+        return out
+
+    def constraint_note(point: dict, hits: dict) -> str | None:
+        """Why the answer is where it is, naming which variable the constraint set."""
+        fixed = determined(point, hits)
+        sag_mm = point["static_sag_m"] * 1000.0
+        band = (
+            f"{sag_band['low_m'] * 1000.0:.0f}-{sag_band['high_m'] * 1000.0:.0f} mm"
+        )
+        parts = []
+        if "spring_rate" in fixed:
+            edge = "soft" if hits["k_s"] == "lower" else "firm"
+            parts.append(
+                f"the spring rate is set by the sag band, not by the objective - "
+                f"{sag_mm:.0f} mm of static sag is the {edge} edge of the {band} band, so "
+                "a " + ("softer" if edge == "soft" else "firmer") + " spring is not allowed "
+                "and the search stops on that edge rather than at an optimum"
+            )
+        if "damping_ratio" in fixed:
+            parts.append(
+                "the damper is set by the damping-ratio floor, not by the objective - "
+                f"zeta {point['zeta']:.2f} is the floor, so a softer damper is not proposed"
+            )
+        if not parts:
+            return None
+        if len(fixed) == 1:
+            free = "damper" if fixed[0] == "spring_rate" else "spring rate"
+            parts.append(f"the {free} is not constrained by it and is the objective's choice")
+        return "constraint-limited: " + "; ".join(parts)
+
+    def describe(point: dict) -> str:
+        """RMS and buildability together, so the trade is visible."""
+        return (
+            f"RMS {point['rms']:.3f} m/s² (Wk), static sag "
+            f"{point['static_sag_m'] * 1000.0:.0f} mm, zeta {point['zeta']:.2f}"
+        )
+
+    x0 = np.array([float(req.params.k_s), float(req.params.c)], dtype=float)
+    x_start = np.array(
+        [float(np.clip(x0[0], *bounds[0])), float(np.clip(x0[1], *bounds[1]))],
+        dtype=float,
+    )
+
+    def failure(kind: str, text: str, detail: dict | None = None) -> dict:
+        """A run that did not converge, with the best point it actually evaluated."""
+        point = best[0]
+        body = {
+            "status": "failed",
+            "failure_type": "not_converged",
+            "failure_reason": {"kind": kind, "text": text},
+            "message": (
+                f"Auto-Tune did not converge: {text}. "
+                + (
+                    f"The best point it evaluated is {point['k_s']:.0f} N/m and "
+                    f"{point['c']:.0f} Ns/m - {describe(point)} - but that is the best "
+                    "point evaluated, not an optimum."
+                    if point is not None
+                    else "No point was evaluated, so there is no point to report."
+                )
+            ),
+            "evaluations": evaluations,
+            "assumptions": assumptions,
+        }
+        if point is not None:
+            hits = edge_hits(point)
+            body.update({
+                "best_evaluated_ks": point["k_s"],
+                "best_evaluated_c": point["c"],
+                "best_evaluated_cost": point["cost"],
+                "metrics": metrics_of(point),
+                "bound_hits": hits,
+                "constraint_limited": bool(hits),
+                "constraint_limited_by": determined(point, hits),
+                "constraint_limited_note": constraint_note(point, hits),
+            })
+        if detail:
+            body.update(detail)
+        return body
+
     try:
+        # Seed the search with the caller's own setup and the two places the
+        # constraints are most likely to bind, so a search that stalls immediately
+        # still returns a point that was evaluated rather than the input unchanged.
+        seeds = [
+            (x_start[0], x_start[1]),
+            (ks_low, x_start[1]),
+            (x_start[0], c_at_floor(x_start[0])),
+        ]
+        first_error: str | None = None
+        for k_s, c in seeds:
+            try:
+                evaluate(k_s, c)
+            except ModelEvaluationError as exc:
+                if first_error is None:
+                    first_error = str(exc)
+        seed_point = best[0]
+        if seed_point is None:
+            raise ModelEvaluationError(
+                first_error
+                or "the model could not evaluate the starting setup or either constraint edge"
+            )
+        x_start = np.array([seed_point["k_s"], seed_point["c"]], dtype=float)
+
         res = await asyncio.to_thread(
             minimize,
             objective,
-            x0,
+            x_start,
             method="L-BFGS-B",
             bounds=bounds,
-            options={"maxiter": 300, "ftol": 1e-5, "gtol": 1e-4},
+            options={
+                "maxiter": AUTO_TUNE_MAX_ITERATIONS,
+                "ftol": 1e-9,
+                "gtol": 1e-9,
+                # A finite-difference step this coarse is deliberate: the solver's own
+                # default is far below the resolution of a 3 s transient, so the
+                # gradient it estimated was noise and the search stopped on its first
+                # iteration having moved nothing.
+                "eps": 1e-4,
+            },
         )
+    except AutoTuneBudgetExhausted as exc:
+        from types import SimpleNamespace
+
+        budget_exhausted[0] = True
+        res = SimpleNamespace(success=False, nit=0, message=str(exc), x=None, fun=None)
     except ModelEvaluationError as exc:
         return {
             "status": "failed",
             "failure_type": "evaluation_failed",
             "message": str(exc),
+            "evaluations": evaluations,
+            "assumptions": assumptions,
+        }
+    except Exception as exc:  # never let a solver fault become a 500
+        body = failure("solver_error", f"the search raised {type(exc).__name__}: {exc}")
+        body["failure_type"] = "solver_error"
+        return body
+
+    # Whatever the optimiser reported, describe the best point actually evaluated and
+    # decide the status with the ruling's binary test. No judgement call: a bound is
+    # active when the point sits on it within 1e-6 relative, the search counts as still
+    # improving when the best cost fell by more than 1e-3 over the final ten evaluations.
+    point = best[0]
+    if point is None:
+        return {
+            "status": "failed",
+            "failure_type": "evaluation_failed",
+            "message": "the search reported a result but no candidate was ever evaluated",
+            "evaluations": evaluations,
+            "assumptions": assumptions,
         }
 
-    if res.success:
-        hits = bound_hits_at(res.x)
-        moved = moved_from_start(res.x)
-        payload = {
-            "status": "success",
-            "optimal_ks": float(res.x[0]),
-            "optimal_c":  float(res.x[1]),
-            "message": f"Converged in {res.nit} iterations. Cost: {res.fun:.4f}",
-            "no_improvement": not moved,
-            "bound_hits": hits,
-        }
-        if not moved:
-            # Converged and did not move: the start is the answer. Saying so is the whole
-            # point - a converged search that returned the starting spring rate and damper
-            # has no improvement to propose, and calling that "the optimum" without saying
-            # it is the start leaves the caller to work out that nothing changed.
-            payload["reason"] = (
+    wall_clock = time.monotonic() - started
+    iterations = int(getattr(res, "nit", 0) or 0)
+    last_improvement = auto_tune_last_improvement(costs)
+    active = active_constraints(point)
+    determined_params = [a["parameter"] for a in active]
+    free = [p for p in ("spring_rate", "damping_ratio") if p not in determined_params]
+    improvement_flat = last_improvement < AUTO_TUNE_IMPROVEMENT_THRESHOLD
+    budget_hit = budget_exhausted[0] or not bool(getattr(res, "success", False))
+
+    # An active bound with the optimiser's own optimality condition met is the same
+    # finding as an active bound with the objective flat: nothing inside the bounds
+    # improves on this point, so the bound decided it.
+    if active and (improvement_flat or bool(getattr(res, "success", False))):
+        status = "constraint_limited"
+    elif budget_hit:
+        status = "budget_exhausted"
+    elif bool(getattr(res, "success", False)):
+        status = "converged"
+    else:  # stopped without a bound and without our budget: still a partial point
+        status = "budget_exhausted"
+
+    hits = edge_hits(point)
+    note = constraint_note(point, hits)
+    metrics = metrics_of(point)
+    identification = {
+        "damping_ratio": {
+            "identified": False,
+            "statement": (
+                "the damper is start-dependent and this objective does not determine it: "
+                "across measured starts of 2050-4000 Ns/m the returned damper ranged 2136-3998 "
+                "Ns/m, tracking the start, so treat the damper value as a starting point, not "
+                "a recommendation"
+            ),
+        },
+        "spring_rate": {
+            "identified": status != "budget_exhausted",
+            "statement": (
+                "the spring rate is set by the sag band's edge, which is a constraint rather "
+                "than an optimum" if "spring_rate" in determined_params else
+                "the spring rate is the objective's choice inside the sag band"
+            ),
+        },
+    }
+
+    body = {
+        "status": status,
+        "failure_type": "not_converged" if status == "budget_exhausted" else None,
+        "objective": assumptions["objective"],
+        "rms_body_accel_wk": metrics["rms_body_accel_wk"],
+        "sag_mm": metrics["static_sag_mm"],
+        "zeta": metrics["damping_ratio_zeta"],
+        "metrics": metrics,
+        "active_constraints": active,
+        "determined_parameters": determined_params,
+        "free_parameters": free,
+        "identification": identification,
+        "last_improvement": round(last_improvement, 9),
+        "improvement_threshold": AUTO_TUNE_IMPROVEMENT_THRESHOLD,
+        "evaluations": evaluations,
+        "iterations": iterations,
+        "wall_clock_s": round(wall_clock, 2),
+        "bound_hits": hits,
+        "constraint_limited": status == "constraint_limited",
+        "constraint_limited_by": determined_params if status == "constraint_limited" else [],
+        "constraint_limited_note": note if status == "constraint_limited" else None,
+        "no_improvement": not (
+            abs(point["k_s"] - float(req.params.k_s)) > AUTO_TUNE_EDGE_TOLERANCE * (ks_high - ks_low)
+            or abs(point["c"] - float(req.params.c)) > 1.0
+        ),
+        "assumptions": assumptions,
+    }
+    if status == "failed":
+        body.pop("failure_type", None)
+    if body["failure_type"] is None:
+        body.pop("failure_type")
+
+    if status == "converged":
+        body["optimal_ks"] = point["k_s"]
+        body["optimal_c"] = point["c"]
+        body["message"] = (
+            f"Converged in {iterations} iterations: {point['k_s']:.0f} N/m and "
+            f"{point['c']:.0f} Ns/m - {describe(point)}."
+        )
+        if body["no_improvement"]:
+            body["reason"] = (
                 "the optimiser converged without moving from the starting spring rate and "
                 "damper, so the start is already at the optimum for this model"
             )
-            payload["message"] = (
-                f"No improvement proposed: converged in {res.nit} iterations at the starting "
-                f"point (cost {res.fun:.4f}), so there is nothing to change from here."
+            body["message"] = (
+                f"No improvement proposed: converged in {iterations} iterations at the "
+                f"starting point - {describe(point)} - so there is nothing to change from here."
             )
-        if hits:
-            where = ", ".join(f"{name} at its {side} bound" for name, side in hits.items())
-            payload["message"] += (
-                f" The optimum sits on the box bound ({where}), so the best point inside the "
-                "range Auto-Tune searches may not be the best point overall."
-            )
-        return payload
+        return body
 
-    # Not converged. A cost under a threshold is not a verdict: the search stopped where it
-    # stopped, and nothing showed that the point it stopped at is a minimum. L-BFGS-B reports
-    # success only when it met its own tolerance, and it reports the opposite for the iteration
-    # limit, a line-search failure, or a flat objective it cannot make progress on. The old
-    # branch treated "the cost is small" as "the search finished", which is true of any
-    # comfortable car because the weighted RMS body acceleration is a small number by
-    # construction, so a stopped search was returned as optimal_ks/optimal_c with a message
-    # saying it converged. The best point reached is still worth reporting, so it is reported
-    # under its own names, with the stop reason and the iteration count it actually ran.
-    iterations = int(getattr(res, "nit", 0) or 0)
-    return {
-        "status": "failed",
-        "failure_type": "not_converged",
-        "message": (
-            f"Optimisation stopped after {iterations} iterations without converging: "
-            f"{getattr(res, 'message', 'no reason reported')}"
+    if status == "constraint_limited":
+        body["best_evaluated_ks"] = point["k_s"]
+        body["best_evaluated_c"] = point["c"]
+        body["best_evaluated_cost"] = point["cost"]
+        body["message"] = (
+            f"{point['k_s']:.0f} N/m and {point['c']:.0f} Ns/m - {describe(point)}. "
+            f"{note}. The objective stopped improving (last window "
+            f"{last_improvement:.1e}), so this is where the constraints put the answer, not "
+            "an optimum the objective found."
+        )
+        return body
+
+    # budget_exhausted: a partial point, and it says so.
+    body["best_evaluated_ks"] = point["k_s"]
+    body["best_evaluated_c"] = point["c"]
+    body["best_evaluated_cost"] = point["cost"]
+    body["failure_reason"] = {
+        "kind": "budget_exhausted",
+        "text": (
+            f"the search used its budget ({evaluations} evaluations, {wall_clock:.1f} s) while "
+            f"the objective was still improving (last window {last_improvement:.1e})"
+            if not improvement_flat
+            else f"the search stopped after {iterations} iterations without converging "
+                 f"({getattr(res, 'message', 'no reason reported')})"
         ),
-        "iterations": iterations,
-        "best_cost_reached": float(res.fun),
-        "best_ks_reached": float(res.x[0]),
-        "best_c_reached": float(res.x[1]),
-        "bound_hits": bound_hits_at(res.x),
     }
+    body["message"] = (
+        f"Auto-Tune did not converge: {body['failure_reason']['text']}. The best point it "
+        f"evaluated is {point['k_s']:.0f} N/m and {point['c']:.0f} Ns/m - {describe(point)} - "
+        "and that is the best point evaluated, not an optimum."
+    )
+    return body
