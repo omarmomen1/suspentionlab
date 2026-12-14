@@ -272,7 +272,7 @@ export default function PricingPage() {
         <div className="mt-20 text-center bg-[#0d0d0f] border border-[#1e1e1e] rounded-2xl p-12">
           <h2 className="text-3xl font-semibold text-white mb-3">Still have questions?</h2>
           <p className="text-zinc-400 mb-8">Our team of engineers is happy to walk you through the right plan for your use case.</p>
-          <Link href="mailto:support@suspensionlab.pro"
+          <Link href="mailto:omarmomen685@gmail.com"
             className="inline-flex items-center gap-2 px-6 py-3 bg-signal text-carbon border border-signal font-bold rounded-xl
               hover:bg-[#d6f56e] transition-colors">
             Talk to an Engineer <ArrowRight size={16} />

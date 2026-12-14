@@ -111,6 +111,10 @@ describe("pricing page", () => {
     expect(text).toContain("Buy on Gumroad ($79)");
     expect(text).toContain("https://gumroad.com/l/suspensionlab-pro");
     expect(text).not.toContain("mailto:enterprise@suspensionlab.pro");
+    // The page's own contact path is an address that resolves, and no address at the
+    // dead domain survives anywhere on it.
+    expect(text).toContain("mailto:omarmomen685@gmail.com");
+    expect(text).not.toContain("@suspensionlab.pro");
     expect(text).toContain("the checkout figure is the one that applies");
     expect(text).toContain("FSAE50");
   });

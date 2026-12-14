@@ -335,6 +335,9 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).toContain('href="https://gumroad.com/l/suspensionlab-pro"');
     // And the dead invoice mailto is gone: suspensionlab.pro is NXDOMAIN on A, MX and NS.
     expect(html).not.toContain("mailto:enterprise@suspensionlab.pro");
+    // The page's own contact path is an address that resolves.
+    expect(html).toContain("mailto:omarmomen685@gmail.com");
+    expect(html).not.toContain("@suspensionlab.pro");
   });
 
   it("renders Gumroad checkout links in new tab when NEXT_PUBLIC_GUMROAD_* env vars are set", () => {

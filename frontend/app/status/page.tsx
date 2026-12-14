@@ -16,7 +16,7 @@ const SLO = [
   ["P3 — question, cosmetic defect, feature request", "First response 2 business days", "Tracked; no committed date"],
 ];
 
-const SUPPORT_HOURS = "Monday–Friday, 09:00–18:00 EET, excluding public holidays. Email is the supported channel: support@suspensionlab.pro";
+const SUPPORT_HOURS = "Monday–Friday, 09:00–18:00 EET, excluding public holidays. Email is the supported channel: omarmomen685@gmail.com";
 
 export default function StatusPage() {
   const [probe, setProbe] = useState<Probe>({ state: "checking", latencyMs: null, checkedAt: null, detail: "Probing /health…" });
@@ -130,7 +130,7 @@ export default function StatusPage() {
 
         <p className="text-sm text-gray-400">
           Escalate a P1 by replying to your support thread with the run id. Security reports go to{" "}
-          <a className="text-signal hover:underline" href="mailto:security@suspensionlab.pro">security@suspensionlab.pro</a>{" "}
+          <a className="text-signal hover:underline" href="mailto:omarmomen685@gmail.com">omarmomen685@gmail.com</a>{" "}
           and are handled under the <a className="text-signal hover:underline" href="/legal/security">security policy</a>.
         </p>
       </div>
