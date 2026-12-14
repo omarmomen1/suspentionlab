@@ -114,6 +114,7 @@ SOLVER_ROUTE_MANIFEST: dict[str, dict[str, str]] = {
         "auto_tune_suspension": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
         "calibrate_forward_model_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
         "compare_cae_solver_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "compare_model_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
         "compare_sessions_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
         "constrained_optimization": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
         "detect_events_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
@@ -176,7 +177,6 @@ SOLVER_ROUTE_MANIFEST: dict[str, dict[str, str]] = {
     },
     "UNGATED_V1_DEFERRED": {
         "batch_optimize": "no gate, no meter, no charge; a recorded decision rather than an exemption",
-        "compare_model_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "compare_setups": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "execute_simulation_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "get_channel_detail_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
@@ -742,7 +742,10 @@ def test_the_scan_follows_a_call_into_a_service_class():
     endpoints = _solver_endpoints()
     assert "compare_model_endpoint" in endpoints, "the scan lost the service-indirection route"
     info = endpoints["compare_model_endpoint"]
-    assert info["gated"] is False
+    # This route now carries solver_gate: it is the one that reaches five solvers through
+    # compare_measured_vs_model, so it bills like any other solver route rather than being
+    # served free on the strength of its name.
+    assert info["gated"] is True
     assert "compare_measured_vs_model" in info["solver_call"], (
         f"the scan did not follow the call into the service: {info['solver_call']}"
     )

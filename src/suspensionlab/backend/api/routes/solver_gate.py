@@ -13,7 +13,8 @@ served unlimited trial work.
 
   * on entry  - trial expiry and trial run quota (403 when exhausted), and
                 inline concurrency + the monthly meter via `inline_compute_guard`
-  * on success - one trial run charged. A solve that raises is not charged.
+  * on entry  - one trial run reserved by a conditional UPDATE, so a burst cannot
+                overshoot the last run; a solve that raises hands the unit back.
 
 The trial half is a no-op for non-trial accounts (`TrialService` returns None
 when the user has no trial record), so paid accounts keep paying through the
@@ -53,8 +54,20 @@ async def solver_gate(
     Raises HTTP 403 (via TrialService) when a trial has expired or used its
     runs, and 402/429 (via inline_compute_guard) when the plan's monthly quota
     or inline concurrency cap is reached. Yields the authenticated user.
+
+    The unit is reserved before the solve, not charged after it. Charging after the
+    fact reads the row, adds one, and writes it back: two solves arriving together on
+    the last remaining run both pass the quota check above, both run, and both record,
+    so the counter overshoots the limit and the user gets two solves for one run. The
+    reservation is a single conditional UPDATE with the limit in the WHERE clause, so
+    the database decides which solve fits: the other is refused here, before any
+    compute, with the same trial-limit refusal the pre-check raises.
     """
     await TrialService.assert_trial_access(db, user, action=SOLVER_TRIAL_ACTION, delta=1)
+
+    reserved = await TrialService.record_trial_usage_atomic(
+        db, user, action=SOLVER_TRIAL_ACTION, delta=1
+    )
 
     completed = False
     try:
@@ -62,15 +75,16 @@ async def solver_gate(
         completed = True
     finally:
         # Charge only work that actually ran. A solver that raised, a validation
-        # error, or a client disconnect must not spend a trial run.
-        if completed:
+        # error, or a client disconnect must not spend a trial run, so the
+        # reservation is handed back.
+        if reserved is not None and not completed:
             try:
-                await TrialService.record_trial_usage(
+                await TrialService.release_trial_usage_atomic(
                     db, user, action=SOLVER_TRIAL_ACTION, delta=1
                 )
             except Exception:  # pragma: no cover - metering must not fail the response
                 logger.exception(
-                    "solver_gate: failed to record trial usage for user %s",
+                    "solver_gate: failed to release trial usage for user %s",
                     getattr(user, "user_id", None),
                 )
 
