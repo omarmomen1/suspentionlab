@@ -7,8 +7,9 @@ Verifies:
    - dt = 1.25 ms (4x sub-stepping)
 2. Strict monotonic convergence of the numerical energy residual toward zero:
    |res(5.0 ms)| > |res(2.5 ms)| > |res(1.25 ms)|.
-3. Distinction verdict proving the residual originates from numerical discretization error,
-   not missing physical model terms.
+3. That the contraction does not reach zero: a first-order extrapolation from the two finest steps
+   leaves a non-zero limit, which the five-step audit in docs/phase3h_final_scientific_record.md
+   measures at -382.90 J and attributes to physical terms the ledger omits.
 """
 
 import json
@@ -56,8 +57,13 @@ def test_monotonic_residual_decay(convergence_data):
 
 
 def test_distinction_verdict(convergence_data):
-    """Verify distinction verdict confirms numerical integration origin."""
-    analysis = convergence_data["convergence_analysis"]
-    verdict = analysis["distinction_verdict"]
-    assert "monotonically contracts" in verdict.lower()
-    assert "numerical integration error rather than omitted physical energy terms" in verdict.lower()
+    """Verify the residual contracts to a non-zero limit, not to zero."""
+    # The residual contracts but does not vanish, and that is what separates a quadrature-only
+    # residual from one with a physical floor. A sequence decaying to zero extrapolates to 0, so its
+    # limit is smaller than its last decrement; this one extrapolates to a limit larger than it.
+    residuals = [abs(run["numerical_residual_j"]) for run in convergence_data["convergence_runs"]]
+    first_order_limit = abs(2.0 * residuals[2] - residuals[1])
+    assert first_order_limit > abs(residuals[2] - residuals[1])
+    # The limit the three-step table implies must agree with the limit the five-step audit in
+    # docs/phase3h_final_scientific_record.md section 3.1 measures at -382.90 J.
+    assert first_order_limit == pytest.approx(382.90, rel=0.05)

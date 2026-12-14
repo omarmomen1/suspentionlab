@@ -20,6 +20,7 @@ Enforces:
 """
 from __future__ import annotations
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.physics.vnv.framework import PHYSICS_VERSION
 import json
 import uuid
@@ -45,6 +46,8 @@ from suspensionlab.backend.database.models.experiment import ExperimentRecord
 from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.security.jwt_utils import hash_password
+from suspensionlab.backend.core.run_sequence import next_run_seq
+from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.services.experiment_service import (
     evaluate_simulation_kpis,
     compute_reproducibility_hash,
@@ -349,6 +352,25 @@ class TrialLimitExceededException(HTTPException):
         super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
 
 
+def seeded_run_hashes(
+    params: Dict[str, Any], kpis: Dict[str, Any], profile: Optional[Dict[str, Any]] = None
+) -> Dict[str, str]:
+    """The hash columns a seeded run must carry: each one is the hash of the payload beside it.
+
+    Seeding used to stamp one combined reproducibility hash into both columns, truncated into
+    params_hash (params_hash=repro_hash[:16], result_hash=repro_hash). A report minted from such a
+    run can never verify: the reader hashes the stored payload and compares it to the column, and
+    a truncated combined hash of something else cannot match it. The demo report that gets shared
+    with prospects was accused of tampering for exactly this reason, so the seed now stamps the
+    hash of each payload it stores.
+    """
+    return {
+        "params_hash": canonical_hash(params or {}),
+        "result_hash": canonical_hash(kpis or {}),
+        "input_hash": canonical_hash(profile or {}),
+    }
+
+
 def _trial_run_versions() -> Dict[str, str]:
     """The run header records what actually ran, not a version typed into a literal.
 
@@ -506,7 +528,9 @@ class TrialService:
             telemetry_storage_limit_bytes=telemetry_limit_bytes,
             telemetry_storage_used_bytes=0,
             vehicle_project_limit=vehicle_limit,
-            vehicle_project_count=1,  # 1 vehicle seeded
+            # The seeded evaluation project is not the user's own vehicle and must not spend the
+            # slot: a new trial user has to be able to add their own car on day one.
+            vehicle_project_count=0,
             evaluation_title=f"{display_org_name} — 7-Day PRO Evaluation",
             contact_email=clean_email,
             metadata_json={
@@ -695,8 +719,7 @@ class TrialService:
         )
         db.add(baseline_experiment)
 
-        seq_res = (await db.execute(select(func.max(SimulationRun.seq)))).scalar()
-        next_seq = (seq_res or 0) + 1
+        next_seq = await next_run_seq(db)
 
         sim_run = SimulationRun(
             seq=next_seq,
@@ -712,8 +735,7 @@ class TrialService:
             result=baseline_kpis,
             warnings=[],
             **_trial_run_versions(),
-            params_hash=repro_hash[:16],
-            result_hash=repro_hash,
+            **seeded_run_hashes(base_params, baseline_kpis),
         )
         db.add(sim_run)
 
@@ -1128,7 +1150,7 @@ class TrialService:
                 "id": str(p.id),
                 "name": p.name,
                 "params": p.params,
-                "kpis": evaluate_simulation_kpis(p.params),
+                "kpis": await bounded_run(evaluate_simulation_kpis, p.params),
                 "description": FS_EV_SETUPS.get(p.name, {}).get("description", "Evaluation Setup"),
                 "specs": FS_EV_SETUPS.get(p.name, {}).get("specs", {}),
             }
@@ -1215,10 +1237,10 @@ class TrialService:
             )
         ).scalars().all()
 
-        base_kpis = evaluate_simulation_kpis(FS_EV_SETUPS["Setup A — Baseline"]["params"])
+        base_kpis = await bounded_run(evaluate_simulation_kpis, FS_EV_SETUPS["Setup A — Baseline"]["params"])
         results = []
         for p in profiles:
-            kpis = evaluate_simulation_kpis(p.params)
+            kpis = await bounded_run(evaluate_simulation_kpis, p.params)
             meta = FS_EV_SETUPS.get(p.name, {})
             results.append({
                 "id": str(p.id),
@@ -2069,6 +2091,9 @@ class TrialService:
         trial.status = "ACTIVE"
         trial.expires_at = now_utc + timedelta(days=duration_days)
         trial.simulation_run_count = 0
+        # Same rule as creation: the re-seeded projects do not spend the user's vehicle slot, and
+        # the user's own car was deleted above, so its slot comes back with it.
+        trial.vehicle_project_count = 0
         trial.telemetry_storage_used_bytes = 1048576
         trial.metadata_json = {
             "feedback": None,
@@ -2206,13 +2231,13 @@ class TrialService:
         db.add(question)
         await db.flush()
 
-        baseline_kpis = evaluate_simulation_kpis(base_params)
+        baseline_kpis = await bounded_run(evaluate_simulation_kpis, base_params)
         repro_hash = compute_reproducibility_hash(base_params, baseline_kpis)
         run_label = f"RUN-{uuid.uuid4().hex[:8].upper()}"
 
         cand_params = dict(base_params)
         cand_params["k_arb_f"] = 4950.0
-        cand_kpis = evaluate_simulation_kpis(cand_params)
+        cand_kpis = await bounded_run(evaluate_simulation_kpis, cand_params)
         exp_hash = compute_reproducibility_hash(cand_params, cand_kpis)
 
         baseline_experiment = ExperimentRecord(
@@ -2252,8 +2277,7 @@ class TrialService:
         )
         db.add(baseline_experiment)
 
-        seq_res = (await db.execute(select(func.max(SimulationRun.seq)))).scalar()
-        next_seq = (seq_res or 0) + 1
+        next_seq = await next_run_seq(db)
 
         sim_run = SimulationRun(
             seq=next_seq,
@@ -2269,8 +2293,7 @@ class TrialService:
             result=baseline_kpis,
             warnings=[],
             **_trial_run_versions(),
-            params_hash=repro_hash[:16],
-            result_hash=repro_hash,
+            **seeded_run_hashes(base_params, baseline_kpis),
         )
         db.add(sim_run)
 

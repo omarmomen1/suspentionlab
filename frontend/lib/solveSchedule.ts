@@ -32,9 +32,13 @@ const POLICY: Record<StudioPage, SolvePolicy> = {
   // is the app's decision and must not spend their trial. `debounceMs` is therefore
   // unused by that page and kept only so the policy shape stays uniform.
   handling: { onMount: false, debounceMs: SOLVE_DEBOUNCE_MS },
-  // Kinematics keeps its mount solve: the sweep is the page's only content and
-  // nothing seeds it afterwards.
-  kinematics: { onMount: true, debounceMs: SOLVE_DEBOUNCE_MS },
+  // Kinematics does not solve on mount either. Opening a page is not a request to run a
+  // sweep, and a run spent there is spent before the customer has asked for anything; a
+  // free mount solve is worse, because then loading the page is an unmetered solver path.
+  // The page opens unsolved and "Recompute Sweep" is the press that spends the run.
+  // `debounceMs` is unused for the same reason as handling: an edit marks the sweep out
+  // of date and does not solve it.
+  kinematics: { onMount: false, debounceMs: SOLVE_DEBOUNCE_MS },
   // Setup sensitivity is a request per slider position, so it waits for the
   // button or the first input change.
   "setup-sensitivity": { onMount: false, debounceMs: SOLVE_DEBOUNCE_MS },

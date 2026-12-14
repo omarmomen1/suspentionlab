@@ -3,9 +3,10 @@
 import React, { useState, useCallback } from "react";
 import { Zap, AlertTriangle, TrendingUp, Activity } from "lucide-react";
 import SessionEndedNotice from "./sim/SessionEndedNotice";
-import { problemFromResponse, problemFromThrown, networkProblem, isNetworkFailure, isSessionProblem, isAccessProblem, type ApiProblem } from "../lib/apiProblem";
+import { problemFromThrown, networkProblem, isNetworkFailure, isSessionProblem, isAccessProblem, type ApiProblem } from "../lib/apiProblem";
 import Plot from "./sim/Plot";
 import { apiFetch } from "../lib/api";
+import { runTornado, recallRun, TornadoRunError } from "../lib/tornadoRun";
 import { hoverLabel } from "./sim/theme";
 
 interface SensitivityResult {
@@ -79,6 +80,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
   const [data, setData]       = useState<SensitivityResult | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError]     = useState<ApiProblem | null>(null);
+  const [phase, setPhase]     = useState<{ label: string; runId?: string } | null>(null);
   const [activeKpi, setActiveKpi] = useState("rms_body_accel_wk");
   const [showTable, setShowTable] = useState(false);
 
@@ -86,22 +88,35 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
     setLoading(true);
     setError(null);
     setData(null);
+    setPhase({ label: "Submitting the sweep…" });
     try {
-      const res = await apiFetch("/api/v1/sensitivity", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeader() },
-        body: JSON.stringify(payload),
+      // Submit, then poll the run id. A run this page already opened for these inputs
+      // is joined rather than solved again, so a reload or a retry after a dropped
+      // connection costs neither a second solve nor a second trial run.
+      const { result } = await runTornado(apiFetch, payload, {
+        authHeader,
+        runId: recallRun(payload),
+        onPhase: (next, detail) => {
+          if (next === "submitted") setPhase({ label: "Solving 13 perturbations…", runId: detail });
+          else if (next === "retrying") setPhase({ label: detail ?? "Restarting the sweep…", runId: detail });
+          else setPhase((prev) => prev ?? { label: "Solving 13 perturbations…" });
+        },
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        setError(problemFromResponse(res, body, "Sensitivity analysis failed"));
-        return;
-      }
-      setData(await res.json());
+      setData(result);
     } catch (e) {
-      setError(isNetworkFailure(e) ? networkProblem() : problemFromThrown(e, "Sensitivity analysis failed"));
+      if (e instanceof TornadoRunError) {
+        setError({
+          message: e.message,
+          status: e.status || undefined,
+          type: e.kind,
+          network: e.kind === "transport",
+        });
+      } else {
+        setError(isNetworkFailure(e) ? networkProblem() : problemFromThrown(e, "Sensitivity analysis failed"));
+      }
     } finally {
       setLoading(false);
+      setPhase(null);
     }
   }, [payload, authHeader]);
 
@@ -213,8 +228,13 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
         <div className="flex-1 flex flex-col items-center justify-center gap-4" role="status" aria-live="polite">
           <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
           <p className="text-xs text-gray-400">
-            Running {data?.n_simulations ?? 13} BDF simulations concurrently…
+            {phase?.label ?? `Running ${data?.n_simulations ?? 13} BDF simulations concurrently…`}
           </p>
+          {phase?.runId && (
+            <p className="text-xs text-zinc-500 font-mono">
+              run {phase.runId} · this page keeps it, so a reload or a retry joins the same run
+            </p>
+          )}
         </div>
       )}
 

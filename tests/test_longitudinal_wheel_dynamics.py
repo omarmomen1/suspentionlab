@@ -133,20 +133,22 @@ def test_brake_cannot_reverse_wheel_rotation():
 
 def test_brake_bias_and_torque_distribution():
     """Verify powertrain drive and brake torque splits across axles and sides."""
+    max_drive_torque = 1200.0
     drive_t, brake_t = calc_wheel_torques(
         throttle=1.0,
         brake=0.8,
         drive_bias_f=0.0,    # RWD
         brake_bias_f=0.60,   # 60% front
-        max_drive_torque=1200.0,
+        max_drive_torque=max_drive_torque,
         max_brake_torque=2000.0,
     )
 
-    # Drive torque: RWD -> front is 0, rear is 600 Nm each side (total 1200)
+    # Drive torque: RWD -> the front axle gets none, and the whole drive torque is split
+    # across the two rear wheels.
     assert drive_t[0] == 0.0
     assert drive_t[1] == 0.0
-    assert drive_t[2] == 600.0
-    assert drive_t[3] == 600.0
+    assert drive_t[2] == pytest.approx(max_drive_torque / 2.0)
+    assert drive_t[3] == pytest.approx(max_drive_torque / 2.0)
 
     # Total brake torque = 0.8 * 2000 = 1600 Nm
     # Front axle = 60% * 1600 = 960 Nm -> 480 Nm per wheel

@@ -326,6 +326,21 @@ def verify_saml_xml_signature(xml_bytes: bytes, idp_x509_cert_pem: Optional[str]
     if signed_info is None:
         raise ValueError("Missing SignedInfo in XML signature")
 
+    # SHA-1 is refused, not verified. A signature or digest algorithm the sender gets to
+    # choose is the algorithm an attacker chooses, and SHA-1 has been broken for collision
+    # resistance since 2017. Our own signer emits RSA-SHA256 with a SHA-256 digest, so an
+    # IdP offering SHA-1 is a misconfiguration to fix, not a case to accept.
+    # (Bandit B324, High/High, found this the first time this workflow ran on master.)
+    for elem, label in (
+        (signed_info.find("{http://www.w3.org/2000/09/xmldsig#}SignatureMethod"), "SignatureMethod"),
+        (signed_info.find(".//{http://www.w3.org/2000/09/xmldsig#}DigestMethod"), "DigestMethod"),
+    ):
+        algorithm = (elem.attrib.get("Algorithm", "") if elem is not None else "").lower()
+        if "sha1" in algorithm:
+            raise ValueError(
+                f"SAML XML signature refused: {label} uses SHA-1, which this service does not accept"
+            )
+
     sig_val = sig_elem.find("{http://www.w3.org/2000/09/xmldsig#}SignatureValue")
     if sig_val is None or not sig_val.text:
         raise ValueError("Missing SignatureValue in XML signature")
@@ -337,9 +352,7 @@ def verify_saml_xml_signature(xml_bytes: bytes, idp_x509_cert_pem: Optional[str]
 
     signed_info_c14n = etree.tostring(signed_info, method="c14n", exclusive=True)
 
-    sig_method = signed_info.find("{http://www.w3.org/2000/09/xmldsig#}SignatureMethod")
-    sig_alg = sig_method.attrib.get("Algorithm", "").lower() if sig_method is not None else ""
-    hash_algo = hashes.SHA1() if "rsa-sha1" in sig_alg else hashes.SHA256()
+    hash_algo = hashes.SHA256()
 
     try:
         pub_key.verify(raw_sig, signed_info_c14n, padding.PKCS1v15(), hash_algo)
@@ -367,7 +380,7 @@ def verify_saml_xml_signature(xml_bytes: bytes, idp_x509_cert_pem: Optional[str]
 
             digest_method = ref_elem.find("{http://www.w3.org/2000/09/xmldsig#}DigestMethod")
             d_alg = digest_method.attrib.get("Algorithm", "").lower() if digest_method is not None else ""
-            actual_digest = hashlib.sha1(target_c14n).digest() if "sha1" in d_alg else hashlib.sha256(target_c14n).digest()
+            actual_digest = hashlib.sha256(target_c14n).digest()
             if not hmac.compare_digest(actual_digest, expected_digest):
                 raise ValueError("SAML XML signature digest mismatch (tampered content)")
 

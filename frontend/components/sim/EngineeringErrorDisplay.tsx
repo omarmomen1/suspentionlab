@@ -107,7 +107,10 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
   // solver's diagnostics. What it must NOT say is that nothing ran: a dropped
   // connection is also what a request that reached the API and was still solving
   // looks like, and the page cannot tell those apart.
-  if ((err as any)?.network === true || isUnansweredProblem({ status, requestId, code })) {
+  // A page that stored the sentence as a string has still got a request that never got
+  // an answer, not a solver failure. The sentence is ours, so it can be recognised.
+  const storedAsSentence = typeof err === "string" && err.trim() === NETWORK_FAILURE_MESSAGE;
+  if ((err as any)?.network === true || storedAsSentence || isUnansweredProblem({ status, requestId, code })) {
     return {
       cause: "The page received no answer from the server, so this request has no result.",
       impact:
@@ -121,7 +124,7 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
       whyFailed: "The connection dropped, or the request never left the browser.",
       whatRemainsValid: "The vehicle, setup and inputs on this page. Nothing was changed.",
       whatCannotBeClaimed: "Any result from this request. The page never received one.",
-      whatUserCanDoNext: "Check the connection, then retry. A retry is a new run.",
+      whatUserCanDoNext: "Try again in a few seconds. A retry is a new run.",
       requestId,
       rawDetails: detailText,
       severity: "NETWORK",
@@ -291,27 +294,50 @@ export function parseEngineeringError(err: unknown): ParsedEngineeringError {
     };
   }
 
-  // 3. Rate Limit / Quota Exceeded
-  if (detail.toLowerCase().includes("rate limit") || detail.toLowerCase().includes("quota") || detail.toLowerCase().includes("429")) {
-    const cause = "Concurrent simulation limit for your workspace plan tier has been reached.";
-    const impact = "Simulation compute job rejected or throttled by API gateway / Redis worker queue.";
-    const nextAction = "Wait for active simulation jobs to complete or cancel stale jobs in the Workspace.";
+  // 3. The plan's allowance refused this run. The status decides which refusal this is, not the
+  //    words in the message: 402 is the month's allowance and 429 is the concurrency cap.
+  //    Matching on text is what made a lease refusal read as a quota problem, and it is what
+  //    threw away the server's own sentence - the only text that knows which guard fired.
+  // Only a sentence counts as the server's answer. A body with no detail at all leaves the raw
+  // JSON here, and reading that out to a visitor would be the same fault in a new costume.
+  const rawDetail = typeof detail === "string" ? detail.trim() : "";
+  const serverSentence = rawDetail && !rawDetail.startsWith("{") ? rawDetail : "";
+  const looksLikeAllowanceRefusal =
+    detailText.toLowerCase().includes("rate limit") ||
+    detailText.toLowerCase().includes("quota") ||
+    detailText.toLowerCase().includes("429");
+  if (status === 402 || status === 429 || looksLikeAllowanceRefusal) {
+    const quotaRefusal = status === 402 || (!status && /quota/i.test(detailText));
+    const fallbackCause = quotaRefusal
+      ? "This workspace has used its monthly simulation allowance."
+      : "This account's concurrency limit is already in use by a run that has not finished.";
+    // The server's sentence wins when it sent one. "Your plan allows 1 run at a time" or
+    // "500 of 500 runs used" is the refusal that actually happened; the fallback above covers
+    // only a body that carries no usable detail.
+    const cause = serverSentence || fallbackCause;
+    const impact =
+      "The run was not started: the request was throttled before any solver ran, so nothing was computed and no allowance was spent on it.";
+    const nextAction = quotaRefusal
+      ? "Wait for the allowance to reset, or upgrade the plan for more runs."
+      : "Wait for that run to finish, then run this again.";
     return {
       cause,
       impact,
       nextAction,
       what: "Compute Governance & Worker Quota",
-      where: "Redis Worker Queue / API Gateway",
+      where: quotaRefusal
+        ? "Plan allowance (monthly simulation quota)"
+        : "Concurrency cap (admission control)",
       why: cause,
       whatToDo: nextAction,
-      whatFailed: "Compute Worker Queue Allocation",
+      whatFailed: quotaRefusal ? "Monthly simulation allowance" : "Concurrency slot",
       whyFailed: cause,
-      whatRemainsValid: "All prior completed simulation runs and baseline KPI caches.",
-      whatCannotBeClaimed: "Real-time dispatch guarantee for queued simulation tasks.",
+      whatRemainsValid: "Every earlier result on this page, and the inputs you set.",
+      whatCannotBeClaimed: "Any result from this run: it was refused before it started.",
       whatUserCanDoNext: nextAction,
-      code: "QUOTA_EXCEEDED",
+      code: quotaRefusal ? "QUOTA_EXCEEDED" : "CONCURRENCY_CAP",
       requestId,
-      rawDetails: detail,
+      rawDetails: detailText,
       severity: "SYSTEM",
     };
   }
@@ -412,7 +438,7 @@ export default function EngineeringErrorDisplay({
             <AlertTriangle size={18} className="text-gray-300" />
           </div>
           <div>
-            <h3 className="font-extrabold text-sm text-white tracking-tight">The server could not be reached</h3>
+            <h3 className="font-extrabold text-sm text-white tracking-tight">The server is not answering yet</h3>
             <p className="mt-1 text-xs leading-relaxed text-gray-300">{NETWORK_FAILURE_MESSAGE}</p>
             <p data-testid="engineering-error-network-charge" className="mt-1 text-xs leading-relaxed text-gray-400">
               {NETWORK_CHARGE_NOTE}

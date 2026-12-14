@@ -44,6 +44,18 @@ export function rollDistribution(p: RollInputs): number {
   return front / (front + rear);
 }
 
+/**
+ * The label the numbers panel gives the typed roll_dist input.
+ *
+ * The panel prints two shares: "Roll distribution", computed from the spring and ARB rates, and the
+ * typed roll_dist, which is only consulted when both roll stiffnesses are zero. Unlabelled, the
+ * second reads as a second opinion on the first, and a reader who changes an anti-roll bar watches
+ * it sit still: measured on master, a rear bar of 10000 to 20000 moves the computed share from
+ * 54.68% to 50.00% and leaves the typed input exactly where it was typed.
+ */
+export const ROLL_DISTRIBUTION_INPUT_LABEL =
+  "Roll distribution input (used only when both roll stiffnesses are zero)";
+
 /** The track the figures were computed on, as the page prints it. */
 export function trackUsedLabel(p: RollInputs): string {
   return `track ${p.tw_f.toFixed(2)} / ${p.tw_r.toFixed(2)} m`;

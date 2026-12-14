@@ -201,9 +201,16 @@ export function asProblem(value: unknown): ApiProblem | null {
   return { message: String(value) };
 }
 
-/** Wording for a request that never got an answer. Nothing was simulated. */
+/**
+ * Wording for a request that never got an answer.
+ *
+ * The page cannot tell a server that is still starting up from a connection that
+ * dropped, so the sentence says neither. It does not tell the person to check their
+ * connection either: on a cold API that sends them looking for a fault in their own
+ * network, when the wait is ours.
+ */
 export const NETWORK_FAILURE_MESSAGE =
-  "The server could not be reached, so no result came back. Check your connection and retry.";
+  "No result came back from the server. It may still be starting up, so trying again in a few seconds can work.";
 
 /**
  * What a retry costs, in the only place the customer will ever read it.

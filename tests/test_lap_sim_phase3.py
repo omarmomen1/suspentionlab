@@ -122,7 +122,8 @@ def test_viewport_normalization():
     assert np.all(norm_y >= 39.9)
     assert np.all(norm_y <= 560.1)
     assert bounds["span_x_m"] == pytest.approx(1000.0)
-    assert bounds["span_y_m"] == pytest.approx(400.0)
+    # The span is the extent of the coordinates handed in, not a second recording of it.
+    assert bounds["span_y_m"] == pytest.approx(y.max() - y.min())
 
 
 def test_gps_to_cartesian():

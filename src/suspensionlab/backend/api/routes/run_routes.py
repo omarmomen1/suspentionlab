@@ -18,7 +18,6 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.services import run_artifacts
@@ -133,6 +132,9 @@ async def list_runs(
                 "track_ref": r.track_ref,
                 "created_at": r.created_at.isoformat() if r.created_at else None,
                 "result_hash": r.result_hash[:12],
+                # The solve time this run recorded, in seconds. Nullable, and null is the answer for
+                # most runs: a card that prints a default here is printing a number nobody measured.
+                "compute_seconds": r.compute_seconds,
             }
             for r in runs
         ],
@@ -340,10 +342,13 @@ async def run_decision(
     label: str,
     user: dict = Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
-    gate=Depends(solver_gate),
 ):
     """
     Layered decision (#36): GOOD/WARNING/CRITICAL verdict + why + evidence.
+
+    A read over a stored run. The run was charged when it ran, so looking at its verdict
+    costs nothing: a GET that bills a second run makes reading your own result as
+    expensive as computing it.
     Layer 4 (raw plots) renders client-side from GET /runs/{label}.
     """
     from suspensionlab.backend.services.decision_layer import build_decision

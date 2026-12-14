@@ -60,6 +60,7 @@ export interface Lap14Payload {
   energy_used_kj?: number;
   avg_power_kw?: number;
   telemetry?: Record<string, unknown>;
+  model_assumptions?: Record<string, string>;
 }
 
 export function numArray(value: unknown): number[] {
@@ -183,15 +184,22 @@ export type AuthFetcher = (url: string, options?: RequestInit) => Promise<Respon
  *   Error" (next/dist/server/lib/router-utils/proxy-request.js; measured at
  *   30.0 s locally on 2026-12-06 and 30.46 s in production the same day). The
  *   API was still solving and its answer was discarded. The solver did not fail.
+ * - backend_waking: Render's own hibernation page answered 503 with
+ *   `x-render-routing: hibernate-pending-wake`. A free instance that has been
+ *   idle is asleep; it boots in ~13 s and answers ~14 s later, and the request
+ *   never reached the solver. Not a gateway failure and not the model's limit.
  * - gateway_cutoff: something in front of the API answered 502, 503 or 504.
  * - api_error / rejected: the API itself answered with a JSON `detail`. That is
  *   the only case where the page may say the run failed, and it quotes the API.
  */
 export type LapFailureKind =
   | "transport_cutoff"
+  | "backend_waking"
   | "gateway_cutoff"
   | "api_error"
   | "rejected"
+  | "quota_exhausted"
+  | "concurrent_run"
   | "network_error"
   | "no_run_id"
   | "client_timeout";
@@ -257,6 +265,34 @@ export async function classifyLapFailure(res: Response, elapsedMs: number): Prom
   }
   const took = elapsedSeconds(elapsedMs);
 
+  // The two quota refusals are not input errors and must not be reported as one. They also need
+  // opposite handling: 402 is terminal until the plan is upgraded or credits are bought, while
+  // 429 is the per-account inline concurrency cap - another run of this account's is still in
+  // flight - and is transient, so retrying once it finishes is the right move and retrying now
+  // is not. The API's own sentence is shown verbatim when it sends one.
+  if (res.status === 402) {
+    return {
+      kind: "quota_exhausted",
+      status: 402,
+      apiDetail,
+      elapsedMs,
+      message:
+        apiDetail ??
+        `This month's simulation allowance is spent, so this run was refused before it started. Nothing was simulated and nothing was kept.`,
+    };
+  }
+  if (res.status === 429) {
+    return {
+      kind: "concurrent_run",
+      status: 429,
+      apiDetail,
+      elapsedMs,
+      message:
+        apiDetail ??
+        `A run from this account is already in flight, so this one was refused before it started. Nothing was simulated and nothing was kept. Try again once the first one finishes.`,
+    };
+  }
+
   if (apiDetail) {
     const apiFailed = res.status >= 500;
     return {
@@ -277,6 +313,15 @@ export async function classifyLapFailure(res: Response, elapsedMs: number): Prom
       apiDetail: null,
       elapsedMs,
       message: `A gateway in front of the API gave up on this run after ${took} s (HTTP 504). The solver did not report a failure; the connection was closed before it answered, so there is nothing to plot.`,
+    };
+  }
+  if (res.status === 503 && (res.headers.get("x-render-routing") ?? "").trim().toLowerCase() === "hibernate-pending-wake") {
+    return {
+      kind: "backend_waking",
+      status: 503,
+      apiDetail: null,
+      elapsedMs,
+      message: `The API instance was asleep when this run reached it: Render answered HTTP 503 from its hibernation page (x-render-routing: hibernate-pending-wake) after ${took} s. The request never reached the solver, so nothing was simulated and there is nothing to plot. Run it again once the instance has woken.`,
     };
   }
   if (res.status === 502 || res.status === 503) {
@@ -451,4 +496,15 @@ export function loadPeakAt(
   const next = times[Math.min(b + 1, times.length - 1)];
   const t = times[b] + ((idx % factor) / factor) * (next - times[b]);
   return { value: values[idx], t };
+}
+
+/** What the page offers next to a refusal. Null for failures that offer no action. */
+export function refusalAction(kind: LapFailureKind): { label: string; href?: string; dismisses: boolean } | null {
+  if (kind === "quota_exhausted") {
+    return { label: "Upgrade or buy simulation credits", href: "/pricing", dismisses: false };
+  }
+  if (kind === "concurrent_run") {
+    return { label: "Wait for the running lap, then run again", dismisses: true };
+  }
+  return null;
 }

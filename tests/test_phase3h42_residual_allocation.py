@@ -7,7 +7,8 @@ Verifies:
    - Wheel rotational KE over-approximation (+366.76 J)
    - Euler left-rectangle quadrature error (+447.89 J)
    - Suspension damper dissipation (+44.86 J)
-   - Kinematic Coriolis and RK4 coupling (-70.29 J)
+   - Unallocated closing residual (Coriolis / RK4 attributed, not computed): the total minus the
+     first four, so the five sum to the total by construction
 3. Exact numerical summation to 2,787.17 J (discrepancy < 1e-6 J).
 """
 
@@ -42,7 +43,7 @@ def test_five_components_present(allocation_data):
         "2_wheel_rotational_ke_approximation",
         "3_euler_left_rectangle_quadrature_error",
         "4_suspension_damper_dissipation",
-        "5_kinematic_coriolis_and_rk4_coupling",
+        "5_unallocated_residual_coriolis_and_rk4",
     ]
     for key in expected_keys:
         assert key in comps, f"Missing component: {key}"

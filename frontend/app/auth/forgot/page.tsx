@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// Same-origin: next.config.mjs rewrites /api/* to the backend, so the browser never needs a
+// build-time variable to find its own API. The old fallback posted to localhost in production.
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -28,8 +30,15 @@ export default function ForgotPasswordPage() {
         setIsSuccess(true);
         setMessage("If an account with that email exists, a reset link has been sent.");
       } else {
+        // Say what the service said. A refusal because mail is not configured is not a network
+        // problem and the user cannot act on "an error occurred".
+        const body = await res.json().catch(() => null);
         setIsSuccess(false);
-        setMessage("An error occurred. Please try again later.");
+        setMessage(
+          typeof body?.detail === "string" && body.detail
+            ? body.detail
+            : "An error occurred. Please try again later."
+        );
       }
     } catch {
       setIsSuccess(false);

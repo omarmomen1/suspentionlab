@@ -227,6 +227,10 @@ export interface CockpitNumber {
   value: string;
   unit?: string;
   hint?: string;
+  /** Where the number came from, when the page can say. Omitted means unlabelled. */
+  provenance?: import("../../lib/numberProvenance").NumberProvenance;
+  /** The sentence behind the badge, shown on hover. */
+  provenanceReason?: string;
   /** ok paints it signal green, warn amber, bad red, plain white. Defaults to ok. */
   tone?: CockpitTone;
 }

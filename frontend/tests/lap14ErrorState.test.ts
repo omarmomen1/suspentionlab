@@ -140,3 +140,24 @@ describe("runLap14", () => {
     expect(out).toEqual(payload);
   });
 });
+
+describe("a sleeping backend is not a gateway failure", () => {
+  it("names Render's hibernation 503 as the API being asleep", async () => {
+    const res = new Response("<html>Application loading</html>", {
+      status: 503,
+      headers: { "x-render-routing": "hibernate-pending-wake", "content-type": "text/html" },
+    });
+    const f = await classifyLapFailure(res, 2400);
+    expect(f.kind).toBe("backend_waking");
+    expect(f.status).toBe(503);
+    expect(f.message).toContain("asleep");
+    expect(f.message).toContain("hibernate-pending-wake");
+    expect(f.message).not.toContain("gateway");
+    expect(f.message).not.toContain("solver failed");
+  });
+
+  it("keeps a plain 503 as a gateway cutoff", async () => {
+    const f = await classifyLapFailure(response("<html>no</html>", 503, "text/html"), 2400);
+    expect(f.kind).toBe("gateway_cutoff");
+  });
+});

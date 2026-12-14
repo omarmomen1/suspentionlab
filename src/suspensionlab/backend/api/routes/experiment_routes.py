@@ -12,6 +12,8 @@ POST /api/v1/experiments/batch-optimize → Batch optimization & multi-objective
 """
 from __future__ import annotations
 
+import functools
+
 from typing import Any, Dict, List, Optional
 import logging
 
@@ -20,6 +22,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_plan, verify_api_key
 from suspensionlab.backend.services.experiment_service import ExperimentService
@@ -175,10 +178,13 @@ async def compare_setups(
     Returns What Changed, What Improved, What Got Worse, Causality Chain, Evidence, and Confidence.
     """
     try:
-        return ExperimentService.compare_setups(
-            setup_a=req.setup_a,
-            setup_b=req.setup_b,
-            road_profile=req.road_profile,
+        return await bounded_run(
+            functools.partial(
+                ExperimentService.compare_setups,
+                setup_a=req.setup_a,
+                setup_b=req.setup_b,
+                road_profile=req.road_profile,
+            )
         )
     except Exception as exc:
         logger.exception("Comparison evaluation failed: %s", exc)
@@ -194,10 +200,13 @@ async def batch_optimize(
     Executes multi-objective optimization across candidate setups and returns the Pareto frontier.
     """
     try:
-        return ExperimentService.batch_optimize_pareto(
-            base_params=req.base_params or {},
-            param_ranges=req.param_ranges,
-            road_profile=req.road_profile,
+        return await bounded_run(
+            functools.partial(
+                ExperimentService.batch_optimize_pareto,
+                base_params=req.base_params or {},
+                param_ranges=req.param_ranges,
+                road_profile=req.road_profile,
+            )
         )
     except Exception as exc:
         logger.exception("Batch optimization failed: %s", exc)

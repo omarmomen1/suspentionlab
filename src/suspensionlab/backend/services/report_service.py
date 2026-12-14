@@ -40,7 +40,10 @@ from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.audit import AuditLog
 from suspensionlab.backend.security.audit import canonical_hash
+from suspensionlab.backend.core.share_provenance import EMPTY_INPUT_HASH, reported_input_hash  # noqa: F401
+
 from suspensionlab.backend.security.jwt_utils import get_jwt_keys, JWT_ACTIVE_KEY
+from suspensionlab.backend.core.run_sequence import next_run_seq
 from suspensionlab.physics.comfort_bands import comfort_band
 from suspensionlab.physics.quarter_car import compute_modal_properties, QuarterCarParams
 from suspensionlab.physics.corner_mass import resolve_corner_masses
@@ -53,6 +56,10 @@ SOFTWARE_BUILD = resolve_build_id()
 #: A reference the run does not carry is never replaced by an invented identifier: the
 #: artifact states the absence instead, so a reader can tell what the run did not supply.
 ABSENT_REFERENCE = "NOT_SUPPLIED"
+MODAL_PROPERTIES_UNAVAILABLE = "UNAVAILABLE (modal properties could not be computed)"
+COMFORT_NOT_ASSESSED = "NOT ASSESSED (no Wk weighting in this run)"
+VDV_NOT_COMPUTED = "NOT COMPUTED (no acceleration time history)"
+ACCEL_NOT_COMPUTED = "NOT COMPUTED (the run reported no body acceleration)"
 
 # DEF-P2-01: Standard generic ENGINEER role is deliberately excluded from release approval
 AUTHORIZED_ROLES = {"CHIEF_ENGINEER", "CHIEF_RACE_ENGINEER", "LEAD_ENGINEER", "LEAD", "ADMIN", "OWNER", "SUPER_ADMIN", "ORG_ADMIN"}
@@ -304,8 +311,7 @@ async def create_baseline_quarter_car_run(
     tid = uuid.UUID(str(team_id)) if team_id else None
 
     async with _run_seq_lock:
-        seq_res = await db.execute(select(func.coalesce(func.max(SimulationRun.seq), 0)))
-        seq = int(seq_res.scalar_one()) + 1
+        seq = await next_run_seq(db)
         run = SimulationRun(
             id=uuid.uuid4(),
             seq=seq,
@@ -753,16 +759,28 @@ async def hydrate_engineering_report(
     k_t = float(params.get("k_t", 200000.0))
     mr = float(params.get("MR", 1.0))
 
+    # The solver reports zeta as None once a coupled mode is overdamped, because no
+    # modal damping ratio is identifiable from a system whose poles are real. That
+    # absence is carried through: the report states the mode instead of computing a
+    # ratio from c and the spring rate, and the wheel-hop frequency is always the
+    # solver's own number, never a literal.
+    mode_status = None
     try:
         qc_params = QuarterCarParams(m_s=m_s, m_u=m_u, k_s=k_s, c=c, k_t=k_t, MR=mr)
         modes = compute_modal_properties(qc_params)
         f_n_s = round(float(modes["f_n_s"]), 3)
-        zeta_s = round(float(modes["zeta_s"]), 4)
         f_n_u = round(float(modes["f_n_u"]), 3)
-    except Exception:
-        f_n_s = round(math.sqrt(k_s / m_s) / (2 * math.pi), 3) if m_s > 0 and k_s > 0 else 1.38
-        zeta_s = round(c / (2 * math.sqrt(k_s * m_s)), 4) if m_s > 0 and k_s > 0 else 0.32
-        f_n_u = 11.2
+        _zeta = modes.get("zeta_s")
+        zeta_s = round(float(_zeta), 4) if _zeta is not None else None
+        mode_status = modes.get("mode_status_s")
+    except Exception as exc:
+        # Nothing modal could be computed from these parameters. No substitute formula
+        # and no default constant: the report says the block is unavailable.
+        logger.warning("Modal properties unavailable for report %s: %s", run_id_or_label, exc)
+        f_n_s = None
+        f_n_u = None
+        zeta_s = None
+        mode_status = "UNAVAILABLE"
 
     # 2. Real Telemetry & Vibration Assessment
     time_series = list(result.get("time") or [])
@@ -770,27 +788,46 @@ async def hydrate_engineering_report(
     z_u_series = list(result.get("z_u") or [])
     accel_series = list(result.get("ddz_s") or result.get("body_accel") or result.get("ddz_s_fl") or [])
 
-    rms_body_accel = float(result.get("rms_body_accel") or 0.0)
-    # The Wk weighting is applied by the solver. When the run does not carry it, the
-    # unweighted value is reported as unweighted: this used to multiply it by 0.88 to
-    # stand in for the filter, which is a fitted number, not a weighting.
+    # Same rule as the travel figures below: a value the run did not compute is not a zero.
+    # This one used to be float(result.get("rms_body_accel") or 0.0), and the metric row for it
+    # was then dropped by a "> 0.0" guard, so the page quietly showed one row fewer instead of
+    # saying the number was never computed.
+    _accel = result.get("rms_body_accel")
+    rms_body_accel = float(_accel) if _accel is not None else None
+    # The Wk weighting is applied by the solver, never by this module. When the run does
+    # not carry a weighted value there is no ISO 2631 number to report and no band to
+    # grade: the unweighted RMS is reported under its own name, and the category is not
+    # assessed. This used to multiply the raw RMS by 0.88 to stand in for the filter and
+    # then label the result Wk-weighted anyway.
     _wk = result.get("rms_body_accel_wk")
     comfort_weighted = _wk is not None
-    rms_body_accel_wk = float(_wk) if comfort_weighted else rms_body_accel
-    rms_susp_travel = float(result.get("rms_susp_travel") or 0.0)
-    peak_susp_travel = float(result.get("peak_susp_travel") or 0.0)
+    rms_body_accel_wk = float(_wk) if comfort_weighted else None
+    # A run that did not report suspension travel gets no travel figure. These two used to be
+    # float(result.get(...) or 0.0), which turned an absence into a measured zero: the public
+    # report page prints any number it is given, so a run that never computed travel showed
+    # "Susp Travel 0.00 mm" to whoever opened the link. The Wk-weighted RMS above already
+    # carries its absence as None for the same reason.
+    _travel = result.get("rms_susp_travel")
+    _peak_travel = result.get("peak_susp_travel")
+    rms_susp_travel = float(_travel) if _travel is not None else None
+    peak_susp_travel = float(_peak_travel) if _peak_travel is not None else None
 
-    # Compute real VDV strictly from vertical body acceleration (never displacement z_s)
-    vdv = calculate_vdv(accel_series, time_series) if accel_series else 0.0
-    if vdv <= 0.0 and rms_body_accel_wk > 0.0:
-        duration_s = float(time_series[-1] - time_series[0]) if len(time_series) > 1 else 2.0
-        vdv = round(rms_body_accel_wk * 1.4 * (max(duration_s, 0.1) ** 0.25), 3)
+    # VDV is the fourth-power integral of the measured body acceleration (never the
+    # displacement z_s). It is computed from the time history or not at all: when the
+    # integral came back empty this used to multiply the Wk RMS by 1.4, a fitted number
+    # standing in for an integral, and printed it in m/s^1.75.
+    vdv = calculate_vdv(accel_series, time_series) if accel_series else None
+    if vdv is not None and vdv <= 0.0:
+        vdv = None
 
     # ISO 2631-1 Annex C, from the one shared table. This used to stop at
     # "UNCOMFORTABLE" for every value above 1.0 m/s2, so a genuinely rough run
     # and a merely uncomfortable one printed the same word.
-    _comfort_band = comfort_band(rms_body_accel_wk)
-    comfort_category = str(_comfort_band["label"] or "NO VALUE").upper()
+    if comfort_weighted:
+        _comfort_band = comfort_band(rms_body_accel_wk)
+        comfort_category = str(_comfort_band["label"] or "NO VALUE").upper()
+    else:
+        comfort_category = COMFORT_NOT_ASSESSED
 
     # 3. Real Validation Score & Correlation (NO DATA = NO CLAIM)
     correlation_pct = telemetry_correlation_pct(validity)
@@ -854,7 +891,9 @@ async def hydrate_engineering_report(
         rear_stability_str = "Baseline run (no comparison)"
 
     # 5. Provenance Hashes
-    input_hash = getattr(run, "input_hash", None) or run.params_hash or canonical_hash(params)
+    input_hash = reported_input_hash(
+        getattr(run, "input_hash", None) or run.params_hash or canonical_hash(params)
+    )
     result_hash = run.result_hash or canonical_hash(result)
     run_label = run.label or f"RUN-{run.seq:06d}"
     doc_id = f"DOC-2026-SL-{run.seq:04d}"
@@ -880,11 +919,41 @@ async def hydrate_engineering_report(
         "Front Turn-in Grip": front_grip_str,
         "Rear Platform Stability": rear_stability_str,
         "Telemetry Correlation": f"{correlation_pct:.1f} %" if correlation_pct is not None else "UNVALIDATED (No empirical dataset)",
-        "Wk-Weighted RMS Accel": f"{rms_body_accel_wk:.4f} m/s²",
-        "Vibration Dose Value (VDV)": f"{vdv:.2f} m/s^1.75",
-        "Heave Natural Frequency": f"{f_n_s:.2f} Hz",
-        "Damping Ratio": f"{zeta_s:.4f}",
+        # Only present when the run actually applied the Wk weighting. An unweighted RMS is not
+        # a Wk-weighted RMS, and printing one under this label would be the invented-label defect
+        # this pass exists to close; the row is removed below when there is no weighted value.
+        "Wk-Weighted RMS Accel": (
+            f"{rms_body_accel_wk:.4f} m/s²" if rms_body_accel_wk is not None else ""
+        ),
+        "Vibration Dose Value (VDV)": (
+            f"{vdv:.2f} m/s^1.75" if vdv is not None else VDV_NOT_COMPUTED
+        ),
+        "Heave Natural Frequency": (
+            f"{f_n_s:.2f} Hz" if f_n_s is not None else MODAL_PROPERTIES_UNAVAILABLE
+        ),
+        "Damping Ratio": (
+            f"{zeta_s:.4f}"
+            if zeta_s is not None
+            else (
+                "OVERDAMPED (no modal damping ratio identifiable)"
+                if mode_status == "OVERDAMPED_OR_UNIDENTIFIED"
+                else MODAL_PROPERTIES_UNAVAILABLE
+            )
+        ),
     }
+    if rms_body_accel_wk is None:
+        metrics.pop("Wk-Weighted RMS Accel", None)
+    # The acceleration is labelled by the filter that was actually applied. A run without
+    # the Wk weighting gets its own key, so nothing downstream can read an unweighted RMS
+    # under an ISO 2631 Wk heading.
+    if comfort_weighted:
+        metrics["Wk-Weighted RMS Accel"] = f"{rms_body_accel_wk:.4f} m/s²"
+    elif rms_body_accel is not None:
+        metrics["Unweighted RMS Accel"] = f"{rms_body_accel:.4f} m/s²"
+    else:
+        # The row stays and states the gap. Removing it left the reader unable to tell a run
+        # that computed no acceleration from a report that never had the row.
+        metrics["Unweighted RMS Accel"] = ACCEL_NOT_COMPUTED
 
     artifact_hash = build_canonical_artifact_hash(
         run_id=run_label,
@@ -977,6 +1046,9 @@ async def hydrate_engineering_report(
         # carry a weighted value and the raw RMS was used. The category above is only a
         # Wk-band verdict when this says Wk.
         "comfort_weighting": "Wk" if comfort_weighted else "UNWEIGHTED",
+        # The solver's own modal verdict, so a renderer can say "overdamped" instead
+        # of parsing the metric string above.
+        "modal_mode_status": mode_status,
         "input_hash": input_hash,
         "result_hash": result_hash,
         "artifact_hash": artifact_hash,
@@ -1086,13 +1158,29 @@ async def create_or_get_persisted_report(
             software_build=hydrated["software_build"],
             validation_status=hydrated["validation_status"],
             correlation_pct=hydrated["correlation_pct"],
-            params_hash=hydrated["input_hash"],
-            result_hash=hydrated["result_hash"],
+            # The params column holds the parameter set, so its hash has to be the hash of that
+            # set. It used to be hydrated["input_hash"], which is the hash of the road/dataset
+            # payload, and the public reader recomputes canonical_hash(report.params): the two
+            # could never agree, so every share written here reported tampering.
+            params_hash=canonical_hash(hydrated["params"]),
+            # Same reason as params_hash above: the result column holds the hydrated result
+            # payload, and the reader hashes what is stored, so the column is the hash of that
+            # payload. hydrated["result_hash"] is the run's own hash over the raw solver output
+            # and stays where it belongs, inside the artifact hash.
+            result_hash=canonical_hash(hydrated["result"]),
             input_hash=hydrated["input_hash"],
             artifact_hash=hydrated["artifact_hash"],
             software_version=SOFTWARE_BUILD,
             physics_version=hydrated["physics_version"],
-            provenance="client-asserted" if hydrated["missing_references"] else "verified",
+            # A run this function built from a stored SimulationRun was executed by the server;
+            # that is a fact about who ran it, and a missing tyre or telemetry reference does not
+            # change it. Missing reference metadata used to be written here as "client-asserted",
+            # which told the reader of the share link that the engine had not produced numbers the
+            # engine had produced. The reference gap is now its own state, so the recipient is told
+            # the run is the server's and which part of its lineage is absent.
+            provenance=(
+                "server_executed_missing_references" if hydrated["missing_references"] else "verified"
+            ),
             status="PROPOSED",
             title=title or hydrated["title"],
             notes=notes,
@@ -1100,9 +1188,21 @@ async def create_or_get_persisted_report(
             plot_data=hydrated["plot_data"],
             is_public=False,
         )
-        # Generate initial token signature
+        # Generate initial token signature. The reader verifies _sign(token, params_hash,
+        # result_hash) against the stored columns, so the signature has to be taken over the same
+        # two values; it was taken over the input hash and the run's result hash, which the reader
+        # never checks against.
+        #
+        # Every row written here is signed, including one with no artifact hash. These are two
+        # seals and they cover different things: the artifact hash covers the file, and this HMAC
+        # covers the payload hashes, so it still attests "these params and this result are the ones
+        # that were recorded" when the artifact was never hashed. Whether the file is sealed is
+        # reported separately as unsealed by reported_share_provenance, so nothing is gained by
+        # withdrawing a check that still holds.
         from suspensionlab.backend.api.routes.share_routes import _sign
-        report.signature = _sign(token, hydrated["input_hash"], hydrated["result_hash"])
+        report.signature = _sign(
+            token, canonical_hash(hydrated["params"]), canonical_hash(hydrated["result"])
+        )
         db.add(report)
         await db.commit()
         await db.refresh(report)
@@ -1223,7 +1323,7 @@ async def set_report_approval_status(
 
     # Audit logging
     try:
-        from suspensionlab.backend.security.audit import record_audit_event
+        from suspensionlab.backend.security.audit import AuditUnavailable, require_audit_event
         ev_data = {
             "report_id": str(report.id),
             "token": report.token,
@@ -1236,8 +1336,9 @@ async def set_report_approval_status(
             "authority_public_key": authority_pubkey,
             "governance_13_bound": True,
         }
-        await record_audit_event(
+        await require_audit_event(
             db=db,
+            site="report_approval_sign_off",
             event_type="REPORT_APPROVAL_SIGN_OFF",
             user_id=str(user_id),
             team_id=str(team_id) if team_id else None,
@@ -1246,8 +1347,9 @@ async def set_report_approval_status(
             metadata=ev_data,
             timestamp=now_utc,
         )
-    except Exception as e:
-        logger.warning("Audit logging warning during report approval: %s", e)
+    except AuditUnavailable:
+        # No audit record, no approval: the report is not signed and nothing is committed.
+        raise
 
     await db.commit()
     await db.refresh(report)

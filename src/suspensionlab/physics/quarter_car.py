@@ -851,6 +851,56 @@ def _quarter_car_ode(t, x, p: QuarterCarParams, zr_fn, dzr_fn):
 # Time Domain Simulation
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _damper_curve_velocity_range(p: QuarterCarParams) -> tuple[float, float] | None:
+    """The velocity range the tabulated damper curve actually covers, in m/s.
+
+    Returns ``None`` when the damper is linear (no table), because then there is
+    no end of the curve to run past. Compression is positive, rebound negative,
+    matching the sign of ``v_comp`` in the ODE.
+    """
+    if (
+        p.damper_curve_v_comp is not None and p.damper_curve_f_comp is not None
+        and p.damper_curve_v_reb is not None and p.damper_curve_f_reb is not None
+        and len(p.damper_curve_v_comp) >= 2 and len(p.damper_curve_v_reb) >= 2
+    ):
+        v_max_comp = float(np.max(np.abs(np.asarray(p.damper_curve_v_comp, dtype=float))))
+        v_max_reb = float(np.max(np.abs(np.asarray(p.damper_curve_v_reb, dtype=float))))
+        return (-v_max_reb, v_max_comp)
+    if p.damper_curve_v is not None and p.damper_curve_f is not None and len(p.damper_curve_v) > 1:
+        table_v = np.asarray(p.damper_curve_v, dtype=float)
+        return (float(np.min(table_v)), float(np.max(table_v)))
+    return None
+
+
+def damper_curve_extrapolation(p: QuarterCarParams, v_comp_m_s) -> dict | None:
+    """What part of a run ran past the end of the tabulated damper curve.
+
+    Past the last tabulated velocity the model holds the last tabulated force flat,
+    which is a guess rather than a computed force. This reports that it happened,
+    where, and by how much, so the number can be shown as a held value instead of
+    passing for a computed one. Returns ``None`` for a linear damper.
+    """
+    limits = _damper_curve_velocity_range(p)
+    if limits is None:
+        return None
+    lo, hi = limits
+    v = np.asarray(v_comp_m_s, dtype=float)
+    if v.size == 0:
+        return None
+    beyond = (v < lo) | (v > hi)
+    count = int(np.count_nonzero(beyond))
+    overshoot = np.where(v[beyond] > hi, v[beyond] - hi, lo - v[beyond]) if count else np.zeros(0)
+    return {
+        "clamped": bool(count > 0),
+        "table_v_min_m_s": lo,
+        "table_v_max_m_s": hi,
+        "v_peak_abs_m_s": float(np.max(np.abs(v))),
+        "samples_beyond_table": count,
+        "fraction_beyond_table": float(count) / float(v.size),
+        "v_max_beyond_table_m_s": float(np.max(overshoot)) if count else 0.0,
+    }
+
+
 def simulate_time_response(
     p: QuarterCarParams,
     profile: RoadProfile,
@@ -1001,6 +1051,22 @@ def simulate_time_response(
     # Compression: dz_u > dz_s (v_comp > 0) -> engages comp curve, pushes sprung mass UP (F_damper_w < 0 -> -F_damper_w > 0)
     # Extension / Rebound: dz_s > dz_u (v_comp < 0) -> engages reb curve, pulls sprung mass DOWN (F_damper_w > 0 -> -F_damper_w < 0)
     v_comp = (dz_u - dz_s) * p.MR
+    # Did the run go past the end of the tabulated damper curve? If it did, the force
+    # there is the last tabulated value held flat, not a computed force, and the
+    # caller has to be told rather than handed a number that looks computed.
+    damper_extrapolation = damper_curve_extrapolation(p, v_comp)
+    damper_curve_warning = None
+    if damper_extrapolation is not None and damper_extrapolation["clamped"]:
+        damper_curve_warning = (
+            "DAMPER_CURVE_EXTRAPOLATED: the tabulated damper curve covers "
+            f"{damper_extrapolation['table_v_min_m_s']:+.4f} to "
+            f"{damper_extrapolation['table_v_max_m_s']:+.4f} m/s of damper velocity; "
+            f"this run reached {damper_extrapolation['v_peak_abs_m_s']:.4f} m/s, "
+            f"{damper_extrapolation['v_max_beyond_table_m_s']:.4f} m/s past the end. "
+            f"For {100.0 * damper_extrapolation['fraction_beyond_table']:.2f}% of the "
+            "run the damper force is the last tabulated value held flat, not a "
+            "computed force."
+        )
     F_damper_w = np.zeros_like(v_susp)
     if p.damper_curve_v_comp is not None and p.damper_curve_f_comp is not None and p.damper_curve_v_reb is not None and p.damper_curve_f_reb is not None:
         v_table_c = np.abs(np.asarray(p.damper_curve_v_comp, dtype=float))
@@ -1137,6 +1203,7 @@ def simulate_time_response(
         solver_steps_taken=len(t),
         solver_evaluations=getattr(sol, "nfev", len(t)),
         converged=sol.success,
+        warnings=([damper_curve_warning] if damper_curve_warning else []),
     )
 
     provenance = PhysicsProvenance(
@@ -1171,6 +1238,7 @@ def simulate_time_response(
         "recontact_time":   recontact_time,
         "minimum_Fz":       min_Fz,
         "diagnostics":      diagnostics,
+        "damper_curve_extrapolation": damper_extrapolation,
         "provenance":       provenance,
         "bump_stop_force":  bump_stop_force,
         "bump_stop_engaged": bool(np.any(np.abs(bump_stop_force) > 1.0)),

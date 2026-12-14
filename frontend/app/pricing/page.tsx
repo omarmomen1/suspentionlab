@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { Check, Zap, Shield, Building2, ArrowRight, ExternalLink } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
+import { sameSoldPlan } from "../../lib/planNames";
 
 const PLANS = [
   {
@@ -122,8 +123,10 @@ export default function PricingPage() {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-20">
           {PLANS.map((plan) => {
             const Icon = plan.icon;
-            const isCurrentPlan = user && plan.planKey === currentPlanKey;
-            const isEnterpriseUser = user && currentPlanKey === "ENTERPRISE";
+            // TEAM and ENTERPRISE are the same sold tier, so a Team Pass customer sees
+            // the Team Pass card marked as their own plan.
+            const isCurrentPlan = user && sameSoldPlan(plan.planKey, currentPlanKey);
+            const isEnterpriseUser = user && sameSoldPlan(currentPlanKey, "ENTERPRISE");
 
             let ctaText = plan.cta;
             let ctaHref = plan.ctaHref;

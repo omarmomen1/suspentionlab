@@ -151,5 +151,68 @@ One third-party dataset is used to check the physics against a real car. Its lic
 
 The licence covers the data, not a validation result. Numbers computed from it are described with the scope label the harness prints: method validation on a road car, not GT3 validation, and not validation of every model in the application. Where no measured data exists, the surface says simulation rather than validated.
 
+## 8. Vendored Measured Tyre Data (KIT, CC BY-NC-SA 4.0)
+
+**Added:** December 10, 2026.
+
+A second third-party dataset is vendored into the repository itself. Unlike the dataset
+in section 7, this one is redistributed here, which its licence permits as long as the
+terms travel with it. It is non-commercial, so it is kept out of everything shipped.
+
+### 8.1 The dataset
+
+| Field | Value |
+|---|---|
+| Dataset | "Tire's force transmission characteristic on dry asphalt measured at the inner drum test bench of KIT" |
+| Authors | Philipp Bühler, Meng Zhang; project lead Martin Gießler (Karlsruhe Institute of Technology, Institute of Vehicle System Technology, Chair of Vehicle Science) |
+| Publication date | 2025-04-15 |
+| DOI / record | 10.35097/p0rr2jc5wmf0drf8, https://www.radar-service.eu/radar/en/dataset/p0rr2jc5wmf0drf8 |
+| Licence | Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International (CC BY-NC-SA 4.0), https://creativecommons.org/licenses/by-nc-sa/4.0/ |
+| Contents | 60 TYDEX 1.3 ASCII files (28 in the H axis system, 32 in W) plus the bench deck; 1,763,253 bytes as published |
+| Local path (tracked) | `datasets/kit_inner_drum_2025/`, with `LICENCE`, `ATTRIBUTION`, `README.md`, `checksums.sha256` |
+| Reader | `scripts/validation/tydex.py`, covered by `tests/test_kit_tydex_dataset.py` |
+| Tyre | an anonymised 205/55 R17 91H summer tyre, 641 mm overall diameter, rolling radius 0.3117 m |
+
+The archive ships no licence file. `datasets/kit_inner_drum_2025/LICENCE` was written
+from the RADAR record and the canonical Creative Commons legal code, and says so.
+
+### 8.2 What it is used for
+
+Checking a tyre model's force and moment output against measured characteristic curves:
+lateral force against slip angle, longitudinal force against slip ratio, and aligning
+moment, at three loads and three camber settings. It is the first measured tyre data
+this repository may keep, and it is the only dataset here that measures the tyre
+contact patch directly.
+
+It is not a vehicle dataset. Nothing in it checks a lap time, a suspension, or a
+full-car model.
+
+### 8.3 Licence obligations, and how they are met
+
+1. **Attribution.** `ATTRIBUTION` carries the credit line, the DOI and the exact
+   description the anonymisation allows. `README.md` repeats it. No make or model is
+   named anywhere, because the data does not name one.
+2. **Non-commercial.** The data is not product data. `pyproject.toml` packages only
+   `suspensionlab*` from `src/`, and the Dockerfiles copy `pyproject.toml`,
+   `requirements-lock.txt`, `src/`, `alembic/` and named scripts, so no build step
+   picks up `datasets/`. No runtime code path reads it.
+3. **Share-alike.** Any table, fit or coefficient set derived from this data and
+   published elsewhere must carry CC BY-NC-SA 4.0 and the credit line. `README.md`
+   states this next to the tolerance the data supports, so it is read before a
+   derivative is made.
+4. **Byte fidelity.** `checksums.sha256` records every vendored file, and
+   `tests/test_kit_tydex_dataset.py` recomputes them. `datasets/kit_inner_drum_2025/.gitattributes`
+   marks the tree `-text` so git does not rewrite the files' CRLF line endings, which
+   would silently change the bytes we claim to have copied.
+
+### 8.4 Limits of the claim
+
+The data is processed characteristic curves. It carries no raw time series and no tyre
+temperature channel, so it says nothing about transients, thermal behaviour or
+relaxation length. Its own repeat runs differ by up to 4.3 percent of peak lateral force
+and 17.4 Nm of aligning moment, so a check tighter than that measures the dataset's
+noise. A model fitted to these curves and then compared against the same curves proves
+nothing; a useful check has to hold out a load or a camber setting.
+
 *Verified by SuspensionLab Technical Architecture & Governance Team.*  
 *SHA-256 Verified Artifact Repository.*

@@ -18,12 +18,13 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional, Dict, Any, List
 
-from fastapi import APIRouter, HTTPException, Depends, Response
+from fastapi import APIRouter, HTTPException, Depends, Header, Response
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.core.compute_governance import bounded_run
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
+from suspensionlab.backend.api.routes.run_unit import RUN_ID_HEADER, open_run, settle
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -486,8 +487,10 @@ BENCHMARK_PRESETS = {
              summary="Solve double-wishbone corner kinematics")
 async def solve(
     req: KinematicsSolveRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> KinematicsResponse:
     """
     Solve kinematics for a double-wishbone corner over a wheel-travel sweep.
@@ -497,10 +500,10 @@ async def solve(
     indexed by wheel travel with authoritative solver execution provenance,
     3D geometric hardpoints, and comprehensive validation status.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    # One press is one charge. This call opens the run; the motion-ratio field the page
+    # asks for next carries the same id back and is served as part of this run. The
+    # charge itself is recorded at the end, once the sweep has actually been computed.
+    run = await open_run(db, user, run_id)
 
     hp_dict = req.hardpoints.to_dict()
     try:
@@ -593,7 +596,7 @@ async def solve(
             "WARN" if geom_status == "WARN" else "NOT_EVALUATED")
     phys_issues = val_eval.get("issues", [])
 
-    return KinematicsResponse(
+    resp = KinematicsResponse(
         wheel_travel_mm       = d["wheel_travel_mm"],
         camber_deg            = d["camber_deg"],
         toe_deg               = d["toe_deg"],
@@ -651,6 +654,7 @@ async def solve(
         timestamp             = now_iso,
         metadata              = curves.metadata,
     )
+    return await settle(db, user, run, resp, response)
 
 
 @router.post("/benchmarks", response_model=list[dict],
@@ -682,9 +686,17 @@ async def evaluate_benchmarks(
              summary="Fast single-point kinematics solve for interactive travel slider")
 async def solve_point(
     req: KinematicsSinglePointRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
+    db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> KinematicPointResponse:
     """Solve kinematics at a single wheel travel position, returning full 3D nodal coordinates."""
+    # A single point is solver work, so it joins the run of the action that asked for it
+    # and opens, and pays for, a run of its own when it arrives alone. Nothing in the
+    # studio calls it yet; when a travel slider does, it has to carry the run id of the
+    # sweep it belongs to, or a drag opens a run per point.
+    run = await open_run(db, user, run_id)
     from suspensionlab.physics.kinematics_facade import KinematicsBackendFactory
     backend = KinematicsBackendFactory.create(
         mode=req.backend,
@@ -699,7 +711,7 @@ async def solve_point(
         pitch_deg=req.pitch_deg,
         tire_radius_m=req.tire_radius_m,
     )
-    return KinematicPointResponse(
+    resp = KinematicPointResponse(
         wheel_travel_mm       = pt.wheel_travel_mm,
         camber_deg            = pt.camber_deg,
         toe_deg               = pt.toe_deg,
@@ -722,6 +734,7 @@ async def solve_point(
         geometry              = pt.geometry,
         metadata              = pt.metadata,
     )
+    return await settle(db, user, run, resp, response)
 
 
 class SteerGridRequest(BaseModel):
@@ -742,12 +755,19 @@ class SteerGridRequest(BaseModel):
 @router.post("/steer-grid", summary="2-D motion-ratio field MR(bump, steer) plus steer-induced camber/caster/toe and Ackermann")
 async def steer_grid(
     req: SteerGridRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     gate: Any = Depends(solver_gate),
+    db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> dict:
     from suspensionlab.physics.kinematics import solve_steer_grid
+    # The MR field is part of the sweep that asked for it, so it joins that run and costs
+    # nothing extra. Called on its own it opens, and pays for, its own run instead of
+    # being the one solver path in the app that is served unmetered.
+    run = await open_run(db, user, run_id)
     try:
-        return await bounded_run(
+        field = await bounded_run(
             functools.partial(
                 solve_steer_grid,
                 req.hardpoints.to_dict(),
@@ -758,6 +778,7 @@ async def steer_grid(
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    return await settle(db, user, run, field, response)
 
 
 @router.post("/validate", summary="CAE hardpoint admissibility check with diagnostic remediation")
@@ -810,8 +831,10 @@ async def get_info() -> dict:
 @router.post("/compare", summary="A/B Comparative Kinematic Analysis & Causal Attribution")
 async def compare_setups_endpoint(
     req: KinematicsCompareRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> dict:
     """
     Run independent sweeps for Setup A and Setup B and compute:
@@ -821,13 +844,12 @@ async def compare_setups_endpoint(
     4. Causal attribution categorized into [DIRECTLY COMPUTED], [INFERRED], and [HYPOTHESIZED].
     5. Comparison provenance.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    # Turning comparison mode on is one action, and the page answers it with two calls:
+    # this comparison and the Setup B sweep that feeds the overlay. They share a run.
+    run = await open_run(db, user, run_id)
 
     from suspensionlab.backend.services.kinematics_study_service import KinematicsStudyService
-    return KinematicsStudyService.compare(
+    comparison = KinematicsStudyService.compare(
         setup_a=req.setup_a,
         setup_b=req.setup_b,
         sweep_config={
@@ -838,6 +860,7 @@ async def compare_setups_endpoint(
             "vehicle_id": req.vehicle_id,
         },
     )
+    return await settle(db, user, run, comparison, response)
 
 
 def _resolve_sweep_data_for_export(req: KinematicsExportRequest) -> dict:
@@ -955,20 +978,21 @@ async def save_setup_endpoint(
 @router.post("/sensitivity", summary="Compute Real Hardpoint Finite-Difference Jacobian Sensitivity Matrix", dependencies=_PRO_ONLY)
 async def compute_sensitivity_endpoint(
     req: KinematicsSensitivityRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> dict:
     """
     Computes finite-difference sensitivities (dOutput/dHardpoint) for selected hardpoints and axes
     using real kinematics solver executions.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    # One action, one charge: the run opens here and the charge is recorded once the
+    # study has actually been computed.
+    run = await open_run(db, user, run_id)
 
     from suspensionlab.backend.services.kinematics_optimization_service import KinematicsOptimizationService
-    return KinematicsOptimizationService.compute_sensitivity(
+    sensitivity = KinematicsOptimizationService.compute_sensitivity(
         hardpoints=req.hardpoints,
         target_hardpoints=req.target_hardpoints,
         axes=req.axes,
@@ -977,25 +1001,27 @@ async def compute_sensitivity_endpoint(
         z_max_mm=req.z_max_mm,
         n_steps=req.n_steps,
     )
+    return await settle(db, user, run, sensitivity, response)
 
 
 @router.post("/recommend", summary="Evaluate Engineering Question with Sensitivity-Based Recommendations", dependencies=_PRO_ONLY)
 async def recommend_hardpoints_endpoint(
     req: KinematicsRecommendRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> dict:
     """
     Answers natural engineering questions by testing real perturbations on candidate hardpoints,
     ranking candidates, and providing physical causal mechanism explanations.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    # One action, one charge: the run opens here and the charge is recorded once the
+    # study has actually been computed.
+    run = await open_run(db, user, run_id)
 
     from suspensionlab.backend.services.kinematics_optimization_service import KinematicsOptimizationService
-    return KinematicsOptimizationService.answer_engineering_question(
+    recommendation = KinematicsOptimizationService.answer_engineering_question(
         hardpoints=req.hardpoints,
         question_preset_id=req.question_preset_id,
         custom_objective=req.custom_objective,
@@ -1006,25 +1032,27 @@ async def recommend_hardpoints_endpoint(
         z_max_mm=req.z_max_mm,
         n_steps=req.n_steps,
     )
+    return await settle(db, user, run, recommendation, response)
 
 
 @router.post("/optimize", summary="Bounded Hardpoint Multi-Objective Optimization & Pareto View", dependencies=_PRO_ONLY)
 async def optimize_hardpoints_endpoint(
     req: KinematicsOptimizeRequest,
+    response: Response,
     user: UserContext = Depends(require_permission(Permission.SIMULATION_RUN)),
     db: AsyncSession = Depends(get_db_dependency),
+    run_id: Optional[str] = Header(None, alias=RUN_ID_HEADER),
 ) -> dict:
     """
     Bounded multi-objective optimization using the real kinematics engine.
     Extracts non-dominated Pareto frontier and explicitly computes best compromise.
     """
-    if user and getattr(user, "is_trial", False):
-        from suspensionlab.backend.services.trial_service import TrialService
-        await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
-        await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
+    # One action, one charge: the run opens here and the charge is recorded once the
+    # study has actually been computed.
+    run = await open_run(db, user, run_id)
 
     from suspensionlab.backend.services.kinematics_optimization_service import KinematicsOptimizationService
-    return KinematicsOptimizationService.run_optimization(
+    optimization = KinematicsOptimizationService.run_optimization(
         hardpoints=req.hardpoints,
         target_hardpoints=req.target_hardpoints,
         allowed_axes=req.allowed_axes,
@@ -1036,6 +1064,7 @@ async def optimize_hardpoints_endpoint(
         z_max_mm=req.z_max_mm,
         n_steps=req.n_steps,
     )
+    return await settle(db, user, run, optimization, response)
 
 
 @router.post("/apply-to-experiment", summary="Transfer Optimized Candidate to Scientific Experiment Pipeline", dependencies=_PRO_ONLY)

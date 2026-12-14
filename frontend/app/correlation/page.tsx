@@ -22,7 +22,6 @@ import {
 import { correlationExcitation } from "../../lib/correlationExcitation";
 import { correlationReferenceIsSynthetic, correlationLegendLabel } from "../../lib/correlationReference";
 import { correlationModelInputs } from "../../lib/correlationModelParams";
-import { isNewSolve, modelComparisonSolveKey } from "../../lib/modelComparisonSolveKey";
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import {
   Activity,
@@ -105,7 +104,6 @@ function CorrelationCockpitContent() {
   // Bumped once per applied dataset, so loading the same file again solves again.
   const [datasetSequence, setDatasetSequence] = useState<number>(0);
   // The input set the model comparison was last solved for, so one dataset costs one solve.
-  const lastSolveKeyRef = useRef<string | null>(null);
   const [derivedChannels, setDerivedChannels] = useState<Record<string, string>>({});
   // Null until a dataset supplies the channel. A G peak the file does not contain reads as
   // "not available", never as 0 and never as a default.
@@ -403,18 +401,12 @@ function CorrelationCockpitContent() {
   // applying a CSV called the same endpoint directly, so one screen ran the full
   // forward integration twice for the same numbers. The key decides, so a re-render
   // that hands over an equal copy of the same telemetry does not solve again.
-  useEffect(() => {
-    const key = modelComparisonSolveKey({
-      modelType: selectedModel,
-      telemetry: parsedTelemetry,
-      datasetSequence,
-      vehicle,
-    });
-    if (!isNewSolve(lastSolveKeyRef.current, key)) return;
-    lastSolveKeyRef.current = key;
-    loadModelComparison(selectedModel);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedModel, parsedTelemetry, datasetSequence, vehicle]);
+  // No solve on arrival, and none when the vehicle, the telemetry or the model selection changes.
+  // This effect used to run the comparison on mount and again on every change of those inputs: a
+  // page that compares models before anyone asks spends a solve on every visit, and switching the
+  // model to read what it means spent another. The comparison is the press on Recalculate Models.
+  // Until then the cockpit chip reads NO DATA, which is what the verdict rail already reports for
+  // an empty comparison, so the page reads as waiting rather than as a result or a failure.
 
   const modelInputs = correlationModelInputs(selectedModel, vehicle);
 

@@ -1,1 +1,43 @@
 Generic single-database configuration.
+
+Autogenerate is not safe against this database
+==============================================
+
+`alembic revision --autogenerate` compares the models with a live database, and
+these two have not been kept in step. The migration it writes is not one to apply.
+
+Measured on 2026-12-08 against a database built by `alembic upgrade head`
+(PostgreSQL 16, single head `f7a8b9c0d1e2`), autogenerate proposed 166 statements
+in `upgrade()` and mirrored 166 in `downgrade()`:
+
+* 11 `drop_table` in `upgrade()`, for tables that exist only in this chain and
+  that no model and no code path references: `contradiction_records`,
+  `engineering_case_comparisons`, `engineering_decision_releases`,
+  `engineering_lessons`, `engineering_memory_index_entries`,
+  `engineering_memory_records`, `engineering_memory_source_links`,
+  `engineering_outcomes`, `engineering_patterns`, `evidence_change_impacts`,
+  `organizational_learnings`. Production carries them; nothing reads or writes
+  them. Whether they are dropped is a decision for the schema owner, made in a
+  hand-written migration, not a side effect of autogenerate.
+
+* 6 `drop_constraint(None, ...)` statements in `downgrade()`, for constraints that
+  have no name in the database (3 on `jobs`, 1 each on `sessions`,
+  `vehicle_profiles` and `organizations`). Alembic warns about each one as it
+  renders, and a `drop_constraint` with no name cannot execute.
+
+* `audit_outbox.status` altered from `varchar(64)` to `varchar(20)`, which fails
+  or truncates any existing value longer than 20 characters.
+
+The rest is churn rather than change: 97 `drop_index` against 16 `create_index`
+(the models do not declare most of the indexes the chain created), and foreign
+keys re-created from `ON DELETE CASCADE` to `SET NULL` on `jobs.team_id`,
+`jobs.session_id`, `sessions.team_id` and `vehicle_profiles.team_id`, plus the
+three on `evidence_graph_edges` re-created under the model's names.
+
+A schema change here is a hand-written migration: create or alter what you mean,
+name your constraints, and leave the rest of the schema alone.
+
+`tests/test_schema_drift_startup_vs_migrations.py` fails when the tables and
+columns the startup path registers and the ones this chain builds drift apart, and
+when a new table appears in the chain that nothing models. It needs a PostgreSQL
+URL and skips with that reason when it has none.

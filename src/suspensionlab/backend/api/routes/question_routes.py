@@ -200,17 +200,42 @@ async def get_command_center_kpis(
     run_res = await db.execute(run_stmt)
     runs = run_res.scalars().all()
 
-    # 2. Fetch latest active proposals
+    # 2. Fetch latest active proposals, for the selected vehicle and setup only.
+    # A proposal hangs off a twin, and the twin carries the car and the setup it was made for.
+    # This query used to filter by user and team alone while the runs query filtered by vehicle
+    # and setup, so a proposal made for one car supplied the Lap Time Delta under a header that
+    # named another - or none.
     prop_stmt = _apply_scope(select(SetupProposal), SetupProposal)
+    if vehicle_id or setup_id:
+        from suspensionlab.backend.database.models.vehicle_twin import VehicleTwin
+
+        prop_stmt = prop_stmt.join(VehicleTwin, SetupProposal.twin_id == VehicleTwin.id)
+        if vehicle_id:
+            prop_stmt = prop_stmt.where(VehicleTwin.car_ref == vehicle_id)
+        if setup_id:
+            prop_stmt = prop_stmt.where(VehicleTwin.setup_ref == setup_id)
     prop_stmt = prop_stmt.order_by(desc(SetupProposal.created_at)).limit(3)
     prop_res = await db.execute(prop_stmt)
     proposals = prop_res.scalars().all()
 
-    # 3. Fetch latest approved decision
+    # 3. Fetch the latest approved decision for the selected vehicle.
+    # There is no vehicle column on this table: the selection lives in `context`. Taking the
+    # newest decision regardless of it put another car's decision in the panel beside a header
+    # that named this one, so the selection is applied to the context before anything is shown.
     dec_stmt = _apply_scope(select(EngineeringDecision), EngineeringDecision)
-    dec_stmt = dec_stmt.order_by(desc(EngineeringDecision.created_at)).limit(1)
+    dec_stmt = dec_stmt.order_by(desc(EngineeringDecision.created_at)).limit(20)
     dec_res = await db.execute(dec_stmt)
-    latest_decision = dec_res.scalar_one_or_none()
+    decisions = dec_res.scalars().all()
+
+    def _decision_matches_selection(decision) -> bool:
+        ctx = decision.context if isinstance(decision.context, dict) else {}
+        if vehicle_id and ctx.get("vehicle") != vehicle_id:
+            return False
+        if setup_id and ctx.get("setup") not in (None, setup_id):
+            return False
+        return True
+
+    latest_decision = next((d for d in decisions if _decision_matches_selection(d)), None)
 
     # ── KPI 1: Lap Time Delta ─────────────────────────────────────────────────
     kpi_lap_delta = {
@@ -238,11 +263,14 @@ async def get_command_center_kpis(
                         "result": f"{delta_s:+.3f} s",
                         "source": f"Setup Proposal {proposals[0].id}",
                         "method": "Quasi-Steady Forward-Backward Lap Simulation",
-                        "modelVersion": "QSS-LapSim-v2.8",
-                        "solver": "scipy.integrate.solve_ivp",
-                        "backend": "NumPy / SciPy C-Extension",
+                        # The proposal records no solver, no backend and no model version,
+                        # and a confidence of 0.0 is the column default rather than a number
+                        # anybody computed, so all four are reported as absent.
+                        "modelVersion": None,
+                        "solver": None,
+                        "backend": None,
                         "validation": "UNVALIDATED",
-                        "confidence": proposals[0].confidence or 0.88,
+                        "confidence": proposals[0].confidence or None,
                     },
                 }
                 break
@@ -265,9 +293,9 @@ async def get_command_center_kpis(
                     "method": "Forward-Backward Lap Sim",
                     "modelVersion": latest_r.physics_version,
                     "solver": latest_r.solver_version,
-                    "backend": "NumPy Vectorized",
+                    "backend": None,
                     "validation": "UNVALIDATED",
-                    "confidence": 0.90,
+                    "confidence": None,
                 },
             }
 
@@ -307,9 +335,9 @@ async def get_command_center_kpis(
                     "result": f"{float(lat_g):.2f} G",
                     "source": f"Telemetry Replay {replay_status.session_id} ({replay_status.current_index}/{replay_status.total_samples} samples)",
                     "method": "Accelerometer Lateral Channel",
-                    "modelVersion": "Live Telemetry",
-                    "solver": "Direct Measurement",
-                    "backend": "Telemetry Hub",
+                    "modelVersion": None,
+                    "solver": None,
+                    "backend": None,
                     "validation": "MEASURED",
                     "confidence": 0.90,
                 },
@@ -350,11 +378,11 @@ async def get_command_center_kpis(
                         "result": f"{chg:+.1f}%",
                         "source": f"Setup Proposal {proposals[0].id}",
                         "method": "State-Space Eigenvalue Damping Ratio Calculation",
-                        "modelVersion": "HandlingDynamics-v2.8",
-                        "solver": "scipy.linalg.eig",
-                        "backend": "LAPACK",
+                        "modelVersion": None,
+                        "solver": None,
+                        "backend": None,
                         "validation": "CORRELATED",
-                        "confidence": 0.86,
+                        "confidence": None,
                     },
                 }
                 break
@@ -387,7 +415,7 @@ async def get_command_center_kpis(
                         "method": "Continuous ISO 8608 Road Profile Integration",
                         "modelVersion": latest_r.physics_version,
                         "solver": latest_r.solver_version,
-                        "backend": "NumPy Vectorized",
+                        "backend": None,
                         "validation": "SIMULATED",
                         "confidence": None,
                     },
@@ -415,9 +443,9 @@ async def get_command_center_kpis(
                 "result": f"{corr_pct}% R\u00b2",
                 "source": f"Telemetry Correlation Engine ({n_channels} Channels, {session_id})",
                 "method": "Pearson Cross-Correlation with Independent Forward ODE",
-                "modelVersion": report.get("model_version", "VehicleModel-7DOF"),
-                "solver": report.get("solver", "Fast Fourier & Pearson Estimator"),
-                "backend": "NumPy C-Extension",
+                "modelVersion": report.get("model_version"),
+                "solver": report.get("solver"),
+                "backend": None,
                 "validation": v_state,
                 "confidence": round(corr, 3),
             },

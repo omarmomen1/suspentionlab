@@ -1,0 +1,87 @@
+**HEADER
+RELEASE   Release of TYDEX-Format                        1.3
+MEASID    Measurement ID                          KIT_SIDE_6FZ000_2P4_12A_0G_0206_14.TDX
+SUPPLIER  Data supplier                           Karlsruhe Institute of Technology - Campus
+DATE      Date                                        250206
+
+**COMMENTS
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+I Karlsruhe Institute of Technology                                                                                                                                       I
+I Institute of Vehicle System Technology                                                                                                                              I
+I Chair of Vehicle Science                                                                                                                                                   I
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+I Measurements on the internal drum test rig                                                                                                                        I
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+A correction of the drum curvature was done.
+
+
+**CONSTANTS
+TESTRIG   Test rig                                IPS
+TRCKSURF  Surface of the track                    Asphalt A0-11
+TRCKCOND  Condition of the track                  dry
+AMBITEMP  ambient temperature           deg C             20
+MANUFACT  Manufacturer                            Manufacturer
+IDENTITY  identity                                Summer Tire
+NOMWIDTH  Nominal section width         mm               205
+ASPRATIO  Nominal aspect ratio          %                 55
+TYSTRUCT  Tyre structure                          radial
+RIMDIAME  Nominal rim diameter          inch              17
+RIMWIDTH  Rim width                     inch             6.5
+PRESEVOL  Infl.press.evol.              -         no
+INFLPRES  Inflation pressure            bar              2.4
+OVALLDIA  Overall diameter              mm               641
+CURVTRSF  Curvate of track surface      1/m          -0.5192
+LONGSLIP  Longitudinal slip             %                  0
+
+**MEASURCHANNELS
+! Channels using H-Axis system
+FYH       Lateral force                 N                  1
+FXH       Longitudinal force            N                  1
+FZH       vertical force                N                  1
+MXH       Overturning moment            Nm              0.01
+MZH       Aligning moment               Nm              0.01
+LONGSLIP  Longitudinslip                %               0.01
+SLIPANGL  Slip angle                    deg             0.01
+WHROTSPD  Wheel rotation speed          rad/s           0.01
+TRAJVELW  Trajectory velocity           m/s             0.01
+INCLANGL  Inclination angle             deg             0.01
+DSTGRWHC  dist. ground - WHEEL centre   mm               0.1
+
+
+
+
+**MEASURDATA
+      5523        77      6000    164675      1427         0      -800      7089      2231        76      2938
+      5502        77      6000    164193       563         0      -750      7101      2232        76      2938
+      5483        71      6000    163339      -317         0      -700      7114      2233        77      2939
+      5415        66      6000    161531     -1134         0      -650      7128      2235        77      2939
+      5335        65      6000    158943     -2112         0      -600      7139      2237        77      2940
+      5246        63      6000    155379     -3233         0      -550      7149      2238        78      2940
+      5104        62      6000    150661     -4513         0      -500      7162      2240        77      2941
+      4907        62      6000    144661     -5691         0      -450      7171      2241        76      2942
+      4647        56      6000    136965     -6601         0      -400      7182      2242        75      2943
+      4342        39      6000    127663     -7343         0      -350      7190      2245        76      2943
+      3969        16      6000    116191     -7931         0      -300      7203      2247        76      2944
+      3499        -2      6000    101964     -8190         0      -250      7212      2250        76      2944
+      2929       -23      6000     85127     -7771         0      -200      7216      2249        77      2945
+      2269       -48      6000     65803     -6535         0      -150      7218      2249        77      2946
+      1519       -77      6000     43740     -4492         0      -100      7216      2248        76      2947
+       686      -113      6000     19411     -1648         0       -50      7215      2249        75      2948
+      -236      -137      6000     -7535      1568         0         0      7202      2247        74      2991
+     -1165      -149      6000    -34527      4777         0        50      7195      2242        74      2957
+     -1746      -176      6000    -51323      7224         0       100      7216      2249        72      2937
+     -2466      -197      6000    -72732      8693         0       150      7200      2244        72      2938
+     -3105      -216      6000    -91745      9422         0       200      7184      2238        72      2938
+     -3657      -236      6000   -108092      9375         0       250      7172      2234        74      2937
+     -4140      -260      6000   -122267      8626         0       300      7166      2233        74      2936
+     -4550      -273      6000   -134615      7659         0       350      7162      2232        73      2936
+     -4875      -275      6000   -144620      6567         0       400      7156      2231        71      2935
+     -5136      -275      6000   -152540      5320         0       450      7150      2232        70      2934
+     -5268      -274      6000   -156115      3995         0       500      7104      2219        73      2928
+     -5384      -273      6000   -159844      2470         0       550      7089      2216        74      2927
+     -5495      -278      6000   -162589      1357         0       600      7078      2215        74      2927
+     -5534      -279      6000   -164282       -61         0       650      7068      2214        74      2927
+     -5566      -278      6000   -165637     -1032         0       700      7062      2214        75      2927
+     -5571      -272      6000   -166357     -1785         0       750      7049      2212        75      2926
+     -5619      -281      6000   -166362     -1845         0       800      7043      2212        76      2927
+**END

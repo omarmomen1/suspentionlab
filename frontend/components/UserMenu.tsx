@@ -3,10 +3,12 @@ import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import Link from "next/link";
 import { Settings, LogOut, CreditCard, Key, ChevronDown, ShieldCheck } from "lucide-react";
+import { planDisplayName } from "../lib/planNames";
 
 const PLAN_STYLES: Record<string, string> = {
   FREE:       "text-zinc-400 bg-[#1e1e1e]",
   PRO:        "text-signal bg-signal/10",
+  TEAM:       "text-signal bg-black/30",
   ENTERPRISE: "text-signal bg-black/30",
 };
 
@@ -62,13 +64,15 @@ export default function UserMenu() {
 
   if (!user) {
     return (
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 sm:gap-2">
+        {/* The text was the whole hit area: 39x16 px on a phone, with no padding and no larger
+            clickable ancestor. It keeps its look and gains a target a thumb can hit. */}
         <Link href="/auth/login"
-          className="text-xs text-gray-300 hover:text-white transition-colors font-medium">
+          className="inline-flex min-h-[44px] items-center -my-2 text-xs text-gray-300 hover:text-white transition-colors font-medium">
           Sign In
         </Link>
         <Link href="/auth/register"
-          className="text-xs px-3 py-1.5 bg-signal text-carbon font-bold rounded-lg border border-signal
+          className="inline-flex min-h-[44px] items-center px-3 -my-2 text-xs bg-signal text-carbon font-bold rounded-lg border border-signal
             hover:bg-[#d6f56e] transition-colors">
           Get Started
         </Link>
@@ -108,7 +112,7 @@ export default function UserMenu() {
             <p className="text-xs text-gray-400 truncate mt-0.5">{user.email}</p>
             <span className={`mt-1.5 inline-flex text-xs font-bold uppercase tracking-wider
               px-2 py-0.5 rounded-full ${planBadge}`}>
-              {user.plan}
+              {planDisplayName(user.plan)}
             </span>
           </div>
 
@@ -170,7 +174,17 @@ export default function UserMenu() {
           </div>
 
           <div className="border-t border-[#1e1e1e] py-1">
-            <button onClick={() => { logout(); setOpen(false); }}
+            <button onClick={() => {
+              // Signing out on a protected page left the reader on that page's URL with the
+              // anonymous header over it. Sign-out ends with a sign-in page, not with the page the
+              // session was needed for.
+              logout();
+              setOpen(false);
+              // A full navigation rather than a client-side push: sign-out ends the session, so the
+              // next page should not be rendered by the code that still holds its state. It also
+              // keeps this component free of a router context it does not otherwise need.
+              window.location.assign("/auth/login");
+            }}
               className="w-full flex items-center gap-2.5 px-4 py-2 text-xs text-red-500
                 hover:bg-red-950/20 transition-colors">
               <LogOut size={13} /> Sign Out

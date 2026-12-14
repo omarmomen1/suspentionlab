@@ -89,6 +89,31 @@ async def solver_gate(
                 )
 
 
+async def solver_gate_admission_only(
+    user: Any = Depends(inline_compute_guard),
+    db: AsyncSession = Depends(get_db_dependency),
+) -> AsyncGenerator[Any, None]:
+    """The gate's admission half, for a route that bills the answer itself.
+
+    Same entry check as ``solver_gate`` (trial expiry and run quota, 403 when
+    exhausted; monthly meter and inline cap through ``inline_compute_guard``), and
+    no charge in the exit code.
+
+    This exists for the sensitivity tornado, which is submit-then-poll: the submit
+    opens a run and answers 202, and the run is billed by the poll that hands the
+    answer over (``services/tornado_runs.py``). Charging here would put the trial
+    run on the request that merely *started* the work, and this dependency's exit
+    code runs after that response has been sent, so a solve the proxy dropped on the
+    way back would be billed for an answer the client never received.
+
+    The charge is not lost, only moved: the poll records it once, when the answer is
+    delivered. A route that answers with its result in the same response must keep
+    using ``solver_gate``.
+    """
+    await TrialService.assert_trial_access(db, user, action=SOLVER_TRIAL_ACTION, delta=1)
+    yield user
+
+
 # Routes that reach a physics import but run no solver. Free on purpose, with
 # the reason recorded here so "free" is a decision rather than an omission.
 FREE_SOLVER_ROUTES: dict[str, str] = {
@@ -126,5 +151,21 @@ FREE_SOLVER_ROUTES: dict[str, str] = {
         "simulation (frontend/hooks/useQuarterCarSimulation.ts:134), so gating it would bill "
         "a second trial run "
         "for the same click and then 403 the validity card on a page the user is still looking at."
+    ),
+    "submit_score": (
+        "Scores an already-computed run: compute_setup_score is arithmetic over the numbers "
+        "the caller sent. frontend/components/SetupScoreBadge.tsx fires it from a badge after "
+        "every simulation, so gating it billed a second trial run for one click and then "
+        "refused the badge on a page the user was still reading."
+    ),
+    "run_decision": (
+        "Reads a stored run and renders its decision layer (GET /runs/{label}/decision). The "
+        "run was charged when it ran; a GET that bills again makes reading your own result "
+        "cost the same as computing it."
+    ),
+    "twin_dyno_report": (
+        "Renders the report of a stored twin (GET /twins/{id}/report) from the identification "
+        "and calibration earlier runs already paid for. assess_quarter_car is a static check "
+        "over stored parameters, so nothing is solved and nothing is charged."
     ),
 }

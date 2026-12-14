@@ -53,8 +53,13 @@ export function handlingSolverParams(p: HandlingPageParams): Record<string, unkn
     m_ur: p.m_ur,
     h_cg: p.h_cg,
     roll_dist: frontRollShare(p, p.roll_dist),
-    K_spring_f: p.K_spring_f,
-    K_spring_r: p.K_spring_r,
+    // Named for the axis the number is on. The handling model holds a wheel rate (handling_model.py,
+    // K_wheel_f) and multiplies a spring-seat rate by the motion ratio squared only inside
+    // from_seat_rate; K_spring_f is the legacy alias for the same wheel rate, so sending it here left
+    // the reader unable to tell which axis the page's "Front Spring Rate" was on. The setup page's
+    // k_spring_front is a seat rate, which is a different number for the same car.
+    K_wheel_f: p.K_spring_f,
+    K_wheel_r: p.K_spring_r,
     K_arb_f: p.K_arb_f,
     K_arb_r: p.K_arb_r,
     tw_f: p.tw_f,

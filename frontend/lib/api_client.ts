@@ -9,6 +9,8 @@
 
 import { deriveTelemetryCorrelationPct } from "./telemetryCorrelation";
 import { apiJson, apiFetch } from "./api";
+import { problemFromResponse } from "./apiProblem";
+import { describeFailure, type BackendState } from "./serviceStatus";
 
 /**
  * formatApiError - single shared error formatter.
@@ -188,13 +190,24 @@ export interface WhatChangedResponse {
 export interface RunDecisionResponse {
   verdict: "GOOD" | "WARNING" | "CRITICAL";
   headline: string;
-  why: string;
-  evidence: Array<{
+  /** Not sent by GET /runs/{label}/decision today; the reasons arrive in layers.why. */
+  why?: string;
+  evidence?: Array<{
     label: string;
     value: string | number;
     threshold: string | number;
     status: "PASS" | "WARN" | "FAIL";
   }>;
+  /** The run the decision was built over, as the artifact names it. */
+  run?: string;
+  primary_reason?: string | null;
+  layers?: {
+    decision?: { verdict?: string; headline?: string };
+    why?: string[];
+    evidence?: Array<{ label: string; key: string; value: string | number; unit: string; status: string }>;
+    raw_data?: { available_metrics?: string[]; params_hash?: string; result_hash?: string; note?: string };
+  };
+  checks?: Array<Record<string, unknown>>;
 }
 
 export interface ValidityCheckItem {
@@ -430,6 +443,8 @@ export interface LinkDeltaItem {
  * hardpoints that moved 0.05 mm or more.
  */
 export interface KinematicsComparisonResponse {
+  /** The trial run this comparison was charged to, named in the X-Run-Id header. */
+  run_id?: string | null;
   provenance: {
     run_id: string;
     setup_a_id: string;
@@ -922,18 +937,20 @@ export class KinematicsApi {
     return apiJson("/api/v1/kinematics/info");
   }
 
-  static async compareSetups(payload: {
-    setup_a: { name?: string; hardpoints: Record<string, number[] | number> };
-    setup_b: { name?: string; hardpoints: Record<string, number[] | number> };
-    z_min_mm?: number;
-    z_max_mm?: number;
-    n_steps?: number;
-    backend?: string;
-  }): Promise<KinematicsComparisonResponse> {
-    return apiJson<KinematicsComparisonResponse>("/api/v1/kinematics/compare", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+  static async compareSetups(
+    payload: {
+      setup_a: { name?: string; hardpoints: Record<string, number[] | number> };
+      setup_b: { name?: string; hardpoints: Record<string, number[] | number> };
+      z_min_mm?: number;
+      z_max_mm?: number;
+      n_steps?: number;
+      backend?: string;
+    },
+    runId?: string | null,
+  ): Promise<KinematicsComparisonResponse> {
+    // The Setup B sweep the page runs next joins this run, so the press that turned
+    // comparison mode on is charged once.
+    return kinematicsPost<KinematicsComparisonResponse>("/api/v1/kinematics/compare", payload, runId);
   }
 
   static async getSetups(): Promise<KinematicsSetupItem[]> {
@@ -1186,7 +1203,9 @@ export class ReportsApi {
     });
   }
 
-  static async shareReportToken(reportIdOrToken: string): Promise<{ token: string; share_url: string }> {
+  static async shareReportToken(
+    reportIdOrToken: string
+  ): Promise<{ token: string; share_url: string; provenance?: string; message?: string }> {
     return apiJson(`/api/v1/reports/${encodeURIComponent(reportIdOrToken)}/share`, {
       method: "POST",
     });
@@ -1651,42 +1670,69 @@ export interface VehicleHealthSummary {
   model_confidence: {
     status: "VALIDATED" | "CONDITIONAL" | "EXPERIMENTAL" | "UNVALIDATED" | "DATA_UNAVAILABLE";
     score: number | null;
-    band: string;
-    checks_pass: number;
-    checks_total: number;
+    band: string | null;
+    checks_pass: number | null;
+    checks_total: number | null;
+    /** The model the validity report names, e.g. "quarter_car". Null when no report came back. */
+    model: string | null;
+    /** The report's own one-line summary of its checks, verbatim. */
+    summary: string | null;
   };
   telemetry_freshness: {
-    status: "MEASURED" | "STREAMING" | "IDLE" | "DEGRADED" | "DATA_UNAVAILABLE";
-    sample_rate_hz: number;
-    channels_count: number;
+    status: "MEASURED" | "STREAMING" | "IDLE" | "DATA_UNAVAILABLE";
+    /** Packets per second the gateway reports now. Null when it reports no rate. */
+    rate_hz: number | null;
+    /** No endpoint this summary reads reports a channel count, so this is null today. */
+    channels_count: number | null;
     dataset_name: string | null;
-    elapsed_seconds?: number;
+    session_id: string | null;
+    packets_received: number | null;
+    packets_valid: number | null;
+    dropped_packets: number | null;
   };
   simulation_health: {
     status: "HEALTHY" | "DEGRADED" | "FAILED" | "DATA_UNAVAILABLE";
+    /** The verdict word the run's decision payload returned, kept as it was worded. */
+    verdict: "GOOD" | "WARNING" | "CRITICAL" | null;
     last_run_label: string | null;
-    convergence: string;
-    residuals_clean: boolean;
+    /** No payload states a convergence residual, so this is null until one does. */
+    convergence: string | null;
+    /** No payload states whether the residuals were clean, so this is null until one does. */
+    residuals_clean: boolean | null;
+    headline: string | null;
+    primary_reason: string | null;
   };
   validation_health: {
     status: "VALIDATED" | "WARNING" | "CRITICAL" | "UNVALIDATED" | "DATA_UNAVAILABLE";
     correlation_pct: number | null;
-    cases_passed: number;
-    cases_total: number;
+    cases_passed: number | null;
+    cases_total: number | null;
   };
   digital_twin_health: {
     status: "VALIDATED" | "UNCALIBRATED" | "DEGRADED" | "DATA_UNAVAILABLE";
     twin_id: string | null;
-    calibration_count: number;
+    calibration_count: number | null;
     identified_freq_hz: number | null;
     confidence: number | null;
   };
+  /**
+   * Nothing this summary reads runs an operating-envelope check, so every field here is null:
+   * the page must say so rather than borrow the run's verdict. See the note on the tile.
+   */
   operating_envelope: {
-    status: "WITHIN_LIMITS" | "WARNING" | "EXCEEDED" | "UNVALIDATED";
+    status: "WITHIN_LIMITS" | "WARNING" | "EXCEEDED" | "UNVALIDATED" | null;
     active_warnings: string[];
-    travel_utilization_pct: number;
-    slip_envelope_safe: boolean;
+    travel_utilization_pct: number | null;
+    slip_envelope_safe: boolean | null;
   };
+  /**
+   * Why the live values above are missing, when the page can tell: `waking`
+   * (Render hibernation 503 - the app is asleep), `quota` (402 - no runs left)
+   * or `unavailable` (impaired or unreachable). Null when every call
+   * that feeds this summary answered. A plan gate (403) or a lease refusal (429)
+   * is not a service state and records nothing.
+   */
+  failure?: { state: BackendState; source: string; status: number | null } | null;
 }
 
 export class VehicleHealthApi {
@@ -1695,23 +1741,40 @@ export class VehicleHealthApi {
     telemetryCorrelation?: number;
     activeRunLabel?: string;
   }): Promise<VehicleHealthSummary> {
+    // Every call below is swallowed to null, so the summary used to arrive with
+    // no way to say why it was empty. Keep the first reason the page can
+    // honestly report, in call order: the metered validity call first, so an
+    // account out of runs is named as quota rather than as an outage.
+    let failure: VehicleHealthSummary["failure"] = null;
+    const noteFailure = (source: string, err: unknown) => {
+      if (failure) return null;
+      const described = describeFailure(err);
+      if (described) failure = { state: described.state, source, status: described.status };
+      return null;
+    };
+
+    // A number a response did not send is absent, not zero. Everything this function returns is
+    // either a value read from a response or null, and the page renders null as "not reported".
+    const count = (v: unknown): number | null =>
+      typeof v === "number" && Number.isFinite(v) ? v : null;
+
     try {
       const [valRes, vnvRes, telemStats, runData] = await Promise.all([
-        ModelValidityApi.assessValidity("quarter_car", context.modelParams, context.telemetryCorrelation).catch(() => null),
-        VnApi.runVnSuite().catch(() => null),
-        TelemetryApi.getStats().catch(() => null),
-        context.activeRunLabel ? OptimizationApi.getRunDecision(context.activeRunLabel).catch(() => null) : null,
+        ModelValidityApi.assessValidity("quarter_car", context.modelParams, context.telemetryCorrelation).catch((e) => noteFailure("models/validity", e)),
+        VnApi.runVnSuite().catch((e) => noteFailure("vnv/run", e)),
+        TelemetryApi.getStats().catch((e) => noteFailure("telemetry/stats", e)),
+        context.activeRunLabel ? OptimizationApi.getRunDecision(context.activeRunLabel).catch((e) => noteFailure("runs/decision", e)) : null,
       ]);
 
-      const checksPass = valRes?.checks?.filter((c) => c.status === "pass").length ?? 0;
-      const checksTotal = valRes?.checks?.length ?? 0;
+      const checksPass = Array.isArray(valRes?.checks) ? valRes.checks.filter((c) => c.status === "pass").length : null;
+      const checksTotal = Array.isArray(valRes?.checks) ? valRes.checks.length : null;
 
       const modelConfStatus = valRes
         ? (valRes.status_tier === "VALIDATED" ? "VALIDATED" : valRes.status_tier === "CONDITIONAL" ? "CONDITIONAL" : "EXPERIMENTAL")
         : "DATA_UNAVAILABLE";
 
-      const vnvTotal = vnvRes?.summary?.total ?? 0;
-      const vnvPass = vnvRes?.summary?.passed ?? 0;
+      const vnvTotal = count(vnvRes?.summary?.total);
+      const vnvPass = count(vnvRes?.summary?.passed);
       // SL-05: validation_health is EMPIRICAL validation only. Analytical V&V
       // pass counts are verification evidence and belong to model_confidence;
       // they must never be relabelled as telemetry correlation.
@@ -1719,36 +1782,72 @@ export class VehicleHealthApi {
         ? (context.telemetryCorrelation > 0.85 ? "VALIDATED" : "WARNING")
         : "UNVALIDATED";
 
-      const telemStatus = telemStats?.gateway?.is_streaming
-        ? "STREAMING"
-        : (telemStats?.hub ? "MEASURED" : "IDLE");
+      // GET /telemetry/stats answers with { hub, gateway }. `gateway.current_rate_hz` is the
+      // packet rate it is seeing now and `total_received` is everything it has ever seen; there
+      // is no channel count and no sample rate in that payload. This used to report a typed
+      // 100 Hz and 14 channels, and called the card MEASURED whenever the hub object existed.
+      const gateway = telemStats?.gateway ?? null;
+      const rateHz = count(gateway?.current_rate_hz);
+      const packetsReceived = count(gateway?.total_received);
+      const telemStatus = !telemStats
+        ? "DATA_UNAVAILABLE"
+        : rateHz !== null && rateHz > 0
+          ? "STREAMING"
+          : packetsReceived !== null && packetsReceived > 0
+            ? "MEASURED"
+            : "IDLE";
 
-      const simHealthStatus = runData
-        ? (runData.verdict === "GOOD" ? "HEALTHY" : runData.verdict === "WARNING" ? "DEGRADED" : "FAILED")
-        : "HEALTHY";
+      // A verdict is the run decision's own word. The call failing is not a healthy run: it is
+      // no answer, and the tile says so. This used to default to HEALTHY.
+      const verdict = runData?.verdict ?? null;
+      const simHealthStatus = verdict
+        ? (verdict === "GOOD" ? "HEALTHY" : verdict === "WARNING" ? "DEGRADED" : "FAILED")
+        : "DATA_UNAVAILABLE";
 
       const twin = await DigitalTwinApi.getTwin("active").catch(() => null);
+      // GET /twins/{id} names the field `calibration_count` and keeps the identified frequency
+      // and its confidence in `last_identification`. Reading `calibrations_count` and a top-level
+      // `identified_freq_hz` found neither, so the tile said UNCALIBRATED for a calibrated twin
+      // and filled the empty frequency slot with the word SYNCED.
+      const twinId = typeof (twin as any)?.id === "string" && (twin as any).id ? ((twin as any).id as string) : null;
+      const twinCalibrations = count((twin as any)?.calibration_count);
+      const lastIdentification = (twin as any)?.last_identification ?? null;
+      const twinStatus = !twinId
+        ? "DATA_UNAVAILABLE"
+        : twinCalibrations !== null && twinCalibrations > 0
+          ? "VALIDATED"
+          : "UNCALIBRATED";
 
       return {
+        failure,
         model_confidence: {
           status: modelConfStatus,
-          score: valRes?.score ?? null,
-          band: valRes?.band ?? "Unknown",
+          score: count(valRes?.score),
+          band: typeof valRes?.band === "string" ? valRes.band : null,
           checks_pass: checksPass,
           checks_total: checksTotal,
+          model: typeof valRes?.model === "string" ? valRes.model : null,
+          summary: typeof valRes?.summary === "string" ? valRes.summary : null,
         },
         telemetry_freshness: {
           status: telemStatus,
-          sample_rate_hz: telemStats?.sample_rate_hz ?? (telemStatus === "STREAMING" ? 100 : 0),
-          channels_count: telemStats?.channels?.length ?? (telemStats?.hub ? 14 : 0),
-          dataset_name: telemStats?.active_session ?? (telemStats?.is_streaming ? "motec_live_stream" : null),
-          elapsed_seconds: telemStats?.elapsed_seconds ?? 0,
+          rate_hz: rateHz,
+          channels_count: Array.isArray(telemStats?.channels) ? telemStats.channels.length : null,
+          dataset_name: typeof telemStats?.active_session === "string" ? telemStats.active_session : null,
+          session_id: typeof gateway?.session_id === "string" ? gateway.session_id : null,
+          packets_received: packetsReceived,
+          packets_valid: count(gateway?.total_valid),
+          dropped_packets: count(gateway?.dropped_packets),
         },
         simulation_health: {
-          status: context.activeRunLabel ? simHealthStatus : "DATA_UNAVAILABLE",
+          status: simHealthStatus,
+          verdict,
           last_run_label: context.activeRunLabel || null,
-          convergence: context.activeRunLabel ? "Residual < 1e-6 (RK45)" : "AWAITING SIMULATION",
-          residuals_clean: !!context.activeRunLabel,
+          convergence: null,
+          residuals_clean: null,
+          headline: typeof runData?.headline === "string" ? runData.headline : null,
+          primary_reason:
+            typeof (runData as any)?.primary_reason === "string" ? ((runData as any).primary_reason as string) : null,
         },
         validation_health: {
           status: valHealthStatus,
@@ -1757,27 +1856,32 @@ export class VehicleHealthApi {
           cases_total: vnvTotal,
         },
         digital_twin_health: {
-          status: twin && ((twin as any)?.calibrations_count ?? 0) > 0 ? "VALIDATED" : "UNCALIBRATED",
-          twin_id: twin?.id ?? "active",
-          calibration_count: (twin as any)?.calibrations_count ?? 0,
-          identified_freq_hz: (twin as any)?.identified_freq_hz ?? null,
-          confidence: (twin as any)?.confidence ?? null,
+          status: twinStatus,
+          twin_id: twinId,
+          calibration_count: twinCalibrations,
+          identified_freq_hz: count(lastIdentification?.f_n_hz),
+          confidence: count(lastIdentification?.confidence),
         },
+        // No payload this summary reads runs an envelope check. Reporting WITHIN_LIMITS off the
+        // existence of a run decision, and 58% off nothing, was the tile inventing its own answer.
         operating_envelope: {
-          status: runData ? "WITHIN_LIMITS" : "UNVALIDATED",
+          status: null,
           active_warnings: [],
-          travel_utilization_pct: (runData as any)?.travel_utilization_pct ?? (runData ? 58.0 : 0),
-          slip_envelope_safe: true,
+          travel_utilization_pct: null,
+          slip_envelope_safe: null,
         },
       };
     } catch {
       return {
-        model_confidence: { status: "DATA_UNAVAILABLE", score: null, band: "N/A", checks_pass: 0, checks_total: 0 },
-        telemetry_freshness: { status: "DATA_UNAVAILABLE", sample_rate_hz: 0, channels_count: 0, dataset_name: null },
-        simulation_health: { status: "DATA_UNAVAILABLE", last_run_label: null, convergence: "N/A", residuals_clean: false },
-        validation_health: { status: "DATA_UNAVAILABLE", correlation_pct: null, cases_passed: 0, cases_total: 0 },
-        digital_twin_health: { status: "DATA_UNAVAILABLE", twin_id: null, calibration_count: 0, identified_freq_hz: null, confidence: null },
-        operating_envelope: { status: "UNVALIDATED", active_warnings: ["Data unavailable"], travel_utilization_pct: 0, slip_envelope_safe: false },
+        // An unexpected throw inside this function is a bug here, not a service
+        // state, so it records no reason for the page to name.
+        failure: null,
+        model_confidence: { status: "DATA_UNAVAILABLE", score: null, band: null, checks_pass: null, checks_total: null, model: null, summary: null },
+        telemetry_freshness: { status: "DATA_UNAVAILABLE", rate_hz: null, channels_count: null, dataset_name: null, session_id: null, packets_received: null, packets_valid: null, dropped_packets: null },
+        simulation_health: { status: "DATA_UNAVAILABLE", verdict: null, last_run_label: null, convergence: null, residuals_clean: null, headline: null, primary_reason: null },
+        validation_health: { status: "DATA_UNAVAILABLE", correlation_pct: null, cases_passed: null, cases_total: null },
+        digital_twin_health: { status: "DATA_UNAVAILABLE", twin_id: null, calibration_count: null, identified_freq_hz: null, confidence: null },
+        operating_envelope: { status: null, active_warnings: [], travel_utilization_pct: null, slip_envelope_safe: null },
       };
     }
   }
@@ -2830,12 +2934,82 @@ async function handlingPost<T>(
   });
   if (!res.ok) {
     const text = await res.text().catch(() => "");
+    // The sentence, not the transport. A trial refusal answers 403 with a detail document, and the
+    // old message here was `API 403 Forbidden: <first 300 characters of that document>`, which the
+    // handling page printed as-is: a JSON object cut mid-word where a person needed a sentence.
+    let body: unknown = null;
+    try {
+      body = text ? JSON.parse(text) : null;
+    } catch {
+      body = null;
+    }
+    const problem = problemFromResponse(
+      { status: res.status },
+      body,
+      `API ${res.status} ${res.statusText}`.trim(),
+    );
+    const failure = new Error(problem.message) as Error & { problem?: unknown; status?: number };
+    failure.problem = problem;
+    failure.status = res.status;
+    throw failure;
+  }
+  const payload = (await res.json()) as T & { run_id?: string | null };
+  const chargedRun = res.headers.get("x-run-id");
+  return chargedRun ? { ...payload, run_id: chargedRun } : payload;
+}
+
+async function kinematicsPost<T>(
+  url: string,
+  data: Record<string, any>,
+  runId?: string | null,
+): Promise<T & { run_id?: string | null }> {
+  // Same contract as handlingPost: the run id rides the header so the body stays the
+  // physics answer, and the run the server names comes back on the response header.
+  const res = await apiFetch(url, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...(runId ? { "X-Run-Id": runId } : {}),
+    },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const text = await res.text().catch(() => "");
     throw new Error(`API ${res.status} ${res.statusText}: ${text.slice(0, 300)}`);
   }
   const payload = (await res.json()) as T & { run_id?: string | null };
   const chargedRun = res.headers.get("x-run-id");
   return chargedRun ? { ...payload, run_id: chargedRun } : payload;
 }
+
+/**
+ * One figure the handling route supplied on the caller's behalf, as the server sends it.
+ *
+ * Shape taken from the backend model, `AssumptionNotice` in
+ * `src/suspensionlab/backend/api/routes/simulate/handling.py`, not from a stub: `code`,
+ * `message`, `assumed_value`, `unit`, `affects` and `assumed_values`. `assumed_value` is a
+ * required float there today; it is typed nullable here because an ignored-input notice is
+ * announced to carry null with an empty unit, and the reader must take both.
+ */
+export interface HandlingAssumptionNotice {
+  code: string;
+  message: string;
+  assumed_value: number | null;
+  unit: string;
+  affects: string[];
+  assumed_values?: Record<string, number> | null;
+}
+
+/** The keys the server's notice object carries. A captured response is checked against this
+ *  list, so a field the server adds or renames fails the suite until the type catches up. */
+export const HANDLING_ASSUMPTION_NOTICE_KEYS = [
+  "code",
+  "message",
+  "assumed_value",
+  "unit",
+  "affects",
+  "assumed_values",
+] as const;
 
 export class HandlingApi {
   static async getHandlingDiagram(data: {
@@ -2851,6 +3025,8 @@ export class HandlingApi {
     validity: any;
     provenance: any;
     assumptions_warnings?: string[];
+    /** The same assumptions as objects. Absent from responses written before the field existed. */
+    assumption_notices?: HandlingAssumptionNotice[];
     /** The run the server charged, or opened, for this action. */
     run_id?: string | null;
   }> {

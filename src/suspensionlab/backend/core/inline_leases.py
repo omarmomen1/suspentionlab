@@ -74,8 +74,35 @@ def _session_factory():
     return SessionLocal()
 
 
+class UnidentifiablePrincipal(ValueError):
+    """The principal has no account UUID, so no lease can be keyed to it.
+
+    Every lease row, and the monthly counter beside it, is keyed by the account
+    UUID. A principal whose id is not one - an auth override in a test, a future
+    provider with opaque ids - used to reach ``uuid.UUID()`` and raise a bare
+    ValueError from inside the dependency, which answered 500 from the gate and
+    never reached the route's own refusal.
+
+    Subclasses ValueError so existing ``except ValueError`` handlers still catch it.
+    """
+
+
+#: What a request is told when its principal cannot be keyed to an account. It says what happened,
+#: that nothing ran, and that nothing was charged - the same three facts every other refusal on a
+#: solver route carries.
+UNIDENTIFIABLE_PRINCIPAL_DETAIL = (
+    "This request could not be matched to an account, so the run was not started and nothing "
+    "was charged. If this keeps happening, contact support."
+)
+
+
 def _as_uuid(value: Any) -> uuid.UUID:
-    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise UnidentifiablePrincipal(f"{type(value).__name__} is not an account UUID") from exc
 
 
 def _stale_cutoff(now: Optional[datetime] = None) -> datetime:
@@ -110,12 +137,29 @@ def plan_limit(plan: Any) -> int:
     return int(PLAN_CONCURRENCY.get(str(plan), PLAN_CONCURRENCY["FREE"]))
 
 
-def limit_message(plan: Any, limit: int, active: int) -> str:
+def limit_message(plan: Any, limit: int, active: int | None = None) -> str:
+    """What a refused solve says, in words that are true whoever is holding the lease.
+
+    The holder is not necessarily the person reading this. A request whose response
+    died at the proxy keeps its lease until it stops heartbeating, and the next
+    attempt is refused while nothing is visible on the reader's screen, so the
+    message says a run from an earlier request is still finishing rather than
+    telling the reader they have one running. It names no duration, because how
+    long the holder has left is not something this message can promise.
+
+    `active` is the count when the caller knows it. When it does not - the last
+    refusal in acquire_lease only knows the cap - the sentence states no count at
+    all rather than repeating the limit as if it were the reader's own.
+    """
     plural = "s" if limit != 1 else ""
+    if active is None or active == 1:
+        holder = "A run from an earlier request is still finishing"
+    else:
+        holder = f"{active} runs from earlier requests are still finishing"
     return (
-        f"Concurrency limit reached: the {plan} plan allows {limit} concurrent "
-        f"simulation{plural} and you have {active} running. Wait for the current solve to "
-        f"finish, then run this again, or upgrade your plan for more."
+        f"Concurrency limit reached: {holder}, so this one was not started. Wait for it "
+        f"to finish and run this again. Your plan allows {limit} run{plural} at a time, "
+        f"and upgrading raises that."
     )
 
 
@@ -161,7 +205,27 @@ async def acquire_lease(
     from sqlalchemy import func, insert, literal, select
 
     cap = plan_limit(plan) if limit is None else int(limit)
-    uid = _as_uuid(user_id)
+    try:
+        uid = _as_uuid(user_id)
+    except UnidentifiablePrincipal:
+        # Fail closed, and refuse rather than raise: a cap keyed to an account nobody can name is
+        # not a cap, so this request does not run - but it is refused with a sentence the route can
+        # return, not with a 500 from inside a dependency. The type is logged, never the value.
+        #
+        # 403 and not 503 or 401. The condition is permanent for this principal - the same id will
+        # be unidentifiable on every retry - so it must not wear a status clients retry: 503 says
+        # "come back later" and a client following that convention would loop against a solver
+        # route, which is the thing the cap exists to prevent. 401 would blame the caller's
+        # credential and send a client into a token refresh, when the credential may be perfectly
+        # good and it is this server that cannot map it. 403 is the one answer that says no, now
+        # and on every retry, without inviting either.
+        logger.warning(
+            "inline lease refused: principal has no account UUID (route=%s, plan=%s, id type=%s)",
+            route,
+            plan,
+            type(user_id).__name__,
+        )
+        raise HTTPException(status_code=403, detail=UNIDENTIFIABLE_PRINCIPAL_DETAIL)
     lease_id = uuid.uuid4()
 
     async with _session_factory() as session:
@@ -196,7 +260,7 @@ async def acquire_lease(
             )
             raise HTTPException(status_code=429, detail=limit_message(plan, cap, active))
 
-    raise HTTPException(status_code=429, detail=limit_message(plan, cap, cap))
+    raise HTTPException(status_code=429, detail=limit_message(plan, cap))
 
 
 async def release_lease(lease_id: uuid.UUID) -> None:

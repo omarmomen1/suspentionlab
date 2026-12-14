@@ -20,24 +20,28 @@ export const KUS_LIMIT_READING_G = 1.0;
 export const BAR_STEP_NM_PER_RAD = 15000;
 
 export const KUS_MEAN_LABEL = "Understeer, 0.08-0.35 G mean";
-export const KUS_AT_LIMIT_LABEL = "Understeer at 1 G";
 
 /**
- * The same reading while the solve runs on defaulted roll centre heights. Until a K&C LUT
- * supplies a K&C table, the 1 G number inherits the model's canonical default kinematics, whose
- * static roll centre heights are 0.05 m front / 0.06 m rear, so the label says so
- * where the number is quoted instead of leaving it to the notice above the panel.
+ * The 1 G reading is never quoted bare. The number swings about threefold across plausible
+ * roll-centre pairs, so the label always names the heights behind it: the model's canonical
+ * defaults when no K&C table was supplied, and the user's own table when one was. This is the
+ * approved wording for the defaulted case.
  */
-export const KUS_AT_LIMIT_DEFAULT_RC_LABEL = "Understeer at 1 G, default RC";
+export const KUS_AT_LIMIT_DEFAULT_RC_LABEL = "Understeer at 1 G, RC 0.05/0.06 m default";
+export const KUS_AT_LIMIT_KC_LABEL = "Understeer at 1 G, RC from your K&C table";
 
 /** True when the backend notice says the roll centre heights were defaulted (no K&C LUT). */
 export function rcHeightsDefaulted(warnings: string[] | null | undefined): boolean {
   return (warnings ?? []).some((w) => /roll cent(er|re) heights defaulted/i.test(w));
 }
 
-/** Label for the 1 G hero, qualified only when the heights behind that number were defaulted. */
+/**
+ * Label for the 1 G hero. There is deliberately no unqualified form: every caller gets a
+ * label that names the roll-centre heights, so the number cannot be read as a property of
+ * the car when it is a property of the assumed heights.
+ */
 export function kusAtLimitLabel(warnings: string[] | null | undefined): string {
-  return rcHeightsDefaulted(warnings) ? KUS_AT_LIMIT_DEFAULT_RC_LABEL : KUS_AT_LIMIT_LABEL;
+  return rcHeightsDefaulted(warnings) ? KUS_AT_LIMIT_DEFAULT_RC_LABEL : KUS_AT_LIMIT_KC_LABEL;
 }
 
 export const KUS_DASH_REASON =

@@ -15,6 +15,7 @@ import PDFExport from "../../components/PDFExport";
 import { ReportsApi, SimulationApi } from "../../lib/api_client";
 import { classifyReportLoadError } from "../../lib/reportLoadError";
 import { createRunLoadGuard } from "../../lib/reportLoadOnce";
+import { reportedInputLineage } from "../../lib/reportProvenance";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { alertModal } from "../../components/sim/ModalHost";
 import StudioShell, { CockpitNumber } from "../../components/studio/StudioShell";
@@ -73,6 +74,8 @@ function ReportContent() {
 
   const [shareModalOpen, setShareModalOpen] = useState(false);
   const [shareUrl, setShareUrl] = useState<string>("");
+  const [shareProvenance, setShareProvenance] = useState<string>("");
+  const [shareMessage, setShareMessage] = useState<string>("");
   const [sharing, setSharing] = useState(false);
 
   const reportRef = useRef<HTMLDivElement>(null);
@@ -210,6 +213,8 @@ function ReportContent() {
       const shareRes = await ReportsApi.shareReportToken(targetId);
       const fullUrl = `${window.location.origin}/report/${shareRes.token}`;
       setShareUrl(fullUrl);
+      setShareProvenance(typeof shareRes.provenance === "string" ? shareRes.provenance : "");
+      setShareMessage(typeof shareRes.message === "string" ? shareRes.message : "");
       if (typeof navigator !== "undefined") {
         await navigator.clipboard.writeText(fullUrl);
         setCopied(true);
@@ -359,14 +364,20 @@ function ReportContent() {
 
   const p = report.params || {};
   const r = report.result || {};
-  // The backend turns a missing weighted body acceleration into 0.0000 and then grades it
-  // "NOT UNCOMFORTABLE". Only treat the ride numbers as measured when the solver produced them.
-  const comfortValid = typeof r.rms_body_accel_wk === "number" && r.rms_body_accel_wk > 0;
+  // The acceleration is labelled by the filter that was actually applied. The backend only
+  // emits "Wk-Weighted RMS Accel" when the solver produced a Wk-weighted value, and puts an
+  // unweighted run under "Unweighted RMS Accel". Stored reports from before that change carry
+  // no comfort_weighting, so they keep the old test: a positive rms_body_accel_wk.
+  const comfortWeighted =
+    report.comfort_weighting != null
+      ? report.comfort_weighting === "Wk"
+      : typeof r.rms_body_accel_wk === "number" && r.rms_body_accel_wk > 0;
+  const comfortValid =
+    comfortWeighted && typeof r.rms_body_accel_wk === "number" && r.rms_body_accel_wk > 0;
   const metrics: Record<string, any> = { ...(report.metrics || {}) };
-  if (!comfortValid) {
-    delete metrics["Wk-Weighted RMS Accel"];
-    delete metrics["Vibration Dose Value (VDV)"];
-  }
+  const rmsAccelKey = comfortValid ? "Wk-Weighted RMS Accel" : "Unweighted RMS Accel";
+  const rmsAccel = metrics[rmsAccelKey];
+  if (!comfortValid) delete metrics["Wk-Weighted RMS Accel"];
   const comfortCategory: string | undefined = comfortValid ? report.comfort_category : undefined;
   const hasSeries = Array.isArray(report.plot_data?.time) && report.plot_data.time.length > 1 && Array.isArray(report.plot_data?.z_s) && report.plot_data.z_s.length > 1;
   const plotData = report.plot_data || {};
@@ -388,7 +399,7 @@ function ReportContent() {
     ["Spring rate (N/m)", p.k_s],
     ["Damping (Ns/m)", p.c],
     ["Tire stiffness (N/m)", p.k_t],
-    ["Wk-weighted RMS accel", metrics["Wk-Weighted RMS Accel"]],
+    [rmsAccelKey, rmsAccel],
     ["Vibration dose value", metrics["Vibration Dose Value (VDV)"]],
     ["Comfort category", comfortCategory],
   ] as [string, unknown][]).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "").map(([label, v]) => ({ label, value: String(v) }));
@@ -505,8 +516,8 @@ function ReportContent() {
                   {(p.k_s != null || p.c != null) && (
                     <p><strong className="text-gray-100 print:text-black">Configured</strong> {p.k_s != null ? `suspension stiffness ${p.k_s} N/m` : ""}{p.k_s != null && p.c != null ? " and " : ""}{p.c != null ? `damping ${p.c} Ns/m` : ""}</p>
                   )}
-                  {comfortValid && metrics["Wk-Weighted RMS Accel"] && (
-                    <p><strong className="text-signal print:text-black">ISO 2631 Wk-weighted RMS</strong> {metrics["Wk-Weighted RMS Accel"]}</p>
+                  {rmsAccel && (
+                    <p><strong className="text-signal print:text-black">{rmsAccelKey}</strong> {rmsAccel}</p>
                   )}
                 </div>
 
@@ -714,15 +725,15 @@ function ReportContent() {
               4. ISO 2631-1 Ride Comfort & Vibration Exposure
             </h2>
             {!comfortValid && (
-              <p className="text-xs text-gray-400">Ride comfort was not computed for this run: the solver returned no weighted body acceleration, so no comfort category is claimed.</p>
+              <p className="text-xs text-gray-400">Ride comfort was not computed for this run: the solver returned no Wk-weighted body acceleration, so no ISO 2631 category is claimed{rmsAccel ? ", and the RMS shown below is unweighted" : ""}.</p>
             )}
 
             <div className="bg-carbon border border-hairline print:bg-white print:border-gray-300 rounded p-6 space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {hasText(metrics["Wk-Weighted RMS Accel"]) && <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
-                  <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">Wk-Weighted RMS Accel</p>
+                {hasText(rmsAccel) && <div className="p-4 bg-black/40 print:bg-gray-100 rounded-xl border border-[#1f1f26] print:border-gray-200">
+                  <p className="text-xs text-zinc-400 print:text-gray-600 font-bold uppercase">{rmsAccelKey}</p>
                   <p className="text-xl font-bold font-sans leading-relaxed text-signal print:text-black mt-1">
-                    {metrics["Wk-Weighted RMS Accel"]}
+                    {rmsAccel}
                   </p>
                   <p className="text-xs text-gray-400 print:text-gray-600 mt-0.5">
                     {comfortCategory ? `Category: ${comfortCategory}` : null}
@@ -871,8 +882,23 @@ function ReportContent() {
               Backend Share Token Generated
             </h3>
             <p className="text-xs text-gray-400">
-              This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:
+              {shareProvenance === "verified"
+                ? "This report is hash-sealed: the engine provenance and the artifact are recorded, so the file is provably unchanged. A seal proves integrity, not validation. The link below grants public read access to the immutable simulation artifact:"
+                : shareProvenance === "unverified_no_artifact"
+                ? "This run was executed by the server, but no artifact hash is on record for it, so the link carries no seal. The contents are not client-supplied. The link below grants public read access to the report as it stands:"
+                : shareProvenance === "unverified_legacy_params" ||
+                  shareProvenance === "unverified_legacy_result" ||
+                  shareProvenance === "unverified_legacy_payload"
+                ? "This record predates the report hash covering its own payload, so part or all of it cannot be checked against the seal and the link carries none. Nothing here says the contents changed. The link below grants public read access to the report as it stands:"
+                : shareProvenance === "server_executed_missing_references"
+                ? "This run was executed by the server, so the contents are engine output. Some reference metadata is not set on the run (a tyre or telemetry reference, for example), so the report cannot be tied to a specific dataset. The link below grants public read access to the report as it stands:"
+                : shareProvenance === "client-asserted"
+                ? "This link shares content the client supplied, not engine output. It is labelled client-asserted and carries no engine seal. The link below grants public read access to the report as it stands:"
+                : "The link below grants public read access to the report as it stands:"}
             </p>
+            {shareMessage && shareProvenance !== "verified" && (
+              <p className="text-xs text-gray-500">{shareMessage}</p>
+            )}
 
             <div className="p-3 rounded-xl bg-black/50 border border-[#222] flex items-center justify-between gap-2">
               <span className="text-xs font-mono text-signal truncate">{shareUrl}</span>

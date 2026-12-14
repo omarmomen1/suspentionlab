@@ -193,7 +193,19 @@ def run_tests():
         dt=0.05
     )
     v_end = res_brake["v_x"][-1]
-    report.append(f"- **Longitudinal Dynamics:** Braking from 30 m/s for 3s. Final speed = {v_end:.2f} m/s. Deceleration works. {'✅' if v_end < 15.0 else '❌'}")
+    mean_decel = (30.0 - v_end) / 3.0
+    # The pass bar below is 15 m/s, and it is a smoke threshold, not a stopping claim: it asks
+    # whether the car slows at all under full braking. It is not a full stop and must not be
+    # read as one. The model caps total brake torque at 3,000 Nm (handling_model.py:192,
+    # max_brake_torque), which on a 0.33 m wheel is about 7.3 m/s^2 for a 1,200 kg car, so
+    # three seconds from 30 m/s has to leave roughly 8 m/s. That cap is a model cap, not a
+    # measured system limit.
+    report.append(
+        f"- **Longitudinal Dynamics:** Braking from 30 m/s for 3s under the model's 3,000 Nm "
+        f"total brake-torque cap (a model cap, not a measured system limit). Final speed = "
+        f"{v_end:.2f} m/s, mean deceleration = {mean_decel:.2f} m/s². The pass bar is 15 m/s: it asks "
+        f"whether the car slows, not whether it stops. {'✅' if v_end < 15.0 else '❌'}"
+    )
 
 
     # ---------------------------------------------------------

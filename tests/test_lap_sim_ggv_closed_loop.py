@@ -434,7 +434,32 @@ def test_api_v1_simulate_with_telemetry_csv(client):
 
 
 def test_gt3_track_calibrations():
-    """Verify un-shrunk physical geometry, realistic GT3 lap times, and dynamic envelope across all 4 built-in circuits."""
+    """Verify un-shrunk physical geometry, the solver's own sanity bands, and the dynamic envelope across all 4 built-in circuits.
+
+    This test guards that the quasi-steady solver stays inside these bands. It does not claim
+    the lap times are realistic for a GT3 car: the bands are wide on purpose, and a lap time
+    inside a band is not evidence of realism.
+
+    The quasi-steady model has no tyre thermal, wear, fuel-burn or driver modelling, so it
+    runs optimistic on grip-limited circuits. Published GT3 reference times are recorded here
+    for comparison only, not asserted, so CI never depends on a website:
+
+      Spa-Francorchamps (7004 m): 2:13.718 (133.718 s), 2024 Spa 24 Hours qualifying lap
+        record, Franck Perera, GRT Grasser Racing Lamborghini Huracan GT3 EVO2.
+        https://www.dailysportscar.com/2024/06/28/perera-secures-centenary-spa-24-pole-with-qualifying-lap-record.html
+      Silverstone (5891 m): 1:56.765 (116.765 s), fastest GT3 qualifying lap of the 2022
+        British GT Silverstone 500, Sandy Mitchell, Barwell Motorsport Lamborghini Huracan
+        GT3 Evo.
+        https://www.racingsportscars.com/results/laps/Silverstone-2022-05-08.html
+      Monza (5793 m): 1:44.727 (104.727 s), fastest qualifying lap of the 2024 GT World
+        Challenge Europe Monza weekend (Q3), Franck Perera, GRT Grasser Racing Lamborghini
+        Huracan GT3 EVO2.
+        https://www.gt-world-challenge-europe.com/results/2024/monza/qualifying-3
+
+    Against those, the default car returns 130.5 s at Spa (3.2 s under the record), 112.6 s
+    at Silverstone (4.2 s under the qualifying lap) and 105.9 s at Monza (1.2 s over): the
+    optimism the missing physics predicts, not a match to any of the three.
+    """
     from suspensionlab.physics.lap_sim import LapSimVehicleParams, simulate_lap, get_builtin_track
 
     vp = LapSimVehicleParams()

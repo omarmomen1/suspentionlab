@@ -25,6 +25,25 @@ Test files scanned: 513. Total numeric assertions: 5261.
 
 <!-- END GENERATED TABLE -->
 
+## The Gumroad plan change, and where its numbers come from
+
+`tests/test_gumroad_known_products.py` is new with the change that takes a buyer's plan from the
+product Gumroad verified rather than from a hand-kept id list. Its numbers are facts about Gumroad
+listings, not measurements of anything in this repository, so they live in
+`tests/fixtures/gumroad_known_products.json` - read from the live store on 2026-12-08 - and the
+tests load them rather than quoting them. That makes each of those assertions `grounded-dataset`
+rather than a literal with nothing behind it.
+
+| number | where it comes from |
+|---|---|
+| the legacy Race Team & FSAE pass grants ten seats | the listing `mq3mROfA_H8Ivwux9gYzLg==`, on sale at $499 on 2026-12-08, carries ten seats. It cannot be computed from anything here: it is a store fact, and the code's `seats_per_purchase=10` for that product is a transcription of it. If the listing changes, the fixture and that constant change together, which is the point of pinning it. |
+| a per-seat purchase grants the quantity it bought | Gumroad's own documentation: for a multi-seat purchase "the is_multiseat_license field will be set to true in our API response, and the value of quantity will indicate the number of seats". The tests assert the granted seats equal the quantity on the purchase they mocked, so the expected value is the input rather than a number chosen here. |
+| a purchase naming no quantity grants one seat | the defensive path only, since Gumroad sends quantity on every verified purchase. One is the honest reading of a single purchase: zero would refuse a buyer who paid, and more would invent seats nobody bought. The fixture records the value and the reason beside it. |
+| the stored period end is within two seconds of the requested one | a chosen band, recorded as `period_end_tolerance_seconds` in the same fixture with a note saying so. The two sides are computed on different clocks, so an exact comparison would flake; two seconds absorbs clock and rounding noise and still fails a period end that is actually wrong. It is a tolerance that admits it is a tolerance. |
+
+None of these were made to disappear by moving a literal into a constant: each one either loads a
+recorded store fact or asserts the value it was given.
+
 ## The declared ceiling
 
     ungrounded ceiling: 1712
@@ -43,6 +62,23 @@ citation 499 + circular 9 + ungrounded 1178 = 1686, and so does the tree that gr
 The number above does not move. 1712 was always a cap rather than a count to hit exactly, and it is
 not rewritten to match a fresh measurement - that would be the same tautology as setting the
 ceiling to whatever the tree happens to weigh today.
+
+### The one counted assertion the phase3h42 conclusion fix adds
+
+`tests/test_phase3h42_numerical_convergence.py::test_distinction_verdict` compares the first-order
+limit of the three committed residuals against 382.90 J, the limit the five-step audit measures in
+`docs/phase3h_final_scientific_record.md` section 3.1. The classifier charges it to `ungrounded`
+because it reads the literal and not its source: a document's number inside an assert has no bucket
+of its own, and the `citation` bucket is charged to this ceiling too. It is a citation, deliberately,
+and it is the only assertion this ceiling gained on 9 Dec 2026: ungrounded 1199 to 1200, total 1709
+to 1710 against 1712.
+
+Removing it from the count would mean holding the number in a name, which changes the label and not
+the check: the classifier would then read the assertion as self-consistent, which is the opposite of
+what it does. The honest cure is for the phase3h42 deliverable JSON to carry the five-step audit's
+own figures, so the test loads them instead of quoting them and the assertion becomes
+`grounded-dataset`. That waits on the licensed Stanford dataset, so this is a known ceiling on the
+fix rather than the finished shape.
 
 ### The four exit-code checks this reclassifies
 

@@ -3,7 +3,11 @@ import { NextRequest } from "next/server";
 
 export const runtime = "edge";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+// Server-side fetch: the backend URL is a server concern, and NEXT_PUBLIC_API_URL is "" in the
+// deployed studio, so a public-variable fallback sent this route to localhost in production.
+const API_BASE = (
+  process.env.BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000"
+).replace(/\/+$/, "");
 
 export async function GET(req: NextRequest) {
   try {

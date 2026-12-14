@@ -13,6 +13,8 @@
  * sentence.
  */
 
+import { isNetworkFailure, isUnansweredProblem } from "./apiProblem";
+
 export type RegisterField = "name" | "email" | "password";
 
 /** One sentence per field, ready to render under the box it belongs to. */
@@ -112,11 +114,54 @@ export function registerErrorFromResponse(status: number, body: unknown): Regist
     body && typeof body === "object" && typeof (body as { request_id?: unknown }).request_id === "string"
       ? ((body as { request_id: string }).request_id)
       : undefined;
+  // A 5xx with no problem document did not come from the API: a proxy answered while
+  // the API was still starting up, or the upstream was not there yet. Nothing was
+  // refused, so the banner must not say the account was.
+  if (isUnansweredProblem({ status, requestId })) {
+    return new RegisterError(REGISTER_NO_ANSWER_MESSAGE, {}, status, requestId);
+  }
   const fallback =
     Object.keys(fields).length > 0
       ? "Check the highlighted fields and try again."
-      : "We couldn't create your account. Please try again.";
+      : REGISTER_UNEXPLAINED_MESSAGE;
   return new RegisterError(messageFromBody(body, fallback), fields, status, requestId);
+}
+
+/**
+ * What a signup says when no answer came back at all.
+ *
+ * The form cannot tell a server that is still starting up from a connection that
+ * dropped, so the sentence claims neither, blames neither, and offers the retry that
+ * the button already is. It does not say the account was refused, because it was not.
+ */
+export const REGISTER_NO_ANSWER_MESSAGE =
+  "We couldn't finish creating your account. The server may still be starting up, so trying again in a few seconds can work.";
+
+/**
+ * What a signup says when something failed and nothing said why.
+ *
+ * Different fact from no answer at all: here something answered, or something threw,
+ * and it carried no reason. The form cannot name the cause, and it must not invent a
+ * refusal - so the sentence says only what is true, which is that nothing explained
+ * itself and the retry is worth a try.
+ */
+export const REGISTER_UNEXPLAINED_MESSAGE =
+  "That didn't work, and nothing came back saying why. Trying again in a few seconds may work.";
+
+/**
+ * The sentence for the form-level banner, from whatever the form caught.
+ *
+ * A request that never arrived (fetch rejected) and a 5xx with no problem document
+ * both mean the same thing to the person: no answer came back. Everything else keeps
+ * the server's own words, because a taken email or a rate limit is a real answer.
+ * A thrown value that carries no message at all falls through to the unexplained
+ * sentence: nothing said why, so the banner does not claim a refusal.
+ */
+export function registerBannerMessage(error: unknown): string {
+  if (isNetworkFailure(error)) return REGISTER_NO_ANSWER_MESSAGE;
+  if (isRegisterError(error) && error.message) return error.message;
+  if (error instanceof Error && error.message) return error.message;
+  return REGISTER_UNEXPLAINED_MESSAGE;
 }
 
 /** Field errors from whatever a caller caught, for a page that only has the thrown value. */

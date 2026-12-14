@@ -94,8 +94,24 @@ gcloud run deploy suspensionlab-api \
   --region europe-west1 \
   --allow-unauthenticated \
   --memory 2Gi --cpu 2 \
-  --set-env-vars FRONTEND_URL=...,ALLOW_ORIGINS=...
+  --set-env-vars FRONTEND_URL=...,ALLOW_ORIGINS=...,GIT_COMMIT=$(git rev-parse HEAD)
 ```
+
+`GIT_COMMIT` is not optional if reports are to name their build. Cloud Build from
+`--source` is not told which commit it is building and Hugging Face passes no build
+arguments either, so without this the process has nothing to read and every report says
+`Build commit UNSET`. The substitution is evaluated from the checkout being deployed, so
+it names exactly the code going up. `/health` publishes the same value (`build.commit`),
+and a report and `/health` are pinned to agree by `tests/test_wave67b_report_build_identity.py`.
+
+The resolver reads the commit the image records at build time (`/app/BUILD_COMMIT`) first and
+then GIT_COMMIT, RENDER_GIT_COMMIT, SOURCE_COMMIT, COMMIT_SHA and GITHUB_SHA. It does not read
+VERCEL_GIT_COMMIT_SHA, and a value that is not a hex SHA is dropped from any of these variables
+rather than printed in a report.
+
+On a Hugging Face Space there is no equivalent build argument. Set the same variable in
+Space, Settings, Variables at each push, or build the image in CI (which passes
+`GIT_COMMIT=${{ github.sha }}`) and deploy that image instead of pushing the repo.
 
 Then set the frontend's `BACKEND_URL` to the Cloud Run URL and redeploy the
 frontend, because the rewrite reads that value at build time.

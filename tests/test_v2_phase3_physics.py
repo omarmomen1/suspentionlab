@@ -84,8 +84,12 @@ def test_unreachable_rack_cells_are_none_not_invented():
 
 
 def test_route_model_defaults_solve():
+    from fastapi import Response
+
     from suspensionlab.backend.api.routes import kinematics_routes as kr
-    out = asyncio.run(kr.steer_grid(kr.SteerGridRequest(n_bump=3, n_steer=3), user=None))
+    # The handler takes the response it stamps the run id on, so a direct call has to hand
+    # it one; the signature is the change, not a mistake to work around.
+    out = asyncio.run(kr.steer_grid(kr.SteerGridRequest(n_bump=3, n_steer=3), Response(), user=None))
     assert out["clearances"]["status"] == "NOT_MODELED"
     i0 = out["rack_travel_mm"].index(0.0)
     assert out["motion_ratio"][i0][1] is not None and math.isfinite(out["motion_ratio"][i0][1])

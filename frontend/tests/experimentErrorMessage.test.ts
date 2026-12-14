@@ -1,4 +1,5 @@
 import { describe, it, expect } from "vitest";
+import { NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
 import { describeExperimentError } from "../app/experiment/errorMessage";
 
 const RID = "3b8cc66c-88d5-4b50-b49f-37fba71a8283";
@@ -23,8 +24,12 @@ describe("describeExperimentError", () => {
     expect(describeExperimentError(new Error("API 401 : {}")).message).toMatch(/sign in/i);
     expect(describeExperimentError(new Error("API 429 : {}")).message).toMatch(/wait/i);
   });
-  it("treats a non-API failure as a connection problem", () => {
-    expect(describeExperimentError(new TypeError("Failed to fetch")).message).toMatch(/connection/i);
+  it("treats a non-API failure as no answer, without guessing at the cause", () => {
+    // A cold API and a dropped connection are the same event from the browser, so the
+    // sentence must not name either one, and must not blame the reader's network.
+    const { message } = describeExperimentError(new TypeError("Failed to fetch"));
+    expect(message).toBe(NETWORK_FAILURE_MESSAGE);
+    expect(message).not.toMatch(/connection/i);
   });
   it("does not invent a reference when the body has none", () => {
     expect(describeExperimentError(new Error("API 502 : upstream")).reference).toBeUndefined();

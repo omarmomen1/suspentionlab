@@ -10,6 +10,18 @@ export interface DamperScopePanelProps {
 
 const CORNERS: CornerKey[] = ["FL", "FR", "RL", "RR"];
 
+function DamperRateBasis() {
+  return (
+    <span
+      data-testid="damper-rate-basis-pill"
+      title="The workspace damper rate is passed through unconverted: whether the number is wheel-referenced or damper-rod-referenced is not stated, and no motion ratio is applied. It feeds damper-work accounting only, not the lap solution. A damper dyno curve at the rod plus a measured motion ratio would settle it."
+      className="inline-flex items-center rounded border border-warning/40 bg-warning/10 px-2 py-0.5 text-xs font-mono uppercase tracking-wider text-warning"
+    >
+      Damper rate: reference axis unresolved
+    </span>
+  );
+}
+
 export default function DamperScopePanel({ simResult }: DamperScopePanelProps) {
   const [corner, setCorner] = useState<CornerKey>("FL");
 
@@ -55,7 +67,10 @@ export default function DamperScopePanel({ simResult }: DamperScopePanelProps) {
           <h2 className="font-[var(--font-display)] text-base font-bold text-white">
             DamperScope Work-Loop &amp; Conservation Analyzer
           </h2>
-          <EmptyState kind="not_run" />
+          <div className="flex items-center gap-2">
+            <DamperRateBasis />
+            <EmptyState kind="not_run" />
+          </div>
         </div>
         <p className="mt-2 text-xs text-gray-400">
           Run a simulation to inspect the time-domain heave/damper impulse hysteresis loop and bump/rebound energy closure.
@@ -85,6 +100,8 @@ export default function DamperScopePanel({ simResult }: DamperScopePanelProps) {
             {simResult.conservation_note}
           </p>
         </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <DamperRateBasis />
         <div className="flex items-center gap-1 rounded border border-hairline bg-carbon p-1">
           {CORNERS.map((c) => (
             <button
@@ -100,6 +117,7 @@ export default function DamperScopePanel({ simResult }: DamperScopePanelProps) {
               {c}
             </button>
           ))}
+        </div>
         </div>
       </div>
 

@@ -39,6 +39,10 @@ from suspensionlab.backend.security.rate_limit import RateLimiter
 from suspensionlab.backend.security.permissions import Permission, get_role_permissions
 from suspensionlab.backend.config import settings
 
+import logging
+
+logger = logging.getLogger(__name__)
+
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
@@ -48,11 +52,24 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
     if not jti or not exp: return
     TokenRevocationRegistry.revoke_jti(jti)
     # Pass B: durable DB record so revocation survives Redis loss.
+    durable = True
     try:
         from suspensionlab.backend.security.jwt_utils import record_revoked_jti
         await record_revoked_jti(jti, exp, reason)
-    except Exception:
-        pass
+    except Exception as exc:
+        # Not silent: the in-process registry still refuses this jti on this worker, and Redis
+        # covers the rest when it is configured, but neither survives a restart, so the loss is
+        # logged. Where a page's promise depends on the durable record, the caller does not use
+        # this helper as its only guard: the password-change cut-off is a separate marker row
+        # whose write is not caught, and the refresh path reads it too.
+        durable = False
+        logger.warning(
+            "durable revocation for jti %s (%s) failed; only the in-process registry and any "
+            "live Redis hold it: %s",
+            jti,
+            reason,
+            exc,
+        )
     now = datetime.now(timezone.utc).timestamp()
     ttl = int(exp - now)
     if ttl > 0:
@@ -63,9 +80,23 @@ async def _blacklist_jti(payload: dict, reason: str = "logout"):
                 await async_redis.setex(f"revoked:{jti}", ttl, val)
         except Exception:
             pass  # Handle redis failure gracefully
+    return durable
 
 async def _is_revoked(jti: str) -> bool:
-    return await is_jti_revoked(jti)
+    # Four doors ask this question (verify, refresh, /auth/me, logout). An unreadable
+    # revocation store is not a "no": it refuses with its own code so a client
+    # re-authenticates instead of retrying against a store that cannot answer.
+    from suspensionlab.backend.security.jwt_utils import RevocationStateUnavailable
+    try:
+        return await is_jti_revoked(jti)
+    except RevocationStateUnavailable as exc:
+        logger.critical("Revocation state unavailable; refusing token. %s", exc)
+        from suspensionlab.backend.core.errors import AuthenticationError
+        raise AuthenticationError(
+            "Your session could not be verified because the revocation store is "
+            "unavailable. Sign in again.",
+            code="revocation_state_unavailable",
+        ) from exc
 
 
 # Wave 58: benign-replay grace. A refresh token that was ROTATED (not logged out, not revoked)
@@ -149,8 +180,38 @@ async def refresh_token_endpoint(
     if not payload:
         raise HTTPException(status_code=401, detail="Refresh token is invalid or expired.")
         
-    if await _is_revoked(payload.get("jti")):
-        if await _recently_rotated(payload.get("jti")):
+    # A password change ends sessions two ways: the per-jti blacklist, and one durable marker row
+    # per account. The refresh token has to answer to both. Before this, refresh checked only the
+    # blacklist, so a lost blacklist write left a pre-change refresh token able to mint a brand-new
+    # access token - one minted after the cut-off, which the cut-off could not refuse.
+    from suspensionlab.backend.security.jwt_utils import (
+        RevocationStateUnavailable,
+        revocation_state,
+    )
+
+    try:
+        _jti_revoked, _cutoff_at = await revocation_state(
+            payload.get("jti"), payload.get("sub"), db=db
+        )
+    except RevocationStateUnavailable as exc:
+        logger.critical("Revocation state unavailable; refusing refresh. %s", exc)
+        raise HTTPException(
+            status_code=401,
+            detail=(
+                "Your session could not be verified because the revocation store is "
+                "unavailable. Sign in again."
+            ),
+        ) from exc
+    # A refresh token minted before refresh tokens carried `iat` has no issue time, and its exp is
+    # seven days out, so the access-token fallback would read it as issued in the future. Missing
+    # iat is treated as "issued before any cut-off": the safe direction, and it only bites after a
+    # password change, which is exactly when a stale refresh token must not work.
+    _refresh_issued_at = payload.get("iat")
+    _refresh_cut_off = _cutoff_at is not None and (
+        _refresh_issued_at is None or int(float(_refresh_issued_at)) <= int(_cutoff_at)
+    )
+    if _jti_revoked or _refresh_cut_off:
+        if not _refresh_cut_off and await _recently_rotated(payload.get("jti")):
             # Benign concurrent replay inside the grace window: no credentials issued, no wipe.
             response.status_code = 200
             return {"status": "already_rotated"}
@@ -306,13 +367,25 @@ class ResetPasswordRequest(BaseModel):
     new_password: str = Field(..., min_length=12, max_length=128)
 
 
+class ChangePasswordRequest(BaseModel):
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=12, max_length=128)
+
+
 class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
 @router.post("/forgot-password", dependencies=[Depends(RateLimiter("rate_limit_login"))])
-async def forgot_password(req: ForgotPasswordRequest, db: AsyncSession = Depends(get_db_dependency)):
-    """Generate a signed, time-limited reset token and send via email."""
+async def forgot_password(req: ForgotPasswordRequest, request: Request, db: AsyncSession = Depends(get_db_dependency)):
+    """Generate a signed, time-limited reset token and send via email.
+
+    One identical answer on every path: found or not, delivered or not. The response must not
+    distinguish an address that has an account from one that does not, and it must not report a
+    delivery that did not happen - the failure is recorded in the log with the request id, where
+    an operator can see it and the caller cannot.
+    """
+    request_id = getattr(request.state, "request_id", None) if request is not None else None
     result = await db.execute(
         select(User).where(User.email == req.email.lower(), User.deleted_at.is_(None))
     )
@@ -322,7 +395,15 @@ async def forgot_password(req: ForgotPasswordRequest, db: AsyncSession = Depends
         from suspensionlab.backend.services.email import send_password_reset_email
         from datetime import timedelta
         reset_token = create_password_reset_token(str(user.id), expires_delta=timedelta(hours=1))
-        await send_password_reset_email(user.email, reset_token)
+        delivered = await send_password_reset_email(user.email, reset_token)
+        if not delivered:
+            # Loud here, silent to the caller: the response is the same whether or not this fires.
+            logger.error(
+                "password reset for user %s was NOT delivered (request_id=%s): "
+                "transactional mail is not configured on this service",
+                user.id,
+                request_id,
+            )
     return {"status": "ok", "message": "If an account with that email exists, a reset link has been sent."}
 
 
@@ -352,6 +433,11 @@ async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(g
     loop = asyncio.get_running_loop()
     user.password_hash = await loop.run_in_executor(None, hash_password, req.new_password)
 
+    # The same cut-off a password change records: a reset ends every token this account holds,
+    # and an access token issued before it is not in any session row to be blacklisted.
+    from suspensionlab.backend.security.jwt_utils import record_user_token_cutoff
+    await record_user_token_cutoff(str(user.id), reason="password_reset", db=db)
+
     # Invalidate every active session and blacklist their JTIs upon password reset
     from sqlalchemy import delete
     sessions_res = await db.execute(select(UserSession).where(UserSession.user_id == user.id))
@@ -364,47 +450,160 @@ async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(g
     await _blacklist_jti(payload, reason="password_reset_used")
     return {"status": "ok"}
 
+@router.post("/change-password", dependencies=[Depends(RateLimiter("rate_limit_login"))])
+async def change_password(
+    request: Request,
+    req: ChangePasswordRequest,
+    db: AsyncSession = Depends(get_db_dependency),
+):
+    """Change the signed-in account's password and end every session that predates it.
+
+    The sessions are revoked the same way reset-password revokes them, and for the same reason:
+    every UserSession row for the user is deleted and each JTI is written to the durable
+    revocation table, which the auth check consults after the in-memory registry and Redis. A
+    change-password that left old tokens alive would leave whoever holds the previous password
+    signed in for the rest of the access-token lifetime, which is the whole point of changing it.
+
+    The current password is required, so a stolen access token alone cannot lock the owner out.
+    """
+    from suspensionlab.backend.security.jwt_utils import decode_access_token_with_reason
+    from suspensionlab.backend.core.errors import AuthenticationError
+
+    auth_header = request.headers.get("Authorization", "")
+    token = None
+    if auth_header.startswith("Bearer "):
+        token = auth_header.removeprefix("Bearer ").strip()
+    else:
+        token = request.cookies.get("sl_token")
+    if not token:
+        raise AuthenticationError(
+            "Missing or invalid Authorization header or cookie.", code="auth_required"
+        )
+    payload, refusal = decode_access_token_with_reason(token)
+    if not payload:
+        if refusal == "expired":
+            raise AuthenticationError("Token has expired. Sign in again.", code="token_expired")
+        raise AuthenticationError("Token is invalid or expired.", code="token_invalid")
+    if await _is_revoked(payload.get("jti")):
+        raise AuthenticationError("Token has been revoked.", code="token_revoked")
+
+    import uuid as _uuid
+    try:
+        user_uuid = _uuid.UUID(str(payload["sub"]))
+    except (ValueError, KeyError):
+        raise HTTPException(status_code=401, detail="Invalid token subject.")
+
+    result = await db.execute(
+        select(User).where(User.id == user_uuid, User.deleted_at.is_(None))
+    )
+    user: User | None = result.scalar_one_or_none()
+    if not user:
+        raise HTTPException(status_code=404, detail="User not found.")
+
+    loop = asyncio.get_running_loop()
+    is_valid, _needs_rehash = await loop.run_in_executor(
+        None, verify_password, req.current_password, user.password_hash
+    )
+    if not is_valid:
+        # Authenticated caller, so this is not an enumeration answer: it says the current
+        # password did not match, and nothing about the account.
+        raise HTTPException(status_code=400, detail="Current password is incorrect.")
+
+    user.password_hash = await loop.run_in_executor(None, hash_password, req.new_password)
+
+    # Cut off every access token this account already holds. Access tokens are not stored, so
+    # there is nothing to enumerate: the marker is compared against each token's issue time on
+    # every request, on every worker, without Redis.
+    from suspensionlab.backend.security.jwt_utils import record_user_token_cutoff
+    await record_user_token_cutoff(str(user.id), reason="password_change", db=db)
+
+    # End the session this request is using. Its access token is not in any UserSession row,
+    # because those hold refresh JTIs, so without this line the browser that made the change
+    # stays signed in until its access token expires, which is up to ACCESS_TOKEN_EXPIRE_MINUTES
+    # (24 hours by default). That is the session the page promises to end "including this one".
+    await _blacklist_jti(payload, reason="password_change_current_session")
+
+    # Same revocation as reset-password: delete every session row and record each JTI durably.
+    # The expiry recorded for each row is the session's own, not the access token's: a refresh
+    # token lives for days and the access token for hours, so passing the access token's exp
+    # wrote a durable revocation that expired early and let the refresh token work again.
+    from sqlalchemy import delete
+    sessions_res = await db.execute(select(UserSession).where(UserSession.user_id == user.id))
+    for sess in sessions_res.scalars().all():
+        if getattr(sess, "jti", None):
+            session_exp = getattr(sess, "expires_at", None)
+            if session_exp is not None and session_exp.tzinfo is None:
+                session_exp = session_exp.replace(tzinfo=timezone.utc)
+            await _blacklist_jti(
+                {
+                    "jti": sess.jti,
+                    "exp": session_exp.timestamp() if session_exp else payload.get("exp"),
+                },
+                reason="password_change_session_invalidation",
+            )
+    await db.execute(delete(UserSession).where(UserSession.user_id == user.id))
+    await db.commit()
+
+    logger.info("password changed for user %s; all prior sessions revoked", user.id)
+    return {"status": "ok"}
+
+
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
 @router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(RateLimiter("rate_limit_login"))])
 async def register(request: Request, req: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db_dependency)):
-    """Create a new account. Free plan by default, 14-day Pro trial."""
-    # Check duplicate email. Pass B: anti-enumeration — the same generic
-    # conflict message is returned whether the account exists or the insert
-    # races, without confirming that the email is registered.
+    """Create a new account with the 7-day, 50-run evaluation trial.
+
+    The trial is the one TrialService defines (7 days, 50 solver runs, private
+    trial organization and seeded workspace). There is no second trial definition
+    here: duration and quota come from TrialService's defaults.
+
+    Provisioning (organization, user, trial record, seeded workspace) is a single
+    transaction that commits once at the end. A failure part-way rolls all of it
+    back, so a failed signup leaves nothing behind and the same email can retry.
+    """
+    from sqlalchemy.exc import IntegrityError
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    generic_conflict = "Registration could not be completed. If you already have an account, sign in or use password reset."
+    # Pass B: anti-enumeration. The same generic conflict message is returned
+    # whether the account exists or the insert races.
     existing = await db.execute(select(User).where(User.email == req.email.lower()))
     if existing.scalar_one_or_none():
-        raise HTTPException(status_code=409, detail="Registration could not be completed. If you already have an account, sign in or use password reset.")
+        raise HTTPException(status_code=409, detail=generic_conflict)
 
-    user_id = uuid.uuid4()
-    trial_end = datetime.now(timezone.utc) + timedelta(days=14)
-
-    loop = asyncio.get_running_loop()
-    hashed = await loop.run_in_executor(None, hash_password, req.password)
-
-    user = User(
-        id=user_id,
-        email=req.email.lower(),
-        password_hash=hashed,
-        name=req.name or req.email.split("@")[0],
-        plan=PlanTier.FREE.value,
-        trial_ends_at=None,
-        api_key=hashlib.sha256(f"sk_{secrets.token_urlsafe(32)}".encode()).hexdigest(),  # legacy single key hashed on write
-        onboarding_complete=False,
-    )
-    from sqlalchemy.exc import IntegrityError
-    db.add(user)
     try:
-        await db.commit()
-        await db.refresh(user)
+        trial_data = await TrialService.create_trial_organization(
+            db=db,
+            email=req.email,
+            password=req.password,
+            name=req.name or req.email.split("@")[0],
+        )
+    except HTTPException as exc:
+        await db.rollback()
+        if exc.status_code == 409:
+            raise HTTPException(status_code=409, detail=generic_conflict)
+        raise
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="Registration could not be completed. If you already have an account, sign in or use password reset.")
+        raced = await db.execute(select(User).where(User.email == req.email.lower()))
+        if raced.scalar_one_or_none():
+            raise HTTPException(status_code=409, detail=generic_conflict)
+        # Nothing was committed and the email is free: a transient collision, safe to retry.
+        raise HTTPException(status_code=503, detail="Account setup hit a temporary conflict. Nothing was created; please try again.")
+    except Exception:
+        await db.rollback()
+        raise
 
-    token = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan})
-    r_token = create_refresh_token({"sub": str(user.id), "email": user.email})
+    user = trial_data["user"]
+    trial = trial_data["trial"]
+
+    token = create_access_token({"sub": str(user.id), "email": user.email, "plan": user.plan, "is_trial": True})
+    r_token = create_refresh_token({"sub": str(user.id), "email": user.email, "plan": user.plan, "is_trial": True})
     
     # Extract values before post-commit expiration
+    t_status = trial.status
+    t_expires = trial.expires_at.isoformat() if trial.expires_at else None
     u_id_str = str(user.id)
     u_email = user.email
     u_name = user.name or ""
@@ -447,6 +646,10 @@ async def register(request: Request, req: RegisterRequest, response: Response, d
         name=u_name,
         plan=u_plan,
         onboarding_complete=u_onboarding,
+        is_trial=True,
+        trial_status=t_status,
+        trial_expires_at=t_expires,
+        redirect_url="/evaluation",
     )
 
 
@@ -591,7 +794,27 @@ async def get_me(request: Request, db: AsyncSession = Depends(get_db_dependency)
         if refusal == "expired":
             raise AuthenticationError("Token has expired. Sign in again.", code="token_expired")
         raise AuthenticationError("Token is invalid or expired.", code="token_invalid")
-    if await _is_revoked(payload.get("jti")):
+    from suspensionlab.backend.security.jwt_utils import (
+        RevocationStateUnavailable,
+        revocation_state,
+        token_issued_at,
+    )
+
+    try:
+        _jti_revoked, _cutoff_at = await revocation_state(
+            payload.get("jti"), payload.get("sub"), db=db
+        )
+    except RevocationStateUnavailable as exc:
+        logger.critical("Revocation state unavailable; refusing session read. %s", exc)
+        raise AuthenticationError(
+            "Your session could not be verified because the revocation store is "
+            "unavailable. Sign in again.",
+            code="revocation_state_unavailable",
+        ) from exc
+    _issued_at = token_issued_at(payload)
+    if _jti_revoked or (
+        _cutoff_at is not None and _issued_at is not None and _issued_at <= int(_cutoff_at)
+    ):
         raise AuthenticationError("Token has been revoked.", code="token_revoked")
 
     import uuid as _uuid

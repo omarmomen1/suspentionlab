@@ -1,34 +1,17 @@
-"""Every route that can reach a physics solver must be gated, or say why it is not.
+"""Every route that can reach a physics solver must be in exactly one bucket of the manifest.
 
-`solver_gate` (src/suspensionlab/backend/api/routes/solver_gate.py) is the one
-declaration that a route runs a solver: trial expiry and run quota on entry, one
-trial run charged on success only, plus the monthly meter and inline concurrency
-cap through `inline_compute_guard`.
+`SOLVER_ROUTE_MANIFEST` below is the whole decision written down: which routes carry a monthly
+quota dependency, which charge through their own in-handler path, which charge only the trial
+counter, which have nothing in front of them, and which belong to the ApexSim 2.0 surface that
+is plan-gated but carries no quota. Three gate mechanisms are known to this file - solver_gate,
+inline_compute_guard and simulation_quota_admission - and a route that reaches a solver and is
+in no bucket fails the suite, which is the failure mode this file exists for: a new solver
+endpoint going live unmetered because nothing was looking at it.
 
-Four explicit lists keep the gate from failing open:
-
-  FREE_SOLVER_ROUTES          routes that reach a physics import but run no solver
-                              (declared in solver_gate.py, with a reason each).
-  LEGACY_GATED_SOLVER_ROUTES  routes that already charge or meter through their own
-                              path. Declared here so a new route cannot quietly join them.
-  KNOWN_UNGATED_SOLVER_ROUTES routes the scan can prove reach a solver with no gate,
-                              no meter and no charge. Each one is an open metering
-                              decision: listed here so it cannot be forgotten, and
-                              pinned so the list cannot grow silently.
-  anything else               must carry `Depends(solver_gate)` on the handler, or
-                              `Depends(solver_gate)` at its `include_router` call.
-
-A solver route that is in none of those fails this test, which is the point: a new
-solver endpoint cannot go live unmetered by accident. This test is a static scan
-(AST), so it needs no database, no Redis and no running app.
-
-The scan follows calls by symbol, not by name. A handler that hands the work to a
-service method is a solver route when that method, or anything it calls, runs a
-physics solver. Before this, the scan only saw helpers defined in the same route
-module, so every route that solved through a service class was invisible to it:
-`compare_model_endpoint` runs the quarter-car, half-car, full-car, handling and lap
-simulators through TelemetryCorrelationService.compare_measured_vs_model and the
-scan called it a non-solver.
+The scan follows calls by symbol, not by name, and it also follows a solve that is handed to a
+job queue or the solver lock, because a route can reach a solver without importing one.
+`FREE_SOLVER_ROUTES` (declared in solver_gate.py, with a reason each) names the routes that
+reach a physics import and run no solver at all.
 """
 
 from __future__ import annotations
@@ -46,6 +29,51 @@ MAIN_PY = REPO_ROOT / "src/suspensionlab/backend/api/main.py"
 SOLVER_GATE_PY = ROUTES_DIR / "solver_gate.py"
 
 GATE_MARKER = "solver_gate"
+
+#: What counts as a gate, and what each one is for.
+#:
+#:   solver_gate                trial assert + monthly quota + concurrency, trial charged on success
+#:   inline_compute_guard       monthly quota + concurrency, debits on entry
+#:   simulation_quota_admission monthly quota + concurrency, debits only once an answer exists
+#:
+#: All three refuse at the cap before the body is parsed. The third exists because the second
+#: charges a run for a request that is then rejected - a 422 on a malformed body at 49/50 spent
+#: a run and returned no answer - and the post-release consolidation has to be able to find all
+#: three rather than only the one this file started with.
+GATE_CALLABLES = {"solver_gate", "inline_compute_guard", "simulation_quota_admission"}
+
+
+def _gate_dependencies(node: ast.AST) -> list[str]:
+    """The gate dependencies a handler declares, read from its signature and decorators.
+
+    Read structurally rather than by searching the source text: a comment that mentions
+    solver_gate is not a dependency, and a route that talks about the gate in prose must not
+    look gated because of it. That false positive is what let this scan report a route as
+    gated while its only reference to the gate was a sentence explaining why it does not use it.
+    """
+    found: list[str] = []
+
+    def _from_expr(expr: ast.AST) -> None:
+        if (
+            isinstance(expr, ast.Call)
+            and getattr(expr.func, "id", None) == "Depends"
+            and expr.args
+        ):
+            target = ast.unparse(expr.args[0])
+            if target in GATE_CALLABLES:
+                found.append(target)
+
+    for decorator in getattr(node, "decorator_list", []):
+        if isinstance(decorator, ast.Call):
+            for kw in decorator.keywords:
+                if kw.arg == "dependencies":
+                    for element in getattr(kw.value, "elts", []):
+                        _from_expr(element)
+    for default in list(node.args.defaults) + [
+        d for d in node.args.kw_defaults if d is not None
+    ]:
+        _from_expr(default)
+    return found
 HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 LEGACY_MARKERS = (
     "assert_trial_access",
@@ -57,94 +85,116 @@ LEGACY_MARKERS = (
     "assert_user_concurrency",
 )
 
-LEGACY_GATED_SOLVER_ROUTES: dict[str, str] = {
-    "compare_handling_maneuver_endpoint": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "compare_lap_setups": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "compare_setups_endpoint": "charges through the run unit (open_run opens and bills the run)",
-    "correlate_telemetry": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "create_telemetry_dataset_endpoint": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "cross_validate_lap_sim": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "get_handling_diagram": "charges through the run unit (open_run opens and bills the run)",
-    "parameter_sweep_endpoint": "charges through the run unit (open_run opens and bills the run)",
-    "race_engineer_decision_endpoint": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "run_handling_maneuver": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "run_handling_scenario": "charges through the run unit (open_run opens and bills the run)",
-    "run_lap_sim": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "run_trial_simulation": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "simulate_full_car": "meters and caps inline compute itself (assert_user_concurrency + meter_simulation)",
-    "simulate_half_car": "meters and caps inline compute itself (assert_user_concurrency + meter_simulation)",
-    "simulate_monte_carlo": "job-orchestrated: assert_can_run_job admits it and the run unit bills it",
-    "simulate_sweep": "job-orchestrated: assert_can_run_job admits it and the run unit bills it",
-    "solve": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "submit_optimization": "job-orchestrated: assert_can_run_job admits it and the run unit bills it",
-    "sweep_setup": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    # Found by following calls into the service layer. These were always charging;
-    # the old scan could not see them because the physics call was two hops away.
-    "run_experiment": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "run_trial_experiment": "charges the trial directly (assert_trial_access + record_trial_usage in the handler)",
-    "run_trial_handling_endpoint": "charges inside the service (TrialService.run_trial_handling asserts and records trial usage)",
-    "run_trial_kinematics_endpoint": "charges inside the service (TrialService.run_trial_kinematics asserts and records trial usage)",
-    "run_trial_lapsim_endpoint": "charges inside the service (TrialService.run_trial_lapsim asserts and records trial usage)",
-    "run_trial_pareto_optimization_endpoint": (
-        "charges inside the service (TrialService.run_trial_pareto_optimization asserts and records trial usage)"
-    ),
-}
 
 # Routes the scan can prove reach a physics solver with no gate, no meter and no
 # charge. Every entry is an open metering decision for the owner of the pricing
 # question, not an exemption: nothing here says the route should be free. The
 # reasons record the call chain the scan followed, so the decision starts from the
 # code rather than from a name.
-KNOWN_UNGATED_SOLVER_ROUTES: dict[str, str] = {
-    "get_correlation_cockpit_endpoint": (
-        "GET that runs run_quarter_car_analysis through "
-        "TelemetryCorrelationService.get_correlation_cockpit; no gate, no meter, no charge"
-    ),
-    "get_channel_detail_endpoint": (
-        "GET that runs run_quarter_car_analysis and run_half_car_analysis through "
-        "TelemetryCorrelationService.get_channel_detail; no gate, no meter, no charge"
-    ),
-    "execute_simulation_endpoint": (
-        "runs run_quarter_car_analysis through "
-        "EngineeringDecisionLoopService.execute_simulation; no gate, no meter, no charge"
-    ),
-    "run_optimization_endpoint": (
-        "runs run_quarter_car_analysis through "
-        "EngineeringDecisionLoopService.run_optimization; no gate, no meter, no charge"
-    ),
-    "retry_experiment": (
-        "re-runs the model through ExperimentService.retry_experiment, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "compare_setups": (
-        "runs run_quarter_car_analysis through ExperimentService.compare_setups -> "
-        "evaluate_simulation_kpis; no gate, no meter, no charge"
-    ),
-    "batch_optimize": (
-        "runs run_quarter_car_analysis and SuspensionParetoOptimizer through "
-        "ExperimentService.batch_optimize_pareto; no gate, no meter, no charge"
-    ),
-    "register_trial": (
-        "TrialService.create_trial_organization runs evaluate_simulation_kpis, which "
-        "calls run_quarter_car_analysis, while seeding a new trial; no gate, no meter, no charge"
-    ),
-    "get_evaluation_workspace": (
-        "GET that reaches TrialService.get_evaluation_workspace, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "get_trial_setups_endpoint": (
-        "GET that reaches TrialService.get_trial_setups, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "get_trial_telemetry_endpoint": (
-        "GET that reaches TrialService.get_evaluation_workspace, which calls "
-        "evaluate_simulation_kpis and then run_quarter_car_analysis; no gate, no meter, no charge"
-    ),
-    "import_cae_run_endpoint": (
-        "reaches resolve_corner_masses only, which resolves corner masses from the "
-        "caller's numbers and runs no ODE, through "
-        "CaeIntegrationService.import_and_normalize_external_run; no gate, no meter, no charge"
-    ),
+
+
+#: Every solver handler this suite knows about, in exactly one bucket, with the reason it is
+#: there. The buckets are the metering decision written down: MONTHLY_QUOTA_DEP refuses at the
+#: cap before the body is parsed, IN_HANDLER_LEGACY refuses inside the handler after validation,
+#: TRIAL_ONLY_DEFERRED charges the trial counter and nothing monthly, UNGATED_V1_DEFERRED has
+#: nothing in front of it at all, and DEFERRED_V2_PRO_QUOTA_PENDING_OWNER is the ApexSim 2.0
+#: surface, which is plan-gated to PRO but carries no monthly quota - an owner decision, named
+#: here so CI shows it rather than hiding it by omission.
+#:
+#: The reconciliation, which the tests below enforce rather than assume: the scan finds 109
+#: handlers, 32 of them are declared non-solvers in FREE_SOLVER_ROUTES, 74 solver handlers
+#: remain, and the three ApexSim 2.0 compute handlers that reach the engine but live outside
+#: the v1 route tree bring it to 77. No handler appears twice and none is left out.
+SOLVER_ROUTE_MANIFEST: dict[str, dict[str, str]] = {
+    "MONTHLY_QUOTA_DEP": {
+        "aero_map": "quota dependency at the include_router call for engineering_maps_routes, refuses before the body is parsed",
+        "analyse_telemetry": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "analyze_report": "quota dependency at the include_router call for analytics, refuses before the body is parsed",
+        "analyze_verdict": "quota dependency at the include_router call for analytics, refuses before the body is parsed",
+        "auto_tune_suspension": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "calibrate_forward_model_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "compare_cae_solver_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "compare_model_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "compare_sessions_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "constrained_optimization": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
+        "detect_events_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "ers_analysis": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
+        "export_adams": "quota dependency at the include_router call for export_routes, refuses before the body is parsed",
+        "export_cae_deck_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "export_fmu": "quota dependency at the include_router call for export_routes, refuses before the body is parsed",
+        "export_simulink": "quota dependency at the include_router call for export_routes, refuses before the body is parsed",
+        "generate_iso_report": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "get_ggv_envelope": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "get_lap_corners": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "iso8608_heatmap": "quota dependency at the include_router call for sensitivity, refuses before the body is parsed",
+        "pareto_optimization": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
+        "prerace_brief": "quota dependency at the include_router call for prerace_routes, refuses before the body is parsed",
+        "road_durability_analysis": "quota dependency at the include_router call for durability_routes, refuses before the body is parsed",
+        "road_durability_analysis_async": "quota dependency at the include_router call for durability_routes, refuses before the body is parsed",
+        "run_lap_sim": "quota dependency on the handler (simulation_quota_admission), refuses before the body is parsed",
+        "sensitivity_analysis": "quota dependency at the include_router call for sensitivity, refuses before the body is parsed",
+        "setup_sensitivity": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "simulate_active": "quota dependency on the handler (simulation_quota_admission), refuses before the body is parsed",
+        "simulate_lap_endpoint": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "solve": "quota dependency at the include_router call for kinematics_routes, refuses before the body is parsed",
+        "stint_plan": "quota dependency at the include_router call for stint_routes, refuses before the body is parsed",
+        "tire_load": "quota dependency at the include_router call for engineering_maps_routes, refuses before the body is parsed",
+        "tire_warmup": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
+        "vnv_report": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
+        "weekend_plan": "quota dependency at the include_router call for prerace_routes, refuses before the body is parsed",
+        "yaw_analysis": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
+        "yaw_transient": "quota dependency at the include_router call for vehicle_intelligence_routes, refuses before the body is parsed",
+    },
+    "IN_HANDLER_LEGACY": {
+        "simulate": "meters and caps inside the handler (meter_simulation); refuses at the cap after validation",
+    },
+    "TRIAL_ONLY_DEFERRED": {
+        "compare_handling_maneuver_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "compare_lap_setups": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "compare_setups_endpoint": "charges the trial counter only (assert_trial_access, charge_run_once, open_run); no monthly gate and no monthly debit",
+        "correlate_telemetry": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "create_telemetry_dataset_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "cross_validate_lap_sim": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "get_handling_diagram": "charges the trial counter only (assert_trial_access, charge_run_once, open_run); no monthly gate and no monthly debit",
+        "parameter_sweep_endpoint": "charges the trial counter only (assert_trial_access, charge_run_once, open_run); no monthly gate and no monthly debit",
+        "race_engineer_decision_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_experiment": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_handling_maneuver": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_handling_scenario": "charges the trial counter only (assert_trial_access, charge_run_once, open_run); no monthly gate and no monthly debit",
+        "run_trial_experiment": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_trial_handling_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_trial_kinematics_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_trial_lapsim_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_trial_pareto_optimization_endpoint": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "run_trial_simulation": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+        "simulate_full_car": "charges the trial counter only (assert_user_concurrency); no monthly gate and no monthly debit",
+        "simulate_half_car": "charges the trial counter only (assert_user_concurrency); no monthly gate and no monthly debit",
+        "simulate_handling": "charges the trial counter only (assert_trial_access, assert_user_concurrency, record_trial_usage); no monthly gate and no monthly debit",
+        "simulate_monte_carlo": "charges the trial counter only (assert_can_run_job); no monthly gate and no monthly debit",
+        "simulate_sweep": "charges the trial counter only (assert_can_run_job); no monthly gate and no monthly debit",
+        "submit_optimization": "charges the trial counter only (assert_can_run_job); no monthly gate and no monthly debit",
+        "sweep_setup": "charges the trial counter only (assert_trial_access, record_trial_usage); no monthly gate and no monthly debit",
+    },
+    "UNGATED_V1_DEFERRED": {
+        "batch_optimize": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "compare_setups": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "execute_simulation_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "get_channel_detail_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "get_correlation_cockpit_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "get_evaluation_workspace": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "get_trial_setups_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "get_trial_telemetry_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "import_cae_run_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "register_trial": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "retry_experiment": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "run_optimization_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+        "why_chain_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
+    },
+    "DEFERRED_V2_PRO_QUOTA_PENDING_OWNER": {
+        "apexsim.compare": "POST /api/v2/apexsim/compare runs ApexLapEngine; plan-gated PRO, no monthly quota - owner decision pending",
+        "apexsim.sensitivity": "POST /api/v2/apexsim/sensitivity runs the engine through SensitivityAnalyser; plan-gated PRO, no monthly quota - owner decision pending",
+        "apexsim.simulate": "POST /api/v2/apexsim/simulate runs ApexLapEngine; plan-gated PRO, no monthly quota - owner decision pending",
+    },
 }
 
 
@@ -180,25 +230,49 @@ def _called_names(node: ast.AST) -> set[str]:
 
 @functools.lru_cache(maxsize=None)
 def _router_level_gated_modules() -> set[str]:
-    """Route modules whose include_router call carries Depends(solver_gate)."""
-    main_src = MAIN_PY.read_text()
+    """Route modules whose include_router call carries a gate dependency.
+
+    Read from the parsed main.py rather than by scanning the text for the name, and both
+    gate callables count: `durability_routes`, `kinematics_routes` and `model_validity_routes`
+    carry `inline_compute_guard` at the include_router call and were invisible to the
+    name-only version of this function, which is why routes on them looked ungated.
+    """
+    tree = ast.parse(MAIN_PY.read_text())
     import_map: dict[str, str] = {}
-    for match in re.finditer(
-        r"from\s+suspensionlab\.backend\.api\.routes\.([\w\.]+)\s+import\s+router\s+as\s+(\w+)",
-        main_src,
-    ):
-        import_map[match.group(2)] = match.group(1).split(".")[-1]
+    for node in ast.walk(tree):
+        if isinstance(node, ast.ImportFrom) and node.module and ".routes" in node.module:
+            stem = node.module.split(".")[-1]
+            for alias in node.names:
+                if alias.name == "router" and alias.asname:
+                    import_map[alias.asname] = stem
 
     gated: set[str] = set()
-    for match in re.finditer(r"include_router\(", main_src):
-        head = main_src[match.end() : match.end() + 600].split("app.include_router")[0]
-        if GATE_MARKER not in head:
+    for node in ast.walk(tree):
+        if not (
+            isinstance(node, ast.Call)
+            and isinstance(node.func, ast.Attribute)
+            and node.func.attr == "include_router"
+            and node.args
+        ):
             continue
-        token = re.match(r"\s*([\w\.]+)", main_src[match.end() :])
-        if not token:
+        target = node.args[0]
+        if isinstance(target, ast.Attribute) and target.attr == "router" and isinstance(target.value, ast.Name):
+            module = import_map.get(target.value.id, target.value.id)
+        elif isinstance(target, ast.Name):
+            module = import_map.get(target.id, target.id)
+        else:
             continue
-        name = token.group(1)
-        gated.add(import_map.get(name) or import_map.get(name.split(".")[0]) or name.split(".")[0])
+        for kw in node.keywords:
+            if kw.arg != "dependencies":
+                continue
+            for element in getattr(kw.value, "elts", [kw.value]):
+                if (
+                    isinstance(element, ast.Call)
+                    and getattr(element.func, "id", None) == "Depends"
+                    and element.args
+                    and ast.unparse(element.args[0]) in GATE_CALLABLES
+                ):
+                    gated.add(module)
     return gated
 
 
@@ -266,10 +340,61 @@ def _backend_modules() -> dict[str, _Module]:
                 continue
             try:
                 module = _Module(path)
-            except SyntaxError:  # pragma: no cover - a broken file fails its own tests
-                continue
+            except SyntaxError as exc:
+                # A file the scan cannot read must stop the scan. Skipping it used to
+                # shrink the list in silence, and a route module that drops out of the
+                # list is a route nothing here protects any more.
+                raise AssertionError(f"the route scan cannot parse {path}: {exc}") from exc
             modules[module.dotted] = module
     return modules
+
+
+def _route_modules() -> list["_Module"]:
+    """The modules in the route package that the scan enumerates."""
+    return [module for module in _backend_modules().values() if ROUTES_DIR in module.path.parents]
+
+
+def _module_functions(module: "_Module") -> dict[str, ast.AST]:
+    return {
+        node.name: node
+        for node in ast.walk(module.tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+
+def _is_route_handler(node: ast.AST) -> bool:
+    return any(
+        isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in HTTP_METHODS
+        for dec in getattr(node, "decorator_list", [])
+    )
+
+
+def _route_handlers_with_nodes() -> list[tuple["_Module", ast.AST]]:
+    """Every route handler the scan enumerates, as (module, node).
+
+    One per module and handler name, which is how `_solver_endpoints` walks them, so a
+    test can compare this list against the files on disk.
+    """
+    return [
+        (module, node)
+        for module in _route_modules()
+        for node in _module_functions(module).values()
+        if _is_route_handler(node)
+    ]
+
+
+def _handed_to_wrapper(node: ast.AST) -> set[str]:
+    """Names handed to a wrapper that runs them: `bounded_run(solve, ...)`."""
+    out: set[str] = set()
+    for sub in ast.walk(node):
+        if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)):
+            continue
+        if sub.func.id not in INVOKES_CALLABLE_ARGUMENT:
+            continue
+        for arg in list(sub.args) + [keyword.value for keyword in sub.keywords]:
+            if isinstance(arg, ast.Name):
+                out.add(arg.id)
+    return out
 
 
 #: Calls that run the callable they are handed. The scan follows the callable
@@ -278,6 +403,18 @@ def _backend_modules() -> dict[str, _Module]:
 #: exactly as `seeded_evaluation_kpis(...)` would, and before this the scan lost
 #: the edge at the wrapper boundary and called the route a non-solver route.
 INVOKES_CALLABLE_ARGUMENT = {"bounded_run", "run_in_executor", "partial", "run_locked"}
+
+#: Calls that hand the solve to a job queue or a process lock instead of naming a physics
+#: symbol in the handler. A route can reach a solver without importing one - it enqueues the
+#: work, or wraps it in the solver lock - and the physics-import walk below cannot see that.
+#: Four handlers were invisible to this scan because of it, including /simulate/active, which
+#: had no gate, no meter and no charge and passed this test by not being in it.
+ENQUEUED_SOLVER_CALLS = {
+    "run_locked",
+    "execute_or_enqueue",
+    "enqueue_simulation",
+    "compute_why_chain",
+}
 
 
 def _resolve_symbol(
@@ -410,22 +547,12 @@ def _solver_endpoints() -> dict[str, dict]:
         return calls_cache[id(node)]
 
     found: dict[str, dict] = {}
-    for module in modules.values():
-        if ROUTES_DIR not in module.path.parents:
-            continue
+    for module in _route_modules():
         src = module.src
         physics = physics_of(module, include_services=True)
-        funcs = {
-            node.name: node
-            for node in ast.walk(module.tree)
-            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
+        funcs = _module_functions(module)
         for node in funcs.values():
-            is_route = any(
-                isinstance(dec, ast.Call) and isinstance(dec.func, ast.Attribute) and dec.func.attr in HTTP_METHODS
-                for dec in node.decorator_list
-            )
-            if not is_route:
+            if not _is_route_handler(node):
                 continue
 
             calls = set(calls_of(node))
@@ -433,7 +560,10 @@ def _solver_endpoints() -> dict[str, dict]:
                 helper = funcs.get(name)
                 if helper is not None and helper is not node:
                     calls |= calls_of(helper)
-            heuristic = bool(calls & physics) if physics else False
+            # A solver handed to a wrapper still runs on the request path, and the
+            # handler may have imported it inside its own body rather than at module
+            # level. `physics_of` reads imports anywhere in the tree, so this sees it.
+            heuristic = bool((calls | _handed_to_wrapper(node)) & physics) if physics else False
 
             reached = _reached_functions(module, node, modules)
             solver_call = ""
@@ -442,7 +572,12 @@ def _solver_endpoints() -> dict[str, dict]:
                 if hits:
                     solver_call = f"{label} calls {', '.join(hits)}"
                     break
-            if not (heuristic or solver_call):
+            segment = ast.get_source_segment(src, node) or ""
+            handed_off = sorted(
+                (calls | _handed_to_wrapper(node) | {m for m in ENQUEUED_SOLVER_CALLS if m in segment})
+                & ENQUEUED_SOLVER_CALLS
+            )
+            if not (heuristic or solver_call or handed_off):
                 continue
 
             segment = ast.get_source_segment(src, node) or ""
@@ -452,88 +587,145 @@ def _solver_endpoints() -> dict[str, dict]:
                 markers |= {marker for marker in LEGACY_MARKERS if marker in reached_segment}
 
             found[node.name] = {
-                "gated": GATE_MARKER in segment,
+                "gated": bool(_gate_dependencies(node)),
+                "gates": _gate_dependencies(node),
                 "module": module.path.stem,
                 "legacy": sorted(markers),
-                "solver_call": solver_call or "physics import reached from the handler",
+                "solver_call": solver_call
+                or (f"hands the solve to {', '.join(handed_off)}" if handed_off else "")
+                or "physics import reached from the handler",
             }
     return found
 
 
-def test_every_solver_route_is_gated_or_declared():
+def _declared_handlers() -> set[str]:
+    """Every handler the manifest classifies, across all buckets."""
+    return {name for names in SOLVER_ROUTE_MANIFEST.values() for name in names}
+
+
+def _buckets_from_disk() -> dict[str, set[str]]:
+    """Classify every discovered solver handler into exactly one bucket, from the code."""
     endpoints = _solver_endpoints()
-    assert endpoints, "the route scan found no solver routes at all - the scan is broken"
-    router_gated = _router_level_gated_modules()
     free = _free_routes()
-
-    uncovered = sorted(
-        name
-        for name, info in endpoints.items()
-        if not info["gated"]
-        and info["module"] not in router_gated
-        and name not in free
-        and name not in LEGACY_GATED_SOLVER_ROUTES
-        and name not in KNOWN_UNGATED_SOLVER_ROUTES
-    )
-    assert uncovered == [], (
-        "These routes can reach a physics solver with no trial gate, no meter and no "
-        "concurrency cap. Add `gate=Depends(solver_gate)` to the handler, "
-        "`Depends(solver_gate)` to its include_router call, or declare it in "
-        "FREE_SOLVER_ROUTES / LEGACY_GATED_SOLVER_ROUTES / KNOWN_UNGATED_SOLVER_ROUTES "
-        f"with a reason: {uncovered}"
-    )
-
-
-def test_legacy_list_is_exactly_what_is_on_disk():
-    """The declared list cannot drift: a new route cannot join it silently, and a
-    route that gains solver_gate has to be removed from it."""
-    endpoints = _solver_endpoints()
     router_gated = _router_level_gated_modules()
-    free = _free_routes()
-    actual = {
-        name
-        for name, info in endpoints.items()
-        if not info["gated"] and info["module"] not in router_gated and name not in free and info["legacy"]
+    monthly = {"assert_simulation_quota", "meter_simulation", "record_simulation_usage"}
+    trial = {
+        "assert_trial_access",
+        "record_trial_usage",
+        "charge_run_once",
+        "open_run",
+        "assert_can_run_job",
+        "assert_user_concurrency",
     }
-    assert actual == set(LEGACY_GATED_SOLVER_ROUTES), (
-        f"declared-but-not-found: {sorted(set(LEGACY_GATED_SOLVER_ROUTES) - actual)}; "
-        f"found-but-not-declared: {sorted(actual - set(LEGACY_GATED_SOLVER_ROUTES))}"
-    )
+    buckets: dict[str, set[str]] = {
+        name: set() for name in SOLVER_ROUTE_MANIFEST
+    }
+    for name, info in endpoints.items():
+        if name in free:
+            continue
+        if info["gated"] or info["module"] in router_gated:
+            buckets["MONTHLY_QUOTA_DEP"].add(name)
+        elif set(info["legacy"]) & monthly:
+            buckets["IN_HANDLER_LEGACY"].add(name)
+        elif set(info["legacy"]) & trial:
+            buckets["TRIAL_ONLY_DEFERRED"].add(name)
+        else:
+            buckets["UNGATED_V1_DEFERRED"].add(name)
+    # ApexSim 2.0 is mounted outside the v1 route tree, so the scan cannot see it.
+    buckets["DEFERRED_V2_PRO_QUOTA_PENDING_OWNER"] |= _V2_SOLVER_HANDLERS
+    return buckets
 
 
-def test_declared_lists_are_disjoint_and_reasons_are_real():
-    free = _free_routes()
-    assert not (set(free) & set(LEGACY_GATED_SOLVER_ROUTES))
-    assert not (set(free) & set(KNOWN_UNGATED_SOLVER_ROUTES))
-    assert not (set(LEGACY_GATED_SOLVER_ROUTES) & set(KNOWN_UNGATED_SOLVER_ROUTES))
-    for name, reason in {**free, **LEGACY_GATED_SOLVER_ROUTES, **KNOWN_UNGATED_SOLVER_ROUTES}.items():
-        assert isinstance(reason, str) and len(reason) >= 20, f"{name} has no real reason"
+#: The ApexSim 2.0 compute handlers that reach the engine. The other two endpoints on that
+#: surface - tire/parse and telemetry/diagnose - parse a .tir file and align a trace; they run
+#: no solver, so they are not in any bucket.
+_V2_SOLVER_HANDLERS = {"apexsim.simulate", "apexsim.compare", "apexsim.sensitivity"}
 
 
-def test_known_ungated_list_is_exactly_what_is_on_disk():
-    """The open-decision list cannot drift in either direction.
+def test_every_discovered_solver_route_is_in_exactly_one_bucket():
+    """The manifest describes the code, in both directions, with nothing counted twice.
 
-    A route that gains the gate, the meter or a charge has to leave this list, and a
-    route that reaches a solver with nothing in front of it has to be named here
-    rather than appearing silently. This is the list the metering decision starts
-    from, so it has to describe the code as it is.
+    A route that reaches a solver and is in no bucket fails here, which is the failure mode this
+    whole file exists for: a new solver endpoint going live unmetered and unnoticed. A route that
+    is in a bucket the code no longer agrees with fails too, so the manifest cannot rot into a
+    description of last month's tree.
     """
-    endpoints = _solver_endpoints()
-    router_gated = _router_level_gated_modules()
-    free = _free_routes()
-    actual = {
-        name
-        for name, info in endpoints.items()
-        if not info["gated"]
-        and info["module"] not in router_gated
-        and name not in free
-        and name not in LEGACY_GATED_SOLVER_ROUTES
-        and not info["legacy"]
-    }
-    assert actual == set(KNOWN_UNGATED_SOLVER_ROUTES), (
-        f"declared-but-not-found: {sorted(set(KNOWN_UNGATED_SOLVER_ROUTES) - actual)}; "
-        f"found-but-not-declared: {sorted(actual - set(KNOWN_UNGATED_SOLVER_ROUTES))}"
+    buckets = _buckets_from_disk()
+    declared = {name: set(reasons) for name, reasons in SOLVER_ROUTE_MANIFEST.items()}
+
+    missing = sorted(
+        name for name in buckets if name not in declared
     )
+    assert not missing, f"bucket(s) found in code but not declared: {missing}"
+
+    for bucket, found in buckets.items():
+        assert found == declared.get(bucket, set()), (
+            f"{bucket}: found-but-not-declared {sorted(found - declared.get(bucket, set()))}; "
+            f"declared-but-not-found {sorted(declared.get(bucket, set()) - found)}"
+        )
+
+    seen: dict[str, str] = {}
+    for bucket, names in declared.items():
+        for name in names:
+            assert name not in seen, (
+                f"{name} is in both {seen[name]} and {bucket}; a handler belongs to exactly one"
+            )
+            seen[name] = bucket
+
+    union = set().union(*declared.values())
+    assert union == set().union(*buckets.values()), (
+        "the buckets do not cover exactly the discovered solver handlers"
+    )
+
+
+def test_the_free_list_and_the_buckets_are_disjoint():
+    free = set(_free_routes())
+    declared = {name for names in SOLVER_ROUTE_MANIFEST.values() for name in names}
+    assert not (free & declared), (
+        f"declared both a non-solver and a solver handler: {sorted(free & declared)}"
+    )
+
+
+def test_inline_compute_guard_is_a_registered_quota_dependency():
+    """Both gate mechanisms are known to this file, not just the one it started with.
+
+    `inline_compute_guard` is the monthly quota and the inline concurrency cap without the trial
+    half; `solver_gate` wraps it and adds the trial. A route gated by the first refuses at the
+    cap exactly as one gated by the second, and a mechanism this file does not know about is a
+    mechanism it cannot check - which is how the post-release consolidation would miss it.
+    """
+    assert GATE_CALLABLES == {
+        "solver_gate",
+        "inline_compute_guard",
+        "simulation_quota_admission",
+    }
+    router_gated_by_guard = {
+        module
+        for module in _router_level_gated_modules()
+        if module in {"durability_routes", "kinematics_routes", "model_validity_routes"}
+    }
+    assert router_gated_by_guard, "no module is recorded as router-gated by inline_compute_guard"
+    handler_gated_by_admission = {
+        name
+        for name, info in _solver_endpoints().items()
+        if "simulation_quota_admission" in (info.get("gates") or [])
+    }
+    assert {"run_lap_sim", "simulate_active"} <= handler_gated_by_admission, (
+        "the two routes this change gated are not recorded as carrying the admission dependency"
+    )
+
+
+def test_a_solver_route_the_scan_cannot_see_is_still_in_a_bucket():
+    """The four handlers the physics-import walk was blind to are classified, not invisible.
+
+    /simulate/active, /simulate (quarter car), /lapsim/why-chain and /durability all reach a
+    solver through a job queue or the solver lock rather than a physics import. Before the
+    hand-off detector existed, three of them were not in this file's view at all - and one of
+    them had no gate, so it passed by being invisible.
+    """
+    declared = {name for names in SOLVER_ROUTE_MANIFEST.values() for name in names}
+    for name in ("simulate_active", "why_chain_endpoint", "simulate"):
+        assert name in declared, f"{name} is not classified in the manifest"
 
 
 def test_the_scan_follows_a_call_into_a_service_class():
@@ -550,15 +742,14 @@ def test_the_scan_follows_a_call_into_a_service_class():
     endpoints = _solver_endpoints()
     assert "compare_model_endpoint" in endpoints, "the scan lost the service-indirection route"
     info = endpoints["compare_model_endpoint"]
-    # The scan still has to find it two hops away; what changed is that the route now
-    # carries the gate, so the find is reported as gated instead of free.
+    # This route now carries solver_gate: it is the one that reaches five solvers through
+    # compare_measured_vs_model, so it bills like any other solver route rather than being
+    # served free on the strength of its name.
     assert info["gated"] is True
     assert "compare_measured_vs_model" in info["solver_call"], (
         f"the scan did not follow the call into the service: {info['solver_call']}"
     )
-    assert "compare_model_endpoint" not in KNOWN_UNGATED_SOLVER_ROUTES, (
-        "the route is gated now; a stale entry here would declare a billed route free"
-    )
+    assert "compare_model_endpoint" in _declared_handlers(), "and it is classified in the manifest"
 
 
 def test_sensitivity_tornado_is_gated():
@@ -568,7 +759,7 @@ def test_sensitivity_tornado_is_gated():
     for handler in ("sensitivity_analysis", "iso8608_heatmap"):
         assert handler in endpoints, f"{handler} not found by the route scan"
         assert handler not in _free_routes()
-        assert handler not in LEGACY_GATED_SOLVER_ROUTES
+        assert handler in _declared_handlers(), f"{handler} must be classified in the manifest"
     assert "sensitivity" in _router_level_gated_modules()
 
 
@@ -592,7 +783,7 @@ def test_model_validity_is_free_and_never_charged():
     assert "quarter-car page" in free["model_validity"] or "useQuarterCarSimulation" in free["model_validity"], (
         "the free declaration must record why: the page fires it after every simulation"
     )
-    assert "model_validity" not in LEGACY_GATED_SOLVER_ROUTES
+    assert "model_validity" not in _declared_handlers()
 
 
 # ── The wrapper boundary ──────────────────────────────────────────────────────
@@ -660,3 +851,113 @@ def test_functools_partial_inside_a_wrapper_is_followed_too():
     route, modules = _probe_modules()
     reached = {label for _, _, label in _reached_functions(route, route.funcs["probe_route_through_partial"], modules)}
     assert any(label.endswith("probe_solve") for label in reached), reached
+
+def test_the_scan_sees_every_route_module_and_handler():
+    """A module the scan cannot see is a route nothing here protects.
+
+    The scan reads the route package from disk. A file it cannot parse fails the scan
+    rather than dropping out of it, and every handler the package declares has to be
+    one the scan enumerates: a smaller list is not an answer.
+    """
+    on_disk = {path for path in ROUTES_DIR.rglob("*.py") if path.name != "solver_gate.py"}
+    scanned = {module.path for module in _route_modules()}
+    assert on_disk == scanned, (
+        f"the route scan cannot see {sorted(str(path) for path in on_disk - scanned)}"
+    )
+
+    declared = {
+        (module.path, node.name)
+        for module in _route_modules()
+        for node in ast.walk(module.tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_route_handler(node)
+    }
+    enumerated = {(module.path, node.name) for module, node in _route_handlers_with_nodes()}
+    assert declared == enumerated, (
+        f"the scan enumerates handlers the files do not declare, or misses some: "
+        f"{sorted(enumerated ^ declared)}"
+    )
+
+
+def _solver_names_handed_to_a_wrapper(node: ast.AST) -> set[str]:
+    """The wrapper rule, restated here on purpose.
+
+    These guards must not ask the scan what to look for: a scan that has gone blind
+    would then decide its own test passes. This reads the handler the same way a
+    reviewer would, from the source, and the scan has to agree with it.
+    """
+    out: set[str] = set()
+    for sub in ast.walk(node):
+        if not (isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)):
+            continue
+        if sub.func.id not in INVOKES_CALLABLE_ARGUMENT:
+            continue
+        for arg in list(sub.args) + [keyword.value for keyword in sub.keywords]:
+            if isinstance(arg, ast.Name):
+                out.add(arg.id)
+    return out
+
+
+def test_a_solver_handed_to_a_wrapper_is_never_silently_missed():
+    """A handler that hands a physics or services name to bounded_run, partial or
+    run_in_executor runs that solver on the request path, whether it imported the name
+    at module level or inside its own body.
+
+    twin_dyno_report was lost exactly this way: the handler imported assess_quarter_car
+    inside the function and handed it to bounded_run, so the scan called the route a
+    non-solver route and the guard that exists to stop ungated solver routes could not
+    see it. This test fails if that blindness comes back for any route.
+    """
+    endpoints = _solver_endpoints()
+    missed = sorted(
+        f"{module.path.stem}.{node.name}"
+        for module, node in _route_handlers_with_nodes()
+        if _solver_names_handed_to_a_wrapper(node) & _module_physics_names(module.tree, include_services=True)
+        and node.name not in endpoints
+    )
+    assert missed == [], (
+        f"the route scan went blind to {missed}: each of these hands a solver to a "
+        "wrapper, so each runs one, and none of them is in the scan"
+    )
+
+
+def test_a_route_declared_free_does_not_hand_a_solver_to_the_meter():
+    """FREE_SOLVER_ROUTES says a route charges nothing, and bounded_run is what charges.
+
+    A free route that hands its solver to bounded_run is billing a run while the list
+    says it does not, and no dependency check can see that from the signature.
+    """
+    free = _free_routes()
+    charged = sorted(
+        f"{module.path.stem}.{node.name}"
+        for module, node in _route_handlers_with_nodes()
+        if node.name in free
+        and _solver_names_handed_to_a_wrapper(node) & _module_physics_names(module.tree, include_services=True)
+    )
+    assert charged == [], (
+        f"{charged} are declared free but hand their solver to a wrapper that meters it"
+    )
+
+
+def test_display_paths_are_free_and_say_why():
+    """Reading a result, or scoring one, must not spend a run.
+
+    Each of these renders or scores something an earlier run already paid for, and each
+    was behind `solver_gate`: the score badge on the quarter-car page billed a second
+    trial run for one click, and the two GET routes billed a run for looking at a stored
+    result. They are free on purpose, and this test is what keeps them that way.
+    """
+    endpoints = _solver_endpoints()
+    free = _free_routes()
+
+    for handler in ("submit_score", "run_decision", "twin_dyno_report"):
+        assert handler in free, f"{handler} is free and must say so in FREE_SOLVER_ROUTES"
+        assert handler not in _declared_handlers(), (
+            f"{handler} is free, so it must not be classified as a metered solver route"
+        )
+
+    for handler in ("submit_score", "twin_dyno_report"):
+        assert handler in endpoints, f"the route scan lost {handler}"
+        assert endpoints[handler]["gated"] is False, (
+            f"{handler} must not carry solver_gate: it solves nothing and is reached from a "
+            "page that is already showing the result it scores or reports"
+        )

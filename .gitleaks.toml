@@ -1,0 +1,42 @@
+# Gitleaks configuration.
+#
+# The default rules are kept; only the files below are allowlisted, and each one is
+# named with what its match actually is. Every entry was read before it was listed:
+# they are test fixtures, CI test-environment values and documentation examples, plus
+# one Stripe *test* key (sk_test) in the local dev launcher. No file under src/ is
+# allowlisted, and no file that carries production credentials is listed here.
+#
+# What this costs: a real secret added to one of these files later would not fail the
+# scan. If one of them grows a credential, remove its entry rather than adding another.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Test fixtures, CI test-environment values and documentation examples (reviewed 2026-12-08)"
+paths = [
+  # CI test-environment JWT secrets, one per workflow that boots the app for tests.
+  '''^\.github/workflows/ci\.yml$''',
+  '''^\.github/workflows/audit-evidence\.yml$''',
+  '''^\.github/workflows/physics-deploy-gate\.yml$''',
+  '''^\.github/workflows/measured-data\.yml$''',
+  # Local Windows dev launcher: STRIPE_SECRET_KEY is a sk_test key, not a live one.
+  '''^Start-SuspensionLab\.bat$''',
+  # Documentation examples: "X-API-Key: <example>" request samples and a sample token.
+  '''^docs/api-reference\.md$''',
+  '''^docs/phase3k1_end_to_end_engineering_case\.md$''',
+  # Test fixtures: fake API keys, licence keys and signing secrets used by tests.
+  '''^tests/test_enterprise_cleanup_pass_b\.py$''',
+  '''^tests/test_billing_and_trial_gating\.py$''',
+  '''^tests/test_api\.py''',
+  '''^tests/test_ai_forensic_safety_redteam\.py$''',
+  '''^tests/test_infra_and_alerting_validation\.py$''',
+  '''^tests/load/locustfile\.py$''',
+  # Red-team harnesses that construct fake tenants with fake keys.
+  '''^scripts/absolute_tenant_isolation_redteam\.py$''',
+  '''^scripts/complete_tenant_isolation_harness\.py$''',
+  '''^scripts/audit_expected_value_baseline\.json$''',
+  # A "key" field in a JSON blob of target bands, and a dict of physics file hashes:
+  # both match the generic-api-key shape and neither is a credential.
+  '''^frontend/components/kinematics/KinematicsTargetBandsModal\.tsx$''',
+  '''^pre_phase4_3_hashes\.json$''',
+]

@@ -29,6 +29,7 @@ const FREE = { plan: "FREE" };
 
 function render(props: { compact?: boolean } = {}) {
   return renderToStaticMarkup(
+    // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
     React.createElement(PlanGate, {
       required: "PRO" as const,
       feature: "Handling Dynamics & Bicycle Model",
@@ -110,5 +111,52 @@ describe("PlanGate renders the fallback, not the paywall, when the check is unre
     expect(html).toContain("Check access again");
     expect(html).toContain("<button");
     expect(html).not.toContain("PRO");
+  });
+});
+
+describe("the retry card says which answer it got", () => {
+  /**
+   * On production a revoked token on /handling printed "The access check did not come back" over a
+   * 401. The check did come back; it came back with a refusal. A 401 is a session problem and the
+   * card has to say so and offer the way back in, while the sentence about an unanswered check stays
+   * for the case it was written for.
+   */
+  it("a 401 says the session ended, not that the check never answered", () => {
+    auth.entitlement = "failed";
+    (auth as any).entitlementOutcome = "session-expired";
+    (auth as any).sessionExpired = false;
+    const html = render();
+    expect(html).toContain("Your session has ended");
+    expect(html).toContain("does not recognise this session any more");
+    expect(html).toContain('data-testid="plan-gate-session-ended-signin"');
+    expect(html).toMatch(/href="\/auth\/login/);
+    expect(html).not.toContain("The access check did not come back");
+    expect(html).not.toContain("PRO REQUIRED");
+  });
+
+  it("an unanswered check keeps the original sentence word for word", () => {
+    auth.entitlement = "failed";
+    (auth as any).entitlementOutcome = "unanswered";
+    (auth as any).sessionExpired = false;
+    const html = render();
+    expect(html).toContain("We could not confirm your plan just now");
+    expect(html).toContain("The access check did not come back");
+    expect(html).not.toContain("Your session has ended");
+  });
+
+  it("stands down while the Session expired modal is open, so only one layer says it", () => {
+    auth.entitlement = "failed";
+    (auth as any).entitlementOutcome = "session-expired";
+    (auth as any).sessionExpired = true;
+    expect(render()).toBe("");
+  });
+
+  it("says the same thing in the compact chip", () => {
+    auth.entitlement = "failed";
+    (auth as any).entitlementOutcome = "session-expired";
+    (auth as any).sessionExpired = false;
+    const html = render({ compact: true });
+    expect(html).toContain("Session ended. Sign in.");
+    expect(html).not.toContain("Check access again");
   });
 });

@@ -19,11 +19,10 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from suspensionlab.backend.api.routes.solver_gate import solver_gate
-from suspensionlab.backend.core.compute_governance import inline_compute_guard
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.setup_score import SetupScore
 from suspensionlab.physics.setup_score import compute_setup_score
+from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.backend.security.rate_limit import RateLimiter
 
 router = APIRouter(prefix="/scores", tags=["setup-score"])
@@ -70,11 +69,16 @@ async def _percentile(db: AsyncSession, vehicle_class: str, score: float) -> tup
 @router.post("/submit")
 async def submit_score(
     req: SubmitScoreRequest,
-    user=Depends(inline_compute_guard),
+    user=Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
-    gate=Depends(solver_gate),
 ):
-    """Score a setup and (implicitly) add it to the anonymous fleet benchmark."""
+    """Score a setup and (implicitly) add it to the anonymous fleet benchmark.
+
+    No solver runs here: `compute_setup_score` is arithmetic over the numbers the caller
+    sent. The quarter-car page fires this from a badge after every simulation
+    (frontend/components/SetupScoreBadge.tsx), so charging a run here would bill a second
+    trial run for one click and then refuse the badge on a page the user is still reading.
+    """
     if req.vehicle_class not in VEHICLE_CLASSES:
         raise HTTPException(status_code=400, detail=f"vehicle_class must be one of {VEHICLE_CLASSES}.")
 
@@ -130,7 +134,7 @@ async def submit_score(
 async def get_percentile(
     vehicle_class: str = Query(...),
     score: float = Query(..., ge=0.0, le=100.0),
-    user=Depends(inline_compute_guard),
+    user=Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
 ):
     """Fleet percentile for a hypothetical score without submitting."""

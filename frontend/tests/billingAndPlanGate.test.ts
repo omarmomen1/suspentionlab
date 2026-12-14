@@ -124,6 +124,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const proHtml = renderWithAuth(
       activeTrial,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "PRO",
         children: React.createElement("span", null, "PRO_SECRET"),
@@ -133,13 +134,14 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const entHtml = renderWithAuth(
       activeTrial,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "ENTERPRISE",
         children: React.createElement("span", null, "ENT_SECRET"),
       })
     );
     expect(entHtml).not.toContain("ENT_SECRET");
-    expect(entHtml).toContain("ENTERPRISE REQUIRED");
+    expect(entHtml).toContain("TEAM PASS REQUIRED");
 
     expect(renderWithAuth(activeTrial, React.createElement(HookProbe, { required: "PRO" }))).toContain("ALLOWED");
     expect(renderWithAuth(activeTrial, React.createElement(HookProbe, { required: "ENTERPRISE" }))).toContain("BLOCKED");
@@ -158,6 +160,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const proHtml = renderWithAuth(
       expiredByStatus,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "PRO",
         children: React.createElement("span", null, "PRO_SECRET"),
@@ -183,6 +186,7 @@ describe("PlanGate & usePlanGate Expired Trial Enforcement", () => {
 
     const proHtml = renderWithAuth(
       expiredByDate,
+      // eslint-disable-next-line react/no-children-prop -- PlanGateProps.children is required by the type; createElement's third argument cannot satisfy it
       React.createElement(PlanGate, {
         required: "PRO",
         overlay: true,
@@ -282,8 +286,8 @@ describe("Free Hook + Pro/Enterprise Paywalls Across Studio Tools", () => {
   });
 
   it("gates /engineering-memory and TeamSettings to ENTERPRISE", () => {
-    expect(renderWithAuth(proUser, React.createElement(EngineeringMemoryPage))).toContain("ENTERPRISE REQUIRED");
-    expect(renderWithAuth(proUser, React.createElement(TeamSettings))).toContain("ENTERPRISE REQUIRED");
+    expect(renderWithAuth(proUser, React.createElement(EngineeringMemoryPage))).toContain("TEAM PASS REQUIRED");
+    expect(renderWithAuth(proUser, React.createElement(TeamSettings))).toContain("TEAM PASS REQUIRED");
     expect(renderWithAuth(entUser, React.createElement(TeamSettings))).toContain("Loading team workspace");
   });
 });

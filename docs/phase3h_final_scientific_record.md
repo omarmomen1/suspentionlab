@@ -87,7 +87,7 @@ Phase 3H.1   Forensic Powertrain Audit:             20 tests (100% pass)
 Phase 3H     Longitudinal Powertrain Baseline:      22 tests (100% pass)
 Phase 3G/3G1 Pressure Sensitivity & Aerodynamics:   23 tests (100% pass)
 Phase 3F/3F1 Brake Actuator & Engine Overrun:       26 tests (100% pass)
-Phase 3E/3E1 Longitudinal Dynamics Baseline:        17 tests (100% pass)
+Phase 3E/3E1 Longitudinal Dynamics Baseline:        17 tests (100% pass). The tests are retained and skip under the artifact gate when the licensed Stanford dataset is absent; the Phase 3E blind-validation pass claim they accompanied is RETIRED / UNVERIFIABLE (Decision 16, 9 December 2026).
 Phase 3D     Tire Calibration & Pitch Decoupling:   27 tests (100% pass)
 Phase 3C     Validation Integrity Governance:       17 tests (100% pass)
 Phase 3 Baseline Lap Simulation & Numerical ODEs:   34 tests (100% pass)

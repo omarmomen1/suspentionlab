@@ -211,7 +211,12 @@ class AeroGridMap5D:
         pitch_deg: float = 0.0,
         roll_deg: float = 0.0,
     ) -> Tuple[bool, List[str]]:
-        """Verify operating state is strictly within the validated 5D wind tunnel/CFD domain."""
+        """Verify the operating state is inside the grid this map was defined on.
+
+        The grid edges are a modelling domain, not a measured one: no ride height, downforce or
+        balance figure from this map says the aero model is right in that range. See
+        docs/phase3h_aero_model_disclosure.md section 4.
+        """
         warnings_list: List[str] = []
         if not (self.speeds[0] <= v <= self.speeds[-1]):
             warnings_list.append(f"Speed {v:.1f} m/s outside domain [{self.speeds[0]:.1f}, {self.speeds[-1]:.1f}].")
@@ -343,7 +348,9 @@ class MultidimensionalAeroMap:
     lut_cd_table: Optional[np.ndarray] = None
     lut_cop_table: Optional[np.ndarray] = None
 
-    # Valid operating boundaries (20mm safety boundary to prevent aero separation stall)
+    # A modelling floor chosen on this model, not a measured stall point: nothing in this
+    # repository fixes 20 mm with wind tunnel or rig data, and the disclosure says so
+    # (docs/phase3h_aero_model_disclosure.md, section 4). The number itself is unchanged.
     rh_min_mm: float = 20.0
     rh_max_mm: float = 120.0
     pitch_min_deg: float = -4.0
@@ -352,7 +359,13 @@ class MultidimensionalAeroMap:
     yaw_max_deg: float = 15.0
 
     def check_bounds(self, front_rh_mm: float, rear_rh_mm: float, pitch_deg: float, yaw_deg: float) -> bool:
-        """Verify operating state is strictly within the validated wind tunnel domain (front RH >= 20mm)."""
+        """Verify the operating state is inside the assumed ride-height, pitch and yaw box.
+
+        Front and rear ride height must sit in the 20-120 mm this model was built around; the
+        20 mm edge is the value the model treats as a floor, not a measured limit. The box is a
+        modelling bound, not a wind-tunnel-validated one: see
+        docs/phase3h_aero_model_disclosure.md section 4.
+        """
         return (
             self.rh_min_mm <= front_rh_mm <= self.rh_max_mm and
             self.rh_min_mm <= rear_rh_mm <= self.rh_max_mm and
@@ -487,7 +500,7 @@ class MultidimensionalAeroMap:
             cm = cl * (self.cop_base - cop)
             if not self.check_bounds(front_rh_mm, rear_rh_mm, pitch_deg, yaw_deg=0.0):
                 is_extrapolated = True
-                warnings_list.append(f"Operating point (rh_f={front_rh_mm:.1f} mm) outside validated envelope.")
+                warnings_list.append(f"Operating point (rh_f={front_rh_mm:.1f} mm) outside the envelope this model assumes, not outside a validated one.")
 
         if front_rh_mm <= 1.0 or rear_rh_mm <= 1.0:
             status = PhysicsValidityStatus.UNSUPPORTED
@@ -834,8 +847,10 @@ class CoupledVehicleModel:
         elif rh_f < 20.0:
             v_status = PhysicsValidityStatus.EXTRAPOLATED
             v_warnings.append(
-                f"Front ride height ({rh_f:.1f} mm) is below the 20.0 mm aerodynamic safety boundary. "
-                "Airflow is subject to boundary layer separation and ground-effect stall; model results are extrapolated."
+                f"Front ride height ({rh_f:.1f} mm) is below the 20.0 mm floor this model is defined on. "
+                "Nothing in this repository measures a stall point there: the floor is a modelling choice, "
+                "and figures below it are extrapolated from the model rather than measured. "
+                "See docs/phase3h_aero_model_disclosure.md section 4."
             )
         elif not converged:
             v_status = PhysicsValidityStatus.NUMERICALLY_FAILED

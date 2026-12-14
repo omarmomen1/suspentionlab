@@ -1,0 +1,72 @@
+**HEADER
+RELEASE   Release of TYDEX-Format                        1.3
+MEASID    Measurement ID                          KIT_LONG_6FZ000_2P4_0A_0G_0206_4.TDA
+SUPPLIER  Data supplier                           KIT - Karlsruhe Institute of Technology
+DATE      Date      (yymmdd)                          250206
+
+**COMMENTS
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+I Karlsruhe Institute of Technology                                                                                                                                       I
+I Institute of Vehicle System Technology                                                                                                                              I
+I Division of Vehicle Science                                                                                                                                                   I
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+I Measurements on the internal drum test rig                                                                                                                        I
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+A correction of the drum curvature was done.
+
+**CONSTANTS
+TESTRIG   Test rig                                IPS
+TRCKSURF  Surface of the track                    Asphalt A0-11
+TRCKCOND  Condition of the track                  dry
+AMBITEMP  ambient temperature           deg C           18.9
+MANUFACT  Manufacturer                            Manufacturer
+IDENTITY  identity                                Summer Tire
+NOMWIDTH  Nominal section width         mm               205
+ASPRATIO  Nominal aspect ratio          %                 55
+TYSTRUCT  Tyre structure                          radial
+RIMDIAME  Nominal rim diameter          inch              17
+RIMWIDTH  Rim width                     inch             7.5
+PRESEVOL  Infl.press.evol.              -         no
+INFLPRES  Inflation pressure            bar              2.4
+OVALLDIA  Overall diameter              mm               641
+CURVTRSF  Curvate of track surface      1/m          -0.5190
+KROLRAD   Kinematic rolling radius      m             0.3117
+LGFCCOEF  long. Force coefficient                      1.046
+
+**MEASURCHANNELS
+! Channels using H-Axis system
+FYH       Lateral force                 N                  1
+FXH       Longitudinal force            N                  1
+FZH       vertical force                N                  1
+MXH       Overturning moment            Nm              0.01
+MZH       Aligning moment               Nm              0.01
+LONGSLIP  longitudinal slip             %               0.01
+SLIPANGL  Slip angle                    deg             0.01
+WHROTSPD  Wheel rotation speed          rad/s           0.01
+TRAJVELW  Trajectory velocity           m/s             0.01
+INCLANGL  Inclination angle             deg             0.01
+DSTGRWHC  dist. GROUground              mm               0.1
+
+
+
+
+**MEASURDATA
+      -187     -1265      6000       -79      1824       -50        -2      7114      8016        24      2941
+      -160       131      6000       -72      1632         0        -2      7119      7992        21      2941
+      -124      1200      6000       -61      1377        50        -2      7126      7958         2      2942
+       -70      2569      6000       -44       791       113        -2      7147      7937        -6      2943
+         5      4241      6000       -31       173       200        -2      7164      7892        24      2941
+        63      5148      6000       -18       231       300        -2      7215      7863        32      2940
+       156      5609      6000        12        94       400        -2      7263      7842        36      2939
+       201      5917      6000        27      -299       500        -2      7303      7817        39      2939
+       182      6085      6000        20      -212       600        -2      7356      7791        39      2939
+       163      6183      6000        16      -235       700        -2      7406      7777        40      2939
+       132      6231      6000        14       157       800        -2      7468      7759        40      2939
+       127      6274      6000        12       469       900        -2      7508      7745        40      2939
+       122      6267      6000         9       545      1000        -2      7573      7735        40      2939
+       116      6237      6000        13       144      1100        -2      7616      7717        40      2940
+       114      6200      6000        15       290      1200        -2      7669      7702        39      2939
+       107      6171      6000        16       288      1300        -2      7730      7696        39      2940
+       104      6160      6000        15       276      1400        -2      7797      7691        38      2940
+       105      6115      6000        12       371      1500        -2      7840      7685        37      2940
+**END

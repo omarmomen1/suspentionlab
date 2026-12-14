@@ -168,6 +168,7 @@ export interface LapRunContract {
   seam_gap_ms: number;
   seam_gap_pct: number;
   seam_excess_ms2: number;
+  seam_closed?: boolean;
   lap_completed: boolean;
   solver_warnings: string[];
   passes_used: number;
@@ -242,6 +243,28 @@ export interface ConservationBudgetPayload {
   >;
 }
 
+/** What a lap reports about ride height, and what the aero model can say about it. */
+export interface AeroModelRange {
+  front: {
+    samples: number;
+    lowest_m: number | null;
+    lowest_corner: string | null;
+  };
+  bump: {
+    corners_total: number;
+    corners_exhausted: number;
+    smallest_m: number | null;
+    smallest_corner: string | null;
+  };
+  datum: {
+    value_m: number | null;
+    is_assumed: boolean;
+    provenance: string | null;
+    reason: string | null;
+  };
+  note: string;
+}
+
 export interface SimulateRequest {
   vehicle: VehicleIn;
   track?: TrackIn;
@@ -252,6 +275,7 @@ export interface SimulateRequest {
 
 export interface SimulateResponse {
   run: LapRunContract;
+  aero_model_range?: AeroModelRange;
   truth_manifest: {
     vehicle: VehicleTruthManifest;
     validation: ManifestValidation;
@@ -578,6 +602,28 @@ export function arbWheelRateToRollStiffnessNmPerRad(kArbWheelNPerM: number, trac
 export const WORKSPACE_SPRING_RATE_REFERENCE = "spring_seat" as const;
 
 /**
+ * The workspace setup's `c_damper_*` has no stated reference axis, and this
+ * mapping does not convert it.
+ *
+ * What is known: ApexSim's `damper_bump_*_n_s_per_m` fields are consumed by the
+ * damper-work accounting (apexsim/conservation.py L313-315), not by the lap
+ * solution, which has no damper term. So an unconverted workspace damper number
+ * changes the reported damper work and nothing else.
+ *
+ * What is not known: whether the workspace number is a wheel-referenced or a
+ * damper-rod-referenced rate. A wheel-referenced rate would need the velocity
+ * ratio (the same motion ratio as the spring) before it is comparable with a
+ * dyno curve taken at the rod. Until that is settled the value is passed through
+ * unchanged and labelled on the ApexSim surface that reports damper work
+ * (frontend/components/apexsim/DamperScopePanel.tsx) as a workspace value whose
+ * axis is unresolved.
+ *
+ * What settles it: a damper dyno (force vs velocity at the rod) plus a measured
+ * motion ratio, or the owner's ruling on which axis the workspace field means.
+ */
+export const WORKSPACE_DAMPER_RATE_REFERENCE = "unresolved" as const;
+
+/**
  * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
  *
  * Only values are mapped here. The backend does not relabel them: an override
@@ -609,6 +655,9 @@ export function mapWorkspaceToApexSimOverrides(
     if (typeof setup.k_spring_rear === "number" && setup.k_spring_rear > 0) {
       out.spring_rate_rear_n_per_m = setup.k_spring_rear;
     }
+    // Damper rate: passed through with no conversion. The reference axis is
+    // unresolved; see WORKSPACE_DAMPER_RATE_REFERENCE above. These fields feed
+    // damper-work accounting only, not the lap solution.
     // The setup carries one damper rate, at bump. Rebound is set equal to it: a stated
     // convention, not a fitted ratio. It used to be bump x 1.35, which invented a second
     // number the user never typed and then presented it as theirs.

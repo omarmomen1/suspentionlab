@@ -30,6 +30,13 @@ function mapApexSimStatus(simResult: SimulateResponse | null, isRunning: boolean
     return { status: "NOT_RUN", label: "Not run", detail: "Select a preset and run simulation" };
   }
   const run = simResult.run;
+  if (run.seam_closed === false) {
+    return {
+      status: "FAILED",
+      label: "Seam not closed",
+      detail: `Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}% of entry speed); the lap is not cyclic`,
+    };
+  }
   if (!run.lap_completed || !run.solver_converged) {
     return {
       status: "FAILED",
@@ -78,6 +85,18 @@ export default function ApexSimHeader({
   const epistemicWarnings = run?.epistemic_warnings ?? validation?.epistemic_warnings ?? [];
   const solverWarnings = run?.solver_warnings ?? [];
   const aeroBasis = validation?.aero_basis ?? null;
+  // The aero chip is part of rule 4: it must never be absent on an ApexSim surface, so a
+  // run that reports no basis gets the unmeasured label rather than no label at all.
+  const aeroBadge = aeroBasis?.badge ?? "UNMEASURED_REFERENCE_ESTIMATE";
+  const aeroLabel =
+    aeroBadge === "UNMEASURED_REFERENCE_ESTIMATE"
+      ? "Aero: unmeasured reference estimate"
+      : aeroBadge === "MEASURED_MAP"
+        ? "Aero: measured map"
+        : "Aero: supplied, not verified";
+  const aeroNote =
+    aeroBasis?.note ??
+    "This run reported no aerodynamics basis. ApexSim ships no measured aero map, so the aerodynamics are an unmeasured estimate.";
 
   return (
     <header className="rounded border border-hairline bg-panel p-4">
@@ -102,26 +121,20 @@ export default function ApexSimHeader({
                 {tier}
               </span>
             )}
-            {aeroBasis && (
-              <span
-                data-testid="aero-basis-pill"
-                title={aeroBasis.note}
-                aria-label={`Aerodynamics basis: ${aeroBasis.badge.replace(/_/g, " ").toLowerCase()}. ${aeroBasis.note}`}
-                className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wider ${
-                  aeroBasis.badge === "MEASURED_MAP"
-                    ? "border-verified/40 bg-verified/10 text-verified"
-                    : aeroBasis.badge === "SUPPLIED_NOT_VERIFIED"
-                      ? "border-measured/40 bg-measured/10 text-measured"
-                      : "border-warning/40 bg-warning/10 text-warning"
-                }`}
-              >
-                {aeroBasis.badge === "UNMEASURED_REFERENCE_ESTIMATE"
-                  ? "Aero: unmeasured reference estimate"
-                  : aeroBasis.badge === "MEASURED_MAP"
-                    ? "Aero: measured map"
-                    : "Aero: supplied, not verified"}
-              </span>
-            )}
+            <span
+              data-testid="aero-basis-pill"
+              title={aeroNote}
+              aria-label={`Aerodynamics basis: ${aeroBadge.replace(/_/g, " ").toLowerCase()}. ${aeroNote}`}
+              className={`inline-flex items-center rounded border px-2 py-0.5 text-xs font-mono uppercase tracking-wider ${
+                aeroBadge === "MEASURED_MAP"
+                  ? "border-verified/40 bg-verified/10 text-verified"
+                  : aeroBadge === "SUPPLIED_NOT_VERIFIED"
+                    ? "border-measured/40 bg-measured/10 text-measured"
+                    : "border-warning/40 bg-warning/10 text-warning"
+              }`}
+            >
+              {aeroLabel}
+            </span>
           </div>
           <h2 className="font-[var(--font-display)] text-2xl font-bold tracking-tight text-white">
             Coupled 3D Lap, Kinematics &amp; Conservation Studio
@@ -148,15 +161,43 @@ export default function ApexSimHeader({
           {run && (
             <div
               data-testid="convergence-pill"
-              title={`Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}%); the start/finish segment is ${run.seam_excess_ms2 <= 1e-9 ? "inside" : "outside"} the car's longitudinal limit.`}
+              // seam_excess_ms2 is a real computation (lap_engine.py: max(0, |a_needed| - cap)), but no
+              // configuration the engine ships moves it off zero: on Spa with the GT3 preset the seam
+              // needs 9.23 m/s2 against a cap of 15.70, and raising it would take node spacing under
+              // 9.3 m or a seam gap over 14.8 m/s, while the reference tracks run near 23 m spacing and
+              // the largest seam gap across the eight shipped preset and track combinations is 6.66
+              // m/s. So the tooltip says the check did not evaluate rather than reporting "inside" a
+              // limit nothing tested.
+              //
+              // The same pill carries the closure gate: a lap whose start and finish speeds do not
+              // agree is not cyclic, and it reads SEAM NOT CLOSED rather than CONVERGED however the
+              // solver finished. The hover states both facts, and they are separate ones: closure is
+              // measured on this run, the longitudinal check is not evaluated at all.
+              title={`Start/finish speeds differ by ${run.seam_gap_ms.toFixed(2)} m/s (${run.seam_gap_pct.toFixed(1)}% of entry speed). ${
+                run.seam_closed === false
+                  ? "The lap is not cyclic, so it does not report converged."
+                  : "The lap is cyclic within the closure limit."
+              } ${
+                run.seam_excess_ms2 <= 1e-9
+                  ? "The seam's longitudinal consistency is not evaluated at this node spacing."
+                  : "The start/finish segment is outside the car's longitudinal limit."
+              }`}
               className={`rounded border px-2.5 py-1.5 text-xs font-mono ${
                 run.solver_converged
                   ? "border-verified/40 bg-verified/10 text-verified"
                   : "border-fault/40 bg-fault/10 text-fault"
               }`}
             >
-              {run.solver_converged ? "CONVERGED" : "UNCONVERGED"} · {run.passes_used}p · seam Δ{" "}
-              {run.seam_speed_change_ms.toFixed(4)} m/s/pass
+              {run.seam_closed === false
+                ? "SEAM NOT CLOSED"
+                : run.solver_converged
+                  ? "CONVERGED"
+                  : "UNCONVERGED"}{" "}
+              {/* The gap is the number that makes the lap non-cyclic, so it is the number beside
+                  the words. The per-pass delta stays, after it: on a run that never iterated that
+                  delta is zero, and a zero beside a warning reads as nothing to see. */}
+              · gap {run.seam_gap_ms.toFixed(2)} m/s ({run.seam_gap_pct.toFixed(1)}%) ·{" "}
+              {run.passes_used}p · seam Δ {run.seam_speed_change_ms.toFixed(4)} m/s/pass
             </div>
           )}
 

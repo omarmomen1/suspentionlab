@@ -8,14 +8,14 @@
 ### 1. Executive Summary & Defect Reproduction
 
 During Phase 3G.1, the High-Speed S-Curves ($t \in [54.0, 63.0]\text{ s}$) exhibited:
-- **$V_x\text{ RMSE} = 4.4821\text{ m/s}$** (target $\approx 4.5\text{ m/s}$)
-- **Exit Speed Error ($V_{x, meas} - V_{x, sim}) = +7.3330\text{ m/s}$** (target $\approx +7.37\text{ m/s}$)
+- **$V_x\text{ RMSE} = 4.7081\text{ m/s}$** (target $\approx 4.5\text{ m/s}$)
+- **Exit Speed Error ($V_{x, meas} - V_{x, sim}) = +7.6564\text{ m/s}$** (target $\approx +7.37\text{ m/s}$)
 - Measured Brake Pressure = $0.0000\text{ bar}$
 - Predicted Brake Pressure = $0.0000\text{ bar}$
 
 #### The Physical Mystery:
 - **Measured Real Car**: Enters at **$27.28\text{ m/s}$**, accelerates under throttle ($20.7\%$ avg), and exits at **$30.33\text{ m/s}$** ($+3.06\text{ m/s}$ gain).
-- **Simulated Car**: Enters at **$27.28\text{ m/s}$**, decelerates continuously, and exits at **$23.00\text{ m/s}$** ($-4.28\text{ m/s}$ loss).
+- **Simulated Car**: Enters at **$27.28\text{ m/s}$**, decelerates continuously, and exits at **$22.68\text{ m/s}$** ($-4.28\text{ m/s}$ loss).
 
 ---
 
@@ -38,13 +38,13 @@ $$m \cdot \left(\frac{du}{dt} - r \cdot v\right) = \sum F_{x, \text{tires}} - F_
 
 | Counterfactual Case | Description | $V_x$ RMSE | Exit Speed Error | $\Delta\text{RMSE}$ vs Baseline | Energy Error |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **CF_A** | **Frozen Baseline** | **$4.4821\text{ m/s}$** | **$+7.3330\text{ m/s}$** | **$0.000\text{ m/s}$** | **$1.475\text{ MJ}$** |
-| **CF_B1** | Measured $T_{eng}$ (Nominal $gr=4.2$) | $3.7947\text{ m/s}$ | $+6.5338\text{ m/s}$ | $-0.687\text{ m/s}$ | $1.206\text{ MJ}$ |
-| **CF_B2** | Measured $T_{eng}$ (True $gr=13.585$) | $3.9915\text{ m/s}$ | $-4.5097\text{ m/s}$ | $-0.491\text{ m/s}$ | $1.647\text{ MJ}$ |
-| **CF_C** | Zero Engine Torque | $7.9255\text{ m/s}$ | $+12.9394\text{ m/s}$ | $+3.443\text{ m/s}$ | $2.430\text{ MJ}$ |
-| **CF_D** | Zero Aero Drag | $2.3649\text{ m/s}$ | $+3.8765\text{ m/s}$ | **$-2.117\text{ m/s}$** | $0.819\text{ MJ}$ |
-| **CF_E** | Zero Rolling Resistance | $4.4821\text{ m/s}$ | $+7.3330\text{ m/s}$ | $0.000\text{ m/s}$ | $1.475\text{ MJ}$ |
-| **CF_F** | Zero Grade | $2.7881\text{ m/s}$ | $+4.5761\text{ m/s}$ | **$-1.694\text{ m/s}$** | $0.972\text{ MJ}$ |
+| **CF_A** | **Frozen Baseline** | **$4.7081\text{ m/s}$** | **$+7.6564\text{ m/s}$** | **$0.000\text{ m/s}$** | **$1.543\text{ MJ}$** |
+| **CF_B1** | Measured $T_{eng}$ (Nominal $gr=4.2$) | $4.0365\text{ m/s}$ | $+6.8820\text{ m/s}$ | $-0.687\text{ m/s}$ | $1.282\text{ MJ}$ |
+| **CF_B2** | Measured $T_{eng}$ (True $gr=13.585$) | $3.6515\text{ m/s}$ | $-3.8953\text{ m/s}$ | $-0.491\text{ m/s}$ | $1.488\text{ MJ}$ |
+| **CF_C** | Zero Engine Torque | $8.0882\text{ m/s}$ | $+13.1497\text{ m/s}$ | $+3.443\text{ m/s}$ | $2.473\text{ MJ}$ |
+| **CF_D** | Zero Aero Drag | $2.4618\text{ m/s}$ | $+4.0167\text{ m/s}$ | **$-2.117\text{ m/s}$** | $0.851\text{ MJ}$ |
+| **CF_E** | Zero Rolling Resistance | $4.7081\text{ m/s}$ | $+7.6564\text{ m/s}$ | $0.000\text{ m/s}$ | $1.543\text{ MJ}$ |
+| **CF_F** | Zero Grade | $3.0425\text{ m/s}$ | $+4.9680\text{ m/s}$ | **$-1.694\text{ m/s}$** | $1.055\text{ MJ}$ |
 
 ---
 
@@ -55,3 +55,23 @@ $$m \cdot \left(\frac{du}{dt} - r \cdot v\right) = \sum F_{x, \text{tires}} - F_
    - The vehicle faces a steep **$+3.83\%$ uphill road grade** extracting $-563.4\text{ N}$ of continuous gravity retarding force.
    - The vehicle faces **$-637.2\text{ N}$ of aerodynamic drag** at $28\text{ m/s}$.
    - Because $839.3\text{ N} < (563.4\text{ N} + 637.2\text{ N} = 1200.6\text{ N})$, the simulated car has negative net acceleration and slows down by $-4.28\text{ m/s}$, while the real car produced enough tractive force ($3298.5\text{ N}$) to accelerate uphill.
+
+---
+
+### 5. Attitude Join Disclosure
+
+The ride-height join applies pitch with the opposite sign to heave, so under braking this run raises the front ride height where a car lowers it. pitch_theta is declared + = nose up at dynamic_lap_sim.py:208, and the join at 1073-1074 reads rh_f = ref_front + (heave - a_m*pitch)*1000 and rh_r = ref_rear + (heave + b_m*pitch)*1000. The same combination drives the per-corner sprung displacements at 1034-1042. This run changes none of it and gates none of it.
+
+Measured on this run's own parameters (80 bar brake from 40 m/s, straight line, 1.0 s, separate simulator instance):
+
+- pitch -1.755 deg, heave -13.743 mm
+- heave contribution to the front ride height -13.743 mm
+- pitch contribution to the front ride height +32.170 mm
+- front ride height handed to the aero map 48.427 mm, rear 5.000 mm
+- the rear value is the solver clamp, not a computed clearance: the join gives -7.151 mm there, under the map's declared floor
+
+Independent witness: the handling model carries no pitch state and maps longitudinal load transfer to corner heave instead. Under braking it gives Fz_front 6485.1 N against Fz_rear 5502.5 N, so the front gains load and the front corner goes down. It does not share this join.
+
+Aero floor: the map is AFFINE with a declared domain of 20.0 to 120.0 mm, while the solver clamps at 5.0 mm. Below the declared floor the linearisation keeps its slope, so it has no behaviour of its own there. The authored nonlinear ground-effect branch, which this run never calls, turns at 23.75 mm front ride height.
+
+What-if, not a result: Measured in a scratch copy of the tree, since discarded. Correcting the pitch sign alone, with no change to the aero map, the ride-height datum or any threshold, in the corner geometry (1034-1042), the ride-height join (1073-1074) and the pitch moment (1368-1372) together keeps the pitch mode restoring at -515.3 per rad against -510.8 at master, and the pinned Stanford baseline then diverges after about 3700 aero evaluations, roughly 3.7 s into the 9 s window, instead of completing: the front sits at the 5.0 mm clamp in 2078 of those evaluations and the rear ride height climbs past 200 mm before the tire thermal derivative raises ValueError on a non-finite slip angle. The mechanism is the one docs/physics_error_register.md:106 already names: below 20 mm the affine map keeps adding downforce as the front drops, so a corrected attitude feeds a positive-feedback bottoming collapse. No RMSE exists for the corrected model on this dataset, so this is not an alternative number.

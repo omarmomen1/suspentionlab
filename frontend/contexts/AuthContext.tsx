@@ -6,6 +6,8 @@ import { hasSessionHint } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
+import ReAuthGate from "../components/auth/ReAuthGate";
+import { loginWithPassword } from "../lib/authLogin";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -66,6 +68,20 @@ interface AuthContextValue {
    * not the same as the server refusing: a gate must never turn it into a paywall.
    */
   entitlement: EntitlementState;
+  /**
+   * What the last entitlement check actually said, when it said anything.
+   *
+   * `entitlement === "failed"` covers two different things - the server answered "no session"
+   * for a tab that held one, and the check never came back at all - and a page cannot say which
+   * from the state alone. The handling page printed "the access check did not come back" over a
+   * 401, which is a false statement about the check rather than a missing one. This carries the
+   * outcome so copy can be branched on it. Null until a check has run.
+   *
+   * THIS IS AN OUTCOME LABEL, NOT A DECISION. It is derived from what the check already computed
+   * and is for wording only. Nothing that gates access, sets a plan or writes a session may read
+   * it: the moment anything does, it becomes a second source of truth for entitlement.
+   */
+  entitlementOutcome: "profile" | "anonymous" | "session-expired" | "unanswered" | null;
   /** Re-run the entitlement check after it failed. */
   retryEntitlement: () => Promise<void>;
   sessionExpired: boolean;
@@ -114,6 +130,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionRestoredAt, setSessionRestoredAt] = useState(0);
   const markSessionRestored = useCallback(() => setSessionRestoredAt((n) => n + 1), []);
   const [entitlement, setEntitlement] = useState<EntitlementState>("loading");
+  const [entitlementOutcome, setEntitlementOutcome] = useState<
+    "profile" | "anonymous" | "session-expired" | "unanswered" | null
+  >(null);
   const didInitRef = useRef(false);
   // True once this tab has held an authenticated session. Anonymous visitors on
   // public pages must never see "Session expired".
@@ -135,6 +154,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         // Cookie-only auth: the HttpOnly sl_token cookie is sent automatically.
         const outcome = await checkEntitlement(hadSessionRef.current, fetch, resolveApiUrl("/auth/me"));
+        setEntitlementOutcome(outcome.kind);
         switch (outcome.kind) {
           case "profile": {
             // A check that started before a deliberate sign-out must not resurrect the
@@ -218,30 +238,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchMe]);
 
   const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    const res = await fetch(resolveApiUrl("/auth/login"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email, password }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.detail ?? "Login failed");
-    }
-    // Server sets HttpOnly sl_token / sl_refresh_token cookies; the token in the
-    // JSON body is intentionally NOT stored anywhere client-side.
-    const data = await res.json();
-    const userObj: AuthUser = {
-      user_id: data.user_id,
-      email: data.email,
-      name: data.name,
-      plan: data.plan ?? "FREE",
-      onboarding_complete: data.onboarding_complete ?? true,
-      is_trial: data.is_trial ?? (data.plan === "TRIAL"),
-      trial_status: data.trial_status,
-      trial_expires_at: data.trial_expires_at,
-      redirect_url: data.redirect_url,
-    };
+    // The round trip lives in lib/authLogin so it can be tested without the provider, and it
+    // resolves only with a body that proves a session. A 2xx with no user in it used to close
+    // the session-expired modal while signing nobody in: the modal closes on a resolved login,
+    // so a resolved login has to mean a session.
+    const userObj = (await loginWithPassword(
+      email,
+      password,
+      resolveApiUrl("/auth/login"),
+      resolveApiUrl("/auth/me")
+    )) as AuthUser;
     cachedUser = userObj;
     lastFetchTime = Date.now();
     hadSessionRef.current = true;
@@ -375,8 +381,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token: null, loading, entitlement, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
-      {children}
+    <AuthContext.Provider value={{ user, token: null, loading, entitlement, entitlementOutcome, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
+      {/* The page behind the modal is not a second way to sign in: while the modal is open it is
+          hidden, inert and out of the accessibility tree, so the modal holds the only credential
+          form a reader can reach. */}
+      <ReAuthGate hidden={sessionExpired}>{children}</ReAuthGate>
       {sessionExpired && <ReAuthModal />}
     </AuthContext.Provider>
   );

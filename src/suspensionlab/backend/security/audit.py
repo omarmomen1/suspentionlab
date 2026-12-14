@@ -339,7 +339,11 @@ async def record_audit_event(
                 user_agent=user_agent[:255] if user_agent else None,
                 artifact_id=artifact_id,
                 event_data=ev_data,
-                status="FAILED",
+                # A refusal-gated event that could not be written IS the refusal: the caller
+                # answered 503 and the artifact was never issued. It gets its own status so the
+                # flush cannot confuse it with a row whose replay merely failed (see
+                # process_audit_outbox).
+                status="REFUSED" if event_type in REFUSAL_GATED_EVENTS else "FAILED",
                 last_error=str(e),
                 retry_count=1,
             )
@@ -395,14 +399,62 @@ async def enqueue_audit_event(
     return entry
 
 
+# Events whose issuance is gated on the audit write itself: require_audit_event() raises
+# AuditUnavailable and the caller refuses the artifact (report generation, approval, share
+# creation). A FAILED outbox row for one of these therefore records a refusal, not a delivery
+# failure, and replaying it would write an issuance for an artifact nobody ever received.
+REFUSAL_GATED_EVENTS = frozenset({
+    "REPORT_GENERATED",
+    "REPORT_SHARED",
+    "REPORT_APPROVAL_SIGN_OFF",
+})
+
+
+async def _existing_issuance_row(db: AsyncSession, item: AuditOutbox) -> Optional[str]:
+    """The id of an audit row that already covers this entry's artifact and event, if any."""
+    if not item.artifact_id:
+        return None
+    scope = [
+        AuditLog.artifact_id == item.artifact_id,
+        AuditLog.event == item.event_type,
+    ]
+    if item.team_id is not None:
+        scope.append(AuditLog.team_id == item.team_id)
+    else:
+        scope.append(AuditLog.team_id.is_(None))
+    res = await db.execute(select(AuditLog.id).where(*scope).limit(1))
+    found = res.scalar_one_or_none()
+    return str(found) if found else None
+
+
 async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[str, int]:
     """
     Outbox Worker Flush:
     Processes pending outbox events sequentially, inserting them into the tamper-evident hash chain.
+
+    Two kinds of row arrive here and they do not mean the same thing:
+
+    * PENDING, written by enqueue_audit_event inside a transaction that committed. The event
+      happened and the row is owed to the chain; replaying it is the point of the outbox.
+    * REFUSED, written by record_audit_event's fail-safe after the audit write itself failed
+      for a refusal-gated event. That failure IS the refusal: the caller answered 503 and the
+      artifact was never issued. Replaying it would put an issuance in the ledger for something
+      nobody received, so it is dead-lettered with the reason and the refusal stays a refusal.
+    * FAILED, written by this flush when a replay threw. It means "try again", never "refused".
+      Before this, the flush also wrote FAILED, so a genuine PENDING entry whose replay hit a
+      transient error was indistinguishable from a refusal on the next pass and was dead-lettered
+      as one: no audit row was ever written for an artifact that had been issued, and the reason
+      recorded was false. The status is captured when the entry is read, and a replay failure now
+      leaves a gated entry PENDING, so the two writers can no longer be confused. Rows written by
+      the old fail-safe (FAILED, refusal-gated) keep their old meaning and are still dead-lettered.
+
+    Before either path writes anything, an issuance row that already exists for the same
+    artifact and event counts as covering the entry, so a retry that succeeded through the
+    live path is not doubled by the stale outbox row it left behind.
     """
     stmt = (
         select(AuditOutbox)
-        .where(AuditOutbox.status.in_(["PENDING", "FAILED"]))
+        .where(AuditOutbox.status.in_(["PENDING", "FAILED", "REFUSED"]))
         .where(AuditOutbox.retry_count < AuditOutbox.max_retries)
         .order_by(asc(AuditOutbox.created_at))
         .limit(max_batch)
@@ -413,9 +465,41 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
     processed_count = 0
     failed_count = 0
     dead_letter_count = 0
+    refused_count = 0
+    duplicate_count = 0
 
     for item in entries:
+        # Read once, before anything in this pass can write to it. A refusal is a fact about the
+        # row as it was found; what this pass does to it must not turn a retry into a refusal.
+        status_on_entry = item.status
         try:
+            if item.event_type in REFUSAL_GATED_EVENTS:
+                covered_by = await _existing_issuance_row(db, item)
+                if covered_by:
+                    # The retry went out through the live path and wrote its own row.
+                    item.status = "PROCESSED"
+                    item.processed_at = datetime.now(timezone.utc)
+                    item.last_error = (
+                        f"duplicate: audit record {covered_by} already covers this artifact "
+                        f"and event; nothing written"
+                    )
+                    duplicate_count += 1
+                    await db.commit()
+                    continue
+                if status_on_entry in ("REFUSED", "FAILED"):
+                    # The artifact was refused, so there is nothing to attest to. FAILED is the
+                    # old fail-safe's spelling of the same fact, kept for rows written before
+                    # the two writers were separated; this pass never sets it on a gated entry.
+                    item.status = "DEAD_LETTER"
+                    item.last_error = (
+                        f"refused: {item.event_type} for artifact {item.artifact_id!r} was never "
+                        f"issued (the audit write failed and the caller was refused), so this "
+                        f"entry has no issuance to record"
+                    )
+                    refused_count += 1
+                    await db.commit()
+                    continue
+
             await record_audit_event(
                 db=db,
                 event_type=item.event_type,
@@ -437,6 +521,12 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
             if item.retry_count >= item.max_retries:
                 item.status = "DEAD_LETTER"
                 dead_letter_count += 1
+            elif item.event_type in REFUSAL_GATED_EVENTS:
+                # A gated entry that failed here failed to replay; it was not refused. Leaving it
+                # PENDING keeps it out of the refusal branch on the next pass, which is the whole
+                # bug: FAILED used to mean both "try again" and "never issued".
+                item.status = "PENDING"
+                failed_count += 1
             else:
                 item.status = "FAILED"
                 failed_count += 1
@@ -446,6 +536,8 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
         "processed": processed_count,
         "failed": failed_count,
         "dead_letter": dead_letter_count,
+        "refused": refused_count,
+        "duplicate": duplicate_count,
     }
 
 
@@ -634,7 +726,24 @@ async def _space_chain_status(db: AsyncSession, space: tuple[str, str | None]) -
     expected_prev = "GENESIS"
     for seq, row_hash, prev_hash in rows:
         seq_int = int(seq or 0)
-        if seq_int != expected_seq:
+        if seq_int < expected_seq:
+            # The number this row carries was already taken. A gap means a row is missing;
+            # this means two writers appended at the same sequence number, and the two
+            # branches cannot both be the chain. Reporting it as a gap would read as a
+            # deleted row, which is a different finding with a different consequence.
+            return {
+                "status": "BROKEN",
+                "error": "SEQUENCE_FORK_DETECTED",
+                "sequence_number": seq_int,
+                "expected_sequence": expected_seq,
+                "records": len(rows),
+                "message": (
+                    f"Two rows share sequence number {seq_int} in this sequence space: the "
+                    "chain has forked. That is two writers taking the same number, not a "
+                    "missing row."
+                ),
+            }
+        if seq_int > expected_seq:
             return {
                 "status": "BROKEN",
                 "error": "SEQUENCE_GAP_DETECTED",
@@ -768,7 +877,8 @@ async def verify_audit_scope_detailed(
                 failed_sequence_number=status.get("sequence_number"),
                 expected_sequence=status.get("expected_sequence"),
                 sequence_space=_space_label(space),
-                message="The ledger's own sequence chain is broken; this is not a scoping artifact.",
+                message=status.get("message")
+                or "The ledger's own sequence chain is broken; this is not a scoping artifact.",
             )
         seqs = [int(r.get("sequence_number") or 0) for r in ordered if _sequence_space(r) == space]
         if seqs:
@@ -865,3 +975,30 @@ verify_audit_merkle_chain = verify_audit_hash_chain
 
 
 
+
+
+class AuditUnavailable(RuntimeError):
+    """The governance audit record could not be written.
+
+    A signed report, an approval or a share with no audit row is a governance claim with no
+    record behind it, so the artifact is not issued.
+    """
+
+
+async def require_audit_event(db: AsyncSession, site: str = "unspecified", **kwargs: Any) -> None:
+    """Write an audit record or raise AuditUnavailable. Never swallow the failure.
+
+    ``site`` names the call site for the log line, so a refusal that starts firing daily is
+    visible in the logs before anyone reports it as a broken button.
+    """
+    try:
+        await record_audit_event(db=db, **kwargs)
+    except Exception as exc:  # noqa: BLE001 - any failure here means no record exists
+        logger.error(
+            "audit refusal at %s: %s could not be written (%s); the artifact was not issued",
+            site,
+            kwargs.get("event_type"),
+            exc,
+            exc_info=True,
+        )
+        raise AuditUnavailable(site) from exc

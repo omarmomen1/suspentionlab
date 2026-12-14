@@ -8,6 +8,7 @@ from suspensionlab.apexsim.truth_registry import (
     ConfidenceTier,
     ManifestValidation,
     MissingQuantityError,
+    OPTIONAL_QUANTITIES,
     Provenance,
     Quantity,
     SI_UNITS,
@@ -118,3 +119,39 @@ def test_overrides_do_not_mutate_the_original():
     assert manifest.run_hash() == original_hash
     with pytest.raises(UnitError):
         manifest.with_overrides({"mass_kg": measured(250.0, "g", "wrong unit")})
+
+
+def test_checked_quantities_counts_only_what_the_car_states():
+    """The counter is what the car carries, not what the registry knows about.
+
+    The two installation ratios are optional and are skipped from the missing list when
+    a car does not state them, which left them counted as checked anyway. The app
+    renders this number as "N checked", so it was telling the reader that two
+    quantities had been checked on exactly the cars that gained nothing from them.
+    """
+    full = _manifest(Provenance.MEASURED)
+    optional = {name: full.quantities[name] for name in OPTIONAL_QUANTITIES}
+    without = full.model_copy(
+        update={"quantities": {k: v for k, v in full.quantities.items() if k not in optional}}
+    )
+
+    none_stated = without.validate_manifest()
+    one_stated = without.model_copy(
+        update={
+            "quantities": {
+                **without.quantities,
+                **{name: optional[name] for name in OPTIONAL_QUANTITIES[:1]},
+            }
+        }
+    ).validate_manifest()
+    both_stated = full.validate_manifest()
+
+    # A car stating no ratio reads the counter it read before the quantity existed:
+    # every registered quantity that is not optional, and nothing for the two it lacks.
+    assert none_stated.checked_quantities == len([n for n in SI_UNITS if n not in optional])
+    # Each ratio a car states is one more checked quantity, and only that.
+    assert one_stated.checked_quantities == none_stated.checked_quantities + 1
+    assert both_stated.checked_quantities == none_stated.checked_quantities + len(optional)
+    # Absent ones stay out of the missing list too, so a car that states no ratio still
+    # behaves exactly as it did before the quantity existed.
+    assert not set(optional) & set(none_stated.missing_quantities)

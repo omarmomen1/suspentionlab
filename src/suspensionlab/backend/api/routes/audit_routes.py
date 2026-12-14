@@ -63,6 +63,11 @@ class VerificationResult(BaseModel):
     # sequence numbers between this account's rows belong to other accounts, and the
     # state of the whole sequence space the rows were written into.
     scope: Optional[dict] = None
+    # One sentence saying what a valid chain does and does not prove. A hash chain is a
+    # statement about the rows it contains; it is silent about an issuance that never got a
+    # row, which is a loss this system can produce (a refused audit write, then a dead-lettered
+    # outbox row). Carried on the response so the page cannot show "valid" without it.
+    attestation: Optional[str] = None
 
 
 class OutboxStatusResponse(BaseModel):
@@ -70,6 +75,10 @@ class OutboxStatusResponse(BaseModel):
     processed: int
     failed: int
     dead_letter: int
+    # A refusal is its own state, written by record_audit_event's fail-safe for an event whose
+    # caller refused the artifact. Counting only FAILED/DEAD_LETTER hid every refusal: the
+    # endpoint reported a clean outbox while a customer-visible refusal waited to be dead-lettered.
+    refused: int
     healthy: bool
 
 
@@ -77,6 +86,11 @@ class OutboxStatusResponse(BaseModel):
 # Team Pass account was refused by construction even though the pricing page
 # sells "Audit logs & REST API access" for that tier.
 _AUDIT_PLANS = {"ENTERPRISE", "TEAM", "PRO"}
+
+# How many rows one export may contain. The cap is a product decision, not a technical one, and
+# it is recorded as such in docs/ENTERPRISE_ROADMAP.md (B-6). Until it is decided, the export
+# says how many rows it left out rather than presenting the capped set as the whole ledger.
+_EXPORT_ROW_CAP = 2000
 
 
 def _require_enterprise(user: UserContext, action: str) -> None:
@@ -238,15 +252,27 @@ async def verify_chain(
 
     is_valid, details = await verify_audit_db_chain_detailed(db, team_id=team_id_str, user_id=user_id_str)
     now_str = datetime.now(timezone.utc).isoformat()
+    total_records = details.get("total_records", 0)
+    attestation = (
+        f"Integrity verified over {total_records} records. This does not attest that every "
+        "issued artifact has a record: a report or share can be issued while its audit write "
+        "fails, and a chain is silent about what it does not contain."
+        if is_valid
+        else (
+            f"Integrity could not be verified over the {total_records} records checked. That "
+            "check would not attest that every issued artifact has a record either."
+        )
+    )
 
     return VerificationResult(
         chain_integrity="VERIFIED_VALID" if is_valid else "TAMPER_DETECTED",
         is_valid=is_valid,
-        total_records=details.get("total_records", 0),
+        total_records=total_records,
         head_hash=details.get("head_hash"),
         error_details=details if not is_valid else None,
         verified_at=now_str,
         scope=details.get("scope"),
+        attestation=attestation,
     )
 
 
@@ -255,7 +281,14 @@ async def get_outbox_status(
     user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
-    """Inspect transactional outbox health metrics (pending, processed, failed, dead-letter)."""
+    """Inspect transactional outbox health metrics.
+
+    Counts pending, processed, failed, dead-letter and refused rows. ``healthy`` is false when
+    anything needs a human: a failed replay, a dead-letter, or a refusal waiting for the next
+    flush. Pending rows do not count against it - an entry waiting for its first replay is the
+    outbox working, not a fault - but nothing flushes automatically (only POST /outbox/flush
+    calls the worker function), so a large pending count is worth reading as well.
+    """
     _require_enterprise(user, "Outbox status")
 
     async def _count_status(s: str) -> int:
@@ -267,13 +300,15 @@ async def get_outbox_status(
     processed = await _count_status("PROCESSED")
     failed = await _count_status("FAILED")
     dead_letter = await _count_status("DEAD_LETTER")
+    refused = await _count_status("REFUSED")
 
     return OutboxStatusResponse(
         pending=pending,
         processed=processed,
         failed=failed,
         dead_letter=dead_letter,
-        healthy=(dead_letter == 0 and failed == 0),
+        refused=refused,
+        healthy=(dead_letter == 0 and failed == 0 and refused == 0),
     )
 
 
@@ -300,9 +335,16 @@ async def export_audit_logs(
     user: UserContext = Depends(require_permission(Permission.AUDIT_READ)),
     db: AsyncSession = Depends(get_db_dependency),
 ):
-    """Export cryptographically verifiable tamper-evident audit records in CSV or JSON format."""
+    """Export cryptographically verifiable tamper-evident audit records in CSV or JSON format.
+
+    The export is capped at _EXPORT_ROW_CAP rows, ordered by sequence ascending, so the rows it
+    leaves out are the most recent ones. Both formats therefore state the counts: how many rows
+    the filters match before the cap, how many are in the file, and whether the cap bit. An
+    export that silently drops the newest records while reporting itself as the total is worse
+    than no export, because it is the artifact someone hands to a customer.
+    """
     _require_enterprise(user, "Audit log export")
-    query = await _scoped_query(
+    base_query = await _scoped_query(
         user, db,
         search=search,
         event_type=event_type,
@@ -310,9 +352,13 @@ async def export_audit_logs(
         start_time=start_time,
         end_time=end_time,
     )
-    query = query.order_by(asc(AuditLog.sequence_number), asc(AuditLog.timestamp)).limit(2000)
+    # Counted before the cap, so the file can say what it left out. Same filters, same scope.
+    count_res = await db.execute(select(func.count()).select_from(base_query.subquery()))
+    rows_in_ledger = int(count_res.scalar() or 0)
+    query = base_query.order_by(asc(AuditLog.sequence_number), asc(AuditLog.timestamp)).limit(_EXPORT_ROW_CAP)
     res = await db.execute(query)
     logs = res.scalars().all()
+    truncated = len(logs) < rows_in_ledger
 
     # Verify cryptographic integrity of the rows this export contains
     team_id_str = str(user.team_id) if getattr(user, "team_id", None) else None
@@ -351,7 +397,16 @@ async def export_audit_logs(
 
         data = {
             "chain_integrity": integrity_status,
-            "total_records": len(logs),
+            # What the stamp covers, said plainly: the caller's whole scope, not the filtered
+            # rows in this file. A filtered export must not read as per-row provenance.
+            "chain_verified_scope": (
+                f"Chain verified over the caller's whole scope "
+                f"({details.get('total_records', 0)} records), not over the {len(logs)} rows "
+                f"this export contains."
+            ),
+            "rows_in_ledger": rows_in_ledger,
+            "records_exported": len(logs),
+            "truncated": truncated,
             "head_hash": details.get("head_hash"),
             "verification_algorithm": "SHA-256 Tamper-Evident Hash Chain",
             "exported_at": datetime.now(timezone.utc).isoformat(),
@@ -364,8 +419,14 @@ async def export_audit_logs(
         writer = csv.writer(output)
         writer.writerow([
             "Sequence #", "ID", "Event", "User ID", "Team ID", "Artifact ID", "IP", "Timestamp",
-            "Previous Hash (SHA-256)", "Record Hash (SHA-256)", "Chain Integrity"
+            "Previous Hash (SHA-256)", "Record Hash (SHA-256)", "Chain Integrity (scope)"
         ])
+        # The stamp describes the chain verification, which covers the caller's whole scope. It
+        # is repeated per row because CSV has one place to put it, so it names its own scope
+        # rather than reading as a per-row verdict on a filtered export.
+        scope_stamp = (
+            f"{integrity_status} over {details.get('total_records', 0)} in-scope records"
+        )
         for l in logs:
             writer.writerow([
                 l.sequence_number or 1,
@@ -378,7 +439,7 @@ async def export_audit_logs(
                 l.timestamp.isoformat() if l.timestamp else "",
                 l.previous_hash or "GENESIS",
                 l.hash or "",
-                integrity_status,
+                scope_stamp,
             ])
         output.seek(0)
         return StreamingResponse(
@@ -388,6 +449,9 @@ async def export_audit_logs(
                 "Content-Disposition": "attachment; filename=audit_export.csv",
                 "X-Audit-Chain-Integrity": integrity_status,
                 "X-Audit-Head-Hash": details.get("head_hash") or "",
+                "X-Audit-Rows-Exported": str(len(logs)),
+                "X-Audit-Rows-In-Ledger": str(rows_in_ledger),
+                "X-Audit-Truncated": "true" if truncated else "false",
             },
         )
 

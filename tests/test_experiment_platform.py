@@ -178,7 +178,10 @@ async def test_multi_objective_pareto_batch_optimization(authenticated_client: A
     assert resp.status_code == 200
     data = resp.json()
 
-    assert data["total_evaluated"] == 16  # 4 x 4
+    # Every combination of the two ranges the request asked for.
+    assert data["total_evaluated"] == (
+        payload["param_ranges"]["k_s"][2] * payload["param_ranges"]["c"][2]
+    )
     assert data["feasible_count"] > 0
     assert data["pareto_optimal_count"] > 0
     assert len(data["candidates"]) == data["feasible_count"]

@@ -2,7 +2,7 @@
 // Full Car Page
 
 "use client";
-import { fullCarCornerLabel, FULL_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
+import { FULL_CAR_BASIS, fullCarCornerLabel, FULL_CAR_BASIS_NOTE } from "../../lib/axleCornerLabels";
 import { decideProfileLoad } from "../../lib/profileLoad";
 import { useState, useRef, Suspense, useMemo, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
@@ -11,6 +11,30 @@ import { useJobPolling } from "../../hooks/useJobPolling";
 import { promptModal } from "../../components/sim/ModalHost";
 import { FULL_CAR_MASS_INPUT_LABEL, fullCarMassNote, fullCarTotalMassKg } from "../../lib/fullCarMass";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
+import { useFieldProvenance } from "../../hooks/useFieldProvenance";
+import { keysCarriedBy } from "../../lib/numberProvenance";
+
+/** The full-car inputs that carry a provenance badge. */
+type FullCarNumberKey =
+  | "m_s" | "I_x" | "I_y" | "L" | "weight_dist"
+  | "m_uf" | "k_sf" | "c_f" | "k_arb_f" | "tw_f"
+  | "m_ur" | "k_sr" | "c_r" | "k_arb_r" | "tw_r"
+  | "speed_kph" | "p_amp";
+
+const FULL_CAR_KEYS: FullCarNumberKey[] = [
+  "m_s", "I_x", "I_y", "L", "weight_dist",
+  "m_uf", "k_sf", "c_f", "k_arb_f", "tw_f",
+  "m_ur", "k_sr", "c_r", "k_arb_r", "tw_r",
+  "speed_kph", "p_amp",
+];
+
+/**
+ * Why an untouched full-car input is labelled ASSUMED_DEFAULT: these are the
+ * page's own generic 7-DOF example car, not a measurement of any particular
+ * car. Loading a saved setup or a preset records that source instead.
+ */
+const FULL_CAR_DEFAULT_ORIGIN_REASON =
+  "generic 7-DOF example car in app/full-car/page.tsx (1200 kg, Ix 400 / Iy 1800 kg m^2, 2.6 m wheelbase, 50/50, 30/35 kN/m springs). Not a measurement of your car.";
 
 import {
   Play, Settings2, AlertTriangle,
@@ -51,6 +75,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useClearEndedSession } from "../../hooks/useClearEndedSession";
 
 import ModelValidity, { ValidityReport, resolveValidityTier } from "../../components/ModelValidity";
+import { evaluateFullCarValidity as evaluateFullCarValidityReport } from "../../lib/fullCarValidity";
 import Plot from "../../components/sim/Plot";
 import KPICard from "../../components/sim/KPICard";
 import PlotBox from "../../components/sim/PlotBox";
@@ -59,6 +84,19 @@ import { maxOf, minOf } from "../../lib/array";
 import EmptyState from "../../components/v2/EmptyState";
 import FourFootprintsSVG from "../../components/v2/instruments/FourFootprintsSVG";
 import type { FullCarLoadParams } from "../../lib/v2/phase4";
+import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
+
+import { arbRateLabel } from "../../lib/arbRateAxis";
+
+/** The full-car solver takes k_arb_f and k_arb_r at the wheel, and the field is quoted in
+ *  ARB_WHEEL_RATE_UNIT; lib/units.ts documents the other quantity that also travels as an
+ *  "ARB rate" (roll stiffness, Nm/rad), which this page does not take. */
+export const fullCarArbLabel = (axle: "Front" | "Rear") => `${axle} ${arbRateLabel("wheel")}`;
+
+/** full_car.py models four corners and applies the motion ratio (its heave stiffness is
+ *  2(k_sf + k_sr) MR^2), so the spring field is a rate at the spring seat, per corner. */
+export const fullCarSpringRateLabel = (axle: "Front" | "Rear") =>
+  `${axle} Spring Rate (${FULL_CAR_BASIS}, ${SPRING_RATE_AXIS_TEXT.seat})`;
 
 // One WebGL canvas on this route, loaded only in the browser.
 const AttitudeModel3D = dynamic(() => import("../../components/v2/instruments/AttitudeModel3D"), {
@@ -66,7 +104,7 @@ const AttitudeModel3D = dynamic(() => import("../../components/v2/instruments/At
   loading: () => <p className="text-xs text-[#8a909a] m-0">Loading 3D view</p>,
 });
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 const TABS = [
   { label: "Footprints & Attitude", icon: GitBranch },
@@ -271,6 +309,19 @@ function FullCarDashboard() {
     tw_f: 1.6, tw_r: 1.6, speed_kph: 72.0, p_amp: 0.05
   });
 
+  // Where each editable number came from. The page's own note already says the car is a
+  // generic example; this puts that statement on each number, and records a saved setup
+  // or a preset as the source when one is loaded.
+  const fieldOrigin = useFieldProvenance(FULL_CAR_DEFAULT_ORIGIN_REASON);
+  const paramProps = (key: FullCarNumberKey) => ({
+    provenance: fieldOrigin.origin(key).kind,
+    provenanceReason: fieldOrigin.origin(key).reason,
+    onChange: (v: number) => {
+      fieldOrigin.markEdited(key);
+      setParams((prev: any) => ({ ...prev, [key]: v }));
+    },
+  });
+
   // The status bar names one vehicle for the workspace; this page loads its own
   // 7-DOF parameter set, so the header names what this studio actually runs.
   const { setPageVehicle } = useWorkspace();
@@ -300,6 +351,12 @@ function FullCarDashboard() {
         }
         if (data.params) {
           setParams((prev: any) => ({ ...prev, ...data.params }));
+          // Only the fields the saved setup actually carried are the user's own. A profile
+          // saved before a field existed leaves that field on its default, and marking it
+          // YOURS would claim a number the record never held.
+          for (const key of keysCarriedBy(data.params, FULL_CAR_KEYS)) {
+            fieldOrigin.markFromUserRecord(key, `loaded from your saved setup "${data.name}" in the Garage`);
+          }
           showToast(`Loaded "${data.name}" from Garage`, "success");
         }
       })
@@ -316,41 +373,17 @@ function FullCarDashboard() {
     };
   };
 
-  const evaluateFullCarValidity = (res: FullCarResults): ValidityReport => {
-    const maxRollDeg = res.phi ? Math.max(...res.phi.map(p => Math.abs(p * 180 / Math.PI))) : 0;
-    const maxPitchDeg = res.theta ? Math.max(...res.theta.map(t => Math.abs(t * 180 / Math.PI))) : 0;
-    const heaveAccel = res.rms_heave_accel ?? 0;
-    
-    const checks: ValidityReport["checks"] = [
-      {
-        label: "Roll Angle Domain (< 8°)",
-        status: maxRollDeg < 5 ? "pass" : maxRollDeg < 8 ? "warn" : "fail",
-        detail: `Peak roll = ${maxRollDeg.toFixed(2)}° (Linear multi-body suspension assumption)`,
-      },
-      {
-        label: "Pitch Angle Domain (< 6°)",
-        status: maxPitchDeg < 4 ? "pass" : maxPitchDeg < 6 ? "warn" : "fail",
-        detail: `Peak pitch = ${maxPitchDeg.toFixed(2)}° (Small-angle LTI kinematic validity)`,
-      },
-      {
-        label: "Heave Comfort (ISO 2631)",
-        status: heaveAccel < 0.5 ? "pass" : heaveAccel < 1.2 ? "warn" : "fail",
-        detail: `RMS Heave = ${heaveAccel.toFixed(3)} m/s²`,
-      },
-    ];
-
-    const passCount = checks.filter(c => c.status === "pass").length;
-    const warnCount = checks.filter(c => c.status === "warn").length;
-    const score = Math.round((passCount * 100 + warnCount * 50) / checks.length);
-    const band = score >= 80 ? "High" : score >= 50 ? "Medium" : "Low";
-
-    return {
-      score,
-      band,
-      summary: "7-DOF Full Car Multi-Body LTI State-Space Verification",
-      checks,
-    };
-  };
+  const evaluateFullCarValidity = (res: FullCarResults): ValidityReport =>
+    evaluateFullCarValidityReport({
+      // An absent channel is null, not zero: `res.phi ? ... : 0` used to report 0.00° of roll for a
+      // response that carried no roll at all, and 0.00° is a pass.
+      peakRollDeg: res.phi ? Math.max(...res.phi.map((p) => Math.abs((p * 180) / Math.PI))) : null,
+      peakPitchDeg: res.theta ? Math.max(...res.theta.map((t) => Math.abs((t * 180) / Math.PI))) : null,
+      rmsHeaveAccel:
+        typeof res.rms_heave_accel === "number" && Number.isFinite(res.rms_heave_accel)
+          ? res.rms_heave_accel
+          : null,
+    });
 
   const runSimulation = async () => {
     setIsRunning(true);
@@ -573,6 +606,9 @@ function FullCarDashboard() {
                   const found = FULL_CAR_PRESETS.find((p) => p.id === e.target.value);
                   if (found) {
                     setParams({ ...found.params });
+                    for (const key of FULL_CAR_KEYS) {
+                      fieldOrigin.markAssumed(key, `example preset "${found.name}" in app/full-car/page.tsx`);
+                    }
                     showToast(`Loaded 7-DOF preset: ${found.name}`, "success");
                   }
                 }}
@@ -586,31 +622,31 @@ function FullCarDashboard() {
               </select>
             </div>
             <ParamSection title="Inertia">
-              <ParameterInput label={FULL_CAR_MASS_INPUT_LABEL} val={params.m_s} unit="kg" min={1} onChange={(v) => setParams({ ...params, m_s: v })} />
+              <ParameterInput label={FULL_CAR_MASS_INPUT_LABEL} val={params.m_s} unit="kg" min={1} {...paramProps("m_s")} />
               <p className="text-xs text-gray-500 -mt-2" data-testid="fcar-total-mass-note">{fullCarMassNote(params)}</p>
-              <ParameterInput label="Roll Inertia Ix" val={params.I_x} unit="kg·m²" min={1} onChange={(v) => setParams({ ...params, I_x: v })} />
-              <ParameterInput label="Pitch Inertia Iy" val={params.I_y} unit="kg·m²" min={1} onChange={(v) => setParams({ ...params, I_y: v })} />
-              <ParameterInput label="Wheelbase L" val={params.L} unit="m" step={0.1} min={0.1} onChange={(v) => setParams({ ...params, L: v })} />
-              <ParameterInput label="Weight Dist (F)" val={params.weight_dist} unit="%" step={1} min={10} onChange={(v) => setParams({ ...params, weight_dist: v })} />
+              <ParameterInput label="Roll Inertia Ix" val={params.I_x} unit="kg·m²" min={1} {...paramProps("I_x")} />
+              <ParameterInput label="Pitch Inertia Iy" val={params.I_y} unit="kg·m²" min={1} {...paramProps("I_y")} />
+              <ParameterInput label="Wheelbase L" val={params.L} unit="m" step={0.1} min={0.1} {...paramProps("L")} />
+              <ParameterInput label="Weight Dist (F)" val={params.weight_dist} unit="%" step={1} min={10} {...paramProps("weight_dist")} />
             </ParamSection>
             <ParamSection title="Front Axle">
               <p className="text-xs text-gray-400" data-testid="full-car-basis-note">{FULL_CAR_BASIS_NOTE}</p>
-              <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_uf} unit="kg" onChange={(v) => setParams({ ...params, m_uf: v })} />
-              <ParameterInput label={fullCarCornerLabel("Spring Rate")} val={params.k_sf} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sf: v })} />
-              <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_f} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_f: v })} />
-              <ParameterInput label="Anti-Roll Bar" val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} onChange={(v) => setParams({ ...params, k_arb_f: v })} />
-              <ParameterInput label="Track Width" val={params.tw_f} unit="m" step={0.05} onChange={(v) => setParams({ ...params, tw_f: v })} />
+              <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_uf} unit="kg" {...paramProps("m_uf")} />
+              <ParameterInput label={fullCarSpringRateLabel("Front")} val={params.k_sf} unit="N/m" step={500} {...paramProps("k_sf")} />
+              <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_f} unit="N·s/m" step={50} {...paramProps("c_f")} />
+              <ParameterInput label={fullCarArbLabel("Front")} val={params.k_arb_f} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_f")} />
+              <ParameterInput label="Track Width" val={params.tw_f} unit="m" step={0.05} {...paramProps("tw_f")} />
             </ParamSection>
             <ParamSection title="Rear Axle">
-              <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_ur} unit="kg" onChange={(v) => setParams({ ...params, m_ur: v })} />
-              <ParameterInput label={fullCarCornerLabel("Spring Rate")} val={params.k_sr} unit="N/m" step={500} onChange={(v) => setParams({ ...params, k_sr: v })} />
-              <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_r} unit="N·s/m" step={50} onChange={(v) => setParams({ ...params, c_r: v })} />
-              <ParameterInput label="Anti-Roll Bar" val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} onChange={(v) => setParams({ ...params, k_arb_r: v })} />
-              <ParameterInput label="Track Width" val={params.tw_r} unit="m" step={0.05} onChange={(v) => setParams({ ...params, tw_r: v })} />
+              <ParameterInput label={fullCarCornerLabel("Unsprung Mass")} val={params.m_ur} unit="kg" {...paramProps("m_ur")} />
+              <ParameterInput label={fullCarSpringRateLabel("Rear")} val={params.k_sr} unit="N/m" step={500} {...paramProps("k_sr")} />
+              <ParameterInput label={fullCarCornerLabel("Damping")} val={params.c_r} unit="N·s/m" step={50} {...paramProps("c_r")} />
+              <ParameterInput label={fullCarArbLabel("Rear")} val={params.k_arb_r} unit={ARB_WHEEL_RATE_UNIT} step={100} {...paramProps("k_arb_r")} />
+              <ParameterInput label="Track Width" val={params.tw_r} unit="m" step={0.05} {...paramProps("tw_r")} />
             </ParamSection>
             <ParamSection title="Environment">
-              <ParameterInput label="Speed" val={params.speed_kph} unit="km/h" step={1} min={0} onChange={(v) => setParams({ ...params, speed_kph: v })} />
-              <ParameterInput label="Step Height" val={params.p_amp} unit="m" step={0.01} onChange={(v) => setParams({ ...params, p_amp: v })} />
+              <ParameterInput label="Speed" val={params.speed_kph} unit="km/h" step={1} min={0} {...paramProps("speed_kph")} />
+              <ParameterInput label="Step Height" val={params.p_amp} unit="m" step={0.01} {...paramProps("p_amp")} />
             </ParamSection>
           </div>
             </div>

@@ -14,6 +14,10 @@ import { DURABILITY_INVENTORY, DURABILITY_PANELS } from "../../components/studio
 import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useAuth } from "../../contexts/AuthContext";
+import { springRateLabel } from "../../lib/springRateAxis";
+
+/** The durability model converts with k_w = k_s * MR^2 (physics/quarter_car.py:220), so this is a seat rate. */
+export const DURABILITY_SPRING_RATE_LABEL = springRateLabel("seat");
 
 const ROAD_CLASSES = [
   { value: "A", label: "A — Perfect Highway",    desc: "Motorway, brand-new asphalt" },
@@ -144,7 +148,7 @@ function DurabilityDashboard() {
     { label: "Road class", value: `ISO 8608 ${result.road_class}` },
     { label: "Speed", value: fmt(result.speed_kph, 0), unit: "km/h" },
     { label: "Sprung mass", value: fmt(params.m_s, 0), unit: "kg" },
-    { label: "Spring rate", value: fmt(params.k_s, 0), unit: "N/m" },
+    { label: DURABILITY_SPRING_RATE_LABEL, value: fmt(params.k_s, 0), unit: "N/m" },
     { label: "Damping", value: fmt(params.c, 0), unit: "Ns/m" },
   ] : [];
 
@@ -209,7 +213,7 @@ function DurabilityDashboard() {
             <ParamGroup title="Vehicle">
               <ParamInput id="dur-m-s" label="Sprung mass" unit="kg" step={10} value={params.m_s} onChange={(v) => setParams(p => ({ ...p, m_s: v }))} />
               <ParamInput id="dur-m-u" label="Unsprung mass" unit="kg" step={1} value={params.m_u} onChange={(v) => setParams(p => ({ ...p, m_u: v }))} />
-              <ParamInput id="dur-k-s" label="Spring rate" unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams(p => ({ ...p, k_s: v }))} />
+              <ParamInput id="dur-k-s" label={DURABILITY_SPRING_RATE_LABEL} unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams(p => ({ ...p, k_s: v }))} />
               <ParamInput id="dur-c" label="Damping" unit="Ns/m" step={50} value={params.c} onChange={(v) => setParams(p => ({ ...p, c: v }))} />
               <ParamInput id="dur-k-t" label="Tire stiffness" unit="N/m" step={10000} value={params.k_t} onChange={(v) => setParams(p => ({ ...p, k_t: v }))} />
               <ParamInput id="dur-mr" label="Motion ratio" unit="" step={0.05} value={params.MR} onChange={(v) => setParams(p => ({ ...p, MR: v }))} />

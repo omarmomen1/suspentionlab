@@ -167,11 +167,18 @@ class OptimizationResponse(BaseModel):
 
 
 class QuarterCarKPIs(BaseModel):
-    """Lightweight subset of QuarterCarResult used purely for analytics."""
+    """Lightweight subset of QuarterCarResult used purely for analytics.
+
+    rms_body_accel_wk is Optional because the Wk-weighted acceleration is a
+    different number from rms_body_accel (unweighted) and a caller may not have
+    it. When it is absent the report says which rules it could not check rather
+    than scoring a zero in its place; see analytics/race_engineer.py.
+    """
     f_n_s: float
     f_n_u: float
     zeta_s: Optional[float] = None
     rms_body_accel: float
+    rms_body_accel_wk: Optional[float] = None
     peak_susp_travel: float
     peak_transmissibility: float
     freq_at_peak_tx: float
@@ -191,9 +198,34 @@ class RecommendationSchema(BaseModel):
     confidence: float
 
 
+def _evaluation_complete(complete: bool, not_evaluated: List[str]) -> bool:
+    """A response that names something it could not evaluate is not complete.
+
+    The word is `complete`, the flag /telemetry/sessions already carries
+    (routes/telemetry_routes.py: `"complete": unavailable is None`), so a client
+    that reads one of them does not need a second vocabulary for the other. It
+    defaults to True for a response that evaluated everything and is forced
+    False whenever not_evaluated is non-empty, so the boolean and the list can
+    never tell a caller different things.
+    """
+    return complete and not not_evaluated
+
+
 class RaceEngineerResponse(BaseModel):
     critical_flags: bool
     recommendations: List[RecommendationSchema]
+    # Rules the report could not evaluate because an input was not supplied.
+    # Empty means every rule in the report ran. A caller must not have to read a
+    # shorter recommendation list as a clean bill of health.
+    not_evaluated: List[str] = Field(default_factory=list)
+    # False when not_evaluated is non-empty. A client that only wants to know
+    # whether the answer is whole can read this and nothing else.
+    complete: bool = True
+
+    @model_validator(mode="after")
+    def _complete_matches_the_list(self) -> "RaceEngineerResponse":
+        self.complete = _evaluation_complete(self.complete, self.not_evaluated)
+        return self
 
 
 class VerdictRequest(BaseModel):
@@ -209,6 +241,16 @@ class VerdictResponse(BaseModel):
     action: str
     score: int
     score_label: str
+    # Rules the verdict could not apply because an input was not supplied. Empty
+    # means every rule in the score ran.
+    not_evaluated: List[str] = Field(default_factory=list)
+    # False when not_evaluated is non-empty; see RaceEngineerResponse.complete.
+    complete: bool = True
+
+    @model_validator(mode="after")
+    def _complete_matches_the_list(self) -> "VerdictResponse":
+        self.complete = _evaluation_complete(self.complete, self.not_evaluated)
+        return self
 
 
 class HalfCarResultSchema(BaseModel):

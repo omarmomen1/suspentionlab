@@ -26,7 +26,7 @@ import { GRID, INK, LIME, limeLayout } from "../../lib/chartTheme";
 
 const nf = (v: number, d: number) => new Intl.NumberFormat("en-US", { maximumFractionDigits: d, minimumFractionDigits: d }).format(v);
 const LIME_SCALE: [number, string][] = [[0, "#10140a"], [1, LIME]];
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 /** Units for the axis names, so the edge warning can name the bound it sits on. */
 const VAR_UNITS: Record<string, string> = {
@@ -112,7 +112,7 @@ function SensitivitySweepDashboard() {
       }
     } catch (err) {
       console.error(err);
-      setResults({ error: true, ...(isNetworkFailure(err) ? networkProblem("The sweep request did not come back from the server, so there is no result. Check your connection and retry.") : { message: "The sweep request failed. Check your connection and try again." }) });
+      setResults({ error: true, ...(isNetworkFailure(err) ? networkProblem() : { message: "The sweep request failed, so there is no result." }) });
       setIsRunning(false);
     }
   };

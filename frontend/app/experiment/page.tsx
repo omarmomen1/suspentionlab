@@ -15,6 +15,10 @@ import { BTN, BTN_PRIMARY, Callout, Group, INPUT, KV, LinkButton, PanelFrame, Pa
 import { EXPERIMENT_INVENTORY, EXPERIMENT_NUMBERS, EXPERIMENT_PANELS } from "./inventory";
 import { ExperimentApi, ExperimentRecordResponse, MetricDeltaEntry } from "../../lib/api_client";
 import { describeExperimentError } from "./errorMessage";
+import { springRateLabel } from "../../lib/springRateAxis";
+
+/** The experiment service derives the wheel rate as k_s * MR^2 (services/experiment_service.py:133). */
+export const EXPERIMENT_SPRING_RATE_LABEL = springRateLabel("seat");
 
 interface PresetQuestion {
   id: string;
@@ -34,7 +38,7 @@ const PRESET_QUESTIONS: PresetQuestion[] = [
  * publishes (DEFAULT_BASELINE_PARAMS); they are shown as the baseline, never as results.
  */
 const PARAM_PRESETS = [
-  { key: "k_s", label: "Spring rate (k_s)", unit: "N/m", defaultVal: 35000, step: 1000, min: 15000, max: 80000 },
+  { key: "k_s", label: EXPERIMENT_SPRING_RATE_LABEL, unit: "N/m", defaultVal: 35000, step: 1000, min: 15000, max: 80000 },
   { key: "c", label: "Damping coefficient (c)", unit: "Ns/m", defaultVal: 2200, step: 100, min: 800, max: 6000 },
   { key: "k_arb_f", label: "Front anti-roll bar", unit: "N/m", defaultVal: 16000, step: 1000, min: 5000, max: 40000 },
   { key: "m_s", label: "Sprung mass (m_s)", unit: "kg", defaultVal: 320, step: 5, min: 200, max: 600 },

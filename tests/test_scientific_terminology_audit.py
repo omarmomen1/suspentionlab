@@ -269,7 +269,12 @@ def test_residual_analysis_channel_epistemic_tiering():
     """Verify compute_channel_residuals evaluates 7 validation criteria on actual series."""
     t = np.linspace(0, 10, 200)
     # High-quality calibrated channel (R² > 0.9, holdout > 0.9, low bias, zero lag)
-    y_tel = np.sin(t) + np.random.normal(0, 0.02, len(t))
+    # A local seeded generator, so the draw is the same on every run. The test is about
+    # the tiering the metrics earn, not about which sample of noise it happened to get:
+    # unseeded, the noise moved the metrics across the 0.85/0.80 thresholds in about one
+    # run in thirty.
+    rng = np.random.default_rng(20261211)
+    y_tel = np.sin(t) + rng.normal(0, 0.02, len(t))
     y_sim = np.sin(t)
 
     res = compute_residuals(

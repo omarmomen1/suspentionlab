@@ -11,6 +11,14 @@ import { NVH_INVENTORY, NVH_PANELS } from "../../components/studio/inventories-s
 import { CockpitNumber, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
+import { nvhTransmissibility } from "../../lib/nvhTransmissibility";
+import { springRateLabel } from "../../lib/springRateAxis";
+
+/** The page passes the rate through unchanged: lib/nvhTransmissibility.ts documents its k_s as
+ *  "suspension spring rate at the wheel" and models no motion ratio, and the note beside the
+ *  input says the same. So neither "at the spring seat" nor "at the wheel" describes the number
+ *  the user typed; the label states the gap rather than picking one. */
+export const NVH_SPRING_RATE_LABEL = springRateLabel("unresolved");
 
 const DEFAULT_PARAMS = {
   m_s: 300.0,
@@ -34,79 +42,15 @@ function NVHDashboard() {
   const layers = useStudioLayers("nvh");
   const [activePanel, setActivePanel] = useState(NVH_PANELS[0].id);
 
-  const results = useMemo(() => {
-    const freqs = Array.from({ length: 500 }, (_, i) => 0.1 + (i * 249.9) / 499);
-    const tx_mag = new Float32Array(500);
-    const a_weighted_db = new Float32Array(500);
-
-    for (let i = 0; i < freqs.length; i++) {
-      const f = freqs[i];
-      const w = 2 * Math.PI * f;
-
-      // The bushing sits between the wheel and the body, in series with the
-      // suspension spring, so the spring rate in the model is the series
-      // combination of the two. It used to be added to the unsprung corner as
-      // well, which is a parallel path no mounting produces: the same element
-      // was in series in the numerator and in parallel in the denominator, so
-      // the curve described no real arrangement. One path now.
-      const kSpringSeries = (params.k_s * params.bushing_stiffness) / (params.k_s + params.bushing_stiffness);
-
-      const z11_r = -params.m_s * w * w + kSpringSeries;
-      const z11_i = w * params.c;
-
-      const z12_r = -kSpringSeries;
-      const z12_i = -w * params.c;
-
-      const z22_r = -params.m_u * w * w + kSpringSeries + params.k_t;
-      const z22_i = w * params.c;
-
-      const det_r = z11_r * z22_r - z11_i * z22_i - (z12_r * z12_r - z12_i * z12_i);
-      const det_i = z11_r * z22_i + z11_i * z22_r - (z12_r * z12_i + z12_i * z12_r);
-      const abs_det = Math.sqrt(det_r * det_r + det_i * det_i);
-
-      let tx = 0;
-      if (abs_det > 1e-10) {
-        const coef = params.k_t;
-        const num_r = coef * z12_r;
-        const num_i = coef * z12_i;
-        const abs_num = Math.sqrt(num_r * num_r + num_i * num_i);
-        tx = abs_num / abs_det;
-      }
-
-      tx_mag[i] = tx;
-
-      const f2 = f * f;
-      const r_a = (148693636 * f2 * f2) / ((f2 + 424.36) * Math.sqrt((f2 + 11599.29) * (f2 + 544496.41)) * (f2 + 148693636));
-      const a_weight = r_a > 0 ? 20 * Math.log10(r_a) + 2.0 : -100;
-      const db = 20 * Math.log10(Math.max(tx, 1e-6));
-      a_weighted_db[i] = db + a_weight;
-    }
-
-    let max_boom = -Infinity;
-    let max_roar = -Infinity;
-    for (let i = 0; i < freqs.length; i++) {
-      if (freqs[i] >= 30 && freqs[i] <= 50) max_boom = Math.max(max_boom, a_weighted_db[i]);
-      if (freqs[i] >= 100 && freqs[i] <= 200) max_roar = Math.max(max_roar, a_weighted_db[i]);
-    }
-
-    return { freqs, tx_mag, a_weighted_db, max_boom, max_roar };
-  }, [params]);
+  const results = useMemo(() => nvhTransmissibility(params), [params]);
 
 
-  // The only values on this page are the ones the transfer model computes below.
-  let peakTx = -Infinity;
-  let peakIdx = 0;
-  for (let i = 0; i < results.tx_mag.length; i++) {
-    if (results.tx_mag[i] > peakTx) {
-      peakTx = results.tx_mag[i];
-      peakIdx = i;
-    }
-  }
-  const peakFreq = results.freqs[peakIdx];
+  // The only values on this page are the ones the transfer model computes.
+  const { peakTx, peakFreq } = results;
 
   const numbers: CockpitNumber[] = [
-    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.max_boom, 1), unit: "dB", tone: "ok", hint: "30-50 Hz, A-weighted, relative to input, not SPL" },
-    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.max_roar, 1), unit: "dB", tone: "ok", hint: "100-200 Hz, A-weighted, relative to input, not SPL" },
+    { id: "nvh.number.boom", label: "Boom-region response", value: fmt(results.maxBoom, 1), unit: "dB", tone: "ok", hint: "30-50 Hz, A-weighted, relative to input, not SPL" },
+    { id: "nvh.number.roar", label: "Roar-region response", value: fmt(results.maxRoar, 1), unit: "dB", tone: "ok", hint: "100-200 Hz, A-weighted, relative to input, not SPL" },
     { id: "nvh.number.peak_transmissibility", label: "Peak transmissibility", value: fmt(peakTx, 4), unit: "m/m", tone: "ok" },
     { id: "nvh.number.peak_frequency", label: "Frequency of peak", value: fmt(peakFreq, 1), unit: "Hz", tone: "ok" },
   ];
@@ -134,7 +78,7 @@ function NVHDashboard() {
   const rows = [
     { label: "Sprung mass", value: fmtInt(params.m_s), unit: "kg" },
     { label: "Unsprung mass", value: fmtInt(params.m_u), unit: "kg" },
-    { label: "Spring rate", value: fmtInt(params.k_s), unit: "N/m" },
+    { label: NVH_SPRING_RATE_LABEL, value: fmtInt(params.k_s), unit: "N/m" },
     { label: "Damping", value: fmtInt(params.c), unit: "Ns/m" },
     { label: "Tire stiffness", value: fmtInt(params.k_t), unit: "N/m" },
     { label: "Bushing stiffness (in series with the spring)", value: fmtInt(params.bushing_stiffness), unit: "N/m" },
@@ -180,7 +124,7 @@ function NVHDashboard() {
             <ParamGroup title="Mass and stiffness">
               <ParamInput id="nvh-m-s" label="Sprung mass" unit="kg" value={params.m_s} onChange={(v) => setParams({ ...params, m_s: v })} />
               <ParamInput id="nvh-m-u" label="Unsprung mass" unit="kg" value={params.m_u} onChange={(v) => setParams({ ...params, m_u: v })} />
-              <ParamInput id="nvh-k-s" label="Spring rate, at the spring" unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
+              <ParamInput id="nvh-k-s" label={NVH_SPRING_RATE_LABEL} unit="N/m" step={500} value={params.k_s} onChange={(v) => setParams({ ...params, k_s: v })} />
               <ParamInput id="nvh-c" label="Damping" unit="Ns/m" step={50} value={params.c} onChange={(v) => setParams({ ...params, c: v })} />
               <ParamInput id="nvh-k-t" label="Tire stiffness" unit="N/m" step={10000} value={params.k_t} onChange={(v) => setParams({ ...params, k_t: v })} />
             </ParamGroup>
@@ -211,7 +155,7 @@ function NVHDashboard() {
             className={panelClassName(visibility, "nvh.panel.transmissibility")}
           >
             <Plot
-              data={[{ x: freqs, y: Array.from(results.tx_mag), type: "scatter", mode: "lines", name: "Structural transmissibility", line: { color: LIME, width: 2 } }]}
+              data={[{ x: freqs, y: Array.from(results.txMag), type: "scatter", mode: "lines", name: "Structural transmissibility", line: { color: LIME, width: 2 } }]}
               layout={limeLayout("Structural transmissibility, 0 to 250 Hz", "Frequency (Hz)", "Transmissibility (m/m)", {
                 yaxis: { title: { text: "Transmissibility (m/m)" }, type: "log", gridcolor: GRID },
                 shapes: bandShapes,
@@ -227,7 +171,7 @@ function NVHDashboard() {
             className={panelClassName(visibility, "nvh.panel.a_weighted")}
           >
             <Plot
-              data={[{ x: freqs, y: Array.from(results.a_weighted_db), type: "scatter", mode: "lines", name: "A-weighted transfer gain", line: { color: INK, width: 2 } }]}
+              data={[{ x: freqs, y: Array.from(results.aWeightedDb), type: "scatter", mode: "lines", name: "A-weighted transfer gain", line: { color: INK, width: 2 } }]}
               layout={limeLayout("A-Weighted Transfer Gain (dB), 0 to 250 Hz", "Frequency (Hz)", "dB (A-wtd, rel.)", {
                 shapes: bandShapes,
                 annotations: bandNotes,

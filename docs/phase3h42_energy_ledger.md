@@ -17,6 +17,6 @@
 | | Wheel Bearing Viscous Dissipation ($E_{\text{bearing}}$) | **    223.14 J** |   1.35% |
 | | **Total Dissipated Energy** | **   2648.01 J** | ** 16.05%** |
 | **External Losses** | Aerodynamic Drag Work ($W_{\text{aero}}$) | **   2744.56 J** |  16.63% |
-| **Numerical Residual** | Discrete Integration Quadrature Error ($E_{\text{numeric}}$) | **  -1079.66 J** | ** -6.54%** |
+| **Numerical Residual** | Closing Residual, quadrature plus omitted physics ($E_{\text{numeric}}$) | **  -1079.66 J** | ** -6.54%** |
 
 $$\mathbf{W_{\text{input}} - (\Delta E_{\text{stored}} + E_{\text{diss}} + W_{\text{aero}} + E_{\\text{numeric}}) \equiv 0.00000000\text{ J}}$$

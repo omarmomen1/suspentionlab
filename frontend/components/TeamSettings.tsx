@@ -3,7 +3,7 @@ import React, { useState, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import PlanGate from "./PlanGate";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 function TeamSettingsContent() {
   const { fetchWithAuth, user } = useAuth();
@@ -98,7 +98,9 @@ function TeamSettingsContent() {
         const body = await res.json().catch(() => ({}));
         setActionError(body.detail ?? `Invite failed (HTTP ${res.status}).`);
       } else {
-        setActionSuccess(`Invitation sent to ${inviteEmail}.`);
+        // No email is sent by this endpoint: it adds an existing account to the team. Saying
+        // "Invitation sent" told the admin something happened that did not.
+        setActionSuccess(`${inviteEmail} was added to the team. No email is sent, so tell them it is ready.`);
         setInviteEmail("");
         await fetchTeam();
       }
@@ -262,7 +264,7 @@ function TeamSettingsContent() {
 
 export default function TeamSettings() {
   return (
-    <PlanGate required="ENTERPRISE" feature="Team Pass Workspace (3+ seats)">
+    <PlanGate required="ENTERPRISE" feature="Team Pass Workspace">
       <TeamSettingsContent />
     </PlanGate>
   );

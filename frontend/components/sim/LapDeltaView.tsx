@@ -42,7 +42,12 @@ export interface LapDeltaReportData {
 }
 
 export interface LapRunData {
-  lap_time_s: number;
+  /**
+   * The lap time this run produced, or null when it produced none. A run that did not converge has
+   * no lap time, and a delta measured against a missing one is arithmetic on a number that does not
+   * exist: the comparison below refuses rather than substituting zero.
+   */
+  lap_time_s?: number | null;
   sector_times?: number[];
   max_speed_kmh?: number;
   min_speed_kmh?: number;
@@ -146,8 +151,14 @@ export default function LapDeltaView({
       return { incompatible: true as const, lenA, lenB };
     }
 
-    const timeA = runA.lap_time_s ?? 0;
-    const timeB = runB.lap_time_s ?? 0;
+    // A run with no lap time has nothing to compare against. `?? 0` used to make a non-converged
+    // baseline a baseline of zero, and every delta measured from it was meaningless while looking
+    // exactly like a measurement.
+    const timeA = typeof runA.lap_time_s === "number" ? runA.lap_time_s : null;
+    const timeB = typeof runB.lap_time_s === "number" ? runB.lap_time_s : null;
+    if (timeA === null || timeB === null) {
+      return { noLapTime: true as const, baselineHasLapTime: timeA !== null, candidateHasLapTime: timeB !== null };
+    }
     const totalDeltaS = timeB - timeA;
 
     // Sector splits
@@ -253,6 +264,25 @@ export default function LapDeltaView({
           Baseline A ran {((comparison.lenA ?? 0) / 1000).toFixed(2)} km but Candidate B ran {((comparison.lenB ?? 0) / 1000).toFixed(2)} km
           (&gt;10% length mismatch). Lap-time deltas across different tracks are meaningless.
           Re-pin a baseline on the same track to compare setups.
+        </p>
+      </div>
+    );
+  }
+
+  if (comparison && "noLapTime" in comparison) {
+    const which = comparison.baselineHasLapTime ? "this run" : "the baseline (Setup A)";
+    return (
+      <div
+        data-testid="lapsim-delta-no-lap-time"
+        className="w-full p-8 text-center bg-[#0D1017] border border-[#1f2430] rounded-xl flex flex-col items-center justify-center space-y-3"
+      >
+        <div className="text-sm font-bold text-signal">No lap time to compare</div>
+        <p className="text-xs text-zinc-400 max-w-md leading-relaxed">
+          {which === "this run"
+            ? "This run produced no lap time, so there is nothing to measure a delta against."
+            : "The baseline (Setup A) produced no lap time, so there is nothing to measure a delta against."}{" "}
+          A delta needs two lap times; the one that is missing is not zero, it does not exist. Run a lap
+          that produces a time and pin that as the baseline.
         </p>
       </div>
     );

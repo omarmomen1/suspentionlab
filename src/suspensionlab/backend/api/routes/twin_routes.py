@@ -18,8 +18,6 @@ logger = logging.getLogger(__name__)
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from pydantic import BaseModel, Field
 
-from suspensionlab.backend.core.compute_governance import bounded_run
-from suspensionlab.backend.api.routes.solver_gate import solver_gate
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_permission, require_plan, verify_api_key, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -141,13 +139,16 @@ async def twin_dyno_report(
     twin_id: str,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
     db: AsyncSession = Depends(get_db_dependency),
-    gate=Depends(solver_gate),
 ):
     """
     Dyno Day in a Box (Tier A2): everything a chief engineer needs on one page —
     identified ride frequency & damping, calibration confidence, model-validity
     assessment, and a SHA-256 provenance hash over the canonical payload so the
     printed report is verifiable against this exact API response.
+
+    Nothing is solved: the twin was identified and calibrated by earlier runs, and
+    `assess_quarter_car` is a static check over the parameters already stored. Reading the
+    report therefore charges nothing.
     """
     import hashlib
     import json as _json
@@ -161,7 +162,7 @@ async def twin_dyno_report(
 
     identification = twin.last_identification or {}
     calibrated = twin.calibrated_params or {}
-    validity = await bounded_run(assess_quarter_car, calibrated if calibrated else twin.base_params)
+    validity = assess_quarter_car(calibrated if calibrated else twin.base_params)
 
     report = {
         "twin": {

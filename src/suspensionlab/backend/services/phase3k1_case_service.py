@@ -50,6 +50,7 @@ from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.database.models.timeline_event import TimelineEventRecord
 from suspensionlab.backend.database.models.user import User
+from suspensionlab.numeric_stack import stamped
 
 # Validation, Calibration & Production Physics
 from suspensionlab.validation.schema import UNIVERSAL_CHANNEL_DEFINITIONS, StandardChannels
@@ -1793,6 +1794,6 @@ class Phase3K1CaseService:
         p = Path(output_path)
         p.parent.mkdir(parents=True, exist_ok=True)
         with open(p, "w", encoding="utf-8") as f:
-            json.dump(bundle, f, indent=2, default=str)
+            json.dump(stamped(bundle), f, indent=2, default=str)
         return p
 

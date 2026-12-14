@@ -37,9 +37,11 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.config import settings
+from suspensionlab.backend.core.share_provenance import share_message
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.database.models.job import JobRecord
 from suspensionlab.backend.database.models.shared_report import SharedReport
+from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.security.auth import require_permission, UserContext
 from suspensionlab.backend.security.permissions import Permission
@@ -126,6 +128,15 @@ class ReportResponse(BaseModel):
 
 
 
+def _share_message(provenance: str) -> str:
+    """The sentence the caller reads about what they just shared.
+
+    The sentences live in one map in core.share_provenance, shared with the report route, so the
+    two surfaces cannot drift into telling the same share two different things.
+    """
+    return share_message(provenance)
+
+
 @router.post("/share", response_model=ShareResponse)
 async def create_shared_report(
     req: ShareRequest,
@@ -198,8 +209,15 @@ async def create_shared_report(
                 artifact_hash = hydrated.get("artifact_hash")
                 correlation_pct = hydrated.get("correlation_pct")
                 validation_status = hydrated.get("validation_status", "UNVALIDATED")
-            except Exception:
-                pass
+            except Exception as exc:
+                # No artifact hash, so there is nothing to seal. The share is still created (the
+                # params and result are real), but it must not claim a seal it does not have.
+                logger.warning(
+                    "Shared report for simulation %s could not be hydrated; it will not be "
+                    "sealed: %s",
+                    req.simulation_id,
+                    exc,
+                )
         else:
             try:
                 job_uuid = uuid.UUID(req.simulation_id)
@@ -244,6 +262,15 @@ async def create_shared_report(
         params_hash = canonical_hash(params)
         result_hash = canonical_hash(result)
 
+    # A share is "verified" only when its artifact hash is actually recorded: the job-record
+    # path above never hydrates, and the hydration path leaves it None when hydration throws.
+    # Both used to keep provenance "verified" and receive an HMAC over params and result while
+    # the artifact the reader is told is "provably unchanged" had no hash at all. The rule lives
+    # in one helper so the create response, the read response and the public page agree.
+    from suspensionlab.backend.core.share_provenance import reported_input_hash, reported_share_provenance
+
+    provenance = reported_share_provenance(provenance, artifact_hash)
+
     # Only server-executed verified reports receive a valid HMAC attestation;
     # client-asserted shares are never cryptographically endorsed as engine output.
     signature = _sign(token, params_hash, result_hash) if provenance == "verified" else None
@@ -282,12 +309,12 @@ async def create_shared_report(
         signature=signature,
     )
     db.add(report)
-    await db.commit()
 
     try:
-        from suspensionlab.backend.security.audit import record_audit_event
-        await record_audit_event(
+        from suspensionlab.backend.security.audit import AuditUnavailable, require_audit_event
+        await require_audit_event(
             db=db,
+            site="share_creation",
             event_type="REPORT_SHARED",
             user_id=str(user.user_id),
             team_id=str(user.team_id) if getattr(user, "team_id", None) else None,
@@ -301,17 +328,23 @@ async def create_shared_report(
                 "result_hash": result_hash,
             }
         )
-    except Exception as e:
-        logger.warning("Audit logging warning for shared report creation: %s", e)
+    except AuditUnavailable as exc:
+        # No audit record, no share: the row is rolled back and no token is handed out.
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "This share wasn't created because its audit record couldn't be written. "
+                "No link was issued. Try again in a moment."
+            ),
+        ) from exc
+
+    await db.commit()
 
     return ShareResponse(
         token=token,
         url=f"/report/{token}",
         provenance=provenance,
-        message=("Report shared with hash-sealed engine provenance."
-                 if provenance == "verified"
-                 else "Report shared. Note: contents were supplied by the client and are "
-                      "labelled 'client-asserted' — they are NOT verified engine output."),
+        message=_share_message(provenance),
     )
 
 
@@ -343,21 +376,99 @@ async def get_shared_report(
     computed_params_hash = canonical_hash(report.params or {})
     computed_result_hash = canonical_hash(report.result or {})
 
-    # Check if database payload matches stamped hashes
+    # Check if database payload matches stamped hashes. A hash only answers for the payload it was
+    # taken over, so each column is judged against the thing it names.
     params_match = (computed_params_hash == report.params_hash) if report.params_hash else True
     result_match = (computed_result_hash == report.result_hash) if report.result_hash else True
-    payload_verified = params_match and result_match
-    tamper_detected = not payload_verified
 
+    # Rows written before the params_hash fix carry the input hash in the params_hash column
+    # (report_service.create_or_get_persisted_report stored hydrated["input_hash"] there). That
+    # column never held a hash of the params, so its disagreement with the params is not evidence
+    # that the payload moved: the row simply cannot prove its params, which is a different and
+    # honest thing to say. The row keeps the input hash in its own column, so the shape is
+    # recognisable exactly, without guessing or re-hashing anything.
+    legacy_params_column = bool(
+        report.input_hash
+        and report.params_hash
+        and report.params_hash == report.input_hash
+        and computed_params_hash != report.params_hash
+    )
+    if legacy_params_column:
+        params_match = False
+
+    # The same shape exists in the result column. Rows written before the writer hashed what it
+    # stores carry result_hash = the hash of the run's raw solver output, while the result column
+    # holds the hydrated report payload, which is a different and smaller dict. That column never
+    # held a hash of this payload either, so its disagreement is not evidence the payload moved.
+    # It is recognised from two stored values and nothing else: if the column matches the result
+    # hash on the row's own simulation run, it was taken over that run's output, not over what we
+    # store. No row is re-hashed and no seal is recomputed.
+    legacy_result_column = False
+    if not result_match and report.result_hash and report.simulation_id:
+        run_q = await db.execute(
+            select(SimulationRun.result_hash).where(SimulationRun.id == report.simulation_id)
+        )
+        run_result_hash = run_q.scalar_one_or_none()
+        if run_result_hash and run_result_hash == report.result_hash:
+            legacy_result_column = True
+
+    # Tamper is reserved for a hash that was recorded over this payload disagreeing with it.
+    tamper_detected = (not result_match and not legacy_result_column) or (
+        not params_match and not legacy_params_column
+    )
+    payload_verified = params_match and result_match
+
+    # The stored column can still say "verified" for a share with no artifact hash, written
+    # before the rule above existed. Report what the row can actually back rather than what it
+    # was labelled, and log it so the count of such rows is visible without a migration.
+    from suspensionlab.backend.core.share_provenance import reported_input_hash, reported_share_provenance
+
+    reported_provenance = reported_share_provenance(report.provenance, report.artifact_hash)
+    if not tamper_detected and (legacy_params_column or legacy_result_column):
+        # The link still carries no provable seal over its payload, and saying so is the whole
+        # point: an unproven record is not a tampered one. Which column could not be checked is
+        # said separately, because the two are different histories.
+        if legacy_params_column and legacy_result_column:
+            reported_provenance = "unverified_legacy_payload"
+        elif legacy_result_column:
+            reported_provenance = "unverified_legacy_result"
+        else:
+            reported_provenance = "unverified_legacy_params"
+    if legacy_params_column or legacy_result_column:
+        logger.warning(
+            "share %s reports itself unproven: its %s hold a hash of something other than the "
+            "stored payload, so that payload cannot be checked against them",
+            report.token,
+            " and ".join(
+                name
+                for name, flag in (
+                    ("params_hash", legacy_params_column),
+                    ("result_hash", legacy_result_column),
+                )
+                if flag
+            ),
+        )
+    elif reported_provenance != report.provenance:
+        logger.warning(
+            "share %s reports itself unsealed: provenance is stored as verified but no "
+            "artifact hash is on record",
+            report.token,
+        )
+
+    # signature_valid answers a different question from the seal: does the stored HMAC match the
+    # hashes it covers? An unsealed share can still carry a valid signature over its params and
+    # result, and a sealed one can fail it, so this is computed from the signature alone. The
+    # seal claim lives in provenance, not here.
     signature_valid: bool | None = None
-    if report.provenance == "verified" and report.signature and report.params_hash and report.result_hash:
+    if report.signature and report.params_hash and report.result_hash:
         if payload_verified:
             expected = _sign(report.token, report.params_hash, report.result_hash)
             signature_valid = _hmac.compare_digest(expected, report.signature)
-        else:
-            signature_valid = False
-    elif report.provenance != "verified":
-        signature_valid = False if report.signature else None
+        # else: None, not False. An HMAC over hashes that do not describe this payload cannot be
+        # checked against it, and reporting that as an invalid signature told readers a signature
+        # had been examined and failed when none had been examined at all. "Could not be checked"
+        # is the unproven state the provenance block already carries.
+
 
     return ReportResponse(
         token=report.token,
@@ -381,13 +492,15 @@ async def get_shared_report(
         metrics=report.metrics,
         plot_data=report.plot_data,
         provenance=ProvenanceBlock(
-            status=report.provenance,
+            status=reported_provenance,
             simulation_id=str(report.simulation_id) if report.simulation_id else None,
             software_version=report.software_version,
             physics_version=report.physics_version,
             params_hash=report.params_hash,
             result_hash=report.result_hash,
-            input_hash=report.input_hash,
+            # A fingerprint taken over an empty object describes nothing. Rows already stored
+            # carry one, so it is recognised here rather than rewritten there.
+            input_hash=reported_input_hash(report.input_hash),
             artifact_hash=report.artifact_hash,
             approval_status=report.status,
             approved_by_email=None,  # PII redacted on unauthenticated public share links

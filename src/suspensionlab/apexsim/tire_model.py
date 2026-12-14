@@ -47,6 +47,7 @@ from typing import Dict, Mapping, Optional, Tuple
 import numpy as np
 
 from suspensionlab.apexsim.truth_registry import Provenance
+from suspensionlab import tire_moments
 
 
 class TireModelError(ValueError):
@@ -505,6 +506,96 @@ class TireModel:
                 d = a + phi * (b - a)
         return float(abs(self.lateral_force(0.5 * (a + b), fz, camber_rad)))
 
+    # ── moments ──────────────────────────────────────────────────────────
+    def _moment_geometry(self) -> Tuple[float, float, float]:
+        """The tyre's own geometry for the moment model, or an error naming what is absent."""
+        missing = [
+            key
+            for key in ("UNLOADED_RADIUS", "SECTION_HEIGHT", "VERTICAL_STIFFNESS")
+            if key not in self.coefficients
+        ]
+        if missing:
+            raise TireModelError(
+                f"{self.tire_id}: a moment needs {', '.join(missing)}, which this tyre model "
+                "does not carry; a model without its geometry cannot produce one"
+            )
+        return self.c("UNLOADED_RADIUS"), self.c("SECTION_HEIGHT"), self.c("VERTICAL_STIFFNESS")
+
+    def contact_patch(self, fz: float) -> tire_moments.ContactPatch:
+        """The patch this tyre stands on at ``fz``."""
+        radius, _section, stiffness = self._moment_geometry()
+        return tire_moments.contact_patch(
+            fz, unloaded_radius_m=radius, vertical_stiffness_n_per_m=stiffness
+        )
+
+    def pneumatic_trail(self, alpha_rad: float, fz: float, camber_rad: float = 0.0) -> float:
+        """Pneumatic trail in metres, from the contact-patch shear distribution."""
+        radius, _section, stiffness = self._moment_geometry()
+        return tire_moments.pneumatic_trail(
+            alpha_rad,
+            fz,
+            cornering_stiffness_n_per_rad=self.cornering_stiffness(fz, camber_rad),
+            friction_coefficient=self.mu_y(fz, camber_rad),
+            unloaded_radius_m=radius,
+            vertical_stiffness_n_per_m=stiffness,
+        )
+
+    def aligning_moment(self, alpha_rad: float, fz: float, camber_rad: float = 0.0) -> float:
+        """Self-aligning moment in N m, opposing the slip that produces it."""
+        return -self.pneumatic_trail(alpha_rad, fz, camber_rad) * self.lateral_force(
+            alpha_rad, fz, camber_rad
+        )
+
+    def overturning_moment(
+        self,
+        alpha_rad: float,
+        fz: float,
+        camber_rad: float = 0.0,
+        *,
+        include_inclination_offset: bool = False,
+    ) -> float:
+        """Overturning moment in N m about the wheel centre's longitudinal axis."""
+        radius, section, stiffness = self._moment_geometry()
+        return tire_moments.overturning_moment(
+            alpha_rad,
+            camber_rad,
+            fz,
+            lateral_force_n=self.lateral_force(alpha_rad, fz, camber_rad),
+            section_height_m=section,
+            unloaded_radius_m=radius,
+            vertical_stiffness_n_per_m=stiffness,
+            include_inclination_offset=include_inclination_offset,
+        )
+
+    def moments(
+        self,
+        alpha_rad: float,
+        fz: float,
+        camber_rad: float = 0.0,
+        *,
+        include_inclination_offset: bool = False,
+    ) -> dict:
+        """Both moments, the trail, the patch, and the forces they were computed from."""
+        radius, section, stiffness = self._moment_geometry()
+        fy = self.lateral_force(alpha_rad, fz, camber_rad)
+        values = tire_moments.moments(
+            alpha_rad,
+            fz,
+            camber_rad,
+            lateral_force_n=fy,
+            cornering_stiffness_n_per_rad=self.cornering_stiffness(fz, camber_rad),
+            friction_coefficient=self.mu_y(fz, camber_rad),
+            unloaded_radius_m=radius,
+            vertical_stiffness_n_per_m=stiffness,
+            section_height_m=section,
+            include_inclination_offset=include_inclination_offset,
+        )
+        values["fy_n"] = fy
+        values["alpha_rad"] = float(alpha_rad)
+        values["fz_n"] = float(fz)
+        values["camber_rad"] = float(camber_rad)
+        return values
+
     # ── reporting ────────────────────────────────────────────────────────
     def to_dict(self) -> dict:
         return {
@@ -522,7 +613,35 @@ class TireModel:
                 "temperature scaling",
                 "turn slip",
                 "transient carcass dynamics",
-                "pneumatic trail and self-aligning moment",
+                "combined-slip aligning moment",
+                "inclination offset of the contact patch (measured curves show about a fifteenth of the geometric value)",
+            ],
+            "moments": self.moment_model_dict(),
+        }
+
+    # ── moments ──────────────────────────────────────────────────────────
+    def moment_model_dict(self) -> dict:
+        """What the moment model is, what it assumes, and what it cannot represent."""
+        return {
+            "model": "contact-patch shear distribution, capped by the local friction available",
+            "aligning_moment": "Mz = -trail * Fy, trail from the patch distribution",
+            "overturning_moment": "Mx = loaded radius * Fy about the wheel centre",
+            "pinned_from": (
+                "TYDEX Format Reference Manual Release 1.3, section 2.6: right-handed H and W "
+                "systems, forces and moments acting from tyre to rim; H and W differ by a pure "
+                "translation of one loaded radius, so Mz is equal in both and Mx differs by "
+                "loaded radius times Fy"
+            ),
+            "assumed_inputs": {
+                "unloaded_radius_m": self.coefficients.get("UNLOADED_RADIUS"),
+                "section_height_m": self.coefficients.get("SECTION_HEIGHT"),
+                "vertical_stiffness_n_per_m": self.coefficients.get("VERTICAL_STIFFNESS"),
+            },
+            "not_represented": [
+                "aligning moment reversing sign at large slip, which the measured curves show",
+                "the load dependence of the trail, which the measured curves show is steeper",
+                "combined-slip moments",
+                "carcass lateral compliance under inclination",
             ],
         }
 
@@ -542,6 +661,11 @@ class TireModel:
 _FSAE_10IN = {
     "FNOMIN": 1000.0,
     "VERTICAL_STIFFNESS": 130000.0,
+    # Geometry for the moment model, from the size designation 18.0x6.0-10: a 457.2 mm
+    # overall diameter on a 10 in (254 mm) rim gives a 228.6 mm radius and a 101.6 mm
+    # section height. Dimensional facts, not tuning.
+    "UNLOADED_RADIUS": 0.2286,
+    "SECTION_HEIGHT": 0.1016,
     "NOMPRES": 83000.0,
     "PCY1": 1.55,
     "PDY1": 1.45,
@@ -576,6 +700,11 @@ _FSAE_10IN = {
 _GT3_18IN = {
     "FNOMIN": 4000.0,
     "VERTICAL_STIFFNESS": 310000.0,
+    # Geometry for the moment model, from the size designation 305/680 R18: a 680 mm
+    # overall diameter on an 18 in (457.2 mm) rim gives a 340 mm radius and a 111.4 mm
+    # section height.
+    "UNLOADED_RADIUS": 0.3400,
+    "SECTION_HEIGHT": 0.1114,
     "NOMPRES": 180000.0,
     "PCY1": 1.62,
     "PDY1": 1.55,
@@ -614,9 +743,127 @@ _REFERENCE_NOTE = (
     "a tire data sheet; upload the team's own .tir for a measured curve."
 )
 
+# ─────────────────────────────────────────────────────────────────────────────
+# Published reference: 235/60 R16 91V passenger-car tire (Pacejka 2006)
+# ─────────────────────────────────────────────────────────────────────────────
+# The one reference set here whose magnitudes are somebody else's published numbers
+# rather than ours. It is a PAC2002 property file for a 235/60 R16 91V road tire,
+# transcribed from the example file printed in the Adams Tire User's Guide
+# (Hexagon, 2023.2, "Example of PAC2002 Tire Property Files"), and cross-checked value
+# by value against two other copies of the same set:
+#   * github.com/jcmadsen/PacTire_Matlab/blob/master/235_60_R16.tir - header
+#     "Tire: 235/60R16 91V, 2.2bar (Pacejka, 2006)", an Alex Dirr input file;
+#   * the PAC02_235_60R16 record in the Sysplorer VehLib documentation
+#     (tongyuan.cc), which ships the same tire with fnomin 4850.
+# The three agree on every coefficient below. docs/validation/published-tyre-235-60r16.md
+# holds the comparison and the two places where they do not agree.
+#
+# What this is not: a measurement of any tire this app models, and not a fit to anything.
+# The conditions behind the coefficients (surface, temperature, and even the inflation
+# pressure - the transcription says 2.2 bar, the Adams header says 200000 Pa) are not
+# stated in the sources we have, so the load and camber ranges they are good over are
+# not known to us. The file's own validity limits are quoted in the assumptions below
+# and are the file's declaration, not a measurement envelope.
+#
+# Keys are TYDEX names as the published file writes them. Every published key this model
+# reads is here, so nothing falls back to a neutral default; the published aligning-
+# moment (QBZ/QDZ/QEZ/QHZ/SSZ), turn-slip, relaxation-length (PTX/PTY) and rolling-
+# resistance coefficients are not shipped because this model computes moments from a
+# contact-patch model instead of from those coefficients.
+_PAC2006_235_60R16 = {
+    "FNOMIN": 4850.0,
+    "LONGVL": 16.6,
+    "VERTICAL_STIFFNESS": 2.1e5,
+    # Geometry for the moment model, both published: unloaded radius from [DIMENSION],
+    # section height as unloaded radius minus the 0.19 m rim radius (also [DIMENSION]).
+    "UNLOADED_RADIUS": 0.344,
+    "SECTION_HEIGHT": 0.154,
+    "WIDTH": 0.235,
+    "ASPECT_RATIO": 0.6,
+    "RIM_RADIUS": 0.19,
+    "NOMPRES": 220000.0,
+    # Scaling factors, all 1.0 in the published file. LMUV is deliberately absent: the
+    # published 0.0 switches off a slip-speed decay of friction that this model does not
+    # implement, so the neutral 1.0 is the honest value here (see the assumptions).
+    "LCX": 1.0, "LCY": 1.0, "LMUX": 1.0, "LMUY": 1.0,
+    "LKX": 1.0, "LKY": 1.0, "LVX": 1.0, "LVY": 1.0, "LKYG": 1.0,
+    "PCY1": 1.3507,
+    "PDY1": 1.0489,
+    "PDY2": -0.18033,
+    "PDY3": -2.8821,
+    "PEY1": -0.0074722,
+    "PEY2": -0.0063208,
+    "PEY3": -9.9935,
+    "PEY4": -760.14,
+    "PKY1": -21.92,
+    "PKY2": 2.0012,
+    "PKY3": -0.024778,
+    "PHY1": 0.0026747,
+    "PHY2": 8.9094e-5,
+    "PHY3": 0.031415,
+    "PVY1": 0.037318,
+    "PVY2": -0.010049,
+    "PVY3": -0.32931,
+    "PVY4": -0.69553,
+    "RBY1": 7.1433,
+    "RBY2": 9.1916,
+    "RBY3": -0.027856,
+    "RCY1": 1.0719,
+    "REY1": -0.27572,
+    "REY2": 0.32802,
+    "RHY1": 5.7448e-6,
+    "RHY2": -3.1368e-5,
+    "RVY1": -0.027825,
+    "RVY2": 0.053604,
+    "RVY3": -0.27568,
+    "RVY4": 12.12,
+    "RVY5": 1.9,
+    "RVY6": -10.704,
+    "PCX1": 1.6411,
+    "PDX1": 1.1739,
+    "PDX2": -0.16395,
+    "PDX3": 0.0,
+    "PEX1": 0.46403,
+    "PEX2": 0.25022,
+    "PEX3": 0.067842,
+    "PEX4": -3.7604e-5,
+    "PKX1": 22.303,
+    "PKX2": 0.48896,
+    "PKX3": 0.21253,
+    "PHX1": 0.0012297,
+    "PHX2": 0.0004318,
+    "PVX1": -8.8098e-6,
+    "PVX2": 1.862e-5,
+    "RBX1": 13.276,
+    "RBX2": -13.778,
+    "RCX1": 1.2568,
+    "REX1": 0.65225,
+    "REX2": -0.24948,
+    "RHX1": 0.0050722,
+}
+
+_PAC2006_NOTE = (
+    "Coefficients: the published PAC2002 set for a 235/60 R16 91V passenger-car road tire at "
+    "2.2 bar, attributed to Pacejka (2006). Transcribed from the example PAC2002 property file "
+    "printed in the Adams Tire User's Guide (Hexagon 2023.2) and checked value by value against "
+    "the 235_60_R16.tir transcription in jcmadsen/PacTire_Matlab and the PAC02_235_60R16 record "
+    "in the Sysplorer VehLib documentation; the three agree on every coefficient used here. "
+    "These are published values for that tire: not a measurement of any tire this app models, "
+    "and not a fit to anything here. The load and camber ranges behind them are not known to us "
+    "- the file declares Fz 225 to 10125 N and camber +/-15 deg as its own validity limits, but "
+    "the surface, temperature and test conditions behind the coefficients are not stated in any "
+    "of the three copies, and the copies disagree on the inflation pressure (2.2 bar in the "
+    "transcription header, 200000 Pa in the Adams header)."
+)
+
 
 def reference_tires() -> Dict[str, TireModel]:
-    """The two reference tires ApexSim 2.0 ships with (assumed, not published data)."""
+    """The three reference tires ApexSim 2.0 ships with.
+
+    Two are our own class-typical numbers (``ASSUMED_DEFAULT``); one is a published
+    coefficient set for a 235/60 R16 road tire (``PUBLISHED_REF``), which is published data
+    about a different tire, not a measurement of any tire modelled here.
+    """
     fsae = TireModel(
         _FSAE_10IN,
         tire_id="ref-fsae-10in-slick",
@@ -647,4 +894,29 @@ def reference_tires() -> Dict[str, TireModel]:
             "coefficient magnitudes are class-typical, not a measured fit",
         ),
     )
-    return {tire.tire_id: tire for tire in (fsae, gt3)}
+    published = TireModel(
+        _PAC2006_235_60R16,
+        tire_id="ref-pac2006-235-60r16",
+        label=(
+            "235/60 R16 91V road tire - published reference coefficients, not a measurement of "
+            "any tire this app models"
+        ),
+        provenance=Provenance.PUBLISHED_REF,
+        source_ref=_PAC2006_NOTE,
+        version=MFVersion.MF_52,
+        assumptions=(
+            "coefficients are the published set for a 235/60 R16 91V road tire (Pacejka 2006), "
+            "not a measurement of any tire this app models",
+            "the load and camber ranges behind them are unknown to us; the published file "
+            "declares Fz 225-10125 N, camber +/-15 deg, slip angle +/-90 deg and slip ratio "
+            "+/-1.5 as its own validity limits",
+            "inflation pressure is not settled between the copies: 2.2 bar in the transcription "
+            "header, 200000 Pa (2.0 bar) in the Adams header",
+            "nominal inflation pressure only; no pressure scaling",
+            "the published slip-speed friction decay (lambda_muV = 0.0) is not implemented, so "
+            "LMUV stays at the neutral 1.0 rather than the published 0.0",
+            "the published aligning-moment, turn-slip, relaxation-length and rolling-resistance "
+            "coefficients are not shipped; moments come from the contact-patch model instead",
+        ),
+    )
+    return {tire.tire_id: tire for tire in (fsae, gt3, published)}
