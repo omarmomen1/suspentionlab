@@ -181,3 +181,123 @@ async def test_simulate_active_below_the_cap_enqueues_and_debits_the_month(cappe
     assert response.status_code == 202, response.text
     assert enqueued, "the job was not enqueued below the cap"
     assert await _count(maker, user_id) == QUOTA
+
+
+# ── rejected means untouched, accepted means charged ─────────────────────────────────────────
+
+_VALID_LAP = {
+    "distances": [0.0, 50.0, 100.0, 150.0, 200.0],
+    "curvatures": [0.0, 0.01, 0.0, -0.01, 0.0],
+    "vehicle": {"mass": 780.0, "aero_cl": 2.0, "aero_cd": 0.9},
+}
+
+
+@pytest.mark.asyncio
+async def test_a_body_validation_failure_one_run_short_answers_422_and_spends_nothing(capped_app):
+    """The test that would have caught debit-on-entry.
+
+    A typed body that cannot validate is rejected at 422 before the handler runs. A route that
+    meters on the way past charges for it, and the user is one run closer to the cap with no
+    answer to show. /simulate/active takes a typed model, so this is the 422 case.
+    """
+    client, maker, user_id = capped_app
+    await _seed(maker, user_id, QUOTA - 1)
+
+    with _no_redis():
+        response = await client.post("/simulate/active", json={"params": {"k_s": "not a number"}})
+
+    assert response.status_code == 422, response.text
+    assert await _count(maker, user_id) == QUOTA - 1
+
+
+@pytest.mark.asyncio
+async def test_a_rejected_lapsim_body_one_run_short_answers_400_and_spends_nothing(capped_app):
+    """/lapsim/run takes an untyped dict, so its own input check rejects at 400, not 422.
+
+    The status differs from the typed routes; the property does not - a rejected request must
+    leave the counter exactly where it was.
+    """
+    client, maker, user_id = capped_app
+    await _seed(maker, user_id, QUOTA - 1)
+
+    with _no_redis():
+        response = await client.post("/lapsim/run", json={"distances": "not a list"})
+
+    assert response.status_code == 400, response.text
+    assert await _count(maker, user_id) == QUOTA - 1
+
+
+@pytest.mark.asyncio
+async def test_a_refused_concurrent_request_answers_429_and_spends_nothing(capped_app):
+    """429 is the inline concurrency cap, and being refused for it must not cost a run either."""
+    from suspensionlab.backend.core.inline_leases import inline_lease
+
+    client, maker, user_id = capped_app
+    await _seed(maker, user_id, QUOTA - 1)
+    user = UserContext(user_id=str(user_id), plan=PLAN, email="a@b.c", name="A", onboarding_complete=True)
+
+    with _no_redis():
+        async with inline_lease(user=user, route="/lapsim/run"):
+            response = await client.post("/lapsim/run", json=_VALID_LAP)
+
+    assert response.status_code == 429, response.text
+    assert await _count(maker, user_id) == QUOTA - 1
+
+
+@pytest.mark.asyncio
+async def test_the_slot_is_released_after_a_refusal_so_the_next_request_still_works(capped_app):
+    """A refusal must not wedge the account.
+
+    If a 422 or a 429 left the inline lease held, the account would answer 429 to every later
+    request and be locked out of the product by one mistyped payload - invisible until someone
+    reported it. Drive the failure paths, then prove an ordinary solve still goes through.
+    """
+    from suspensionlab.backend.core.inline_leases import inline_lease
+
+    client, maker, user_id = capped_app
+    await _seed(maker, user_id, QUOTA - 3)
+    user = UserContext(user_id=str(user_id), plan=PLAN, email="a@b.c", name="A", onboarding_complete=True)
+
+    with _no_redis():
+        malformed = await client.post("/lapsim/run", json={"distances": "not a list"})
+        async with inline_lease(user=user, route="/lapsim/run"):
+            concurrent = await client.post("/lapsim/run", json=_VALID_LAP)
+        recovered = await client.post("/lapsim/run", json=_VALID_LAP)
+
+    assert malformed.status_code == 400, malformed.text
+    assert concurrent.status_code == 429, concurrent.text
+    assert recovered.status_code == 200, recovered.text
+    assert await _count(maker, user_id) == QUOTA - 2
+
+
+@pytest.mark.asyncio
+async def test_the_run_that_reaches_the_cap_is_charged_and_the_next_one_is_refused(capped_app):
+    """The boundary a user actually meets: the solve that lands on 50/50, then the next click."""
+    client, maker, user_id = capped_app
+    await _seed(maker, user_id, QUOTA - 1)
+
+    with _no_redis():
+        first = await client.post("/lapsim/run", json=_VALID_LAP)
+        second = await client.post("/lapsim/run", json=_VALID_LAP)
+
+    assert first.status_code == 200, first.text
+    assert second.status_code == 402, second.text
+    assert f"({QUOTA}/{QUOTA} on the {PLAN} plan" in second.json()["detail"]
+    assert await _count(maker, user_id) == QUOTA
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("alias", ["/lapsim/run", "/lap-sim/run", "/run"])
+async def test_every_alias_refuses_and_charges_the_same_way(capped_app, alias):
+    """Three URLs, one handler - and the page could reach any of them."""
+    client, maker, user_id = capped_app
+    await _seed(maker, user_id, QUOTA - 1)
+
+    with _no_redis():
+        allowed = await client.post(alias, json=_VALID_LAP)
+        refused = await client.post(alias, json=_VALID_LAP)
+
+    assert allowed.status_code == 200, allowed.text
+    assert refused.status_code == 402, refused.text
+    assert f"({QUOTA}/{QUOTA} on the {PLAN} plan" in refused.json()["detail"]
+    assert await _count(maker, user_id) == QUOTA

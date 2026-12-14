@@ -24,7 +24,30 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
-from suspensionlab.backend.core.compute_governance import inline_compute_guard
+
+#: The two refusals a quota-gated solver route can answer, declared so a client can tell them
+#: apart. They need opposite handling: 402 is terminal until the plan is upgraded or credits are
+#: bought, while 429 is the per-account inline concurrency cap - another run of this account's is
+#: still in flight - and is transient, safe to retry once that one finishes. It is not a
+#: rate-limit window and retrying it immediately will not succeed.
+_QUOTA_RESPONSES = {
+    402: {
+        "description": (
+            "Monthly simulation quota reached. Terminal until the plan is upgraded or simulation "
+            "credits are bought; the body names the count and the cap."
+        )
+    },
+    429: {
+        "description": (
+            "Per-account inline concurrency cap: another run from this account is still in "
+            "flight. Transient - retry once it finishes. Not a rate-limit window."
+        )
+    },
+}
+from suspensionlab.backend.core.compute_governance import (
+    record_simulation_usage,
+    simulation_quota_admission,
+)
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_plan, verify_api_key, UserContext
 from suspensionlab.backend.core.compute_timeout import run_with_timeout
@@ -1037,19 +1060,20 @@ def _solve_dynamic_lap_payload(request_data: Dict[str, Any]) -> Dict[str, Any]:
     return payload
 
 
-@router.post("/lapsim/run")
-@router.post("/lap-sim/run")
-@router.post("/run")
+@router.post("/lapsim/run", responses=_QUOTA_RESPONSES)
+@router.post("/lap-sim/run", responses=_QUOTA_RESPONSES)
+@router.post("/run", responses=_QUOTA_RESPONSES)
 async def run_lap_sim(
     request_data: Dict[str, Any],
     user=Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
-    # The monthly quota, attached as a dependency so it refuses before the body is parsed and
-    # before any solver work. This route carried only a trial check, so an account at its cap
-    # kept solving here while /lap-sim/simulate refused it, and nothing on this path advanced
-    # the monthly counter at all. inline_compute_guard is the quota half of solver_gate on its
-    # own; solver_gate would also charge the trial, which this handler already does below.
-    _quota: Any = Depends(inline_compute_guard),
+    # The monthly quota, checked as a dependency so it refuses before the body is parsed and
+    # before any solver work, and charged only once an answer exists. This route carried only a
+    # trial check, so an account at its cap kept solving here while /lap-sim/simulate refused it,
+    # and nothing on this path advanced the monthly counter at all. The check and the charge are
+    # separate calls on purpose: a 422 on a malformed body or a 500 from the solver must cost
+    # nothing, which is the rule #572 set for the synchronous routes.
+    _quota: Any = Depends(simulation_quota_admission),
 ):
     """Run a QSS lap synchronously, or submit a 14-DOF lap as a polled job.
 
@@ -1057,6 +1081,18 @@ async def run_lap_sim(
     own proxy cuts a held-open request at 30 s, so that path is a job: the request
     answers 202 with a run id and the page polls GET /lapsim/runs/{run_id}.
     Send "async_run": false to keep the old synchronous answer.
+
+    Refusals, in the order they can arrive:
+
+    * 402 - the month's allowance is spent. Terminal until the plan is upgraded or
+      simulation credits are bought. Checked before the body is parsed, so a bad
+      request at the cap answers 402 rather than a validation error.
+    * 429 - the per-account inline concurrency cap: another run from this account
+      is still in flight. Transient, safe to retry once it finishes, and not a
+      rate-limit window.
+    * 400/422 - the input itself is wrong. A rejected request is not charged: the
+      run is recorded only once an answer exists, so a mistyped payload costs
+      nothing.
     """
     trial_charge = None
     trial_user = None
@@ -1117,6 +1153,7 @@ async def run_lap_sim(
             raise HTTPException(429, str(busy))
         # Admitted, so now it is billed. One execution, once.
         await charge_admitted_run()
+        await record_simulation_usage(db, str(user.user_id))
         return JSONResponse(
             status_code=202,
             content={
@@ -1130,18 +1167,23 @@ async def run_lap_sim(
     # before the solver runs, exactly as it was before the charge order changed.
     await charge_admitted_run()
 
+    dynamic_payload = None
     try:
         if dynamic:
-            return await loop.run_in_executor(None, _solve_dynamic_lap_payload, request_data)
-        segments = _extract_track_segments(request_data)
-        v_input = None
-        if "vehicle" in request_data:
-            try:
-                v_input = VehicleInput(**request_data["vehicle"])
-            except Exception as e:
-                raise HTTPException(422, f"Invalid vehicle parameters: {e}")
-        vehicle = _build_vehicle(v_input)
-        result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
+            dynamic_payload = await loop.run_in_executor(
+                None, _solve_dynamic_lap_payload, request_data
+            )
+            segments = None
+        else:
+            segments = _extract_track_segments(request_data)
+            v_input = None
+            if "vehicle" in request_data:
+                try:
+                    v_input = VehicleInput(**request_data["vehicle"])
+                except Exception as e:
+                    raise HTTPException(422, f"Invalid vehicle parameters: {e}")
+            vehicle = _build_vehicle(v_input)
+            result = await loop.run_in_executor(None, solve_lap, vehicle, segments)
     except HTTPException:
         raise
     except ValueError as e:
@@ -1150,7 +1192,9 @@ async def run_lap_sim(
         logger.error(f"Lap simulation failed: {e}")
         raise HTTPException(500, "Simulation failed due to numerical convergence or invalid input parameters.")
 
-    return _result_to_dict(result)
+    # The answer exists, so the run is charged. Nothing above this line spends a run.
+    await record_simulation_usage(db, str(user.user_id))
+    return dynamic_payload if dynamic else _result_to_dict(result)
 
 
 @router.get("/lapsim/runs/{run_id}")

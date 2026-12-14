@@ -674,6 +674,33 @@ async def _meter_inline_solve(user: UserContext) -> None:
         )
 
 
+async def simulation_quota_admission(
+    request: Request,
+    user: UserContext = Depends(verify_api_key),
+) -> AsyncGenerator[UserContext, None]:
+    """Refuse at the monthly cap before the body is parsed, and spend nothing doing it.
+
+    The refusal and the charge are deliberately separate. `inline_compute_guard` increments the
+    monthly counter before it yields, so a request that is then rejected - a 422 on a malformed
+    body, a 500 from the solver - leaves the run spent with no answer to show for it. A user one
+    run short of the cap who mistypes a payload loses that run.
+
+    So this dependency only CHECKS (402, no counter movement) and holds the inline concurrency
+    slot (429, released on every exit path). The handler calls `record_simulation_usage` once it
+    has an answer, which is the same "a failed solve costs nothing" rule #572 established for
+    the synchronous routes.
+
+    Rejected means untouched. Accepted means charged.
+    """
+    from suspensionlab.backend.core.inline_leases import inline_lease
+
+    plan = str(getattr(user, "plan", "FREE"))
+    await assert_simulation_quota(None, str(user.user_id), plan)
+
+    async with inline_lease(user=user, route=_route_label(request)):
+        yield user
+
+
 async def inline_compute_guard(
     request: Request,
     user: UserContext = Depends(verify_api_key),
