@@ -10,6 +10,7 @@ import uuid
 from datetime import datetime, timezone
 from sqlalchemy import (
     Boolean,
+    CheckConstraint,
     Column,
     DateTime,
     Integer,
@@ -24,12 +25,21 @@ from sqlalchemy.orm import relationship
 from suspensionlab.backend.database.core import Base
 from suspensionlab.shared.models import PlanTier
 
+# The tier vocabulary, taken from the enum rather than typed out, so a tier added to PlanTier
+# appears here without anyone remembering to edit a second list. The migration that puts this
+# constraint on a live database freezes its own copy (alembic/c5d6e7f8a9b0_...), and
+# tests/test_org_plan_default_and_vocabulary.py holds the two together.
+_PLAN_VOCABULARY = tuple(tier.value for tier in PlanTier)
+_PLAN_IN_LIST = ", ".join(f"'{value}'" for value in _PLAN_VOCABULARY)
+
 
 class Organization(Base):
     __tablename__ = "organizations"
     __table_args__ = (
         Index("ix_orgs_slug", "slug", unique=True),
         Index("ix_orgs_billing_customer", "billing_customer_id"),
+        # A tier column that accepts any string accepts a typo, and a typo reads as a tier.
+        CheckConstraint(f"plan IN ({_PLAN_IN_LIST})", name="ck_organizations_plan_vocabulary"),
     )
 
     id = Column(PG_UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
@@ -37,7 +47,14 @@ class Organization(Base):
     slug = Column(String(255), unique=True, nullable=False)
 
     # Billing & Subscription
-    plan = Column(String(20), default=PlanTier.ENTERPRISE, nullable=False)
+    # Server default and ORM default both FREE. The database used to default this to the top
+    # tier, so any insert path that forgot to name a plan handed out ENTERPRISE by omission.
+    plan = Column(
+        String(20),
+        default=PlanTier.FREE.value,
+        server_default="FREE",
+        nullable=False,
+    )
     billing_customer_id = Column(String(255), nullable=True)
     billing_subscription_id = Column(String(255), nullable=True)
     subscription_status = Column(String(50), default="active", nullable=False)
