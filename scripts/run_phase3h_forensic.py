@@ -212,8 +212,10 @@ def build_aero_model_record(
             "dcl_drear_rh_per_mm": float(aero.cl_rh_rear_sens),
             "dcl_dpitch_per_deg": float(aero.cl_pitch_sens),
             "dcl_dyaw_per_deg": float(aero.cl_yaw_sens),
+            "cd_base": float(aero.cd_base),
             "dcd_drh_per_mm": float(aero.cd_rh_sens),
             "dcd_dyaw_per_deg": float(aero.cd_yaw_sens),
+            "frontal_area": float(aero.frontal_area),
             "dcop_dpitch_per_deg": float(aero.cop_pitch_sens),
         },
         "sensitivity_provenance": {
@@ -294,6 +296,42 @@ def build_aero_model_record(
     }
 
 
+def build_contributor_classification() -> Dict[str, Dict[str, str]]:
+    """The Phase 3H contributor classification, as data.
+
+    Lifted out of the audit run so the claims it makes can be asserted without the licensed dataset,
+    the simulation or the gitignored artifacts.
+
+    ``aerodynamic_drag`` is NOT SUPPORTED, not a contributor: the drag force in this run is computed
+    from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area
+    1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds
+    no measurement of the car's drag. The counterfactual measures the sensitivity of the fit to that
+    assumed term. Withdrawn 2026-12-14; docs/phase3h_longitudinal_forensic_report.md section 6.
+    """
+    return {
+        "powertrain_drive_torque": {
+            "classification": "PRIMARY CONTRIBUTOR",
+            "justification": "Replaying measured engine torque with proper gear multiplication reduces RMSE significantly. The simulator severely under-predicts tractive torque due to gear ratio clamping.",
+        },
+        "aerodynamic_drag": {
+            "classification": "NOT SUPPORTED",
+            "justification": "The drag force in this run is computed from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area 1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds no measurement of this car's drag. Zeroing it reduces the model's RMSE from 4.482 m/s to 2.365 m/s, which measures the sensitivity of the fit to an assumed term and does not establish drag as a cause of the discrepancy in the car.",
+        },
+        "road_grade_gravity": {
+            "classification": "PRIMARY CONTRIBUTOR",
+            "justification": "Zero grade reduces RMSE from 4.482 m/s to 2.788 m/s (37.8% error reduction) and accounts for 126.2 kJ of gravitational braking.",
+        },
+        "rolling_resistance": {
+            "classification": "NOT SUPPORTED",
+            "justification": "Rolling resistance was already inactive (0.0 N) in the baseline FWD model; zero rolling resistance produces 0.000 m/s delta.",
+        },
+        "lateral_scrub_coriolis": {
+            "classification": "MINOR CONTRIBUTOR",
+            "justification": "Kinematic body-frame coupling (m * u * r * v) contributes 37.0 kJ (11.6%) of longitudinal speed loss during aggressive 30 m/s roll reversals.",
+        },
+    }
+
+
 def render_aero_model_disclosure(record: Dict[str, Any]) -> str:
     """The disclosure as the page a reader gets, from the record and nothing else."""
     sens = record["sensitivities"]
@@ -332,6 +370,20 @@ citation, no table and no test data behind them:
 - dCL/d(yaw) = {sens['dcl_dyaw_per_deg']:+.4f} per degree
 
 These are assumed sensitivities, not measurements. {record['sensitivity_provenance']['note']}
+
+The drag side is the same set of assumptions, and it is the side the forensic report's figures rest on:
+
+- `cd_base` = {sens['cd_base']:.4g}
+- dCD/d(mean ride height) = {sens['dcd_drh_per_mm']:+.4f} per mm
+- dCD/d(yaw) = {sens['dcd_dyaw_per_deg']:+.4f} per degree
+- `frontal_area` = {sens['frontal_area']:.4g} m2
+
+So the drag force this run reports is an assumption twice over: a coefficient with no citation behind it,
+applied over a frontal area that is also a dataclass default. Neither the frontal area, a drag
+coefficient, nor a CdA for the car this baseline models appears anywhere in this repository, and none is
+claimed here. The share of the HighSpeed S-Curves velocity discrepancy this report attributes to
+aerodynamic drag is therefore a statement about this assumed term and not about the car;
+`docs/phase3h_longitudinal_forensic_report.md` section 6 records the withdrawal.
 
 ## 2. The declared domain is not enforced on the path that runs
 
@@ -1071,28 +1123,7 @@ def run_phase3h_audit():
         print(f"  {cf_id:30s} | RMSE: {m_cf['rmse']:.4f} m/s | Exit Err: {exit_err_cf:+.4f} m/s | Energy Err: {integrated_energy_err_j/1e6:.3f} MJ")
 
     # Quantified contributor classification
-    contributors_classification = {
-        "powertrain_drive_torque": {
-            "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Replaying measured engine torque with proper gear multiplication reduces RMSE significantly. The simulator severely under-predicts tractive torque due to gear ratio clamping.",
-        },
-        "aerodynamic_drag": {
-            "classification": "NOT SUPPORTED",
-            "justification": "The drag force in this run is computed from dataclass defaults in suspension_aero_coupling.py (cl_base 3.2, cd_base 1.1, frontal_area 1.6 m2 at :317-320) with no citation, no table and no test data behind them, and this repo holds no measurement of this car's drag. Zeroing it reduces the model's RMSE from 4.482 m/s to 2.365 m/s, which measures the sensitivity of the fit to an assumed term and does not establish drag as a cause of the discrepancy in the car.",
-        },
-        "road_grade_gravity": {
-            "classification": "PRIMARY CONTRIBUTOR",
-            "justification": "Zero grade reduces RMSE from 4.482 m/s to 2.788 m/s (37.8% error reduction) and accounts for 126.2 kJ of gravitational braking.",
-        },
-        "rolling_resistance": {
-            "classification": "NOT SUPPORTED",
-            "justification": "Rolling resistance was already inactive (0.0 N) in the baseline FWD model; zero rolling resistance produces 0.000 m/s delta.",
-        },
-        "lateral_scrub_coriolis": {
-            "classification": "MINOR CONTRIBUTOR",
-            "justification": "Kinematic body-frame coupling (m * u * r * v) contributes 37.0 kJ (11.6%) of longitudinal speed loss during aggressive 30 m/s roll reversals.",
-        },
-    }
+    contributors_classification = build_contributor_classification()
 
     counterfactuals_output = {
         "timestamp_iso": datetime.now(timezone.utc).isoformat(),
