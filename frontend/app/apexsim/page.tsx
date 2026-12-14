@@ -34,7 +34,7 @@ import { cockpitNumberIds, panelClassName, panelVisibility } from "../../compone
 import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
 import QuotaNotice from "../../components/apexsim/QuotaNotice";
-import { apexSimQuotaRefusal } from "../../lib/apexsimQuota";
+import { apexSimQuotaRefusal, apexSimRunActionState } from "../../lib/apexsimQuota";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
 import AeroModelRangeNotice, { aeroModelRangeRows } from "../../components/apexsim/AeroModelRangeNotice";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
@@ -96,7 +96,9 @@ export default function ApexSimStudioPage() {
   // The monthly allowance is spent: a refusal, not an error. Kept apart from simError so
   // it renders as its own notice with no retry button - the refusal is permanent for the
   // month, and a Retry next to it would be a button that cannot work.
-  const [quotaRefusal, setQuotaRefusal] = useState<string | null>(null);
+  // `at` is what makes a second refusal a new event: the notice remounts and scrolls itself back
+  // into view, so a repeat is never silent even when the sentence is identical to the last one.
+  const [quotaRefusal, setQuotaRefusal] = useState<{ sentence: string; at: number } | null>(null);
   // A successful re-auth clears the ended-session card at that moment, not at the next run.
   useClearEndedSession(asProblem(simError), () => setSimError(null));
 
@@ -222,7 +224,7 @@ export default function ApexSimStudioPage() {
     } catch (err) {
       const refusal = apexSimQuotaRefusal(err);
       if (refusal) {
-        setQuotaRefusal(refusal.sentence);
+        setQuotaRefusal({ sentence: refusal.sentence, at: Date.now() });
       } else {
         setSimError(err);
       }
@@ -251,7 +253,7 @@ export default function ApexSimStudioPage() {
     } catch (err) {
       const refusal = apexSimQuotaRefusal(err);
       if (refusal) {
-        setQuotaRefusal(refusal.sentence);
+        setQuotaRefusal({ sentence: refusal.sentence, at: Date.now() });
       } else {
         setCompareError(err);
       }
@@ -279,7 +281,7 @@ export default function ApexSimStudioPage() {
     } catch (err) {
       const refusal = apexSimQuotaRefusal(err);
       if (refusal) {
-        setQuotaRefusal(refusal.sentence);
+        setQuotaRefusal({ sentence: refusal.sentence, at: Date.now() });
       } else {
         setSensitivityError(err);
       }
@@ -546,9 +548,14 @@ export default function ApexSimStudioPage() {
       }}
       numbers={cockpitNumbers}
       primaryAction={{
-        label: canRunSolver ? "Run coupled solve" : "Sign in to solve",
+        // A spent allowance is its own state, not a disabled idle button: the label says why and
+        // the title carries the API's sentence, so a second tap cannot look like a broken app.
+        ...apexSimRunActionState({
+          signedIn: canRunSolver,
+          manifestReady: Boolean(activeManifest),
+          refusal: quotaRefusal,
+        }),
         onClick: handleRunSimulation,
-        disabled: !canRunSolver || !activeManifest,
         loading: simLoading,
       }}
       onReset={
@@ -715,7 +722,7 @@ export default function ApexSimStudioPage() {
           hideWarningsTrigger
         />
 
-        {quotaRefusal ? <QuotaNotice sentence={quotaRefusal} /> : null}
+        {quotaRefusal ? <QuotaNotice key={quotaRefusal.at} sentence={quotaRefusal.sentence} /> : null}
         {presetsError ? <ErrorCard error={presetsError} context="Loading ApexSim Presets" /> : null}
         {simError ? <ErrorCard error={simError} context="ApexSim Lap Simulation" /> : null}
 
