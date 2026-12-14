@@ -1,15 +1,11 @@
 /**
- * Two roll-distribution numbers on the handling page must not be mistakable for each other.
- *
- * The panel printed "Roll distribution", computed from springs and bars, beside "Roll distribution
- * in", which printed the typed roll_dist input. The typed value only matters when both roll
- * stiffnesses are zero, and nothing on screen said so, so a reader who changed the rear bar watched
- * the typed row and saw a number that does not move. Measured on master: rear bar 10000 -> 20000
- * moves the computed share 54.68% -> 50.00% and leaves the typed input at whatever it was typed.
+ * Roll-distribution display labels and typed-vs-effective relationship on the handling page.
  */
 import { describe, expect, it } from "vitest";
 
-import { ROLL_DISTRIBUTION_INPUT_LABEL, rollDistribution } from "../lib/handlingRoll";
+import { ROLL_DISTRIBUTION_COMPUTED_LABEL, ROLL_DISTRIBUTION_INPUT_LABEL, rollDistribution, rollDistributionReadout, rollDistributionRelationshipNote } from "../lib/handlingRoll";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { frontRollShare } from "../lib/handlingRequests";
 
 const CAR = { K_spring_f: 30000, K_spring_r: 30000, K_arb_f: 20000, K_arb_r: 10000, tw_f: 1.6, tw_r: 1.6, roll_dist: 0.5 };
@@ -28,5 +24,31 @@ describe("the two roll-distribution numbers", () => {
 
   it("the typed row says when it is the number that is used", () => {
     expect(ROLL_DISTRIBUTION_INPUT_LABEL).toContain("only when both roll stiffnesses are zero");
+  });
+});
+
+
+describe("roll distribution labels and relationship", () => {
+  it("renders the computed label and the conditional note on the typed row", () => {
+    const page = readFileSync(fileURLToPath(new URL("../app/handling/page.tsx", import.meta.url)), "utf8");
+    const readout = rollDistributionReadout(CAR);
+    expect(ROLL_DISTRIBUTION_COMPUTED_LABEL).toContain("computed from springs and anti-roll bars");
+    expect(page).toContain("label: rollDistReadout.computed.label");
+    expect(page).toContain("note: rollDistReadout.input.note");
+    expect(readout.input.note).toBe(
+      "50.0% typed; not used while either anti-roll bar is non-zero. Effective 54.7%.",
+    );
+    const conditions = page.split('testId="handling-test-conditions"')[1]?.split("</StudioCard>")[0] ?? "";
+    expect(conditions).not.toContain("rollDistReadout.computed");
+  });
+
+  it("describes the active-bar difference and the spring-only fallback condition accurately", () => {
+    const noBars = { ...CAR, K_arb_f: 0, K_arb_r: 0 };
+    expect(rollDistributionRelationshipNote(CAR)).toBe(
+      "50.0% typed; not used while either anti-roll bar is non-zero. Effective 54.7%.",
+    );
+    expect(rollDistributionRelationshipNote({ ...noBars, roll_dist: 0.6 })).toBe(
+      "60.0% typed; used only when both roll stiffnesses are zero. Effective 50.0%.",
+    );
   });
 });
