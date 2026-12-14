@@ -81,7 +81,13 @@ async def test_gumroad_ping_rejects_wrong_seller(client, db_session, monkeypatch
 
 
 @pytest.mark.asyncio
-async def test_license_redeem_conflict_returns_409(client, db_session, app_instance):
+async def test_a_key_redeemed_on_one_account_is_refused_on_a_second_and_says_where_to_go(client, db_session, app_instance):
+    """A key already redeemed on one account is refused on a second, and the refusal
+    names the account to sign in to instead of returning a generic failure.
+
+    The bare "License key already redeemed." told a buyer who had paid that their key
+    was spent, without saying where. The sentence has to carry the next step.
+    """
     from suspensionlab.backend.security.license_keys import generate_license_key
     from suspensionlab.backend.security.auth import verify_api_key, UserContext
 
@@ -99,7 +105,14 @@ async def test_license_redeem_conflict_returns_409(client, db_session, app_insta
     app_instance.dependency_overrides[verify_api_key] = lambda: _ctx_for(u2)
     r2 = await client.post("/api/v1/billing/verify-license", json={"license_key": key})
     assert r2.status_code == 409
-    assert r2.json()["detail"] == "License key already redeemed."
+    detail = r2.json()["detail"]
+    assert detail == (
+        "This license key is already redeemed on another account. Sign in to that account to use it, "
+        "or email support@suspensionlab.pro and we will move it to this one."
+    )
+    # The refusal is only useful if it says where the key already is.
+    assert "Sign in to that account" in detail
+    assert "support@suspensionlab.pro" in detail
 
 
 # ─────────────────── Item 2: Stripe webhook hardening ────────────────────────
