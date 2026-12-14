@@ -16,7 +16,8 @@ describe("aero floor disclosure", () => {
     expect(out.lowestMm).toBeCloseTo(13.47);
     expect(out.sentence).toContain("2 of 4 front ride-height samples below the 20.0 mm floor");
     expect(out.sentence).toContain("13.47 mm");
-    expect(out.sentence).toContain("The model is only defined above that floor.");
+    expect(out.sentence).toContain("The floor belongs to the ground-effect aero map");
+    expect(out.sentence).toContain("the lap figures here are not affected by them");
   });
 
   /**
