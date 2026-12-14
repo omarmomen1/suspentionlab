@@ -2,7 +2,46 @@
 import React, { useState, useEffect, useRef } from "react";
 import { History, ChevronRight, Clock, X } from "lucide-react";
 import { historyZetaLabel } from "../lib/v2/historyZeta";
+import { useAuth } from "../contexts/AuthContext";
 
+
+/**
+ * Where the run list lives, said in the panel rather than assumed by the reader.
+ *
+ * The list is localStorage: it is this browser's, not the account's. The runs themselves are on the
+ * server - every solve writes a jobs row with its inputs and result - but nothing on this panel can
+ * fetch them back, so a reader who takes "History" to mean account history will look for these runs
+ * on another machine and conclude the work is gone. It is not gone; it is unreachable from there.
+ */
+export const HISTORY_IS_BROWSER_LOCAL =
+  "History stays in this browser. It is not part of your account, and anyone else who signs in on this browser can see it.";
+
+/** Who wrote the entries in this browser, so the panel can say whose they are. */
+export const historyOwnerKey = (storageKey: string) => `${storageKey}__owner`;
+
+/**
+ * The account this tab is signed in as, for saveSimulationToHistory.
+ *
+ * The saves happen in page handlers that have no auth hook of their own, and threading a user id
+ * through four call sites would put the ownership fact in four places. The mounted panel records it
+ * once, and a save that happens before any panel has mounted records no owner - which is the honest
+ * state and what the "these runs do not record which account saved them" line is for.
+ */
+let currentOwner: string | null = null;
+export function setHistoryOwner(id: string | null) {
+  currentOwner = id && id.trim() ? id.trim() : null;
+}
+
+/** What the panel says when the entries were written by a different account. */
+export const historyOtherOwnerNote = (who: string) =>
+  `These runs were saved on this browser by ${who}, not by the account signed in now.`;
+
+/** What the panel says when nothing recorded who wrote them. */
+export const HISTORY_UNOWNED_NOTE =
+  "These runs do not record which account saved them, so they may not be yours.";
+
+/** What the clear control says it destroys. */
+export const CLEAR_SCOPE = "Clear all (this browser)";
 
 interface HistoryEntry {
   id: string;
@@ -26,6 +65,7 @@ export function saveSimulationToHistory(
   params: Record<string, any>,
   results: Record<string, unknown>,
   label?: string,
+  owner?: string | null,
 ) {
   const entry: HistoryEntry = {
     id:        `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -41,6 +81,10 @@ export function saveSimulationToHistory(
     },
   };
   try {
+    // One key, one fact: which account wrote these entries. Everything the panel says about whose
+    // history this is follows from it.
+    const writer = owner ?? currentOwner;
+    if (writer) localStorage.setItem(historyOwnerKey(storageKey), writer);
     const raw      = localStorage.getItem(storageKey);
     const existing = raw ? (JSON.parse(raw) as HistoryEntry[]) : [];
     const updated  = [entry, ...existing].slice(0, MAX_ENTRIES);
@@ -60,6 +104,13 @@ interface SimHistoryProps {
 export default function SimHistory({ storageKey, onRestore, renderParams }: SimHistoryProps) {
   const [open,    setOpen]    = useState(false);
   const [history, setHistory] = useState<HistoryEntry[]>([]);
+  // Which account wrote the entries in this browser, read from the same place they are stored.
+  const [owner, setOwner] = useState<string | null>(null);
+  const { user } = useAuth();
+  // Record who is signed in, so a save can say which account wrote it.
+  useEffect(() => {
+    setHistoryOwner(user ? (user.user_id || user.email) : null);
+  }, [user]);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
 
@@ -81,6 +132,7 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
     if (!open) return;
     setTimeout(() => {
       try {
+        setOwner(localStorage.getItem(historyOwnerKey(storageKey)));
         const raw = localStorage.getItem(storageKey);
         if (!raw) { setHistory([]); return; }
         const parsed = JSON.parse(raw);
@@ -95,6 +147,13 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
       }
     }, 0);
   }, [open, storageKey]);
+
+  // The owner string as recorded. It is an email when the app knew one, and the id otherwise; the
+  // panel only has to say "not you", so either is enough to name.
+  const ownerRecorded = owner && owner.trim() ? owner.trim() : null;
+  const ownerIsCurrent = Boolean(
+    ownerRecorded && user && (ownerRecorded === user.user_id || ownerRecorded === user.email),
+  );
 
   const clearHistory = () => {
     localStorage.removeItem(storageKey);
@@ -132,8 +191,8 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
           role="dialog"
           aria-modal="true"
           aria-label="Simulation History"
-          className="absolute top-full mt-2 right-0 z-50 w-[340px] bg-[#0d0d0f] border border-[#252525]
-          rounded-xl shadow-2xl overflow-hidden"
+          className="absolute top-full mt-2 left-0 z-50 w-[340px] max-w-[calc(100vw-2rem)] bg-[#0d0d0f]
+          border border-[#252525] rounded-xl shadow-2xl overflow-hidden"
         >
           <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1e1e1e]">
             <h3 className="text-xs font-bold text-white">Simulation History</h3>
@@ -144,7 +203,7 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
                   onClick={clearHistory}
                   className="text-xs text-gray-400 hover:text-red-400 transition-colors"
                 >
-                  Clear all
+                  {CLEAR_SCOPE}
                 </button>
               )}
               <button
@@ -156,6 +215,34 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
                 <X size={13} />
               </button>
             </div>
+          </div>
+
+          {/* The panel is the surface that lies by omission: a heading that says History reads as
+              account history to anyone who has used a real tool. One line says whose list this is,
+              and when the entries were written by someone else it says whose they are. */}
+          <div className="border-b border-[#1e1e1e] bg-[#111113] px-4 py-2 space-y-1">
+            <p
+              data-testid="sim-history-browser-local"
+              className="text-[11px] leading-snug text-zinc-400"
+            >
+              {HISTORY_IS_BROWSER_LOCAL}
+            </p>
+            {history.length > 0 && ownerRecorded && !ownerIsCurrent && (
+              <p
+                data-testid="sim-history-other-owner"
+                className="text-[11px] leading-snug text-amber-300"
+              >
+                {historyOtherOwnerNote(ownerRecorded)}
+              </p>
+            )}
+            {history.length > 0 && !ownerRecorded && (
+              <p
+                data-testid="sim-history-unowned"
+                className="text-[11px] leading-snug text-amber-300"
+              >
+                {HISTORY_UNOWNED_NOTE}
+              </p>
+            )}
           </div>
 
           <div className="max-h-[400px] overflow-y-auto custom-scrollbar">
