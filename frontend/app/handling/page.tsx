@@ -346,8 +346,16 @@ function HandlingDashboard() {
   // handling parameter set, so the header names the car this studio actually runs.
   const { setPageVehicle } = useWorkspace();
   const pageVehicleLabel = useMemo(
-    () => handlingVehicleLabel({ m: params.m, h_cg: params.h_cg, tw_f: params.tw_f }),
-    [params.m, params.h_cg, params.tw_f],
+    () =>
+      handlingVehicleLabel({
+        m: params.m,
+        h_cg: params.h_cg,
+        tw_f: params.tw_f,
+        // The workspace vehicle carries its own provenance in its name - "(not measured)" on the
+        // seeded baseline - so the strip can say what the notice below it already says.
+        vehicleName: workspaceVehicle?.name,
+      }),
+    [params.m, params.h_cg, params.tw_f, workspaceVehicle?.name],
   );
   useEffect(() => {
     setPageVehicle(pageVehicleLabel);
