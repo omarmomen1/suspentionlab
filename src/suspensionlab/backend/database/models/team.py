@@ -15,7 +15,11 @@ class Team(Base):
     name       = Column(String(255), nullable=False)
     slug       = Column(String(255), unique=True, index=True, nullable=False)
     owner_id   = Column(Uuid, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
-    plan       = Column(String(20), default="ENTERPRISE", nullable=False)
+    # Same rule as organizations: a team nobody has paid for must not be born
+    # on the paid tier. The two routes that create teams pass the plan
+    # explicitly (teams_routes from the buyer's Team Pass, organization_routes
+    # from the organization's stored tier); this default is the fail-closed floor.
+    plan       = Column(String(20), default="FREE", nullable=False)
     # Mirrors users.plan_ends_at: when the owning Team Pass subscription is
     # cancelled, members keep the team's plan until the end of the paid period.
     # auth.py treats the team's plan as FREE once this timestamp passes.

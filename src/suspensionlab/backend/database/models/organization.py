@@ -37,7 +37,11 @@ class Organization(Base):
     slug = Column(String(255), unique=True, nullable=False)
 
     # Billing & Subscription
-    plan = Column(String(20), default=PlanTier.ENTERPRISE, nullable=False)
+    # Defaults to the least privilege on purpose: a privilege field must fail
+    # closed. Every construction site passes a plan explicitly, so this default
+    # only decides what a future raw insert gets, and ENTERPRISE was the wrong
+    # answer for an organization nobody has paid for.
+    plan = Column(String(20), default=PlanTier.FREE, nullable=False)
     billing_customer_id = Column(String(255), nullable=True)
     billing_subscription_id = Column(String(255), nullable=True)
     subscription_status = Column(String(50), default="active", nullable=False)
