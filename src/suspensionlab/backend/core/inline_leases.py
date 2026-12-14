@@ -74,8 +74,35 @@ def _session_factory():
     return SessionLocal()
 
 
+class UnidentifiablePrincipal(ValueError):
+    """The principal has no account UUID, so no lease can be keyed to it.
+
+    Every lease row, and the monthly counter beside it, is keyed by the account
+    UUID. A principal whose id is not one - an auth override in a test, a future
+    provider with opaque ids - used to reach ``uuid.UUID()`` and raise a bare
+    ValueError from inside the dependency, which answered 500 from the gate and
+    never reached the route's own refusal.
+
+    Subclasses ValueError so existing ``except ValueError`` handlers still catch it.
+    """
+
+
+#: What a request is told when its principal cannot be keyed to an account. It says what happened,
+#: that nothing ran, and that nothing was charged - the same three facts every other refusal on a
+#: solver route carries.
+UNIDENTIFIABLE_PRINCIPAL_DETAIL = (
+    "This request could not be matched to an account, so the run was not started and nothing "
+    "was charged. If this keeps happening, contact support."
+)
+
+
 def _as_uuid(value: Any) -> uuid.UUID:
-    return value if isinstance(value, uuid.UUID) else uuid.UUID(str(value))
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (AttributeError, TypeError, ValueError) as exc:
+        raise UnidentifiablePrincipal(f"{type(value).__name__} is not an account UUID") from exc
 
 
 def _stale_cutoff(now: Optional[datetime] = None) -> datetime:
@@ -178,7 +205,19 @@ async def acquire_lease(
     from sqlalchemy import func, insert, literal, select
 
     cap = plan_limit(plan) if limit is None else int(limit)
-    uid = _as_uuid(user_id)
+    try:
+        uid = _as_uuid(user_id)
+    except UnidentifiablePrincipal:
+        # Fail closed, and refuse rather than raise: a cap keyed to an account nobody can name is
+        # not a cap, so this request does not run - but it is refused with a sentence the route can
+        # return, not with a 500 from inside a dependency. The type is logged, never the value.
+        logger.warning(
+            "inline lease refused: principal has no account UUID (route=%s, plan=%s, id type=%s)",
+            route,
+            plan,
+            type(user_id).__name__,
+        )
+        raise HTTPException(status_code=503, detail=UNIDENTIFIABLE_PRINCIPAL_DETAIL)
     lease_id = uuid.uuid4()
 
     async with _session_factory() as session:

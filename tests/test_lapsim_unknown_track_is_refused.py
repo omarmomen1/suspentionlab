@@ -9,6 +9,8 @@ therefore produced a plausible lap of a circuit that does not exist.
 These tests pin the refusal at both layers: the solver raises, and the route answers 422 rather than
 running something.
 """
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import MagicMock
@@ -60,7 +62,13 @@ def test_the_api_already_refused_a_track_name_it_could_not_resolve():
     mock_user = MagicMock()
     mock_user.is_trial = False
     mock_user.is_admin = True
-    mock_user.user_id = "test-user-id"
+    # A real account carries a UUID, and the quota gate now takes the concurrency lease before the
+    # body is parsed, so the principal has to be shaped like one. With a non-UUID id the lease
+    # refuses the request (503, "could not be matched to an account") and the route's own 400 is
+    # never reached - which would have made this test about the gate rather than about unknown
+    # tracks. The malformed-principal case has its own test in
+    # tests/test_solver_routes_are_gated_at_cap.py.
+    mock_user.user_id = str(uuid.uuid4())
     mock_user.plan = "PRO"
     app.dependency_overrides[verify_api_key] = lambda: mock_user
     try:

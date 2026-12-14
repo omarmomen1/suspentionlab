@@ -301,3 +301,112 @@ async def test_every_alias_refuses_and_charges_the_same_way(capped_app, alias):
     assert refused.status_code == 402, refused.text
     assert f"({QUOTA}/{QUOTA} on the {PLAN} plan" in refused.json()["detail"]
     assert await _count(maker, user_id) == QUOTA
+
+
+# ── A principal whose id is not an account UUID ─────────────────────────────────────────────
+#
+# Found by CI on the first head of this branch: shard 2 failed
+# tests/test_lapsim_unknown_track_is_refused.py with `assert 500 == 400`. The gate was correct and
+# the ordering was correct - the request was refused before the body was looked at - and then the
+# lease it now runs earlier called uuid.UUID() on the principal and raised, so the route answered
+# 500 and never reached its own 400. Moving a check forward exposes what that check assumed about
+# its inputs, and the lease assumed a UUID.
+#
+# The tempting fix is to skip the lease when the id is not a UUID. That fails open: a principal the
+# cap cannot name would then solve uncapped, which is the hole this branch exists to close. So the
+# lease refuses instead, with a sentence, and it does so inside `inline_leases` rather than in each
+# caller - the assumption lives there, so the refusal has to as well, or the next route that takes
+# a lease inherits the 500.
+
+def _opaque_principal():
+    """An authenticated principal whose id is not an account UUID.
+
+    Real accounts carry UUIDs. This is the shape a mocked identity, a broken auth override or a
+    future provider with opaque ids has - the same shape the unknown-track test used when CI caught
+    this - and the gate must answer it with a refusal.
+    """
+    return UserContext(
+        user_id="test-user-id",
+        plan=PLAN,
+        email="opaque@suspensionlab.test",
+        name="Opaque",
+        onboarding_complete=True,
+        trial_status="ACTIVE",
+    )
+
+
+async def _no_usage_rows(maker) -> int:
+    from sqlalchemy import func, select
+
+    async with maker() as session:
+        return int((await session.execute(select(func.count()).select_from(UsageCounter))).scalar_one())
+
+
+async def _no_lease_rows(maker) -> int:
+    from sqlalchemy import func, select
+
+    async with maker() as session:
+        return int((await session.execute(select(func.count()).select_from(InlineSolveLease))).scalar_one())
+
+
+@pytest.mark.asyncio
+async def test_a_principal_with_no_account_uuid_is_refused_with_a_sentence_not_a_crash(capped_app, monkeypatch):
+    """503 and a message, never a 500 from inside the gate, and nothing spent."""
+    from fastapi import HTTPException  # noqa: F401  (documents the shape the route must answer)
+    from suspensionlab.backend.api.main import app
+
+    client, maker, user_id = capped_app
+    monkeypatch.setattr("suspensionlab.backend.api.routes.lap_sim_routes.solve_lap", _solver_must_not_run)
+    app.dependency_overrides[verify_api_key] = lambda: _opaque_principal()
+    try:
+        with _no_redis():
+            response = await client.post("/lapsim/run", json=_VALID_LAP)
+    finally:
+        app.dependency_overrides.pop(verify_api_key, None)
+
+    assert response.status_code == 503, response.text
+    detail = response.json()["detail"]
+    assert "could not be matched to an account" in detail
+    assert "nothing was charged" in detail
+    # Nothing was recorded for the unidentifiable principal, and no lease was left behind.
+    assert await _no_usage_rows(maker) == 0
+    assert await _no_lease_rows(maker) == 0
+
+
+@pytest.mark.asyncio
+async def test_the_lease_refuses_an_unidentifiable_principal_itself(capped_app):
+    """The refusal lives in the lease, so every caller inherits it rather than remembering it."""
+    from fastapi import HTTPException
+
+    from suspensionlab.backend.core.inline_leases import UNIDENTIFIABLE_PRINCIPAL_DETAIL
+
+    with _no_redis():
+        with pytest.raises(HTTPException) as excinfo:
+            await inline_leases.acquire_lease(user_id="test-user-id", plan=PLAN)
+
+    assert excinfo.value.status_code == 503
+    assert excinfo.value.detail == UNIDENTIFIABLE_PRINCIPAL_DETAIL
+
+
+@pytest.mark.asyncio
+async def test_the_inline_guard_on_the_other_routes_refuses_it_the_same_way(capped_app):
+    """`inline_compute_guard` takes the same lease, so the 31 routes behind it are covered too.
+
+    Before this, a non-UUID principal on any of those routes raised ValueError inside the guard on
+    the deployed build, where Redis is disabled and the lease is the enforcement path.
+    """
+    from unittest.mock import MagicMock
+
+    from fastapi import HTTPException
+
+    from suspensionlab.backend.core.compute_governance import inline_compute_guard
+
+    request = MagicMock()
+    request.url.path = "/api/v1/kinematics/state"
+    guard = inline_compute_guard(request=request, user=_opaque_principal())
+
+    with _no_redis():
+        with pytest.raises(HTTPException) as excinfo:
+            await guard.__anext__()
+
+    assert excinfo.value.status_code == 503

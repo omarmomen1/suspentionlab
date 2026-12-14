@@ -34,6 +34,12 @@ _QUOTA_RESPONSES = {
             "flight. Transient - retry once it finishes. Not a rate-limit window."
         )
     },
+    503: {
+        "description": (
+            "The account behind the request could not be identified, so the concurrency lease "
+            "could not be taken and no run was started. Nothing was charged."
+        )
+    },
 }
 logger = logging.getLogger(__name__)
 
