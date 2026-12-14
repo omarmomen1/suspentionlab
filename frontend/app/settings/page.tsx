@@ -15,6 +15,7 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { SETTINGS_INVENTORY, SETTINGS_PANELS } from "./inventory";
+import { PRICING_PATH, resolvePurchaseLink } from "../../lib/gumroadLinks";
 
 const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
@@ -74,7 +75,12 @@ function ProfileSkeleton() {
 export default function SettingsPage() {
   const { user, loading, logout, fetchWithAuth, refreshSession } = useAuth();
   const [activeTab, setActiveTab]    = useState<"account" | "billing" | "api-keys" | "webhooks" | "team" | "security" | "enterprise">("account");
-  const gumroadProUrl = process.env.NEXT_PUBLIC_GUMROAD_PRO_URL?.trim() || "https://gumroad.com/l/suspensionlab-pro";
+  // Fail closed. This used to fall back to a hard-coded store URL, so an empty
+  // NEXT_PUBLIC_GUMROAD_PRO_URL shipped a guessed listing to buyers. Now the CTA
+  // renders a checkout only when the configured product is one the API can honour
+  // for a Pro purchase; otherwise it sends them to /pricing.
+  const gumroadProUrl = resolvePurchaseLink("pro", process.env.NEXT_PUBLIC_GUMROAD_PRO_URL);
+  const gumroadProIsCheckout = gumroadProUrl !== PRICING_PATH;
   const [appOrigin, setAppOrigin]    = useState<string>(
     process.env.NEXT_PUBLIC_APP_URL || "https://suspensionlab.io"
   );
@@ -401,8 +407,8 @@ export default function SettingsPage() {
                       <div className="mb-3">
                         <a
                           href={gumroadProUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          target={gumroadProIsCheckout ? "_blank" : undefined}
+                          rel={gumroadProIsCheckout ? "noopener noreferrer" : undefined}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-signal/10 border border-signal/30 text-xs font-bold text-signal hover:bg-signal/20 transition-all"
                         >
                           Don’t have a license key yet? Get Pro on Gumroad →

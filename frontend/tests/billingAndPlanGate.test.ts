@@ -334,7 +334,7 @@ describe("PricingPage Gumroad Studio Tiers", () => {
 
   it("renders Gumroad checkout links in new tab when NEXT_PUBLIC_GUMROAD_* env vars are set", () => {
     process.env.NEXT_PUBLIC_GUMROAD_PRO_URL = "https://gumroad.com/l/suspensionlab-pro";
-    process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL = "https://gumroad.com/l/suspensionlab-team";
+    process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL = "https://gumroad.com/l/suspensionlab-team-pass";
 
     const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
 
@@ -343,7 +343,29 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain("Activate License Key →");
     expect(html).toContain('href="/settings#billing"');
-    expect(html).toContain('href="https://gumroad.com/l/suspensionlab-team"');
+    expect(html).toContain('href="https://gumroad.com/l/suspensionlab-team-pass"');
+  });
+
+  it("refuses to link the ten-seat Race Team product from the team button, which sells Team Pass per seat", () => {
+    // This is the live mis-sell #427: render.yaml pointed the team button at the
+    // ten-seat bundle, and one purchase there hands out ten seats for one seat's
+    // price. The product is in the server table, so being known is not the test.
+    process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL = "https://gumroad.com/l/suspensionlab-team";
+
+    const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
+
+    expect(html).not.toContain('href="https://gumroad.com/l/suspensionlab-team"');
+    // The card still sells the tier, it just stops offering a checkout it cannot honour.
+    expect(html).toContain("Request invoice / PO ($499)");
+  });
+
+  it("refuses to link a store listing the server table does not know", () => {
+    process.env.NEXT_PUBLIC_GUMROAD_PRO_URL = "https://gumroad.com/l/a-listing-nobody-added";
+
+    const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
+
+    expect(html).not.toContain("a-listing-nobody-added");
+    expect(html).not.toContain("Buy on Gumroad ($79)");
   });
 });
 
