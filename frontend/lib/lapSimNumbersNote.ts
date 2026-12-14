@@ -89,3 +89,25 @@ export function numbersNote(run: RunFacts): string | undefined {
 
   return `Not a lap. ${clause}. These figures are the solver's numbers, not a completed lap's.`;
 }
+
+/**
+ * The aero figures on this page are inputs, not measurements of the car.
+ *
+ * The Numbers column prints "Downforce Cl" and "Drag Cd" beside tyre grip and spring rates, which
+ * reads as a property of the vehicle rather than as an assumption. ApexSim labels the same inputs
+ * as an unmeasured reference estimate, and this page has no basis to claim more.
+ *
+ * It also defuses a trap: Cd here is dimensionless and is multiplied by the frontal area, so the
+ * drag area is Cd x area. A published CdA in m2 for the same car is the same order of magnitude and
+ * a different quantity, and a reader who takes 0.70 here for the published 0.70 would be wrong about
+ * what the page is doing.
+ */
+export function aeroAssumptionNote(p: { cl: number; cd: number; frontal_area: number }): string {
+  const dragArea = p.cd * p.frontal_area;
+  return (
+    `Aero is an unmeasured reference estimate, not wind-tunnel truth: Cl ${p.cl.toFixed(2)} and ` +
+    `Cd ${p.cd.toFixed(2)} are assumed, with no ride-height dependence. Cd is dimensionless, so the drag ` +
+    `area here is Cd x ${p.frontal_area.toFixed(2)} m2 = ${dragArea.toFixed(2)} m2; a published CdA in m2 ` +
+    `for the same car is a different quantity, and this page does not use it.`
+  );
+}

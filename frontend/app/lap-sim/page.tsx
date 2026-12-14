@@ -2,7 +2,7 @@
 
 import { modelVersionLabel } from "../../lib/lapSimModelVersion";
 import { buildLapSimVehicle } from "../../lib/lapSimVehicle";
-import { numbersNote } from "../../lib/lapSimNumbersNote";
+import { numbersNote, aeroAssumptionNote } from "../../lib/lapSimNumbersNote";
 import ReferenceLapCard from "../../components/lapSim/ReferenceLapCard";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
@@ -1098,7 +1098,7 @@ function baselineDescription(p: CoupledVehicleConfig): string {
     `${p.power_kw} kW`,
     `tire peak grip ${p.tire_mu.toFixed(2)}`,
     `${p.brake_bias_front}% front brake bias`,
-    `Cl ${p.cl.toFixed(2)} / Cd ${p.cd.toFixed(2)} over ${p.frontal_area.toFixed(2)} m2 at ${p.aero_balance_front}% front aero balance`,
+    `Cl ${p.cl.toFixed(2)} / Cd ${p.cd.toFixed(2)} over ${p.frontal_area.toFixed(2)} m2 at ${p.aero_balance_front}% front aero balance (assumed, not measured)`,
     `${p.front_spring_rate}/${p.rear_spring_rate} N/mm springs`,
     `${p.front_arb}/${p.rear_arb} N/mm anti-roll bars`,
     `roll centres ${p.front_rc_height}/${p.rear_rc_height} mm`,
@@ -1921,9 +1921,9 @@ export default function LapSimPage() {
     kpiRow("Brake bias front", num(cfg.brake_bias_front, 0), "%"),
     kpiRow("Wheelbase", num(cfg.wheelbase, 2), "m"),
     kpiRow("CG height", num(cfg.h_cog, 2), "m"),
-    kpiRow("Downforce Cl", num(cfg.cl, 2)),
-    kpiRow("Drag Cd", num(cfg.cd, 2)),
-    kpiRow("Aero balance front", num(cfg.aero_balance_front, 0), "%"),
+    kpiRow("Downforce Cl (assumed)", num(cfg.cl, 2)),
+    kpiRow("Drag Cd (assumed)", num(cfg.cd, 2)),
+    kpiRow("Aero balance front (assumed)", num(cfg.aero_balance_front, 0), "%"),
     kpiRow("Front spring", num(cfg.front_spring_rate, 0), "N/mm"),
     kpiRow("Rear spring", num(cfg.rear_spring_rate, 0), "N/mm"),
     kpiRow("Front ARB", num(cfg.front_arb, 0), "N/mm"),
@@ -2210,19 +2210,27 @@ export default function LapSimPage() {
           rows: lapsimNumbersRows,
           // The column keeps every number the run produced and says what they are. The banner
           // above is read once and scrolled past; the caveat has to travel with the rows, and it
-          // covers a lap that did not finish as well as one that did not converge.
-          note: result
-            ? numbersNote({
-                // A server that says nothing about convergence has not claimed it failed.
-                converged:
-                  typeof result.solver_converged === "boolean" ? result.solver_converged : null,
-                completed: result.lap_completed !== false,
-                // The wire's own verdict on cyclicity, undefined when the server said nothing.
-                cyclic: result.lap_is_cyclic,
-                closure_residual_ms: result.closure_residual_ms,
-                cyclic_passes_used: result.cyclic_passes_used,
-              })
-            : undefined,
+          // covers a lap that did not finish as well as one that did not converge. The aero
+          // sentence is not conditional on the run: the aero inputs are assumptions whether or
+          // not the lap closed.
+          note:
+            [
+              result
+                ? numbersNote({
+                    // A server that says nothing about convergence has not claimed it failed.
+                    converged:
+                      typeof result.solver_converged === "boolean" ? result.solver_converged : null,
+                    completed: result.lap_completed !== false,
+                    // The wire's own verdict on cyclicity, undefined when the server said nothing.
+                    cyclic: result.lap_is_cyclic,
+                    closure_residual_ms: result.closure_residual_ms,
+                    cyclic_passes_used: result.cyclic_passes_used,
+                  })
+                : undefined,
+              aeroAssumptionNote(cfg),
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined,
           allInputs: (
             <div className="space-y-2.5">
               <Section title="Vehicle & Drivetrain">
