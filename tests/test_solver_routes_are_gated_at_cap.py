@@ -335,14 +335,14 @@ def _opaque_principal():
     )
 
 
-async def _no_usage_rows(maker) -> int:
+async def _usage_row_count(maker) -> int:
     from sqlalchemy import func, select
 
     async with maker() as session:
         return int((await session.execute(select(func.count()).select_from(UsageCounter))).scalar_one())
 
 
-async def _no_lease_rows(maker) -> int:
+async def _lease_row_count(maker) -> int:
     from sqlalchemy import func, select
 
     async with maker() as session:
@@ -357,6 +357,10 @@ async def test_a_principal_with_no_account_uuid_is_refused_with_a_sentence_not_a
 
     client, maker, user_id = capped_app
     monkeypatch.setattr("suspensionlab.backend.api.routes.lap_sim_routes.solve_lap", _solver_must_not_run)
+    # Both tables measured before the request, so the assertions below say "this request added
+    # nothing" against a baseline rather than against a literal zero.
+    usage_before = await _usage_row_count(maker)
+    leases_before = await _lease_row_count(maker)
     app.dependency_overrides[verify_api_key] = lambda: _opaque_principal()
     try:
         with _no_redis():
@@ -369,8 +373,8 @@ async def test_a_principal_with_no_account_uuid_is_refused_with_a_sentence_not_a
     assert "could not be matched to an account" in detail
     assert "nothing was charged" in detail
     # Nothing was recorded for the unidentifiable principal, and no lease was left behind.
-    assert await _no_usage_rows(maker) == 0
-    assert await _no_lease_rows(maker) == 0
+    assert await _usage_row_count(maker) == usage_before
+    assert await _lease_row_count(maker) == leases_before
 
 
 @pytest.mark.asyncio
