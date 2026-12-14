@@ -22,7 +22,9 @@ import { INK, LIME, MUTED, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
   CORNER_LABEL,
   LAP14_CORNERS,
+  LapFailureKind,
   LapRunError,
+  refusalAction,
   SYNC_RUN_LIMIT_S,
   attitudeAt,
   channel,
@@ -110,6 +112,9 @@ export default function Lap14Page() {
   const [form, setForm] = useState<Form>(DEFAULT_FORM);
   const [result, setResult] = useState<Lap14Payload | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // A quota refusal is not an input error: it carries an action, and 402 and 429 need
+  // opposite ones. Kept apart from `err` so the page can offer the next step.
+  const [refusal, setRefusal] = useState<{ kind: LapFailureKind; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // The solver reports no progress, so the page shows the stage it is on and how
   // long it has waited. A two-minute lap otherwise looks like a stuck button.
@@ -142,6 +147,7 @@ export default function Lap14Page() {
 
   async function run() {
     setErr(null);
+    setRefusal(null);
     const track = buildTrack(form);
     if ("error" in track) {
       setErr((track as { error: string }).error);
@@ -175,7 +181,15 @@ export default function Lap14Page() {
       }
     } catch (e) {
       setResult(null);
-      setErr(e instanceof LapRunError || e instanceof Error ? e.message : "The run failed.");
+      const message = e instanceof LapRunError || e instanceof Error ? e.message : "The run failed.";
+      const kind = e instanceof LapRunError ? e.kind : null;
+      // The inputs are untouched by a refusal: the form is never reset here, so the next attempt
+      // starts from what the user typed. The button is restored by the finally below.
+      if (kind && refusalAction(kind)) {
+        setRefusal({ kind, message });
+      } else {
+        setErr(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -345,6 +359,35 @@ export default function Lap14Page() {
           </div>
         )}
         {err && <div role="alert" className="text-sm text-rose-400 max-w-3xl">{err}</div>}
+        {refusal && (
+          <div
+            role="alert"
+            data-refusal-kind={refusal.kind}
+            className="max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200"
+          >
+            <p>{refusal.message}</p>
+            {(() => {
+              const action = refusalAction(refusal.kind);
+              if (!action) return null;
+              return (
+                <div className="mt-2 flex items-center gap-3">
+                  {action.href ? (
+                    <a href={action.href} className="font-bold underline">
+                      {action.label}
+                    </a>
+                  ) : (
+                    <span>{action.label}</span>
+                  )}
+                  {action.dismisses && (
+                    <button type="button" onClick={() => setRefusal(null)} className="underline">
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {!result && !err && !busy && (
           <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400 max-w-3xl">No run yet. Set a short track and run it to see unsprung travel, wheel load and the vehicle view.</div>
