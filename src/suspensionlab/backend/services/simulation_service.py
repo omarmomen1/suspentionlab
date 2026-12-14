@@ -32,6 +32,22 @@ from suspensionlab.backend.core.errors import RedisUnavailableError
 from suspensionlab.backend.security.logging_config import request_id_ctx
 from suspensionlab.backend.observability import record_customer_job
 
+from typing import Any
+
+
+def _is_trial_account(user: Any, plan: Any) -> bool:
+    """True when this request is governed by the 7-day evaluation budget.
+
+    The trial row carries the budget, and only a trial account should have it enforced:
+    `assert_trial_access` refuses any account that still carries a trial row, and a paid account
+    whose row reads CONVERTED has ``is_expired()`` true, so enforcing it for everyone would refuse
+    a paying customer for a trial they have already left.
+    """
+    if bool(getattr(user, "is_trial", False)):
+        return True
+    return str(plan or getattr(user, "plan", "") or "").upper() == "TRIAL"
+
+
 class SimulationService:
     """
     Domain service for orchestrating simulations, decoupling the API layer from
@@ -73,20 +89,26 @@ class SimulationService:
                 pass
 
         # ── Trial Governance: Enforce 7-day expiration & 50 simulation quota ──
-        from suspensionlab.backend.services.trial_service import TrialService
-        trial = await TrialService.assert_trial_access(
-            db,
-            user={"user_id": user_id, "organization_id": organization_id, "plan": plan},
-            action="simulate",
-            delta=1,
-        )
-        if trial:
-            await TrialService.record_trial_usage(
-                db,
-                user={"user_id": user_id, "organization_id": organization_id, "plan": plan},
-                action="simulate",
-                delta=1,
-            )
+        # This block used to pass a plain dict here. `assert_trial_access` reads ATTRIBUTES
+        # (`getattr(user, "user_id")`, `getattr(user, "plan")`), so on a dict every field came
+        # back None: the trial lookup returned no row, the "plan says TRIAL but the record is
+        # missing" refusal could not fire because the plan read as empty, and the check silently
+        # did nothing. A trial account therefore solved without spending an evaluation run and an
+        # expired trial was never refused on this path - the route behind the quarter-car page,
+        # which is the first page a buyer lands on. Measured on production 14 Dec 2026: an account
+        # with two completed solves had `usage_counters` at 6 and its `trials.simulation_run_count`
+        # at 0.
+        #
+        # It is passed the real principal now, and only for a trial account. Scoping matters:
+        # `assert_trial_access` refuses any account that still carries a trial row, and a paid
+        # account whose row reads CONVERTED has `is_expired()` true - enforcing this for everyone
+        # would refuse a paying customer for a trial they have already left.
+        if user is not None and _is_trial_account(user, plan):
+            from suspensionlab.backend.services.trial_service import TrialService
+
+            trial = await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+            if trial:
+                await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
 
         job_id = str(uuid.uuid4())
         
@@ -200,6 +222,7 @@ class SimulationService:
         db,
         team_id: str | None = None,
         organization_id: str | None = None,
+        user: Any = None,
     ) -> dict:
         """
         Executes ODE solver synchronously on Vercel Serverless (ENVIRONMENT=PROD or REDIS_URL unset)
@@ -220,20 +243,12 @@ class SimulationService:
             except Exception:
                 pass
 
-        from suspensionlab.backend.services.trial_service import TrialService
-        trial = await TrialService.assert_trial_access(
-            db,
-            user={"user_id": user_id, "organization_id": organization_id, "plan": plan},
-            action="simulate",
-            delta=1,
-        )
-        if trial:
-            await TrialService.record_trial_usage(
-                db,
-                user={"user_id": user_id, "organization_id": organization_id, "plan": plan},
-                action="simulate",
-                delta=1,
-            )
+        if user is not None and _is_trial_account(user, plan):
+            from suspensionlab.backend.services.trial_service import TrialService
+
+            trial = await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+            if trial:
+                await TrialService.record_trial_usage(db, user, action="simulate", delta=1)
 
         job_id = str(uuid.uuid4())
 
