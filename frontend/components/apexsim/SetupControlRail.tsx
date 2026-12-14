@@ -115,7 +115,7 @@ export default function SetupControlRail({
   return (
     <aside
       data-testid="setup-control-rail"
-      className="flex flex-col gap-3 rounded border border-hairline bg-panel p-4 lg:w-80"
+      className="flex w-full flex-col gap-3 rounded border border-hairline bg-panel p-4"
     >
       <div className="flex items-center justify-between border-b border-hairline pb-2">
         <h2 className="font-[var(--font-display)] text-sm font-bold uppercase tracking-wider text-white">
