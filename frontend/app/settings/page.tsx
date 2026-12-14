@@ -688,7 +688,7 @@ export default function SettingsPage() {
                         Automated user lifecycle management via SCIM 2.0 and SAML/SSO authentication requires the Enterprise plan.
                       </p>
                       <a
-                        href="mailto:enterprise@suspensionlab.pro?subject=Enterprise%20Inquiry"
+                        href="mailto:omarmomen685@gmail.com?subject=Enterprise%20Inquiry"
                         className="px-4 py-2 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 inline-block"
                       >
                         Contact Sales

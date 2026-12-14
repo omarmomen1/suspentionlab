@@ -25,6 +25,20 @@
  * a failing test rather than a customer complaint.
  */
 
+/**
+ * The Pro listing as it is published today.
+ *
+ * Used when NEXT_PUBLIC_GUMROAD_PRO_URL is not set on the build. It goes through
+ * `resolvePurchaseLink` like any configured URL, so it can only ever sell a product
+ * this button is allowed to sell - the permalink is in KNOWN_GUMROAD_PRODUCTS below.
+ *
+ * This exists because the Pro card used to fall through to a mailto to an enterprise
+ * address at a domain that does not resolve (NXDOMAIN on A, MX and NS) when the
+ * variable was missing: the most popular tier had no way to buy it, and the button a
+ * buyer clicked was a dead link.
+ */
+export const PUBLISHED_PRO_CHECKOUT_URL = "https://gumroad.com/l/suspensionlab-pro";
+
 /** Where every button that cannot be trusted to sell goes instead. */
 export const PRICING_PATH = "/pricing";
 

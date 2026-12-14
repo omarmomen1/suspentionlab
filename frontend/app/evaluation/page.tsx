@@ -328,7 +328,7 @@ export default function EvaluationPage() {
               "Export existing engineering summaries and datasets",
             ],
             how_to_request_continuation:
-              "Contact enterprise@suspensionlab.pro or visit https://suspensionlab.pro/pricing to extend your evaluation or activate PRO Enterprise.",
+              "Contact omarmomen685@gmail.com or visit https://suspensionlab.pro/pricing to extend your evaluation or activate PRO Enterprise.",
           });
         }
       } else if (res.status === 403) {
@@ -760,7 +760,7 @@ export default function EvaluationPage() {
             </p>
             <div className="pt-3">
               <a
-                href="mailto:enterprise@suspensionlab.pro?subject=Trial%20Extension%20Request"
+                href="mailto:omarmomen685@gmail.com?subject=Trial%20Extension%20Request"
                 className="inline-flex items-center gap-2 px-6 py-3 bg-signal text-carbon font-extrabold text-xs sm:text-sm rounded-xl hover:brightness-110 shadow-lg shadow-signal/20 cursor-pointer"
               >
                 REQUEST EXTENDED EVALUATION
@@ -816,10 +816,10 @@ export default function EvaluationPage() {
                 </div>
                 <p className="text-gray-300 leading-relaxed">
                   {limitError?.how_to_request_continuation ||
-                    "Contact enterprise@suspensionlab.pro to extend your evaluation."}
+                    "Contact omarmomen685@gmail.com to extend your evaluation."}
                 </p>
                 <div className="mt-2 text-signal font-mono text-xs font-bold">
-                  enterprise@suspensionlab.pro
+                  omarmomen685@gmail.com
                 </div>
               </div>
             </div>
@@ -1035,7 +1035,7 @@ export default function EvaluationPage() {
               </div>
             </div>
             <a
-              href="mailto:enterprise@suspensionlab.pro?subject=Trial%20Extension%20Request"
+              href="mailto:omarmomen685@gmail.com?subject=Trial%20Extension%20Request"
               className="shrink-0 cursor-pointer self-start rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon hover:bg-[#d6f56e] sm:self-auto"
             >
               REQUEST EXTENDED EVALUATION
@@ -1113,7 +1113,7 @@ export default function EvaluationPage() {
                     </div>
                     <div className="mt-3 flex gap-2">
                       <a
-                        href="mailto:enterprise@suspensionlab.pro?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
+                        href="mailto:omarmomen685@gmail.com?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
                         className="flex items-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]"
                       >
                         <Mail size={12} /> Contact Engineering Team

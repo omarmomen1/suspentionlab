@@ -76,7 +76,7 @@ export default function SubprocessorsPage() {
 
         <p className="text-sm text-gray-400 mt-8 leading-relaxed">
           Object to a subprocessor or ask for the current signed DPA:{" "}
-          <a className="text-signal hover:underline" href="mailto:legal@suspensionlab.pro">legal@suspensionlab.pro</a>.
+          <a className="text-signal hover:underline" href="mailto:omarmomen685@gmail.com">omarmomen685@gmail.com</a>.
           The processing terms are on the <a className="text-signal hover:underline" href="/legal/dpa">DPA</a> page.
         </p>
       </div>
