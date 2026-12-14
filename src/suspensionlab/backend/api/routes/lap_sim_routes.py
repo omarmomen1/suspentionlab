@@ -24,6 +24,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 logger = logging.getLogger(__name__)
 
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
+from suspensionlab.backend.core.compute_governance import inline_compute_guard
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import require_plan, verify_api_key, UserContext
 from suspensionlab.backend.core.compute_timeout import run_with_timeout
@@ -1043,6 +1044,12 @@ async def run_lap_sim(
     request_data: Dict[str, Any],
     user=Depends(verify_api_key),
     db: AsyncSession = Depends(get_db_dependency),
+    # The monthly quota, attached as a dependency so it refuses before the body is parsed and
+    # before any solver work. This route carried only a trial check, so an account at its cap
+    # kept solving here while /lap-sim/simulate refused it, and nothing on this path advanced
+    # the monthly counter at all. inline_compute_guard is the quota half of solver_gate on its
+    # own; solver_gate would also charge the trial, which this handler already does below.
+    _quota: Any = Depends(inline_compute_guard),
 ):
     """Run a QSS lap synchronously, or submit a 14-DOF lap as a polled job.
 

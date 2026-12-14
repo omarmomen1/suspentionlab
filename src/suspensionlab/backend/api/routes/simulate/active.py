@@ -2,6 +2,7 @@ from fastapi import APIRouter, HTTPException, Depends, status
 from sqlalchemy.ext.asyncio import AsyncSession
 import logging
 
+from suspensionlab.backend.core.compute_governance import inline_compute_guard
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key, require_permission
 from suspensionlab.backend.security.permissions import Permission
@@ -21,7 +22,10 @@ class JobResponse(BaseModel):
 async def simulate_active(
     payload: ActiveRequest,
     user: Any = Depends(require_permission(Permission.SIMULATION_RUN)),
-    db: AsyncSession = Depends(get_db_dependency)
+    db: AsyncSession = Depends(get_db_dependency),
+    # No quota dependency, no in-handler check and no meter: at the monthly cap this route
+    # accepted the job and the worker solved it. Same guard the routes that already refuse use.
+    _quota: Any = Depends(inline_compute_guard),
 ):
     try:
         job_id = await SimulationService.enqueue_simulation(
