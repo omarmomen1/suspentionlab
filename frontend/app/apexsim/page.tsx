@@ -33,6 +33,8 @@ import { APEXSIM_INVENTORY, APEXSIM_NUMBERS, APEXSIM_PANELS } from "../../compon
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
+import QuotaNotice from "../../components/apexsim/QuotaNotice";
+import { apexSimQuotaRefusal } from "../../lib/apexsimQuota";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
 import AeroModelRangeNotice, { aeroModelRangeRows } from "../../components/apexsim/AeroModelRangeNotice";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
@@ -91,6 +93,10 @@ export default function ApexSimStudioPage() {
   const [simResult, setSimResult] = useState<SimulateResponse | null>(null);
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<unknown>(null);
+  // The monthly allowance is spent: a refusal, not an error. Kept apart from simError so
+  // it renders as its own notice with no retry button - the refusal is permanent for the
+  // month, and a Retry next to it would be a button that cannot work.
+  const [quotaRefusal, setQuotaRefusal] = useState<string | null>(null);
   // A successful re-auth clears the ended-session card at that moment, not at the next run.
   useClearEndedSession(asProblem(simError), () => setSimError(null));
 
@@ -202,6 +208,7 @@ export default function ApexSimStudioPage() {
     if (!canRunSolver) return;
     setSimLoading(true);
     setSimError(null);
+    setQuotaRefusal(null);
     try {
       const res = await postApexSimSimulate({
         vehicle: vehiclePayload,
@@ -213,7 +220,12 @@ export default function ApexSimStudioPage() {
       setLastRunAt(new Date().toISOString().slice(0, 19).replace("T", " "));
       setActiveNodeIndex(0);
     } catch (err) {
-      setSimError(err);
+      const refusal = apexSimQuotaRefusal(err);
+      if (refusal) {
+        setQuotaRefusal(refusal.sentence);
+      } else {
+        setSimError(err);
+      }
     } finally {
       setSimLoading(false);
     }
@@ -237,7 +249,12 @@ export default function ApexSimStudioPage() {
       });
       setCompareResult(res);
     } catch (err) {
-      setCompareError(err);
+      const refusal = apexSimQuotaRefusal(err);
+      if (refusal) {
+        setQuotaRefusal(refusal.sentence);
+      } else {
+        setCompareError(err);
+      }
     } finally {
       setCompareLoading(false);
     }
@@ -260,7 +277,12 @@ export default function ApexSimStudioPage() {
       });
       setSensitivityResult(res);
     } catch (err) {
-      setSensitivityError(err);
+      const refusal = apexSimQuotaRefusal(err);
+      if (refusal) {
+        setQuotaRefusal(refusal.sentence);
+      } else {
+        setSensitivityError(err);
+      }
     } finally {
       setSensitivityLoading(false);
     }
@@ -693,6 +715,7 @@ export default function ApexSimStudioPage() {
           hideWarningsTrigger
         />
 
+        {quotaRefusal ? <QuotaNotice sentence={quotaRefusal} /> : null}
         {presetsError ? <ErrorCard error={presetsError} context="Loading ApexSim Presets" /> : null}
         {simError ? <ErrorCard error={simError} context="ApexSim Lap Simulation" /> : null}
 

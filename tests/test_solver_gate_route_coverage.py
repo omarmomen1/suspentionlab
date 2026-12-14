@@ -190,10 +190,12 @@ SOLVER_ROUTE_MANIFEST: dict[str, dict[str, str]] = {
         "run_optimization_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
         "why_chain_endpoint": "no gate, no meter, no charge; a recorded decision rather than an exemption",
     },
-    "DEFERRED_V2_PRO_QUOTA_PENDING_OWNER": {
-        "apexsim.compare": "POST /api/v2/apexsim/compare runs ApexLapEngine; plan-gated PRO, no monthly quota - owner decision pending",
-        "apexsim.sensitivity": "POST /api/v2/apexsim/sensitivity runs the engine through SensitivityAnalyser; plan-gated PRO, no monthly quota - owner decision pending",
-        "apexsim.simulate": "POST /api/v2/apexsim/simulate runs ApexLapEngine; plan-gated PRO, no monthly quota - owner decision pending",
+    # ApexSim 2.0 is mounted outside the v1 route tree, so the scan cannot see it; these three are
+    # declared here and checked against the code by test_apexsim_compute_routes_carry_the_cap.
+    "MONTHLY_QUOTA_DEP_V2": {
+        "apexsim.simulate": "quota dependency on the ApexSim compute sub-router (simulation_quota_admission_sync), refuses before the body is parsed",
+        "apexsim.compare": "quota dependency on the ApexSim compute sub-router (simulation_quota_admission_sync), refuses before the body is parsed",
+        "apexsim.sensitivity": "quota dependency on the ApexSim compute sub-router (simulation_quota_admission_sync), refuses before the body is parsed",
     },
 }
 
@@ -631,8 +633,10 @@ def _buckets_from_disk() -> dict[str, set[str]]:
             buckets["TRIAL_ONLY_DEFERRED"].add(name)
         else:
             buckets["UNGATED_V1_DEFERRED"].add(name)
-    # ApexSim 2.0 is mounted outside the v1 route tree, so the scan cannot see it.
-    buckets["DEFERRED_V2_PRO_QUOTA_PENDING_OWNER"] |= _V2_SOLVER_HANDLERS
+    # ApexSim 2.0 is mounted outside the v1 route tree, so the scan cannot see it. It is capped on
+    # its compute sub-router now, so it belongs with the quota dependencies rather than in a bucket
+    # of its own.
+    buckets["MONTHLY_QUOTA_DEP_V2"] |= _V2_SOLVER_HANDLERS
     return buckets
 
 
