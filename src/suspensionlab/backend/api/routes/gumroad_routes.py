@@ -241,6 +241,19 @@ KNOWN_GUMROAD_PRODUCTS: tuple[KnownGumroadProduct, ...] = (
         permalinks=("suspensionlab-team", "bvyew"),
         seats_per_purchase=10,
     ),
+    # An earlier Pro listing, $50, published before the $79 Pro Engineer Pass and
+    # still on sale. It issues license keys like the others and the content it
+    # delivers to a buyer says "Thank you for buying SuspensionLab Pro! Go to the
+    # settings page in the app and paste your License Key to unlock your account",
+    # so a buyer paid for Pro and must get Pro. That it also undercuts the $79
+    # listing is the owner's pricing decision, not something to settle here by
+    # refusing the buyer.
+    KnownGumroadProduct(
+        product_id="x-z05JyRsxJ_druSGL6fRQ==",
+        plan=PlanTier.PRO,
+        name="pro",
+        permalinks=("sltma",),
+    ),
 )
 
 
