@@ -41,7 +41,7 @@ const CLAIM_PATTERNS: { name: string; pattern: RegExp; instead: string }[] = [
   },
   {
     name: "run, vehicle or fleet id written by hand",
-    pattern: /"(RUN|VEH|FLEET)-[A-Za-z0-9-]+"/,
+    pattern: /"(RUN|VEH|FLEET|DEC)-[A-Za-z0-9-]+"/,
     instead: "read the id from the run or vehicle the surface is about, or say there is none",
   },
   {
@@ -56,10 +56,13 @@ const CLAIM_PATTERNS: { name: string; pattern: RegExp; instead: string }[] = [
   },
   {
     // A null the reader sees is absence. `?? 0` turns "the payload did not say" into "the answer is
-    // zero": 0 of 0 checks passed, 0 channels, 0 calibrations. Scoped to a JSX expression because a
-    // `?? 0` inside arithmetic (a counter, an index clamp, an SVG coordinate) never reaches a reader.
+    // zero": 0 of 0 checks passed, 0 channels, 0 calibrations. `|| 0` is the same defect and was the
+    // one spelling this pattern could not see - the header's validation badge printed "(0%)" for a
+    // correlation the payload had never reported. Scoped to a JSX expression because a default inside
+    // arithmetic (a counter, an index clamp, an SVG coordinate) never reaches a reader, and decimals
+    // are excluded so a form's `parseFloat(x) || 0.001` step size is not read as a claim.
     name: "a missing number shown as zero",
-    pattern: /\{[^}]*\?\?\s*0\b[^}]*\}/,
+    pattern: /\{[^}]*(\?\?|\|\|)\s*0(?![\d.])[^}]*\}/,
     instead: "render null as 'not reported' instead of defaulting the number to 0",
   },
   {
@@ -83,6 +86,32 @@ const CLAIM_PATTERNS: { name: string; pattern: RegExp; instead: string }[] = [
     pattern: /\b(modelVersion|backend|solver):\s*"[^"]+"/,
     instead: "read it from the payload that produced the value, or pass null and let the popover say not reported",
   },
+  {
+    // The `||` default one branch over: `x ? value : "SYNCED"` prints a state the payload never
+    // reported whenever x is absent. "WITHIN_LIMITS" for a travel figure nobody sent and "SYNCED"
+    // for a frequency nobody identified were both written this way. Only words that claim something
+    // are listed: the fail-closed ones (UNVALIDATED, NOT_RUN, DATA_UNAVAILABLE) assert nothing, and a
+    // ternary that falls back to one of those is the shape this guard wants. The `? ` needs its space
+    // so an optional property in a type annotation (`onStatusChange?:`) is not read as a ternary.
+    name: "a positive state word as the fallback",
+    pattern:
+      /\?\s[^\n]*:\s*"(WITHIN_LIMITS|HEALTHY|SYNCED|APPROVED|VALIDATED|MEASURED|STREAMING|VERIFIED)"/,
+    instead: "fall back to null and render 'not reported', or to a word that claims nothing",
+  },
+  {
+    // A hash is either the one the payload returned or it is the card vouching for itself.
+    // "canonical-hash-verified" was a params_hash on the decision card: not a digest, a sentence.
+    name: "a hash claimed by hand",
+    pattern: /\b(params_hash|result_hash|canonicalHash|geometry_hash|input_sha256):\s*"[^"]*"/,
+    instead: "pass the hash the payload returned, or null so the card shows none",
+  },
+  {
+    // An envelope the check never used. "Travel < 50mm" sat in the envelope tile's footer as the
+    // limit the tile had been measured against; nothing on that path reads a travel limit.
+    name: "a limit stated by hand",
+    pattern: /(&lt;|&gt;|<|>)\s*\d+\s*mm\b/,
+    instead: "read the limit the check reported, or say no check ran",
+  },
 ];
 
 /**
@@ -95,6 +124,18 @@ const KNOWN: { file: string; match: string; reason: string }[] = [
     match: "RUN-001844",
     reason:
       "a fabricated run record in a component no page mounts; remove the entry when the component is deleted or wired to a real run",
+  },
+  {
+    file: "components/engineering/DecisionLoopCockpit.tsx",
+    match: '"DEC-12"',
+    reason:
+      "the same fabricated record's decision id, in the same component no page mounts; remove with the run-id entry above",
+  },
+  {
+    file: "components/engineering/ParameterTrustMap.tsx",
+    match: '"DEC-12"',
+    reason:
+      "the /parameter-trust page's starting decision id, beside the fabricated entities above; remove when that page reads a real decision",
   },
   {
     file: "components/engineering/ParameterTrustMap.tsx",
@@ -142,6 +183,27 @@ const KNOWN: { file: string; match: string; reason: string }[] = [
     file: "components/engineering/BlindCalibrationView.tsx",
     match: "history?.evaluations.length ?? 0",
     reason: "'showing N of M' on /blind before the history loads; same page, same follow-up",
+  },
+  {
+    file: "components/engineering/ParameterTrustMap.tsx",
+    match: "boundary_crossings?.length || 0",
+    reason:
+      "a count on the /parameter-trust robustness panel that reads 0 before the payload arrives; same page and same follow-up as the fabricated entities above",
+  },
+  {
+    file: "components/engineering/ParameterTrustMap.tsx",
+    match: "reversal_scenarios?.length || 0",
+    reason: "same panel and same follow-up as the boundary-crossing count above",
+  },
+  {
+    file: "components/engineering/ParameterTrustMap.tsx",
+    match: "dominant_uncertainties?.length || 0",
+    reason: "same panel and same follow-up as the boundary-crossing count above",
+  },
+  {
+    file: "components/engineering/ParameterTrustMap.tsx",
+    match: "voi_prioritizations?.length || 0",
+    reason: "same panel and same follow-up as the boundary-crossing count above",
   },
 ];
 
@@ -199,8 +261,40 @@ export function stripComments(source: string): string {
   return out;
 }
 
-function hits() {
-  const found: { file: string; line: number; name: string; text: string; instead: string }[] = [];
+export interface ClaimHit {
+  file: string;
+  line: number;
+  name: string;
+  text: string;
+  instead: string;
+}
+
+/**
+ * Scan one file's source for the claim patterns.
+ *
+ * Exported so the guard can be pointed at the shapes that actually reached production (HISTORICAL
+ * below). A pattern nobody has ever watched fire is a comment, not a guard: the class below shipped
+ * in six places because each pattern here was written from a reading of the code rather than from a
+ * line it had caught.
+ */
+export function scanSource(file: string, source: string): ClaimHit[] {
+  const found: ClaimHit[] = [];
+  stripComments(source)
+    .split("\n")
+    .forEach((line, index) => {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      for (const { name, pattern, instead } of CLAIM_PATTERNS) {
+        if (pattern.test(line)) {
+          found.push({ file, line: index + 1, name, text: trimmed.slice(0, 120), instead });
+        }
+      }
+    });
+  return found;
+}
+
+function hits(): ClaimHit[] {
+  const found: ClaimHit[] = [];
   for (const file of scopeFiles()) {
     let source: string;
     try {
@@ -208,17 +302,7 @@ function hits() {
     } catch {
       continue;
     }
-    stripComments(source)
-      .split("\n")
-      .forEach((line, index) => {
-        const trimmed = line.trim();
-        if (!trimmed) return;
-        for (const { name, pattern, instead } of CLAIM_PATTERNS) {
-          if (pattern.test(line)) {
-            found.push({ file, line: index + 1, name, text: trimmed.slice(0, 120), instead });
-          }
-        }
-      });
+    found.push(...scanSource(file, source));
   }
   return found;
 }
@@ -252,6 +336,84 @@ describe("a claim on the landing page is read, not typed in", () => {
       "a stale allowlist entry hides the next literal of the same shape"
     ).toEqual([]);
   });
+});
+
+/**
+ * The shapes that reached production on 13 December, copied verbatim out of the code that shipped
+ * them, each paired with the pattern that has to catch it. This is the test the next one fails: a
+ * pattern that stops matching one of these is a guard that has quietly stopped guarding, and a
+ * pattern added here without a line it catches is not added at all.
+ */
+const HISTORICAL: { shape: string; line: string; caught: string }[] = [
+  {
+    shape: "a confidence typed into a provenance popover",
+    line: "                      confidence: 0.95,",
+    caught: "confidence written by hand",
+  },
+  {
+    shape: "a DAQ version typed into a provenance popover",
+    line: '                      modelVersion: "DAQ-v4.1",',
+    caught: "solver, backend or model version written by hand",
+  },
+  {
+    shape: "a numerics backend typed into a provenance popover",
+    line: '                      backend: "NumPy Vectorized C-Extension",',
+    caught: "solver, backend or model version written by hand",
+  },
+  {
+    shape: "a telemetry state defaulted to IDLE",
+    line: '                      result: healthData?.telemetry_freshness.status || "IDLE",',
+    caught: "a state word defaulted in",
+  },
+  {
+    shape: "an approval status defaulted to APPROVED",
+    line: '                      approvalStatus: (kpiData.active_decision.status as any) || "APPROVED",',
+    caught: "a state word defaulted in",
+  },
+  {
+    shape: "a params hash that is a sentence rather than a digest",
+    line: '                          params_hash: "canonical-hash-verified",',
+    caught: "a hash claimed by hand",
+  },
+  {
+    shape: "a twin frequency that reads SYNCED when nothing was identified",
+    line: '                  {healthData?.digital_twin_health.identified_freq_hz ? `${healthData.digital_twin_health.identified_freq_hz} Hz` : "SYNCED"}',
+    caught: "a positive state word as the fallback",
+  },
+  {
+    shape: "an envelope that reads WITHIN_LIMITS when no travel figure arrived",
+    line: '                  {healthData?.operating_envelope.travel_utilization_pct ? `${healthData.operating_envelope.travel_utilization_pct}% Used` : "WITHIN_LIMITS"}',
+    caught: "a positive state word as the fallback",
+  },
+  {
+    shape: "a calibration count shown as zero before any twin answered",
+    line: '                  {healthData?.digital_twin_health.calibration_count ?? 0} Calibrations',
+    caught: "a missing number shown as zero",
+  },
+  {
+    shape: "a validation score shown as zero percent when the payload had none",
+    line: '                score={healthData?.validation_health.correlation_pct || 0}',
+    caught: "a missing number shown as zero",
+  },
+  {
+    shape: "a travel limit the check never used",
+    line: '                <span className="text-zinc-400">Travel &lt; 50mm</span>',
+    caught: "a limit stated by hand",
+  },
+  {
+    shape: "an evidence graph rooted on a decision id no database holds",
+    line: '    return { type: "EngineeringDecision", id: "DEC-P3K1-01" };',
+    caught: "run, vehicle or fleet id written by hand",
+  },
+];
+
+describe("the guard catches the shapes that reached production", () => {
+  for (const { shape, line, caught } of HISTORICAL) {
+    it(`flags ${shape}`, () => {
+      const found = scanSource("components/Fixture.tsx", line);
+      expect(found.map((hit) => hit.name)).toContain(caught);
+    });
+  }
 });
 
 describe("the scan's comment handling", () => {
