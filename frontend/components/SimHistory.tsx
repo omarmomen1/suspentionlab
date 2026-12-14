@@ -223,14 +223,14 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
           <div className="border-b border-[#1e1e1e] bg-[#111113] px-4 py-2 space-y-1">
             <p
               data-testid="sim-history-browser-local"
-              className="text-[11px] leading-snug text-zinc-400"
+              className="text-xs leading-snug text-zinc-400"
             >
               {HISTORY_IS_BROWSER_LOCAL}
             </p>
             {history.length > 0 && ownerRecorded && !ownerIsCurrent && (
               <p
                 data-testid="sim-history-other-owner"
-                className="text-[11px] leading-snug text-amber-300"
+                className="text-xs leading-snug text-amber-300"
               >
                 {historyOtherOwnerNote(ownerRecorded)}
               </p>
@@ -238,7 +238,7 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
             {history.length > 0 && !ownerRecorded && (
               <p
                 data-testid="sim-history-unowned"
-                className="text-[11px] leading-snug text-amber-300"
+                className="text-xs leading-snug text-amber-300"
               >
                 {HISTORY_UNOWNED_NOTE}
               </p>
