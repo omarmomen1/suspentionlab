@@ -17,6 +17,20 @@ citation, no table and no test data behind them:
 
 These are assumed sensitivities, not measurements. The LUT and GRID_5D branches need lut_grid_* or grid_5d, which default to None; no module in src/ or scripts/ supplies one, and the only grids in the repo are the synthetic ones tests/test_nonlinear_ground_effect_aero.py builds.
 
+The drag side is the same set of assumptions, and it is the side the forensic report's figures rest on:
+
+- `cd_base` = 1.1
+- dCD/d(mean ride height) = -0.0030 per mm
+- dCD/d(yaw) = +0.0050 per degree
+- `frontal_area` = 1.6 m2
+
+So the drag force this run reports is an assumption twice over: a coefficient with no citation behind it,
+applied over a frontal area that is also a dataclass default. Neither the frontal area, a drag
+coefficient, nor a CdA for the car this baseline models appears anywhere in this repository, and none is
+claimed here. The share of the HighSpeed S-Curves velocity discrepancy this report attributes to
+aerodynamic drag is therefore a statement about this assumed term and not about the car;
+`docs/phase3h_longitudinal_forensic_report.md` section 6 records the withdrawal.
+
 ## 2. The declared domain is not enforced on the path that runs
 
 The map declares 20.0 to 120.0 mm at

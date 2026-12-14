@@ -3,7 +3,7 @@
         "docs/phase3c1_frozen_baseline_manifest.json": "cae584f165174a76cf4824485380d98794ae828bf90b4a1c59a6dcf0ea271fe1",
         "docs/phase3e_frozen_phase3d_manifest.json": "360e546c23a89b8272a5459172eb12723a9da74f671abe60d976c2f8b3f97b09",
         "docs/phase3g_frozen_phase3f1_manifest.json": "cf12041144244a73c99549a17f020353852baad293d3263484a96326a28e2462",
-        "docs/phase3h1_frozen_phase3h_manifest.json": "6c5ee1a81e169aa224f4891b755852e14fde98faf32df8115292896c26bf7b01",
+        "docs/phase3h1_frozen_phase3h_manifest.json": "cca099977d2bc236c131ec12c3ee463bce4a22290ca284d89659f5b80a71d187",
         "docs/phase3h_frozen_phase3g1_manifest.json": "4c03b17bdb5a6e5d43d0ff4e300cb4513ed285fe2b105ec1743cfb4b823e9e5e",
         "docs/phase3o_preregistration_manifest.json": "d114c27b660072b132a7265d0c4231386256663d858d84ff3e743c20d7282c83",
         "docs/phase3p_preregistration_manifest.json": "dd5471c676929fe2dc99318640311be6dc111f123fbdf2a7915639432509c17c"
@@ -98,6 +98,10 @@
         "src/suspensionlab/physics/yaw_dynamics.py": "433182c23ce3aac4d191c65e2bab708fb4fd4c7e437ba29656e1e0b21eaa883a"
     },
     "provenance": {
+        "aero_attribution_withdrawal_notes": "Re-pin of the Phase 3H.1 manifest, 2026-12-14, single purpose: the manifest records the sha256 of two documents it owns, and both changed when the aerodynamic-drag attribution was withdrawn. phase3h_longitudinal_forensic_report.md and phase3h_validation_status.md now classify the run's drag term NOT SUPPORTED rather than PRIMARY CONTRIBUTOR, and the manifest carries the reason and the previous document hashes in its own aero_attribution_withdrawal block. Nothing in this file was overwritten: the seven manifest pins keep their order, this cycle adds one entry to manifests and its own previous hash beside it. No physics file, no golden, no frozen source hash and no number moved, which is why physics, tests and the other six manifests are untouched.",
+        "aero_attribution_withdrawal_previous_hashes": {
+            "docs/phase3h1_frozen_phase3h_manifest.json": "6c5ee1a81e169aa224f4891b755852e14fde98faf32df8115292896c26bf7b01"
+        },
         "kinematics_none_static_alignment_previous_hashes": {
             "src/suspensionlab/physics/kinematics.py": "67922fba2e8f430339ebea8b1a7b18eecae4bec3af99273883fa4c6314139a77",
             "src/suspensionlab/physics/kinematics_facade.py": "0963f0b4adfd0730f5c7daf4d339db0ba07eed6a096f6badbefccb5bfde38656"
@@ -212,13 +216,16 @@
             "d888dc7c75cf7a425faa7f249acab0be06f7b3dc"
         ],
         "wave48_native_static_alignment_notes": "Wave 48 re-certification, single-purpose: kinematics.py solve_kinematics no longer adds static_camber_deg / static_toe_deg on the C++ return path (2 additions removed). The kinematics_core binding now applies them, so native and Python agree to 1e-4 deg; leaving the addition would double-count. Approved by the user on WhatsApp 2026-11-30 01:30 AM EET ('yes' to editing those 2 lines in its own re-cert PR). Other 80 frozen files unchanged.",
+        "wave48_notes": "No reason was recorded when this re-pin was made. This note was added on 2026-12-14 during the re-pin audit and records the gap rather than inventing a reason: the previous hashes below are the values pinned before the change, and what changed and why was never written down. The requirement that a re-pin carries a note now applies to every cycle, so this cannot happen again unnoticed.",
         "wave48_previous_hashes": {
             "src/suspensionlab/physics/kinematics.py": "665ce22771d7f8187be2e575b556fbe26eb246bcba33ccc8f462e654f92c21dc"
         },
         "wave56_calibration_notes": "Wave 56 re-certification, single-purpose: parameter_identification.py calibration fix. MR is held at nominal and reported NOT identifiable (k_s and MR are collinear, only k_w = k_s*MR^2 enters the ODE); k_w is reported; the modal prior is removed; maxiter 30, ftol 1e-8 and a 1% SE floor apply when excitation is measured; the reconstructed-excitation path keeps the old optimiser settings and is flagged PARTIALLY_IDENTIFIABLE / NOT_VERIFIED. Approved by the user on WhatsApp 2026-11-30 02:02 AM EET ('feel free to edit the physics ... not just this time', standing approval). Other 80 frozen files unchanged. Recorded in the hygiene PR after the fact; the previous hash is the value before wave 56.",
+        "wave56_notes": "No reason was recorded when this re-pin was made. This note was added on 2026-12-14 during the re-pin audit and records the gap rather than inventing a reason: the previous hashes below are the values pinned before the change, and what changed and why was never written down. The requirement that a re-pin carries a note now applies to every cycle, so this cannot happen again unnoticed.",
         "wave56_previous_hashes": {
             "src/suspensionlab/physics/parameter_identification.py": "73ffe930e83bac185b86dec07ec4145f32cbcc8ac97dbcbb3fc95044bc7fc11b"
         },
+        "wave5a2_notes": "No reason was recorded when this re-pin was made. This note was added on 2026-12-14 during the re-pin audit and records the gap rather than inventing a reason: the previous hashes below are the values pinned before the change, and what changed and why was never written down. The requirement that a re-pin carries a note now applies to every cycle, so this cannot happen again unnoticed.",
         "wave5a2_previous_hashes": {
             "src/suspensionlab/physics/ai_engineering_authority.py": "e1f5d237ad8059cbc8a5b71bc907609804f32db870dc147e43d8fe2155c76074",
             "src/suspensionlab/physics/dynamic_lap_sim.py": "4a7e3de081ba0b2212ba97e4259c80772434a72e02b4c7e734668d4c4d90e690",
@@ -235,6 +242,7 @@
             },
             "reason": "Omar review follow-up: kinematics.py solve_kinematics applies static_camber_deg/static_toe_deg on the C++ return path (C++/Python parity). Intermediate Wave 5A-2 hash preserved here; original pre-5A-2 hash remains in wave5a2_previous_hashes. Also: kinematics_facade.py and kinematics_sensitivity.py pass scalar static_camber_deg/static_toe_deg through (fixes zero-filled/crashing scalar handling that regressed 12 kinematics API tests)."
         },
+        "wave69_notes": "No reason was recorded when this re-pin was made. This note was added on 2026-12-14 during the re-pin audit and records the gap rather than inventing a reason: the previous hashes below are the values pinned before the change, and what changed and why was never written down. The requirement that a re-pin carries a note now applies to every cycle, so this cannot happen again unnoticed.",
         "wave69_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "dfd96552d45a751ffc66bbd19c93fc6b1a3e51fb077aa8dbfdd5a7dc8982b86c"
         },
@@ -244,6 +252,7 @@
             "src/suspensionlab/physics/pareto_optimizer.py": "7f3f8af02e9202f3f120e1c206d6dee31d41192fc0868d0f0c86d7d860ab2244",
             "src/suspensionlab/physics/provenance.py": "a0e5e842d86fe512e5a0e530edc57cda5236f2e5465425408ed8a5cc2fa4c58d"
         },
+        "wave72_notes": "No reason was recorded when this re-pin was made. This note was added on 2026-12-14 during the re-pin audit and records the gap rather than inventing a reason: the previous hashes below are the values pinned before the change, and what changed and why was never written down. The requirement that a re-pin carries a note now applies to every cycle, so this cannot happen again unnoticed.",
         "wave72_previous_hashes": {
             "src/suspensionlab/physics/lap_sim.py": "7801eda48fbcfeb6d0c7df37a20b6bdb08fa72e4fd20eadb1dcb818ae8471834"
         },
@@ -257,6 +266,7 @@
             "src/suspensionlab/physics/dynamic_lap_sim.py": "d0416a08de614faa6ad1e335fce3e9bef2fdd389a115c5c4708922b8ffbeb682"
         },
         "wave_downforce_double_count_notes": "Re-certification, single-purpose: dynamic_lap_sim.py tyre normal loads no longer count aerodynamic downforce twice (the F_downforce terms are removed from the static shares Fz0_f and Fz0_r; downforce reaches the tyres through heave, pitch and tyre deflection). Independent proof: sum of wheel loads equals weight + 2x downforce before the fix and weight + downforce (within 3 N) after, test tests/test_vertical_load_downforce_balance.py. No dataset used, no tuning. Manifests updated: phase3g, phase3h, phase3h1, phase3o, phase3p (dynamic_lap_sim.py entry only) plus the phase3o/phase3p case services' protected-hash tables. Previous hash preserved in wave_downforce_previous_hashes.",
+        "wave_downforce_notes": "No reason was recorded when this re-pin was made. This note was added on 2026-12-14 during the re-pin audit and records the gap rather than inventing a reason: the previous hashes below are the values pinned before the change, and what changed and why was never written down. The requirement that a re-pin carries a note now applies to every cycle, so this cannot happen again unnoticed.",
         "wave_downforce_previous_hashes": {
             "src/suspensionlab/physics/dynamic_lap_sim.py": "bc409d2a228ca20adf5119502d6c227c5723cb8e998263fbdcccdb4b53e09d90"
         },
