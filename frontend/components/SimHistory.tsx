@@ -43,7 +43,7 @@ export const HISTORY_UNOWNED_NOTE =
 /** What the clear control says it destroys. */
 export const CLEAR_SCOPE = "Clear all (this browser)";
 
-interface HistoryEntry {
+export interface HistoryEntry {
   id: string;
   timestamp: number;
   label: string;
@@ -95,10 +95,85 @@ export function saveSimulationToHistory(
   return entry;
 }
 
-interface SimHistoryProps {
+export interface SimHistoryProps {
   storageKey: string;
   onRestore: (params: Record<string, any>) => void;
   renderParams?: (params: Record<string, any>, metrics: any) => [string, number | string | undefined][];
+}
+
+/**
+ * One saved run, laid out so no two pieces of text can land on each other.
+ *
+ * The row used to put the values in a three-column grid beside a column of buttons, in a 340 px
+ * panel. A value longer than its cell - a roll distribution printed raw, "54.5984622742155%" -
+ * did not wrap or clip, it painted straight through the two values to its right and under the
+ * Remove button: 80 leaf overlaps across 20 rows at 1440. The layout was one band shared by
+ * values and buttons.
+ *
+ * Now the buttons sit on the timestamp line, which holds nothing else long, and the values get a
+ * band of their own below them. Every value cell can shrink (`min-w-0`) and clips to its own box
+ * (`truncate`) with the full text in `title`, so a long value costs its neighbours nothing.
+ */
+export function HistoryRow({
+  entry,
+  renderParams,
+  onRestore,
+  onRemove,
+}: {
+  entry: HistoryEntry;
+  renderParams?: SimHistoryProps["renderParams"];
+  onRestore: (params: Record<string, any>) => void;
+  onRemove: (id: string) => void;
+}) {
+  const pairs: [string, number | string | undefined][] = renderParams
+    ? renderParams(entry.params, entry.metrics)
+    : [
+        ["ks", entry.params.k_s],
+        ["c", entry.params.c],
+        ["RMS", entry.metrics.rms_body_accel],
+        ["TX", entry.metrics.peak_transmissibility],
+        ["ζ", historyZetaLabel(entry.metrics.zeta_s)],
+        ["fₙ", entry.metrics.f_n_s],
+      ];
+
+  return (
+    <div data-testid="sim-history-row" className="px-4 py-3 border-b border-[#1a1a1a] hover:bg-[#111113]">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <Clock size={10} className="text-zinc-300 shrink-0" />
+          <span className="truncate text-xs text-zinc-400">
+            {new Date(entry.timestamp).toLocaleString("en-GB", {
+              day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
+            })}
+          </span>
+        </div>
+        <div data-testid="sim-history-row-actions" className="flex shrink-0 items-center gap-2">
+          <button onClick={() => onRestore(entry.params)}
+            className="flex items-center gap-0.5 text-xs text-signal hover:text-white
+              font-bold transition-colors">
+            Load <ChevronRight size={11} />
+          </button>
+          <button onClick={() => onRemove(entry.id)}
+            className="text-xs text-zinc-300 hover:text-red-400 transition-colors">
+            Remove
+          </button>
+        </div>
+      </div>
+      <dl data-testid="sim-history-row-params" className="mt-1 grid grid-cols-2 gap-x-3 gap-y-0.5">
+        {pairs.map(([label, val]) => {
+          const shown = typeof val === "number" ? val.toFixed(2) : (val ?? "N/A");
+          return (
+            <div key={String(label)} className="flex min-w-0 items-baseline gap-1">
+              <dt className="shrink-0 text-xs text-zinc-300">{label}:</dt>
+              <dd className="min-w-0 truncate text-xs font-mono text-gray-400" title={String(shown)}>
+                {shown}
+              </dd>
+            </div>
+          );
+        })}
+      </dl>
+    </div>
+  );
 }
 
 export default function SimHistory({ storageKey, onRestore, renderParams }: SimHistoryProps) {
@@ -253,47 +328,13 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
               </div>
             ) : (
               history.map((entry) => (
-                <div key={entry.id}
-                  className="px-4 py-3 border-b border-[#1a1a1a] flex items-start justify-between gap-2 hover:bg-[#111113]">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 mb-1">
-                      <Clock size={10} className="text-zinc-300 shrink-0" />
-                      <span className="text-xs text-zinc-400">
-                        {new Date(entry.timestamp).toLocaleString("en-GB", {
-                          day: "numeric", month: "short", hour: "2-digit", minute: "2-digit",
-                        })}
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-x-3 gap-y-0.5">
-                      {(renderParams ? renderParams(entry.params, entry.metrics) : [
-                        ["ks", entry.params.k_s],
-                        ["c",  entry.params.c],
-                        ["RMS", entry.metrics.rms_body_accel],
-                        ["TX",  entry.metrics.peak_transmissibility],
-                        ["ζ",   historyZetaLabel(entry.metrics.zeta_s)],
-                        ["fₙ",  entry.metrics.f_n_s],
-                      ]).map(([label, val]) => (
-                        <div key={String(label)} className="flex items-center gap-1">
-                          <span className="text-xs text-zinc-300">{label}:</span>
-                          <span className="text-xs font-mono text-gray-400">
-                            {typeof val === "number" ? val.toFixed(2) : (val ?? "N/A")}
-                          </span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="flex flex-col items-end gap-1 shrink-0">
-                    <button onClick={() => { onRestore(entry.params); setOpen(false); }}
-                      className="flex items-center gap-0.5 text-xs text-signal hover:text-white
-                        font-bold transition-colors">
-                      Load <ChevronRight size={11} />
-                    </button>
-                    <button onClick={() => removeEntry(entry.id)}
-                      className="text-xs text-zinc-300 hover:text-red-400 transition-colors">
-                      Remove
-                    </button>
-                  </div>
-                </div>
+                <HistoryRow
+                  key={entry.id}
+                  entry={entry}
+                  renderParams={renderParams}
+                  onRestore={(params) => { onRestore(params); setOpen(false); }}
+                  onRemove={removeEntry}
+                />
               ))
             )}
           </div>

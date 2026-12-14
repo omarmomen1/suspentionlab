@@ -31,6 +31,7 @@ import {
 import { useUndoRedo } from "../../hooks/useUndoRedo";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
+import { handlingHistoryParams } from "../../lib/v2/handlingHistory";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
@@ -723,11 +724,7 @@ function HandlingDashboard() {
             ) : null}
             <SimHistory
               storageKey="sl_sim_history_handling"
-              renderParams={(p) => [
-                ["Speed", `${p.v_init_kph} km/h`],
-                ["RollDist", `${p.roll_dist * 100}%`],
-                ["Maneuver", p.maneuver_type],
-              ]}
+              renderParams={handlingHistoryParams}
               onRestore={(p) => {
                 setParams((prev) => ({ ...prev, ...p }));
                 showToast("Restored from history", "success");
