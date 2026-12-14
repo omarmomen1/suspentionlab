@@ -1730,8 +1730,9 @@ export default function LapSimPage() {
   const s2Time = result?.sector_times?.[1] ?? null;
   const s3Time = result?.sector_times?.[2] ?? null;
   const lapIncomplete = result?.lap_completed === false;
-  // The aero map is only defined down to 20 mm of front ride height; a lap that goes under
-  // it shows extrapolated downforce and drag, and the reader is told rather than left to guess.
+  // A 20 mm front ride-height floor belongs to the ground-effect aero map. This page's aero does
+  // not vary with ride height, so a lap under the floor is disclosed as a fact about the lap, not
+  // as an extrapolation of the figures beside it.
   const aeroNotice = aeroExtrapolation(result?.trace?.ride_height_front_mm);
   // Wave 14 item 2: a non-converged solve is not a lap time either.
   const lapNotConverged = !!result && result.solver_converged === false;
