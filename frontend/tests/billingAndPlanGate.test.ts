@@ -329,7 +329,12 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).not.toContain("Up to 10 Seats");
     expect(html).not.toContain("Race Team &amp; Consultancy Pass");
     expect(html).toContain('href="/settings#billing"');
-    expect(html).not.toContain("Buy on Gumroad ($79)");
+    // The Pro card sells even when the env var is unset: it falls back to the published
+    // listing, resolved through the same table as a configured URL.
+    expect(html).toContain("Buy on Gumroad ($79)");
+    expect(html).toContain('href="https://gumroad.com/l/suspensionlab-pro"');
+    // And the dead invoice mailto is gone: suspensionlab.pro is NXDOMAIN on A, MX and NS.
+    expect(html).not.toContain("mailto:enterprise@suspensionlab.pro");
   });
 
   it("renders Gumroad checkout links in new tab when NEXT_PUBLIC_GUMROAD_* env vars are set", () => {
@@ -355,8 +360,11 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
 
     expect(html).not.toContain('href="https://gumroad.com/l/suspensionlab-team"');
-    // The card still sells the tier, it just stops offering a checkout it cannot honour.
-    expect(html).toContain("Request invoice / PO ($499)");
+    // The card still sells the tier, it just stops offering a checkout it cannot honour -
+    // and it no longer offers a mailto to a domain that does not resolve either.
+    expect(html).toContain("Team Pass");
+    expect(html).toContain("Activate Team Pass");
+    expect(html).not.toContain("mailto:enterprise@suspensionlab.pro");
   });
 
   it("refuses to link a store listing the server table does not know", () => {

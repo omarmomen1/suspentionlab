@@ -103,9 +103,14 @@ describe("status page", () => {
 describe("pricing page", () => {
   it("offers a real purchase path for the paid tiers", async () => {
     const { default: PricingPage } = await import("../app/pricing/page");
-    const text = render(React.createElement(PricingPage), "PRO");
-    expect(text).toContain("Request invoice / PO");
-    expect(text).toContain("mailto:enterprise@suspensionlab.pro");
+    // A signed-out buyer sees the card as a buyer: the Pro card is the one with the
+    // dead-link history, and a PRO user's own card is marked as their active plan.
+    const text = render(React.createElement(PricingPage), "FREE");
+    // The purchase path is a checkout that exists, not an invoice mailto to a domain that
+    // does not resolve: suspensionlab.pro is NXDOMAIN on A, MX and NS.
+    expect(text).toContain("Buy on Gumroad ($79)");
+    expect(text).toContain("https://gumroad.com/l/suspensionlab-pro");
+    expect(text).not.toContain("mailto:enterprise@suspensionlab.pro");
     expect(text).toContain("the checkout figure is the one that applies");
     expect(text).toContain("FSAE50");
   });

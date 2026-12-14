@@ -5,7 +5,7 @@ import Link from "next/link";
 import { Check, Zap, Shield, Building2, ArrowRight, ExternalLink } from "lucide-react";
 import { useAuth } from "../../contexts/AuthContext";
 import { sameSoldPlan } from "../../lib/planNames";
-import { PRICING_PATH, resolvePurchaseLink } from "../../lib/gumroadLinks";
+import { PRICING_PATH, PUBLISHED_PRO_CHECKOUT_URL, resolvePurchaseLink } from "../../lib/gumroadLinks";
 
 const PLANS = [
   {
@@ -101,7 +101,12 @@ export default function PricingPage() {
   // one the API can honour for that purchase: a Pro link must be the per-seat Pro
   // product, a team link the per-seat Team Pass this page sells. Anything else,
   // including the ten-seat fixed bundle, falls through to the card's /pricing link.
-  const gumroadProUrl = resolvePurchaseLink("pro", process.env.NEXT_PUBLIC_GUMROAD_PRO_URL);
+  // The published listing is the fallback, not a guess: without it this card rendered a
+  // mailto to a domain that does not resolve, so the tier could not be bought at all.
+  const gumroadProUrl = resolvePurchaseLink(
+    "pro",
+    process.env.NEXT_PUBLIC_GUMROAD_PRO_URL || PUBLISHED_PRO_CHECKOUT_URL,
+  );
   const gumroadTeamUrl = resolvePurchaseLink("team", process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL);
 
   return (
@@ -229,29 +234,6 @@ export default function PricingPage() {
                       className="w-full py-2.5 rounded-xl text-xs font-semibold text-gray-300 bg-[#161618] border border-[#2a2a2e] hover:text-white hover:border-[#3c3c42] transition-all flex items-center justify-center gap-1.5"
                     >
                       Activate License Key →
-                    </Link>
-                  </div>
-                ) : plan.planKey !== "FREE" && !isCurrentPlan && !isEnterpriseUser ? (
-                  // SL-03: a paid tier never dead-ends on a self-link. If the
-                  // Gumroad URL is not configured, the customer gets a real
-                  // invoice/PO request path instead of a button that only
-                  // points back into Settings.
-                  <div className="space-y-2.5">
-                    <a
-                      href={`mailto:enterprise@suspensionlab.pro?subject=${encodeURIComponent(
-                        `${plan.name} purchase / invoice request`
-                      )}&body=${encodeURIComponent(
-                        `Plan: ${plan.name} (${plan.price} ${plan.billing}). Legal entity: \nBilling contact: \nPO number (if any): \nSeats needed: \n`
-                      )}`}
-                      className={`w-full py-3 rounded-xl text-sm transition-all flex items-center justify-center gap-2 ${plan.ctaStyle}`}
-                    >
-                      Request invoice / PO ({plan.price}) <ArrowRight size={14} />
-                    </a>
-                    <Link
-                      href="/settings#billing"
-                      className="w-full py-2.5 rounded-xl text-xs font-semibold text-gray-300 bg-[#161618] border border-[#2a2a2e] hover:text-white hover:border-[#3c3c42] transition-all flex items-center justify-center gap-1.5"
-                    >
-                      I already have a license key →
                     </Link>
                   </div>
                 ) : (
