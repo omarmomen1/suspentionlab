@@ -53,17 +53,9 @@ describe("the status strip shows its values whole", () => {
     expect(html).not.toContain("…");
   });
 
-  it("wraps below sm and stays one row from sm up", () => {
-    const html = render();
-    // Below sm the row wraps. That is the phone fix: three values in one row were clipped behind a
-    // horizontal scroll nothing announced, and a clip costs the reader the value.
-    expect(html).toContain("flex-wrap");
-    // From sm up there is room, and wrapping there cost every page a second band across the top:
-    // 74 px in two rows at 1440 where the strip is 34 px in one.
-    expect(html).toContain("sm:flex-nowrap");
-    expect(html).toContain("sm:whitespace-nowrap");
-    // A bare horizontal scroll on the phone row is the defect this file exists for. The sm-prefixed
-    // one is the wide row's own overflow, reached only at widths where the row cannot fit.
-    expect(html).not.toMatch(/\soverflow-x-auto/);
+  it("does not put the strip back on a sideways scroll", () => {
+    // A horizontal scroll hides a value behind a gesture nothing announces, and the row looked
+    // finished where it stopped. Wrapping costs height; a clip costs the reader the value.
+    expect(render()).not.toContain("overflow-x-auto");
   });
 });

@@ -82,12 +82,12 @@ export default function WorkspaceStatusBar() {
           scroll nothing told the reader to make, so the top of the page read finished where it was
           not. Wrapping costs height and shows the whole value, including "not measured" and "not a
           revision", which are the two phrases the strip exists to say. */}
-      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1 whitespace-normal sm:whitespace-nowrap text-xs font-mono sm:overflow-x-auto">
+      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 whitespace-normal text-xs font-mono">
         
         {/* Left: Essential Context Summary */}
         {/* The context takes the room it has from sm up, so the status cluster stays on the first
             line instead of being pushed onto one of its own. */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 min-w-0 sm:flex-1 sm:[&>*]:shrink-0">
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 sm:flex-1 sm:[&>*]:shrink-0">
           {/* Read-Only Workspace Environment Indicator */}
           <div
             className="px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-gray-300 font-bold text-xs tracking-wider flex items-center gap-1.5 shrink-0 cursor-default"
@@ -165,7 +165,7 @@ export default function WorkspaceStatusBar() {
         </div>
 
         {/* Right: Trial Indicator, Validation Badge & Expandable Drawer Toggle */}
-        <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 sm:shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           {/* Trial badge: only for genuinely active trials - never for PRO/ENTERPRISE
               and never once trial_expires_at has passed (no "Day 8 of 7") */}
           {(user?.is_trial || user?.plan === "TRIAL") &&
