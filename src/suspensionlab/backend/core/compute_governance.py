@@ -281,6 +281,27 @@ SIM_QUOTAS = {
 MONTHLY_USAGE_TTL_S = 60 * 60 * 24 * 40  # 40 days — survives month boundary
 
 
+def plan_key(plan: Any) -> str:
+    """The plan as the plain string the quota tables are keyed by.
+
+    ``PlanTier`` is a ``(str, Enum)`` mixin, so ``str(PlanTier.PRO)`` is ``"PlanTier.PRO"`` and a
+    lookup written as ``SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])`` misses the table whenever a
+    caller passes the member - answering the free allowance for a paying account, with no error
+    anywhere. Accept the member and the string alike, and answer the same row for both.
+    """
+    value = getattr(plan, "value", plan)
+    return "" if value is None else str(value)
+
+
+def monthly_quota(plan: Any) -> int:
+    """The month's simulation allowance for a plan, whichever form the plan arrives in.
+
+    An unrecognised plan keeps the free allowance: that fallback is deliberate, and it is the
+    reason a plan the table does not know must not be silently promoted.
+    """
+    return SIM_QUOTAS.get(plan_key(plan), SIM_QUOTAS["FREE"])
+
+
 def _month_key() -> str:
     from datetime import datetime, timezone
     return datetime.now(timezone.utc).strftime("%Y-%m")
@@ -452,7 +473,7 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
     """
     from fastapi import HTTPException
 
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+    quota = monthly_quota(plan)
     used: int | None = None
     usage_key = None
     try:
@@ -540,9 +561,9 @@ async def assert_simulation_quota(db, user_id: str, plan: str) -> None:
     from fastapi import HTTPException
 
     used = await get_monthly_usage(user_id, db)
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+    quota = monthly_quota(plan)
     if used is not None and used >= quota:
-        raise HTTPException(status_code=402, detail=_quota_detail(used, quota, str(plan)))
+        raise HTTPException(status_code=402, detail=_quota_detail(used, quota, plan_key(plan)))
 
 
 async def record_simulation_usage(db, user_id: str) -> None:
@@ -766,7 +787,7 @@ async def inline_compute_guard(
     except Exception:
         used = 1
 
-    quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
+    quota = monthly_quota(user.plan)
     if isinstance(used, (int, float)) and used > quota:
         try:
             await _maybe_await(redis_conn.decr(usage_key))
