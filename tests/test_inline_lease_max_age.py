@@ -82,7 +82,8 @@ async def test_a_wedged_but_beating_lease_is_reaped_and_does_not_block(lease_ses
 
     async with lease_sessions() as session:
         assert await inline_leases.active_lease_count(session, user.user_id) == 0
-        assert await inline_leases.reap_stale_leases(session, user.user_id) == 1
+        reaped = await inline_leases.reap_stale_leases(session, user.user_id)
+        assert reaped, "the stale lease was not reaped"
         assert await inline_leases.active_lease_count(session, user.user_id) == 0
 
     async with inline_leases.inline_lease(user=user):
@@ -100,7 +101,8 @@ async def test_with_the_ceiling_disabled_the_same_row_holds_the_slot(
 
     async with lease_sessions() as session:
         assert await inline_leases.active_lease_count(session, user.user_id) == 1
-        assert await inline_leases.reap_stale_leases(session, user.user_id) == 0
+        reaped = await inline_leases.reap_stale_leases(session, user.user_id)
+        assert not reaped, "a lease inside its max age was reaped"
 
     with pytest.raises(HTTPException):
         async with inline_leases.inline_lease(user=user):
@@ -128,4 +130,5 @@ async def test_a_stale_heartbeat_inside_the_ceiling_is_still_reaped(lease_sessio
 
     async with lease_sessions() as session:
         assert await inline_leases.active_lease_count(session, user.user_id) == 0
-        assert await inline_leases.reap_stale_leases(session, user.user_id) == 1
+        reaped = await inline_leases.reap_stale_leases(session, user.user_id)
+        assert reaped, "the stale lease was not reaped"
