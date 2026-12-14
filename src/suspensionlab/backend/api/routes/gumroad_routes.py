@@ -136,7 +136,7 @@ async def _apply_license_upgrade(
         await db.commit()
     except IntegrityError:
         await db.rollback()
-        raise HTTPException(status_code=409, detail="License key already redeemed.")
+        raise HTTPException(status_code=409, detail=ALREADY_REDEEMED_DETAIL)
 
     return LicenseVerificationResponse(
         success=True,
@@ -254,6 +254,16 @@ KNOWN_GUMROAD_PRODUCTS: tuple[KnownGumroadProduct, ...] = (
         name="SuspensionLab Studio - Pro Engineer Pass (earlier listing, still on sale at $50)",
         permalinks=("sltma",),
     ),
+)
+
+
+# One sentence, both refusal sites. A key that is bound to another account is not a
+# dead end and not the buyer's fault: the buyer has an account, the key is on it, and
+# the only useful thing to say is which account and how to move it. The bare "License
+# key already redeemed." left them with a paid key, a refusal, and no next step.
+ALREADY_REDEEMED_DETAIL = (
+    "This license key is already redeemed on another account. Sign in to that account to use it, "
+    "or email support@suspensionlab.pro and we will move it to this one."
 )
 
 
@@ -491,7 +501,7 @@ async def verify_gumroad_license(
             select(User.id).where(User.gumroad_license_key == license_key)
         )
         if existing.scalar_one_or_none() is not None:
-            raise HTTPException(status_code=409, detail="License key already redeemed.")
+            raise HTTPException(status_code=409, detail=ALREADY_REDEEMED_DETAIL)
 
         return await _apply_license_upgrade(db, user_data, verified.plan, license_key)
 
