@@ -348,9 +348,12 @@ export default function CommandCenterWorkspace() {
                 <span>Sync APIs</span>
               </button>
 
+              {/* The badge prints its score beside the tier, so a missing correlation is passed as
+                  null and the badge leaves the parentheses out. `|| 0` printed "(0%)": a correlation
+                  of zero, which is a measurement the payload never made. */}
               <ValidationBadge
                 status={gateState(healthData?.validation_health.status)}
-                score={healthData?.validation_health.correlation_pct || 0}
+                score={healthData?.validation_health.correlation_pct ?? null}
                 size="md"
               />
 

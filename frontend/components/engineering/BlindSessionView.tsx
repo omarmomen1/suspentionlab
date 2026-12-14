@@ -416,7 +416,15 @@ export function BlindSessionView({ sessionId, onSessionLoaded }: BlindSessionVie
                       {comparison.prediction_payload.selected_candidate_id && (
                         <div>Selected Candidate: <span className="text-white font-bold">{comparison.prediction_payload.selected_candidate_id}</span></div>
                       )}
-                      <div>Confidence: <span className="text-gray-400">{((comparison.prediction_payload.confidence || 0) * 100).toFixed(0)}%</span></div>
+                      {/* A confidence the payload did not send is absent, not 0%. */}
+                      <div>
+                        Confidence:{" "}
+                        <span className="text-gray-400">
+                          {comparison.prediction_payload.confidence != null
+                            ? `${(comparison.prediction_payload.confidence * 100).toFixed(0)}%`
+                            : "not reported"}
+                        </span>
+                      </div>
                     </div>
                   )}
                 </div>
