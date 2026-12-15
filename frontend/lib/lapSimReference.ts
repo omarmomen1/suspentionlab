@@ -34,7 +34,13 @@ export const NO_REFERENCE_COPY = "No reference time published";
 export const MODEL_NOTE = "Simulated lap time from a quasi-steady model.";
 
 export const REFERENCE_NOTE =
-  "The reference time beside it was set by a driver on the real circuit, in conditions this model does not represent.";
+  "The reference time beside it was set by a driver on the real circuit, in conditions this model does not represent. " +
+  // What the gap between the two numbers is, and is not. Two known errors pull in opposite
+  // directions here - the friction-ellipse basis makes the model optimistic, and the circuit
+  // and conditions the reference was set in make the comparison pessimistic - so the
+  // difference is their net, not a measured error bar, and it is not the sum of the two.
+  // No figure is quoted: a number here would be arithmetic on two unknowns.
+  "The gap between them is the net of two known errors pulling in opposite directions, and it will be re-measured once the friction-ellipse basis is corrected.";
 
 /** The note for a card: the model caveat always, the reference caveat only when one exists. */
 export function noteFor(hasReference: boolean): string {
