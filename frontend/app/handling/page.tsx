@@ -35,6 +35,7 @@ import { handlingHistoryParams } from "../../lib/v2/handlingHistory";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
+import { resetConfirmSentence } from "../../lib/handlingReset";
 import SolveStatusStrip from "../../components/handling/SolveStatusStrip";
 import { problemOf, type SolveStatus } from "../../lib/solveRefusal";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
@@ -214,6 +215,9 @@ function HandlingDashboard() {
   const [sweepParamName, setSweepParamName] = useState("roll_dist");
 
   // Primary active vehicle parameters with undo/redo
+  // Reset replaces the car. It asks first, because it is the only control on this page that
+  // destroys what the user loaded and there is no undo for it.
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const [params, setParams, { undo, redo, reset, canUndo, canRedo }] = useUndoRedo({
     maneuver_type: "step_steer",
     v_init_kph: 100.0,
@@ -703,7 +707,7 @@ function HandlingDashboard() {
         primaryAction={{ label: "Solve Handling", onClick: () => runFullAnalysis(), loading: isRunning, disabled: isRunning }}
         onUndo={canUndo ? undo : undefined}
         onRedo={canRedo ? redo : undefined}
-        onReset={reset}
+        onReset={() => setResetConfirmOpen(true)}
         secondaryActions={
           <>
             {validityData ? (
@@ -1071,6 +1075,43 @@ the badge for where its current value came from. &quot;Roll
         onPin={layers.pin}
         inventory={HANDLING_INVENTORY}
       >
+      {resetConfirmOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 px-4"
+          onClick={() => setResetConfirmOpen(false)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="handling-reset-title"
+            data-testid="handling-reset-confirm"
+            className="w-full max-w-md rounded-xl border border-[#252525] bg-[#0d0d0f] p-5 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h2 id="handling-reset-title" className="text-sm font-semibold text-white">Reset the car?</h2>
+            <p data-testid="handling-reset-sentence" className="mt-2 text-xs leading-relaxed text-zinc-300">
+              {resetConfirmSentence(params.m, params.h_cg)}
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setResetConfirmOpen(false)}
+                className="rounded-lg border border-[#2a2a2e] bg-[#161618] px-3 py-1.5 text-xs text-gray-300 hover:text-white"
+              >
+                Keep my car
+              </button>
+              <button
+                type="button"
+                data-testid="handling-reset-apply"
+                onClick={() => { reset(); setResetConfirmOpen(false); }}
+                className="rounded-lg border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]"
+              >
+                Reset to the generic example
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
           {draftNotice && (
