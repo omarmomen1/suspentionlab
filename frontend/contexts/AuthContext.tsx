@@ -1,8 +1,14 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { EntitlementState, getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
-import { checkEntitlement, mayApplyProfile, shouldOpenExpiryModal } from "../lib/entitlementCheck";
-import { hasSessionHint } from "../lib/sessionHint";
+import {
+  checkEntitlement,
+  mayApplyProfile,
+  reAuthSubmitError,
+  reAuthSuccessTarget,
+  shouldOpenExpiryModal,
+} from "../lib/entitlementCheck";
+import { hasSessionHint, hintCookieExpiry } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
@@ -102,6 +108,11 @@ interface AuthContextValue {
   dismissReAuth: () => void;
 }
 
+/** The route the modal is sitting on. Empty during server rendering, which never opens it. */
+function currentPath(): string {
+  return typeof window === "undefined" ? "" : window.location.pathname;
+}
+
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 let mePromise: Promise<AuthUser | null> | null = null;
@@ -184,7 +195,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // retry state and an entitled account never sees PRO REQUIRED. Guarded like
             // every other setSessionExpired: a logout that landed mid-check leaves this
             // tab anonymous, and anonymous visitors never see "Session expired".
-            if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+            if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut(), currentPath())) {
               setSessionExpired(true);
             }
             setEntitlement("failed");
@@ -297,9 +308,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     lastFetchTime = 0;
     setSessionExpired(false);
     try {
-      await fetch(resolveApiUrl("/auth/clear-cookie"), { method: "POST", credentials: "include" });
+      const res = await fetch(resolveApiUrl("/auth/clear-cookie"), { method: "POST", credentials: "include" });
+      if (!res.ok) throw new Error(`clear-cookie answered ${res.status}`);
     } catch {
-      // ignore network errors on logout
+      // The server could not clear them, so clear what this page can reach. The HttpOnly
+      // pair will die with the session anyway; the readable pair is what `hasSessionHint`
+      // reads, and leaving it behind is how a deliberate sign-out came back as "your
+      // session expired" on the next page load.
+      if (typeof document !== "undefined") {
+        for (const cookie of hintCookieExpiry()) document.cookie = cookie;
+      }
     }
     setEntitlement("ready");
     setUser(null);
@@ -357,7 +375,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Refresh failed: the session is gone. Open the re-auth gate instead of a
       // hard logout so in-progress page state (unsaved inputs) stays mounted. Never for
       // a 401 that landed during a deliberate sign-out.
-      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut(), currentPath())) {
         setSessionExpired(true);
       }
     }
@@ -369,7 +387,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onExpired = () => {
-      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut(), currentPath())) {
         setSessionExpired(true);
       }
     };
@@ -414,12 +432,26 @@ function ReAuthModal() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!emailValue.trim() || !password) return;
+    const refusal = reAuthSubmitError(emailValue, password);
+    if (refusal) {
+      // Silence here is what made this look broken. The sentence above the button asks for a
+      // password, the email box is empty once the session is gone, and this handler used to
+      // return without a word: the reader pressed a live button and nothing happened.
+      setError(refusal);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       await login(emailValue.trim(), password);
-      // login() clears sessionExpired; page state below the modal is preserved.
+      // login() clears sessionExpired. On a work page the page stays exactly where it was,
+      // because the point of the modal is that unsaved inputs survive. On an auth route there
+      // is no work to keep, so a signed-in reader is sent on rather than left on the form.
+      const target = reAuthSuccessTarget(
+        currentPath(),
+        typeof window === "undefined" ? "" : window.location.search
+      );
+      if (target) window.location.assign(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {
@@ -448,7 +480,7 @@ function ReAuthModal() {
       >
         <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>Session expired</h2>
         <p style={{ margin: "0 0 16px", fontSize: 14, color: "#9ca3af" }}>
-          Your work is still here. Re-enter your password to continue where you left off.
+          Your work is still here. Re-enter your email and password to continue where you left off.
         </p>
         <label style={{ display: "block", fontSize: 13, marginBottom: 12 }}>
           <span style={{ display: "block", marginBottom: 4 }}>Email</span>
