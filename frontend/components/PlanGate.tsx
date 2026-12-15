@@ -29,7 +29,11 @@ const PLAN_COPY = {
     // anyone can buy, so it never appears on a badge.
     badge: "TEAM PASS",
     color: "text-signal border-signal/30 bg-black/30",
-    desc: "This capability is included with Team Pass ($499 per seat/yr) for institutional setup lineage and signed approvals.",
+    // What the Team Pass adds, not what it repeats. Everything Pro Engineer includes is
+    // included here too - TEAM_PASS is the ENTERPRISE tier, one level above PRO in
+    // PLAN_LEVELS (backend/security/auth.py:27-33) - so listing Pro's own capabilities
+    // back at a Pro buyer tells them they are missing something they already pay for.
+    desc: "Team Pass ($499 per seat/yr) adds seats and a shared workspace on top of everything in Pro Engineer.",
   },
 };
 
@@ -53,6 +57,34 @@ const PRO_DELIVERABLES = [
     code: "04",
     title: "PDF Report & MATLAB Exports",
     detail: "Sign-off engineering dossiers, kinematics CSV/JSON & MAT-compatible outputs",
+  },
+];
+
+/**
+ * What the code actually gates above Pro. Each line is a gate, not a brochure claim:
+ * creating a team and managing its seats needs the ENTERPRISE plan (api/routes/teams_routes.py:68,
+ * set by the team product in billing_routes.py:243); the decision ledger and signed approvals sit
+ * behind require_plan(ENTERPRISE) (api/routes/decision_routes.py:36); and the CAE interop exports -
+ * FMU, Simulink, Adams - behind it too (api/routes/export_routes.py:49, 96, 151).
+ *
+ * Everything in PRO_DELIVERABLES is included at this tier as well, because the tier is one level
+ * above PRO, so it is deliberately not repeated here.
+ */
+const TEAM_DELIVERABLES = [
+  {
+    code: "01",
+    title: "Seats & Shared Workspace",
+    detail: "Invite engineers, share setups and keep one workspace lineage across the team",
+  },
+  {
+    code: "02",
+    title: "Signed Approvals & Decision Ledger",
+    detail: "Approval state, decision timeline and the reconstruction trail an institution signs off on",
+  },
+  {
+    code: "03",
+    title: "CAE Interop Exports",
+    detail: "FMU, Simulink and MSC Adams export of the model you have built",
   },
 ];
 
@@ -321,7 +353,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
       <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{copy.desc}</p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {PRO_DELIVERABLES.map((item) => (
+        {(required === "ENTERPRISE" ? TEAM_DELIVERABLES : PRO_DELIVERABLES).map((item) => (
           <div
             key={item.code}
             className="p-3 rounded-xl bg-[#090a0e] border border-[#1d202b] space-y-1"
