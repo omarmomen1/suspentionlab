@@ -9,6 +9,11 @@ import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShel
 import PanelChips from "../../components/studio/PanelChips";
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
+import {
+  allowanceText,
+  displayedAllowance,
+  type AllowanceSummary,
+} from "../../lib/evaluationAllowance";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { EVALUATION_INVENTORY, EVALUATION_NUMBERS, EVALUATION_PANELS } from "../../components/studio/inventories";
 import VerdictRail from "../../components/v2/VerdictRail";
@@ -119,6 +124,8 @@ interface WorkspaceData {
     simulation_run_limit: number;
     simulation_run_count: number;
     simulations_remaining: number;
+    /** Both caps and which one refuses first. Absent on an API that predates it. */
+    allowance?: AllowanceSummary | null;
     telemetry_storage_limit_bytes: number;
     telemetry_storage_used_bytes: number;
     vehicle_project_limit: number;
@@ -606,8 +613,13 @@ export default function EvaluationPage() {
         ? "One vehicle on your evaluation, and it can be yours: add your own car, or open a seeded setup and start from its numbers."
         : "Your evaluation includes one vehicle, and a seeded setup is using it. Enter your own numbers in that setup.";
   const isExpired = trial?.is_expired || false;
-  const simsUsed = trial?.simulation_run_count ?? 0;
-  const simsLimit = trial?.simulation_run_limit ?? 50;
+  // The number the page states has to be the one the gate will enforce: a trial account carries
+  // the evaluation budget and the plan's monthly meter, and they drift. `displayedAllowance` reads
+  // the server's answer (the smaller of the two, named); `simsUsed`/`simsLimit` are that cap's
+  // numbers, so every "spent" check below disables Run exactly when the solver would refuse.
+  const allowance = displayedAllowance(trial);
+  const simsLimit = allowance.limit;
+  const simsUsed = Math.max(0, allowance.limit - allowance.remaining);
   const daysLeft = trial?.days_remaining ?? 0;
 
   const setups = workspace?.setups || [];
@@ -664,8 +676,8 @@ export default function EvaluationPage() {
         return {
           id,
           label: "Simulations Left",
-          value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`,
-          tone: simsUsed >= simsLimit ? "bad" : "ok",
+          value: allowanceText(allowance),
+          tone: allowance.remaining <= 0 ? "bad" : "ok",
         };
       case "evaluation.number.checklist":
         return {
@@ -722,7 +734,7 @@ export default function EvaluationPage() {
           ? "Trial expired"
           : `${workspace?.trial?.day_label || `Day ${Math.min(7, Math.max(1, 8 - Math.ceil(daysLeft)))} of 7`}${daysLeft > 0 ? ` (${daysLeft} days left)` : ""}`,
     ),
-    row("Simulations remaining", `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}`),
+    row("Simulations remaining", allowanceText(allowance)),
     row("Checklist", `${checklistDone} / 6 completed`),
     row("Current stage", stageFull),
     row("Vehicle", workspace?.vehicle?.car_ref || sharedVehicle?.name || "No active vehicle"),
@@ -909,7 +921,7 @@ export default function EvaluationPage() {
             runId={workspace?.experiment_history?.[0]?.simulation_run_id ?? null}
             heroes={[
               { label: "Days Left", value: !trial ? null : daysLeft },
-              { label: "Simulations Left", value: `${Math.max(0, simsLimit - simsUsed)} / ${simsLimit}` },
+              { label: "Simulations Left", value: allowanceText(allowance) },
               { label: "Checklist", value: `${checklistDone} / 6` },
             ]}
           />
@@ -928,7 +940,8 @@ export default function EvaluationPage() {
               <div className="flex items-baseline justify-between gap-2">
                 <dt className="text-gray-400">Simulations</dt>
                 <dd className="font-mono text-gray-100">
-                  {Math.max(0, simsLimit - simsUsed)} / {simsLimit} remaining
+                  {allowance.remaining} / {allowance.limit} remaining
+                  {allowance.cap === "monthly" ? " · monthly limit" : ""}
                 </dd>
               </div>
               <div className="flex items-baseline justify-between gap-2">
