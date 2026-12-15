@@ -290,6 +290,64 @@ def monthly_usage_key(user_id: str) -> str:
     return f"sim_usage:{user_id}:{_month_key()}"
 
 
+def simulation_quota_for_plan(plan: str) -> int:
+    """The monthly simulation ceiling for a plan.
+
+    A plan with no entry of its own borrows the FREE ceiling. TRIAL is one of those: it has an
+    evaluation budget of its own (50 runs across the 7 days, enforced by ``TrialService``) and no
+    monthly entry, so its monthly ceiling is FREE's 50. The borrowing is named here rather than
+    left incidental, because a plan that silently takes another plan's number is how a page ends
+    up advertising an allowance the gate will not honour.
+    """
+    return SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+
+
+def allowance_summary(
+    *,
+    trial_count: int,
+    trial_limit: int,
+    monthly_used: Optional[int],
+    monthly_limit: int,
+) -> dict:
+    """Which allowance refuses this account first, and how much is left under it.
+
+    A trial account carries two caps that both apply and are counted separately: the evaluation
+    budget (runs across the 7 days) and the plan's monthly meter. They drift - the monthly meter
+    resets on the 1st while the evaluation budget does not, and a route that debits the monthly
+    meter without the evaluation budget pushes the other way - so a page that shows one of them can
+    offer runs the gate refuses on the first press. This reports the smaller, names it, and carries
+    both numbers so a reader can check the answer.
+
+    A tie goes to the evaluation budget: it is the cap the evaluation page is about, and when the
+    two are equal either one refuses the same run.
+
+    An unreadable monthly meter is not an empty month: the summary reports the evaluation budget and
+    leaves the monthly remaining unknown rather than claiming a number nobody can check.
+    """
+    trial_remaining = max(0, trial_limit - trial_count)
+    if monthly_used is None:
+        binding, remaining, limit = "trial", trial_remaining, trial_limit
+        monthly_remaining: Optional[int] = None
+    else:
+        monthly_remaining = max(0, monthly_limit - monthly_used)
+        if monthly_remaining < trial_remaining:
+            binding, remaining, limit = "monthly", monthly_remaining, monthly_limit
+        else:
+            binding, remaining, limit = "trial", trial_remaining, trial_limit
+    return {
+        "binding": binding,
+        "remaining": remaining,
+        "limit": limit,
+        "trial": {"used": trial_count, "limit": trial_limit, "remaining": trial_remaining},
+        "monthly": {
+            "used": monthly_used,
+            "limit": monthly_limit,
+            "remaining": monthly_remaining,
+            "month": _month_key(),
+        },
+    }
+
+
 async def get_monthly_usage(user_id: str, db=None) -> Optional[int]:
     """
     Current-month simulation count for a user. Redis first; when Redis is
@@ -452,7 +510,7 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
     """
     from fastapi import HTTPException
 
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+    quota = simulation_quota_for_plan(str(plan))
     used: int | None = None
     usage_key = None
     try:
@@ -540,7 +598,7 @@ async def assert_simulation_quota(db, user_id: str, plan: str) -> None:
     from fastapi import HTTPException
 
     used = await get_monthly_usage(user_id, db)
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+    quota = simulation_quota_for_plan(str(plan))
     if used is not None and used >= quota:
         raise HTTPException(status_code=402, detail=_quota_detail(used, quota, str(plan)))
 
@@ -819,7 +877,7 @@ async def inline_compute_guard(
         used = None
         await _meter_inline_solve(user)
 
-    quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
+    quota = simulation_quota_for_plan(str(user.plan))
     if isinstance(used, (int, float)) and used > quota:
         try:
             await _maybe_await(redis_conn.decr(usage_key))

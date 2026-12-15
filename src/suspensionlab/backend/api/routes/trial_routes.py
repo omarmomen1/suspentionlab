@@ -13,7 +13,12 @@ from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
 from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from suspensionlab.backend.core.compute_governance import bounded_run
+from suspensionlab.backend.core.compute_governance import (
+    allowance_summary,
+    bounded_run,
+    get_monthly_usage,
+    simulation_quota_for_plan,
+)
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
 from suspensionlab.backend.security.jwt_utils import create_access_token, create_refresh_token, decode_refresh_token
@@ -237,7 +242,20 @@ async def get_trial_status(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="No trial evaluation record found for this user/organization.",
         )
-    return trial.to_dict()
+    body = trial.to_dict()
+    # The evaluation page used to show only the trial budget, which is not the cap that refuses
+    # first on every account: a trial also carries the plan's monthly meter, and the two drift.
+    # Measured on the deployed build 15 Dec 2026: an account reading "10 / 50 left" on /evaluation
+    # was refused by the solver with "Monthly simulation quota reached (50/50 on the TRIAL plan)".
+    # The summary below is the number to show: the smaller of the two, named.
+    monthly_used = await get_monthly_usage(str(user.user_id), db)
+    body["allowance"] = allowance_summary(
+        trial_count=int(trial.simulation_run_count or 0),
+        trial_limit=int(trial.simulation_run_limit or 0),
+        monthly_used=monthly_used,
+        monthly_limit=simulation_quota_for_plan(str(getattr(user, "plan", ""))),
+    )
+    return body
 
 
 @router.get("/workspace")
