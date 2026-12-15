@@ -15,8 +15,15 @@ the trial directly never touches it. Production showed 42/50 with 8 remaining wh
 gate had already refused at 50/50, so the number the customer was shown was not the one
 that stops them.
 
-A trial account now reads its trial counter here, and a paid account keeps the monthly
-plan quota, which is the counter its own gate reads.
+A trial account used to read only its trial counter here, which fixed that direction and broke the
+other: the monthly meter can be the cap that refuses first (it resets with the calendar month while
+the trial budget does not, and a route that debits the monthly meter without the trial budget pushes
+it further ahead). Measured on the deployed build, 15 Dec 2026: this route reported "Trial runs used
+40/50" with ten showing as available while the solver answered 402 at 50/50 on the same account in
+the same minute. A trial account now reports whichever of its two caps refuses first, named, through
+`binding_allowance_for` - the same function the evaluation payloads use, so the meter in the account
+menu cannot disagree with the gate. A paid account keeps the monthly plan quota, which is the
+counter its own gate reads.
 """
 from __future__ import annotations
 
@@ -27,6 +34,7 @@ from suspensionlab.backend.database.core import get_db_dependency
 
 from suspensionlab.backend.core.compute_governance import (
     SIM_QUOTAS,
+    binding_allowance_for,
     get_monthly_usage,
     monthly_usage_key,
 )
@@ -50,19 +58,23 @@ async def get_usage(user: UserContext = Depends(verify_api_key), db: AsyncSessio
     )
     if trial is not None:
         trial_status = trial.to_dict()
-        used = int(trial_status["simulation_run_count"])
-        quota = int(trial_status["simulation_run_limit"])
+        # Whichever cap refuses first governs this meter, and the payload says which one it is.
+        allowance = await binding_allowance_for(db, user, trial)
+        meter = allowance["binding"]
+        used = int(allowance[meter]["used"] or 0)
+        quota = int(allowance["limit"])
         return {
-            "meter": "trial",
+            "meter": meter,
             "month": month,
             "plan": str(user.plan),
             "sims_used": used,
             "quota": quota,
-            "remaining": max(0, quota - used),
+            "remaining": allowance["remaining"],
             "utilization_pct": _utilization_pct(used, quota),
             "trial_status": trial_status["status"],
             "trial_expires_at": trial_status["expires_at"],
             "days_remaining": trial_status["days_remaining"],
+            "allowance": allowance,
         }
 
     used = await get_monthly_usage(user.user_id, db=db)

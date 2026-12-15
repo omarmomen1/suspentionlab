@@ -14,10 +14,8 @@ from pydantic import BaseModel, EmailStr, Field, field_validator
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.backend.core.compute_governance import (
-    allowance_summary,
+    binding_allowance_for,
     bounded_run,
-    get_monthly_usage,
-    simulation_quota_for_plan,
 )
 from suspensionlab.backend.database.core import get_db_dependency
 from suspensionlab.backend.security.auth import verify_api_key, UserContext
@@ -225,6 +223,17 @@ async def register_trial(
     )
 
 
+async def _binding_allowance(db, user, trial) -> Dict[str, Any]:
+    """The allowance this principal may spend, built in one place for every payload.
+
+    Two endpoints feed the evaluation page - /trials/status and the `trial` block of
+    /trials/workspace - and the page reads the workspace one. Attaching the summary to one and not
+    the other is how #769 shipped a correct endpoint the page never saw. Both call this, and so
+    does /usage, which is the meter in the account menu.
+    """
+    return await binding_allowance_for(db, user, trial)
+
+
 @router.get("/status")
 async def get_trial_status(
     user: UserContext = Depends(verify_api_key),
@@ -245,16 +254,7 @@ async def get_trial_status(
     body = trial.to_dict()
     # The evaluation page used to show only the trial budget, which is not the cap that refuses
     # first on every account: a trial also carries the plan's monthly meter, and the two drift.
-    # Measured on the deployed build 15 Dec 2026: an account reading "10 / 50 left" on /evaluation
-    # was refused by the solver with "Monthly simulation quota reached (50/50 on the TRIAL plan)".
-    # The summary below is the number to show: the smaller of the two, named.
-    monthly_used = await get_monthly_usage(str(user.user_id), db)
-    body["allowance"] = allowance_summary(
-        trial_count=int(trial.simulation_run_count or 0),
-        trial_limit=int(trial.simulation_run_limit or 0),
-        monthly_used=monthly_used,
-        monthly_limit=simulation_quota_for_plan(str(getattr(user, "plan", ""))),
-    )
+    body["allowance"] = await _binding_allowance(db, user, trial)
     return body
 
 
@@ -273,6 +273,14 @@ async def get_evaluation_workspace(
     - Experiment history
     """
     workspace = await TrialService.get_evaluation_workspace(db, user)
+    # The page reads its trial numbers from here, not from /trials/status, so the summary has to
+    # be on this payload as well. Same helper, so the two cannot disagree.
+    if isinstance(workspace, dict) and isinstance(workspace.get("trial"), dict):
+        trial = await TrialService.get_trial_for_user(
+            db, user_id=user.user_id, organization_id=user.organization_id
+        )
+        if trial is not None:
+            workspace["trial"]["allowance"] = await _binding_allowance(db, user, trial)
     return workspace
 
 
