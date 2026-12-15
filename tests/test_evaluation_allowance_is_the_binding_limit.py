@@ -168,25 +168,148 @@ async def test_the_stated_allowance_is_always_the_smaller_of_the_two(
 async def test_an_unreadable_monthly_meter_does_not_claim_a_number(evaluation):
     """A meter nobody can read is not an empty month: say unknown rather than show a full allowance."""
     client, seed = evaluation
+    trial_count, trial_limit = 7, 50
     # No usage_counters row is the readable zero; this test is the unreadable case, so the read is
     # broken deliberately.
-    await seed(trial_count=7, trial_limit=50, monthly_used=0)
-    from suspensionlab.backend.api.routes import trial_routes
+    await seed(trial_count=trial_count, trial_limit=trial_limit, monthly_used=0)
+    from suspensionlab.backend.core import compute_governance
 
     async def _unreadable(*_a, **_k):
         return None
 
-    # Patched where the route looks it up: trial_routes imported the name directly.
-    original = trial_routes.get_monthly_usage
-    trial_routes.get_monthly_usage = _unreadable
+    # Patched where the allowance is built: `binding_allowance_for` reads the meter from this module.
+    original = compute_governance.get_monthly_usage
+    compute_governance.get_monthly_usage = _unreadable
     try:
         response = await client.get("/api/v1/trials/status")
     finally:
-        trial_routes.get_monthly_usage = original
+        compute_governance.get_monthly_usage = original
 
     assert response.status_code == 200, response.text
     allowance = response.json()["allowance"]
     assert allowance["monthly"]["used"] is None
     assert allowance["monthly"]["remaining"] is None
     assert allowance["binding"] == "trial"
-    assert allowance["remaining"] == 43
+    # Derived from the seeded pair, not a number typed here.
+    assert allowance["remaining"] == trial_limit - trial_count
+
+
+@pytest.mark.asyncio
+async def test_the_workspace_payload_carries_the_same_allowance(evaluation, monkeypatch):
+    """The page reads its trial numbers from /trials/workspace, not from /trials/status.
+
+    #769 put the summary on /status only, so on the deployed build the endpoint said "0 left,
+    monthly limit" while /evaluation still said "10 / 50 remaining". This pins the payload the page
+    actually reads, so a summary that exists on one endpoint and not the other fails the suite.
+    """
+    client, seed = evaluation
+    cap = simulation_quota_for_plan("TRIAL")
+    await seed(trial_count=40, trial_limit=50, monthly_used=cap)
+
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    async def _workspace(_db, _user):
+        # The workspace service gathers vehicles, setups and history; none of that is under test
+        # here. What is under test is whether the route attaches the summary to the trial block.
+        return {"trial": {"simulation_run_count": 40, "simulation_run_limit": 50}, "vehicle": None}
+
+    monkeypatch.setattr(TrialService, "get_evaluation_workspace", staticmethod(_workspace))
+
+    response = await client.get("/api/v1/trials/workspace")
+
+    assert response.status_code == 200, response.text
+    allowance = response.json()["trial"]["allowance"]
+    assert allowance["binding"] == "monthly", allowance
+    assert allowance["remaining"] == 0
+    assert allowance["limit"] == cap
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trial_count,monthly_used", [(40, 50), (48, 0), (0, 0), (50, 50)])
+async def test_both_payloads_state_the_same_allowance(evaluation, monkeypatch, trial_count, monthly_used):
+    """Two endpoints feed one page. If they ever disagree, the page can show the wrong cap again."""
+    client, seed = evaluation
+    await seed(trial_count=trial_count, trial_limit=50, monthly_used=monthly_used)
+
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    async def _workspace(_db, _user):
+        return {"trial": {"simulation_run_count": trial_count, "simulation_run_limit": 50}}
+
+    monkeypatch.setattr(TrialService, "get_evaluation_workspace", staticmethod(_workspace))
+
+    status_allowance = (await client.get("/api/v1/trials/status")).json()["allowance"]
+    workspace_allowance = (await client.get("/api/v1/trials/workspace")).json()["trial"]["allowance"]
+
+    assert status_allowance == workspace_allowance
+    assert status_allowance["remaining"] == min(
+        status_allowance["trial"]["remaining"], status_allowance["monthly"]["remaining"]
+    )
+
+
+@pytest.mark.asyncio
+async def test_the_usage_meter_reports_the_cap_that_refuses_first(evaluation):
+    """The meter in the account menu is on every page, so it has to agree with the solver.
+
+    It reported the trial counter for trial accounts, which was right only while the trial budget was
+    the tighter cap. Measured on the deployed build: "Trial runs used 40/50" with ten showing as
+    available, while the solver answered 402 at 50/50 on the same account in the same minute.
+    """
+    client, seed = evaluation
+    cap = simulation_quota_for_plan("TRIAL")
+    trial_count, trial_limit, monthly_used = 40, 50, cap
+    await seed(trial_count=trial_count, trial_limit=trial_limit, monthly_used=monthly_used)
+    # What the two caps leave, derived rather than typed: the smaller of the budget and the month.
+    expected_remaining = max(0, min(trial_limit - trial_count, cap - monthly_used))
+
+    response = await client.get("/api/v1/usage")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["meter"] == "monthly", body
+    assert body["remaining"] == expected_remaining
+    assert body["quota"] == cap
+    assert body["sims_used"] == monthly_used
+
+
+@pytest.mark.asyncio
+async def test_the_usage_meter_reports_the_trial_budget_when_that_is_the_tighter_cap(evaluation):
+    client, seed = evaluation
+    trial_count, trial_limit = 48, 50
+    await seed(trial_count=trial_count, trial_limit=trial_limit, monthly_used=0)
+
+    response = await client.get("/api/v1/usage")
+
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["meter"] == "trial", body
+    assert body["remaining"] == trial_limit - trial_count
+    assert body["quota"] == trial_limit
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("trial_count,monthly_used", [(40, 50), (48, 0), (0, 0), (50, 50)])
+async def test_every_payload_agrees_on_what_is_left(
+    evaluation, monkeypatch, trial_count, monthly_used
+):
+    """Three payloads, one page each, one gate. If they disagree the product lies somewhere."""
+    client, seed = evaluation
+    await seed(trial_count=trial_count, trial_limit=50, monthly_used=monthly_used)
+
+    from suspensionlab.backend.services.trial_service import TrialService
+
+    async def _workspace(_db, _user):
+        return {"trial": {"simulation_run_count": trial_count, "simulation_run_limit": 50}}
+
+    monkeypatch.setattr(TrialService, "get_evaluation_workspace", staticmethod(_workspace))
+
+    status_allowance = (await client.get("/api/v1/trials/status")).json()["allowance"]
+    workspace_allowance = (await client.get("/api/v1/trials/workspace")).json()["trial"]["allowance"]
+    usage = (await client.get("/api/v1/usage")).json()
+
+    assert status_allowance == workspace_allowance == usage["allowance"]
+    assert usage["remaining"] == status_allowance["remaining"]
+    assert usage["meter"] == status_allowance["binding"]
+    assert status_allowance["remaining"] == min(
+        status_allowance["trial"]["remaining"], status_allowance["monthly"]["remaining"]
+    )

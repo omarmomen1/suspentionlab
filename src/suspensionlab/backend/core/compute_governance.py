@@ -302,6 +302,32 @@ def simulation_quota_for_plan(plan: str) -> int:
     return SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
 
 
+async def binding_allowance_for(db, user, trial) -> dict:
+    """The allowance a principal may actually spend, for every payload that states one.
+
+    Three payloads carry a trial account's numbers and all three reach the screen: /trials/status,
+    the `trial` block of /trials/workspace, and /usage (the meter in the account menu). Each of them
+    used to state one counter and leave the other out, and each was measured saying a number the
+    solver then refused: /evaluation offered "10 / 50" while the gate answered 402 at 50/50, and
+    /usage said "Trial runs used 40/50" with the same ten showing as available. This function is the
+    one place that decides which cap governs, so a payload cannot pick a different rule from the
+    gate.
+    """
+    used = await get_monthly_usage(str(getattr(user, "user_id", "")), db)
+    # The trial arrives as the ORM row from every route, but a caller that hands over its
+    # serialized form must not read as an empty budget: fall back to to_dict() rather than
+    # silently reporting zero runs used and zero allowed.
+    snapshot = trial.to_dict() if callable(getattr(trial, "to_dict", None)) else {}
+    trial_count = getattr(trial, "simulation_run_count", None)
+    trial_limit = getattr(trial, "simulation_run_limit", None)
+    return allowance_summary(
+        trial_count=int(trial_count if trial_count is not None else snapshot.get("simulation_run_count") or 0),
+        trial_limit=int(trial_limit if trial_limit is not None else snapshot.get("simulation_run_limit") or 0),
+        monthly_used=used,
+        monthly_limit=simulation_quota_for_plan(str(getattr(user, "plan", ""))),
+    )
+
+
 def allowance_summary(
     *,
     trial_count: int,
