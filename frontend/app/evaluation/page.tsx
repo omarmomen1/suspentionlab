@@ -1257,7 +1257,7 @@ export default function EvaluationPage() {
               <span className="rounded border border-signal/30 bg-signal/10 px-2 py-0.5 text-xs font-extrabold uppercase tracking-wider text-signal">
                 FULL APPLICATION ACCESS
               </span>
-              <span className="text-xs font-bold text-white">Full Application Studios, identical to Enterprise License</span>
+              <span className="text-xs font-bold text-white">Full Application Studios</span>
             </div>
             <span className="font-mono text-xs text-zinc-400">Formula Student EV Pre-loaded | 50 Runs Quota</span>
           </div>
