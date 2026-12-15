@@ -66,7 +66,7 @@ const PLANS = [
       "Shared Reports",
       "FMI Co-Sim, MSC Adams & MATLAB/Simulink export",
       "Audit logs & REST API access",
-      "Priority email support",
+      "Direct team invoicing",
     ],
     cta: "Activate Team Pass",
     ctaHref: "/settings#billing",
