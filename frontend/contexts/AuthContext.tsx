@@ -277,7 +277,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     cachedUser = null;
     beginSession();
     setSessionExpired(false);
-    await fetchMe(true);
+    // Hydrate in the background, do not block on it. The account exists as soon as
+    // /auth/register answered 201, and the caller's next job is to leave the sign-up page.
+    // Awaiting a second round trip here left a new account staring at the same empty form
+    // while the profile request was slow: on the live build a cold backend held the URL at
+    // /auth/register for the whole six seconds the audit watched, so the first-time buyer
+    // pressed Create Account again.
+    void fetchMe(true);
   }, [fetchMe]);
 
   const logout = useCallback(async () => {
