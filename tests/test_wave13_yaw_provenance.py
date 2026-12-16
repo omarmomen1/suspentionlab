@@ -3,9 +3,12 @@ tests/test_wave13_yaw_provenance.py
 ===================================
 Wave 13 - Yaw dynamics: generic cornering stiffness must be flagged.
 
-The two generic numbers (120,000 / 140,000 N/rad) drive the whole MMM diagram
-and the step-steer answer. These tests pin that every result says where they
-came from, and that the page flags them until they are replaced.
+The routes no longer fall back to the two generic numbers (120,000 / 140,000
+N/rad). A request without a supplied stiffness is answered from the assumed
+tyre set evaluated at the vehicle's static axle loads, and that assumption is
+labelled as one. These tests pin that every result says where its stiffness came
+from, that an assumed set keeps the warning, and that a value the caller only
+estimated is replaced rather than passed off as data.
 """
 
 import pytest
@@ -20,13 +23,13 @@ from suspensionlab.physics.yaw_dynamics import (
 
 @pytest.mark.asyncio
 async def test_yaw_response_includes_c_alpha_source(authenticated_client):
-    """The response names the source per axle: generic_default vs user."""
+    """The response names the source per axle: assumed_tire_set vs user."""
     generic = await authenticated_client.post(
         "/api/v1/intelligence/yaw", json={"params": {}, "v_ms": 50.0}
     )
     assert generic.status_code == 200, generic.text[:300]
     body = generic.json()
-    assert body["c_alpha_source"] == {"front": "generic_default", "rear": "generic_default"}
+    assert body["c_alpha_source"] == {"front": "assumed_tire_set", "rear": "assumed_tire_set"}
 
     supplied = await authenticated_client.post(
         "/api/v1/intelligence/yaw",
@@ -40,13 +43,13 @@ async def test_yaw_response_includes_c_alpha_source(authenticated_client):
         json={"params": {"C_f": 135_000.0}, "v_ms": 50.0, "radius_m": 60.0},
     )
     assert transient.status_code == 200, transient.text[:300]
-    # only the front was supplied: the rear is still the generic default
-    assert transient.json()["c_alpha_source"] == {"front": "user", "rear": "generic_default"}
+    # only the front was supplied: the rear is answered from the assumed tyre set
+    assert transient.json()["c_alpha_source"] == {"front": "user", "rear": "assumed_tire_set"}
 
 
 @pytest.mark.asyncio
 async def test_generic_defaults_produce_warning_state(authenticated_client):
-    """Untouched defaults carry the warning; edited values clear it.
+    """An assumed tyre set carries the warning; supplied values clear it.
 
     The page's half of this - which of the two sentences it shows, and that
     typing both axle stiffnesses clears the flag - is asserted against
@@ -60,7 +63,9 @@ async def test_generic_defaults_produce_warning_state(authenticated_client):
     body = generic.json()
     assert body["generic_c_alpha_warning"] == GENERIC_C_ALPHA_WARNING
     assert body["c_alpha"]["is_generic"] is True
-    assert body["c_alpha"]["front"]["label"] == "generic default"
+    assert body["c_alpha"]["front"]["label"].startswith("assumed tyre set")
+    # the label names the axle load the set was evaluated at
+    assert body["c_alpha"]["front"]["label"].endswith("N")
 
     edited = await authenticated_client.post(
         "/api/v1/intelligence/yaw",
@@ -73,12 +78,12 @@ async def test_generic_defaults_produce_warning_state(authenticated_client):
 
 @pytest.mark.asyncio
 async def test_workspace_estimates_are_not_called_user_input(authenticated_client):
-    """A stiffness the page scaled from the generic car is not the user's data.
+    """A stiffness the page scaled from the generic car is not data, and is not used.
 
-    The page sends the scaled numbers so the answer is for this vehicle, and it
-    sets params_estimated to say where they came from. Without that flag the
-    backend calls them "user input", which is a claim nobody can defend for a
-    number derived from an 800 kg car.
+    A caller that sends a stiffness and flags it estimated is saying "this is not
+    my data". The route answers from the assumed tyre set at this car's static
+    axle loads instead, and labels it, rather than passing a mass-scaled generic
+    number off as the vehicle's own.
     """
     scaled = {
         "mass": 1320.0,
@@ -103,9 +108,12 @@ async def test_workspace_estimates_are_not_called_user_input(authenticated_clien
     body = estimated.json()
     assert body["c_alpha"]["front"]["source"] != "user"
     assert body["c_alpha"]["rear"]["source"] != "user"
-    assert body["c_alpha"]["front"]["label"] == "configured value"
-    # the value itself still reaches the solver, so the answer is for this car
-    assert body["c_alpha"]["front"]["value"] == 198_000.0
+    assert body["c_alpha"]["front"]["source"] == "assumed_tire_set"
+    assert body["c_alpha"]["front"]["label"].startswith("assumed tyre set")
+    # the estimate does not reach the solver: the assumed tyre set does, and it is
+    # evaluated at this car's axle loads rather than scaled from the 800 kg car
+    assert body["c_alpha"]["front"]["value"] != 198_000.0
+    assert body["c_alpha"]["is_generic"] is True
 
     transient = await authenticated_client.post(
         "/api/v1/intelligence/yaw/transient",

@@ -16,7 +16,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import { formatApiError } from "../../lib/api_client";
 import {
-  YAW_PROVENANCE_LABEL, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestEstimated, yawRequestParams,
+  YAW_PROVENANCE_LABEL, applyAssumedStiffness, applyYawEdit, seedYawFromVehicle, yawProvenance, yawRequestEstimated, yawRequestParams,
   yawStiffnessWarning,
   type YawPageParams, type YawSolverParams,
 } from "../../lib/yawVehicle";
@@ -84,7 +84,9 @@ function YawDynamicsDashboard() {
   useEffect(() => {
     if (vehicle && vehicle.id !== yawSeededFor.current) {
       yawSeededFor.current = vehicle.id;
-      // Iz, CoG and Ca follow the vehicle's mass and wheelbase unless the user typed them.
+      // Iz and CoG follow the vehicle unless the user typed them. Ca is not the page's to
+      // estimate: the model evaluates the assumed tyre set at this car's axle loads and
+      // the response's c_alpha carries the values it used.
       setParams((p) => seedYawFromVehicle(p, vehicle));
     }
   }, [vehicle, setParams]);
@@ -141,6 +143,11 @@ function YawDynamicsDashboard() {
 
       setMetrics(yawData.stability_metrics);
       setMmmResult(yawData.mmm);
+      // The number came from the assumed tyre set, not from the page's own estimate,
+      // so the fields show the values that actually produced it.
+      if (yawData?.c_alpha?.front?.source === "assumed_tire_set") {
+        setParams((p) => applyAssumedStiffness(p, yawData.c_alpha.front?.value, yawData.c_alpha.rear?.value));
+      }
       setTransient(transData);
       setRanAt(new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC");
     } catch (e: any) {

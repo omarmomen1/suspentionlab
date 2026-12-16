@@ -43,18 +43,25 @@ import numpy as np
 # ─────────────────────────────────────────────────────────────────────────────
 # Cornering-stiffness provenance (Wave 13)
 # ─────────────────────────────────────────────────────────────────────────────
-# These two numbers are the generic defaults. They are not measured tire data,
-# yet they drive the entire MMM diagram, the understeer gradient and the
-# step-steer answer. Every result built on them has to say so.
+# These two numbers are the generic defaults for a bare BicycleModelParams. They
+# are not measured tire data. The routes no longer fall back to them: a request
+# without a supplied stiffness is answered from the assumed tyre set at the
+# vehicle's static axle loads (physics/assumed_tyre_stiffness.py), and this
+# warning is what an assumed stiffness reports.
 GENERIC_C_ALPHA_FRONT = 120_000.0   # N/rad
 GENERIC_C_ALPHA_REAR = 140_000.0    # N/rad
 
 GENERIC_C_ALPHA_WARNING = (
-    "Generic cornering stiffness - enter your tire data. "
-    "These two numbers drive the entire result."
+    "Cornering stiffness is assumed - the model evaluates the default tyre "
+    "coefficients at this vehicle's static axle loads. Enter your tire data to "
+    "replace it."
 )
 
 C_ALPHA_SOURCE_GENERIC = "generic_default"
+#: The value came from the assumed tyre set evaluated at this vehicle's static axle
+#: loads (physics/assumed_tyre_stiffness.py). It is an assumption, and it is labelled
+#: as one, but it is not the bare module constant: it moves with the car.
+C_ALPHA_SOURCE_ASSUMED_TIRE_SET = "assumed_tire_set"
 C_ALPHA_SOURCE_TIRE_MODEL = "tire_model"
 C_ALPHA_SOURCE_USER = "user"
 C_ALPHA_SOURCE_CONFIGURED = "configured"
@@ -69,6 +76,9 @@ def c_alpha_provenance(
     tire_model_label: Optional[str] = None,
     axle_load_front_n: Optional[float] = None,
     axle_load_rear_n: Optional[float] = None,
+    front_from_assumed_set: bool = False,
+    rear_from_assumed_set: bool = False,
+    assumed_set_label: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Say where each axle's cornering stiffness came from.
 
@@ -77,15 +87,24 @@ def c_alpha_provenance(
     ``user``            the caller supplied the value
     ``tire_model``      derived from a tire model (``tire_model_label`` says which)
     ``generic_default`` the built-in generic number - flagged, never silent
+    ``assumed_tire_set`` the assumed tyre set at this vehicle's static axle loads
     ``configured``      a non-generic value that arrived from stored configuration
 
     This only labels; it never changes a stiffness or a result.
     """
-    def _one(value: float, default: float, supplied: bool, load_n: Optional[float]) -> Dict[str, Any]:
+    def _one(
+        value: float,
+        default: float,
+        supplied: bool,
+        load_n: Optional[float],
+        from_assumed_set: bool = False,
+    ) -> Dict[str, Any]:
         value_f = float(value)
         is_generic = abs(value_f - float(default)) < 1e-9
         if supplied:
             source = C_ALPHA_SOURCE_USER
+        elif from_assumed_set:
+            source = C_ALPHA_SOURCE_ASSUMED_TIRE_SET
         elif tire_model_label and not is_generic:
             source = C_ALPHA_SOURCE_TIRE_MODEL
         elif is_generic:
@@ -93,7 +112,18 @@ def c_alpha_provenance(
         else:
             source = C_ALPHA_SOURCE_CONFIGURED
 
-        if source == C_ALPHA_SOURCE_GENERIC:
+        if from_assumed_set:
+            # An assumed tyre set is an assumption however far its value sits from the
+            # bare module constant, so it keeps the warning and the flag.
+            is_generic = True
+
+        if source == C_ALPHA_SOURCE_ASSUMED_TIRE_SET:
+            label = (
+                f"assumed tyre set ({assumed_set_label}) at {load_n:.0f} N"
+                if (assumed_set_label and load_n is not None)
+                else (f"assumed tyre set ({assumed_set_label})" if assumed_set_label else "assumed tyre set")
+            )
+        elif source == C_ALPHA_SOURCE_GENERIC:
             label = "generic default"
         elif source == C_ALPHA_SOURCE_USER:
             label = "user input"
@@ -113,8 +143,14 @@ def c_alpha_provenance(
             "is_generic": is_generic,
         }
 
-    front = _one(c_alpha_front, GENERIC_C_ALPHA_FRONT, front_supplied, axle_load_front_n)
-    rear = _one(c_alpha_rear, GENERIC_C_ALPHA_REAR, rear_supplied, axle_load_rear_n)
+    front = _one(
+        c_alpha_front, GENERIC_C_ALPHA_FRONT, front_supplied, axle_load_front_n,
+        front_from_assumed_set,
+    )
+    rear = _one(
+        c_alpha_rear, GENERIC_C_ALPHA_REAR, rear_supplied, axle_load_rear_n,
+        rear_from_assumed_set,
+    )
     is_generic = bool(front["is_generic"] or rear["is_generic"])
     return {
         "front": front,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
-  YAW_ESTIMATE_WARNING, YAW_GENERIC_C_ALPHA_WARNING, applyYawEdit, estimateYawFields, seedYawFromVehicle,
-  yawProvenance, yawRequestEstimated, yawRequestParams, yawStiffnessWarning,
+  YAW_ESTIMATE_WARNING, YAW_GENERIC_C_ALPHA_WARNING, applyAssumedStiffness, applyYawEdit, estimateYawFields,
+  seedYawFromVehicle, yawProvenance, yawRequestEstimated, yawRequestParams, yawStiffnessWarning,
   type YawPageParams,
 } from "../lib/yawVehicle";
 
@@ -64,18 +64,45 @@ describe("/yaw-dynamics seeds a car, not just a mass", () => {
     expect(yawProvenance(seeded(1320, 2.7), "Iz")).toBe("estimate");
   });
 
-  it("request params carry solver fields only", () => {
+  it("an estimated stiffness is not sent: the backend owns that assumption", () => {
     const body = yawRequestParams(applyYawEdit(seeded(1320, 2.7), { Iz: 2000 }));
-    expect(Object.keys(body).sort()).toEqual(["C_alpha_front", "C_alpha_rear", "Iz", "cog_dist_front", "mass", "wheelbase"]);
+    expect(Object.keys(body).sort()).toEqual(["Iz", "cog_dist_front", "mass", "wheelbase"]);
     expect(estimateYawFields(1320, 2.7).Iz).toBeCloseTo(1980, 6);
+  });
+
+  it("a stiffness the user typed is sent", () => {
+    const body = yawRequestParams(applyYawEdit(seeded(1320, 2.7), { C_alpha_front: 90000 }));
+    expect(body.C_alpha_front).toBe(90000);
+    expect(body.C_alpha_rear).toBeUndefined();
+  });
+
+  it("the fields show the stiffness the model actually used, not the page's estimate", () => {
+    const p = applyAssumedStiffness(seeded(1320, 2.7), 101519, 77763);
+    expect(p.C_alpha_front).toBeCloseTo(101519, 6);
+    expect(p.C_alpha_rear).toBeCloseTo(77763, 6);
+    expect(p.entered).toEqual([]);
+  });
+
+  it("a typed stiffness is never overwritten by what the model used", () => {
+    const typed = applyYawEdit(seeded(1320, 2.7), { C_alpha_front: 90000 });
+    const p = applyAssumedStiffness(typed, 101519, 77763);
+    expect(p.C_alpha_front).toBe(90000);
+    expect(p.C_alpha_rear).toBeCloseTo(77763, 6);
+  });
+
+  it("a weight distribution the vehicle carries sets the CoG", () => {
+    const p = seedYawFromVehicle(DEFAULT, { mass_kg: 1500, wheelbase_m: 2.7, weight_dist_front: 0.6 });
+    expect(p.cog_dist_front).toBeCloseTo(1.08, 6);
+    const typed = applyYawEdit(seeded(1500, 2.7), { cog_dist_front: 1.2 });
+    expect(seedYawFromVehicle(typed, { mass_kg: 1500, wheelbase_m: 2.7, weight_dist_front: 0.6 }).cog_dist_front).toBe(1.2);
   });
 });
 
 describe("/yaw-dynamics says what the stiffnesses are until the user types both", () => {
   // The sentence the backend returns for the same case, verbatim
-  // (GENERIC_C_ALPHA_WARNING, src/suspensionlab/physics/yaw_dynamics.py L52-54).
+  // (GENERIC_C_ALPHA_WARNING, src/suspensionlab/physics/yaw_dynamics.py).
   const BACKEND_SENTENCE =
-    "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
+    "Cornering stiffness is assumed - the model evaluates the default tyre coefficients at this vehicle's static axle loads. Enter your tire data to replace it.";
 
   it("the untouched generic car is flagged as generic, with the backend's sentence", () => {
     const w = yawStiffnessWarning(DEFAULT);
@@ -85,7 +112,7 @@ describe("/yaw-dynamics says what the stiffnesses are until the user types both"
     expect(w!.text).toBe(YAW_GENERIC_C_ALPHA_WARNING);
   });
 
-  it("a car scaled to 1320 kg says the values are estimates, not the generic car", () => {
+  it("a car scaled to 1320 kg says the stiffness is assumed at this car's axle loads", () => {
     const w = yawStiffnessWarning(seeded(1320, 2.7));
     expect(w).not.toBeNull();
     expect(w!.estimated).toBe(true);
