@@ -46,3 +46,18 @@ frontend build, repaired in `9eee3d0e`) and anything older than `9eee3d0e`.
 - The `/kinematics` solver chips print `unknown` until `/api/v1/kinematics/info` answers (fixed
   and live as of `ad47ab62`); the underlying placeholder defect is closed, but the cold-load
   flash of `unknown` is a visible change nobody has looked at on a real screen yet.
+
+## Two PRs that are red, and why they are parked rather than fixed
+
+- **#791 `fix/one-assumed-tyre-set`** - CI `report-is-current` fails: the branch's new tests add four
+  assertions that are neither grounded nor structural, taking the count to 1716 against a declared
+  ceiling of 1712 (`docs/NUMERIC_ASSERTION_GROUNDING.md`). The ceiling was **not** raised: a ceiling
+  raised to accommodate the tests that broke it stops meaning anything. The four are behaviour claims
+  (a difference band against the old constant gradient, a one-sided threshold on the assumed set's
+  stiffness, two semantic-zero checks), not arithmetic identities, so grounding them means computing
+  the expected values from the physics - a deliberate job, not a late-night edit. Parked for January
+  with the fix being to ground them or to write a reason next to the ceiling.
+- **#788 `fix/quarter-car-states-the-damping-basis`** - CI `Frontend Lint + Unit Tests + Build` fails
+  on the micro-text guard: `app/quarter-car/page.tsx still contains micro-text class` matching
+  `/text-[(8|9|10|11)px]/`. The patch carries UI classes the design guard forbids; the fix is the
+  lane's to make, not something to edit past a guard at one in the morning.
