@@ -27,6 +27,19 @@ router = APIRouter(prefix="/intelligence", tags=["Vehicle Intelligence"])
 # POST /intelligence/yaw
 # ─────────────────────────────────────────────────────────────────────────────
 
+def _bicycle_params_and_provenance(raw: Dict[str, Any], request_data: Dict[str, Any]):
+    """The bicycle model for this request, with the one assumed tyre set.
+
+    The assumption itself lives in physics/assumed_tyre_stiffness.py so the
+    yaw path, the transient path and the tests all read the same one.
+    """
+    from suspensionlab.physics.assumed_tyre_stiffness import bicycle_params_from_request
+
+    return bicycle_params_from_request(
+        raw, estimated=bool(request_data.get("params_estimated", False))
+    )
+
+
 def _stiffness_supplied_flags(raw: Dict[str, Any], estimated: bool) -> "tuple[bool, bool]":
     """Whether the caller supplied each axle stiffness as its own data.
 
@@ -72,28 +85,7 @@ async def yaw_analysis(
     )
 
     raw = request_data.get("params", {})
-    a = float(raw.get("a", raw.get("cog_dist_front", 1.35)))
-    b = float(raw.get("b", 1.35))
-    wheelbase = float(raw.get("wheelbase", a + b))
-    # Wave 13: remember whether the caller actually supplied each stiffness, and
-    # whether what it sent was an estimate it scaled itself.
-    front_supplied, rear_supplied = _stiffness_supplied_flags(
-        raw, bool(request_data.get("params_estimated", False))
-    )
-    p = BicycleModelParams(
-        mass=float(raw.get("m", raw.get("mass", 800.0))),
-        Iz=float(raw.get("I_z", raw.get("Iz", 1200.0))),
-        wheelbase=wheelbase,
-        cog_dist_front=a,
-        C_alpha_front=float(raw.get("C_f", raw.get("C_alpha_front", 120_000.0))),
-        C_alpha_rear=float(raw.get("C_r", raw.get("C_alpha_rear", 140_000.0))),
-    )
-    provenance = c_alpha_provenance(
-        p.C_alpha_front,
-        p.C_alpha_rear,
-        front_supplied=front_supplied,
-        rear_supplied=rear_supplied,
-    )
+    p, provenance = _bicycle_params_and_provenance(raw, request_data)
 
     v          = float(request_data.get("v_ms", 27.78))
     beta_range = tuple(request_data.get("beta_range",  [-10.0, 10.0]))
@@ -177,26 +169,7 @@ async def yaw_transient(
     )
 
     raw = request_data.get("params", {})
-    a = float(raw.get("a", raw.get("cog_dist_front", 1.35)))
-    b = float(raw.get("b", 1.35))
-    wheelbase = float(raw.get("wheelbase", a + b))
-    front_supplied, rear_supplied = _stiffness_supplied_flags(
-        raw, bool(request_data.get("params_estimated", False))
-    )
-    p = BicycleModelParams(
-        mass=float(raw.get("m", raw.get("mass", 800.0))),
-        Iz=float(raw.get("I_z", raw.get("Iz", 1200.0))),
-        wheelbase=wheelbase,
-        cog_dist_front=a,
-        C_alpha_front=float(raw.get("C_f", raw.get("C_alpha_front", 120_000.0))),
-        C_alpha_rear=float(raw.get("C_r", raw.get("C_alpha_rear", 140_000.0))),
-    )
-    provenance = c_alpha_provenance(
-        p.C_alpha_front,
-        p.C_alpha_rear,
-        front_supplied=front_supplied,
-        rear_supplied=rear_supplied,
-    )
+    p, provenance = _bicycle_params_and_provenance(raw, request_data)
 
     v        = float(request_data.get("v_ms",      27.78))
     radius   = float(request_data.get("radius_m",  100.0))

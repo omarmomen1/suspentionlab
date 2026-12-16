@@ -34,19 +34,28 @@ export const YAW_REFERENCE = {
 export type YawEstimatedField = "Iz" | "cog_dist_front" | "C_alpha_front" | "C_alpha_rear";
 export const YAW_ESTIMATED_FIELDS: YawEstimatedField[] = ["Iz", "cog_dist_front", "C_alpha_front", "C_alpha_rear"];
 
-/** The solver fields the backend reads from `params`. */
+/** The solver fields the backend reads from `params`. Cornering stiffness is
+ *  optional on the wire: a value the page estimated is not data, so it is not
+ *  sent, and the backend answers from the assumed tyre set evaluated at this
+ *  car's static axle loads. */
 export interface YawSolverParams {
+  mass: number;
+  Iz: number;
+  wheelbase: number;
+  cog_dist_front: number;
+  C_alpha_front?: number;
+  C_alpha_rear?: number;
+}
+
+/** Page state: solver fields plus which estimated fields the user typed. */
+export interface YawPageParams {
+  entered: YawEstimatedField[];
   mass: number;
   Iz: number;
   wheelbase: number;
   cog_dist_front: number;
   C_alpha_front: number;
   C_alpha_rear: number;
-}
-
-/** Page state: solver fields plus which estimated fields the user typed. */
-export interface YawPageParams extends YawSolverParams {
-  entered: YawEstimatedField[];
 }
 
 export type YawProvenance = "generic" | "estimate" | "entered";
@@ -82,11 +91,25 @@ export function applyYawEdit(p: YawPageParams, patch: Partial<YawSolverParams>):
 /** Seed from the workspace vehicle. Missing or non-positive values keep what is there. */
 export function seedYawFromVehicle(
   p: YawPageParams,
-  vehicle: { mass_kg?: number | null; wheelbase_m?: number | null },
+  vehicle: {
+    mass_kg?: number | null;
+    wheelbase_m?: number | null;
+    /** Front share of the weight, 0..1, when the vehicle carries one. */
+    weight_dist_front?: number | null;
+  },
 ): YawPageParams {
   const mass = ok(vehicle.mass_kg) ? vehicle.mass_kg : p.mass;
   const wheelbase = ok(vehicle.wheelbase_m) ? vehicle.wheelbase_m : p.wheelbase;
-  return rederive({ ...p, mass, wheelbase });
+  const next = rederive({ ...p, mass, wheelbase });
+  // A split the vehicle actually carries sets the CoG. Without one the page keeps
+  // mid-wheelbase and says so; the gradient is then neutral by construction and the
+  // label has to carry that, not a plausible-looking number.
+  const wdf = vehicle.weight_dist_front;
+  if (typeof wdf === "number" && Number.isFinite(wdf) && wdf > 0 && wdf < 1
+      && !p.entered.includes("cog_dist_front")) {
+    next.cog_dist_front = Number((wheelbase * (1 - wdf)).toFixed(3));
+  }
+  return next;
 }
 
 export function yawProvenance(p: YawPageParams, field: YawEstimatedField): YawProvenance {
@@ -106,30 +129,50 @@ export function yawRequestEstimated(p: YawPageParams): boolean {
 
 /** The body `params` for /intelligence/yaw and /yaw/transient: solver fields only. */
 export function yawRequestParams(p: YawPageParams): YawSolverParams {
-  return {
+  const out: YawSolverParams = {
     mass: p.mass,
     Iz: p.Iz,
     wheelbase: p.wheelbase,
     cog_dist_front: p.cog_dist_front,
-    C_alpha_front: p.C_alpha_front,
-    C_alpha_rear: p.C_alpha_rear,
   };
+  // Only a value the user typed goes on the wire. An estimate the page made is not
+  // data, and sending it invites the next reader to think it answered.
+  if (p.entered.includes("C_alpha_front")) out.C_alpha_front = p.C_alpha_front;
+  if (p.entered.includes("C_alpha_rear")) out.C_alpha_rear = p.C_alpha_rear;
+  return out;
+}
+
+/** After a run, show the stiffness the model actually used. The page's own
+ *  estimate is not what answered, so the field must not keep showing it. */
+export function applyAssumedStiffness(
+  p: YawPageParams,
+  front?: number | null,
+  rear?: number | null,
+): YawPageParams {
+  const next = { ...p };
+  if (typeof front === "number" && Number.isFinite(front) && !p.entered.includes("C_alpha_front")) {
+    next.C_alpha_front = front;
+  }
+  if (typeof rear === "number" && Number.isFinite(rear) && !p.entered.includes("C_alpha_rear")) {
+    next.C_alpha_rear = rear;
+  }
+  return next;
 }
 
 export const YAW_PROVENANCE_LABEL: Record<YawProvenance, string> = {
-  generic: "source: generic default",
-  estimate: "source: estimate scaled from workspace mass and wheelbase, not measured",
+  generic: "source: assumed tyre set at the reference car's axle loads",
+  estimate: "source: assumed tyre set at this car's static axle loads",
   entered: "source: user input",
 };
 
 export const YAW_ESTIMATE_WARNING =
-  "Iz, CoG position and cornering stiffness are scaled from the generic 800 kg car to this vehicle's mass and wheelbase. The workspace has no yaw inertia, weight distribution or tire data. Enter your own values.";
+  "Iz and CoG position are estimated from the generic 800 kg car. Cornering stiffness is assumed: the model evaluates the default tyre coefficients at this car's static axle loads, so it moves with the car but it is not your tyre data. Enter your own values to replace them.";
 
 /** The generic-default sentence, shown while nothing has been typed. The
  *  backend returns the same sentence for the same case (GENERIC_C_ALPHA_WARNING
  *  in physics/yaw_dynamics.py). */
 export const YAW_GENERIC_C_ALPHA_WARNING =
-  "Generic cornering stiffness - enter your tire data. These two numbers drive the entire result.";
+  "Cornering stiffness is assumed - the model evaluates the default tyre coefficients at this vehicle's static axle loads. Enter your tire data to replace it.";
 
 export interface YawStiffnessWarning {
   /** The sentence the params panel and the diagram note show. */
