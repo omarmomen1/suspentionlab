@@ -1,0 +1,154 @@
+{
+  "_readme": "Every number the Giulia comparison uses, with where it came from and whether it is measured, estimated, derived or assumed. The comparison refuses to run if a value has no source. The tyre set is the dataset authors' ESTIMATED Magic Formula 6.2 set, not a measured tyre: it is labelled estimated everywhere it appears. Nothing here was chosen to make the app agree with the car: the stiffness values are that published set evaluated at the published static axle loads, and the app's own answer with them is reported as it comes out.",
+  "car": {
+    "name": "Alfa Romeo Giulia (dataset car, Quadrifoglio-class saloon)",
+    "mass_kg": {
+      "value": 1740.0,
+      "kind": "measured",
+      "source": "dataset README, published by the dataset authors"
+    },
+    "cg_to_front_axle_m": {
+      "value": 1.315,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "cg_to_rear_axle_m": {
+      "value": 1.505,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "cg_height_m": {
+      "value": 0.592,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "yaw_inertia_kgm2": {
+      "value": 2129.0,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "track_front_m": {
+      "value": 1.557,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "track_rear_m": {
+      "value": 1.625,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "roll_stiffness_front_nm_per_rad": {
+      "value": 126254.0,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "roll_stiffness_rear_nm_per_rad": {
+      "value": 68944.0,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "roll_centre_front_m": {
+      "value": 0.041,
+      "kind": "measured",
+      "source": "dataset README"
+    },
+    "roll_centre_rear_m": {
+      "value": 0.086,
+      "kind": "measured",
+      "source": "dataset README"
+    }
+  },
+  "tyre_set": {
+    "name": "Giulia published Magic Formula 6.2 set (estimated by the dataset authors)",
+    "source": "dataset README: 'An estimated tire model is also provided', with B, C, a1, a2, E published as a table",
+    "coefficients": {
+      "B": {
+        "value": 4.9883,
+        "kind": "estimated",
+        "source": "dataset README table, authors' estimated set"
+      },
+      "C": {
+        "value": 2.0,
+        "kind": "estimated",
+        "source": "dataset README table, authors' estimated set"
+      },
+      "a1": {
+        "value": -7.0248e-05,
+        "kind": "estimated",
+        "source": "dataset README table, authors' estimated set"
+      },
+      "a2": {
+        "value": 1.3863,
+        "kind": "estimated",
+        "source": "dataset README table, authors' estimated set"
+      }
+    }
+  },
+  "derived": {
+    "_note": "Computed from the values above by scripts/validation/giulia/compare.py. Not measurements. compare.py prints the derivation so a reader can check it.",
+    "static_load_front_n": {
+      "kind": "derived",
+      "formula": "m*g*b/(a+b)"
+    },
+    "static_load_rear_n": {
+      "kind": "derived",
+      "formula": "m*g*a/(a+b)"
+    },
+    "cornering_stiffness_front_n_per_rad": {
+      "kind": "derived",
+      "formula": "B*C*D(Fz_front)"
+    },
+    "cornering_stiffness_rear_n_per_rad": {
+      "kind": "derived",
+      "formula": "B*C*D(Fz_rear)"
+    },
+    "wheel_rate_front_n_per_m": {
+      "kind": "derived",
+      "formula": "2*K_phi_front/t_front^2"
+    },
+    "wheel_rate_rear_n_per_m": {
+      "kind": "derived",
+      "formula": "2*K_phi_rear/t_rear^2"
+    }
+  },
+  "assumed": {
+    "_note": "Assumed and labelled per page, not once here. Each entry names the pages it touches and what it would take to replace it with a measurement.",
+    "unsprung_mass": {
+      "kind": "assumed",
+      "pages": [
+        "/handling"
+      ],
+      "note": "Not published with the dataset. The comparison uses none, because the app adds its own default when a caller supplies none, and that is the defect /handling carries."
+    },
+    "per_wheel_loads": {
+      "kind": "assumed",
+      "pages": [
+        "/tire-load"
+      ],
+      "note": "Axle loads are derived; per-wheel loads during the manoeuvre are not measured, so no per-wheel claim is made."
+    },
+    "aero": {
+      "kind": "assumed",
+      "pages": [
+        "/yaw-dynamics",
+        "/handling"
+      ],
+      "note": "No aero terms used at the speeds in these files, and the app's yaw model has none at all. ClA is not published, so any high-speed figure from these files would be an assumption."
+    },
+    "tyre_relaxation_length": {
+      "kind": "assumed",
+      "pages": [
+        "/yaw-dynamics"
+      ],
+      "note": "Absent from the app's linear yaw model. Its absence is the likely cause of the high-frequency phase shortfall, and the comparison reports the shortfall rather than tuning a relaxation length to hide it."
+    },
+    "esc_state": {
+      "kind": "assumed",
+      "pages": [
+        "/yaw-dynamics",
+        "/handling"
+      ],
+      "note": "Not stated in the dataset. If ESC intervened in the limit manoeuvre, the measured yaw rate is not a free-car response, which is why the 2.1x limit over-prediction is reported as a limit of the model with this caveat attached rather than as a defect with a known size."
+    }
+  }
+}
