@@ -46,7 +46,7 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   // presets that are assumed, and one published set that is still not a measurement of anything
   // modelled here, whose load and camber ranges are not stated in the copies it came from
   // (docs/validation/published-tyre-235-60r16.md). "Published" must not read as "measured".
-  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository, so nothing here is a fit. Two of the three reference tires are assumed class-typical baselines (ASSUMED_DEFAULT). The third is a published 235/60 R16 91V Pacejka set (PUBLISHED_REF): published coefficient values for that tire, not a measurement of any tire modelled here, and the load and camber ranges behind them are not known to us." },
+  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "Sixteen measured TYDEX curves from the KIT inner-drum campaign are vendored in datasets/kit_inner_drum_2025 (66 files, added 10 December), and nothing in the product is fitted to them: scripts/validation/tyre_moments_kit.py compares moments against them without fitting a coefficient. Two of the three reference tires are assumed class-typical baselines (ASSUMED_DEFAULT). The third is a published 235/60 R16 91V Pacejka set (PUBLISHED_REF): published coefficient values for that tire, not a measurement of any tire modelled here, and the load and camber ranges behind them are not known to us." },
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
 

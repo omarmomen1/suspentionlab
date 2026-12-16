@@ -191,3 +191,10 @@ def test_the_claims_ledger_row_states_the_split_rather_than_softening_it():
     # And what the published copies do not tell us.
     assert "load and camber ranges" in row
     assert "not known" in row
+
+    # The row also used to say there was no measured tire data in the repository. That
+    # stopped being true on 10 December, when the KIT inner-drum TYDEX files were vendored
+    # (#547): the row is the buyer's summary and it has to name them, or the next reader
+    # repeats the sentence that the repository itself disproves.
+    assert "no measured tire data" not in row.lower()
+    assert "kit_inner_drum_2025" in row
