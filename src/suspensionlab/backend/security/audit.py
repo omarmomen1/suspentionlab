@@ -427,6 +427,43 @@ async def _existing_issuance_row(db: AsyncSession, item: AuditOutbox) -> Optiona
     return str(found) if found else None
 
 
+async def _existing_replay_row(db: AsyncSession, item: AuditOutbox) -> Optional[str]:
+    """The id of a ledger row this entry has already written, if any.
+
+    The flush stamps every row it writes with the entry's own created_at
+    (timestamp=item.created_at), so the event, artifact, team and that timestamp together
+    name the row this entry produces. A ledger row that matches all four was written by an
+    earlier pass over this same entry, and that pass did not get to say so: the ledger commit
+    landed and the status commit did not (the process died, the commit failed, or a second
+    flush was already holding the row).
+
+    This is deliberately not the artifact-and-event test _existing_issuance_row makes. That
+    test is safe for the refusal-gated events, whose artifact id names one issuance. For every
+    other event type the artifact id is a stable label that repeats: VALIDATION_EXECUTED
+    carries "vnv-<model>", EXPORT_GENERATED carries the file name, a blind session carries
+    its session id. Matching on artifact and event alone would call a second genuine run a
+    replay and never write its row, which loses an event from a tamper-evident log. The
+    timestamp belongs to the entry, so a genuine second run never matches it.
+    """
+    if item.created_at is None:
+        return None
+    scope = [
+        AuditLog.event == item.event_type,
+        AuditLog.timestamp == item.created_at,
+    ]
+    if item.artifact_id:
+        scope.append(AuditLog.artifact_id == item.artifact_id)
+    else:
+        scope.append(AuditLog.artifact_id.is_(None))
+    if item.team_id is not None:
+        scope.append(AuditLog.team_id == item.team_id)
+    else:
+        scope.append(AuditLog.team_id.is_(None))
+    res = await db.execute(select(AuditLog.id).where(*scope).limit(1))
+    found = res.scalar_one_or_none()
+    return str(found) if found else None
+
+
 async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[str, int]:
     """
     Outbox Worker Flush:
@@ -451,6 +488,12 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
     Before either path writes anything, an issuance row that already exists for the same
     artifact and event counts as covering the entry, so a retry that succeeded through the
     live path is not doubled by the stale outbox row it left behind.
+
+    And before that, a ledger row this entry has already written counts as covering it. The
+    replay writes its row and then marks the entry PROCESSED, in two commits; if the second
+    commit does not happen, the next pass used to write the row a second time, for every event
+    type. The row is identified by the timestamp the replay stamps on it, which is the
+    entry's own created_at, so this cannot mistake a genuine second event for a replay.
     """
     stmt = (
         select(AuditOutbox)
@@ -473,6 +516,19 @@ async def process_audit_outbox(db: AsyncSession, max_batch: int = 50) -> dict[st
         # row as it was found; what this pass does to it must not turn a retry into a refusal.
         status_on_entry = item.status
         try:
+            replayed_by = await _existing_replay_row(db, item)
+            if replayed_by:
+                # The ledger row landed on an earlier pass; only the status update was lost.
+                item.status = "PROCESSED"
+                item.processed_at = datetime.now(timezone.utc)
+                item.last_error = (
+                    f"duplicate: audit record {replayed_by} was already written from this entry "
+                    f"(same event, artifact and timestamp); nothing written"
+                )
+                duplicate_count += 1
+                await db.commit()
+                continue
+
             if item.event_type in REFUSAL_GATED_EVENTS:
                 covered_by = await _existing_issuance_row(db, item)
                 if covered_by:
