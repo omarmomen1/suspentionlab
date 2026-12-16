@@ -231,6 +231,40 @@ def _wheel_rate_assumptions(pdump: Dict[str, Any], affects: List[str]) -> List[A
     return notices
 
 
+def _steer_compliance_assumption(
+    pdump: Dict[str, Any], affects: List[str]
+) -> List[AssumptionNotice]:
+    """One notice when the request carried no steer-compliance coefficient.
+
+    Steer compliance is the front wheels steering under the front axle's lateral force. It is
+    measurable only on a K&C rig, and without it the model reports the tyre and geometry part of
+    the understeer gradient only. The notice names the coefficient, its published basis and the
+    part it does not cover, so the figure on the page can be read for what it is.
+    """
+    if pdump.get("steer_compliance_deg_per_kn") is not None:
+        return []
+    coefficient = float(HandlingParams.__dataclass_fields__["steer_compliance_deg_per_kn"].default)
+    return [
+        AssumptionNotice(
+            code="STEER_COMPLIANCE_ASSUMED",
+            message=(
+                f"Steer compliance was not supplied: {coefficient:.2f} deg/kN of front axle lateral "
+                "force is assumed, from the published class-typical range of 0.02 to 0.08 deg/kN "
+                "(Reimpell and Stoll 2001 Sec 3.4; Milliken and Milliken RCVD Ch. 17). The understeer "
+                "gradient and the steer angles in this response include it. Rear steer compliance is "
+                "not modelled: the same coefficient is worth about the same again, and its sign "
+                "depends on the rear suspension's toe-under-load curve. The step-steer scenario "
+                "does not carry the term: its solver integrates the bicycle equations with the tyre "
+                "stiffnesses directly, so the steady-state diagram includes compliance and the "
+                "transient response does not."
+            ),
+            assumed_value=coefficient,
+            unit="deg/kN",
+            affects=list(affects),
+        )
+    ]
+
+
 def _assumption_notices(
     pdump: Dict[str, Any], affects: Dict[str, List[str]]
 ) -> List[AssumptionNotice]:
@@ -239,6 +273,7 @@ def _assumption_notices(
         _unsprung_assumptions(pdump, affects["UNSPRUNG_MASS_ASSUMED"])
         + _wheel_rate_assumptions(pdump, affects["WHEEL_RATE_ASSUMED"])
         + _tyre_assumptions(pdump, affects["TYRE_SET_ASSUMED"])
+        + _steer_compliance_assumption(pdump, affects["STEER_COMPLIANCE_ASSUMED"])
     )
 
 
@@ -282,6 +317,17 @@ _DIAGRAM_AFFECTS: Dict[str, List[str]] = {
         "points",
         "tire_envelopes",
     ],
+    # Measured the same way: the page's car solved with 0.08 deg/kN and with 0.0 moves the
+    # gradient, the per-point steer and understeer angles, the neutral-steer point and the
+    # critical speed. It does not move load transfer, which is mass, CG height and track.
+    "STEER_COMPLIANCE_ASSUMED": [
+        "kus_linear_deg_per_g",
+        "understeer_compliance",
+        "points",
+        "neutral_steer_ay_g",
+        "critical_speed_ms",
+        "critical_speed_kph",
+    ],
     "ROLL_CENTER_DEFAULTED": ["roll_center_heights_m"],
 }
 _SCENARIO_AFFECTS: Dict[str, List[str]] = {
@@ -290,6 +336,10 @@ _SCENARIO_AFFECTS: Dict[str, List[str]] = {
     # Measured the same way: the step-steer scenario with the default set and with the different one
     # moves these two, and does not move validity.
     "TYRE_SET_ASSUMED": ["metrics", "time_series"],
+    # Nothing yet: the step-steer solver integrates the bicycle equations with the tyre
+    # stiffnesses directly and carries no compliance steer. The notice says so rather than
+    # claiming a field it does not move.
+    "STEER_COMPLIANCE_ASSUMED": [],
 }
 
 

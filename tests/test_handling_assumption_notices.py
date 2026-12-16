@@ -47,6 +47,10 @@ FULL_CAR = {
     # A complete car also says which tyre set it runs. Without this the model's generic set is used and
     # the response now says so, which is the point of TYRE_SET_ASSUMED.
     "tire_coeffs": {"pDy1": 1.02, "pKy1": 14.0},
+    # And it says what its structure does under load: steer compliance is measurable only on a K&C
+    # rig, so a car that carries one is a car that measured it. 0.06 deg/kN here, inside the
+    # published 0.02 to 0.08 range, so the notice is silenced by data rather than by a default.
+    "steer_compliance_deg_per_kn": 0.06,
 }
 NOTICE_KEYS = {"code", "message", "assumed_value", "unit", "affects", "assumed_values"}
 

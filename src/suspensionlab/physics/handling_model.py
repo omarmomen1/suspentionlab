@@ -177,6 +177,12 @@ class HandlingParams:
     # Dual Path stiffness parameters
     # Rate at the wheel, in N/m. A caller holding a rate at the spring seat converts it with
     # `from_seat_rate` and does not pass it here; a caller holding a wheel rate passes it.
+    # Steer compliance: the front wheels steer when the front axle pushes sideways. It is
+    # measurable only on a K&C rig, so it is carried as an assumption from the published
+    # class-typical range (physics/steer_compliance.py). A caller with K&C data sets the
+    # coefficient it measured; 0.0 means "no compliance term", which reproduces the model
+    # without it exactly.
+    steer_compliance_deg_per_kn: float = 0.08
     K_wheel_f: float = 30000.0  # N/m
     K_wheel_r: float = 30000.0  # N/m
     # Accepted for callers written before the rename. It means exactly what K_wheel_f means.

@@ -160,13 +160,22 @@ def test_the_two_pages_agree_within_the_definition_band():
         assert gap < DEFINITION_BAND, (car, yaw, handling, gap)
 
 
-def test_a_50_50_car_is_neutral_in_both_models():
+def test_a_50_50_car_is_neutral_on_tyres_alone():
     """The degeneracy, stated rather than discovered: one tyre set on both axles at
-    equal load is neutral. /handling agrees. PR-2's compliance term is what puts
-    the real understeer back, which is why 0.00 here is honest and not a bug."""
+    equal load is neutral on the tyre-and-geometry part. Both models agree on that,
+    which is why the assumed set is honest here and not a bug. Steer compliance is
+    what puts the real understeer back, and it is asserted in
+    tests/test_steer_compliance_term.py."""
     car = dict(mass=2000.0, wheelbase=2.70, cog_dist_front=1.35)
-    assert abs(_yaw_gradient(car)) < 1e-6
-    assert abs(_handling_gradient(car)) < 0.1
+    p, _ = _bicycle_params_and_provenance(_request(car)["params"], _request(car))
+    p.steer_compliance_deg_per_kn = 0.0
+    assert abs(YawMomentAnalyzer(p).understeer_gradient()) < 1e-6
+    hp = HandlingParams(
+        m=car["mass"], m_s=car["mass"] - 160.0, m_uf=80.0, m_ur=80.0,
+        a=car["cog_dist_front"], b=car["wheelbase"] - car["cog_dist_front"],
+        steer_compliance_deg_per_kn=0.0,
+    )
+    assert abs(compute_handling_diagram(hp, speed_kph=100.0, max_ay_g=1.3)["kus_linear_deg_per_g"]) < 0.1
 
 
 def test_the_route_uses_the_shared_assumption():

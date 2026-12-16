@@ -31,6 +31,7 @@ from suspensionlab.physics.handling_model import (
     simulate_maneuver,
 )
 from suspensionlab.physics.magic_formula import calc_tire_forces
+from suspensionlab.physics.steer_compliance import compliance_understeer_deg_per_g
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -414,6 +415,26 @@ def compute_handling_diagram(
         if sat_f and sat_r:
             break
 
+    # Steer compliance. The front wheels steer with the front axle lateral force, which is
+    # linear in lateral acceleration, so it adds a constant to the gradient and that same
+    # constant times ay to the steer angle. It is applied to every point so the diagram and
+    # the headline stay the same quantity. A coefficient of 0.0 adds nothing.
+    compliance = compliance_understeer_deg_per_g(
+        p.m, p.a, p.a + p.b, getattr(p, "steer_compliance_deg_per_kn", 0.0)
+    )
+    if compliance.deg_per_g:
+        for pt in points:
+            if pt.ay_g <= 0.0:
+                continue
+            pt.kus_deg_per_g += compliance.deg_per_g
+            pt.understeer_angle_deg += compliance.deg_per_g * pt.ay_g
+            pt.delta_steer_deg += compliance.deg_per_g * pt.ay_g
+            if pt.state in ("UNDERSTEER", "OVERSTEER", "NEUTRAL_STEER"):
+                pt.state = (
+                    "UNDERSTEER" if pt.kus_deg_per_g > 0.02
+                    else ("OVERSTEER" if pt.kus_deg_per_g < -0.02 else "NEUTRAL_STEER")
+                )
+
     # Calculate linear understeer gradient (average Kus between 0.1g and 0.3g)
     linear_points = [pt for pt in points if 0.08 <= pt.ay_g <= 0.35]
     if linear_points:
@@ -461,6 +482,14 @@ def compute_handling_diagram(
         "speed_kph": speed_kph,
         "speed_ms": round(V, 2),
         "kus_linear_deg_per_g": round(kus_linear, 3),
+        "understeer_compliance": {
+            "deg_per_g": round(compliance.deg_per_g, 4),
+            "front_axle_load_n": round(compliance.front_axle_load_n, 1),
+            "coefficient_deg_per_kn": compliance.coefficient_deg_per_kn,
+            "source": compliance.source,
+            "basis": compliance.basis,
+            "note": compliance.note,
+        },
         "critical_speed_ms": v_crit_ms,
         "critical_speed_kph": v_crit_kph,
         "stability_warning": stability_warning,

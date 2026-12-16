@@ -105,9 +105,10 @@ def test_a_car_with_both_tables_gets_no_roll_centre_notice():
     codes = [n["code"] for n in out["assumption_notices"]]
 
     assert "ROLL_CENTER_DEFAULTED" not in codes
-    # This car carries both tables but no tyre coefficients, so the response now says which tyre set
-    # produced the diagram. That is the only notice it is allowed: nothing about the roll centre.
-    assert codes == ["TYRE_SET_ASSUMED"]
+    # This car carries both tables but no tyre coefficients and no steer compliance, so the response
+    # says which tyre set produced the diagram and that the compliance term is assumed. Those are the
+    # only notices it is allowed: nothing about the roll centre.
+    assert codes == ["TYRE_SET_ASSUMED", "STEER_COMPLIANCE_ASSUMED"]
 
 
 def test_one_table_missing_still_says_the_heights_defaulted_and_which_axle():

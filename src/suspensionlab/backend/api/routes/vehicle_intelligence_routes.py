@@ -19,6 +19,10 @@ from typing import Any, Dict, List, Optional
 from pydantic import BaseModel, ConfigDict
 
 from suspensionlab.backend.security.auth import verify_api_key
+from suspensionlab.physics.steer_compliance import (
+    REAR_COMPLIANCE_NOT_MODELLED_NOTE,
+    STEER_COMPLIANCE_BASIS,
+)
 
 router = APIRouter(prefix="/intelligence", tags=["Vehicle Intelligence"])
 
@@ -132,6 +136,21 @@ async def yaw_analysis(
         },
         "c_alpha": provenance,
         "generic_c_alpha_warning": provenance["warning"],
+        # The understeer gradient in two parts. The tyre-and-geometry part is what the tyre set
+        # and the car's dimensions produce; the compliance part is what the structure adds, and
+        # it is an assumption from the published class-typical range until a K&C coefficient is
+        # supplied. Reporting only the sum hides which one is assumed.
+        "understeer_compliance": {
+            "deg_per_g": round(analyzer.compliance_understeer(), 4),
+            "tyre_only_deg_per_g": round(analyzer.understeer_gradient_tyre_only(), 4),
+            "total_deg_per_g": round(analyzer.understeer_gradient(), 4),
+            "coefficient_deg_per_kn": p.steer_compliance_deg_per_kn,
+            "source": (
+                "supplied" if "steer_compliance_deg_per_kn" in raw else "assumed_published_range"
+            ),
+            "basis": STEER_COMPLIANCE_BASIS,
+            "note": REAR_COMPLIANCE_NOT_MODELLED_NOTE,
+        },
         "mmm": {
             "beta_deg":   mmm.beta_deg.tolist(),
             "delta_deg":  mmm.delta_deg.tolist(),
