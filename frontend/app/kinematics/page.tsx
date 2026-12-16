@@ -32,7 +32,6 @@ import KinematicsOptimizerPanel from "../../components/kinematics/KinematicsOpti
 import FailedPointModal from "../../components/kinematics/FailedPointModal";
 import KinematicsBenchmarksModal from "../../components/kinematics/KinematicsBenchmarksModal";
 import {
-import { solverChip } from "../../lib/solverProvenance";
   KinematicsApi,
   KinematicsSolveResponse,
   KinematicsComparisonResponse,
@@ -42,6 +41,7 @@ import { solverChip } from "../../lib/solverProvenance";
   SolverPointDiagnostic,
   formatApiError,
 } from "../../lib/api_client";
+import { solverChip } from "../../lib/solverProvenance";
 import {
   Play,
   Pause,
