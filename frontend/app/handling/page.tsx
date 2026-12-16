@@ -115,6 +115,13 @@ import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from 
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
 
 import { arbRateLabel } from "../../lib/arbRateAxis";
+import {
+  HANDLING_UNDERSTEER_LIMIT,
+  INCOMPARABLE_READING,
+  LINEAR_GRADIENT_NOTE,
+  provenanceLine,
+  readingIsComparable,
+} from "../../lib/readingProvenance";
 
 /** The handling model forms axle roll stiffness as 0.5 * K_spring * track^2 + K_arb
  *  (physics/handling_model.py), so this page's bar is the roll-stiffness term in Nm/rad,
@@ -803,6 +810,34 @@ function HandlingDashboard() {
               ]}
               solverVersion={provenanceData?.solver_versions?.handling_dynamics}
             />
+            <StudioCard title="Where these numbers come from" testId="handling-reading-provenance">
+              {(() => {
+                const named = workspaceVehicle as unknown as { name?: string } | null;
+                const prov = {
+                  car: named?.name ?? `generic page car, ${params.m.toFixed(0)} kg, track ${params.tw_f.toFixed(2)}/${params.tw_r.toFixed(2)} m`,
+                  tyres: params.tire_coeffs
+                    ? "loaded tyre set (coefficients supplied by the caller)"
+                    : "Pacejka MF 5.2 default set, not a measured tyre",
+                  aero: `Cl ${params.C_l.toFixed(2)}, Cd ${params.C_d.toFixed(2)}, frontal area ${params.frontal_area.toFixed(1)} m2`,
+                };
+                return (
+                  <>
+                    <p data-testid="handling-provenance-line" className="text-xs leading-relaxed text-gray-300">
+                      {provenanceLine(prov)}
+                    </p>
+                    {!readingIsComparable(prov) && (
+                      <p className="mt-2 text-xs leading-snug text-amber-300">{INCOMPARABLE_READING}</p>
+                    )}
+                    <p data-testid="handling-understeer-limit" className="mt-3 text-xs leading-relaxed text-gray-400">
+                      {HANDLING_UNDERSTEER_LIMIT}
+                    </p>
+                    <p data-testid="handling-definition-note" className="mt-2 text-xs leading-relaxed text-gray-400">
+                      {LINEAR_GRADIENT_NOTE}
+                    </p>
+                  </>
+                );
+              })()}
+            </StudioCard>
             <StudioCard title="Front bar step" testId="handling-bar-step">
               {!diagramData || !barStepDiagram ? (
                 <div className="text-xs text-gray-400">{diagramData ? "Solving the stepped setup..." : "Solve to compare."}</div>

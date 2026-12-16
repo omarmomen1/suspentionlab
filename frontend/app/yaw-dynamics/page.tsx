@@ -21,6 +21,13 @@ import {
   type YawPageParams, type YawSolverParams,
 } from "../../lib/yawVehicle";
 import { GRID, INK, LIME, MUTED, limeLayout } from "../../lib/chartTheme";
+import {
+  INCOMPARABLE_READING,
+  LINEAR_GRADIENT_NOTE,
+  YAW_MODEL_LIMIT,
+  provenanceLine,
+  readingIsComparable,
+} from "../../lib/readingProvenance";
 
 interface StabilityMetrics {
   understeer_gradient_deg_per_g: number;
@@ -282,6 +289,32 @@ function YawDynamicsDashboard() {
               <p className="mt-3 text-xs leading-snug text-red-300">{error}</p>
             )}
           </VerdictRail>
+          <StudioCard title="Where these numbers come from" testId="yaw-reading-provenance">
+            {(() => {
+              const named = vehicle as unknown as { name?: string } | null;
+              const prov = {
+                car: named?.name ?? `generic page car, ${params.mass.toFixed(0)} kg`,
+                tyres: `fitted cornering stiffness ${params.C_alpha_front.toFixed(0)} / ${params.C_alpha_rear.toFixed(0)} N/rad, not a measured tyre`,
+                aero: "none: the yaw model carries no aero terms",
+              };
+              return (
+                <>
+                  <p data-testid="yaw-provenance-line" className="text-xs leading-relaxed text-gray-300">
+                    {provenanceLine(prov)}
+                  </p>
+                  {!readingIsComparable(prov) && (
+                    <p className="mt-2 text-xs leading-snug text-amber-300">{INCOMPARABLE_READING}</p>
+                  )}
+                  <p data-testid="yaw-model-limit" className="mt-3 text-xs leading-relaxed text-gray-400">
+                    {YAW_MODEL_LIMIT}
+                  </p>
+                  <p data-testid="yaw-definition-note" className="mt-2 text-xs leading-relaxed text-gray-400">
+                    {LINEAR_GRADIENT_NOTE}
+                  </p>
+                </>
+              );
+            })()}
+          </StudioCard>
           <StudioCard title="Test conditions" testId="yaw-test-conditions">
             <dl className="space-y-1 text-xs">
               <div className="flex items-baseline justify-between gap-2"><dt className="text-gray-400">Analysis speed</dt><dd className="font-mono text-gray-100">{fmt(simParams.v_ms * 3.6, 1)} km/h</dd></div>
