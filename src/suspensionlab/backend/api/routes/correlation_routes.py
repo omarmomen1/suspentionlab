@@ -154,6 +154,15 @@ class CompareModelRequest(BaseModel):
 
 class DetectEventsRequest(BaseModel):
     telemetry_data: Dict[str, Any] = Field(..., description="Telemetry channels dictionary or session data")
+    channel_units: Optional[Dict[str, str]] = Field(
+        None,
+        description=(
+            "Channel name to unit, for the channels whose unit the caller knows, e.g. "
+            "{\"rh_fl\": \"mm\", \"damper_vel_fl\": \"mm/s\"}. Damper channels are read from "
+            "their key and name when a unit is not given, and refused with a UNIT_SUSPECT event "
+            "when the numbers cannot be a car damper."
+        ),
+    )
 
 
 class CompareSessionsRequest(BaseModel):
@@ -234,7 +243,13 @@ async def detect_events_endpoint(
     Detects braking onset, corner entry, apex, wheel-hop, damper saturation, and yaw deviations.
     """
     try:
-        events = await bounded_run(detect_all_vehicle_dynamics_events, req.telemetry_data)
+        events = await bounded_run(
+            functools.partial(
+                detect_all_vehicle_dynamics_events,
+                req.telemetry_data,
+                channel_units=req.channel_units,
+            )
+        )
 
         # Wave 5A: return the FULL sampled (ay, ax) point cloud for the G-G
         # friction-circle diagram, decimated to at most 2000 points, plus
