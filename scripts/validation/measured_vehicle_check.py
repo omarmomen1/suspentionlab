@@ -656,6 +656,105 @@ def golf_params(uncalibrated: bool):
     return p
 
 
+AERO_NOT_THE_CAR = (
+    "DynamicVehicleParams defaults (aero map, cd_base, cl_base, cop and frontal area), which are a "
+    "formula-car order of magnitude, not a 2018 Golf GTI's. Nothing in them was measured on this car or "
+    "fitted to this dataset, so every channel that feels downforce - wheel loads, suspension travel, "
+    "understeer at speed - carries that error"
+)
+
+#: What IndependentValidationPipeline._build_default_params() passes as the total mass
+#: (validation/pipeline.py:166). The run does not use it: see mass_provenance below.
+STATED_GOLF_MASS_KG = 1530.0
+
+
+def golf_config_disclosure(params) -> Dict[str, Any]:
+    """What the Golf replay actually ran with, and which parts of it are not the car's.
+
+    Part B builds its vehicle from IndependentValidationPipeline._build_default_params(), which overrides
+    mass, wheelbase, tyre stiffness scale and steering compliance for a 2017 Golf VII GTI. Everything it
+    does not override keeps the simulator's default - and the aero map is the one that matters most, because
+    a road car replayed at cl 2.40 is not the car that was measured.
+
+    Two of the values need care rather than a copy of the source line:
+
+    * mass. The pipeline states 1530 kg, but DynamicVehicleParams' consistency rule replaces a total that
+      disagrees with its parts, and sprung 1410 + 4 x 22.5 unsprung = 1500. The replay runs 1500, so this
+      reports the object's value and says which rule produced it.
+    * tyre stiffness. The uncalibrated config overrides pKy1 directly and leaves the calibration record
+      saying s_tire 1.16, so a naive read of the record would report a scale the replay did not use.
+
+    This is a disclosure, not a change: every value is read off the params object so the block cannot drift
+    from what ran.
+    """
+    cal = getattr(params, "tire_calibration", None)
+    calibrated = bool(getattr(cal, "is_calibrated", False))
+    recorded_scale = getattr(cal, "s_tire", None)
+    pky1 = getattr(params.tire_coeffs, "pKy1", None)
+    effective_scale = (pky1 / 15.0) if pky1 is not None else None
+
+    if calibrated and effective_scale is not None and abs(effective_scale - recorded_scale) < 1e-9:
+        tyre_provenance = (f"IN-SAMPLE: fitted to this very dataset "
+                           f"({getattr(cal, 'calibration_version', None)}, {getattr(cal, 'dataset_association', None)})")
+    elif calibrated:
+        tyre_provenance = (f"OVERRIDDEN after calibration: pKy1 {pky1:.4g} is scale {effective_scale:.4g}, "
+                           f"while the calibration record still says s_tire {recorded_scale:.4g}. The replay "
+                           f"used the override, not the record")
+    else:
+        tyre_provenance = "uncalibrated: pKy1 15.0, scale 1.0"
+
+    parts = params.sprung_mass_kg + 2.0 * params.unsprung_mass_front_kg + 2.0 * params.unsprung_mass_rear_kg
+    mass_provenance = (
+        f"component sum {parts:.4g} kg = sprung {params.sprung_mass_kg:.4g} + 4 x "
+        f"{params.unsprung_mass_front_kg:.4g} unsprung, enforced by DynamicVehicleParams' consistency rule"
+    )
+    if abs(parts - STATED_GOLF_MASS_KG) > 1e-6:
+        mass_provenance += (f". The pipeline states {STATED_GOLF_MASS_KG:.4g} kg and the constructor replaces "
+                            f"it, so {params.mass_kg:.4g} kg is what runs")
+
+    return {
+        "mass_kg": {"value": params.mass_kg, "component_sum_kg": parts, "provenance": mass_provenance},
+        "wheelbase_m": {"value": params.wheelbase_m, "provenance": "stated baseline"},
+        "cg_to_front_m": {"value": params.a_m, "provenance": "stated baseline"},
+        "cg_to_rear_m": {"value": params.b_m, "provenance": "stated baseline"},
+        "tyre_stiffness_scale": {
+            "value": effective_scale,
+            "pKy1": pky1,
+            "calibration_record_s_tire": recorded_scale,
+            "calibration_version": getattr(cal, "calibration_version", None),
+            "dataset": getattr(cal, "dataset_association", None),
+            "provenance": tyre_provenance,
+        },
+        "steering_compliance_rad_per_mps2": {
+            "value": params.steering_compliance_rad_per_mps2,
+            "provenance": ("IN-SAMPLE: fitted to this dataset" if params.steering_compliance_rad_per_mps2
+                           else "zero: uncalibrated"),
+        },
+        "aero": {
+            "cd_base": params.cd_base,
+            "cl_base": params.cl_base,
+            "cop_fraction_base": params.cop_fraction_base,
+            "frontal_area_m2": params.frontal_area_m2,
+            "provenance": AERO_NOT_THE_CAR,
+        },
+    }
+
+
+def print_config_disclosure(d: Dict[str, Any]) -> None:
+    print("  configuration this replay actually ran with:")
+    for key in ("mass_kg", "wheelbase_m", "cg_to_front_m", "cg_to_rear_m",
+                "tyre_stiffness_scale", "steering_compliance_rad_per_mps2"):
+        row = d[key]
+        value = row.get("value", row.get("pKy1"))
+        print(f"    {key:36s} {_fmt(value):>10s}  {row['provenance']}")
+    aero = d["aero"]
+    print(f"    {'aero cd_base':36s} {_fmt(aero['cd_base']):>10s}")
+    print(f"    {'aero cl_base':36s} {_fmt(aero['cl_base']):>10s}")
+    print(f"    {'aero cop_fraction_base':36s} {_fmt(aero['cop_fraction_base']):>10s}")
+    print(f"    {'aero frontal_area_m2':36s} {_fmt(aero['frontal_area_m2']):>10s}")
+    print(f"    -> {aero['provenance']}")
+
+
 def run_window(params, d, t0: float, horizon: float):
     """Blind 14-DOF replay of one window. Returns predicted channels incl. suspension travel."""
     import math as _m
@@ -753,6 +852,7 @@ def run_part_b(csv_path: pathlib.Path, horizons=(0.5, 1.0, 2.0, 5.0), stride_s=5
                     "median_corr": float(np.nanmedian(arr("corr"))), "median_bias": float(np.nanmedian(arr("bias"))),
                     "median_peak_abs_err": float(np.nanmedian(arr("peak_abs_err"))),
                 }
+        summary["config_disclosure"] = golf_config_disclosure(params)
         result["configs"][cfg_name] = summary
     result["whole_dataset_stats"] = {
         c: {"min": float(d[c].min()), "max": float(d[c].max()), "mean": float(d[c].mean()), "std": float(d[c].std())}
@@ -840,6 +940,8 @@ def print_part_b(res: Dict[str, Any]) -> None:
     print("unit facts:", json.dumps(res["unit_facts"]))
     for cfg, summ in res["configs"].items():
         print(f"\n--- config: {cfg}  ({summ['windows']} windows) ---")
+        if "config_disclosure" in summ:
+            print_config_disclosure(summ["config_disclosure"])
         for hk, chans in summ.items():
             if not hk.startswith("horizon"):
                 continue
