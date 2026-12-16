@@ -139,6 +139,10 @@ export default function TelemetrySyncView() {
             timestamps: rawDataset.ts,
             values: vals,
             channel_name: ch.id,
+            // The demo trace and the chart above it are in this channel's own unit (damper
+            // velocity is mm/s here). Without it the detector reads millimetres as metres and
+            // reports a startup transient as metres per second of damper piston velocity.
+            channel_unit: ch.unit,
             target_points: targetPoints,
             detect_events: true,
           });

@@ -811,6 +811,8 @@ export class TelemetryApi {
     timestamps: number[];
     values: number[];
     channel_name?: string;
+    /** Unit of `values`. Event detection converts to m/s before comparing to a threshold. */
+    channel_unit?: string;
     target_points?: number;
     detect_events?: boolean;
   }): Promise<DecimatedTraceResponse> {

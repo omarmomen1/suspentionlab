@@ -80,7 +80,7 @@
         "src/suspensionlab/physics/suspension_aero_coupling.py": "ca82b0b91d1161c59e104777819fa5ec3105b6a988344e0302ceacd851c5c852",
         "src/suspensionlab/physics/telemetry_analysis.py": "54bea6c45bed3633a8a4a2f4b8b390267c46e0046924a9325c1eff3d4d041e4a",
         "src/suspensionlab/physics/telemetry_dataset.py": "599e84fc02a0597fb567c1244a713ed2e3345aae4370ec3fc7d83c4495a6d82e",
-        "src/suspensionlab/physics/telemetry_decimation.py": "71a6532bb9ad691a865ff824d4d44ff8f16053d0c2b4b03e237e390d87b00cf3",
+        "src/suspensionlab/physics/telemetry_decimation.py": "3927cb7657a31ecf7641acafca0c5999ddae27809032ced47c2f19e917e10925",
         "src/suspensionlab/physics/telemetry_events.py": "a7888bfe6dadad615d7d6d6f5dc046a6f523c0b0029bfba4dca27267c2cd1b69",
         "src/suspensionlab/physics/telemetry_health.py": "9feff6638b4225b11fa32500e6c954804dd0726681ddac151a0b5a2d7a9cdf8c",
         "src/suspensionlab/physics/telemetry_parser.py": "22edda4b2287a11226883ad73f369a9c56d146dc25d5554738b5ce311e506013",
@@ -99,6 +99,10 @@
     },
     "provenance": {
         "aero_attribution_withdrawal_notes": "Re-pin of the Phase 3H.1 manifest, 2026-12-14, single purpose: the manifest records the sha256 of two documents it owns, and both changed when the aerodynamic-drag attribution was withdrawn. phase3h_longitudinal_forensic_report.md and phase3h_validation_status.md now classify the run's drag term NOT SUPPORTED rather than PRIMARY CONTRIBUTOR, and the manifest carries the reason and the previous document hashes in its own aero_attribution_withdrawal block. Nothing in this file was overwritten: the seven manifest pins keep their order, this cycle adds one entry to manifests and its own previous hash beside it. No physics file, no golden, no frozen source hash and no number moved, which is why physics, tests and the other six manifests are untouched.",
+        "damper_unit_normalisation_previous_hashes": {
+            "src/suspensionlab/physics/telemetry_decimation.py": "71a6532bb9ad691a865ff824d4d44ff8f16053d0c2b4b03e237e390d87b00cf3"
+        },
+        "damper_unit_normalisation_notes": "Re-certification, single-purpose: _detect_channel_events compared a damper channel's raw values against a 0.60 m/s threshold without knowing the channel's unit. The /digital-twin demo trace is sent in mm/s and the chart beside the panel labels it mm/s, so a 25 mm/s sine rising from rest cleared the threshold on its first five samples and the panel reported 3.74, 7.39, 10.87, 14.12 and 17.04 m/s of damper piston velocity at t = 0.01..0.05 s. A GT damper peaks around 2-3 m/s. The detector now converts the channel to m/s before the threshold is applied (channel_unit on the request, or a unit declared in the channel name; a channel with no declared unit is still read as m/s, the endpoint's historical contract), ranks the above-threshold samples by magnitude with a 50 ms minimum separation instead of taking the first five in time order, and refuses a channel whose peak exceeds the 5 m/s physical limit for a car damper with one UNIT_SUSPECT notice naming the observed maximum rather than reporting it as an impact. The decimated data the chart draws is unchanged and still in the caller's own unit. No other physics file, coefficient or golden moved and the 0.60 m/s impact threshold itself is unchanged. Numeric-assertion ceiling unchanged at 1712; tests/test_telemetry_damper_units_and_bounds.py adds the cases that pin all three faults.",
         "aero_attribution_withdrawal_previous_hashes": {
             "docs/phase3h1_frozen_phase3h_manifest.json": "6c5ee1a81e169aa224f4891b755852e14fde98faf32df8115292896c26bf7b01"
         },
