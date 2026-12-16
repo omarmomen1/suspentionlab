@@ -207,7 +207,13 @@ _UNIT_FACTOR_TO_MPS = {"m/s": 1.0, "mm/s": 1e-3, "cm/s": 1e-2, "in/s": 0.0254}
 _UNIT_ALIASES_LONGEST_FIRST = sorted(_UNIT_ALIASES, key=len, reverse=True)
 
 
-def _canonical_velocity_unit(unit: str) -> Optional[str]:
+def velocity_unit_factor_mps(unit: str) -> Optional[float]:
+    """Factor converting values in ``unit`` to m/s, or None when it is not a velocity unit."""
+    canonical = canonical_velocity_unit(unit)
+    return None if canonical is None else _UNIT_FACTOR_TO_MPS[canonical]
+
+
+def canonical_velocity_unit(unit: str) -> Optional[str]:
     """Canonical velocity unit for a caller's spelling, or None if it is not a velocity unit."""
     token = unit.strip().lower().replace(" ", "")
     token = token.replace("**", "").replace("^", "").replace("\u00b7", "")
@@ -215,11 +221,11 @@ def _canonical_velocity_unit(unit: str) -> Optional[str]:
     return _UNIT_ALIASES.get(token)
 
 
-def _velocity_unit_in_channel_name(channel_name: str) -> Optional[str]:
+def velocity_unit_in_channel_name(channel_name: str) -> Optional[str]:
     """The velocity unit a channel name declares, e.g. "Damper Vel FL [mm/s]" or "v_damper_mm_s"."""
     bracketed = re.search(r"\[([^\]]+)\]", channel_name)
     if bracketed:
-        canonical = _canonical_velocity_unit(bracketed.group(1))
+        canonical = canonical_velocity_unit(bracketed.group(1))
         if canonical is not None:
             return canonical
     token = channel_name.strip().lower().replace(" ", "")
@@ -242,10 +248,10 @@ def _resolve_damper_unit(
     contract. That assumption is checked, not trusted: if it were wrong, the values would land
     past the physical limit and the channel is refused with a notice instead of an impact.
     """
-    declared = channel_unit or _velocity_unit_in_channel_name(channel_name)
+    declared = channel_unit or velocity_unit_in_channel_name(channel_name)
     if declared is None:
         return 1.0, "m/s (assumed)"
-    canonical = _canonical_velocity_unit(declared)
+    canonical = canonical_velocity_unit(declared)
     if canonical is None:
         return None, declared
     return _UNIT_FACTOR_TO_MPS[canonical], canonical

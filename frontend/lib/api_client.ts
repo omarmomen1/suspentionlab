@@ -2402,7 +2402,11 @@ export class CorrelationApi {
     });
   }
 
-  static async detectEvents(telemetryData: Record<string, any>): Promise<{
+  static async detectEvents(
+    telemetryData: Record<string, any>,
+    /** Channel name to unit, for the channels whose unit the caller knows (e.g. { rh_fl: "mm" }). */
+    channelUnits?: Record<string, string>,
+  ): Promise<{
     events_count: number;
     events: any[];
     gg_points?: { lat_g: number[]; long_g: number[] };
@@ -2410,7 +2414,7 @@ export class CorrelationApi {
   }> {
     return apiJson("/api/v1/telemetry/events", {
       method: "POST",
-      body: JSON.stringify({ telemetry_data: telemetryData }),
+      body: JSON.stringify({ telemetry_data: telemetryData, channel_units: channelUnits }),
     });
   }
 
