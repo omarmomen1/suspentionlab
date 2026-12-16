@@ -1,0 +1,19 @@
+{
+  "_what": "Every file this comparison reads, with its upstream path, byte size and sha256. run.py verifies each one before it compares anything and exits non-zero if any does not match.",
+  "dataset": {
+    "name": "Sideslip estimation dataset (sensorised Alfa Romeo Giulia, on-track, 1 kHz)",
+    "authors_repo": "https://github.com/Marco-cortese/PINN-Sideslip-Dataset",
+    "licence": "CC BY 4.0",
+    "attribution": "Cortese, M. et al., PINN-Sideslip-Dataset. Used unmodified; not redistributed in this repository."
+  },
+  "raw_base": "https://raw.githubusercontent.com/Marco-cortese/PINN-Sideslip-Dataset/main/",
+  "files": [
+    { "path": "README.md",          "local": "README.md",     "bytes": 3507,    "sha256": "8375d7cd250fdf9b075062bb035cfdeef9639ed471ba0e73b89f14a70caf8f44", "used_by": "the published vehicle parameters and tyre coefficients this comparison reads" },
+    { "path": "Data/SWEEP_1.mat",   "local": "SWEEP_1.mat",   "bytes": 504879,  "sha256": "f9dba56060826af2206294ce2908aa24164d822dad482293fb87aa9d4e2f05ae", "used_by": "/yaw-dynamics frequency response" },
+    { "path": "Data/SINE_1.mat",    "local": "SINE_1.mat",    "bytes": 162946,  "sha256": "1a43dd60e816fb4fdfd131e46f5c31286cdb9c954e60766b39db2fdeebf88c01", "used_by": "/yaw-dynamics limit manoeuvre" },
+    { "path": "Data/DWELL_1.mat",   "local": "DWELL_1.mat",   "bytes": 198687,  "sha256": "355dc31c9e7b5b405762359f2d926052c128179f8491d6695d180deea6ef08c4", "used_by": "/yaw-dynamics limit manoeuvre" },
+    { "path": "Data/DWELL_2.mat",   "local": "DWELL_2.mat",   "bytes": 179220,  "sha256": "eefbc8359b9a4457a65c6654eb12b465341828b7aae4247f27ce6305d9753a68", "used_by": "/yaw-dynamics limit manoeuvre" },
+    { "path": "Data/SINE_2.mat",    "local": "SINE_2.mat",    "bytes": 515024,  "sha256": "72a3a6e501e8c9a69b3e98c0d518406a809483cf7015ae2e2752f11c486ad83c", "used_by": "/yaw-dynamics limit manoeuvre" },
+    { "path": "Data/LAPS_2.mat",    "local": "LAPS_2.mat",    "bytes": 24161218,"sha256": "467b475d3807cd4b10fabb8c7e4ec10c5db49d7e47f0df85458eca3ad9f02544", "used_by": "/handling and /yaw-dynamics understeer gradient" }
+  ]
+}
