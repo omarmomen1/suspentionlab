@@ -1,0 +1,48 @@
+# January 2026 merge queue
+
+**State as of 01:10 EET, 17 December 2026.** Master is `9eee3d0e`; both services are deployed
+on it (studio `built_at 2026-12-16T23:07:24Z`, API `build_time 23:07:02Z`).
+
+**Why nothing merges until January:** the December Render pipeline allowance is spent -
+**490 of 500 minutes**, 10 left, and it resets at the start of January. A merge costs two builds
+(API and Studio, roughly 1-3 minutes each). Pushing a branch costs nothing: GitHub Actions is
+free on this public repository, and no workflow deploys to Render, which deploys on commits to
+master itself.
+
+## Merge order
+
+1. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`, off `4f2fc552`
+2. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`, off `4f2fc552`
+3. **#574** `drift-guard/allow-dead-table-removal` - `94e49984`, master already merged in
+4. **#788** `fix/quarter-car-states-the-damping-basis` - `b4193bd1`, off `4f2fc552`
+5. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`, off `4f2fc552`
+6. **#790** `validation/giulia-reference-dataset` - `dc21233f`, off `4f2fc552`
+7. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, off `ad47ab6`; depends on #787, which is in
+   master, so it can go any time
+8. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
+9. **#793** `guard/every-page-file-must-parse` - `d8d1eab1`
+
+No two touch the same file, so they rebase independently. Anything based on `4f2fc552` needs a
+rebase onto whatever master is by then; the merge commits to avoid are `ad47ab62` (broken
+frontend build, repaired in `9eee3d0e`) and anything older than `9eee3d0e`.
+
+## Things that will otherwise be forgotten
+
+- **`fix/quarter-car-damping-basis` already exists on origin at `78100f02`** - an unrelated stale
+  branch, 682 files diverged from master. It was deliberately not touched or overwritten. The
+  quarter-car damping work is pushed as `fix/quarter-car-states-the-damping-basis` instead.
+  Whoever decides what to do with `78100f02` should do it with the repo in front of them.
+- **#788's head `b4193bd1` is not the `1c90eab2` the producing lane named.** It arrived as a
+  patch, not a bundle, and `git am` rewrites the committer date. Same tree, same author,
+  different committer timestamp. The other three arrived as bundles and carry the exact ids.
+- **#786 was merged on `ad47ab62` and its studio build failed**: an import inside a multi-line
+  import statement in `app/kinematics/page.tsx`. Repaired in `9eee3d0e`. The defect is written
+  up in #792 and guarded in #793.
+- **Merging without reading the CI job list is what caused it.** The `Frontend Lint + Unit Tests
+  + Build` job was red on that commit and had not been read.
+
+## Known open defects, not yet on a branch
+
+- The `/kinematics` solver chips print `unknown` until `/api/v1/kinematics/info` answers (fixed
+  and live as of `ad47ab62`); the underlying placeholder defect is closed, but the cold-load
+  flash of `unknown` is a visible change nobody has looked at on a real screen yet.
