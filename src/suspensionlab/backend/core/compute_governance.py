@@ -290,6 +290,90 @@ def monthly_usage_key(user_id: str) -> str:
     return f"sim_usage:{user_id}:{_month_key()}"
 
 
+def simulation_quota_for_plan(plan: str) -> int:
+    """The monthly simulation ceiling for a plan.
+
+    A plan with no entry of its own borrows the FREE ceiling. TRIAL is one of those: it has an
+    evaluation budget of its own (50 runs across the 7 days, enforced by ``TrialService``) and no
+    monthly entry, so its monthly ceiling is FREE's 50. The borrowing is named here rather than
+    left incidental, because a plan that silently takes another plan's number is how a page ends
+    up advertising an allowance the gate will not honour.
+    """
+    return SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
+
+
+async def binding_allowance_for(db, user, trial) -> dict:
+    """The allowance a principal may actually spend, for every payload that states one.
+
+    Three payloads carry a trial account's numbers and all three reach the screen: /trials/status,
+    the `trial` block of /trials/workspace, and /usage (the meter in the account menu). Each of them
+    used to state one counter and leave the other out, and each was measured saying a number the
+    solver then refused: /evaluation offered "10 / 50" while the gate answered 402 at 50/50, and
+    /usage said "Trial runs used 40/50" with the same ten showing as available. This function is the
+    one place that decides which cap governs, so a payload cannot pick a different rule from the
+    gate.
+    """
+    used = await get_monthly_usage(str(getattr(user, "user_id", "")), db)
+    # The trial arrives as the ORM row from every route, but a caller that hands over its
+    # serialized form must not read as an empty budget: fall back to to_dict() rather than
+    # silently reporting zero runs used and zero allowed.
+    snapshot = trial.to_dict() if callable(getattr(trial, "to_dict", None)) else {}
+    trial_count = getattr(trial, "simulation_run_count", None)
+    trial_limit = getattr(trial, "simulation_run_limit", None)
+    return allowance_summary(
+        trial_count=int(trial_count if trial_count is not None else snapshot.get("simulation_run_count") or 0),
+        trial_limit=int(trial_limit if trial_limit is not None else snapshot.get("simulation_run_limit") or 0),
+        monthly_used=used,
+        monthly_limit=simulation_quota_for_plan(str(getattr(user, "plan", ""))),
+    )
+
+
+def allowance_summary(
+    *,
+    trial_count: int,
+    trial_limit: int,
+    monthly_used: Optional[int],
+    monthly_limit: int,
+) -> dict:
+    """Which allowance refuses this account first, and how much is left under it.
+
+    A trial account carries two caps that both apply and are counted separately: the evaluation
+    budget (runs across the 7 days) and the plan's monthly meter. They drift - the monthly meter
+    resets on the 1st while the evaluation budget does not, and a route that debits the monthly
+    meter without the evaluation budget pushes the other way - so a page that shows one of them can
+    offer runs the gate refuses on the first press. This reports the smaller, names it, and carries
+    both numbers so a reader can check the answer.
+
+    A tie goes to the evaluation budget: it is the cap the evaluation page is about, and when the
+    two are equal either one refuses the same run.
+
+    An unreadable monthly meter is not an empty month: the summary reports the evaluation budget and
+    leaves the monthly remaining unknown rather than claiming a number nobody can check.
+    """
+    trial_remaining = max(0, trial_limit - trial_count)
+    if monthly_used is None:
+        binding, remaining, limit = "trial", trial_remaining, trial_limit
+        monthly_remaining: Optional[int] = None
+    else:
+        monthly_remaining = max(0, monthly_limit - monthly_used)
+        if monthly_remaining < trial_remaining:
+            binding, remaining, limit = "monthly", monthly_remaining, monthly_limit
+        else:
+            binding, remaining, limit = "trial", trial_remaining, trial_limit
+    return {
+        "binding": binding,
+        "remaining": remaining,
+        "limit": limit,
+        "trial": {"used": trial_count, "limit": trial_limit, "remaining": trial_remaining},
+        "monthly": {
+            "used": monthly_used,
+            "limit": monthly_limit,
+            "remaining": monthly_remaining,
+            "month": _month_key(),
+        },
+    }
+
+
 async def get_monthly_usage(user_id: str, db=None) -> Optional[int]:
     """
     Current-month simulation count for a user. Redis first; when Redis is
@@ -380,15 +464,81 @@ async def record_monthly_usage_db(db, user_id: str) -> int:
     return int(row.count)
 
 
+async def claim_monthly_usage_db(db, user_id: str, quota: int) -> tuple[int, bool]:
+    """Take one run from the month's allowance, or report that it is spent.
+
+    The check and the increment are one statement under the row lock, so two
+    requests cannot both take the last run. A refusal leaves the count exactly
+    where it was: the run did not happen, and an attempt that was refused must not
+    push the reader further past a ceiling they have already hit. Returns
+    ``(count, allowed)``, where ``count`` is the real counter either way.
+    """
+    import uuid as _uuid
+    from sqlalchemy import select
+    from suspensionlab.backend.database.models.usage_counter import UsageCounter
+
+    uid = _uuid.UUID(str(user_id))
+    month = _month_key()
+    result = await db.execute(
+        select(UsageCounter).where(
+            UsageCounter.user_id == uid,
+            UsageCounter.month == month,
+        ).with_for_update()
+    )
+    row = result.scalar_one_or_none()
+    if row is None:
+        row = UsageCounter(user_id=uid, month=month, count=0)
+        db.add(row)
+        try:
+            await db.flush()
+        except Exception:
+            # Concurrent first insert — re-read the winner's row.
+            await db.rollback()
+            result = await db.execute(
+                select(UsageCounter).where(
+                    UsageCounter.user_id == uid,
+                    UsageCounter.month == month,
+                ).with_for_update()
+            )
+            row = result.scalar_one_or_none()
+
+    current = int(row.count or 0)
+    if current >= quota:
+        await db.rollback()  # nothing to write: the refusal must not move the count
+        return current, False
+    row.count = current + 1
+    await db.commit()
+    return current + 1, True
+
+
+def _quota_detail(used: int, quota: int, plan: str) -> str:
+    """The refusal sentence, carrying the count as it stands and the real cap.
+
+    It printed the quota twice ("500/500") whatever the counter said, which is a
+    number the reader cannot check against anything and, once the count ran past
+    the cap, not even the count they had reached.
+    """
+    return (
+        f"Monthly simulation quota reached ({used}/{quota} on the {plan} plan "
+        f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
+    )
+
+
 async def meter_simulation(db, user_id: str, plan: str) -> int:
     """
     Record one simulation run against the user's monthly quota and enforce it.
     Redis primary, DB fallback when Redis is down (Pass B). Returns the usage
-    count after recording. Raises HTTP 402 when the quota is exceeded.
+    count after recording. Raises HTTP 402 when the quota is spent.
+
+    A refused attempt does not spend a run: it is checked before the count moves,
+    so pressing the button again cannot push the reader further past the cap. The
+    sentence names the count as it stands and the cap, both real numbers.
     """
     from fastapi import HTTPException
 
+    quota = simulation_quota_for_plan(str(plan))
     used: int | None = None
+    usage_key = None
     try:
         from suspensionlab.backend.core.redis_client import get_async_redis_conn
         redis_conn = get_async_redis_conn()
@@ -404,19 +554,102 @@ async def meter_simulation(db, user_id: str, plan: str) -> int:
             logger.warning("meter_simulation: Redis incr failed for %s, using DB fallback", user_id)
             used = None
 
-    if used is None:
-        used = await record_monthly_usage_db(db, user_id)
+        if used is not None:
+            if used > quota:
+                # Put the attempt back: the run did not happen.
+                try:
+                    await redis_conn.decr(usage_key)
+                except Exception:
+                    logger.warning(
+                        "meter_simulation: could not put back the counter for %s", user_id
+                    )
+                raise HTTPException(
+                    status_code=402, detail=_quota_detail(used - 1, quota, plan)
+                )
+            return used
 
-    quota = SIM_QUOTAS.get(str(plan), SIM_QUOTAS["FREE"])
-    if used > quota:
-        raise HTTPException(
-            status_code=402,
-            detail=(
-                f"Monthly simulation quota reached ({quota}/{quota} on the {plan} plan "
-                f"for {_month_key()}). Upgrade your plan or buy simulation credits to continue."
-            ),
-        )
+    used, allowed = await claim_monthly_usage_db(db, user_id, quota)
+    if not allowed:
+        raise HTTPException(status_code=402, detail=_quota_detail(used, quota, plan))
     return used
+
+
+#: How long a synchronous route may hold a response open. The studio's rewrite hop gives up at
+#: 30 s and answers 500 text/plain, so a bound at or above the hop is decoration: the route can
+#: never reach it, and the client is cut with no answer. Twenty seconds leaves the hop room to
+#: deliver, and a solve that cannot finish in it is refused honestly rather than cut silently.
+#: The studio's rewrite hop gives up here and answers 500 text/plain. Named so the synchronous
+#: bound can be compared against it rather than against a bare number.
+PROXY_HOP_DEADLINE_S = 30.0
+
+#: Measured on production, 12 Dec 2026, /simulate/full-car, through the studio proxy:
+#:   profile step,    duration  5 s (default) ->  4.9 s
+#:   profile step,    duration 12 s             ->  6.6 s
+#:   profile step,    duration 60 s (schema max)-> 14.6 s
+#:   profile iso8608, duration 30 s             -> 25.8 s, answered
+#:   profile iso8608, duration 60 s             -> cut by the proxy at 31.2 s, 500 to the client
+#: The last one is the defect this bound exists for. The bound is set from the hop, not from the
+#: measured answer: 29 s is one second under the hop's own deadline, so the route answers before
+#: the hop gives up and refuses only what the hop would have cut. An earlier draft used 26 s,
+#: fitted to the 25.8 s measurement, and that was wrong in the same way this fix is about: every
+#: solve finishing between 26 s and the hop's cut answers today and would have been refused, so a
+#: bound drawn from the slowest observation would have turned working inputs into errors.
+#:
+#: Two caveats a future reader needs: the hop's cut was measured at 31.2 s on one deployment on
+#: one afternoon against a configured 30 s, so a slower instance moves both numbers together; and
+#: the durable fix is to make this route queued, which removes the bound. That becomes a release
+#: blocker rather than a backlog item if the 60 s duration cap is ever widened, because that is
+#: what would put ordinary inputs past the hop.
+SYNC_SOLVE_DEADLINE_S = 29.0
+
+#: What a synchronous route says when it runs out of that time. It names only what the product
+#: can actually do: there is no queued /simulate/full-car route to send anyone to (the worker
+#: knows SIMULATE_FULL, but no endpoint enqueues it), so the advice is the two knobs that move
+#: the cost - a shorter duration, or a step profile instead of iso8608.
+SYNC_SOLVE_TOO_HEAVY = (
+    "This input is too heavy for a synchronous solve: it did not finish within "
+    f"{SYNC_SOLVE_DEADLINE_S:.0f} seconds, so it was stopped rather than left to be cut by the "
+    "proxy. Shorten the duration, or use a step profile rather than an ISO 8608 one. Nothing was "
+    "charged for this attempt."
+)
+
+
+async def assert_simulation_quota(db, user_id: str, plan: str) -> None:
+    """Refuse a run this account has no quota left for, without spending one.
+
+    The check and the charge are separate calls because a synchronous route has to refuse
+    before it starts work it may not be able to answer, and record the run only once it has an
+    answer to hand back. A cut or failed solve must cost nothing.
+    """
+    from fastapi import HTTPException
+
+    used = await get_monthly_usage(user_id, db)
+    quota = simulation_quota_for_plan(str(plan))
+    if used is not None and used >= quota:
+        raise HTTPException(status_code=402, detail=_quota_detail(used, quota, str(plan)))
+
+
+async def record_simulation_usage(db, user_id: str) -> None:
+    """Record one run after its answer exists. Never raises.
+
+    A meter that fails must not throw away an answer the user is about to receive, and it must
+    not turn a delivered solve into an error page. The failure is logged for the operator.
+    """
+    try:
+        from suspensionlab.backend.core.redis_client import get_async_redis_conn
+
+        redis_conn = get_async_redis_conn()
+        if redis_conn is not None:
+            usage_key = monthly_usage_key(user_id)
+            await redis_conn.incr(usage_key)
+            await redis_conn.expire(usage_key, MONTHLY_USAGE_TTL_S)
+            return
+    except Exception:
+        logger.warning("record_simulation_usage: Redis incr failed for %s, using DB", user_id)
+    try:
+        await record_monthly_usage_db(db, user_id)
+    except Exception:
+        logger.warning("record_simulation_usage: DB record failed for %s", user_id, exc_info=True)
 
 
 async def assert_user_concurrency(db, user_id: str, plan: str) -> None:
@@ -525,6 +758,79 @@ async def _meter_inline_solve(user: UserContext) -> None:
         )
 
 
+async def simulation_quota_admission(
+    request: Request,
+    user: UserContext = Depends(verify_api_key),
+) -> AsyncGenerator[UserContext, None]:
+    """Refuse at the monthly cap before the body is parsed, and spend nothing doing it.
+
+    The refusal and the charge are deliberately separate. `inline_compute_guard` increments the
+    monthly counter before it yields, so a request that is then rejected - a 422 on a malformed
+    body, a 500 from the solver - leaves the run spent with no answer to show for it. A user one
+    run short of the cap who mistypes a payload loses that run.
+
+    So this dependency only CHECKS (402, no counter movement) and holds the inline concurrency
+    slot (429, released on every exit path). The handler calls `record_simulation_usage` once it
+    has an answer, which is the same "a failed solve costs nothing" rule #572 established for
+    the synchronous routes.
+
+    Rejected means untouched. Accepted means charged.
+
+    A principal whose id is not an account UUID is refused with 403 by the lease rather than
+    raising inside it (`inline_leases.UnidentifiablePrincipal`): the request does not run, so the
+    cap cannot be skipped for it, and the route answers a sentence instead of a stack trace.
+    """
+    from suspensionlab.backend.core.inline_leases import inline_lease
+
+    plan = str(getattr(user, "plan", "FREE"))
+    await assert_simulation_quota(None, str(user.user_id), plan)
+
+    async with inline_lease(user=user, route=_route_label(request)):
+        yield user
+
+
+async def simulation_quota_admission_sync(
+    request: Request,
+    user: UserContext = Depends(verify_api_key),
+) -> AsyncGenerator[UserContext, None]:
+    """The same monthly cap, for handlers FastAPI runs in a threadpool.
+
+    `simulation_quota_admission` leaves the charge to the handler, because an async handler can
+    await `record_simulation_usage` once it has an answer. A `def` handler cannot: it runs in a
+    worker thread with no event loop, so there is nothing for it to await. The charge therefore
+    happens here, on the way out, and only when the handler returned rather than raised - a
+    refusal, a 422 from the solver, or any other exception spends nothing, which is the same
+    "a failed solve costs nothing" rule the async routes follow.
+
+    The cap, the sentence and the counter are the ones the v1 solver routes use: 402 before the
+    body is parsed, the plan and the month named in the message, one row in `usage_counters`.
+
+    It does NOT take the inline concurrency lease. That cap is a separate decision for this
+    surface: the ApexSim routes already carry a rate limit, and introducing a new 429 on an API
+    that machine clients call is a change nobody asked for here.
+    """
+    from suspensionlab.backend.database.core import SessionLocal
+
+    plan = str(getattr(user, "plan", "FREE"))
+    await assert_simulation_quota(None, str(user.user_id), plan)
+
+    completed = False
+    try:
+        yield user
+        completed = True
+    finally:
+        if completed:
+            try:
+                async with SessionLocal() as meter_db:
+                    await record_simulation_usage(meter_db, str(user.user_id))
+            except Exception:  # pragma: no cover - metering must not fail the response
+                logger.warning(
+                    "simulation_quota_admission_sync: could not record the run for %s",
+                    getattr(user, "user_id", None),
+                    exc_info=True,
+                )
+
+
 async def inline_compute_guard(
     request: Request,
     user: UserContext = Depends(verify_api_key),
@@ -580,13 +886,24 @@ async def inline_compute_guard(
 
     # ── Monthly quota metering (Tier A4) ─────────────────────────────────
     usage_key = monthly_usage_key(user.user_id)
+    used: int | float | None
     try:
         used = await _maybe_await(redis_conn.incr(usage_key), default=1)
         await _maybe_await(redis_conn.expire(usage_key, MONTHLY_USAGE_TTL_S))
     except Exception:
-        used = 1
+        # Redis is configured but not answering. Treating that as "used = 1" counted the run
+        # nowhere and let the quota never be reached, on every inline solver route, silently.
+        # Fall back to the durable counter the lease path uses; it writes the month's row and
+        # raises 402 itself when the plan is spent.
+        logger.warning(
+            "inline_compute_guard: Redis meter unavailable for user %s, "
+            "falling back to the durable counter",
+            user.user_id,
+        )
+        used = None
+        await _meter_inline_solve(user)
 
-    quota = SIM_QUOTAS.get(str(user.plan), SIM_QUOTAS["FREE"])
+    quota = simulation_quota_for_plan(str(user.plan))
     if isinstance(used, (int, float)) and used > quota:
         try:
             await _maybe_await(redis_conn.decr(usage_key))

@@ -1,12 +1,19 @@
 "use client";
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef } from "react";
 import { EntitlementState, getUserPlanLevel, PLAN_LEVELS } from "../lib/planGate";
-import { checkEntitlement, mayApplyProfile, shouldOpenExpiryModal } from "../lib/entitlementCheck";
-import { hasSessionHint } from "../lib/sessionHint";
+import {
+  checkEntitlement,
+  mayApplyProfile,
+  reAuthSubmitError,
+  reAuthSuccessTarget,
+  shouldOpenExpiryModal,
+} from "../lib/entitlementCheck";
+import { hasSessionHint, hintCookieExpiry } from "../lib/sessionHint";
 import { beginSession, beginSignOut, isSigningOut } from "../lib/signOut";
 import { tryRefreshSession } from "../lib/api";
 import { registerErrorFromResponse } from "../lib/registerFieldErrors";
-import { isUnansweredProblem, NETWORK_FAILURE_MESSAGE } from "../lib/apiProblem";
+import ReAuthGate from "../components/auth/ReAuthGate";
+import { loginWithPassword } from "../lib/authLogin";
 
 export function resolveApiUrl(path: string): string {
   if (path.startsWith("http://") || path.startsWith("https://")) {
@@ -67,6 +74,20 @@ interface AuthContextValue {
    * not the same as the server refusing: a gate must never turn it into a paywall.
    */
   entitlement: EntitlementState;
+  /**
+   * What the last entitlement check actually said, when it said anything.
+   *
+   * `entitlement === "failed"` covers two different things - the server answered "no session"
+   * for a tab that held one, and the check never came back at all - and a page cannot say which
+   * from the state alone. The handling page printed "the access check did not come back" over a
+   * 401, which is a false statement about the check rather than a missing one. This carries the
+   * outcome so copy can be branched on it. Null until a check has run.
+   *
+   * THIS IS AN OUTCOME LABEL, NOT A DECISION. It is derived from what the check already computed
+   * and is for wording only. Nothing that gates access, sets a plan or writes a session may read
+   * it: the moment anything does, it becomes a second source of truth for entitlement.
+   */
+  entitlementOutcome: "profile" | "anonymous" | "session-expired" | "unanswered" | null;
   /** Re-run the entitlement check after it failed. */
   retryEntitlement: () => Promise<void>;
   sessionExpired: boolean;
@@ -85,6 +106,11 @@ interface AuthContextValue {
   can:      (permission: string) => boolean;
   refreshSession: (force?: boolean) => Promise<AuthUser | null>;
   dismissReAuth: () => void;
+}
+
+/** The route the modal is sitting on. Empty during server rendering, which never opens it. */
+function currentPath(): string {
+  return typeof window === "undefined" ? "" : window.location.pathname;
 }
 
 export const AuthContext = createContext<AuthContextValue | null>(null);
@@ -115,6 +141,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [sessionRestoredAt, setSessionRestoredAt] = useState(0);
   const markSessionRestored = useCallback(() => setSessionRestoredAt((n) => n + 1), []);
   const [entitlement, setEntitlement] = useState<EntitlementState>("loading");
+  const [entitlementOutcome, setEntitlementOutcome] = useState<
+    "profile" | "anonymous" | "session-expired" | "unanswered" | null
+  >(null);
   const didInitRef = useRef(false);
   // True once this tab has held an authenticated session. Anonymous visitors on
   // public pages must never see "Session expired".
@@ -136,6 +165,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       try {
         // Cookie-only auth: the HttpOnly sl_token cookie is sent automatically.
         const outcome = await checkEntitlement(hadSessionRef.current, fetch, resolveApiUrl("/auth/me"));
+        setEntitlementOutcome(outcome.kind);
         switch (outcome.kind) {
           case "profile": {
             // A check that started before a deliberate sign-out must not resurrect the
@@ -165,7 +195,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             // retry state and an entitled account never sees PRO REQUIRED. Guarded like
             // every other setSessionExpired: a logout that landed mid-check leaves this
             // tab anonymous, and anonymous visitors never see "Session expired".
-            if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+            if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut(), currentPath())) {
               setSessionExpired(true);
             }
             setEntitlement("failed");
@@ -219,36 +249,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchMe]);
 
   const login = useCallback(async (email: string, password: string): Promise<AuthUser> => {
-    const res = await fetch(resolveApiUrl("/auth/login"), {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      credentials: "include",
-      body: JSON.stringify({ email, password }),
-    });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      // A 5xx with no problem document came from something in between, not from the
-      // API, so the login never reached it. "Login failed" would read as a rejected
-      // password; say what the page can actually know.
-      if (isUnansweredProblem({ status: res.status, requestId: err.request_id })) {
-        throw new Error(NETWORK_FAILURE_MESSAGE);
-      }
-      throw new Error(err.detail ?? "Login failed");
-    }
-    // Server sets HttpOnly sl_token / sl_refresh_token cookies; the token in the
-    // JSON body is intentionally NOT stored anywhere client-side.
-    const data = await res.json();
-    const userObj: AuthUser = {
-      user_id: data.user_id,
-      email: data.email,
-      name: data.name,
-      plan: data.plan ?? "FREE",
-      onboarding_complete: data.onboarding_complete ?? true,
-      is_trial: data.is_trial ?? (data.plan === "TRIAL"),
-      trial_status: data.trial_status,
-      trial_expires_at: data.trial_expires_at,
-      redirect_url: data.redirect_url,
-    };
+    // The round trip lives in lib/authLogin so it can be tested without the provider, and it
+    // resolves only with a body that proves a session. A 2xx with no user in it used to close
+    // the session-expired modal while signing nobody in: the modal closes on a resolved login,
+    // so a resolved login has to mean a session.
+    const userObj = (await loginWithPassword(
+      email,
+      password,
+      resolveApiUrl("/auth/login"),
+      resolveApiUrl("/auth/me")
+    )) as AuthUser;
     cachedUser = userObj;
     lastFetchTime = Date.now();
     hadSessionRef.current = true;
@@ -278,7 +288,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     cachedUser = null;
     beginSession();
     setSessionExpired(false);
-    await fetchMe(true);
+    // Hydrate in the background, do not block on it. The account exists as soon as
+    // /auth/register answered 201, and the caller's next job is to leave the sign-up page.
+    // Awaiting a second round trip here left a new account staring at the same empty form
+    // while the profile request was slow: on the live build a cold backend held the URL at
+    // /auth/register for the whole six seconds the audit watched, so the first-time buyer
+    // pressed Create Account again.
+    void fetchMe(true);
   }, [fetchMe]);
 
   const logout = useCallback(async () => {
@@ -292,9 +308,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     lastFetchTime = 0;
     setSessionExpired(false);
     try {
-      await fetch(resolveApiUrl("/auth/clear-cookie"), { method: "POST", credentials: "include" });
+      const res = await fetch(resolveApiUrl("/auth/clear-cookie"), { method: "POST", credentials: "include" });
+      if (!res.ok) throw new Error(`clear-cookie answered ${res.status}`);
     } catch {
-      // ignore network errors on logout
+      // The server could not clear them, so clear what this page can reach. The HttpOnly
+      // pair will die with the session anyway; the readable pair is what `hasSessionHint`
+      // reads, and leaving it behind is how a deliberate sign-out came back as "your
+      // session expired" on the next page load.
+      if (typeof document !== "undefined") {
+        for (const cookie of hintCookieExpiry()) document.cookie = cookie;
+      }
     }
     setEntitlement("ready");
     setUser(null);
@@ -352,7 +375,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Refresh failed: the session is gone. Open the re-auth gate instead of a
       // hard logout so in-progress page state (unsaved inputs) stays mounted. Never for
       // a 401 that landed during a deliberate sign-out.
-      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut(), currentPath())) {
         setSessionExpired(true);
       }
     }
@@ -364,7 +387,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (typeof window === "undefined") return;
     const onExpired = () => {
-      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut())) {
+      if (shouldOpenExpiryModal("session-expired", hadSessionRef.current, isSigningOut(), currentPath())) {
         setSessionExpired(true);
       }
     };
@@ -382,8 +405,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ user, token: null, loading, entitlement, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
-      {children}
+    <AuthContext.Provider value={{ user, token: null, loading, entitlement, entitlementOutcome, retryEntitlement, sessionExpired, sessionRestoredAt, login, register, logout, authHeader, fetchWithAuth, can, refreshSession: fetchMe, dismissReAuth }}>
+      {/* The page behind the modal is not a second way to sign in: while the modal is open it is
+          hidden, inert and out of the accessibility tree, so the modal holds the only credential
+          form a reader can reach. */}
+      <ReAuthGate hidden={sessionExpired}>{children}</ReAuthGate>
       {sessionExpired && <ReAuthModal />}
     </AuthContext.Provider>
   );
@@ -406,12 +432,26 @@ function ReAuthModal() {
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!emailValue.trim() || !password) return;
+    const refusal = reAuthSubmitError(emailValue, password);
+    if (refusal) {
+      // Silence here is what made this look broken. The sentence above the button asks for a
+      // password, the email box is empty once the session is gone, and this handler used to
+      // return without a word: the reader pressed a live button and nothing happened.
+      setError(refusal);
+      return;
+    }
     setBusy(true);
     setError(null);
     try {
       await login(emailValue.trim(), password);
-      // login() clears sessionExpired; page state below the modal is preserved.
+      // login() clears sessionExpired. On a work page the page stays exactly where it was,
+      // because the point of the modal is that unsaved inputs survive. On an auth route there
+      // is no work to keep, so a signed-in reader is sent on rather than left on the form.
+      const target = reAuthSuccessTarget(
+        currentPath(),
+        typeof window === "undefined" ? "" : window.location.search
+      );
+      if (target) window.location.assign(target);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign-in failed");
     } finally {
@@ -440,7 +480,7 @@ function ReAuthModal() {
       >
         <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>Session expired</h2>
         <p style={{ margin: "0 0 16px", fontSize: 14, color: "#9ca3af" }}>
-          Your work is still here. Re-enter your password to continue where you left off.
+          Your work is still here. Re-enter your email and password to continue where you left off.
         </p>
         <label style={{ display: "block", fontSize: 13, marginBottom: 12 }}>
           <span style={{ display: "block", marginBottom: 4 }}>Email</span>

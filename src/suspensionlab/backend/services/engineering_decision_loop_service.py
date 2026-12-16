@@ -591,7 +591,7 @@ class EngineeringDecisionLoopService:
 
         result_payload = {
             "peak_transmissibility": round(qcar_res.peak_transmissibility, 3),
-            "damping_ratio": round(qcar_res.zeta_s, 3),
+            "damping_ratio": None if qcar_res.zeta_s is None else round(qcar_res.zeta_s, 3),
             "rms_body_accel": round(qcar_res.rms_body_accel, 3),
             "peak_susp_travel_mm": round(qcar_res.peak_susp_travel * 1000.0, 2),
             "tire_load_variation_n": round(qcar_res.rms_tire_load, 1),
@@ -600,6 +600,9 @@ class EngineeringDecisionLoopService:
                 "z_u_settled_m": float(qcar_res.z_u[-1]),
             },
         }
+
+        if qcar_res.mode_status_s is not None:
+            result_payload["mode_status_s"] = qcar_res.mode_status_s
 
         p_hash = _canonical_hash(sim_params)
         r_hash = _canonical_hash(result_payload)
@@ -812,10 +815,12 @@ class EngineeringDecisionLoopService:
             entry = {
                 **{v: round(float(x), 3) for v, x in zip(variables, combo)},
                 "peak_transmissibility": round(res.peak_transmissibility, 3),
-                "damping_ratio": round(res.zeta_s, 3),
+                "damping_ratio": None if res.zeta_s is None else round(res.zeta_s, 3),
                 "rms_body_accel": round(res.rms_body_accel, 3),
                 "score": round(-float(res.peak_transmissibility), 3),
             }
+            if res.mode_status_s is not None:
+                entry["mode_status_s"] = res.mode_status_s
             pareto_candidates.append(entry)
             if best_candidate is None or entry["score"] > best_candidate["score"]:
                 best_candidate = entry

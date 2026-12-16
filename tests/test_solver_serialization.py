@@ -183,7 +183,7 @@ async def test_sensitivity_route_returns_real_magnitudes():
     """/sensitivity ran 13 solves concurrently and reported NaN for all six params."""
     req = SimulateRequest(params=QuarterCarParamsSchema(), profile=RoadProfileSchema())
 
-    out = await sensitivity_route.sensitivity_analysis(req)
+    out = await sensitivity_route.run_tornado_solve(req)
     magnitudes = {s["param_key"]: s["magnitude"] for s in out["sensitivities"]}
 
     assert magnitudes, out

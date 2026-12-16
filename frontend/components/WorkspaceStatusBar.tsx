@@ -33,6 +33,8 @@ export default function WorkspaceStatusBar() {
     telemetry,
     sessionName,
     modelVersion,
+    confirmedRunId,
+    runCheck,
     resetToDefaults,
   } = useWorkspace();
 
@@ -73,12 +75,19 @@ export default function WorkspaceStatusBar() {
   };
 
   return (
-    <div id="workspace-status-bar" className="w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
-      {/* ── Sleek Collapsed Ribbon (Default State - Zero Horizontal Scrollbar) ── */}
-      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs font-mono">
+    <div id="workspace-status-bar" className="relative w-full bg-[#09090c] border-b border-white/[0.08] select-none z-30 shrink-0">
+      {/* ── Collapsed Ribbon ── */}
+      {/* The bar wraps at every width. On a phone it used to be one sideways-scrolling row: each
+          value was middle-ellipsised to a character budget and the rest sat behind a horizontal
+          scroll nothing told the reader to make, so the top of the page read finished where it was
+          not. Wrapping costs height and shows the whole value, including "not measured" and "not a
+          revision", which are the two phrases the strip exists to say. */}
+      <div className="min-h-[34px] px-4 sm:px-6 py-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 whitespace-normal text-xs font-mono">
         
         {/* Left: Essential Context Summary */}
-        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0">
+        {/* The context takes the room it has from sm up, so the status cluster stays on the first
+            line instead of being pushed onto one of its own. */}
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 min-w-0 sm:flex-1 sm:[&>*]:shrink-0">
           {/* Read-Only Workspace Environment Indicator */}
           <div
             className="px-2 py-0.5 rounded border border-white/10 bg-white/[0.03] text-gray-300 font-bold text-xs tracking-wider flex items-center gap-1.5 shrink-0 cursor-default"
@@ -94,11 +103,17 @@ export default function WorkspaceStatusBar() {
           <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
+            {/* TruncatedLabel carries the whole value in its tooltip and its aria-label, and `full`
+                keeps the phone copy whole too: the row wraps, so a character budget here would cut
+                a string the reader can see the room for. From sm up the wide budget still applies,
+                which is what keeps the desktop row exactly as it was. */}
             <TruncatedLabel
               label="Active Vehicle"
               value={shownVehicle.name}
-              max={28}
-              className="font-semibold text-white max-w-[130px] sm:max-w-[190px] truncate min-w-[5ch] inline-block align-middle"
+              max={20}
+              maxWide={64}
+              full
+              className="font-semibold text-white"
             />
             <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
               {shownVehicle.version}
@@ -114,8 +129,10 @@ export default function WorkspaceStatusBar() {
             <TruncatedLabel
               label="Active Setup"
               value={setup.name}
-              max={26}
-              className="font-medium text-gray-200 max-w-[140px] lg:max-w-[180px] truncate min-w-[5ch] inline-block align-middle"
+              max={18}
+              maxWide={64}
+              full
+              className="font-medium text-gray-200"
             />
             <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">
               {setup.version}
@@ -136,8 +153,10 @@ export default function WorkspaceStatusBar() {
             <TruncatedLabel
               label={describeTrackLike(track.name).kind}
               value={track.name}
-              max={24}
-              className="font-medium text-gray-200 max-w-[130px] truncate min-w-[5ch] inline-block align-middle"
+              max={16}
+              maxWide={64}
+              full
+              className="font-medium text-gray-200"
             />
             {trackIsDefault ? (
               <span className="px-1.5 py-0.2 rounded bg-black/30 border border-signal/30 text-xs text-signal font-bold shrink-0">default</span>
@@ -146,7 +165,7 @@ export default function WorkspaceStatusBar() {
         </div>
 
         {/* Right: Trial Indicator, Validation Badge & Expandable Drawer Toggle */}
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
           {/* Trial badge: only for genuinely active trials - never for PRO/ENTERPRISE
               and never once trial_expires_at has passed (no "Day 8 of 7") */}
           {(user?.is_trial || user?.plan === "TRIAL") &&
@@ -307,10 +326,26 @@ export default function WorkspaceStatusBar() {
                   </div>
                 </div>
                 <Link
-                  href={`/report?run_id=${encodeURIComponent(simulation.activeRunId || "latest")}`}
+                  href={
+                    runCheck === "confirmed" && confirmedRunId
+                      ? `/report?run_id=${encodeURIComponent(confirmedRunId)}`
+                      : "/report"
+                  }
                   className="mt-3 text-xs text-signal hover:underline font-semibold flex items-center gap-1 truncate"
                 >
-                  Active Run: {simulation.activeRunId || "no run yet"} <ExternalLink size={10} />
+                  {/* The bar used to print the workspace's remembered run id. A remembered id is not
+                      a run: the registry has to return it first (see confirmedRunId in the context),
+                      and until it answers this line says so rather than printing something that may
+                      be false. */}
+                  Active Run:{" "}
+                  {runCheck === "confirmed" && confirmedRunId
+                    ? confirmedRunId
+                    : runCheck === "checking"
+                    ? "checking…"
+                    : runCheck === "unverified"
+                    ? "not verified"
+                    : "no run yet"}{" "}
+                  <ExternalLink size={10} />
                 </Link>
               </div>
 

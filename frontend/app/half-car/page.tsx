@@ -305,7 +305,8 @@ function HalfCarDashboard() {
           </StudioCard>
         </>
       }
-      numbersColumn={r ? {
+      numbersColumn={{
+        note: r ? undefined : "Not run yet. The numbers appear after a solve; the inputs below are live now.",
         rows,
         allInputs: (
           <div className="space-y-4" data-testid="half-car-all-inputs">
@@ -359,7 +360,7 @@ function HalfCarDashboard() {
             </ParamGroup>
           </div>
         ),
-      } : undefined}
+      }}
       footer={{ build: "/simulate/half-car", runAt: ranAt, acceptance: null }}
       inventory={HALF_CAR_INVENTORY}
     >

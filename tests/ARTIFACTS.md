@@ -61,7 +61,7 @@ undeclared file. `tests.artifacts.judge` holds the rule; `classify` is a thin wr
 The unprovable set is pinned by nodeid in the same ledger, under a ceiling stated here rather than
 derived from the pin it bounds:
 
-    unproven guard ceiling: 517
+    unproven guard ceiling: 521
 
 Where that number comes from, with its composition, because a ceiling with a total and no
 composition is a number nobody can check:
@@ -112,3 +112,20 @@ a per-process list would print nothing on a parallel run.
 With the Stanford CSV present, the producer chain turned 242 skips into runs, but 24 of them failed on numbers and
 service-signature drift that the skips had been hiding. Until those are fixed, CI keeps the counted skips.
 The CSV is never committed (CC BY-SA 4.0, DOI 10.25740/hh613qz0317).
+
+### The four guards this ceiling gained on 11 Dec 2026, and why each is legitimate
+
+#617 and #619 added disclosure tests that read artifacts the producer writes, and `data/` is
+gitignored, so on a clean clone they cannot be taken and they skip with a stated reason. Four of
+them, all named in `tests/unproven_artifacts.json` with this reason beside them:
+
+- `tests/test_phase3h_aero_domain_disclosure.py::test_the_run_record_carries_the_aero_domain_of_the_baseline`
+- `tests/test_phase3h_aero_domain_disclosure.py::test_every_counterfactual_carries_its_own_aero_domain_record`
+- `tests/test_phase3h_aero_domain_disclosure.py::test_the_validation_status_states_the_fraction_and_the_worst_excursion`
+- `tests/test_phase3h_attitude_join_disclosure.py::test_the_run_ledger_carries_the_attitude_join_record`
+
+Each depends on `data/phase3h_longitudinal_ledger.json` or `data/phase3h_counterfactuals.json`, which
+exist only after a run of `scripts/run_phase3h_forensic.py`, which in turn needs the licensed Stanford
+dataset. They are pinned rather than dropped because the alternative was deleting tests to keep a
+number still, which is what this ceiling exists to prevent. 517 + 4 = 521, and the number moves only
+with a written reason like this one.

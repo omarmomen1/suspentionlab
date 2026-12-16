@@ -11,6 +11,15 @@ name: Measured data
 #   NOT RUN  a listed test that skipped or did not run (the fetch or a producer did not deliver)
 # A failed dataset fetch, a SHA mismatch or a pytest crash fails the "measure" job itself.
 # There is no continue-on-error anywhere in this file.
+#
+# Where the backlog stands today, which is not where it should stop:
+#   current allowance  23 known / 13 unclassified / 5 new
+#   target             0 new
+# The allowance is a ceiling, and a pull request may lower it only by declaring the move in
+# its own description with the reason. It is never inherited silently and it is never the goal.
+# It reads 5 new rather than 6 because #595 widened test_final_verdict_validity's assertion to
+# accept a RETIRED verdict that carries the verdict recorded when the claim was withdrawn, so
+# the failure that assertion produced is no longer a failure. Nothing else moved with it.
 
 on:
   pull_request:

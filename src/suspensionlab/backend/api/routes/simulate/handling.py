@@ -157,6 +157,37 @@ def _unsprung_assumptions(pdump: Dict[str, Any], affects: List[str]) -> List[Ass
     return notices
 
 
+# The handling model also carries a default Magic Formula 5.2 tyre set. It is a generic set: no measured
+# tyre data sits behind it, and it is what produces the understeer gradient, the peak lateral
+# acceleration and the tyre envelopes the page prints. A request that carries no tyre coefficients got
+# that set and was told nothing, while the unsprung mass it did not carry was disclosed. This closes
+# that gap: the response now says which set produced those figures.
+TYRE_SET_ASSUMED_CODE = "TYRE_SET_ASSUMED"
+
+
+def _tyre_assumptions(pdump: Dict[str, Any], affects: List[str]) -> List[AssumptionNotice]:
+    """One notice when the request carried no tyre coefficients and the model's default set was used.
+
+    ``assumed_value`` is null on purpose: the assumption is a whole coefficient set, not one figure, and
+    naming a single coefficient would read as if that were the only thing that moved.
+    """
+    if pdump.get("tire_coeffs") is not None:
+        return []
+    return [
+        AssumptionNotice(
+            code=TYRE_SET_ASSUMED_CODE,
+            message=(
+                "Tyre coefficients were not supplied: the model's default Magic Formula 5.2 set was used, "
+                "which is a generic set and not a measurement of this car. The understeer gradient, the "
+                "peak lateral acceleration and the tyre envelopes are derived from it."
+            ),
+            assumed_value=None,
+            unit="",
+            affects=list(affects),
+        )
+    ]
+
+
 # The handling model's wheel rates are dataclass defaults, so a request that carries neither a wheel
 # rate nor a seat rate runs on these figures and the response's roll stiffness is derived from them.
 # Read them off the model rather than re-typing the number, so the notice cannot drift from the car.
@@ -204,8 +235,10 @@ def _assumption_notices(
     pdump: Dict[str, Any], affects: Dict[str, List[str]]
 ) -> List[AssumptionNotice]:
     """Every figure this route supplied on the caller's behalf, in one list."""
-    return _unsprung_assumptions(pdump, affects["UNSPRUNG_MASS_ASSUMED"]) + _wheel_rate_assumptions(
-        pdump, affects["WHEEL_RATE_ASSUMED"]
+    return (
+        _unsprung_assumptions(pdump, affects["UNSPRUNG_MASS_ASSUMED"])
+        + _wheel_rate_assumptions(pdump, affects["WHEEL_RATE_ASSUMED"])
+        + _tyre_assumptions(pdump, affects["TYRE_SET_ASSUMED"])
     )
 
 
@@ -238,6 +271,10 @@ _DIAGRAM_AFFECTS: Dict[str, List[str]] = {
         "tire_envelopes",
     ],
     "WHEEL_RATE_ASSUMED": ["kus_linear_deg_per_g", "load_transfer_summary", "points"],
+    # Measured, not copied from the unsprung-mass list: the page's car solved with the default set and
+    # with a different one (pDy1 1.05 -> 0.95, pKy1 15 -> 12) moves exactly these four fields. It does
+    # not move load_transfer_summary, which is built from mass, CG height and track.
+    "TYRE_SET_ASSUMED": ["ay_peak_g", "kus_linear_deg_per_g", "points", "tire_envelopes"],
     "AERO_CL_DEFAULTED": [
         "kus_linear_deg_per_g",
         "ay_peak_g",
@@ -250,6 +287,9 @@ _DIAGRAM_AFFECTS: Dict[str, List[str]] = {
 _SCENARIO_AFFECTS: Dict[str, List[str]] = {
     "UNSPRUNG_MASS_ASSUMED": ["metrics", "time_series"],
     "WHEEL_RATE_ASSUMED": ["metrics", "time_series", "validity"],
+    # Measured the same way: the step-steer scenario with the default set and with the different one
+    # moves these two, and does not move validity.
+    "TYRE_SET_ASSUMED": ["metrics", "time_series"],
 }
 
 

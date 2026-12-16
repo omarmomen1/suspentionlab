@@ -206,7 +206,8 @@ function DurabilityDashboard() {
           </StudioCard>
         </>
       }
-      numbersColumn={result ? {
+      numbersColumn={{
+        note: result ? undefined : "Not run yet. The numbers appear after a solve; the inputs below are live now.",
         rows,
         allInputs: (
           <div className="space-y-4" data-testid="durability-all-inputs">
@@ -220,7 +221,7 @@ function DurabilityDashboard() {
             </ParamGroup>
           </div>
         ),
-      } : undefined}
+      }}
       footer={{ build: "/simulate/durability", runAt: ranAt, acceptance: null }}
       inventory={DURABILITY_INVENTORY}
     >

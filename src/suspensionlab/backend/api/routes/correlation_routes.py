@@ -193,6 +193,7 @@ class InvestigateResidualRequest(BaseModel):
 async def compare_model_endpoint(
     req: CompareModelRequest,
     user: UserContext = Depends(require_permission(Permission.VEHICLE_READ)),
+    gate: Any = Depends(solver_gate),
 ):
     """
     Multi-Model Comparison Engine (Finding 88-89 & Cockpit Section 4).

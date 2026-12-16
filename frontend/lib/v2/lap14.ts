@@ -60,6 +60,7 @@ export interface Lap14Payload {
   energy_used_kj?: number;
   avg_power_kw?: number;
   telemetry?: Record<string, unknown>;
+  model_assumptions?: Record<string, string>;
 }
 
 export function numArray(value: unknown): number[] {
@@ -197,6 +198,8 @@ export type LapFailureKind =
   | "gateway_cutoff"
   | "api_error"
   | "rejected"
+  | "quota_exhausted"
+  | "concurrent_run"
   | "network_error"
   | "no_run_id"
   | "client_timeout";
@@ -261,6 +264,34 @@ export async function classifyLapFailure(res: Response, elapsedMs: number): Prom
     }
   }
   const took = elapsedSeconds(elapsedMs);
+
+  // The two quota refusals are not input errors and must not be reported as one. They also need
+  // opposite handling: 402 is terminal until the plan is upgraded or credits are bought, while
+  // 429 is the per-account inline concurrency cap - another run of this account's is still in
+  // flight - and is transient, so retrying once it finishes is the right move and retrying now
+  // is not. The API's own sentence is shown verbatim when it sends one.
+  if (res.status === 402) {
+    return {
+      kind: "quota_exhausted",
+      status: 402,
+      apiDetail,
+      elapsedMs,
+      message:
+        apiDetail ??
+        `This month's simulation allowance is spent, so this run was refused before it started. Nothing was simulated and nothing was kept.`,
+    };
+  }
+  if (res.status === 429) {
+    return {
+      kind: "concurrent_run",
+      status: 429,
+      apiDetail,
+      elapsedMs,
+      message:
+        apiDetail ??
+        `A run from this account is already in flight, so this one was refused before it started. Nothing was simulated and nothing was kept. Try again once the first one finishes.`,
+    };
+  }
 
   if (apiDetail) {
     const apiFailed = res.status >= 500;
@@ -465,4 +496,15 @@ export function loadPeakAt(
   const next = times[Math.min(b + 1, times.length - 1)];
   const t = times[b] + ((idx % factor) / factor) * (next - times[b]);
   return { value: values[idx], t };
+}
+
+/** What the page offers next to a refusal. Null for failures that offer no action. */
+export function refusalAction(kind: LapFailureKind): { label: string; href?: string; dismisses: boolean } | null {
+  if (kind === "quota_exhausted") {
+    return { label: "Upgrade or buy simulation credits", href: "/pricing", dismisses: false };
+  }
+  if (kind === "concurrent_run") {
+    return { label: "Wait for the running lap, then run again", dismisses: true };
+  }
+  return null;
 }

@@ -47,6 +47,7 @@ from suspensionlab.backend.database.models.simulation_run import SimulationRun
 from suspensionlab.backend.database.models.engineering_decision import EngineeringDecision
 from suspensionlab.backend.security.jwt_utils import hash_password
 from suspensionlab.backend.core.run_sequence import next_run_seq
+from suspensionlab.backend.security.audit import canonical_hash
 from suspensionlab.backend.services.experiment_service import (
     evaluate_simulation_kpis,
     compute_reproducibility_hash,
@@ -349,6 +350,25 @@ class TrialLimitExceededException(HTTPException):
             "how_to_request_continuation": how_to_request_continuation or HOW_TO_REQUEST_CONTINUATION_TEXT,
         }
         super().__init__(status_code=status.HTTP_403_FORBIDDEN, detail=detail)
+
+
+def seeded_run_hashes(
+    params: Dict[str, Any], kpis: Dict[str, Any], profile: Optional[Dict[str, Any]] = None
+) -> Dict[str, str]:
+    """The hash columns a seeded run must carry: each one is the hash of the payload beside it.
+
+    Seeding used to stamp one combined reproducibility hash into both columns, truncated into
+    params_hash (params_hash=repro_hash[:16], result_hash=repro_hash). A report minted from such a
+    run can never verify: the reader hashes the stored payload and compares it to the column, and
+    a truncated combined hash of something else cannot match it. The demo report that gets shared
+    with prospects was accused of tampering for exactly this reason, so the seed now stamps the
+    hash of each payload it stores.
+    """
+    return {
+        "params_hash": canonical_hash(params or {}),
+        "result_hash": canonical_hash(kpis or {}),
+        "input_hash": canonical_hash(profile or {}),
+    }
 
 
 def _trial_run_versions() -> Dict[str, str]:
@@ -715,8 +735,7 @@ class TrialService:
             result=baseline_kpis,
             warnings=[],
             **_trial_run_versions(),
-            params_hash=repro_hash[:16],
-            result_hash=repro_hash,
+            **seeded_run_hashes(base_params, baseline_kpis),
         )
         db.add(sim_run)
 
@@ -876,6 +895,89 @@ class TrialService:
         elif action == "telemetry_upload":
             trial.telemetry_storage_used_bytes += delta
 
+        await db.commit()
+        await db.refresh(trial)
+        return trial
+
+    @staticmethod
+    async def record_trial_usage_atomic(
+        db: AsyncSession,
+        user: Any,
+        action: str = "simulate",
+        delta: int = 1,
+    ) -> Optional[Trial]:
+        """Record one simulation unit with a single conditional UPDATE.
+
+        ``record_trial_usage`` reads the row, adds, and writes it back, which is a lost-update
+        race: two solves arriving together both pass ``assert_trial_access`` on the last remaining
+        run, both increment, and the counter either overshoots the limit or loses an increment.
+        This does the increment inside the UPDATE with the limit in the WHERE clause, so the
+        database decides: exactly one of the two fits, the other updates no row and is refused.
+        """
+        u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
+        o_id = getattr(user, "organization_id", None)
+        trial = await TrialService.get_trial_for_user(db, user_id=u_id, organization_id=o_id)
+        if not trial:
+            return None
+
+        if action != "simulate":
+            # Only the simulation counter is incremented this way; the others are not on a
+            # concurrent solve path.
+            return await TrialService.record_trial_usage(db, user, action=action, delta=delta)
+
+        stmt = (
+            update(Trial)
+            .where(Trial.id == trial.id)
+            .where(Trial.simulation_run_count + delta <= Trial.simulation_run_limit)
+            .values(simulation_run_count=Trial.simulation_run_count + delta)
+        )
+        result = await db.execute(stmt)
+        await db.commit()
+        await db.refresh(trial)
+
+        if result.rowcount != 1:
+            raise TrialLimitExceededException(
+                limit_type="SIMULATION_LIMIT",
+                what_limit_was_reached=(
+                    f"Simulation / Experiment Executions ({trial.simulation_run_limit} runs limit)"
+                ),
+                current_usage=trial.to_dict(datetime.now(timezone.utc)),
+                message=(
+                    f"Trial simulation limit reached "
+                    f"({trial.simulation_run_count}/{trial.simulation_run_limit} runs used)."
+                ),
+            )
+        return trial
+
+    @staticmethod
+    async def release_trial_usage_atomic(
+        db: AsyncSession,
+        user: Any,
+        action: str = "simulate",
+        delta: int = 1,
+    ) -> Optional[Trial]:
+        """Hand a reserved unit back after a solve that did not complete.
+
+        The decrement is the same conditional UPDATE shape as the reservation, so it cannot
+        drive the counter below zero and cannot lose a concurrent increment: a refund that
+        used read-modify-write would put back a stale count and undo another solve's charge.
+        """
+        u_id = getattr(user, "user_id", None) or getattr(user, "id", None)
+        o_id = getattr(user, "organization_id", None)
+        trial = await TrialService.get_trial_for_user(db, user_id=u_id, organization_id=o_id)
+        if not trial:
+            return None
+
+        if action != "simulate":
+            return await TrialService.record_trial_usage(db, user, action=action, delta=-delta)
+
+        stmt = (
+            update(Trial)
+            .where(Trial.id == trial.id)
+            .where(Trial.simulation_run_count - delta >= 0)
+            .values(simulation_run_count=Trial.simulation_run_count - delta)
+        )
+        await db.execute(stmt)
         await db.commit()
         await db.refresh(trial)
         return trial
@@ -2191,8 +2293,7 @@ class TrialService:
             result=baseline_kpis,
             warnings=[],
             **_trial_run_versions(),
-            params_hash=repro_hash[:16],
-            result_hash=repro_hash,
+            **seeded_run_hashes(base_params, baseline_kpis),
         )
         db.add(sim_run)
 

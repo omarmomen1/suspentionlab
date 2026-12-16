@@ -329,6 +329,13 @@ def _normalize_to_mm(hardpoints: Dict[str, Any]) -> Dict[str, List[float]]:
             # through unchanged; zero-filling it into a 3-vector breaks the
             # float() reads in the solver (Wave 5A-2 regression fix).
             out[k] = float(v)
+        elif v is None:
+            # None means unset, not "a point at the origin". The native binding
+            # reads a None scalar as unset and defaults it to 0.0 (the is_none()
+            # guards in src/kinematics_cpp/bindings/pybind_module.cpp), so filling
+            # it with [0.0, 0.0, 0.0] both broke that contract and made the LUT
+            # cast fail, which dropped the call onto the pure-Python solver.
+            out[k] = None
         else:
             out[k] = [0.0, 0.0, 0.0]
     return out

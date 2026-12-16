@@ -329,12 +329,20 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).not.toContain("Up to 10 Seats");
     expect(html).not.toContain("Race Team &amp; Consultancy Pass");
     expect(html).toContain('href="/settings#billing"');
-    expect(html).not.toContain("Buy on Gumroad ($79)");
+    // The Pro card sells even when the env var is unset: it falls back to the published
+    // listing, resolved through the same table as a configured URL.
+    expect(html).toContain("Buy on Gumroad ($79)");
+    expect(html).toContain('href="https://gumroad.com/l/suspensionlab-pro"');
+    // And the dead invoice mailto is gone: suspensionlab.pro is NXDOMAIN on A, MX and NS.
+    expect(html).not.toContain("mailto:enterprise@suspensionlab.pro");
+    // The page's own contact path is an address that resolves.
+    expect(html).toContain("mailto:omarmomen685@gmail.com");
+    expect(html).not.toContain("@suspensionlab.pro");
   });
 
   it("renders Gumroad checkout links in new tab when NEXT_PUBLIC_GUMROAD_* env vars are set", () => {
     process.env.NEXT_PUBLIC_GUMROAD_PRO_URL = "https://gumroad.com/l/suspensionlab-pro";
-    process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL = "https://gumroad.com/l/suspensionlab-team";
+    process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL = "https://gumroad.com/l/suspensionlab-team-pass";
 
     const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
 
@@ -343,7 +351,32 @@ describe("PricingPage Gumroad Studio Tiers", () => {
     expect(html).toContain('target="_blank"');
     expect(html).toContain("Activate License Key →");
     expect(html).toContain('href="/settings#billing"');
-    expect(html).toContain('href="https://gumroad.com/l/suspensionlab-team"');
+    expect(html).toContain('href="https://gumroad.com/l/suspensionlab-team-pass"');
+  });
+
+  it("refuses to link the ten-seat Race Team product from the team button, which sells Team Pass per seat", () => {
+    // This is the live mis-sell #427: render.yaml pointed the team button at the
+    // ten-seat bundle, and one purchase there hands out ten seats for one seat's
+    // price. The product is in the server table, so being known is not the test.
+    process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL = "https://gumroad.com/l/suspensionlab-team";
+
+    const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
+
+    expect(html).not.toContain('href="https://gumroad.com/l/suspensionlab-team"');
+    // The card still sells the tier, it just stops offering a checkout it cannot honour -
+    // and it no longer offers a mailto to a domain that does not resolve either.
+    expect(html).toContain("Team Pass");
+    expect(html).toContain("Activate Team Pass");
+    expect(html).not.toContain("mailto:enterprise@suspensionlab.pro");
+  });
+
+  it("refuses to link a store listing the server table does not know", () => {
+    process.env.NEXT_PUBLIC_GUMROAD_PRO_URL = "https://gumroad.com/l/a-listing-nobody-added";
+
+    const html = renderWithAuth(makeUser({ plan: "FREE" }), React.createElement(PricingPage));
+
+    expect(html).not.toContain("a-listing-nobody-added");
+    expect(html).not.toContain("Buy on Gumroad ($79)");
   });
 });
 

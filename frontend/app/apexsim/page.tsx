@@ -33,7 +33,10 @@ import { APEXSIM_INVENTORY, APEXSIM_NUMBERS, APEXSIM_PANELS } from "../../compon
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import ErrorCard from "../../components/v2/ErrorCard";
+import QuotaNotice from "../../components/apexsim/QuotaNotice";
+import { apexSimQuotaRefusal, apexSimRunActionState } from "../../lib/apexsimQuota";
 import ApexSimHeader from "../../components/apexsim/ApexSimHeader";
+import AeroModelRangeNotice, { aeroModelRangeRows } from "../../components/apexsim/AeroModelRangeNotice";
 import SetupControlRail from "../../components/apexsim/SetupControlRail";
 import CircuitMapPanel from "../../components/apexsim/CircuitMapPanel";
 import TelemetryStripPanel from "../../components/apexsim/TelemetryStripPanel";
@@ -90,6 +93,12 @@ export default function ApexSimStudioPage() {
   const [simResult, setSimResult] = useState<SimulateResponse | null>(null);
   const [simLoading, setSimLoading] = useState(false);
   const [simError, setSimError] = useState<unknown>(null);
+  // The monthly allowance is spent: a refusal, not an error. Kept apart from simError so
+  // it renders as its own notice with no retry button - the refusal is permanent for the
+  // month, and a Retry next to it would be a button that cannot work.
+  // `at` is what makes a second refusal a new event: the notice remounts and scrolls itself back
+  // into view, so a repeat is never silent even when the sentence is identical to the last one.
+  const [quotaRefusal, setQuotaRefusal] = useState<{ sentence: string; at: number } | null>(null);
   // A successful re-auth clears the ended-session card at that moment, not at the next run.
   useClearEndedSession(asProblem(simError), () => setSimError(null));
 
@@ -201,6 +210,7 @@ export default function ApexSimStudioPage() {
     if (!canRunSolver) return;
     setSimLoading(true);
     setSimError(null);
+    setQuotaRefusal(null);
     try {
       const res = await postApexSimSimulate({
         vehicle: vehiclePayload,
@@ -212,7 +222,12 @@ export default function ApexSimStudioPage() {
       setLastRunAt(new Date().toISOString().slice(0, 19).replace("T", " "));
       setActiveNodeIndex(0);
     } catch (err) {
-      setSimError(err);
+      const refusal = apexSimQuotaRefusal(err);
+      if (refusal) {
+        setQuotaRefusal({ sentence: refusal.sentence, at: Date.now() });
+      } else {
+        setSimError(err);
+      }
     } finally {
       setSimLoading(false);
     }
@@ -236,7 +251,12 @@ export default function ApexSimStudioPage() {
       });
       setCompareResult(res);
     } catch (err) {
-      setCompareError(err);
+      const refusal = apexSimQuotaRefusal(err);
+      if (refusal) {
+        setQuotaRefusal({ sentence: refusal.sentence, at: Date.now() });
+      } else {
+        setCompareError(err);
+      }
     } finally {
       setCompareLoading(false);
     }
@@ -259,7 +279,12 @@ export default function ApexSimStudioPage() {
       });
       setSensitivityResult(res);
     } catch (err) {
-      setSensitivityError(err);
+      const refusal = apexSimQuotaRefusal(err);
+      if (refusal) {
+        setQuotaRefusal({ sentence: refusal.sentence, at: Date.now() });
+      } else {
+        setSensitivityError(err);
+      }
     } finally {
       setSensitivityLoading(false);
     }
@@ -373,6 +398,7 @@ export default function ApexSimStudioPage() {
     if (tab === "blueprint") {
       return (
         <div className="space-y-4">
+          <AeroModelRangeNotice range={simResult?.aero_model_range ?? null} />
           <CircuitMapPanel
             simResult={simResult}
             selectedTrack={selectedTrack}
@@ -522,9 +548,14 @@ export default function ApexSimStudioPage() {
       }}
       numbers={cockpitNumbers}
       primaryAction={{
-        label: canRunSolver ? "Run coupled solve" : "Sign in to solve",
+        // A spent allowance is its own state, not a disabled idle button: the label says why and
+        // the title carries the API's sentence, so a second tap cannot look like a broken app.
+        ...apexSimRunActionState({
+          signedIn: canRunSolver,
+          manifestReady: Boolean(activeManifest),
+          refusal: quotaRefusal,
+        }),
         onClick: handleRunSimulation,
-        disabled: !canRunSolver || !activeManifest,
         loading: simLoading,
       }}
       onReset={
@@ -598,6 +629,12 @@ export default function ApexSimStudioPage() {
                 <dt className="text-gray-400">Setup overrides</dt>
                 <dd className="font-mono text-gray-100">{Object.keys(overrides).length}</dd>
               </div>
+              {aeroModelRangeRows(simResult?.aero_model_range).map((row) => (
+                <div key={row.label} className="flex items-baseline justify-between gap-2">
+                  <dt className="text-gray-400">{row.label}</dt>
+                  <dd className="font-mono text-gray-100">{row.value}</dd>
+                </div>
+              ))}
             </dl>
           </StudioCard>
         </>
@@ -685,6 +722,7 @@ export default function ApexSimStudioPage() {
           hideWarningsTrigger
         />
 
+        {quotaRefusal ? <QuotaNotice key={quotaRefusal.at} sentence={quotaRefusal.sentence} /> : null}
         {presetsError ? <ErrorCard error={presetsError} context="Loading ApexSim Presets" /> : null}
         {simError ? <ErrorCard error={simError} context="ApexSim Lap Simulation" /> : null}
 

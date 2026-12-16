@@ -17,6 +17,8 @@ export interface CockpitAction {
   onClick: () => void;
   disabled?: boolean;
   loading?: boolean;
+  /** Why the action is unavailable, for a disabled state the label alone cannot explain. */
+  title?: string;
 }
 
 export interface StudioShellProps {
@@ -25,7 +27,7 @@ export interface StudioShellProps {
   subtitle?: string;
   /** The method or build badge that sits beside the title, such as "Pacejka MF 5.2". */
   methodLabel?: string;
-  status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle" };
+  status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle"; title?: string };
   /** The four numbers that matter. They render as the 2x2 cockpit card in the left column. */
   numbers: CockpitNumber[];
   /** What to say when there are no numbers: the reason, not always "run the solver". */
@@ -114,6 +116,7 @@ export default function StudioShell({
           {status ? (
             <span
               data-testid="studio-status"
+              title={status.title}
               className={`rounded border px-2 py-0.5 font-mono text-xs uppercase tracking-wide ${TONE[status.tone ?? "idle"]}`}
             >
               {status.label}
@@ -141,6 +144,7 @@ export default function StudioShell({
               data-testid="studio-primary-action"
               onClick={primaryAction.onClick}
               disabled={primaryAction.disabled || primaryAction.loading}
+              title={primaryAction.title}
               aria-busy={primaryAction.loading ? true : undefined}
               className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1.5 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
             >

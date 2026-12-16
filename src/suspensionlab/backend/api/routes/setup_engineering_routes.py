@@ -37,6 +37,8 @@ from suspensionlab.backend.security.permissions import Permission
 
 logger = logging.getLogger(__name__)
 
+from suspensionlab.backend.api.route_errors import internal_failure
+
 router = APIRouter(prefix="/setup-engineering", tags=["setup-engineering"])
 
 # These three routes execute the production 14-DOF engine. The same engine is a
@@ -284,6 +286,7 @@ async def define_engineering_problem_endpoint(
     """Phase 3L Section 1: Define an EngineeringProblem entity linked to DecisionLoop."""
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         Phase3LSetupEngineeringService,
+        SetupEngineeringError,
     )
     try:
         return await Phase3LSetupEngineeringService.create_engineering_problem(
@@ -302,9 +305,16 @@ async def define_engineering_problem_endpoint(
             session_context=req.session_context,
             model_version=req.model_version,
         )
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error defining engineering problem: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error defining engineering problem: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/gate-parameters")
@@ -335,6 +345,7 @@ async def formulate_causal_hypothesis_endpoint(
         Phase3LSetupEngineeringService,
         UncertaintyConstraintMissingError,
         UnidentifiableParameterError,
+        SetupEngineeringError,
     )
     try:
         return await Phase3LSetupEngineeringService.formulate_causal_hypothesis(
@@ -355,9 +366,16 @@ async def formulate_causal_hypothesis_endpoint(
         )
     except (UnidentifiableParameterError, UncertaintyConstraintMissingError, NumericallyFailedParameterError) as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error formulating hypothesis: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error formulating hypothesis: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/experiment")
@@ -369,6 +387,7 @@ async def design_controlled_experiment_endpoint(
     """Phase 3L Section 4: Design a ControlledExperimentDesign entity with isolated treatment."""
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         Phase3LSetupEngineeringService,
+        SetupEngineeringError,
     )
     try:
         return await Phase3LSetupEngineeringService.design_controlled_experiment(
@@ -386,9 +405,16 @@ async def design_controlled_experiment_endpoint(
             constraints=req.constraints,
             validity_domain=req.validity_domain,
         )
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error designing experiment: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error designing experiment: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/setup-candidate")
@@ -401,6 +427,7 @@ async def create_setup_candidate_endpoint(
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         Phase3LSetupEngineeringService,
         PhysicalBoundsViolationError,
+        SetupEngineeringError,
     )
     try:
         return await Phase3LSetupEngineeringService.create_setup_candidate(
@@ -418,9 +445,16 @@ async def create_setup_candidate_endpoint(
         )
     except PhysicalBoundsViolationError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error creating setup candidate: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error creating setup candidate: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/simulate", dependencies=_PRO_ONLY)
@@ -530,6 +564,7 @@ async def create_decision_endpoint(
     """Phase 3L Section 10: Formulate engineering decision record."""
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         Phase3LSetupEngineeringService,
+        SetupEngineeringError,
     )
     author_name, _author_role = _authenticated_identity(user)
     _reject_identity_spoof(req.author, author_name, "author")
@@ -547,9 +582,16 @@ async def create_decision_endpoint(
             simulation_results=req.simulation_results,
             blind_validation_results=req.blind_validation_results,
         )
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error creating engineering decision: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error creating engineering decision: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/approve")
@@ -561,6 +603,7 @@ async def approve_decision_endpoint(
     """Phase 3L Section 10: Request human engineering sign-off with HMAC-SHA256 signature."""
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         Phase3LSetupEngineeringService,
+        SetupEngineeringError,
     )
     approver_name, approver_role = _authenticated_identity(user)
     _reject_identity_spoof(req.approver_name, approver_name, "approver name")
@@ -576,9 +619,16 @@ async def approve_decision_endpoint(
             approval_code=req.approval_code,
             notes=req.notes,
         )
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error approving decision: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error approving decision: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/prediction")
@@ -590,6 +640,7 @@ async def generate_prediction_endpoint(
     """Phase 3L Section 11: Generate cryptographically immutable TrackTestPrediction record."""
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         Phase3LSetupEngineeringService,
+        SetupEngineeringError,
     )
     try:
         return await Phase3LSetupEngineeringService.generate_track_test_prediction(
@@ -606,9 +657,16 @@ async def generate_prediction_endpoint(
             operating_conditions=req.operating_conditions,
             failure_conditions=req.failure_conditions,
         )
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error generating track prediction: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error generating track prediction: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/reconcile")
@@ -621,6 +679,7 @@ async def reconcile_post_track_endpoint(
     from suspensionlab.backend.services.phase3l_setup_engineering_service import (
         ImmutablePredictionError,
         Phase3LSetupEngineeringService,
+        SetupEngineeringError,
     )
     try:
         return await Phase3LSetupEngineeringService.reconcile_post_track_session(
@@ -634,9 +693,16 @@ async def reconcile_post_track_endpoint(
         )
     except ImmutablePredictionError as exc:
         raise HTTPException(status_code=422, detail=str(exc))
+    except HTTPException:
+        # A refusal raised inside the block keeps its own status and sentence.
+        raise
+    except SetupEngineeringError as exc:
+        # The service's own refusal: a 4xx, with its own sentence rather
+        # than a generic one that blames the caller.
+        raise HTTPException(status_code=400, detail=str(exc))
     except Exception as exc:
-        logger.error("Error reconciling track session: %s", exc)
-        raise HTTPException(status_code=400, detail="The request could not be processed. Check the submitted parameters and try again.")
+        logger.exception("Error reconciling track session: %s", exc)
+        raise internal_failure(exc) from exc
 
 
 @router.post("/diagnose-failure")

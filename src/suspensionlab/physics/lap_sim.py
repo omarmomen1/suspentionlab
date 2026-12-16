@@ -1232,11 +1232,19 @@ def get_builtin_track(name: str, with_elevation: bool = False) -> List[TrackSegm
     return segments
 
 
+KNOWN_BUILTIN_TRACKS = (
+    "spa", "spa_francorchamps", "spa-francorchamps",
+    "silverstone", "silverstone_gp",
+    "monza", "autodromo_nazionale_monza",
+    "fsae_endurance", "fsae",
+)
+
+
 def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
     """Flat built-in circuits (z = 0)."""
     track_key = name.lower().strip()
 
-    if track_key in ("spa", "spa_francorchamps", "spa-francorchamps"):
+    if track_key in ("spa", "spa_francorchamps", "spa-francorchamps", "ref-spa-francorchamps"):
         # Realistic Published Spa-Francorchamps: 7004.0 m official length (Zero artificial curvature shrinkage)
         features = [
             (250.0, 0.0, 0.0, -1.0, 1),      # Start/Finish straight
@@ -1260,7 +1268,7 @@ def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
             (90.0, 28.0, 1.0, 0.0, 3),       # Bus Stop chicane (~28m)
             (614.0, 0.0, 0.0, 0.0, 3),       # Finish straight
         ]
-    elif track_key in ("silverstone", "silverstone_gp"):
+    elif track_key in ("silverstone", "silverstone_gp", "ref-silverstone-gp"):
         # Realistic Published Silverstone GP: 5891.0 m official length (Zero artificial curvature shrinkage)
         features = [
             (320.0, 0.0, 0.0, 0.0, 1),       # Hamilton Straight
@@ -1326,12 +1334,16 @@ def _get_builtin_track_flat(name: str) -> List[TrackSegment]:
             (220.0, 0.0, 0.0, 0.0, 3),
         ]
     else:
-        features = [
-            (350.0, 0.0, 0.0, 0.0, 1),
-            (150.0, 30.0, 1.0, 0.0, 2),
-            (350.0, 0.0, 0.0, 0.0, 2),
-            (150.0, 30.0, 1.0, 0.0, 3),
-        ]
+        # This used to be a silent generic circuit: 350 m straight, 150 m corner, 350 m straight,
+        # 150 m corner, for ANY unrecognised name. A mistyped id, or an id from another part of the
+        # product, then produced a plausible lap of a circuit that does not exist, with nothing in the
+        # result saying which track was used. Measured: "spa" is 7004 segments, "silverstone" 5891,
+        # "monza" 5793, and "ref-silverstone-gp", "ref-spa-francorchamps" and "nonsense-track" all
+        # returned exactly 1000 from this branch. A name the solver does not know is now an error.
+        raise ValueError(
+            f"unknown built-in track {name!r}; known tracks are "
+            f"{', '.join(sorted(KNOWN_BUILTIN_TRACKS))}. Pass segments= for a custom circuit."
+        )
 
     segments: List[TrackSegment] = []
     cum_s = 0.0
@@ -2007,9 +2019,45 @@ class ClosedLoopSimResult:
     arb_balance:          float = 0.0
     avg_power_kw:         float = 0.0
     terminal_velocity_kmh: float = 0.0
-    solver_converged:     bool = True
+    solver_converged:     Optional[bool] = None
+
+    @property
+    def verdict_basis(self) -> str:
+        """Why this run does or does not carry a convergence verdict, in one sentence.
+
+        The page shows this beside NO VERDICT. A None with no explanation is a shrug, and the
+        explanation is the part a reader needs: whether nothing iterated, or something iterated and
+        missed.
+        """
+        if self.solver_converged is None:
+            return (
+                "No convergence verdict applies to this run: the circuit is open, so there is no "
+                "seam to close and the solver makes a single forward/backward pass. Nothing "
+                "iterated, so there is nothing that could have converged. The lap time is a model "
+                "output, not a solved equilibrium."
+            )
+        residual = self.closure_residual_ms
+        residual_text = "not recorded" if residual is None else f"{float(residual):.4f} m/s"
+        tolerance = self.cyclic_tolerance_ms
+        tolerance_text = "not recorded" if tolerance is None else f"{float(tolerance)} m/s"
+        if self.solver_converged:
+            return (
+                f"Cyclic closure converged: |v(0) - v(end)| = {residual_text} after "
+                f"{int(self.cyclic_passes_used)} pass(es), against a tolerance of {tolerance_text}."
+            )
+        return (
+            f"Cyclic closure did not converge: |v(0) - v(end)| = {residual_text} after "
+            f"{int(self.cyclic_passes_used)} pass(es), against a tolerance of {tolerance_text}. "
+            f"The reported lap time is not a converged closed-loop lap."
+        )
     lap_completed:        bool = True
     solver_warnings:      List[str] = field(default_factory=list)
+    # The number solver_converged was judged on: |v(0) - v(end)| measured before the cyclic ends are
+    # made equal, plus the pass count and the tolerance it was compared against. Without these a
+    # consumer sees a verdict, and on a failed run a sentence, but never the figure itself.
+    closure_residual_ms:  Optional[float] = None
+    cyclic_passes_used:   int = 0
+    cyclic_tolerance_ms:  float = 0.01
     model_version:        str = "QSS-3PASS-CLOSED-LOOP-v5"
 
     detected_speed_units: Optional[str] = None
@@ -2048,9 +2096,16 @@ class ClosedLoopSimResult:
             "corner_opportunities": self.corner_opportunities,
             "setup_surface":        self.setup_surface,
             # Wave 14: a diverged or incomplete solve must never read as a lap.
-            "solver_converged":     bool(self.solver_converged),
+            "solver_converged":     (
+                None if self.solver_converged is None else bool(self.solver_converged)
+            ),
+            "closure_residual_ms":  self.closure_residual_ms,
+            "cyclic_passes_used":   int(self.cyclic_passes_used),
+            "cyclic_tolerance_ms":  float(self.cyclic_tolerance_ms),
+            "lap_is_cyclic":        bool(self.solver_converged and self.lap_completed),
             "lap_completed":        bool(self.lap_completed),
             "solver_warnings":      list(self.solver_warnings),
+            "verdict_basis":        self.verdict_basis,
         }
 
 
@@ -2312,8 +2367,13 @@ def simulate_lap(
                 "The reported lap time is not a converged closed-loop lap."
             )
     else:
+        # No seam, no residual, no passes to converge: there is no verdict to give. True here was
+        # the page printing CONVERGED over a single forward/backward pass that never iterated, which
+        # is the one claim a reader takes as "this number can be trusted".
+        solver_converged = None
         solver_warnings.append(
-            "Open circuit: no cyclic closure is required, single forward/backward pass."
+            "Open circuit: no cyclic closure is required, single forward/backward pass. No "
+            "convergence verdict applies, because nothing iterated."
         )
 
     lap_completed = True
@@ -2785,6 +2845,9 @@ def simulate_lap(
         bottoming_events_count=bottoming_count,
         setup_surface=setup_surface,
         solver_converged=solver_converged,
+        closure_residual_ms=(float(closure_residual) if closure_residual is not None else None),
+        cyclic_passes_used=int(cyclic_passes_used),
+        cyclic_tolerance_ms=float(CYCLIC_TOL_MS),
         lap_completed=lap_completed,
         solver_warnings=solver_warnings,
         distances=dist,

@@ -54,7 +54,10 @@ class SharedReport(Base):
     artifact_hash   = Column(String(64), nullable=True)              # SHA-256 of canonical full report artifact
     software_version= Column(String(64), nullable=True)             # resolve_build_id(): a 40-char commit sha
     physics_version = Column(String(64), nullable=True)
-    provenance      = Column(String(20), nullable=False, default="client-asserted")  # verified | client-asserted
+    # Length is load-bearing: Postgres rejects a longer value outright while SQLite accepts it,
+    # so a state name that outgrows this column breaks report persistence in production only.
+    # tests/test_provenance_fits_its_column.py holds every state the writers store against it.
+    provenance      = Column(String(64), nullable=False, default="client-asserted")  # verified | client-asserted | server_executed_missing_references
     signature       = Column(String(128), nullable=True)             # HMAC-SHA256 over token+hashes
 
     # ── Approval Lifecycle (PROPOSED | APPROVED | REJECTED | EXPORTED) ────────

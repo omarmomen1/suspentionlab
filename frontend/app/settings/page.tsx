@@ -4,7 +4,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import Link from "next/link";
 import {
   User, CreditCard, Key, Shield, ExternalLink, Copy, CheckCircle2,
-  Trash2, Plus, AlertTriangle, Loader2, Users, Building2, Laptop, Smartphone, Globe, RefreshCw
+  Trash2, Plus, Loader2, Users, Building2, Laptop, Smartphone, Globe, RefreshCw
 } from "lucide-react";
 import { EnterpriseApi, UserSession } from "../../lib/api_client";
 import StudioShell from "../../components/studio/StudioShell";
@@ -15,8 +15,9 @@ import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { panelVisibility } from "../../components/studio/viewMode";
 import VerdictRail from "../../components/v2/VerdictRail";
 import { SETTINGS_INVENTORY, SETTINGS_PANELS } from "./inventory";
+import { PRICING_PATH, resolvePurchaseLink } from "../../lib/gumroadLinks";
 
-const API_BASE = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API_BASE = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 const PLAN_BADGES: Record<string, { label: string; color: string }> = {
   FREE:       { label: "Free Sandbox", color: "text-gray-400 bg-[#1e1e1e]"          },
@@ -28,6 +29,7 @@ const PLAN_BADGES: Record<string, { label: string; color: string }> = {
 import { type LucideIcon } from "lucide-react";
 import TeamSettings from "../../components/TeamSettings";
 import WebhooksCard from "../../components/WebhooksCard";
+import ChangePasswordCard from "../../components/ChangePasswordCard";
 import { Zap } from "lucide-react";
 
 function SectionCard({ title, icon: Icon, children }: {
@@ -73,7 +75,12 @@ function ProfileSkeleton() {
 export default function SettingsPage() {
   const { user, loading, logout, fetchWithAuth, refreshSession } = useAuth();
   const [activeTab, setActiveTab]    = useState<"account" | "billing" | "api-keys" | "webhooks" | "team" | "security" | "enterprise">("account");
-  const gumroadProUrl = process.env.NEXT_PUBLIC_GUMROAD_PRO_URL?.trim() || "https://gumroad.com/l/suspensionlab-pro";
+  // Fail closed. This used to fall back to a hard-coded store URL, so an empty
+  // NEXT_PUBLIC_GUMROAD_PRO_URL shipped a guessed listing to buyers. Now the CTA
+  // renders a checkout only when the configured product is one the API can honour
+  // for a Pro purchase; otherwise it sends them to /pricing.
+  const gumroadProUrl = resolvePurchaseLink("pro", process.env.NEXT_PUBLIC_GUMROAD_PRO_URL);
+  const gumroadProIsCheckout = gumroadProUrl !== PRICING_PATH;
   const [appOrigin, setAppOrigin]    = useState<string>(
     process.env.NEXT_PUBLIC_APP_URL || "https://suspensionlab.io"
   );
@@ -400,8 +407,8 @@ export default function SettingsPage() {
                       <div className="mb-3">
                         <a
                           href={gumroadProUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                          target={gumroadProIsCheckout ? "_blank" : undefined}
+                          rel={gumroadProIsCheckout ? "noopener noreferrer" : undefined}
                           className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-signal/10 border border-signal/30 text-xs font-bold text-signal hover:bg-signal/20 transition-all"
                         >
                           Don’t have a license key yet? Get Pro on Gumroad →
@@ -450,6 +457,14 @@ export default function SettingsPage() {
                   </div>
                 ) : (
                   <>
+                    {/* The password card says changing the password ends every session. It is silent on
+                        keys, which survive that by design - revoking them would break an integration
+                        someone set up on purpose - so the reader is told here rather than left to
+                        assume either way. */}
+                    <p data-testid="api-keys-password-note" className="mb-4 text-xs leading-relaxed text-zinc-400">
+                      Changing your password does not revoke these keys. They keep working, so an integration
+                      you set up on purpose does not break. Revoke a key here when you want it to stop.
+                    </p>
                     {/* New key shown once */}
                     {newKeyValue && (
                       <div className="mb-4 p-4 bg-signal/30 border border-signal/40 rounded-xl">
@@ -542,16 +557,9 @@ export default function SettingsPage() {
             {isShown("security") && (
               <SectionCard title="Security & Active Sessions" icon={Shield}>
                 <div className="space-y-6">
-                  <div className="flex items-start gap-3 p-4 bg-signal/20 border border-signal/30 rounded-xl">
-                    <AlertTriangle size={16} className="text-signal shrink-0 mt-0.5" />
-                    <div>
-                      <p className="text-sm font-semibold text-signal">Password reset</p>
-                      <p className="text-xs text-gray-400 max-w-sm">
-                        To reset password or manage cryptographic credentials, contact{" "}
-                        <a href="mailto:support@suspensionlab.pro" className="text-signal hover:underline">support@suspensionlab.pro</a>.
-                      </p>
-                    </div>
-                  </div>
+                  {/* A password that can only be changed by emailing support is a password nobody
+                      can rotate: the panel now changes it in place and says what that ended. */}
+                  <ChangePasswordCard />
 
                   <div>
                     <div className="flex items-center justify-between mb-3">
@@ -680,7 +688,7 @@ export default function SettingsPage() {
                         Automated user lifecycle management via SCIM 2.0 and SAML/SSO authentication requires the Enterprise plan.
                       </p>
                       <a
-                        href="mailto:enterprise@suspensionlab.pro?subject=Enterprise%20Inquiry"
+                        href="mailto:omarmomen685@gmail.com?subject=Enterprise%20Inquiry"
                         className="px-4 py-2 bg-signal text-carbon text-xs font-bold rounded-xl hover:brightness-110 inline-block"
                       >
                         Contact Sales

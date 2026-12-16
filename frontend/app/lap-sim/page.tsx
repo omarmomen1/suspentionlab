@@ -1,6 +1,8 @@
 "use client";
 
+import { modelVersionLabel } from "../../lib/lapSimModelVersion";
 import { buildLapSimVehicle } from "../../lib/lapSimVehicle";
+import { numbersNote, aeroAssumptionNote } from "../../lib/lapSimNumbersNote";
 import ReferenceLapCard from "../../components/lapSim/ReferenceLapCard";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import Link from "next/link";
@@ -32,6 +34,9 @@ import {
 import NextStepLink from "../../components/NextStepLink";
 import { formatApiError } from "../../lib/api_client";
 import { useAuth } from "../../contexts/AuthContext";
+import RefusalBanner from "../../components/solve/RefusalBanner";
+import { problemOf } from "../../lib/solveRefusal";
+import { problemFromResponse, type ApiProblem } from "../../lib/apiProblem";
 import { useWorkspace } from "../../contexts/WorkspaceContext";
 import PlanGate from "../../components/PlanGate";
 import Plot from "../../components/sim/Plot";
@@ -48,12 +53,14 @@ import LapDeltaView, { LapRunData, VehicleSetupParameters } from "../../componen
 import { darkLayout } from "../../components/sim/theme";
 
 import StudioCockpit, { CockpitNumber } from "../../components/studio/StudioShell";
+import { aeroExtrapolation } from "../../lib/aeroExtrapolation";
 import PanelChips from "../../components/studio/PanelChips";
 import StudioCard from "../../components/studio/StudioCard";
 import { useStudioLayers } from "../../components/studio/useStudioLayers";
 import { LAPSIM_INVENTORY, LAPSIM_NUMBERS, LAPSIM_PANELS } from "../../components/studio/inventories";
 import { cockpitNumberIds, panelClassName, panelVisibility } from "../../components/studio/viewMode";
 import { ReferenceLapDisclosure } from "../../components/sim/ReferenceLapDisclosure";
+import { CHAMPIONSHIP_CIRCUITS } from "../../lib/championshipCircuits";
 import VerdictRail from "../../components/v2/VerdictRail";
 
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
@@ -66,7 +73,7 @@ import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
 export const lapSimSpringRateLabel = (axle: "Front" | "Rear") =>
   `${axle} Spring Rate (${SPRING_RATE_AXIS_TEXT.seat})`;
 
-const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
+const API = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/+$/, "");
 
 // ─── Types & Contracts ────────────────────────────────────────────────────────
 
@@ -147,16 +154,27 @@ export interface SetupSurfaceResult {
 }
 
 interface LapSimResponse {
-  lap_time_s: number;
+  /** Null when the run produced no lap time: a non-converged run has none, and zero is not one. */
+  lap_time_s: number | null;
   lap_completed?: boolean;
   /** Wave 14: false when the cyclic boundary iteration never closed. */
-  solver_converged?: boolean;
+  solver_converged?: boolean | null;
+  /** What that verdict was measured on: |v(0) - v(end)| before the ends are made equal. */
+  closure_residual_ms?: number | null;
+  cyclic_passes_used?: number;
+  cyclic_tolerance_ms?: number | null;
+  /** What this run's verdict means, when it states one at all: a solver with no closure concept says so. */
+  verdict_basis?: string;
+  /** Machine-readable: false when the numbers describe a run that is not a cyclic lap. */
+  lap_is_cyclic?: boolean;
   solver_warnings?: string[];
   outcome?: string;
   sector_times: number[];
-  max_speed_kmh: number;
-  min_speed_kmh: number;
-  avg_speed_kmh: number;
+  // Absent on the not-converged failure path, which carries no lap and therefore no speed or energy
+  // summary. Optional rather than defaulted: a zero here would print as a result.
+  max_speed_kmh?: number;
+  min_speed_kmh?: number;
+  avg_speed_kmh?: number;
   max_lat_g?: number;
   max_long_g?: number;
   max_braking_g?: number;
@@ -164,9 +182,10 @@ interface LapSimResponse {
   min_rh_front_mm?: number;
   min_rh_rear_mm?: number;
   bottoming_events_count?: number;
+  // energy_used_kj is optional for the same reason; see the mapping below.
   front_lltd_estimated?: boolean;
   setup_surface?: SetupSurfaceResult;
-  energy_used_kj: number;
+  energy_used_kj?: number;
   understeer_pct?: number;
   trace: {
     s_m: number[];
@@ -199,103 +218,6 @@ interface LapSimResponse {
   ggv?: any;
   track_coordinates?: { x: number[]; y: number[]; is_closed?: boolean };
 }
-
-// ─── Championship Circuits Catalog (Mode 1: Preset) ───────────────────────────
-
-interface ChampionshipCircuit {
-  id: string;
-  name: string;
-  country: string;
-  totalLengthM: number;
-  sectorBoundaries: [number, number]; // [End of S1, End of S2]
-  description: string;
-  corners: Array<{ id: number; name: string; distM: number; radiusM: number; sign: 1 | -1 }>;
-}
-
-const CHAMPIONSHIP_CIRCUITS: ChampionshipCircuit[] = [
-  {
-    id: "spa",
-    name: "Spa-Francorchamps",
-    country: "Belgium",
-    totalLengthM: 7004,
-    sectorBoundaries: [2240, 5120],
-    description: "High power & downforce: Raidillon compression, Kemmel straight, and Pouhon double apex.",
-    corners: [
-      { id: 1, name: "La Source", distM: 380, radiusM: 35, sign: 1 },
-      { id: 2, name: "Eau Rouge", distM: 1100, radiusM: 160, sign: -1 },
-      { id: 3, name: "Raidillon", distM: 1350, radiusM: 140, sign: 1 },
-      { id: 5, name: "Les Combes", distM: 3050, radiusM: 65, sign: 1 },
-      { id: 6, name: "Malmedy", distM: 3250, radiusM: 70, sign: -1 },
-      { id: 7, name: "Rivage", distM: 3750, radiusM: 42, sign: 1 },
-      { id: 8, name: "Speakers Corner", distM: 4100, radiusM: 55, sign: -1 },
-      { id: 10, name: "Pouhon", distM: 4800, radiusM: 115, sign: -1 },
-      { id: 12, name: "Fagnes", distM: 5450, radiusM: 68, sign: 1 },
-      { id: 14, name: "Stavelot", distM: 5900, radiusM: 85, sign: 1 },
-      { id: 17, name: "Blanchimont", distM: 6450, radiusM: 220, sign: -1 },
-      { id: 19, name: "Bus Stop Chicane", distM: 6850, radiusM: 28, sign: 1 },
-    ],
-  },
-  {
-    id: "silverstone",
-    name: "Silverstone GP",
-    country: "United Kingdom",
-    totalLengthM: 5891,
-    sectorBoundaries: [1980, 4020],
-    description: "High lateral aero load: Copse, Maggotts-Becketts-Chapel complex, and Stowe.",
-    corners: [
-      { id: 1, name: "Abbey", distM: 420, radiusM: 155, sign: 1 },
-      { id: 2, name: "Farm Curve", distM: 750, radiusM: 240, sign: -1 },
-      { id: 3, name: "Village", distM: 1120, radiusM: 38, sign: 1 },
-      { id: 4, name: "The Loop", distM: 1320, radiusM: 30, sign: -1 },
-      { id: 6, name: "Brooklands", distM: 2450, radiusM: 72, sign: -1 },
-      { id: 7, name: "Luffield", distM: 2780, radiusM: 45, sign: 1 },
-      { id: 9, name: "Copse", distM: 3380, radiusM: 175, sign: 1 },
-      { id: 10, name: "Maggotts", distM: 3720, radiusM: 160, sign: -1 },
-      { id: 11, name: "Becketts", distM: 3950, radiusM: 95, sign: 1 },
-      { id: 12, name: "Chapel", distM: 4180, radiusM: 185, sign: -1 },
-      { id: 15, name: "Stowe", distM: 4950, radiusM: 110, sign: 1 },
-      { id: 16, name: "Vale", distM: 5450, radiusM: 35, sign: -1 },
-      { id: 17, name: "Club", distM: 5680, radiusM: 60, sign: 1 },
-    ],
-  },
-  {
-    id: "monza",
-    name: "Monza",
-    country: "Italy",
-    totalLengthM: 5793,
-    sectorBoundaries: [1850, 3920],
-    description: "Temple of Speed: minimal aerodynamic drag, heavy chicane braking zones.",
-    corners: [
-      { id: 1, name: "Variante del Rettifilo (T1)", distM: 1150, radiusM: 28, sign: 1 },
-      { id: 2, name: "Rettifilo Exit (T2)", distM: 1280, radiusM: 32, sign: -1 },
-      { id: 3, name: "Curva Grande", distM: 1780, radiusM: 260, sign: 1 },
-      { id: 4, name: "Variante della Roggia", distM: 2620, radiusM: 36, sign: -1 },
-      { id: 6, name: "Curva di Lesmo 1", distM: 3120, radiusM: 78, sign: 1 },
-      { id: 7, name: "Curva di Lesmo 2", distM: 3450, radiusM: 65, sign: 1 },
-      { id: 8, name: "Variante Ascari (T8)", distM: 4520, radiusM: 80, sign: -1 },
-      { id: 9, name: "Ascari Apex 2 (T9)", distM: 4680, radiusM: 70, sign: 1 },
-      { id: 11, name: "Curva Parabolica", distM: 5420, radiusM: 105, sign: 1 },
-    ],
-  },
-  {
-    id: "fsae_michigan",
-    name: "FSAE Michigan Endurance",
-    country: "United States",
-    totalLengthM: 1450,
-    sectorBoundaries: [480, 980],
-    description: "Formula SAE autocross: tight hairpins, rapid transient slaloms, mechanical grip dominance.",
-    corners: [
-      { id: 1, name: "North Slalom Entry", distM: 120, radiusM: 22, sign: -1 },
-      { id: 2, name: "North Hairpin", distM: 280, radiusM: 14, sign: 1 },
-      { id: 4, name: "Chicane 1", distM: 450, radiusM: 18, sign: -1 },
-      { id: 6, name: "West Sweeper", distM: 620, radiusM: 38, sign: 1 },
-      { id: 8, name: "Keyhole", distM: 810, radiusM: 16, sign: -1 },
-      { id: 10, name: "South Hairpin", distM: 940, radiusM: 12, sign: 1 },
-      { id: 12, name: "South Slalom", distM: 1180, radiusM: 20, sign: -1 },
-      { id: 14, name: "Final 180 Carousel", distM: 1360, radiusM: 24, sign: 1 },
-    ],
-  },
-];
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -1176,7 +1098,7 @@ function baselineDescription(p: CoupledVehicleConfig): string {
     `${p.power_kw} kW`,
     `tire peak grip ${p.tire_mu.toFixed(2)}`,
     `${p.brake_bias_front}% front brake bias`,
-    `Cl ${p.cl.toFixed(2)} / Cd ${p.cd.toFixed(2)} over ${p.frontal_area.toFixed(2)} m2 at ${p.aero_balance_front}% front aero balance`,
+    `Cl ${p.cl.toFixed(2)} / Cd ${p.cd.toFixed(2)} over ${p.frontal_area.toFixed(2)} m2 at ${p.aero_balance_front}% front aero balance (assumed, not measured)`,
     `${p.front_spring_rate}/${p.rear_spring_rate} N/mm springs`,
     `${p.front_arb}/${p.rear_arb} N/mm anti-roll bars`,
     `roll centres ${p.front_rc_height}/${p.rear_rc_height} mm`,
@@ -1252,6 +1174,8 @@ export default function LapSimPage() {
   const [surfaceBusy, setSurfaceBusy] = useState<boolean>(false);
   const [surfaceMsg, setSurfaceMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // The last solve's refusal, kept so it stays on screen instead of scrolling away as a line of JSON.
+  const [refusal, setRefusal] = useState<ApiProblem | null>(null);
   const [hoverDist, setHoverDist] = useState<number | null>(null);
   const [lastRunAt, setLastRunAt] = useState<string | null>(null);
 
@@ -1445,6 +1369,7 @@ export default function LapSimPage() {
   ) => {
     setRunning(true);
     setError(null);
+    setRefusal(null);
     setTrackMapUnavailable(null);
 
     const currentTab = overrideTab ?? trackInputTab;
@@ -1530,20 +1455,24 @@ export default function LapSimPage() {
       });
 
       if (!res.ok) {
-        let errorDetail = `Simulation failed (${res.status})`;
+        // The refusal, not the body. A trial cap answers 403 with a detail document; stringifying it
+        // is what put `{"error":"TRIAL_LIMIT_EXCEEDED",...}` in the banner, and reading only a string
+        // detail is why the object was stringified in the first place.
+        let body: unknown = null;
         try {
-          const errJson = await res.json();
-          if (errJson?.detail) {
-            errorDetail = typeof errJson.detail === "string" ? errJson.detail : JSON.stringify(errJson.detail);
-          } else if (errJson?.message) {
-            errorDetail = errJson.message;
-          }
+          body = await res.json();
         } catch {
-          if (res.statusText) {
-            errorDetail = `${res.status} ${res.statusText}`;
-          }
+          body = null;
         }
-        throw new Error(errorDetail);
+        const problem = problemFromResponse(
+          { status: res.status },
+          body,
+          `Lap simulation failed (${res.status} ${res.statusText})`.trim(),
+        );
+        const failure = new Error(problem.message) as Error & { problem?: unknown; status?: number };
+        failure.problem = problem;
+        failure.status = res.status;
+        throw failure;
       }
 
       const raw = await res.json();
@@ -1552,7 +1481,14 @@ export default function LapSimPage() {
           ? raw.track_map_unavailable
           : null
       );
-      const rawLapTime = raw.lap_time_s ?? raw.total_time_s ?? 0;
+      // Null, not zero. The route sends lap_time_s: null on a run that did not converge, and a zero
+      // here became the baseline every later delta was measured from.
+      const rawLapTime =
+        typeof raw.lap_time_s === "number"
+          ? raw.lap_time_s
+          : typeof raw.total_time_s === "number"
+            ? raw.total_time_s
+            : null;
       let parsedSectors = Array.isArray(raw.sector_times) ? raw.sector_times : (Array.isArray(raw.sector_times_s) ? raw.sector_times_s : []);
       if (!parsedSectors || parsedSectors.length < 3 || parsedSectors[1] <= 0 || parsedSectors[2] <= 0) {
         // No fabricated 30/36/34% splits - unknown sectors stay unknown (UI shows N/A).
@@ -1569,13 +1505,21 @@ export default function LapSimPage() {
       const simData: LapSimResponse = {
         lap_time_s: rawLapTime,
         lap_completed: raw.lap_completed ?? true,
-        solver_converged: raw.solver_converged ?? true,
+        // Unknown stays unknown: the server saying nothing is not the server saying converged.
+        solver_converged: typeof raw.solver_converged === "boolean" ? raw.solver_converged : null,
+        closure_residual_ms: typeof raw.closure_residual_ms === "number" ? raw.closure_residual_ms : null,
+        cyclic_passes_used: typeof raw.cyclic_passes_used === "number" ? raw.cyclic_passes_used : undefined,
+        cyclic_tolerance_ms: typeof raw.cyclic_tolerance_ms === "number" ? raw.cyclic_tolerance_ms : null,
+        // Unknown stays unknown here too: a server that says nothing about cyclicity has not claimed it.
+        lap_is_cyclic: typeof raw.lap_is_cyclic === "boolean" ? raw.lap_is_cyclic : undefined,
         solver_warnings: Array.isArray(raw.solver_warnings) ? raw.solver_warnings : [],
         outcome: raw.outcome,
         sector_times: parsedSectors,
-        max_speed_kmh: raw.max_speed_kmh ?? 0,
-        min_speed_kmh: raw.min_speed_kmh ?? 0,
-        avg_speed_kmh: raw.avg_speed_kmh ?? 0,
+        // Undefined when the wire omits it: the rows below drop a field the run did not produce
+        // rather than printing a zero the run never measured.
+        max_speed_kmh: typeof raw.max_speed_kmh === "number" ? raw.max_speed_kmh : undefined,
+        min_speed_kmh: typeof raw.min_speed_kmh === "number" ? raw.min_speed_kmh : undefined,
+        avg_speed_kmh: typeof raw.avg_speed_kmh === "number" ? raw.avg_speed_kmh : undefined,
         max_lat_g: raw.max_lat_g ?? raw.telemetry?.max_lat_g,
         max_long_g: raw.max_long_g,
         max_braking_g: raw.max_braking_g,
@@ -1583,8 +1527,9 @@ export default function LapSimPage() {
         front_lltd_estimated: raw.front_lltd_pct == null,
         min_rh_front_mm: raw.min_rh_front_mm ?? raw.telemetry?.min_rh_front_mm,
         min_rh_rear_mm: raw.min_rh_rear_mm ?? raw.telemetry?.min_rh_rear_mm,
-        bottoming_events_count: raw.bottoming_events_count ?? 0,
-        energy_used_kj: raw.energy_used_kj ?? 0,
+        bottoming_events_count:
+          typeof raw.bottoming_events_count === "number" ? raw.bottoming_events_count : undefined,
+        energy_used_kj: typeof raw.energy_used_kj === "number" ? raw.energy_used_kj : undefined,
         understeer_pct: raw.understeer_pct,
         trace: {
           s_m: Array.isArray(raw.trace?.s_m) ? raw.trace.s_m : (Array.isArray(raw.telemetry?.distances) ? raw.telemetry.distances : trackDistances),
@@ -1610,7 +1555,7 @@ export default function LapSimPage() {
         ggv_envelope: raw.ggv_envelope ?? raw.ggv,
         corner_opportunities: raw.corner_opportunities,
         setup_surface: raw.setup_surface ?? raw.telemetry?.setup_surface,
-        model_version: raw.model_version ?? "ApexSim-Contract",
+        model_version: modelVersionLabel(raw.model_version) ?? "",
       };
 
       // Top 3 Corner Opportunities for CSV mode
@@ -1690,7 +1635,7 @@ export default function LapSimPage() {
       setResult(simData);
       setLastRunAt(new Date().toLocaleString());
     } catch (e: any) {
-      setError(formatApiError(e, "Lap simulation failed"));
+      setRefusal(problemOf(e, "Lap simulation failed"));
     } finally {
       setRunning(false);
     }
@@ -1785,8 +1730,13 @@ export default function LapSimPage() {
   const s2Time = result?.sector_times?.[1] ?? null;
   const s3Time = result?.sector_times?.[2] ?? null;
   const lapIncomplete = result?.lap_completed === false;
+  // A 20 mm front ride-height floor belongs to the ground-effect aero map. This page's aero does
+  // not vary with ride height, so a lap under the floor is disclosed as a fact about the lap, not
+  // as an extrapolation of the figures beside it.
+  const aeroNotice = aeroExtrapolation(result?.trace?.ride_height_front_mm);
   // Wave 14 item 2: a non-converged solve is not a lap time either.
   const lapNotConverged = !!result && result.solver_converged === false;
+  const verdictUnknown = !!result && result.solver_converged == null;
   const solverWarnings: string[] = Array.isArray(result?.solver_warnings) ? result!.solver_warnings! : [];
 
   // Wave 14 item 4: motion ratios come from the active vehicle when it has them.
@@ -1814,13 +1764,28 @@ export default function LapSimPage() {
     }
   };
 
+  // The verdict, and the figure it was measured on. CONVERGED is only checkable if the page says what
+  // the cyclic residual was and how many passes it took to get there.
+  const closureDetail = (() => {
+    if (!result) return undefined;
+    const tol = result.cyclic_tolerance_ms;
+    const passes = result.cyclic_passes_used;
+    const passText = passes ? ` after ${passes} cyclic pass${passes === 1 ? "" : "es"}` : "";
+    const tolText = tol != null ? ` (tolerance ${tol} m/s)` : "";
+    if (result.closure_residual_ms == null) {
+      return `No cyclic closure is required or recorded for this run${passText}.`;
+    }
+    return `Cyclic closure residual |v(0) - v(end)| = ${result.closure_residual_ms.toFixed(4)} m/s${passText}${tolText}.`;
+  })();
   const cockpitStatus = !result
     ? { label: running ? "RUNNING" : "NOT RUN", tone: "idle" as const }
     : lapIncomplete
-      ? { label: "INCOMPLETE", tone: "bad" as const }
+      ? { label: "INCOMPLETE", tone: "bad" as const, title: closureDetail }
       : lapNotConverged
-        ? { label: "NOT CONVERGED", tone: "warn" as const }
-        : { label: "CONVERGED", tone: "ok" as const };
+        ? { label: "NOT CONVERGED", tone: "warn" as const, title: closureDetail }
+        : verdictUnknown
+          ? { label: "NO VERDICT", tone: "idle" as const, title: result.verdict_basis }
+          : { label: "CONVERGED", tone: "ok" as const, title: closureDetail };
 
   const numberValue = (id: string): CockpitNumber | null => {
     switch (id) {
@@ -1834,11 +1799,16 @@ export default function LapSimPage() {
               ? "INCOMPLETE"
               : lapNotConverged
                 ? "NOT CONVERGED"
-                : formatLapTime(result.lap_time_s),
+                : formatLapTime(result.lap_time_s ?? undefined),
           tone: !result ? "plain" : !lapIncomplete && !lapNotConverged ? "ok" : "bad",
         };
       case "lapsim.number.top_speed":
-        return { id, label: "Top Speed", value: result ? result.max_speed_kmh.toFixed(0) : "Not run", unit: "km/h" };
+        return {
+          id,
+          label: "Top Speed",
+          value: result?.max_speed_kmh != null ? result.max_speed_kmh.toFixed(0) : result ? "Not available" : "Not run",
+          unit: "km/h",
+        };
       case "lapsim.number.max_lat_g":
         return {
           id,
@@ -1885,12 +1855,22 @@ export default function LapSimPage() {
           unit: "mm",
         };
       case "lapsim.number.energy":
-        return { id, label: "Mechanical Energy", value: result ? result.energy_used_kj.toFixed(0) : "Not run", unit: "kJ" };
+        return {
+          id,
+          label: "Mechanical Energy",
+          value: result?.energy_used_kj != null ? result.energy_used_kj.toFixed(0) : result ? "Not available" : "Not run",
+          unit: "kJ",
+        };
       case "lapsim.number.bottoming":
         return {
           id,
           label: "Bottoming Events",
-          value: result ? `${result.bottoming_events_count ?? 0}` : "Not run",
+          value:
+            result && result.bottoming_events_count != null
+              ? String(result.bottoming_events_count)
+              : result
+                ? "Not available"
+                : "Not run",
           tone: result && (result.bottoming_events_count ?? 0) > 0 ? "warn" : "ok",
         };
       default:
@@ -1908,6 +1888,9 @@ export default function LapSimPage() {
   // The right-hand column: what the run produced, then the exact setup it ran on.
   // Every value comes from the run response or the config that was sent to the solver.
   const lapsimNumbersRows = [
+    // The number behind the CONVERGED pill, on the page rather than only in a hover.
+    kpiRow("Closure residual", result ? num(result.closure_residual_ms, 4) : null, "m/s"),
+    kpiRow("Cyclic passes", result && result.cyclic_passes_used ? String(result.cyclic_passes_used) : null),
     kpiRow("Sector 1", num(s1Time), "s"),
     kpiRow("Sector 2", num(s2Time), "s"),
     kpiRow("Sector 3", num(s3Time), "s"),
@@ -1926,7 +1909,10 @@ export default function LapSimPage() {
     ),
     kpiRow("Min ride height F", result?.min_rh_front_mm != null ? num(result.min_rh_front_mm) : null, "mm"),
     kpiRow("Min ride height R", result?.min_rh_rear_mm != null ? num(result.min_rh_rear_mm) : null, "mm"),
-    kpiRow("Bottoming events", result ? `${result.bottoming_events_count ?? 0}` : null),
+    kpiRow(
+      "Bottoming events",
+      result && result.bottoming_events_count != null ? String(result.bottoming_events_count) : null,
+    ),
     kpiRow("Mechanical energy", result ? num(result.energy_used_kj, 0) : null, "kJ"),
     kpiRow("Understeer", result?.understeer_pct != null ? num(result.understeer_pct) : null, "%"),
     kpiRow("Mass", num(cfg.mass, 0), "kg"),
@@ -1935,9 +1921,9 @@ export default function LapSimPage() {
     kpiRow("Brake bias front", num(cfg.brake_bias_front, 0), "%"),
     kpiRow("Wheelbase", num(cfg.wheelbase, 2), "m"),
     kpiRow("CG height", num(cfg.h_cog, 2), "m"),
-    kpiRow("Downforce Cl", num(cfg.cl, 2)),
-    kpiRow("Drag Cd", num(cfg.cd, 2)),
-    kpiRow("Aero balance front", num(cfg.aero_balance_front, 0), "%"),
+    kpiRow("Downforce Cl (assumed)", num(cfg.cl, 2)),
+    kpiRow("Drag Cd (assumed)", num(cfg.cd, 2)),
+    kpiRow("Aero balance front (assumed)", num(cfg.aero_balance_front, 0), "%"),
     kpiRow("Front spring", num(cfg.front_spring_rate, 0), "N/mm"),
     kpiRow("Rear spring", num(cfg.rear_spring_rate, 0), "N/mm"),
     kpiRow("Front ARB", num(cfg.front_arb, 0), "N/mm"),
@@ -1998,7 +1984,7 @@ export default function LapSimPage() {
                 ? `Setup A Pinned (${
                     typeof pinnedBaseline.lap.lap_time_s === "number" && Number.isFinite(pinnedBaseline.lap.lap_time_s)
                       ? `${pinnedBaseline.lap.lap_time_s.toFixed(3)}s`
-                      : "Pinned"
+                      : "no lap time"
                   })`
                 : "Pin as Baseline (Setup A)"}
             </button>
@@ -2021,10 +2007,25 @@ export default function LapSimPage() {
           <>
             <ReferenceLapCard circuitId={selectedCircuitId} custom={trackInputTab !== "preset"} />
             <VerdictRail
-              status={!result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : "VERIFIED"}
-              statusLabel={
-                !result ? undefined : lapIncomplete ? "LAP INCOMPLETE" : lapNotConverged ? "NOT CONVERGED" : "CONVERGED"
+              // The rail is the card people read first, so it carries the same three states as the pill:
+              // a run that states no verdict must not fall through to VERIFIED here either. NO_VERDICT is
+              // its own state rather than NOT_RUN, because VerdictRail reads NOT_RUN as "nothing ran" and
+              // would tell the reader that on a run that did run.
+              status={
+                !result ? null : lapIncomplete ? "FAILED" : lapNotConverged ? "WARNING" : verdictUnknown ? "NO_VERDICT" : "VERIFIED"
               }
+              statusLabel={
+                !result
+                  ? undefined
+                  : lapIncomplete
+                    ? "LAP INCOMPLETE"
+                    : lapNotConverged
+                      ? "NOT CONVERGED"
+                      : verdictUnknown
+                        ? "NO VERDICT"
+                        : "CONVERGED"
+              }
+              statusDetail={verdictUnknown ? result?.verdict_basis : undefined}
               solverVersion={result?.model_version ?? "QSS Lap Sim v1"}
               runId={null}
               heroes={[
@@ -2046,7 +2047,10 @@ export default function LapSimPage() {
                 },
                 {
                   label: "Bottoming Events",
-                  value: result ? `${result.bottoming_events_count ?? 0}` : null,
+                  value:
+                    result && result.bottoming_events_count != null
+                      ? String(result.bottoming_events_count)
+                      : null,
                 },
               ]}
             />
@@ -2067,9 +2071,15 @@ export default function LapSimPage() {
                   <dd className="text-right font-mono text-gray-100 break-words">{trackInputLabel}</dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
-                  <dt className="text-gray-400">Elevation (Spa)</dt>
+                  {/* The control is called what it does; which circuits have a profile is a fact
+                      about the circuit, so it is stated rather than baked into the label. */}
+                  <dt className="text-gray-400">Elevation</dt>
                   <dd className="font-mono text-gray-100">
-                    {selectedCircuitId === "spa" ? (includeElevation ? "Enabled" : "Off") : "No elevation data"}
+                    {selectedCircuitId === "spa"
+                      ? includeElevation
+                        ? "Enabled"
+                        : "Off"
+                      : "No elevation profile for this circuit"}
                   </dd>
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
@@ -2120,7 +2130,8 @@ export default function LapSimPage() {
                   ))}
                 </div>
                 {trackInputTab === "preset" && (
-                  <div className="grid grid-cols-2 gap-1">
+                  <>
+                    <div className="grid grid-cols-2 gap-1">
                     {CHAMPIONSHIP_CIRCUITS.map((c) => (
                       <button
                         key={c.id}
@@ -2136,6 +2147,17 @@ export default function LapSimPage() {
                       </button>
                     ))}
                   </div>
+                  {/* Where the radii come from, shown only for a circuit that has a published
+                      set. The FSAE layout is ours, so it has nothing to cite and shows nothing. */}
+                  {activeCircuit.radiiSource && (
+                    <p
+                      data-testid="lapsim-corner-radii-source"
+                      className="mt-1 text-xs leading-snug text-zinc-500"
+                    >
+                      {activeCircuit.radiiSource}
+                    </p>
+                  )}
+                  </>
                 )}
                 {trackInputTab === "custom" && (
                   <div className="flex items-center justify-between gap-2 font-mono text-xs">
@@ -2186,6 +2208,29 @@ export default function LapSimPage() {
         }
         numbersColumn={{
           rows: lapsimNumbersRows,
+          // The column keeps every number the run produced and says what they are. The banner
+          // above is read once and scrolled past; the caveat has to travel with the rows, and it
+          // covers a lap that did not finish as well as one that did not converge. The aero
+          // sentence is not conditional on the run: the aero inputs are assumptions whether or
+          // not the lap closed.
+          note:
+            [
+              result
+                ? numbersNote({
+                    // A server that says nothing about convergence has not claimed it failed.
+                    converged:
+                      typeof result.solver_converged === "boolean" ? result.solver_converged : null,
+                    completed: result.lap_completed !== false,
+                    // The wire's own verdict on cyclicity, undefined when the server said nothing.
+                    cyclic: result.lap_is_cyclic,
+                    closure_residual_ms: result.closure_residual_ms,
+                    cyclic_passes_used: result.cyclic_passes_used,
+                  })
+                : undefined,
+              aeroAssumptionNote(cfg),
+            ]
+              .filter(Boolean)
+              .join(" ") || undefined,
           allInputs: (
             <div className="space-y-2.5">
               <Section title="Vehicle & Drivetrain">
@@ -2237,6 +2282,10 @@ export default function LapSimPage() {
             </Link>
           </div>
 
+          {refusal && (
+            <RefusalBanner problem={refusal} hasResults={Boolean(result)} testId="lapsim-solve-refused" />
+          )}
+
           {error && (
             <div className="flex items-start gap-2 rounded border border-red-900/50 bg-red-950/40 p-2.5">
               <AlertCircle size={12} className="mt-0.5 flex-shrink-0 text-red-400" />
@@ -2253,7 +2302,8 @@ export default function LapSimPage() {
           {result && lapNotConverged && !lapIncomplete && (
             <div className="flex items-center gap-2 rounded border border-white/15 bg-panel px-3 py-2 font-mono text-xs font-bold text-zinc-200">
               <AlertTriangle size={12} className="shrink-0 text-zinc-400" />
-              SOLVER NOT CONVERGED - the cyclic boundary never closed, so this is not a converged lap time.
+              SOLVER NOT CONVERGED - the cyclic boundary never closed. The numbers below describe this
+              run; they are not a lap.
             </div>
           )}
           {result && solverWarnings.length > 0 && (
@@ -2277,6 +2327,14 @@ export default function LapSimPage() {
               Generated by the local lap model - NOT measured telemetry. It can preview a lap; it cannot produce an R2 or a CORRELATED verdict.
             </div>
           )}
+          {result && aeroNotice.sentence && (
+            <div
+              className="rounded border border-amber-500/40 bg-amber-950/40 px-3 py-1.5 font-mono text-xs text-amber-200"
+              data-testid="aero-extrapolation-banner"
+            >
+              {aeroNotice.sentence}
+            </div>
+          )}
           {result && !lapIncomplete && (result.bottoming_events_count ?? 0) > 0 && (
             <div className="flex items-center gap-2 rounded border border-red-500/40 bg-red-950/60 px-3 py-2 font-mono text-xs font-bold text-red-300">
               BOTTOMING DETECTED - {result.bottoming_events_count} event(s). Increase ride height or bump-stop rate.
@@ -2297,6 +2355,16 @@ export default function LapSimPage() {
           {result && (
             <div className="rounded border border-white/10 bg-panel px-3 py-1 font-mono text-xs text-zinc-300">
               QSS aero/tire baseline - verify against track telemetry before committing setup changes.
+            </div>
+          )}
+          {result && (
+            <div
+              className="rounded border border-white/10 bg-panel px-3 py-1 font-mono text-xs text-zinc-300"
+              data-testid="lapsim-aero-model-note"
+            >
+              Aero on this page is one constant CL/CD pair with ride-height sensitivity off by default, plus
+              an optional nonlinear ground-effect branch. Downforce here does not follow ride height, and no
+              figure on this page comes from the ride-height-coupled map.
             </div>
           )}
 
@@ -2695,8 +2763,12 @@ export default function LapSimPage() {
                   <section data-testid="terrain-section" className="flex flex-col gap-2 border border-white/10 bg-carbon p-3">
                     <label className="flex items-center gap-2 text-xs text-zinc-300">
                       <input type="checkbox" checked={includeElevation} disabled={selectedCircuitId !== "spa"} onChange={(e) => setIncludeElevation(e.target.checked)} className="accent-[#C8F04B]" />
-                      Include Elevation (Spa)
-                      <span className="text-xs text-zinc-400">{selectedCircuitId !== "spa" ? "Only Spa has elevation data." : "Applies on the next run. Also changes the grade term, so lap time changes."}</span>
+                      Include Elevation
+                      <span className="text-xs text-zinc-400">
+                        {selectedCircuitId !== "spa"
+                          ? "Only Spa sends an elevation profile today, so this circuit has none."
+                          : "Applies on the next run. Also changes the grade term, so lap time changes."}
+                      </span>
                     </label>
                     <TerrainElevation3D trace={result.trace as any} />
                   </section>

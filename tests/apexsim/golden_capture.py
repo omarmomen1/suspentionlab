@@ -21,10 +21,18 @@ from suspensionlab.apexsim.track_3d import elevation_circuit, flat_skidpad
 
 
 def _h(a) -> str:
-    return hashlib.sha256(np.ascontiguousarray(np.asarray(a, dtype=np.float64)).tobytes()).hexdigest()
+    # Rounded before hashing, so the digest is comparable across machines and interpreters.
+    # It was not, and the consequence was that the record was skipped wherever the capture
+    # environment differed: CI runs 3.11, the file was captured on 3.10, so the array hashes had
+    # never run in CI. Float libraries differ in the last bit (~1e-16 relative); rounding to 9
+    # decimals absorbs that and still catches every change a physics fix produces.
+    arr = np.round(np.ascontiguousarray(np.asarray(a, dtype=np.float64)), 9) + 0.0
+    return hashlib.sha256(arr.tobytes()).hexdigest()
 
 
-def capture() -> dict:
+def capture(previous: dict = None, reason: str = "") -> dict:
+    """Capture the golden. `previous` is the committed file, so a recapture can record what moved."""
+    previous = previous or {}
     tires = reference_tires()
     rack = reference_front_kinematics()
     out = {"_env": {"machine": platform.machine(), "numpy": np.__version__.split(".")[0] + "." + np.__version__.split(".")[1], "python": platform.python_version_tuple()[0] + "." + platform.python_version_tuple()[1]}}
@@ -36,8 +44,14 @@ def capture() -> dict:
             except Exception as exc:  # a refusal is also a golden outcome
                 out[f"{pid}|{tname}"] = {"error": type(exc).__name__, "message": str(exc)[:200]}
                 continue
-            out[f"{pid}|{tname}"] = {
+            key = f"{pid}|{tname}"
+            prior = previous.get(key) or {}
+            prior_lap = prior.get("lap_time_s")
+            changed = prior_lap is not None and repr(r.lap_time_s) != prior_lap
+            out[key] = {
                 "lap_time_s": repr(r.lap_time_s),
+                "previous_lap_time_s": prior_lap if changed else prior.get("previous_lap_time_s"),
+                "reason": reason if changed else prior.get("reason", ""),
                 "run_hash": r.run_hash,
                 "manifest_run_hash": manifest.run_hash(),
                 "passes_used": r.passes_used,
@@ -54,4 +68,8 @@ def capture() -> dict:
 
 
 if __name__ == "__main__":
-    print(json.dumps(capture(), indent=2, sort_keys=True))
+    import pathlib
+    path = pathlib.Path(__file__).parent / "golden" / "engine_defaults.json"
+    prior = json.loads(path.read_text()) if path.is_file() else {}
+    reason = " ".join(sys.argv[1:])
+    print(json.dumps(capture(previous=prior, reason=reason), indent=2, sort_keys=True))

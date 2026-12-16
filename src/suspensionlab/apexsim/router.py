@@ -30,6 +30,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from suspensionlab.apexsim.conservation import run_vehicle_damper_pulse_check
 from suspensionlab.apexsim.lap_engine import ApexLapEngine, LapConfig, LapResult
+from suspensionlab.apexsim.model_limits import aero_model_range_report
 from suspensionlab.apexsim.presets import vehicle_presets
 from suspensionlab.apexsim.rack_kinematics import RackSweepKinematics, reference_front_kinematics
 from suspensionlab.apexsim.sensitivity import (
@@ -38,6 +39,7 @@ from suspensionlab.apexsim.sensitivity import (
 )
 from suspensionlab.apexsim.telemetry_diagnosis import TelemetryError, diagnose, parse_csv
 from suspensionlab.apexsim.tire_model import TireModel, reference_tires
+from suspensionlab.apexsim.corner_labels import labels_the_run_supports
 from suspensionlab.apexsim.track_3d import Track3D, reference_tracks
 from suspensionlab.apexsim.truth_registry import (
     AeroMapSpec,
@@ -47,6 +49,9 @@ from suspensionlab.apexsim.truth_registry import (
 )
 from suspensionlab.apexsim.why_chain import WhyChainError, compare_setups
 from suspensionlab.backend.security.auth import UserContext, require_plan, verify_api_key
+from suspensionlab.backend.core.compute_governance import (
+    simulation_quota_admission_sync,
+)
 from suspensionlab.backend.security.rate_limit import RateLimiter
 from suspensionlab.shared.models import PlanTier
 
@@ -70,6 +75,39 @@ _COMPUTE_DEPENDENCIES = [
     Depends(RateLimiter("rate_limit_simulate")),
     Depends(require_plan(PlanTier.PRO)),
 ]
+
+# The monthly simulation cap, the same one the v1 solver routes enforce: same table, same
+# sentence, same accounting. It applies to the three endpoints that run the engine - /simulate,
+# /compare and /sensitivity - and not to /tire/parse or /telemetry/diagnose, which parse a file
+# and align a trace and run no solver. Being plan-gated PRO was not the same thing as being
+# capped: a PRO account at its monthly limit kept running ApexSim, and the runs were not counted.
+#
+# It is declared on the SUB-ROUTER rather than on each handler, so a route added to this surface
+# later inherits the cap instead of having to remember it, and so the refusal resolves before the
+# body is validated rather than after. That ordering is the whole point: a request refused for
+# quota must not be parsed, and must not reach the engine.
+_compute_router = APIRouter(
+    tags=["ApexSim 2.0 compute"],
+    dependencies=[*_COMPUTE_DEPENDENCIES, Depends(simulation_quota_admission_sync)],
+)
+
+#: The endpoints on this surface that parse or align rather than solve: plan-gated and rate-limited
+#: like the rest, and deliberately not charged against the monthly simulation quota.
+_parse_router = APIRouter(
+    tags=["ApexSim 2.0 parse"],
+    dependencies=_COMPUTE_DEPENDENCIES,
+)
+
+#: What the capped routes declare, so the refusal is in the contract and not only in the code.
+_QUOTA_RESPONSES = {
+    402: {
+        "description": (
+            "Monthly simulation quota reached. Terminal until the plan is upgraded, simulation "
+            "credits are bought, or the month rolls over - do not retry it. The body names the "
+            "count, the cap, the plan and the month."
+        )
+    },
+}
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -339,8 +377,15 @@ def _run_payload(
 ) -> dict:
     validation = manifest.validate_manifest()
     track_dict = track.to_dict(max_profile_nodes=400)
+    # A label prints only where this run actually slows down for it. The reference tracks place their
+    # labels at declared lap fractions rather than at derived corner positions, so without this a label
+    # can name a corner the run does not have - see apexsim/corner_labels.py for the measured case.
+    labels_kept, _labels_dropped = labels_the_run_supports(
+        track_dict["corner_labels"], result.track_s_m, result.speed_profile
+    )
     return {
         "run": result.to_contract_dict(),
+        "aero_model_range": aero_model_range_report(result, manifest),
         "truth_manifest": {
             "vehicle": manifest.to_dict(),
             "validation": validation.to_dict(),
@@ -352,7 +397,7 @@ def _run_payload(
             "source_ref": track.source_ref,
             "length_m": track.length_m,
             "sector_splits": track_dict["sector_splits"],
-            "corner_labels": track_dict["corner_labels"],
+            "corner_labels": labels_kept,
             "s_m": track_dict["profile"]["s_m"],
             "x_m": track_dict["profile"]["x_m"],
             "y_m": track_dict["profile"]["y_m"],
@@ -392,7 +437,7 @@ def get_presets() -> dict:
     }
 
 
-@router.post("/simulate", dependencies=_COMPUTE_DEPENDENCIES)
+@_compute_router.post("/simulate", responses=_QUOTA_RESPONSES)
 def simulate(payload: SimulateRequest) -> dict:
     manifest = _resolve_vehicle(payload.vehicle)
     track = _resolve_track(payload.track)
@@ -456,7 +501,7 @@ def _damper_work_loop(result: LapResult, manifest: VehicleTruthManifest, track: 
     return {"available": True, "corners": loops}
 
 
-@router.post("/compare", dependencies=_COMPUTE_DEPENDENCIES)
+@_compute_router.post("/compare", responses=_QUOTA_RESPONSES)
 def compare(payload: CompareRequest) -> dict:
     manifest = _resolve_vehicle(payload.vehicle)
     track = _resolve_track(payload.track)
@@ -472,7 +517,7 @@ def compare(payload: CompareRequest) -> dict:
     return result.to_dict()
 
 
-@router.post("/sensitivity", dependencies=_COMPUTE_DEPENDENCIES)
+@_compute_router.post("/sensitivity", responses=_QUOTA_RESPONSES)
 def sensitivity(payload: SensitivityRequest) -> dict:
     manifest = _resolve_vehicle(payload.vehicle)
     track = _resolve_track(payload.track)
@@ -501,7 +546,7 @@ def sensitivity(payload: SensitivityRequest) -> dict:
     return payload_out
 
 
-@router.post("/tire/parse", dependencies=_COMPUTE_DEPENDENCIES)
+@_parse_router.post("/tire/parse")
 def tire_parse(payload: TireParseRequest) -> dict:
     try:
         tire = TireModel.from_tir(
@@ -536,7 +581,7 @@ def tire_parse(payload: TireParseRequest) -> dict:
     }
 
 
-@router.post("/telemetry/diagnose", dependencies=_COMPUTE_DEPENDENCIES)
+@_parse_router.post("/telemetry/diagnose")
 def telemetry_diagnose(payload: DiagnoseRequest) -> dict:
     csv_bytes = len(payload.telemetry_csv.encode("utf-8"))
     if csv_bytes > _MAX_TELEMETRY_CSV_BYTES:
@@ -564,3 +609,7 @@ def telemetry_diagnose(payload: DiagnoseRequest) -> dict:
     except TelemetryError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from None
     return diagnosis.to_dict()
+
+
+router.include_router(_compute_router)
+router.include_router(_parse_router)

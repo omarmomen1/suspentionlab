@@ -19,6 +19,7 @@ Evaluates:
 """
 
 import os
+import re
 import sys
 import math
 import json
@@ -48,6 +49,54 @@ DATA_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"
 # Deliverables paths
 BLIND_VALIDATION_JSON = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "phase3e_blind_validation.json"))
 GENERALIZATION_MATRIX_JSON = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "phase3e_generalization_matrix.json"))
+
+# The recorded status lives in the Phase 3E documents (bc5b4e7c): the documents are the only
+# source, and this producer must not keep a second copy that drifts out of step with them. It is
+# read at run time rather than carried as a literal here.
+RECORDED_STATUS_DOCS = (
+    "docs/phase3e_blind_validation_report.md",
+    "docs/phase3e_epistemic_validation_matrix.md",
+)
+REPO_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+
+
+def recorded_historical_status() -> str:
+    """The Phase 3E status as the documents record it, read from the document itself."""
+    for name in RECORDED_STATUS_DOCS:
+        path = os.path.join(REPO_ROOT, name)
+        if not os.path.exists(path):
+            continue
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if "as recorded in this document" not in line:
+                    continue
+                match = re.search(r"`([A-Z][A-Z ]+)`", line)
+                if match:
+                    return match.group(1).strip()
+    raise RuntimeError(
+        "no Phase 3E document records the status this matrix has to carry; refusing to write a "
+        "historical reading with nothing behind it"
+    )
+
+
+def write_json_atomic(path: str, payload: Any) -> None:
+    """Write a JSON deliverable so a failure leaves the old file, never a truncated one.
+
+    Opening the destination for writing before the payload exists is what turned a KeyError into
+    an empty deliverable: the file was created, truncated to zero bytes, and the exception left it
+    that way. An existence check then passes on nothing at all, and only a non-empty assertion
+    catches it. The payload is built first, written to a sibling temporary, and renamed into place.
+    """
+    tmp = f"{path}.tmp-{os.getpid()}"
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(payload, f, indent=2)
+        os.replace(tmp, path)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.unlink(tmp)
+        raise
+
 INPUT_INDEPENDENCE_JSON = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "phase3e_input_independence.json"))
 
 BLIND_VALIDATION_MD = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "docs", "phase3e_blind_validation_report.md"))
@@ -430,8 +479,9 @@ def run_phase3e_blind_evaluation():
         # The baseline cannot be reproduced - 9 of the 11 integrity-ledger entries no longer
         # match, the artifacts embed generation timestamps, and the original bytes were never
         # stored - so a fresh run of this script records a historical reading, not a live pass.
-        "overall_phase3e_status": "RETIRED / UNVERIFIABLE (historical baseline superseded)",
-        "historical_phase3e_status_as_recorded_2026_09_23": "PASS WITH FINDINGS"
+        "overall_phase3e_status": "RETIRED / UNVERIFIABLE (historical baseline superseded)"
+        # The recorded status is not repeated here. It lives in the two Phase 3E documents, which say
+        # when it was recorded; a copy in this script would be a second source for the same fact.
     }
 
     print("\nExecuting blind simulations across all 5 unseen maneuvers...")
@@ -735,22 +785,25 @@ def run_phase3e_blind_evaluation():
     print("\nWriting Phase 3E deliverable artifacts...")
 
     os.makedirs(os.path.dirname(BLIND_VALIDATION_JSON), exist_ok=True)
-    with open(BLIND_VALIDATION_JSON, "w", encoding="utf-8") as f:
-        json.dump(results_data, f, indent=2)
+
+    # Each payload is built before its file is touched, so a raise leaves the previous deliverable
+    # intact rather than an empty one. The historical status comes from the documents.
+    matrix_payload = {
+        "timestamp_iso": results_data["metadata"]["timestamp_iso"],
+        "dataset_sha256": dataset_sha,
+        "preregistered_criteria": preregistered_criteria,
+        "classifications": final_classifications,
+        "overall_status": results_data["overall_phase3e_status"],
+        "historical_status_as_recorded_2026_09_23": recorded_historical_status(),
+    }
+
+    write_json_atomic(BLIND_VALIDATION_JSON, results_data)
     print(f"  -> Saved {BLIND_VALIDATION_JSON}")
 
-    with open(GENERALIZATION_MATRIX_JSON, "w", encoding="utf-8") as f:
-        json.dump({
-            "timestamp_iso": results_data["metadata"]["timestamp_iso"],
-            "dataset_sha256": dataset_sha,
-            "preregistered_criteria": preregistered_criteria,
-            "classifications": final_classifications,
-            "overall_status": results_data["overall_phase3e_status"]
-        }, f, indent=2)
+    write_json_atomic(GENERALIZATION_MATRIX_JSON, matrix_payload)
     print(f"  -> Saved {GENERALIZATION_MATRIX_JSON}")
 
-    with open(INPUT_INDEPENDENCE_JSON, "w", encoding="utf-8") as f:
-        json.dump(results_data["input_independence_proof"], f, indent=2)
+    write_json_atomic(INPUT_INDEPENDENCE_JSON, results_data["input_independence_proof"])
     print(f"  -> Saved {INPUT_INDEPENDENCE_JSON}")
 
     # Generate Markdown Reports

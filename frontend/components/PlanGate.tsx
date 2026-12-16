@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { signInHref } from "../lib/signInHref";
 import { claimAccessChip, releaseAccessChip } from "../lib/compactAccessChip";
+import { PRICING_PATH, resolvePurchaseLink } from "../lib/gumroadLinks";
 
 interface PlanGateProps {
   required: "PRO" | "ENTERPRISE";
@@ -28,7 +29,11 @@ const PLAN_COPY = {
     // anyone can buy, so it never appears on a badge.
     badge: "TEAM PASS",
     color: "text-signal border-signal/30 bg-black/30",
-    desc: "This capability is included with Team Pass ($499 per seat/yr) for institutional setup lineage and signed approvals.",
+    // What the Team Pass adds, not what it repeats. Everything Pro Engineer includes is
+    // included here too - TEAM_PASS is the ENTERPRISE tier, one level above PRO in
+    // PLAN_LEVELS (backend/security/auth.py:27-33) - so listing Pro's own capabilities
+    // back at a Pro buyer tells them they are missing something they already pay for.
+    desc: "Team Pass ($499 per seat/yr) adds seats and a shared workspace on top of everything in Pro Engineer.",
   },
 };
 
@@ -52,6 +57,34 @@ const PRO_DELIVERABLES = [
     code: "04",
     title: "PDF Report & MATLAB Exports",
     detail: "Sign-off engineering dossiers, kinematics CSV/JSON & MAT-compatible outputs",
+  },
+];
+
+/**
+ * What the code actually gates above Pro. Each line is a gate, not a brochure claim:
+ * creating a team and managing its seats needs the ENTERPRISE plan (api/routes/teams_routes.py:68,
+ * set by the team product in billing_routes.py:243); the decision ledger and signed approvals sit
+ * behind require_plan(ENTERPRISE) (api/routes/decision_routes.py:36); and the CAE interop exports -
+ * FMU, Simulink, Adams - behind it too (api/routes/export_routes.py:49, 96, 151).
+ *
+ * Everything in PRO_DELIVERABLES is included at this tier as well, because the tier is one level
+ * above PRO, so it is deliberately not repeated here.
+ */
+const TEAM_DELIVERABLES = [
+  {
+    code: "01",
+    title: "Seats & Shared Workspace",
+    detail: "Invite engineers, share setups and keep one workspace lineage across the team",
+  },
+  {
+    code: "02",
+    title: "Signed Approvals & Decision Ledger",
+    detail: "Approval state, decision timeline and the reconstruction trail an institution signs off on",
+  },
+  {
+    code: "03",
+    title: "CAE Interop Exports",
+    detail: "FMU, Simulink and MSC Adams export of the model you have built",
   },
 ];
 
@@ -83,8 +116,36 @@ export function CheckingPanel({ signIn, initialElapsedMs = 0 }: { signIn: string
   );
 }
 
+/**
+ * Copy rule for this component: it is shared by every studio, so it never reads the pathname to pick a
+ * sentence. When one page needs words the others cannot honestly say, the page passes them in - see
+ * docs/ui-copy-rules.md, which also covers why a string may only be as specific as the state behind it.
+ */
+const UPGRADE_CTA_CLASS =
+  "inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors";
+
+/**
+ * The upgrade button. It links out to Gumroad only when the resolver returned a
+ * checkout this button is allowed to sell; /pricing renders as an internal link so
+ * a buyer is never sent to a listing that cannot honour the purchase.
+ */
+function PurchaseLink({ href, label }: { href: string; label: string }) {
+  if (href === PRICING_PATH) {
+    return (
+      <Link href={PRICING_PATH} className={UPGRADE_CTA_CLASS}>
+        {label}
+      </Link>
+    );
+  }
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className={UPGRADE_CTA_CLASS}>
+      {label}
+    </a>
+  );
+}
+
 export default function PlanGate({ required, children, overlay = false, compact = false, feature }: PlanGateProps) {
-  const { user, loading, entitlement, retryEntitlement } = useAuth();
+  const { user, loading, entitlement, entitlementOutcome, sessionExpired, retryEntitlement } = useAuth();
   const pathname = usePathname();
   const signIn = signInHref(pathname);
   // One chip per page: the first compact gate to render owns it, the rest stay quiet.
@@ -92,12 +153,39 @@ export default function PlanGate({ required, children, overlay = false, compact 
   const ownsChip = claimAccessChip(pathname ?? "", chipId.current);
   useEffect(() => () => releaseAccessChip(pathname ?? "", chipId.current), [pathname]);
   const requiredLevel = PLAN_LEVELS[required] ?? 1;
+  // Fail closed: a purchase button renders a checkout only when the configured
+  // product is one the API can honour for that button, otherwise it goes to
+  // /pricing. The team button sells Team Pass per seat, so the ten-seat fixed
+  // bundle is refused even though the server table knows it.
+  const proCheckoutHref = resolvePurchaseLink("pro", process.env.NEXT_PUBLIC_GUMROAD_PRO_URL);
+  const teamCheckoutHref = resolvePurchaseLink("team", process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL);
   // A paywall is only allowed after the server has actually answered. An unresolved or
   // failed entitlement check is not an answer: a paying customer must never be shown
   // "PRO REQUIRED" because a request was slow or the check fell over.
   const state = gateState(entitlement ?? (loading ? "loading" : "ready"), user, requiredLevel);
 
+  // A "failed" check is two different answers, and the card may only describe the one it got.
+  // "session-expired" means the server answered - 401, and the refresh could not restore it - so
+  // saying "the access check did not come back" is false. That case says the session ended and
+  // offers the way back in. "unanswered" (a 5xx, a proxy error, a dropped connection) is the case
+  // the original sentence was written for, and it keeps it word for word.
+  const sessionEnded = state === "retry" && entitlementOutcome === "session-expired";
   if (state === "retry") {
+    // One layer, not two: while the Session expired modal is open it is the thing that says the
+    // session ended and it carries the action, so the card behind it stays out of the way.
+    if (sessionEnded && sessionExpired) return null;
+    if (compact && sessionEnded) {
+      if (!ownsChip) return null;
+      return (
+        <Link
+          href={signIn}
+          data-testid="plan-gate-session-ended-chip"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-signal/40 bg-signal/10 text-xs font-semibold text-signal hover:bg-signal/20"
+        >
+          Session ended. Sign in.
+        </Link>
+      );
+    }
     if (compact) {
       if (!ownsChip) return null;
       return (
@@ -109,6 +197,37 @@ export default function PlanGate({ required, children, overlay = false, compact 
         >
           Check access again
         </button>
+      );
+    }
+    if (sessionEnded) {
+      return (
+        <div
+          role="status"
+          aria-live="polite"
+          data-testid="plan-gate-session-ended"
+          className="my-8 mx-auto max-w-xl rounded-2xl bg-[#0e0f14] border border-signal/30 p-6 text-center space-y-3"
+        >
+          <p className="text-sm font-semibold text-white">Your session has ended</p>
+          <p className="text-xs text-slate-300 leading-relaxed">
+            The server answered, and it does not recognise this session any more, so this page cannot say
+            whether {feature ? `"${feature}"` : "it"} is on your account. Signing in again lets you carry on.
+            Nothing on your plan has changed.
+          </p>
+          <Link
+            href={signIn}
+            data-testid="plan-gate-session-ended-signin"
+            className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-signal text-carbon border border-signal text-xs font-bold tracking-wide hover:bg-[#d6f56e] transition-colors"
+          >
+            Sign in again
+          </Link>
+          <p className="text-xs text-slate-500">
+            Still failing after signing in? Your plan is on{" "}
+            <Link href="/settings#billing" className="underline hover:text-slate-300">
+              settings
+            </Link>
+            .
+          </p>
+        </div>
       );
     }
     return (
@@ -234,7 +353,7 @@ export default function PlanGate({ required, children, overlay = false, compact 
       <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">{copy.desc}</p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-        {PRO_DELIVERABLES.map((item) => (
+        {(required === "ENTERPRISE" ? TEAM_DELIVERABLES : PRO_DELIVERABLES).map((item) => (
           <div
             key={item.code}
             className="p-3 rounded-xl bg-[#090a0e] border border-[#1d202b] space-y-1"
@@ -252,39 +371,9 @@ export default function PlanGate({ required, children, overlay = false, compact 
 
       <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-white/[0.06]">
         {required === "ENTERPRISE" ? (
-          process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL ? (
-            <a
-              href={process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-            >
-              Unlock Team Pass ($499 per seat/yr) -&gt;
-            </a>
-          ) : (
-            <Link
-              href="/pricing"
-              className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-            >
-              Unlock Team Pass ($499 per seat/yr) -&gt;
-            </Link>
-          )
-        ) : process.env.NEXT_PUBLIC_GUMROAD_PRO_URL ? (
-          <a
-            href={process.env.NEXT_PUBLIC_GUMROAD_PRO_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-          >
-            Unlock Pro Pass on Gumroad ($79/mo) -&gt;
-          </a>
+          <PurchaseLink href={teamCheckoutHref} label="Unlock Team Pass ($499 per seat/yr) ->" />
         ) : (
-          <Link
-            href="/pricing"
-            className="inline-flex items-center justify-center px-5 py-2.5 rounded-xl bg-signal hover:bg-[#d6f56e] text-carbon border border-signal text-xs font-bold tracking-wide transition-colors"
-          >
-            Unlock Pro Pass on Gumroad ($79/mo) -&gt;
-          </Link>
+          <PurchaseLink href={proCheckoutHref} label="Unlock Pro Pass on Gumroad ($79/mo) ->" />
         )}
         {!user && (
           <Link

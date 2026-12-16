@@ -85,6 +85,23 @@ export async function tryRefreshSession(): Promise<boolean> {
   return apiRefreshPromise;
 }
 
+/**
+ * Endpoints whose 401 means "this request was refused", not "the session ended".
+ *
+ * A wrong current password on the change-password route answers 401. Treating that like any other
+ * 401 made apiFetch try a refresh, fail it, and open the re-auth modal: the form said "that current
+ * password is not right" underneath a dialog saying the session had expired, which is a lie about
+ * the session at the exact moment someone is trying to rotate a password.
+ */
+export function isAuthEndpointUrl(url: string): boolean {
+  return (
+    url.includes("/auth/login") ||
+    url.includes("/auth/refresh") ||
+    url.includes("/auth/clear-cookie") ||
+    url.includes("/auth/change-password")
+  );
+}
+
 export async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const fullUrl = normalizeApiUrl(url);
 
@@ -95,10 +112,7 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
 
   let res = await fetch(fullUrl, { ...options, credentials: "include", headers });
 
-  const isAuthEndpoint =
-    fullUrl.includes("/auth/login") ||
-    fullUrl.includes("/auth/refresh") ||
-    fullUrl.includes("/auth/clear-cookie");
+  const isAuthEndpoint = isAuthEndpointUrl(fullUrl);
 
   if (res.status === 401 && !isAuthEndpoint) {
     const refreshed = await tryRefreshSession();
@@ -135,12 +149,16 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
 export class ApiError extends Error {
   readonly status: number;
   readonly renderRouting: string | null;
+  /** The response body as it arrived, so a caller can show the API's own sentence rather than
+   *  a reconstructed one. Empty when the body could not be read. */
+  readonly body: string;
 
-  constructor(message: string, status: number, renderRouting: string | null) {
+  constructor(message: string, status: number, renderRouting: string | null, body: string = "") {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.renderRouting = renderRouting;
+    this.body = body;
   }
 }
 
@@ -156,6 +174,7 @@ export async function apiJson<T>(url: string, options: RequestInit = {}): Promis
       `API ${res.status} ${res.statusText}: ${body.slice(0, 300)}`,
       res.status,
       res.headers.get("x-render-routing"),
+      body,
     );
   }
   return (await res.json()) as T;

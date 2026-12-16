@@ -24,6 +24,43 @@ Rate limits are strictly enforced dynamically per route using sliding windows.
 
 Hitting a rate limit will immediately result in an HTTP 429 response. 
 
+## Monthly simulation quota (HTTP 402)
+
+Every endpoint that runs a solver spends one run from the account's monthly simulation allowance.
+The cap is per calendar month (UTC) and per plan:
+
+| Plan | Runs per month |
+| --- | --- |
+| Free | 50 |
+| Pro | 500 |
+| Enterprise / Team Pass | 5000 |
+
+When the allowance is spent the call is refused with **HTTP 402** before the request body is read,
+and nothing is charged for the refusal. The body names the count, the cap, the plan and the month:
+
+```json
+{
+  "detail": "Monthly simulation quota reached (500/500 on the PRO plan for 2026-12). Upgrade your plan or buy simulation credits to continue."
+}
+```
+
+**A 402 is not retryable.** It is a permanent answer for the rest of the month: the same request will
+be refused identically until the plan is upgraded, simulation credits are bought, or the month rolls
+over at 00:00 UTC on the first. Retrying it cannot succeed and will only spend your rate limit, so a
+client should surface the message to its operator and stop rather than back off and try again.
+
+A **429** is the opposite: it is transient. It means either the per-route rate limit or the account's
+inline concurrency cap (another run from the same account is still in flight). It is safe to retry
+once that run finishes. A 402 and a 429 both name what happened in the body, and the two must not be
+handled by the same branch - one is terminal for the month, the other is a wait.
+
+Endpoints that run a solver and therefore spend a run: `POST /simulate`, `POST /simulate/half-car`,
+`POST /simulate/full-car`, `POST /lap-sim/simulate`, `POST /lapsim/run`, `POST /simulate/active`,
+`POST /api/v2/apexsim/simulate`, `POST /api/v2/apexsim/compare` and
+`POST /api/v2/apexsim/sensitivity`. Parsing and alignment endpoints
+(`POST /api/v2/apexsim/tire/parse`, `POST /api/v2/apexsim/telemetry/diagnose`) run no solver and
+spend nothing.
+
 ## Endpoints
 
 ### Health Check

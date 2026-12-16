@@ -127,10 +127,14 @@ export default function TelemetryChart({
 
         {/* Legend */}
         <div className="flex items-center gap-4 text-xs font-mono">
-          <div className="flex items-center gap-1.5 text-zinc-200">
-            <span className="w-2.5 h-1 bg-zinc-200 rounded-full" />
-            <span>{isUsingDemoTrace ? "DEMO TRACE (SYNTHETIC)" : "MEASURED"}</span>
-          </div>
+          {/* The legend names the series the chart drew. A caller can supply simulated traces with no
+              measured ones, and "MEASURED" would then sit beside a line that is not on the chart. */}
+          {data.m.length > 0 && (
+            <div className="flex items-center gap-1.5 text-zinc-200">
+              <span className="w-2.5 h-1 bg-zinc-200 rounded-full" />
+              <span>MEASURED</span>
+            </div>
+          )}
           <div className="flex items-center gap-1.5 text-signal">
             <span className="w-2.5 h-1 bg-signal rounded-full" />
             <span>SIMULATED (RK45)</span>

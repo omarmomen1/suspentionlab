@@ -44,6 +44,9 @@ FULL_CAR = {
     # rc_r: the route refuses those by name, and before this branch it accepted them and threw them away.
     "kinematics_lut_f": dict(KINEMATICS_LUT),
     "kinematics_lut_r": dict(KINEMATICS_LUT),
+    # A complete car also says which tyre set it runs. Without this the model's generic set is used and
+    # the response now says so, which is the point of TYRE_SET_ASSUMED.
+    "tire_coeffs": {"pDy1": 1.02, "pKy1": 14.0},
 }
 NOTICE_KEYS = {"code", "message", "assumed_value", "unit", "affects", "assumed_values"}
 
@@ -71,8 +74,12 @@ def test_the_diagram_payload_carries_the_notices_as_objects():
         assert set(notice) == NOTICE_KEYS
         assert isinstance(notice["code"], str) and notice["code"].isupper()
         assert isinstance(notice["message"], str) and notice["message"]
-        assert isinstance(notice["assumed_value"], float)
-        assert isinstance(notice["unit"], str) and notice["unit"]
+        # A notice that reports a whole set rather than one figure carries null and an empty unit; the
+        # schema documents that, and the tyre notice is the case that uses it.
+        assert notice["assumed_value"] is None or isinstance(notice["assumed_value"], float)
+        assert isinstance(notice["unit"], str)
+        if notice["assumed_value"] is not None:
+            assert notice["unit"]
         assert isinstance(notice["affects"], list)
         assert all(isinstance(field, str) for field in notice["affects"])
 
@@ -154,3 +161,35 @@ def test_the_notice_schema_is_on_the_route_so_the_next_reader_sees_the_shape():
 
     assert {"code", "message", "assumed_value", "unit", "affects"} <= set(fields)
     assert all(fields[name].description for name in ("code", "message", "assumed_value", "unit", "affects"))
+
+
+def test_a_request_without_tyre_coefficients_says_which_set_produced_the_gradient():
+    """The gap this closes: the unsprung mass was disclosed and the tyre set behind the gradient was not."""
+    out = _diagram({"params": dict(BARE_CAR)})
+    notice = next(n for n in out["assumption_notices"] if n["code"] == handling_routes.TYRE_SET_ASSUMED_CODE)
+
+    assert "Magic Formula" in notice["message"]
+    assert "not a measurement" in notice["message"]
+    assert "understeer gradient" in notice["message"]
+    # No single figure is named, because the assumption is a whole coefficient set.
+    assert notice["assumed_value"] is None
+    assert notice["unit"] == ""
+    # The fields the default set actually moves, measured by solving the car twice with different sets.
+    assert notice["affects"] == ["ay_peak_g", "kus_linear_deg_per_g", "points", "tire_envelopes"]
+    assert notice["message"] in out["assumptions_warnings"]
+
+
+def test_supplying_tyre_coefficients_silences_the_tyre_notice():
+    out = _diagram({"params": {**BARE_CAR, "tire_coeffs": {"pDy1": 1.02, "pKy1": 14.0}}})
+
+    codes = [n["code"] for n in out["assumption_notices"]]
+    assert handling_routes.TYRE_SET_ASSUMED_CODE not in codes
+    assert not any("Magic Formula" in sentence for sentence in out["assumptions_warnings"])
+
+
+def test_the_scenario_payload_carries_the_tyre_notice_too():
+    out = _scenario({"params": dict(BARE_CAR)})
+    notice = next(n for n in out["assumption_notices"] if n["code"] == handling_routes.TYRE_SET_ASSUMED_CODE)
+
+    # Measured the same way: the step-steer scenario moves in metrics and time_series, not in validity.
+    assert notice["affects"] == ["metrics", "time_series"]

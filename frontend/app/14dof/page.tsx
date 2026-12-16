@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import dynamic from "next/dynamic";
 import PlanGate from "../../components/PlanGate";
 import PDFExport from "../../components/PDFExport";
@@ -21,7 +22,9 @@ import { INK, LIME, MUTED, FAULT, limeLayout } from "../../lib/chartTheme";
 import {
   CORNER_LABEL,
   LAP14_CORNERS,
+  LapFailureKind,
   LapRunError,
+  refusalAction,
   SYNC_RUN_LIMIT_S,
   attitudeAt,
   channel,
@@ -109,6 +112,9 @@ export default function Lap14Page() {
   const [form, setForm] = useState<Form>(DEFAULT_FORM);
   const [result, setResult] = useState<Lap14Payload | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // A quota refusal is not an input error: it carries an action, and 402 and 429 need
+  // opposite ones. Kept apart from `err` so the page can offer the next step.
+  const [refusal, setRefusal] = useState<{ kind: LapFailureKind; message: string } | null>(null);
   const [busy, setBusy] = useState(false);
   // The solver reports no progress, so the page shows the stage it is on and how
   // long it has waited. A two-minute lap otherwise looks like a stuck button.
@@ -141,6 +147,7 @@ export default function Lap14Page() {
 
   async function run() {
     setErr(null);
+    setRefusal(null);
     const track = buildTrack(form);
     if ("error" in track) {
       setErr((track as { error: string }).error);
@@ -174,7 +181,15 @@ export default function Lap14Page() {
       }
     } catch (e) {
       setResult(null);
-      setErr(e instanceof LapRunError || e instanceof Error ? e.message : "The run failed.");
+      const message = e instanceof LapRunError || e instanceof Error ? e.message : "The run failed.";
+      const kind = e instanceof LapRunError ? e.kind : null;
+      // The inputs are untouched by a refusal: the form is never reset here, so the next attempt
+      // starts from what the user typed. The button is restored by the finally below.
+      if (kind && refusalAction(kind)) {
+        setRefusal({ kind, message });
+      } else {
+        setErr(message);
+      }
     } finally {
       setBusy(false);
     }
@@ -309,6 +324,16 @@ export default function Lap14Page() {
         <p className="text-xs text-zinc-500 max-w-3xl">
           The track is a straight with one constant-radius corner on flat ground, built from the four numbers above. Give the corner the same start and end and the whole track is straight: the solver is asked for zero curvature everywhere, and roll and load split come back zero. It is a test track you define, not a surveyed circuit. The vehicle is the backend&apos;s lap-sim default car (800 kg). Its springs, anti-roll bars, aero, gearing and tyres are set by the backend and are not shown here, and the workspace vehicle is not used. The run starts from rest at the start line and accelerates down the first straight, so a lap time here is a standing-start lap and is not comparable with a flying-start quasi-steady lap from the ApexSim page.
         </p>
+        <p className="text-xs max-w-3xl">
+          <Link href="/docs/aero-model" className="text-signal hover:underline">
+            What the aero model under this lap is built on -&gt;
+          </Link>
+          <span className="text-zinc-500">
+            {" "}
+            The downforce and drag on this lap come from a model whose sensitivities are assumed and
+            whose declared domain the running code does not enforce. That page is the disclosure.
+          </span>
+        </p>
         <div className="flex flex-wrap gap-2 items-center">
           <button onClick={run} disabled={busy} className="px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-sm disabled:opacity-50">
             {busy ? "Running" : "Run 14-DOF lap"}
@@ -334,6 +359,35 @@ export default function Lap14Page() {
           </div>
         )}
         {err && <div role="alert" className="text-sm text-rose-400 max-w-3xl">{err}</div>}
+        {refusal && (
+          <div
+            role="alert"
+            data-refusal-kind={refusal.kind}
+            className="max-w-3xl rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-sm text-amber-200"
+          >
+            <p>{refusal.message}</p>
+            {(() => {
+              const action = refusalAction(refusal.kind);
+              if (!action) return null;
+              return (
+                <div className="mt-2 flex items-center gap-3">
+                  {action.href ? (
+                    <a href={action.href} className="font-bold underline">
+                      {action.label}
+                    </a>
+                  ) : (
+                    <span>{action.label}</span>
+                  )}
+                  {action.dismisses && (
+                    <button type="button" onClick={() => setRefusal(null)} className="underline">
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              );
+            })()}
+          </div>
+        )}
 
         {!result && !err && !busy && (
           <div className="rounded-xl border border-white/10 p-6 text-sm text-zinc-400 max-w-3xl">No run yet. Set a short track and run it to see unsprung travel, wheel load and the vehicle view.</div>
@@ -359,6 +413,15 @@ export default function Lap14Page() {
                 </div>
               ))}
             </div>
+
+            {result.model_assumptions?.tire_set && (
+              <div role="note" data-testid="tyre-set-note" className="rounded-xl border border-slate-400/30 bg-slate-300/5 p-3 text-sm text-slate-100 max-w-3xl">
+                <p>{result.model_assumptions.tire_set}</p>
+                {result.model_assumptions.tire_calibration && (
+                  <p data-testid="tyre-calibration-note" className="mt-1">{result.model_assumptions.tire_calibration}</p>
+                )}
+              </div>
+            )}
 
             <div className={panelClassName(visibility, "lap14.panel.travel")}>
             <ChartCard
