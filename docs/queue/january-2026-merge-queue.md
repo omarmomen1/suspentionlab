@@ -9,6 +9,13 @@ on it (studio `built_at 2026-12-16T23:07:24Z`, API `build_time 23:07:02Z`).
 free on this public repository, and no workflow deploys to Render, which deploys on commits to
 master itself.
 
+## Priority change: #795 goes first
+
+**#795 `fix/damper-anomaly-unit-ranking-and-bound`** (`cdac4839`) outranks everything else in this
+queue, including #793. /digital-twin was publishing a physical impossibility - five damper impacts
+in the first 50 ms at 3.74 to 17.04 m/s - because the demo's 25 mm/s sine was being read as metres
+per second. The correlation page carried the twin of that guess. A customer can see this.
+
 ## Merge order
 
 1. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`, off `4f2fc552`
