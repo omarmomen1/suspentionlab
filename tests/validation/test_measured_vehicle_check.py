@@ -146,3 +146,77 @@ def test_coverage_verdict_is_stated(part_a):
     assert "golf replay" in measured
     for expected in ["apexsim skidpad and circuit lap times", "wheel-lift limiter", "not evidence the fix is right"]:
         assert expected in arithmetic, expected
+
+
+def test_part_b_discloses_the_configuration_it_replayed_with():
+    """Part B replays a measured road car with the simulator's defaults, and the aero map is one of them.
+
+    `IndependentValidationPipeline._build_default_params()` overrides mass, wheelbase, tyre stiffness scale
+    and steering compliance for a 2017 Golf VII GTI and leaves the aero map at `DynamicVehicleParams`'
+    defaults - cl 2.40, cd 0.95, which is a formula-car order of magnitude, not a Golf's. Leaving it there
+    is the defensible choice for a blind replay (fitting aero to the answer would be worse), but the run has
+    to say so, or a reader takes downforce-sensitive channels as a road car's.
+
+    The assertions are on the object that runs, not on a copy of its numbers, so the disclosure cannot drift
+    from what the replay used.
+    """
+    params = mvc.golf_params(uncalibrated=False)
+    d = mvc.golf_config_disclosure(params)
+
+    assert d["mass_kg"]["value"] == pytest.approx(params.mass_kg)
+    assert d["wheelbase_m"]["value"] == pytest.approx(params.wheelbase_m)
+    assert d["tyre_stiffness_scale"]["pKy1"] == pytest.approx(params.tire_coeffs.pKy1)
+    assert d["aero"]["cl_base"] == pytest.approx(params.cl_base)
+    assert d["aero"]["cd_base"] == pytest.approx(params.cd_base)
+
+    # The aero block names itself as not the car's, in words a reader cannot mistake for a measurement.
+    aero_provenance = d["aero"]["provenance"].lower()
+    assert "formula-car order of magnitude" in aero_provenance
+    assert "nothing in them was measured" in aero_provenance
+
+    # The two values that ARE fitted to this dataset are labelled in-sample, so the replay's
+    # in-sample/out-of-sample split is on the page rather than in a reviewer's head.
+    assert "in-sample" in d["tyre_stiffness_scale"]["provenance"].lower()
+    assert "in-sample" in d["steering_compliance_rad_per_mps2"]["provenance"].lower()
+
+    # Mass: the pipeline states 1530 kg and the constructor's consistency rule replaces it with the
+    # component sum, so the disclosure reports what runs and names the rule that produced it.
+    assert d["mass_kg"]["value"] == pytest.approx(params.mass_kg)
+    assert d["mass_kg"]["component_sum_kg"] == pytest.approx(params.mass_kg)
+    assert "consistency rule" in d["mass_kg"]["provenance"]
+    assert "is what runs" in d["mass_kg"]["provenance"]
+
+    # And it follows the params rather than restating a constant.
+    params.cd_base = 0.31
+    assert mvc.golf_config_disclosure(params)["aero"]["cd_base"] == pytest.approx(0.31)
+
+
+def test_the_uncalibrated_config_reports_the_override_not_the_record():
+    """`golf_params(uncalibrated=True)` sets pKy1 = 15.0 and leaves the calibration record at s_tire 1.16.
+
+    Reading the record would report a tyre scale the replay did not use, which is the exact shape of
+    error this disclosure exists to prevent - so the uncalibrated config must say it was overridden.
+    """
+    params = mvc.golf_params(uncalibrated=True)
+    d = mvc.golf_config_disclosure(params)
+    assert d["tyre_stiffness_scale"]["pKy1"] == pytest.approx(15.0)
+    assert d["tyre_stiffness_scale"]["value"] == pytest.approx(1.0)
+    assert d["tyre_stiffness_scale"]["calibration_record_s_tire"] == pytest.approx(1.16)
+    assert d["tyre_stiffness_scale"]["provenance"].startswith("OVERRIDDEN")
+    assert "used the override" in d["tyre_stiffness_scale"]["provenance"]
+    assert "in-sample" not in d["steering_compliance_rad_per_mps2"]["provenance"].lower()
+
+
+def test_the_part_b_report_prints_the_disclosure(capsys):
+    params = mvc.golf_params(uncalibrated=False)
+    result = {
+        "csv_sha256": "0" * 64,
+        "rows": 1,
+        "unit_facts": {},
+        "configs": {"shipped_baseline": {"windows": 0, "config_disclosure": mvc.golf_config_disclosure(params)}},
+    }
+    mvc.print_part_b(result)
+    out = capsys.readouterr().out
+    assert "configuration this replay actually ran with" in out
+    assert "aero cl_base" in out
+    assert "formula-car order of magnitude" in out
