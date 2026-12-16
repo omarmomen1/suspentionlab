@@ -11,8 +11,9 @@
  */
 
 export type SolverInfoRead = {
-  backend: string;
-  solver_version: string;
+  /** Empty or absent means the call did not return it: never a fallback backend. */
+  backend?: string;
+  solver_version?: string;
   cpp_loaded?: boolean;
   fallback?: boolean;
 };
