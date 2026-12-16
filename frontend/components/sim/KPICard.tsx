@@ -18,6 +18,8 @@ interface KPICardProps {
   status?: Status;
   /** Optional explicit accent colour (overrides status colouring). */
   color?: string;
+  /** Optional tooltip: what the number is measured at, in the words the page would otherwise leave out. */
+  title?: string;
 }
 
 const COLOURS: Record<Status, string> = {
@@ -47,7 +49,7 @@ export function formatKpiValue(val: number | string): string {
 }
 
 export default function KPICard({
-  label, value, unit, sub, status = "neutral", color,
+  label, value, unit, sub, status = "neutral", color, title,
 }: KPICardProps) {
   const valueClass = color ? "" : COLOURS[status];
   const borderClass = color ? "border-[#252525]" : BORDERS[status];
@@ -57,6 +59,7 @@ export default function KPICard({
     <div
       className={`bg-[#141416] border ${borderClass} rounded-xl p-3 flex flex-col gap-0.5 min-w-0 overflow-hidden`}
       aria-label={`${label}: ${displayValue} ${unit || ''}${status !== 'neutral' ? `, status: ${status}` : ''}`}
+      title={title}
     >
       <span className="text-xs font-bold tracking-[0.16em] text-gray-400 uppercase leading-tight break-words">{label}</span>
       <span

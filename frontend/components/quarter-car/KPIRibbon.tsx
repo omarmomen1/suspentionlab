@@ -8,6 +8,7 @@
 
 import React from "react";
 import KPICard from "../sim/KPICard";
+import { DAMPING_REFERENCE_VELOCITY_MM_S, dampingRatioLabel, dampingRatioTitle } from "../../lib/quarterCarBasis";
 
 type Status = "good" | "warn" | "bad" | "neutral";
 
@@ -32,9 +33,11 @@ interface KPIRibbonProps {
   
   r: any;
   MR: number;
+  /** True when the run carried a damper curve, so ζ is an energy-equivalent at a stated velocity. */
+  hasDamperCurve?: boolean;
 }
 
-export default function KPIRibbon({ r, MR }: KPIRibbonProps) {
+export default function KPIRibbon({ r, MR, hasDamperCurve = false }: KPIRibbonProps) {
   const f_n_s = r.f_n_s != null ? Number(r.f_n_s).toFixed(2) : "–";
   const f_n_u = r.f_n_u != null ? Number(r.f_n_u).toFixed(2) : "–";
   const zeta_s = r.zeta_s != null ? Number(r.zeta_s).toFixed(3) : "–";
@@ -63,10 +66,11 @@ export default function KPIRibbon({ r, MR }: KPIRibbonProps) {
         status={r.f_n_u >= 8 && r.f_n_u <= 15 ? "good" : "warn"}
       />
       <KPICard
-        label="Damping Ratio ζ"
+        label={dampingRatioLabel(hasDamperCurve, DAMPING_REFERENCE_VELOCITY_MM_S)}
         value={zeta_s}
-        sub={`c_crit = ${r.c_crit_s ? Math.round(r.c_crit_s).toLocaleString() : 'N/A'} N·s/m`}
+        sub={`${hasDamperCurve ? `at ${DAMPING_REFERENCE_VELOCITY_MM_S} mm/s RMS, both branches` : "linear rate, no velocity basis"} · c_crit = ${r.c_crit_s ? Math.round(r.c_crit_s).toLocaleString() : 'N/A'} N·s/m`}
         status={getDampingStatus(r.zeta_s ?? 0)}
+        title={dampingRatioTitle(hasDamperCurve, DAMPING_REFERENCE_VELOCITY_MM_S)}
       />
       <KPICard
         label="Peak TX"

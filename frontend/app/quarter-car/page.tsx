@@ -50,7 +50,15 @@ import SuspensionRig3D from "../../components/SuspensionRig3D";
 import KPIRibbon from "../../components/quarter-car/KPIRibbon";
 import SetupScoreBadge from "../../components/SetupScoreBadge";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
-import { dampingBasisHint, dampingBasisTitle, wheelDampingNPerM } from "../../lib/quarterCarBasis";
+import {
+  dampingBasisHint,
+  dampingBasisTitle,
+  dampingBranchBasis,
+  dampingBranchSummary,
+  dampingRatioLabel,
+  dampingRatioTitle,
+  wheelDampingNPerM,
+} from "../../lib/quarterCarBasis";
 import { springRateLabel } from "../../lib/springRateAxis";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
 import {
@@ -788,6 +796,16 @@ function QuarterCarDashboard() {
                 const fu = validGeom ? (1 / (2 * Math.PI)) * Math.sqrt((kw + d.k_t) / d.m_u) : null;
                 const zeta = kw > 0 && cw > 0 ? cw / (2 * Math.sqrt(kw * d.m_s)) : null;
                 const staticDeflMm = kw > 0 ? (d.m_s * 9.81) / kw * 1000 : null;
+                // A damper curve replaces the linear rate inside the solver, so a single ζ from c stops
+                // describing the damper. Show the two branches at a stated velocity instead.
+                const hasCurve = Boolean(d.damper_curve_v && d.damper_curve_f);
+                const curveBasis =
+                  hasCurve && d.damper_curve_v && d.damper_curve_f
+                    ? dampingBranchBasis(
+                        { v: d.damper_curve_v, f: d.damper_curve_f },
+                        { mS: d.m_s, kW: kw, MR: d.MR },
+                      )
+                    : null;
                 return (
                   <div className="space-y-1.5 font-mono text-xs">
                     <div className="flex justify-between text-zinc-400">
@@ -798,10 +816,13 @@ function QuarterCarDashboard() {
                       <span>Unsprung Freq f_u</span>
                       <span className="text-signal font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
                     </div>
-                    <div className="flex justify-between text-zinc-400">
-                      <span>Damping Ratio ζ</span>
+                    <div className="flex justify-between text-zinc-400" title={dampingRatioTitle(hasCurve)}>
+                      <span>{dampingRatioLabel(hasCurve)}</span>
                       <span className="text-signal font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
                     </div>
+                    {curveBasis && (
+                      <div className="text-[11px] text-zinc-500 leading-tight">{dampingBranchSummary(curveBasis)}</div>
+                    )}
                     <div className="flex justify-between text-zinc-300">
                       <span>Wheel Rate k_w</span>
                       <span className="text-gray-400">{kw > 0 && Number.isFinite(kw) ? `${kw.toFixed(0)} N/m` : "Not available"}</span>
@@ -851,6 +872,14 @@ function QuarterCarDashboard() {
             const fs = kw > 0 ? (1 / (2 * Math.PI)) * Math.sqrt(kw / params.m_s) : null;
             const fu = validGeom ? (1 / (2 * Math.PI)) * Math.sqrt((kw + params.k_t) / params.m_u) : null;
             const zeta = kw > 0 && cw > 0 ? cw / (2 * Math.sqrt(kw * params.m_s)) : null;
+            const hasCurve = Boolean(params.damper_curve_v && params.damper_curve_f);
+            const curveBasis =
+              hasCurve && params.damper_curve_v && params.damper_curve_f
+                ? dampingBranchBasis(
+                    { v: params.damper_curve_v, f: params.damper_curve_f },
+                    { mS: params.m_s, kW: kw, MR: params.MR },
+                  )
+                : null;
             return (
               <div className="bg-[#111113] border border-[#1e1e1e] rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0 font-mono text-xs">
                 <span className="text-xs uppercase tracking-wider text-zinc-300 font-semibold">
@@ -865,9 +894,12 @@ function QuarterCarDashboard() {
                     <span className="text-zinc-400 mr-1.5">Unsprung f_u (uncoupled):</span>
                     <span className="text-signal font-bold">{fu !== null && Number.isFinite(fu) ? `${fu.toFixed(2)} Hz` : "Not available"}</span>
                   </div>
-                  <div>
-                    <span className="text-zinc-400 mr-1.5">Damping ζ (uncoupled):</span>
+                  <div title={dampingRatioTitle(hasCurve)}>
+                    <span className="text-zinc-400 mr-1.5">{dampingRatioLabel(hasCurve)}:</span>
                     <span className="text-signal font-bold">{zeta !== null && Number.isFinite(zeta) ? zeta.toFixed(3) : "Not available"}</span>
+                    {curveBasis && (
+                      <span className="text-zinc-500 ml-2 text-[11px]">{dampingBranchSummary(curveBasis)}</span>
+                    )}
                   </div>
                   <div>
                     <span className="text-zinc-400 mr-1.5">Wheel Rate k_w:</span>
@@ -976,7 +1008,7 @@ function QuarterCarDashboard() {
               <TraceManager currentResult={r as any} currentParams={params} traces={traces} setTraces={setTraces} deltaMode={deltaMode} setDeltaMode={setDeltaMode} />
 
               {/* KPI Ribbon — 8 cards */}
-              <KPIRibbon r={r} MR={params.MR} />
+              <KPIRibbon r={r} MR={params.MR} hasDamperCurve={Boolean(params.damper_curve_v && params.damper_curve_f)} />
               <SetupScoreBadge
                 rmsBodyAccel={r.rms_body_accel}
                 rmsTireLoadN={r.rms_tire_load}
