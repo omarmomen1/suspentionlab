@@ -19,20 +19,25 @@ per second. The correlation page carried the twin of that guess. A customer can 
 
 ## Merge order
 
-1. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`, off `4f2fc552`
-2. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`, off `4f2fc552`
-3. **#574** `drift-guard/allow-dead-table-removal` - `94e49984`, master already merged in
-4. **#788** `fix/quarter-car-states-the-damping-basis` - `b4193bd1`, off `4f2fc552`
-5. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`, off `4f2fc552`
-6. **#790** `validation/giulia-reference-dataset` - `dc21233f`, off `4f2fc552`
-7. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, off `ad47ab6`; depends on #787, which is in
-   master, so it can go any time
+1. **#795** `fix/damper-anomaly-unit-ranking-and-bound` - `cdac4839`. First, because a live page is
+   publishing a physical impossibility.
+2. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
+   `60534f12`. They are stacked: #796's base branch IS #791's branch, so #796 cannot merge first.
+   #791 is currently red on the numeric ceiling and needs its four assertions grounded before either
+   can land.
+3. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
+4. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
+5. **#574** `drift-guard/allow-dead-table-removal` - `94e49984`
+6. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`
+7. **#790** `validation/giulia-reference-dataset` - `dc21233f`
 8. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
-9. **#793** `guard/every-page-file-must-parse` - `d8d1eab1`
+9. **#794** `docs/january-merge-queue` - this document
+10. **#793** `guard/every-page-file-must-parse` - **MERGED** `b56a7eda` on 17 Dec, both services
+    verified on it.
 
-No two touch the same file, so they rebase independently. Anything based on `4f2fc552` needs a
-rebase onto whatever master is by then; the merge commits to avoid are `ad47ab62` (broken
-frontend build, repaired in `9eee3d0e`) and anything older than `9eee3d0e`.
+Anything based on `4f2fc552` needs a rebase onto whatever master is by then; the merge commits to
+avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anything older than
+`9eee3d0e`. Master is `b56a7eda`.
 
 ## Things that will otherwise be forgotten
 
