@@ -1,10 +1,11 @@
 # January 2026 merge queue
 
-**State as of 01:10 EET, 17 December 2026.** Master is `9eee3d0e`; both services are deployed
-on it (studio `built_at 2026-12-16T23:07:24Z`, API `build_time 23:07:02Z`).
+**State as of 09:18 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
+services are deployed on it (studio `built_at 2026-12-17T07:16:41Z`, API `build_time 07:16:24Z`).
+Meter **491 of 500**, 9 minutes left.
 
 **Why nothing merges until January:** the December Render pipeline allowance is spent -
-**490 of 500 minutes**, 10 left, and it resets at the start of January. A merge costs two builds
+**491 of 500 minutes**, 9 left, and it resets at the start of January. A merge costs two builds
 (API and Studio, roughly 1-3 minutes each). Pushing a branch costs nothing: GitHub Actions is
 free on this public repository, and no workflow deploys to Render, which deploys on commits to
 master itself.
