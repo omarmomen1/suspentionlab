@@ -49,7 +49,14 @@ per second. The correlation page carried the twin of that guess. A customer can 
 
    #799 is 80 commits behind master and gets rebased when the window opens, not before.
 
-3. **#802** `fix/tire-provenance-label` - `50a0faa8`, opened 17 December. The tyre model's
+3. **#804** `fix/numeric-assertion-delta-gate` - `98df4c04`, opened 17 December. A CI gate
+   change, not a claim: the ceiling becomes a delta against the merge base with three clauses,
+   so a PR is judged on what it adds rather than on the whole tree against a fixed wall. It
+   sits near the front because it governs how everything behind it is judged, and behind
+   #795 and #799/#800 because those are buyer-visible defects. The gate was probed rather
+   than trusted: one committed ungrounded assertion makes it exit 1 and name the file.
+
+4. **#802** `fix/tire-provenance-label` - `50a0faa8`, opened 17 December. The tyre model's
    provenance record claimed a published Pacejka set that the coefficients are not: nominal
    load 4000 N against the published 4850, pCy1 1.30 against 1.3507, pDy2 -0.10 against
    -0.18033, with the origin recorded nowhere. Both defaults now say the origin is not
@@ -68,34 +75,34 @@ per second. The correlation page carried the twin of that guess. A customer can 
    untouched, which is the point: a pin that goes red because someone added an honest sentence
    teaches everyone to read a red integrity check as noise.
 
-4. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
+5. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
    card states what this run's lap is against the published reference and says why a quasi-steady
    model is expected to be optimistic; the disclosure names the flat-track assumption and its
    direction and quotes no figure, because the old 3-4 second band was two errors cancelling rather
    than a measurement. Unmerged: CI decides, and it is not spending a merge today.
-5. **#574** `drift-guard/allow-dead-table-removal` - **`239d9a1a`**, rebased onto `b56a7eda` and
+6. **#574** `drift-guard/allow-dead-table-removal` - **`239d9a1a`**, rebased onto `b56a7eda` and
    ready, first of the guard work. The rebase was done on 17 December so that the first window
    after the reset lands it without doing the work again. CI on `239d9a1a` is green apart from the
    two inherited reds: `Measured data: 23 known (13 unclassified), 3 new` failed, and the
    quarantined legacy Playwright tail was still running when this was written, which is
    non-blocking either way. Every other job was green, including Frontend Lint + Build. The head it
    replaces, `94e49984`, had been rebased on the night of 16 December and was six commits behind.
-6. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
+7. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
    `60534f12`. They are stacked: #796's base branch IS #791's branch, so #796 cannot merge first.
    #791 is currently red on the numeric ceiling and needs its four assertions grounded before either
    can land.
-7. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
-8. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
-9. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`
-10. **#790** `validation/giulia-reference-dataset` - `dc21233f`
-11. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
-12. **#794** `docs/january-merge-queue` - this document
-13. **#798** `fix/failure-is-not-a-result` - `b18258fa`, opened 17 December. Two failure paths were
+8. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
+9. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
+10. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`
+11. **#790** `validation/giulia-reference-dataset` - `dc21233f`
+12. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
+13. **#794** `docs/january-merge-queue` - this document
+14. **#798** `fix/failure-is-not-a-result` - `b18258fa`, opened 17 December. Two failure paths were
     reporting a number where there was no number: parameter identification invented a covariance
     that put every parameter at exactly 5 percent standard error and under the identifiability
     threshold, and the kinematics sensitivity matrix substituted rows of zeros that read as measured
     zeros. Both now report null with a stated reason and a new `UNCERTAINTY_UNDETERMINED` state.
-14. **#793** `guard/every-page-file-must-parse` - **MERGED** `b56a7eda` on 17 Dec, both services
+15. **#793** `guard/every-page-file-must-parse` - **MERGED** `b56a7eda` on 17 Dec, both services
     verified on it.
 
 Anything based on `4f2fc552` needs a rebase onto whatever master is by then; the merge commits to
