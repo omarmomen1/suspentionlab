@@ -851,9 +851,11 @@ class MultiObjectiveEvaluator:
         if "aero_cd" in params:
             veh.aero.cd_base = float(params["aero_cd"])
 
-        if grip_factor != 1.0:
-            veh.tire_coeffs.pDy1 = 1.0 * grip_factor
-            veh.tire_coeffs.pDx1 = 1.0 * grip_factor
+        # Guarded on the ratio rather than on inequality to 1.0: the guard meant exactly 1.0 kept
+        # the defaults while 1.001 replaced them, a 4.7 percent cliff at the neutral point that an
+        # optimiser reads as a discontinuity rather than as a slope.
+        veh.tire_coeffs.pDy1 = veh.tire_coeffs.pDy1 * grip_factor
+        veh.tire_coeffs.pDx1 = veh.tire_coeffs.pDx1 * grip_factor
 
         segments = self.track
         if segments is None:
