@@ -25,35 +25,30 @@ per second. The correlation page carried the twin of that guess. A customer can 
    publishing a physical impossibility. This order stands: nothing has overtaken it, and a guard
    fix that unblocks a future action does not jump a defect a customer can see.
 2. **#799** `fix/auto-tune-ruled-objective-and-best-point` - `c11c95a8`, then **#800**
-   `fix/autotune-damper-flat-region` - **`c44ec91b`** (force-pushed on 17 Dec, the new commit's parent
-   is `c11c95a8`, so it does not descend from the old head). Stacked: #800's base branch IS #799's
-   branch, so #799 merges first. They are second because the live Auto-Tune returns a damper value with no
-   caveat at all: the identification dict and the `autotune-damper-note` testid exist only on
-   `c11c95a8`, and master has neither, so a buyer reads an optimised damper with nothing saying the
-   objective cannot tell dampers apart. That is the nothing-hidden rule unkept on a page people
-   read, which outranks a guard fix. Both are red on `report-is-current` at **1716 against the
-   1712 ceiling** (master is exactly 1712 and green); two of the four are in the new
-   `tests/test_autotune_ruled_statuses.py`, two across the other autotune test files it changed. The
-   ceiling was not raised, and it stays at 1712: `docs/NUMERIC_ASSERTION_GROUNDING.md` is not ours
-   to edit, the classification is with the main auditor that owns the grounding standard, and a
-   ceiling raised to admit four new assertions is the failure the ceiling exists to prevent. If the
-   auditor grounds them the count falls and they go green on their own; if it rules them structural
-   the table changes on its authority, not ours.
+   `fix/autotune-damper-flat-region` - **`9bbe117e`** (force-pushed on 17 Dec; the commit's parent is
+   `c11c95a8`, so it does not descend from the head it replaced). Stacked: #800's base branch IS
+   #799's branch, so #799 merges first. They are second because the live Auto-Tune returns a damper
+   value with no caveat at all: the identification dict and the `autotune-damper-note` testid exist
+   only on `c11c95a8`, and master has neither, so a buyer reads an optimised damper with nothing
+   saying the objective cannot tell dampers apart. That is the nothing-hidden rule unkept on a page
+   people read, which outranks a guard fix.
 
-   State of the two, as measured rather than described: **#799 is red** on `report-is-current` at
-   1716 against 1712. **#800 at `c44ec91b` is green** on that job, verified by running the counter
-   (1712 against 1712) and 15 tests passing across the four autotune suites. It is still not ready,
-   for two reasons that are with the auditor: the printed damper and its region are now consistent
-   in both shapes, but a single-value region still prints "2227 to 2227" where the ruling says name
-   the one value with no "to", and `optimal_c` and `optimal_c_is_chosen` are only set on the
-   converged path, so the sentence is not true on a constraint-limited run.
+   State of the two, as measured rather than described. **#799 is red** on `report-is-current` at
+   1716 against 1712: four ungrounded assertions the branch's own test edits introduce, two of them
+   in `tests/test_autotune_ruled_statuses.py`. The ceiling stays at 1712 and
+   `docs/NUMERIC_ASSERTION_GROUNDING.md` is not this lane's to edit; the classification is with the
+   main auditor that owns the grounding standard, and a ceiling raised to admit four new assertions
+   is the failure the ceiling exists to prevent. If it grounds them the count falls and #799 goes
+   green on its own; if it rules them structural the table changes on its authority.
 
-   **The #800 PR body is deliberately the old one and is not to be re-issued yet.** The replacement
-   text quoted 2227 to 8225 Ns/m for the stub that ignores the damper; on `c44ec91b` that region is
-   **727 to 8225**, reproducible from the test in one command. A body describing the previous head
-   is less wrong than one describing a number nobody can reproduce. One corrected body is issued
-   once, when the auditor's patch settles the two code points. #799 is 80 commits behind master and
-   gets rebased when the window opens, not before.
+   **#800 at `9bbe117e` is green on that job**: 1712 against 1712 by running the counter, 21 tests
+   across the six autotune suites, the quarter-car frontend test 9 of 9. Its body was issued once, on
+   this head, after three rounds of checking claims against the code: the parse-worker request, a
+   2227 that the code reports as 727, and a sentence promising the damper fields on every status
+   including failed, which a failed run does not return. It cannot merge before #799 does.
+
+   #799 is 80 commits behind master and gets rebased when the window opens, not before.
+
 3. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
    card states what this run's lap is against the published reference and says why a quasi-steady
    model is expected to be optimistic; the disclosure names the flat-track assumption and its
