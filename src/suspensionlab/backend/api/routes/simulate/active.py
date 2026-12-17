@@ -64,7 +64,11 @@ async def simulate_active(
             plan=user.plan,
             job_type="SIMULATE_ACTIVE",
             payload=payload.model_dump(),
-            db=db, team_id=getattr(user, "team_id", None)
+            db=db, team_id=getattr(user, "team_id", None),
+            # The principal itself, so the evaluation budget is spent here too. This route carried
+            # the monthly meter and no trial charge, so a TRIAL account ran active solves with
+            # `simulation_run_count` unmoved.
+            user=user,
         )
         # Accepted, so it is charged. Nothing above this line spends a run.
         await record_simulation_usage(db, str(user.user_id))
