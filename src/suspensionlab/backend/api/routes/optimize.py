@@ -549,6 +549,22 @@ async def auto_tune_suspension(
             )
         return evaluate(float(x[0]), float(x[1]))["cost"]
 
+    def numbers_at(k_s: float, c: float) -> dict:
+        """The numbers evaluate() returns, without the search's bookkeeping side effects."""
+        params = QuarterCarParams(
+            m_s=req.params.m_s, m_u=req.params.m_u, k_s=k_s, c=c,
+            k_t=req.params.k_t, MR=req.params.MR, c_t=req.params.c_t,
+        )
+        result = run_quarter_car_analysis(params, profile)
+        return {
+            "k_s": k_s,
+            "c": c,
+            "rms": float(result.rms_body_accel_wk),
+            "peak_travel": float(result.peak_susp_travel),
+            "static_sag_m": auto_tune_static_sag_m(k_s, m_s, MR),
+            "zeta": auto_tune_damping_ratio(c, k_s, m_s, MR),
+        }
+
     def metrics_of(point: dict | None) -> dict | None:
         if point is None:
             return None
@@ -797,7 +813,7 @@ async def auto_tune_suspension(
 
     hits = edge_hits(point)
     note = constraint_note(point, hits)
-    metrics = metrics_of(point)
+    shown = point
     # The damper is not identified by this objective, and that is now a measurement rather
     # than a caveat. Hold the spring at the point the search returned and sweep the damper
     # across its own bounds: every damper whose cost lands within AUTO_TUNE_FLAT_TOLERANCE
@@ -840,6 +856,16 @@ async def auto_tune_suspension(
         damper_flat_region = None
         damper_identified = False
         damper_reported = None
+
+    # The panel prints one damper, so every number beside it must be that damper's. When the
+    # reporting rule moves the damper off the optimiser's return, the RMS, sag, zeta and travel
+    # move with it; otherwise the screen shows one point's damper beside another point's numbers.
+    if damper_reported is not None and abs(float(damper_reported) - float(point["c"])) > 1e-9:
+        try:
+            shown = numbers_at(float(point["k_s"]), float(damper_reported))
+        except Exception:
+            shown = point
+    metrics = metrics_of(shown)
 
     if damper_flat_region is not None:
         lo, hi = damper_flat_region
@@ -970,7 +996,7 @@ async def auto_tune_suspension(
             body["optimal_c_is_chosen"] = not damper_identified
         body["message"] = (
             f"Converged in {iterations} iterations: {point['k_s']:.0f} N/m and "
-            f"{point['c']:.0f} Ns/m - {describe(point)}."
+            f"{point['c']:.0f} Ns/m - {describe(shown)}."
         )
         if body["no_improvement"]:
             body["reason"] = (
@@ -979,7 +1005,7 @@ async def auto_tune_suspension(
             )
             body["message"] = (
                 f"No improvement proposed: converged in {iterations} iterations at the "
-                f"starting point - {describe(point)} - so there is nothing to change from here."
+                f"starting point - {describe(shown)} - so there is nothing to change from here."
             )
         return body
 
@@ -995,7 +1021,7 @@ async def auto_tune_suspension(
             body["best_evaluated_c_is_chosen"] = not damper_identified
         body["best_evaluated_cost"] = point["cost"]
         body["message"] = (
-            f"{point['k_s']:.0f} N/m and {point['c']:.0f} Ns/m - {describe(point)}. "
+            f"{point['k_s']:.0f} N/m and {point['c']:.0f} Ns/m - {describe(shown)}. "
             f"{note}. The objective stopped improving (last window "
             f"{last_improvement:.1e}), so this is where the constraints put the answer, not "
             "an optimum the objective found."
