@@ -187,7 +187,7 @@ function CaeContent() {
     <StudioShell
       pageId="cae"
       title="CAE Interoperability"
-      subtitle="Bring in an external solver trace, compare it with the native model, export a deck"
+      subtitle="Bring in an external solver trace, compare it with this app's C++ Newton-Raphson solver on the double-wishbone corner, export a deck"
       methodLabel="External data"
       status={
         dataset
@@ -380,7 +380,7 @@ function CaeContent() {
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <button type="button" onClick={runCompare} disabled={comparing} className={BTN_PRIMARY}>
-                    <Play size={12} /> {comparing ? "Comparing..." : "Compare against the native solver"}
+                    <Play size={12} /> {comparing ? "Comparing..." : "Compare against this app's solver"}
                   </button>
                   <span className="text-xs text-gray-500">Uses the imported trace and the setup parameters on the left.</span>
                 </div>
@@ -411,7 +411,7 @@ function CaeContent() {
                     </Group>
                   </div>
                 ) : (
-                  <p className="text-xs text-gray-400">No comparison yet. Run one to see per-channel agreement against the native solver.</p>
+                  <p className="text-xs text-gray-400">No comparison yet. Run one to see per-channel agreement against this app's C++ Newton-Raphson solver on the double-wishbone corner.</p>
                 )}
               </div>
             )}
