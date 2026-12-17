@@ -321,13 +321,48 @@ def _rotation(phi_x: float, phi_y: float, phi_z: float) -> np.ndarray:
     ], dtype=float)
 
 
+def _perp_basis(e: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
+    """Deterministic orthonormal pair spanning the plane normal to `e`."""
+    e = e / (np.linalg.norm(e) + 1e-15)
+    ref = np.array([1.0, 0.0, 0.0]) if abs(e[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    a = np.cross(e, ref)
+    a = a / (np.linalg.norm(a) + 1e-15)
+    b = np.cross(e, a)
+    return a, b
+
+
+def _strut_geometry(hp_raw: dict, WC0: np.ndarray) -> dict:
+    """MacPherson strut joint data, from the strut's own two points.
+
+    A strut is a slider, not a link. The damper body is clamped to the upright, so the
+    strut axis is fixed in the upright frame; the rod end is held by the top bearing on
+    the chassis. The constraint is therefore that the top bearing stays on the strut axis
+    through the upright's strut mount, which removes two of the upright's freedoms and
+    leaves the strut free to change length. Modelling the strut as a short upper wishbone
+    at the top mount (what this solver used to do) removes the sliding freedom instead and
+    is a different mechanism.
+    """
+    top = np.array(hp_raw.get("chassis_strut_top", [0.0, 550.0, 650.0]), dtype=np.float64)
+    mount = np.array(hp_raw.get("upright_strut_mount", [0.0, 620.0, 350.0]), dtype=np.float64)
+    axis = top - mount
+    length = float(np.linalg.norm(axis))
+    if length < 1e-9:
+        raise ValueError("MacPherson strut has zero length: chassis_strut_top coincides with upright_strut_mount")
+    return {
+        "T": top,
+        "U0": mount,
+        "d_U": mount - WC0,
+        "n0": axis / length,
+        "length0": length,
+    }
+
+
 def _residual_py(x: np.ndarray, z_WC: float, hp: dict) -> np.ndarray:
-    """5-element residual F(x) for the double-wishbone constraints."""
+    """5-element residual F(x): double wishbone, or MacPherson strut when hp["strut"] is set."""
     x_WC, y_WC, phi_x, phi_y, phi_z = x
     R = _rotation(phi_x, phi_y, phi_z)
     r_WC = np.array([x_WC, y_WC, z_WC])
 
-    uwo = r_WC + R @ hp["d_UWO"]
     lwo = r_WC + R @ hp["d_LWO"]
     tro = r_WC + R @ hp["d_TRO"]
 
@@ -335,12 +370,28 @@ def _residual_py(x: np.ndarray, z_WC: float, hp: dict) -> np.ndarray:
         d = a - b
         return float(d @ d)
 
-    return np.array([
-        sqdist(uwo, hp["UWI_fwd"]) - hp["L_UWO_fwd_sq"],
-        sqdist(uwo, hp["UWI_aft"]) - hp["L_UWO_aft_sq"],
+    lca = [
         sqdist(lwo, hp["LWI_fwd"]) - hp["L_LWO_fwd_sq"],
         sqdist(lwo, hp["LWI_aft"]) - hp["L_LWO_aft_sq"],
         sqdist(tro, hp["TRI"]    ) - hp["L_TRO_sq"],
+    ]
+
+    strut = hp.get("strut")
+    if strut is not None:
+        # Two residuals: the top bearing lies on the strut axis fixed in the upright.
+        u = r_WC + R @ strut["d_U"]
+        e = R @ strut["n0"]
+        a, b = _perp_basis(e)
+        d = u - strut["T"]
+        return np.array(lca + [float(a @ d), float(b @ d)], dtype=float)
+
+    uwo = r_WC + R @ hp["d_UWO"]
+    return np.array([
+        sqdist(uwo, hp["UWI_fwd"]) - hp["L_UWO_fwd_sq"],
+        sqdist(uwo, hp["UWI_aft"]) - hp["L_UWO_aft_sq"],
+        lca[0],
+        lca[1],
+        lca[2],
     ], dtype=float)
 
 
@@ -493,10 +544,13 @@ def _extract_py(
     camber_deg = math.degrees(math.atan2(-spin[2], spin[1])) + hp.get("static_camber_deg", 0.0)
     toe_deg    = math.degrees(math.atan2(spin[0], spin[1])) + hp.get("static_toe_deg", 0.0)
 
-    uwo = r + R @ hp["d_UWO"]
+    uwo = r + R @ hp["d_UWO"] if "strut" not in hp else r + R @ hp["strut"]["d_U"]
     lwo = r + R @ hp["d_LWO"]
     tro = r + R @ hp["d_TRO"]
-    kp  = (uwo - lwo) / (np.linalg.norm(uwo - lwo) + 1e-12)
+    # Steering axis: for a wishbone corner it is lower ball joint -> upper ball joint;
+    # for a strut it is lower ball joint -> top bearing (the strut's upper pivot).
+    axis_top = uwo if "strut" not in hp else hp["strut"]["T"]
+    kp  = (axis_top - lwo) / (np.linalg.norm(axis_top - lwo) + 1e-12)
     kpi_deg    = math.degrees(math.atan2(-kp[1], kp[2]))
     caster_deg = math.degrees(math.atan2(-kp[0], kp[2]))
 
@@ -518,12 +572,30 @@ def _extract_py(
     sa_ground = [float(lwo[0] + t_0 * kp[0]), float(lwo[1] + t_0 * kp[1]), 0.0]
 
     lwi_mid = 0.5 * (hp["LWI_fwd"] + hp["LWI_aft"])
-    uwi_mid = 0.5 * (hp["UWI_fwd"] + hp["UWI_aft"])
+    if "strut" in hp:
+        # Front-view upper line: through the top bearing, perpendicular to the strut axis.
+        # The strut's sliding joint puts the instant centre on that line; treating the
+        # strut as if it were the upper wishbone put it somewhere else entirely.
+        st = hp["strut"]
+        uwi_mid = st["T"]
+        uwi_fwd = st["T"]
+        uwi_aft = st["T"]
+        _ax = (st["T"] - uwo)[1:]
+        _ax = _ax / (np.linalg.norm(_ax) + 1e-15)
+        upper_dir = np.array([-_ax[1], _ax[0]])
+    else:
+        uwi_mid = 0.5 * (hp["UWI_fwd"] + hp["UWI_aft"])
+        uwi_fwd = hp["UWI_fwd"]
+        uwi_aft = hp["UWI_aft"]
+        upper_dir = None
 
     p1y, p1z = lwi_mid[1], lwi_mid[2]
     d1y, d1z = lwo[1] - p1y, lwo[2] - p1z
     p2y, p2z = uwi_mid[1], uwi_mid[2]
-    d2y, d2z = uwo[1] - p2y, uwo[2] - p2z
+    if upper_dir is None:
+        d2y, d2z = uwo[1] - p2y, uwo[2] - p2z
+    else:
+        d2y, d2z = float(upper_dir[0]), float(upper_dir[1])
 
     det_fv = d1y * (-d2z) - d1z * (-d2y)
     rc_z = 0.0
@@ -541,8 +613,8 @@ def _extract_py(
 
     # 3D Side-View Instant Center and Physically Derived Anti-Geometry
     hp_for_anti = {
-        "UWI_fwd": hp["UWI_fwd"],
-        "UWI_aft": hp["UWI_aft"],
+        "UWI_fwd": uwi_fwd,
+        "UWI_aft": uwi_aft,
         "UWO": uwo,
         "LWI_fwd": hp["LWI_fwd"],
         "LWI_aft": hp["LWI_aft"],
@@ -550,6 +622,9 @@ def _extract_py(
         "WC": r,
         "CP": cp,
     }
+    if "strut" in hp:
+        hp_for_anti["chassis_strut_top"] = hp["strut"]["T"]
+        hp_for_anti["upright_strut_mount"] = uwo
     if axle:
         axle_name = str(axle).lower()
     elif "axle" in hp:
@@ -575,8 +650,12 @@ def _extract_py(
     half_track = abs(y_WC)
     jacking_coeff = float(rc_z / half_track) if half_track > 10.0 else 0.0
 
-    pro = r + R @ hp["d_PRO"]
-    pr_len = float(np.linalg.norm(pro - hp["PRI"]))
+    if "strut" in hp:
+        pro = uwo
+        pr_len = float(np.linalg.norm(hp["strut"]["T"] - uwo))
+    else:
+        pro = r + R @ hp["d_PRO"]
+        pr_len = float(np.linalg.norm(pro - hp["PRI"]))
     mr = abs((pr_len - prev_pr) / dz_step) if abs(dz_step) > 1e-9 and prev_pr >= 0 else 0.0
 
     geometry = {
@@ -592,8 +671,8 @@ def _extract_py(
         "steering_axis_ground": sa_ground,
         "uwi_mid": [float(c) for c in uwi_mid],
         "lwi_mid": [float(c) for c in lwi_mid],
-        "uwi_fwd": [float(c) for c in hp["UWI_fwd"]],
-        "uwi_aft": [float(c) for c in hp["UWI_aft"]],
+        "uwi_fwd": [float(c) for c in uwi_fwd],
+        "uwi_aft": [float(c) for c in uwi_aft],
         "lwi_fwd": [float(c) for c in hp["LWI_fwd"]],
         "lwi_aft": [float(c) for c in hp["LWI_aft"]],
         "tri":     [float(c) for c in hp["TRI"]],
@@ -664,13 +743,13 @@ def _solve_py(
         drive_bias = float(hp_raw.get("drive_bias", hp_raw.get("rear_drive_bias", 1.00)))
     WC0 = np.array(hp_raw["WC"], dtype=np.float64)
 
+    # MacPherson: solve the strut joint as a slider. The old code fabricated a 100 mm
+    # upper wishbone at the top mount, which is a rigid link where the strut has a
+    # sliding joint; it returned 154 deg of camber at neutral on the repo's own
+    # MacPherson hardpoints. No fabricated points any more.
+    strut = None
     if "UWI_fwd" not in hp_raw:
-        strut_top = np.array(hp_raw.get("chassis_strut_top", [0.0, 550.0, 650.0]), dtype=np.float64)
-        strut_mount = np.array(hp_raw.get("upright_strut_mount", [0.0, 620.0, 350.0]), dtype=np.float64)
-        hp_raw = dict(hp_raw)
-        hp_raw["UWI_fwd"] = (strut_top + np.array([-50.0, 0.0, 0.0])).tolist()
-        hp_raw["UWI_aft"] = (strut_top + np.array([50.0, 0.0, 0.0])).tolist()
-        hp_raw["UWO"] = strut_mount.tolist()
+        strut = _strut_geometry(hp_raw, WC0)
 
     cp_nominal = hp_raw.get("CP", [0.0, WC0[1], WC0[2] - tire_radius * 1000.0])
 
@@ -683,23 +762,26 @@ def _solve_py(
         # camber/toe at every step.
         "static_camber_deg": _unset_or_float(hp_raw.get("static_camber_deg")),
         "static_toe_deg": _unset_or_float(hp_raw.get("static_toe_deg")),
-        "UWI_fwd":    np.array(hp_raw["UWI_fwd"], dtype=np.float64),
-        "UWI_aft":    np.array(hp_raw["UWI_aft"], dtype=np.float64),
         "LWI_fwd":    np.array(hp_raw["LWI_fwd"], dtype=np.float64),
         "LWI_aft":    np.array(hp_raw["LWI_aft"], dtype=np.float64),
         "TRI":         np.array(hp_raw["TRI"], dtype=np.float64),
         "PRI":         np.array(hp_raw.get("PRI", [-20.0, 300.0, 390.0]), dtype=np.float64),
-        "d_UWO":       np.array(hp_raw["UWO"], dtype=np.float64) - WC0,
         "d_LWO":       np.array(hp_raw["LWO"], dtype=np.float64) - WC0,
         "d_TRO":       np.array(hp_raw["TRO"], dtype=np.float64) - WC0,
         "d_CP":        np.array(cp_nominal, dtype=np.float64) - WC0,
         "d_PRO":       np.array(hp_raw.get("PRO", [-15.0, 690.0, 250.0]), dtype=np.float64) - WC0,
-        "L_UWO_fwd_sq": float(np.sum((np.array(hp_raw["UWO"]) - np.array(hp_raw["UWI_fwd"]))**2)),
-        "L_UWO_aft_sq": float(np.sum((np.array(hp_raw["UWO"]) - np.array(hp_raw["UWI_aft"]))**2)),
         "L_LWO_fwd_sq": float(np.sum((np.array(hp_raw["LWO"]) - np.array(hp_raw["LWI_fwd"]))**2)),
         "L_LWO_aft_sq": float(np.sum((np.array(hp_raw["LWO"]) - np.array(hp_raw["LWI_aft"]))**2)),
         "L_TRO_sq":     float(np.sum((np.array(hp_raw["TRO"]) - np.array(hp_raw["TRI"]))**2)),
     }
+    if strut is not None:
+        hp["strut"] = strut
+    else:
+        hp["UWI_fwd"] = np.array(hp_raw["UWI_fwd"], dtype=np.float64)
+        hp["UWI_aft"] = np.array(hp_raw["UWI_aft"], dtype=np.float64)
+        hp["d_UWO"] = np.array(hp_raw["UWO"], dtype=np.float64) - WC0
+        hp["L_UWO_fwd_sq"] = float(np.sum((np.array(hp_raw["UWO"]) - np.array(hp_raw["UWI_fwd"]))**2))
+        hp["L_UWO_aft_sq"] = float(np.sum((np.array(hp_raw["UWO"]) - np.array(hp_raw["UWI_aft"]))**2))
     # Rack translation (V2 Phase 3): the rack moves the inboard tie-rod pivot along the
     # lateral axis (Y). The tie-rod LENGTH stays fixed (L_TRO_sq was computed above from
     # the unshifted TRI), so a shifted TRI is what forces the upright to steer.

@@ -371,13 +371,11 @@ def _map_to_core_format(hardpoints: Dict[str, Any]) -> Dict[str, List[float]]:
         if k not in _API_TO_CORE_MAPPING:
             out[k] = v
 
-    # MacPherson strut equivalence for Python solver
-    if "UWI_fwd" not in out and "chassis_strut_top" in hps:
-        top = hps["chassis_strut_top"]
-        out["UWI_fwd"] = [top[0] - 20.0, top[1], top[2]]
-        out["UWI_aft"] = [top[0] + 20.0, top[1], top[2]]
-    if "UWO" not in out and "upright_strut_mount" in hps:
-        out["UWO"] = hps["upright_strut_mount"]
+    # MacPherson struts are NOT mapped onto a wishbone. A strut is a slider: the old
+    # "equivalence" here fabricated a 40 mm upper wishbone at the top mount, which makes
+    # the strut a rigid link and turns the corner into a different mechanism (154 deg of
+    # camber at neutral on the repo's own MacPherson hardpoints). The strut's own points
+    # pass through, and _solve_py solves the sliding joint.
 
     return out
 

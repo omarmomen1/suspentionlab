@@ -246,7 +246,12 @@ def compute_3d_side_view_ic(
         return np.array(val, dtype=np.float64)
 
     # Upper wishbone points
-    if "UWI_fwd" in hardpoints and "UWI_aft" in hardpoints and "UWO" in hardpoints:
+    # is_strut must be decided the same way everywhere below: a caller that passes both a
+    # wishbone and chassis_strut_top used to take the wishbone branch and then hit the
+    # strut branch here, reading dx_strut/dz_strut before they were assigned.
+    is_strut = not ("UWI_fwd" in hardpoints and "UWI_aft" in hardpoints and "UWO" in hardpoints) \
+        and "chassis_strut_top" in hardpoints
+    if not is_strut:
         u_fwd = _pt("UWI_fwd")
         u_aft = _pt("UWI_aft")
         u_out = _pt("UWO")
@@ -289,7 +294,7 @@ def compute_3d_side_view_ic(
     l_out_curr = np.array([l_out[0], l_out[1], l_out_z])
 
     # Compute arm slopes
-    if "chassis_strut_top" in hardpoints:
+    if is_strut:
         m_upper = float(-dx_strut / dz_strut) if abs(dz_strut) > 1e-5 else 0.0
         x_u, z_u = float(strut_top[0]), float(strut_top[2])
     else:
