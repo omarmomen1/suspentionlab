@@ -7,6 +7,7 @@ import {
   Play,
   Settings2,
   AlertTriangle,
+  Info,
   Activity,
   Save,
   X,
@@ -33,6 +34,8 @@ import { handlingVehicleLabel } from "../../lib/v2/studioVehicleLabel";
 import PDFExport from "../../components/PDFExport";
 import { handlingReport } from "../../lib/report/handling";
 import { createRunGate, runHandlingAnalysis, type AssumptionNoticeLine } from "../../lib/handlingRun";
+import SolveStatusStrip from "../../components/handling/SolveStatusStrip";
+import { problemOf, type SolveStatus } from "../../lib/solveRefusal";
 import { handlingSolverParams, handlingSetupB, massSweep, massSweepRange, UNSPRUNG_DEFAULT_KG_PER_AXLE } from "../../lib/handlingRequests";
 import { ARB_RATE_UNIT, SPRING_RATE_UNIT } from "../../lib/units";
 import { HANDLING_AERO_LABEL } from "../../lib/handlingAero";
@@ -79,6 +82,15 @@ import { darkLayout, DARK_BASE } from "../../components/sim/theme";
 import { promptModal } from "../../components/sim/ModalHost";
 import { ParamSection, ParameterInput } from "../../components/sim/ParameterControls";
 import { useFieldProvenance } from "../../hooks/useFieldProvenance";
+import {
+  applyVehicleSeed,
+  browserStorage,
+  loadHandlingDraft,
+  saveHandlingDraft,
+  seedNotice,
+  type HandlingDraft,
+  type VehicleSeedField,
+} from "../../lib/handlingDraft";
 import ProvenanceBadge from "../../components/sim/ProvenanceBadge";
 /** The handling inputs that carry a provenance badge. */
 type HandlingNumberKey =
@@ -95,7 +107,7 @@ type HandlingNumberKey =
 const HANDLING_DEFAULT_ORIGIN_REASON =
   "generic example car in app/handling/page.tsx (1200 kg, 0.40 m CG height, 1.6 m tracks, 30 kN/m springs, 20/10 kNm/rad ARBs). Not a measurement of your car.";
 
-import { rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
+import { ROLL_DISTRIBUTION_INPUT_LABEL, rollDistribution, rollStiffnessFront, rollStiffnessRear, trackUsedLabel, withTrack } from "../../lib/handlingRoll";
 import { ROAD_WHEEL_STEER_SERIES_LABEL, ROAD_WHEEL_STEER_TITLE, cornerUtilisation, formatSignedDelta, formatUtilisation, steerAngleAxis } from "../../lib/handlingDisplay";
 import { TIRE_STATE_AY_G, tireStateAtAy, tireStateRow, type TireStateRow } from "../../lib/tireStates";
 import { SPRING_RATE_AXIS_TEXT } from "../../lib/springRateAxis";
@@ -160,6 +172,8 @@ type Toast = { msg: string; type: "success" | "error" };
 function HandlingDashboard() {
   const { fetchWithAuth } = useAuth();
   const [isRunning, setIsRunning] = useState(false);
+  // The last solve's outcome, kept so a refusal stays on screen after the toast is gone.
+  const [solveStatus, setSolveStatus] = useState<SolveStatus>({ state: "idle" });
   const [activeTab, setActiveTab] = useState(0);
   const layers = useStudioLayers("handling");
   // Every panel stays mounted: the mode only decides which one carries the hidden class, so a
@@ -183,6 +197,12 @@ function HandlingDashboard() {
   const [assumptionsWarnings, setAssumptionsWarnings] = useState<string[]>([]);
   // The server's structured assumption notices, one line each, beside the warnings above.
   const [assumptionNotices, setAssumptionNotices] = useState<AssumptionNoticeLine[]>([]);
+  // What the page changed under the reader when it opened, and why. Shown in the panel above the
+  // analysis, not in the toast that disappears before it is read.
+  const [draftNotice, setDraftNotice] = useState<string | null>(null);
+  // The fields the reader typed. Persisted with the values so a vehicle seed knows what to leave
+  // alone, and so the next visit restores the same provenance.
+  const [editedFields, setEditedFields] = useState<string[]>([]);
   // Where the unsprung mass on screen came from. Nothing else on the page can reveal it, and the
   // number decides the sprung mass the solver runs on.
   const [unsprungSource, setUnsprungSource] = useState<"assumed" | "vehicle">("assumed");
@@ -223,6 +243,7 @@ function HandlingDashboard() {
     provenanceReason: fieldOrigin.origin(key).reason,
     onChange: (v: number) => {
       fieldOrigin.markEdited(key);
+      setEditedFields((prev) => (prev.includes(key) ? prev : [...prev, key]));
       setParams((prev: any) => ({ ...prev, [key]: v }));
     },
   });
@@ -233,58 +254,92 @@ function HandlingDashboard() {
   };
 
   // Seed mass/CoG/track from the shared Workspace vehicle when it changes, so
-  // handling analysis never runs against a split-brain hardcoded car.
+  // handling analysis never runs against a split-brain hardcoded car - and restore what the reader
+  // typed last time, which used to be lost on every reload.
   const { vehicle: workspaceVehicle, activeVehicleContext, setVehicle } = useWorkspace();
   const handlingSeededFor = useRef<string | null>(null);
+  // A separate "has run at all" flag: the vehicle id alone cannot say, because "no vehicle" is also
+  // a value it can hold, and React invokes mount effects twice in development. Without this the
+  // second invocation re-derived the starting values from the live state and put the defaults back
+  // over the draft it had just restored.
+  const handlingSeededOnce = useRef(false);
   const handlingBaseline = useRef(createSolveBaseline());
+  // The draft is read once, on the first run of the effect below: reading it on every vehicle change
+  // would put a stale copy back over values the reader has typed since.
+  const handlingDraftRef = useRef<HandlingDraft | null | undefined>(undefined);
   useEffect(() => {
-    if (workspaceVehicle && workspaceVehicle.id !== handlingSeededFor.current) {
-      // First seed only: the screen is being set up, not edited, so it must
-      // not queue a run. Switching to another car later still solves.
-      if (handlingSeededFor.current === null) {
-        handlingBaseline.current.set(
-          solveInputKey(
-            handlingSolveInputs({
-              ...params,
-              m: workspaceVehicle.mass_kg ?? params.m,
-              h_cg: workspaceVehicle.cg_height_m ?? params.h_cg,
-              tw_f: workspaceVehicle.track_width_m ?? params.tw_f,
-              tw_r: workspaceVehicle.track_width_m ?? params.tw_r,
-            }),
-          ),
-        );
+    const vehicleId = workspaceVehicle?.id ?? null;
+    if (handlingSeededOnce.current && handlingSeededFor.current === vehicleId) return;
+    const firstSeed = !handlingSeededOnce.current;
+    handlingSeededOnce.current = true;
+    handlingSeededFor.current = vehicleId;
+    if (handlingDraftRef.current === undefined) {
+      handlingDraftRef.current = loadHandlingDraft(browserStorage());
+    }
+    const draft = handlingDraftRef.current;
+    const restored = Boolean(firstSeed && draft);
+    // What the page starts this pass from: the live values, with the reader's last visit merged in
+    // on the first pass only.
+    let working: Record<string, unknown> = { ...params };
+    if (restored && draft) working = { ...working, ...draft.params };
+    const edited = new Set<string>([...editedFields, ...(restored && draft ? draft.edited : [])]);
+    if (restored && draft) {
+      for (const key of draft.edited) {
+        if (key in working) fieldOrigin.markEdited(key);
       }
-      handlingSeededFor.current = workspaceVehicle.id;
+    }
+
+    if (workspaceVehicle) {
       const vehicleName = workspaceVehicle.name ?? workspaceVehicle.id;
-      // Only the fields the vehicle actually carries become the user's own. A vehicle with no
-      // mass on it leaves the stated default in place, and that default is not the user's number.
-      const seededFromVehicle: Array<[HandlingNumberKey, unknown]> = [
-        ["m", workspaceVehicle.mass_kg],
-        ["h_cg", workspaceVehicle.cg_height_m],
-        ["tw_f", workspaceVehicle.track_width_m],
-        ["tw_r", workspaceVehicle.track_width_m],
-      ];
-      for (const [key, value] of seededFromVehicle) {
-        if (typeof value !== "number" || !Number.isFinite(value)) continue;
-        fieldOrigin.markFromUserRecord(key, `taken from your vehicle "${vehicleName}" in the workspace`);
+      // Only the fields the vehicle actually carries can be seeded. A vehicle with no mass on it
+      // leaves the stated default in place, and that default is not the user's number.
+      const fields: VehicleSeedField[] = [];
+      const add = (key: string, label: string, unit: string, value: unknown) => {
+        if (typeof value === "number" && Number.isFinite(value)) fields.push({ key, label, unit, value });
+      };
+      add("m", "mass", "kg", workspaceVehicle.mass_kg);
+      add("h_cg", "CG height", "m", workspaceVehicle.cg_height_m);
+      add("tw_f", "front track", "m", workspaceVehicle.track_width_m);
+      add("tw_r", "rear track", "m", workspaceVehicle.track_width_m);
+      const seed = applyVehicleSeed(working, [...edited], fields);
+      working = seed.params;
+      // A field the vehicle set becomes the user's own number, with the record it came from; a field
+      // the reader typed keeps that provenance, because the page did not replace it.
+      for (const change of seed.changed) {
+        fieldOrigin.markFromUserRecord(change.key, `taken from your vehicle "${vehicleName}" in the workspace`);
       }
-      setParams((p: any) => ({
-        ...p,
-        m: workspaceVehicle.mass_kg ?? p.m,
-        h_cg: workspaceVehicle.cg_height_m ?? p.h_cg,
-        tw_f: workspaceVehicle.track_width_m ?? p.tw_f,
-        tw_r: workspaceVehicle.track_width_m ?? p.tw_r,
-      }));
+      setDraftNotice(seedNotice(vehicleName, seed, restored));
       // Unsprung mass is stored per corner on a vehicle and the handling model takes it per axle,
       // so a vehicle's figure doubles on the way in. A vehicle that carries none leaves the stated
       // default in place, and the notice above the panels says which of the two is in use.
       const vehicleUnsprung = workspaceVehicle.unsprung_mass_kg;
       if (typeof vehicleUnsprung === "number" && vehicleUnsprung > 0) {
         setUnsprungSource("vehicle");
-        setParams((p: any) => ({ ...p, m_uf: 2 * vehicleUnsprung, m_ur: 2 * vehicleUnsprung }));
+        working = { ...working, m_uf: 2 * vehicleUnsprung, m_ur: 2 * vehicleUnsprung };
       }
+      if (firstSeed) {
+        handlingBaseline.current.set(solveInputKey(handlingSolveInputs(working)));
+      }
+    } else if (restored) {
+      setDraftNotice("Your values from your last visit on this browser were restored.");
     }
+
+    setEditedFields([...edited]);
+    setParams((p: any) => ({ ...p, ...working }));
+    // Runs when the workspace vehicle changes, not when a value changes: a value change is the
+    // reader's edit, and re-seeding on it would undo the edit it was reacting to.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [workspaceVehicle]);
+
+  // Every change is written to this browser's storage, so a reload or a trip to another page and
+  // back finds the values where the reader left them. localStorage rather than a saved draft on the
+  // account: that would survive a different machine, but it needs a save control and a write
+  // endpoint before it is worth anything, and this is the smallest thing that makes a typed value
+  // survive a reload.
+  useEffect(() => {
+    if (handlingDraftRef.current === undefined) return; // nothing has been read or typed yet
+    saveHandlingDraft(browserStorage(), params, editedFields);
+  }, [params, editedFields]);
 
   // Live front roll stiffness distribution derived from front/rear springs, track widths & ARBs
   // The status bar names one vehicle for the workspace; this page runs its own
@@ -356,8 +411,12 @@ function HandlingDashboard() {
   // the action that opened it, so they ride it instead of opening (and paying for) a run
   // of their own.
   const runIdRef = useRef<string | null>(null);
-  const runFullAnalysis = () =>
-    runHandlingAnalysis({
+  const runFullAnalysis = () => {
+    // The strip describes the attempt in front of the reader: it is cleared of the last outcome and
+    // shows the solve from the press, so a refusal that comes back in 211 ms still leaves a visible
+    // trace of the press that caused it.
+    setSolveStatus({ state: "solving" });
+    return runHandlingAnalysis({
       gate: runGate,
       params,
       api: {
@@ -406,11 +465,19 @@ function HandlingDashboard() {
       onSolved: (diagRes) => {
         saveSimulationToHistory("sl_sim_history_handling", { ...params, roll_dist: computedRollDist }, diagRes.diagram);
         setUnsolvedChanges(false);
+        setSolveStatus({ state: "solved" });
         handlingBaseline.current.set(solveInputKey(handlingSolveInputs(params)));
         showToast("Handling analysis solved successfully", "success");
       },
-      onError: (err) => showToast(err?.message || "Failed to solve handling dynamics", "error"),
+      // The sentence, never the transport: a spent trial answers 403 with a detail document, and the
+      // page used to print that document cut mid-word.
+      onError: (err) => {
+        // The banner is the one voice: a toast that fades in 3.5 s left the previous run's numbers
+        // on screen with nothing beside them, which is how a refusal came to read as a dead button.
+        setSolveStatus({ state: "refused", problem: problemOf(err, "Failed to solve handling dynamics") });
+      },
     });
+  };
 
   // The same car with only the front bar stepped, solved after each analysis so the card below
   // can show what the bar does outside the 0.08-0.35 G mean the headline reports.
@@ -582,6 +649,12 @@ function HandlingDashboard() {
         </div>
       )}
 
+      <SolveStatusStrip
+        status={solveStatus}
+        hasResults={Boolean(diagramData)}
+        runId={provenanceData?.handling_run_id}
+      />
+
       {!isRunning && !diagramData && (
         <div
           role="status"
@@ -599,18 +672,6 @@ function HandlingDashboard() {
           className="mb-3 rounded-xl border border-slate-500/20 bg-slate-500/5 p-3 text-sm text-slate-100/90"
         >
           These results were solved for the previous parameters. Press Solve Handling to update them.
-        </div>
-      )}
-
-      {isRunning && (
-        <div
-          role="status"
-          data-testid="previous-run-note"
-          className="mb-3 rounded-xl border border-white/10 bg-white/5 p-3 text-sm text-zinc-300"
-        >
-          Solving. The cockpit numbers stay blank until this finishes. The charts below and both exports still refer to the
-          previous run{provenanceData?.handling_run_id ? ` (${provenanceData.handling_run_id})` : ""}, and the exports are
-          closed until this solve finishes.
         </div>
       )}
 
@@ -804,7 +865,7 @@ function HandlingDashboard() {
             { label: "Frontal area", value: params.frontal_area.toFixed(1), unit: "m2" },
             { label: "Roll stiffness F", value: withTrack(kRollFront, params.tw_f), unit: "" },
             { label: "Roll stiffness R", value: withTrack(kRollRear, params.tw_r), unit: "" },
-            { label: "Roll distribution in", value: (params.roll_dist * 100).toFixed(1), unit: "%" },
+            { label: ROLL_DISTRIBUTION_INPUT_LABEL, value: (params.roll_dist * 100).toFixed(1), unit: "%" },
             { label: "Vehicle speed", value: params.v_init_kph.toFixed(0), unit: "km/h" },
             { label: "Maneuver", value: params.maneuver_type },
           ],
@@ -1010,6 +1071,17 @@ the badge for where its current value came from. &quot;Roll
       >
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
+          {draftNotice && (
+            <div
+              data-testid="handling-kept-values"
+              role="status"
+              className="shrink-0 rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2"
+            >
+              <Info size={14} className="text-signal shrink-0 mt-0.5" />
+              <span>{draftNotice}</span>
+            </div>
+          )}
+
           {shownAssumptions.length > 0 && (
             <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
               <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />

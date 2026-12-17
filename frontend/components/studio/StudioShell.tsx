@@ -25,7 +25,7 @@ export interface StudioShellProps {
   subtitle?: string;
   /** The method or build badge that sits beside the title, such as "Pacejka MF 5.2". */
   methodLabel?: string;
-  status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle" };
+  status?: { label: string; tone?: "ok" | "warn" | "bad" | "idle"; title?: string };
   /** The four numbers that matter. They render as the 2x2 cockpit card in the left column. */
   numbers: CockpitNumber[];
   /** What to say when there are no numbers: the reason, not always "run the solver". */
@@ -114,6 +114,7 @@ export default function StudioShell({
           {status ? (
             <span
               data-testid="studio-status"
+              title={status.title}
               className={`rounded border px-2 py-0.5 font-mono text-xs uppercase tracking-wide ${TONE[status.tone ?? "idle"]}`}
             >
               {status.label}

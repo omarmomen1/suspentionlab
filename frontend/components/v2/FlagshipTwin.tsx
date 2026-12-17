@@ -93,7 +93,9 @@ export default function FlagshipTwin() {
               {PARAMETERS.length} parameters asked for · {identified} identified ·{" "}
               {PARAMETERS.length - identified} refused
             </p>
-            <ul className="mt-2 grid grid-cols-3 gap-1">
+            {/* Two columns on a phone: three columns leave about 80 px for a label, which cut
+                "Tyre lateral stiffness" to "Tyre lateral st...". The labels say what the number is. */}
+            <ul className="mt-2 grid grid-cols-2 gap-1 sm:grid-cols-3">
               {PARAMETERS.map((p) => (
                 <li
                   key={p.name}
@@ -105,14 +107,14 @@ export default function FlagshipTwin() {
                   }`}
                 >
                   <p
-                    className={`truncate text-xs font-semibold ${
+                    className={`text-xs font-semibold leading-snug break-words ${
                       p.identified ? "text-gray-100" : "text-gray-500"
                     }`}
                   >
                     {p.name}
                   </p>
                   <p
-                    className={`v2-num truncate text-xs ${
+                    className={`v2-num text-xs leading-snug break-words ${
                       p.identified ? "text-signal" : "text-gray-500"
                     }`}
                   >

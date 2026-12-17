@@ -11,6 +11,8 @@ const STYLE: Record<V2Status, { fg: string; border: string; bg: string }> = {
   WARNING: { fg: "text-signal", border: "border-signal/50", bg: "bg-carbon" },
   OUT_OF_DOMAIN: { fg: "text-signal", border: "border-signal/50 border-dashed", bg: "bg-transparent" },
   FAILED: { fg: "text-fault", border: "border-fault/50", bg: "bg-fault/10" },
+  // Ran, with no verdict to give: the same muted treatment as NOT_RUN, because it is not a result.
+  NO_VERDICT: { fg: "text-gray-400", border: "border-gray-500/40", bg: "bg-gray-500/10" },
 };
 
 export interface StatusPillProps {

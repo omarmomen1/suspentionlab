@@ -168,6 +168,7 @@ export interface LapRunContract {
   seam_gap_ms: number;
   seam_gap_pct: number;
   seam_excess_ms2: number;
+  seam_closed?: boolean;
   lap_completed: boolean;
   solver_warnings: string[];
   passes_used: number;
@@ -242,6 +243,28 @@ export interface ConservationBudgetPayload {
   >;
 }
 
+/** What a lap reports about ride height, and what the aero model can say about it. */
+export interface AeroModelRange {
+  front: {
+    samples: number;
+    lowest_m: number | null;
+    lowest_corner: string | null;
+  };
+  bump: {
+    corners_total: number;
+    corners_exhausted: number;
+    smallest_m: number | null;
+    smallest_corner: string | null;
+  };
+  datum: {
+    value_m: number | null;
+    is_assumed: boolean;
+    provenance: string | null;
+    reason: string | null;
+  };
+  note: string;
+}
+
 export interface SimulateRequest {
   vehicle: VehicleIn;
   track?: TrackIn;
@@ -252,6 +275,7 @@ export interface SimulateRequest {
 
 export interface SimulateResponse {
   run: LapRunContract;
+  aero_model_range?: AeroModelRange;
   truth_manifest: {
     vehicle: VehicleTruthManifest;
     validation: ManifestValidation;

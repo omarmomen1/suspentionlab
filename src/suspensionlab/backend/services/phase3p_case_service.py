@@ -90,7 +90,7 @@ class Phase3PCaseService:
     EXEC_REPORT_PATH = DOCS_DIR / "phase3p_execution_report.md"
 
     PROTECTED_PHYSICS = {
-        "dynamic_lap_sim.py": "0a1968af44a13371c43d92c27995f38be034953e4f74aeaeea93032f79cf54af",  # Downforce double-count fix (previous bc409d2a228c...); Wave 5A-2: lap_completed/solver_converged/lap_time_s honesty; previous 4a7e3de081ba...,
+        "dynamic_lap_sim.py": "8350d784d8ac0318ce2cb4e78533e9b3c02d50c698003f3ef27423ae0da88b04",  # Maneuver verdict basis re-certification (dynamic_lap_sim.py); previous 0a1968af...; before that the downforce double-count fix (bc409d2a228c...) and Wave 5A-2 lap_completed/solver_converged/lap_time_s honesty (4a7e3de081ba...)
         "magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",  # Wave 5A: PKY1 sign fix; previous 31acfd244c...,
         "tire_model.py": "da72dea8adf6b83846997fa02c9b1cade1b74272bcaa96f5aa0e2ea389005209",
         "powertrain_lap_sim.py": "44d72961d5a01acce4129db66b86b7eb44b577d1a90bf6d0a5ba3a70cdc9e7c6",

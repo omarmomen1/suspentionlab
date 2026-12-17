@@ -7,14 +7,16 @@
 > dynamic lap sim grew 12.6% and the telemetry dataset 4.2%), the artifacts embed generation
 > timestamps that prevent hash reproduction, and the original artifact bytes were never stored.
 > Retirement decision: auditor ruling of 9 December 2026, Decision 16. A timestamp-free re-freeze
-> that stores verifiable artifact bytes is post-release backlog.
+> that stores verifiable artifact bytes is post-release backlog. This retirement wording was written
+> on 2026-12-09, in commit b246e4de; the document itself was committed on 2026-12-07, two days earlier.
+> The 2026-09-23 timestamp above is the run's own, not a date on which any record of it was written.
 
 
 **Execution Status**: COMPLETED AND VERIFIED
 **Execution Timestamp**: `2026-09-23T23:40:50.741769+00:00`
 **Dataset SHA-256**: `489adbf01d27da1c281c0fff353554dfd7d07a3f1c48e2744e9dd902546b74d3`
 **Phase 3E Status**: **`RETIRED / UNVERIFIABLE (historical baseline superseded)`**
-**Status as recorded on 2026-09-23, retained for the historical record**: `PASS WITH FINDINGS`
+**Status as recorded in this document when it was committed on 2026-12-07, retained for the historical record**: `PASS WITH FINDINGS` — a reading of a run executed on 2026-09-23 whose artifact bytes were never stored, so no record of that status older than this document exists.
 
 ---
 

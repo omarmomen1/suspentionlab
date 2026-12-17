@@ -85,6 +85,23 @@ export async function tryRefreshSession(): Promise<boolean> {
   return apiRefreshPromise;
 }
 
+/**
+ * Endpoints whose 401 means "this request was refused", not "the session ended".
+ *
+ * A wrong current password on the change-password route answers 401. Treating that like any other
+ * 401 made apiFetch try a refresh, fail it, and open the re-auth modal: the form said "that current
+ * password is not right" underneath a dialog saying the session had expired, which is a lie about
+ * the session at the exact moment someone is trying to rotate a password.
+ */
+export function isAuthEndpointUrl(url: string): boolean {
+  return (
+    url.includes("/auth/login") ||
+    url.includes("/auth/refresh") ||
+    url.includes("/auth/clear-cookie") ||
+    url.includes("/auth/change-password")
+  );
+}
+
 export async function apiFetch(url: string, options: RequestInit = {}): Promise<Response> {
   const fullUrl = normalizeApiUrl(url);
 
@@ -95,10 +112,7 @@ export async function apiFetch(url: string, options: RequestInit = {}): Promise<
 
   let res = await fetch(fullUrl, { ...options, credentials: "include", headers });
 
-  const isAuthEndpoint =
-    fullUrl.includes("/auth/login") ||
-    fullUrl.includes("/auth/refresh") ||
-    fullUrl.includes("/auth/clear-cookie");
+  const isAuthEndpoint = isAuthEndpointUrl(fullUrl);
 
   if (res.status === 401 && !isAuthEndpoint) {
     const refreshed = await tryRefreshSession();

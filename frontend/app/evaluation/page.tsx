@@ -700,13 +700,19 @@ export default function EvaluationPage() {
 
   const numOrNull = (v: number | null | undefined, digits = 1): string | null =>
     v == null || !Number.isFinite(v) ? null : v.toFixed(digits);
-  const row = (label: string, value: string | null | undefined, unit?: string) =>
-    value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}) };
+  const row = (label: string, value: string | null | undefined, unit?: string, note?: string) =>
+    value == null || value === "" ? null : { label, value, ...(unit ? { unit } : {}), ...(note ? { note } : {}) };
   const simKpiRows = simResult
     ? Object.entries(simResult)
         .slice(0, 6)
         .map(([k, v]) => row(k.replace(/_/g, " "), typeof v === "number" ? v.toFixed(3) : String(v)))
     : [];
+  // The four investigation numbers below are payload fields (investigation.evidence.*), not literals,
+  // but they are seeded trial values and nothing in this panel said so. The note on each row names
+  // the session they come from, and the settle row says where its target came from: "vs target"
+  // implies a benchmark, and this target is the one recorded on the trial's own question.
+  const trialSession = workspace?.telemetry_session?.name;
+  const trialNote = trialSession ? `synthetic trial session ${trialSession}` : "synthetic trial session";
   const evaluationNumbersRows = [
     row(
       "Trial status",
@@ -724,18 +730,20 @@ export default function EvaluationPage() {
     row("Question severity", workspace?.engineering_question?.severity ?? null),
     row("Question status", workspace?.engineering_question?.status ?? null),
     row("Telemetry session", workspace?.telemetry_session?.name ?? null),
-    row("Tire load spike", investigation ? numOrNull(investigation.evidence.peak_tire_load_variation_n, 0) : null, "N"),
-    row("Peak damper velocity", investigation ? numOrNull(investigation.evidence.max_damper_velocity_mms, 0) : null, "mm/s"),
-    row("Lat accel ramp rate", investigation ? numOrNull(investigation.evidence.lateral_accel_rate_gs, 2) : null, "G/s"),
+    row("Tire load spike", investigation ? numOrNull(investigation.evidence.peak_tire_load_variation_n, 0) : null, "N", investigation ? trialNote : undefined),
+    row("Peak damper velocity", investigation ? numOrNull(investigation.evidence.max_damper_velocity_mms, 0) : null, "mm/s", investigation ? trialNote : undefined),
+    row("Lat accel ramp rate", investigation ? numOrNull(investigation.evidence.lateral_accel_rate_gs, 2) : null, "G/s", investigation ? trialNote : undefined),
     row(
       "Settle delay vs target",
       investigation
         ? `${investigation.evidence.transient_settle_delay_s}s / ${investigation.evidence.target_settle_s}s`
         : null,
+      undefined,
+      investigation ? "target recorded on the trial question, not a published benchmark" : undefined,
     ),
     ...simKpiRows,
     row("Feedback", feedbackSuccess ? "Submitted" : "Not submitted"),
-  ].filter((r): r is { label: string; value: string; unit?: string } => r !== null);
+  ].filter((r): r is { label: string; value: string; unit?: string; note?: string } => r !== null);
 
   if (isExpired) {
     return (
@@ -1379,6 +1387,10 @@ export default function EvaluationPage() {
                     </div>
                   </div>
                 </div>
+                <p className="text-xs leading-snug text-gray-500">
+                  {investigation.evidence.telemetry_source}. The {investigation.evidence.target_settle_s}s target is the
+                  one recorded on this trial&apos;s engineering question, not a published benchmark.
+                </p>
               </div>
 
               {/* Pillar 3: WHY? */}

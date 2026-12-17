@@ -82,7 +82,7 @@ def create_access_token(data: dict[str, Any], expires_delta: timedelta | None = 
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES))
     # Inject jti (JWT ID) for revocation tracking
     jti = str(uuid.uuid4())
-    to_encode.update({"exp": expire, "type": "access", "jti": jti})
+    to_encode.update({"exp": expire, "iat": datetime.now(timezone.utc), "type": "access", "jti": jti})
     
     # Use kid header for key rotation
     headers = {"kid": JWT_ACTIVE_KEY}
@@ -93,7 +93,12 @@ def create_refresh_token(data: dict[str, Any], expires_delta: timedelta | None =
     to_encode = data.copy()
     expire = datetime.now(timezone.utc) + (expires_delta or timedelta(minutes=REFRESH_TOKEN_EXPIRE_MINUTES))
     jti = str(uuid.uuid4())
-    to_encode.update({"exp": expire, "type": "refresh", "jti": jti})
+    # iat is what a session cut-off is compared against. Without it a refresh token can only be
+    # judged by its exp, which is seven days out, so a pre-change refresh token would read as
+    # issued in the future and survive the change.
+    to_encode.update(
+        {"exp": expire, "iat": datetime.now(timezone.utc), "type": "refresh", "jti": jti}
+    )
     
     headers = {"kid": JWT_ACTIVE_KEY}
     keys = get_jwt_keys()
@@ -213,6 +218,161 @@ class TokenRevocationRegistry:
         return True
 
 
+USER_CUTOFF_JTI_PREFIX = "user-cutoff:"
+
+
+def user_cutoff_jti(user_id: str) -> str:
+    """The durable marker that says every token this user held before it is dead."""
+    return f"{USER_CUTOFF_JTI_PREFIX}{user_id}"
+
+
+def token_issued_at(payload: dict | None) -> float | None:
+    """When the token was minted, as an epoch second.
+
+    New tokens carry `iat`. Older ones do not, and for those the issue time is the expiry minus
+    the access-token lifetime, which is exact because every caller uses the default lifetime.
+    """
+    if not payload:
+        return None
+    iat = payload.get("iat")
+    if iat is not None:
+        try:
+            return float(iat)
+        except (TypeError, ValueError):
+            return None
+    exp = payload.get("exp")
+    if exp is None:
+        return None
+    try:
+        return float(exp) - ACCESS_TOKEN_EXPIRE_MINUTES * 60
+    except (TypeError, ValueError):
+        return None
+
+
+async def record_user_token_cutoff(user_id: str, reason: str = "password_change", db=None) -> None:
+    """Mark every access token this user already holds as dead, durably.
+
+    An access token is not stored anywhere, so there is no list of them to revoke. The cut-off is
+    one marker row: any token issued at or before its timestamp is refused. It self-expires with
+    the longest life an access token can have, so the table does not grow without bound.
+    """
+    if not user_id:
+        return
+    from datetime import datetime, timezone
+
+    from sqlalchemy import select
+
+    from suspensionlab.backend.database.core import SessionLocal
+    from suspensionlab.backend.database.models.revoked_token import RevokedToken
+
+    marker = user_cutoff_jti(user_id)
+    # The marker has to outlive every credential it must refuse, and the longest-lived one is the
+    # refresh token, not the access token. Sized to the access token it expired after 24 hours
+    # while refresh tokens live for 7 days, so a pre-change refresh token could mint a brand-new
+    # access token in that window and the cut-off would have nothing left to compare against.
+    expires_at = (
+        datetime.now(timezone.utc)
+        + timedelta(minutes=max(ACCESS_TOKEN_EXPIRE_MINUTES, REFRESH_TOKEN_EXPIRE_MINUTES))
+    ).replace(tzinfo=None)
+
+    async def _write(session) -> None:
+        row = await session.get(RevokedToken, marker)
+        if row is None:
+            # Stamp the boundary in Python rather than leaning on the column's server default:
+            # the default truncates to the second, and a second of resolution would refuse the
+            # session a user opens immediately after changing their password.
+            session.add(
+                RevokedToken(
+                    jti=marker,
+                    reason=reason,
+                    expires_at=expires_at,
+                    revoked_at=datetime.now(timezone.utc),
+                )
+            )
+        else:
+            # A later cut-off must move forward, never back: the timestamp is the boundary.
+            row.revoked_at = datetime.now(timezone.utc)
+            row.expires_at = expires_at
+            row.reason = reason
+        await session.commit()
+
+    if db is not None:
+        await _write(db)
+        return
+    async with SessionLocal() as session:
+        await _write(session)
+
+
+class RevocationStateUnavailable(RuntimeError):
+    """Revocation state could not be established, so the token cannot be trusted.
+
+    Raised when the in-memory registry, Redis and the durable revoked_tokens table all
+    fail to answer. Callers must refuse the token rather than read an unreadable store
+    as "not revoked": that is the direction that lets a revoked session keep working.
+    """
+
+
+async def revocation_state(jti: str | None, user_id: str | None, db=None) -> tuple[bool, float | None]:
+    """Is this jti revoked, and when was this user's last token cut-off.
+
+    One query answers both, so the per-request cost does not change: the caller already ran the
+    jti lookup, and this replaces it rather than adding to it.
+    """
+    if TokenRevocationRegistry.is_revoked(jti):
+        return True, None
+    try:
+        from suspensionlab.backend.core.redis_client import get_async_redis_conn
+        async_redis = get_async_redis_conn()
+        if async_redis and jti:
+            val = await async_redis.get(f"revoked:{jti}")
+            if val is not None:
+                return True, None
+    except Exception:
+        pass
+    if not jti and not user_id:
+        return False, None
+    try:
+        from sqlalchemy import select
+
+        from suspensionlab.backend.database.core import SessionLocal
+        from suspensionlab.backend.database.models.revoked_token import RevokedToken
+
+        keys = [k for k in (jti, user_cutoff_jti(user_id) if user_id else None) if k]
+
+        async def _read(session):
+            return (
+                await session.execute(
+                    select(RevokedToken.jti, RevokedToken.revoked_at).where(
+                        RevokedToken.jti.in_(keys)
+                    )
+                )
+            ).all()
+
+        if db is not None:
+            rows = await _read(db)
+        else:
+            async with SessionLocal() as session:
+                rows = await _read(session)
+        revoked = False
+        cutoff = None
+        marker = user_cutoff_jti(user_id) if user_id else None
+        for row_jti, revoked_at in rows:
+            if row_jti == jti:
+                revoked = True
+            elif marker and row_jti == marker and revoked_at is not None:
+                cutoff = revoked_at.timestamp() if revoked_at.tzinfo else revoked_at.replace(tzinfo=timezone.utc).timestamp()
+        return revoked, cutoff
+    except Exception as exc:
+        # The durable store could not be read, so neither the jti nor the account cut-off
+        # can be established. Returning (False, None) here accepted a revoked token
+        # whenever the database was unreachable, which is fail-open on the one check that
+        # decides whether a session may still be used.
+        raise RevocationStateUnavailable(
+            "Revocation state could not be established: the durable revoked_tokens store "
+            "could not be read."
+        ) from exc
+
+
 async def is_jti_revoked(jti: str | None) -> bool:
     """
     Check if JTI is revoked. Lookup order: in-memory registry, Redis, then the
@@ -240,9 +400,13 @@ async def is_jti_revoked(jti: str | None) -> bool:
                 select(RevokedToken.jti).where(RevokedToken.jti == jti)
             )
             return res.scalar_one_or_none() is not None
-    except Exception:
-        # DB fallback unavailable; nothing more we can verify against.
-        return False
+    except Exception as exc:
+        # Same rule as revocation_state: an unreadable store is not an answer. Returning
+        # False here accepted a revoked token whenever the database was unreachable.
+        raise RevocationStateUnavailable(
+            "Revocation state could not be established: the durable revoked_tokens store "
+            "could not be read."
+        ) from exc
 
 
 async def record_revoked_jti(jti: str, exp: float | int | None, reason: str) -> None:

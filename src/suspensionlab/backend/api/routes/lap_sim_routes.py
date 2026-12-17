@@ -370,6 +370,35 @@ def _as_list(values):
     return tolist() if callable(tolist) else list(values or [])
 
 
+TRANSIENT_SOLVER_MODES = ("DYNAMIC_TRANSIENT_14DOF",)
+
+
+def _is_transient_solver(result: Any) -> bool:
+    """True for a result from the transient integrator, which computes no convergence measure."""
+    mode = getattr(result, "solver_mode", None)
+    if isinstance(mode, str) and mode in TRANSIENT_SOLVER_MODES:
+        return True
+    return type(result).__name__ == "DynamicLapResult"
+
+
+def _served_convergence_flag(result: Any) -> Optional[bool]:
+    """The convergence verdict the wire carries: None where the solver computed none."""
+    if _is_transient_solver(result):
+        return None
+    return getattr(result, "solver_converged", None)
+
+
+def _served_verdict_basis(result: Any) -> Optional[str]:
+    """What the verdict was measured on, or why there is none."""
+    if _is_transient_solver(result):
+        return (
+            "This solver integrates a transient lap and computes no convergence measure, so it reports "
+            "no convergence verdict. Completion is not convergence: the run either reached the end of "
+            "the lap or it stopped, and lap_completed says which."
+        )
+    return getattr(result, "verdict_basis", None)
+
+
 def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) -> Dict:
     """Serialise LapSimResult to JSON-safe dict."""
     # Dynamic 14-DOF results carry their own honest serialiser: always expose
@@ -378,12 +407,20 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
     from suspensionlab.physics.dynamic_lap_sim import DynamicLapResult
     if isinstance(result, DynamicLapResult):
         d = result.to_dict()
+        # Completion is not convergence. The transient solver computes no convergence measure and its
+        # to_dict carries solver_converged = bool(lap_completed), which states one that was never
+        # measured; the wire says None for a completed run and False for one that stopped, and the
+        # basis says which of the two it is. The assignment itself is a frozen-file change and waits
+        # for a re-certification batch - this is the served claim, which is what a reader acts on.
+        d["solver_converged"] = None if result.lap_completed else False
+        d["verdict_basis"] = _served_verdict_basis(result)
         # The frozen solver does not measure sectors: dynamic_lap_sim.py sets
         # sec_times = [total_time / n_sec] * n_sec, so these values are the lap
         # divided into equal parts and echoed back. A fabricated split must not
         # reach a consumer under the name "sector times".
         d.pop("sector_times_s", None)
         d.pop("sector_times", None)
+        d["lap_is_cyclic"] = bool(result.solver_converged and result.lap_completed)
         if not result.lap_completed:
             d["solver_converged"] = False
             d["lap_time_s"] = None
@@ -396,17 +433,28 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
         return d
     # Wave 14 item 1: never let a non-converged or incomplete closed-loop solve
     # read as a lap time. lap_completed / solver_converged come from the solver.
-    if not getattr(result, "lap_completed", True) or not getattr(result, "solver_converged", True):
+    # Identity tests, not truthiness: a result that states no convergence verdict (None) is not a
+    # refusal, and must not be turned into one here. Only False refuses.
+    if getattr(result, "lap_completed", True) is False or getattr(result, "solver_converged", None) is False:
         _coords, _unavailable = _track_coordinates_or_reason(result.distances, result.curvatures)
         d = {
             "status": "terminated" if not getattr(result, "lap_completed", True) else "not_converged",
             "model_version": result.model_version,
             "lap_completed": bool(getattr(result, "lap_completed", True)),
             # An aborted run is not a converged run, whatever the iteration said.
-            "solver_converged": bool(
-                getattr(result, "solver_converged", True) and getattr(result, "lap_completed", True)
+            "solver_converged": (
+                None if getattr(result, "solver_converged", None) is None
+                else bool(getattr(result, "solver_converged") and getattr(result, "lap_completed", True))
             ),
             "solver_warnings": list(getattr(result, "solver_warnings", []) or []),
+            # The figure the verdict was measured on, on the failure path too: a refusal that does not
+            # say how far off it was is not checkable.
+            "closure_residual_ms": getattr(result, "closure_residual_ms", None),
+            "cyclic_passes_used": getattr(result, "cyclic_passes_used", 0),
+            "cyclic_tolerance_ms": getattr(result, "cyclic_tolerance_ms", None),
+            # Machine-readable, so a consumer does not have to parse a sentence to know the numbers
+            # describe a run that is not a cyclic lap.
+            "lap_is_cyclic": False,
             "lap_time_s": None,
             "total_time_s": None,
             "max_speed_kmh": result.max_speed_kmh,
@@ -481,8 +529,26 @@ def _result_to_dict(result, tyre_assumption: Optional[Dict[str, str]] = None) ->
             "ggv_type":           getattr(result, "ggv_type", "INTERPOLATED_PRE_COMPUTED"),
         },
         # Diagnostics and transparency metadata
-        "solver_converged":    result.solver_converged,
+        # The transient 14-DOF solver computes no convergence measure: it integrates a lap and either
+        # reaches the end or stops. Its result carries solver_converged = bool(lap_completed), which
+        # states a convergence nothing measured. The wire therefore says None and the basis says why.
+        # The assignment itself lives in a frozen physics file and waits for a re-certification batch;
+        # this is the served claim, which is the one a reader acts on.
+        "solver_converged":    _served_convergence_flag(result),
+        "verdict_basis":       _served_verdict_basis(result),
+        # True only when the run both completed and closed. The numbers are still reported either way;
+        # this flag says whether they describe a cyclic lap. None for the transient solver for the same
+        # reason solver_converged is None there: it computes no convergence, so it cannot say the lap
+        # closed, and a derived True would restate the claim this change removes. Consumers read null
+        # as "not claimed", which is what the lap-sim note already does.
+        "lap_is_cyclic":       (None if _is_transient_solver(result)
+                                else bool(result.solver_converged and getattr(result, "lap_completed", True))),
         "solver_warnings":     result.solver_warnings,
+        # What the verdict was measured on. A converged run reports the residual it reached; an open
+        # circuit reports None because no cyclic closure is required.
+        "closure_residual_ms": getattr(result, "closure_residual_ms", None),
+        "cyclic_passes_used":  getattr(result, "cyclic_passes_used", 0),
+        "cyclic_tolerance_ms": getattr(result, "cyclic_tolerance_ms", None),
         "model_assumptions":   result.model_assumptions.to_dict() if hasattr(result, "model_assumptions") and hasattr(result.model_assumptions, "to_dict") else {},
         "simulation_metadata": result.simulation_metadata.to_dict() if hasattr(result, "simulation_metadata") and hasattr(result.simulation_metadata, "to_dict") else {},
         # 2D Circuit Track Coordinates (Phase 3)

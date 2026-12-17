@@ -36,10 +36,17 @@ const CLAIMS: { claim: string; status: string; evidence: string }[] = [
   { claim: "Damper cycle energy: linear c_eff = c, bilinear (c_c + c_r)/2", status: "VERIFIED", evidence: "Benchmark B-02" },
   { claim: "Standard .tir files (PKY1 = -15) give positive cornering stiffness", status: "VERIFIED", evidence: "Benchmark B-03" },
   { claim: "Full-car heave mode matches the hand calculation on a symmetric car", status: "VERIFIED", evidence: "Benchmark B-04" },
-  { claim: "Vehicle statics and lateral load transfer against a measured car", status: "VERIFIED", evidence: "NHTSA 1998 Civic, six rows in the measured-data table above, re-run on the current build" },
+  { claim: "Vehicle statics and lateral load transfer against a measured car", status: "VERIFIED", evidence: "NHTSA 1998 Civic, six rows in the measured-data table above, produced on 5967d1ac and not re-run since" },
   { claim: "Handling diagram reproduces a measured car's understeer behaviour", status: "FAILED", evidence: "Two rows fail on the same car (front weight fraction, understeer slope), and the KIT IONIQ 5 diagram calls an understeering car neutral. Open defect." },
   { claim: "Transient lap correlation against a measured car", status: "NOT_RUN", evidence: "Stanford VW Golf: partial result from the 5 December build, not re-run on the current build because the dataset is not committed and is not on the harness machine." },
-  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository. Tire models are assumed class-typical baselines, not published data (ASSUMED_DEFAULT)." },
+  // This row used to read "Tire models are assumed class-typical baselines, not published data
+  // (ASSUMED_DEFAULT)", which #700 made false for one of the three: the benchmark wall about
+  // eighty lines above names the third as a published coefficient set. One page cannot say both.
+  // The three tyres are not the same, so the row names the split instead of softening it: two
+  // presets that are assumed, and one published set that is still not a measurement of anything
+  // modelled here, whose load and camber ranges are not stated in the copies it came from
+  // (docs/validation/published-tyre-235-60r16.md). "Published" must not read as "measured".
+  { claim: "Tire model fit against measured tire data", status: "NOT_RUN", evidence: "No measured tire data in this repository, so nothing here is a fit. Two of the three reference tires are assumed class-typical baselines (ASSUMED_DEFAULT). The third is a published 235/60 R16 91V Pacejka set (PUBLISHED_REF): published coefficient values for that tire, not a measurement of any tire modelled here, and the load and camber ranges behind them are not known to us." },
   { claim: "Elastokinematic toe compliance", status: "OUT_OF_DOMAIN", evidence: "Not modeled (rigid links and joints)" },
 ];
 
