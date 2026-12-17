@@ -41,6 +41,7 @@ import {
   SolverPointDiagnostic,
   formatApiError,
 } from "../../lib/api_client";
+import { solverChip } from "../../lib/solverProvenance";
 import {
   Play,
   Pause,
@@ -558,10 +559,12 @@ export default function KinematicsPage() {
     solver_version?: string;
     execution_time_ms?: number;
   }>({
-    backend: "python_reference",
+    // Seeded empty on purpose: a value here is a value the chips would print as read. Until
+    // /kinematics/info answers, nothing has been read, and solverChip() says so.
+    backend: "",
     cpp_loaded: false,
     fallback: false,
-    solver_version: "3.0",
+    solver_version: "",
   });
 
   const [loading, setLoading] = useState<boolean>(false);
@@ -1263,7 +1266,7 @@ export default function KinematicsPage() {
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Solver</dt>
-                  <dd className="truncate font-mono text-gray-100">{result?.active_backend ?? backendInfo.backend ?? "python_reference"}</dd>
+                  <dd className="truncate font-mono text-gray-100">{solverChip(result, backendInfo, backendInfoError).backend}</dd>
                 </div>
               </dl>
             </StudioCard>
@@ -1441,13 +1444,13 @@ export default function KinematicsPage() {
                         : "bg-slate-900/40 text-slate-200 border border-slate-700/50"
                     }`}
                   >
-                    {result?.active_backend || backendInfo.backend || (backendInfoError ? "unknown" : "python_reference")}
+                    {solverChip(result, backendInfo, backendInfoError).backend}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 font-mono text-xs">
                   <span className="text-gray-400">Version:</span>
                   <span data-testid="solver-version-display" className="font-semibold text-gray-200">
-                    {result?.solver_version || backendInfo.solver_version || (backendInfoError ? "unknown" : "3.0")}
+                    {solverChip(result, backendInfo, backendInfoError).version}
                   </span>
                 </div>
                 {backendInfoError && (
