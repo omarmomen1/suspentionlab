@@ -61,3 +61,16 @@ def test_the_contact_patch_follows_the_measured_rate():
         source_ref=model.source_ref,
     )
     assert stiffer.contact_patch(220.0 * 4.4482216152605).length_m < softer.length_m
+
+
+def test_the_gt3_grip_figures_name_a_neighbour_and_not_a_fit():
+    """No openly available measurement supports these numbers, and the record has to say so."""
+    gt3 = tire_model.reference_tires()["ref-gt3-18in-slick"]
+    grip = [a for a in gt3.assumptions if "friction" in a.lower()]
+    assert grip, gt3.assumptions
+    entry = grip[0]
+    assert "1.55" in entry and "1.50" in entry, entry
+    assert "10.3390/app9245328" in entry, entry
+    assert "not a validation" in entry, entry
+    # The set is still declared as an assumed baseline, not a measured one.
+    assert "assumed" in gt3.label.lower(), gt3.label

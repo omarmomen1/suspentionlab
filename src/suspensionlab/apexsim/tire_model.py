@@ -915,6 +915,11 @@ def reference_tires() -> Dict[str, TireModel]:
         assumptions=(
             "nominal inflation pressure only; no pressure scaling",
             "coefficient magnitudes are class-typical, not a measured fit",
+            "peak friction 1.55 lateral and 1.50 longitudinal at the 4000 N nominal load is this "
+            "app's class-typical value, not a fit to any tyre. The nearest published measurement "
+            "is Harsh and Shyrokau 2019, doi 10.3390/app9245328, 1.53 longitudinal and 1.65 "
+            "lateral on a Formula Student slick at 600 N: a neighbour at a different load on a "
+            "different tyre, not a validation of these numbers",
         ),
     )
     published = TireModel(
