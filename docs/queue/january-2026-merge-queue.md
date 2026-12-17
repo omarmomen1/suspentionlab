@@ -33,8 +33,12 @@ per second. The correlation page carried the twin of that guess. A customer can 
    read, which outranks a guard fix. Both are red on `report-is-current` at **1716 against the
    1712 ceiling** (master is exactly 1712 and green); two of the four are in the new
    `tests/test_autotune_ruled_statuses.py`, two across the other autotune test files it changed. The
-   ceiling was not raised. Ground them, do not widen it. #799 is 80 commits behind master and gets
-   rebased when the window opens, not before.
+   ceiling was not raised, and it stays at 1712: `docs/NUMERIC_ASSERTION_GROUNDING.md` is not ours
+   to edit, the classification is with the main auditor that owns the grounding standard, and a
+   ceiling raised to admit four new assertions is the failure the ceiling exists to prevent. **Both
+   are red and neither is ready.** If the auditor grounds them the count falls and they go green on
+   their own; if it rules them structural the table changes on its authority, not ours. #799 is 80
+   commits behind master and gets rebased when the window opens, not before.
 3. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
    card states what this run's lap is against the published reference and says why a quasi-steady
    model is expected to be optimistic; the disclosure names the flat-track assumption and its
@@ -68,6 +72,29 @@ per second. The correlation page carried the twin of that guess. A customer can 
 Anything based on `4f2fc552` needs a rebase onto whatever master is by then; the merge commits to
 avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anything older than
 `9eee3d0e`. Master is `b56a7eda`.
+
+## Owed on the auditor's branch: the printed damper must be inside the region
+
+Found while reviewing #800, ruled on by Main, and deliberately not patched in the queue lane,
+because the auditor's branch owns the wording.
+
+The flat-region sweep holds the spring at the returned value and scores an 11-point grid on the
+damper. The best grid point need not be the value the optimiser returned, so the page can print a
+damper that sits outside the interval the sentence beside it describes: on the synthetic surface in
+`tests/test_autotune_ruled_statuses.py` the returned value is 2050 and the reported region is 2227
+to 2227, while the sentence says "the damper value returned is the objective's choice inside that
+region". That is the same class of falsehood as the 3-4 second band: a sentence asserting something
+the code does not do.
+
+The ruling: the number the page shows must always be inside the region the page describes.
+
+- Wide region: report the region's midpoint as the damper, and say it is the middle of the interval,
+  chosen rather than optimised.
+- Single value: report that value.
+
+The optimiser's own returned point stops being what is printed. That is the right trade, because the
+printed number then cannot contradict the sentence next to it. If the change alters what the
+statement says, it comes back to Main before it lands.
 
 ## What #574 proved, and what it did not
 
