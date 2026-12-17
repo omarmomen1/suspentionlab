@@ -231,6 +231,7 @@ class TireModel:
         source_ref: str,
         version: MFVersion = MFVersion.MF_61,
         assumptions: Tuple[str, ...] = (),
+        measured_coefficients: Optional[Mapping[str, str]] = None,
     ) -> None:
         if not source_ref:
             raise TireModelError(f"{tire_id}: a tire model must name its source")
@@ -257,6 +258,11 @@ class TireModel:
         self.coefficients: Dict[str, float] = merged
         self.assumed_coefficients: Tuple[str, ...] = tuple(sorted(used_defaults))
         self.assumptions: Tuple[str, ...] = tuple(assumptions)
+        #: Coefficients in this set whose value is a measurement rather than a class-typical
+        #: number, each with the source and the condition it was measured at. The set's own
+        #: provenance tag stays what the rest of the set deserves; this is how one measured
+        #: coefficient is said to be measured without promoting the whole set.
+        self.measured_coefficients: Dict[str, str] = dict(measured_coefficients or {})
 
         self.fz0 = merged["FNOMIN"]
         if merged["PCY1"] <= 0.0 or merged["PDY1"] <= 0.0:
@@ -607,6 +613,7 @@ class TireModel:
             "nominal_load_n": self.fz0,
             "coefficients": dict(sorted(self.coefficients.items())),
             "assumed_coefficients": list(self.assumed_coefficients),
+            "measured_coefficients": dict(sorted(self.measured_coefficients.items())),
             "assumptions": list(self.assumptions),
             "not_modelled": [
                 "inflation-pressure scaling",
@@ -660,7 +667,12 @@ class TireModel:
 
 _FSAE_10IN = {
     "FNOMIN": 1000.0,
-    "VERTICAL_STIFFNESS": 130000.0,
+    # Measured, not assumed: 100.173 N/mm on a Hoosier R25B 18x6.0-10 at 220 lb (978 N)
+    # vertical load, 12 psi (83 kPa), 0 deg camber and 0 deg inclination, which is this set's
+    # own nominal load and nominal pressure. Source: Ly et al., Machines 2025, 13(8), 635,
+    # doi 10.3390/machines13080635, section 4 (the same paper's FEA model gives 97.449 N/mm,
+    # 2.70 percent below the measurement). The rest of this set remains class-typical.
+    "VERTICAL_STIFFNESS": 100173.0,
     # Geometry for the moment model, from the size designation 18.0x6.0-10: a 457.2 mm
     # overall diameter on a 10 in (254 mm) rim gives a 228.6 mm radius and a 101.6 mm
     # section height. Dimensional facts, not tuning.
@@ -871,13 +883,24 @@ def reference_tires() -> Dict[str, TireModel]:
         provenance=Provenance.ASSUMED_DEFAULT,
         source_ref=(
             "Pacejka, Tire and Vehicle Dynamics 3rd ed. ch. 4 for the coefficient structure "
-            "only; magnitudes are class-typical for a 10 in slick, supplied by us. " + _REFERENCE_NOTE
+            "only; magnitudes are class-typical for a 10 in slick, supplied by us, except "
+            "VERTICAL_STIFFNESS, which is measured: Ly et al., Machines 2025, 13(8), 635, "
+            "doi 10.3390/machines13080635. " + _REFERENCE_NOTE
         ),
         version=MFVersion.MF_61,
         assumptions=(
             "nominal inflation pressure only; no pressure scaling",
-            "coefficient magnitudes are class-typical, not a measured fit",
+            "coefficient magnitudes are class-typical, not a measured fit, except the "
+            "vertical stiffness",
         ),
+        measured_coefficients={
+            "VERTICAL_STIFFNESS": (
+                "100.173 N/mm measured on a Hoosier R25B 18x6.0-10 at 220 lb vertical load, "
+                "12 psi, 0 deg camber and inclination (Ly et al., Machines 2025, 13(8), 635, "
+                "doi 10.3390/machines13080635). One tyre, one condition; it says nothing about "
+                "grip or about the rest of this coefficient set."
+            ),
+        },
     )
     gt3 = TireModel(
         _GT3_18IN,
