@@ -237,9 +237,13 @@ def _apply_parameter(
         vehicle.suspension.ride_height_rear = float(val)
     elif param == SweepParameter.TIRE_MU_SCALE:
         # Scale tire friction coefficients (pDy1 and pDx1)
+        # A scale is a factor on the coefficients this vehicle carries, not an absolute value.
+        # Setting them to 1.0 * scale made the neutral scale run mu 1.0 against a 1.05 and 1.10
+        # baseline, which erased the lateral-longitudinal difference and overwrote whatever a
+        # parsed .tir had supplied.
         scale = max(float(val), 0.1)
-        vehicle.tire_coeffs.pDy1 = 1.0 * scale
-        vehicle.tire_coeffs.pDx1 = 1.0 * scale
+        vehicle.tire_coeffs.pDy1 = vehicle.tire_coeffs.pDy1 * scale
+        vehicle.tire_coeffs.pDx1 = vehicle.tire_coeffs.pDx1 * scale
 
 
 def run_parameter_sweep(

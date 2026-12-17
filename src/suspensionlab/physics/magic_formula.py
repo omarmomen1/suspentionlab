@@ -131,6 +131,11 @@ class TireCoeffs:
 
     # ── Lateral (Pure slip) ───────────────────────────────────────────────
     pCy1: float = 1.30     # Shape factor Cy
+    # The origin of this number is not recorded in this repository. It is the app's own default,
+    # not a measured peak friction coefficient for a racing slick, and no openly available
+    # measurement can be cited for it: the nearest published figure is Harsh and Shyrokau 2019,
+    # doi 10.3390/app9245328, 1.65 lateral on a Formula Student slick at 600 N, which is a
+    # neighbour at a different load on a different tyre rather than a validation of 1.05.
     pDy1: float = 1.05     # Peak friction μy at Fz0
     pDy2: float = -0.10    # Load variation of μy
     pDy3: float = 0.05     # Camber variation of μy
@@ -151,6 +156,8 @@ class TireCoeffs:
 
     # ── Longitudinal (Pure slip) ──────────────────────────────────────────
     pCx1: float = 1.60     # Shape factor Cx
+    # Same standing as pDy1: the app's default, not a measured slick peak. The same paper reports
+    # 1.53 longitudinal at 600 N on a Formula Student slick, which is a neighbour, not a fit.
     pDx1: float = 1.10     # Peak friction μx at Fz0
     pDx2: float = -0.10    # Load variation of μx
     pDx3: float = 0.0      # Camber variation of μx

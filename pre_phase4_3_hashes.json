@@ -56,10 +56,10 @@
         "src/suspensionlab/physics/lap_sim.py": "68bb15d9f55a3cc7854a72cf38d7c1ac0c60c514110aea0726f0986e2a306bed",
         "src/suspensionlab/physics/lap_sim_errors.py": "f916102db2ef7938fd4f18002ca45b0f7c4c41134800b034e4cabdf5250ff3c2",
         "src/suspensionlab/physics/load_transfer_dynamics.py": "e9fee3e4367d152bcfea25afc58f1a997a70444e472ea5e2ac3e1ca3192a1175",
-        "src/suspensionlab/physics/magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
+        "src/suspensionlab/physics/magic_formula.py": "c0926dd689c1deebe6a530283e0b3a57b16f3f71591df7d80a0da00622232e41",
         "src/suspensionlab/physics/model_validity.py": "36eef90f9553a4cb88c9c0aaf0014f315fd9f35d881e9aa0507f13b8c9912fb2",
         "src/suspensionlab/physics/monte_carlo.py": "95266172e60e6db90706892e0d1d04471701a6ebcc64a3c1404544732fa21bc3",
-        "src/suspensionlab/physics/optimization_engine.py": "c76abe1953f3758d86cca0a2581fa257a0f1d1d180dc1de85d42a67d0574dd87",
+        "src/suspensionlab/physics/optimization_engine.py": "d13174e869a90f01be918cda1c492983d8d8909e6dc5a36400ec17a2abb97265",
         "src/suspensionlab/physics/optimizer.py": "0dd649f48240adc2f237a7a1c547f7095fe48130a0b2f97b99db46551d8250ed",
         "src/suspensionlab/physics/parameter_identification.py": "92f1888483c34bebb4df4327cd620aa240bbb3a47db85bceb7b572ecd542e12d",
         "src/suspensionlab/physics/pareto_optimizer.py": "620428f09601509cee7c710e8c09cc2ef1be980c074240660d6a7fdae39e090a",
@@ -73,7 +73,7 @@
         "src/suspensionlab/physics/semantic_overlays.py": "f1f566d9054eaf26854ac84c0e423e98213b95bebba44996eda9e7ce581e68b7",
         "src/suspensionlab/physics/setup_intelligence.py": "0d32542313fcf9511ded8d19e578dadd06277c2808f43fae082355255a6b1049",
         "src/suspensionlab/physics/setup_score.py": "7ef3c19839cb8af0a341020d07801fa5262aed921e69b5176ed144e7e7fd69e3",
-        "src/suspensionlab/physics/setup_sweep.py": "a7eefabbfb7f6b96884ff7939a60c38602c493173e97dc0c4abdb0a0bcd22d4a",
+        "src/suspensionlab/physics/setup_sweep.py": "91c223cbb49d8817719091fc074cf9e5f43b336a682d21c10906b18473d5ab98",
         "src/suspensionlab/physics/solver_contract.py": "12f5f5f75960882a49435fc40bf5871215a3b359071ce0d1ed999d593914c2c3",
         "src/suspensionlab/physics/solvers.py": "3f7ceb98455da0e1ef6e26b2a1e946651221166f19cbc1beb18d3abc87ddff79",
         "src/suspensionlab/physics/surrogate_models.py": "f5fa528a8ee793c980e25e05144389272ba37493e828d10e8d623404a1affac2",
@@ -116,9 +116,13 @@
             "tests/apexsim/test_golden_engine_defaults.py": "291bb84809905883303915bd29d03a6b3a54deb4398521a26f0a31b16b71525e"
         },
         "wave_joint_frontier_solve_notes": "Re-certification, single-purpose: the lap engine computed two limits per node and used them in separate passes. The longitudinal limit evaluated a friction ellipse at the lateral acceleration the previous pass had produced and the braking pass then took one step from there, so the ellipse ran at roughly half strength (a car at its lateral limit could still brake at 84.7 per cent of its straight-line rate where the correct figure is 16.4) and the pass was a fixed-point iterate rather than a solution. The reachability equation v^2 = v_next^2 + 2 a_x(v) ds is now solved by bisection on v with a_x taken on the frontier at that same v, and the longitudinal demand is split per axle by brake bias, so a limit can name the axle it is short of. One recorded case moved: gt3 on the elevation circuit, 28.382338 -> 28.534103 s. The other three are byte-identical: gt3 skidpad, fsae skidpad and fsae circuit. tests/apexsim/test_golden_engine_defaults.py now asserts the agreement the solve produces rather than the retired disagreement, and records what it used to assert; a new consistency test re-derives each handling-diagram point's axle utilisation from that point's own printed demand and loads, with a tolerance taken from the payload's rounding. Numeric-assertion ceiling unchanged at 1712 (citation 501, circular 9, ungrounded 1202); nothing paid down to make room. No other frozen file moved.",
-        "lapsim_numbers_say_they_are_not_a_lap_previous_hashes": {"src/suspensionlab/physics/lap_sim.py": "12827485450f15c4d3dbe377e6af5a42f533be596f80a5c1d4ea3326e6f33b8a"},
+        "lapsim_numbers_say_they_are_not_a_lap_previous_hashes": {
+            "src/suspensionlab/physics/lap_sim.py": "12827485450f15c4d3dbe377e6af5a42f533be596f80a5c1d4ea3326e6f33b8a"
+        },
         "lapsim_numbers_say_they_are_not_a_lap_notes": "Re-certification, single-purpose: a run whose cyclic solve did not close still reported its numbers as if they described a lap. The result and the route now carry lap_is_cyclic - true only when the run both completed and closed - so a consumer can tell a set of numbers that describes a non-cyclic run from one that describes a lap, without parsing a sentence. No solver number moves: the closure residual, the pass count and the tolerance are unchanged and the verdict is unchanged; what changed is that the record says what the numbers are. Independent test: tests/test_lapsim_numbers_say_they_are_not_a_lap.py. Previous hash preserved in lapsim_numbers_say_they_are_not_a_lap_previous_hashes.",
-        "lapsim_unknown_track_is_an_error_previous_hashes": {"src/suspensionlab/physics/lap_sim.py": "c373f2506e5f5664b1a73080989d137c5b07da6ccbb5cfae3129ce884839af36"},
+        "lapsim_unknown_track_is_an_error_previous_hashes": {
+            "src/suspensionlab/physics/lap_sim.py": "c373f2506e5f5664b1a73080989d137c5b07da6ccbb5cfae3129ce884839af36"
+        },
         "lapsim_unknown_track_is_an_error_notes": "Re-certification, single-purpose: lap_sim.py's builtin-track lookup ended in a bare else that returned a generic four-segment circuit for ANY unrecognised name, with no warning and nothing in the result naming the track actually used. Measured on the previous hash: 'spa' 7004 segments, 'silverstone' 5891, 'monza' 5793, and 'ref-silverstone-gp', 'ref-spa-francorchamps' and 'nonsense-track' all returned exactly 1000 from that branch, so a mistyped id produced a plausible lap of a circuit that does not exist. The lookup now raises ValueError naming the known tracks, KNOWN_BUILTIN_TRACKS names them in one place, and the simulate route answers 422 rather than running something. No number moves for a track the solver knows: same geometry, same segments, same lap time. Independent test: tests/test_lapsim_unknown_track_is_refused.py, 4 tests, which cannot even import KNOWN_BUILTIN_TRACKS on the previous hash. Previous hash preserved in lapsim_unknown_track_is_an_error_previous_hashes. Rebased onto the cyclic-flag re-pin that landed as #734, so the previous hash recorded here is that re-pin's c373f2506e5f5664b1a73080989d137c5b07da6ccbb5cfae3129ce884839af36. #734's only change to this file is one added entry in ClosedLoopSimResult.to_dict, the lap_is_cyclic flag; it does not touch get_builtin_track, _get_builtin_track_flat, TrackSegment or the segment construction the counts above come from. Re-derived on the merged file, 68bb15d9f55a3cc7854a72cf38d7c1ac0c60c514110aea0726f0986e2a306bed: spa 7004 segments, silverstone 5891, monza 5793, identical to the figures above, and the three ids that used to return 1000 now resolve to their real circuits or refuse.",
         "wave_aero_domain_docstrings_notes": "Both check_bounds docstrings in suspension_aero_coupling.py described the operating domain as a validated wind tunnel domain: AeroGridMap5D.check_bounds said 'the validated 5D wind tunnel/CFD domain' and MultidimensionalAeroMap.check_bounds said 'the validated wind tunnel domain (front RH >= 20mm)'. docs/phase3h_aero_model_disclosure.md section 4, published in #633, says no output of the Phase 3H run may be described as validated, certified or wind-tunnel-backed, and that no ride-height figure is a statement that the model was inside a range where it is known to be right. Nothing in the file cites a wind tunnel source for the 20.0-120.0 mm interval, so the docstrings now call it a modelling domain and point at the disclosure. Docstrings only: no coefficient, bound, solver path or number changed.",
         "wave_aero_domain_docstrings_previous_hashes": {
@@ -326,5 +330,24 @@
             "src/suspensionlab/physics/suspension_aero_coupling.py": "6000931915bc64d6d97f99c9e5b6c04ba9d7440c6c2f94b614199aa885295d7b"
         },
         "aero_floor_provenance_notes": "Re-certification, single-purpose: the code around the 20 mm front ride-height floor had invented a physical reason for a modelling choice. The comment above the boundary constants called it a safety boundary to prevent aero separation stall, the 5D evaluation called an out-of-bounds point 'outside validated envelope', and the coupled solver told the reader that airflow below 20 mm is subject to boundary layer separation and ground-effect stall. None of that is established anywhere in this repository: the only recorded basis is a numerical experiment on our own model at 65 m/s, and the error register puts the model's validity at 25 mm. One file moved, suspension_aero_coupling.py, in its comments and warning strings only. No coefficient moved, no solver path changed, the stall terms are untouched, and both warning strings are internal so nothing served changed. Numeric-assertion ceiling unchanged at 1712."
+    },
+    "tire_grip_provenance_previous_hashes": {
+        "src/suspensionlab/physics/magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257",
+        "src/suspensionlab/physics/optimization_engine.py": "c76abe1953f3758d86cca0a2581fa257a0f1d1d180dc1de85d42a67d0574dd87",
+        "src/suspensionlab/physics/setup_sweep.py": "a7eefabbfb7f6b96884ff7939a60c38602c493173e97dc0c4abdb0a0bcd22d4a"
+    },
+    "tire_grip_provenance_notes": {
+        "why": "The grip notes in TireCoeffs (pDy1, pDx1), the retired s_tire scale, and the two grip scale fixes change comments and two expressions: setup_sweep and optimization_engine now multiply the coefficients the vehicle carries instead of setting them to 1.0 * scale, so a scale of 1.0 is the identity. No coefficient value moved: pDy1 is 1.05 and pDx1 is 1.10.",
+        "test_that_proves_it": "tests/test_tire_grip_scale_is_a_factor.py pins the neutral scale as the identity, the lateral-longitudinal ratio, and the two coefficient definitions agreeing; three of its four guards fail on the previous code.",
+        "previous_hashes": {
+            "src/suspensionlab/physics/optimization_engine.py": "c76abe1953f3758d86cca0a2581fa257a0f1d1d180dc1de85d42a67d0574dd87",
+            "src/suspensionlab/physics/setup_sweep.py": "a7eefabbfb7f6b96884ff7939a60c38602c493173e97dc0c4abdb0a0bcd22d4a",
+            "src/suspensionlab/physics/magic_formula.py": "f46b26b5c9d8893946e3a47b08e127d18b5ddc200721f126a1217a6ee090e257"
+        },
+        "new_hashes": {
+            "src/suspensionlab/physics/optimization_engine.py": "d13174e869a90f01be918cda1c492983d8d8909e6dc5a36400ec17a2abb97265",
+            "src/suspensionlab/physics/setup_sweep.py": "91c223cbb49d8817719091fc074cf9e5f43b336a682d21c10906b18473d5ab98",
+            "src/suspensionlab/physics/magic_formula.py": "c0926dd689c1deebe6a530283e0b3a57b16f3f71591df7d80a0da00622232e41"
+        }
     }
 }
