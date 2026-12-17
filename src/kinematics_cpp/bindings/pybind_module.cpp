@@ -489,6 +489,6 @@ PYBIND11_MODULE(kinematics_core, m) {
           py::arg("brake_bias") = 0.60,
           py::arg("drive_bias") = 1.00);
 
-    m.def("version", []() { return "kinematics-core-v3.0-authoritative-cpp20"; });
+    m.def("version", []() { return "kinematics-core-v3.0-cpp20"; });
     m.def("build_hash", []() { return "eigen-3.4.0-simd-x86_64"; });
 }

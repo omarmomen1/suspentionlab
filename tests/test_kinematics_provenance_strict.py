@@ -64,8 +64,8 @@ def test_truthful_active_backend_when_cpp_available():
     assert res.selected_backend == "cpp"
     assert res.active_backend == "cpp"
     assert res.fallback_reason is None
-    assert res.solver_version == "kinematics-core-v3.0-authoritative-cpp20"
-    assert res.native_library_version == "kinematics-core-v3.0-authoritative-cpp20"
+    assert res.solver_version == "kinematics-core-v3.0-cpp20"
+    assert res.native_library_version == "kinematics-core-v3.0-cpp20"
     assert res.build_identifier == "eigen-3.4.0-simd-x86_64"
     assert "status" in res.runtime_proof
 

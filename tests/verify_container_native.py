@@ -43,7 +43,7 @@ print(f"Toe: {pt.toe_deg:.4f} deg")
 assert pt.converged, "Solver did not converge!"
 assert residual is not None and residual < 1e-10, f"Residual {residual} exceeds 1e-10"
 assert pt.active_backend == "cpp", f"Solver backend was {pt.active_backend}, expected cpp"
-assert "kinematics-core-v3.0-authoritative-cpp20" in pt.solver_version, "Unexpected solver version"
+assert "kinematics-core-v3.0-cpp20" in pt.solver_version, "Unexpected solver version"
 
 # Strict mode rejection test: verify that if C++ is not available, strict_mode=True rejects
 try:

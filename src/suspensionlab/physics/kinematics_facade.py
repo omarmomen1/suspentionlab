@@ -614,7 +614,7 @@ class CppKinematicsBackend:
         self.strict_mode = strict_mode
         self.requested_backend = requested_backend
         self.selected_backend = "cpp"
-        self.version = "kinematics-core-v3.0-authoritative-cpp20"
+        self.version = "kinematics-core-v3.0-cpp20"
         self.build_hash = "eigen-3.4.0-simd-x86_64"
         self.solver_name = "newton-raphson-qr-continuation"
 

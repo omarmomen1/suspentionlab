@@ -73,7 +73,7 @@ def test_cpp_backend_single_point_execution():
     if pt.metadata["active_backend"] == "python_reference":
         assert pt.metadata["fallback_reason"] is not None
     else:
-        assert pt.metadata["solver_version"] == "kinematics-core-v3.0-authoritative-cpp20"
+        assert pt.metadata["solver_version"] == "kinematics-core-v3.0-cpp20"
         assert pt.metadata["build_hash"] == "eigen-3.4.0-simd-x86_64"
 
 

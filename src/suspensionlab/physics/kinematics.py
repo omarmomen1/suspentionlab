@@ -240,7 +240,7 @@ class KinematicsCurves:
     selected_backend: str = "python"
     fallback_reason: Optional[str] = None
     solver_version: str = "2.1.0-simd"
-    native_library_version: Optional[str] = "2.1.0"
+    native_library_version: Optional[str] = "kinematics-core-v3.0-cpp20"
     build_identifier: str = "eigen-3.4.0-simd-x86_64"
     metadata: dict = field(default_factory=dict)
     reproducibility: Optional[dict] = None
@@ -2020,7 +2020,7 @@ def solve_kinematics(
         curves = KinematicsCurves(
             active_backend="C++ (kinematics_core)",
             solver_version="2.1.0-simd",
-            native_library_version="2.1.0",
+            native_library_version="kinematics-core-v3.0-cpp20",
             build_identifier="eigen-3.4.0-simd-x86_64",
         )
         # Static alignment parity (re-cert, wave 48): the compiled solver now applies the explicit
