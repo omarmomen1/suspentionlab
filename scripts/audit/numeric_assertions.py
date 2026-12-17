@@ -416,6 +416,26 @@ def write_doc(recs, files, path, commit, date):
     p.write_text(text.rstrip() + "\n\n" + table + "\n", encoding="utf-8")
 
 
+def _test_files():
+    """The test files to scan: the ones git knows about.
+
+    The scan used to walk the filesystem, so the number depended on whatever happened to be lying
+    in the tree: a probe test someone left behind, a file from a half-finished run, or a copy of
+    this scanner invoked from a different checkout (ROOT comes from this file's own location, not
+    from the working directory). The same commit then measured differently in different worktrees.
+    Reading the file list from git makes the count a property of the commit.
+    """
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--", "tests"], cwd=ROOT,
+                             capture_output=True, text=True, check=True)
+    except Exception as exc:  # git missing, or not a repository
+        print(f"warning: cannot read the tracked file list ({exc}); the scan includes untracked "
+              "files, so this count may not be reproducible from the commit alone")
+        return sorted(TESTS.rglob("*.py"))
+    paths = [ROOT / rel for rel in out.stdout.split("\0") if rel.endswith(".py")]
+    return sorted(path for path in paths if path.is_file())
+
+
 def _tally(recs):
     """The two numbers the delta gate compares, and where the ungrounded ones are."""
     c = Counter(r["cls"] for r in recs)
@@ -567,7 +587,7 @@ def main():
     recs = []
     files = 0
     phys_files = set()
-    for p in sorted(TESTS.rglob("*.py")):
+    for p in _test_files():
         try:
             text = p.read_text(encoding="utf-8-sig", errors="replace")
             tree = ast.parse(text)
@@ -617,6 +637,7 @@ def main():
     c = Counter(r["cls"] for r in recs)
     cp = Counter(r["cls"] for r in phys)
 
+    print(f"tree scanned                  {ROOT}")
     print(f"test files scanned            {files}")
     print(f"files importing physics       {len(phys_files)}")
     print(f"numeric assertions, all       {len(recs)}")
