@@ -1,25 +1,30 @@
-"""The lap-sim page makes a numeric claim about itself, and this test holds it.
+"""The lap model against published GT3 qualifying laps, held where it was measured.
 
-`frontend/components/sim/ReferenceLapDisclosure.tsx` tells the reader:
+This is a model-against-reference check and it is no longer a copy guard. It used
+to hold a sentence on the lap-sim page - "about 3-4 seconds under a real
+qualifying lap at Spa and Silverstone, and about a second over at Monza" - and the
+bands below were that sentence's claim, checked against the model because a
+frontend test could only assert the words were on the page.
 
-    "Across the three circuits with published GT3 qualifying times, this model
-     laps about 3-4 seconds under a real qualifying lap at Spa and Silverstone,
-     and about a second over at Monza."
+That sentence is gone. The band was two errors cancelling rather than a physics
+statement: the friction-ellipse basis divides a per-corner demand by a per-axle
+capacity, worth 13.2 s at Spa on its own, and the comparison against a real
+qualifying lap carries its own error pulling the other way, so the net looked
+tidy without either term being measured. The page now states the flat-track
+assumption and its direction and quotes no figure at all.
 
-Until this test existed, nothing checked that sentence against the model. The
-frontend test asserts the words are on the page; it cannot tell whether they are
-still true. This runs the three laps through the real endpoint with the default
-car and compares each against the published reference it names.
-
-The bands below are the claim, not a tolerance on the claim:
+What is left here is worth keeping on its own merits. The three references are
+external facts, each named with where it comes from, and this runs the model
+against them:
 
     Spa, Silverstone : the model is 2 to 5 seconds FASTER than the reference
     Monza            : the model is 0 to 2 seconds SLOWER than the reference
 
-If a retune moves the model outside those bands this test fails, and the fix is
-to rewrite the sentence on the page, not to widen the band. That coupling is the
-whole point of the test: the number a customer reads and the number the model
-produces move together or the suite goes red.
+If a retune moves the model outside those bands this test fails, and the question
+it asks is now about the model rather than about a sentence: is the model still
+where it was measured. The answer is either to move the band deliberately, with
+the reason the model's place changed, or to find out why the retune moved it. Do
+not widen a band to make it pass.
 
 Marked `slow` because it runs three closed-loop lap simulations. The repo has a
 lane for that: `pytest -m "not slow"` deselects it (see pytest.ini).
@@ -91,8 +96,9 @@ def test_disclosed_gap_matches_the_model(track: str) -> None:
     lo, hi = case["band_s"]
     assert lo <= gap <= hi, (
         f"{track}: the model is {abs(gap):.3f} s {word} the reference lap, and the page tells the "
-        f"reader it is {lo:g} to {hi:g} s {word}. Sim {sim_s:.3f} s vs reference {ref_s:.3f} s "
-        f"({case['source']}). Either the model moved, in which case rewrite the disclosure "
-        f"sentence in frontend/components/sim/ReferenceLapDisclosure.tsx, or the band here is "
-        f"wrong, in which case fix it deliberately - do not widen it to make this pass."
+        f"measured {lo:g} to {hi:g} s {word} the reference. Sim {sim_s:.3f} s vs reference "
+        f"{ref_s:.3f} s ({case['source']}). Either the model moved, in which case move the band "
+        f"deliberately and say why, or the band here is wrong, in which case fix it with a "
+        f"reason - do not widen it to make this pass. This no longer guards a sentence on the "
+        f"page: the disclosure states the assumption and quotes no figure."
     )
