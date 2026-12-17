@@ -336,6 +336,11 @@ AUTO_TUNE_EDGE_TOLERANCE = 0.01
 # final ten evaluations.
 AUTO_TUNE_BOUND_TOLERANCE = 1e-6
 AUTO_TUNE_IMPROVEMENT_THRESHOLD = 1e-3
+
+#: How close in cost two dampers must be before this objective cannot tell them apart.
+#: 0.5 percent of the best cost: far above the model's own repeatability and far below
+#: any difference a driver would notice, so the region it draws is the honest one.
+AUTO_TUNE_FLAT_TOLERANCE = 0.005
 AUTO_TUNE_IMPROVEMENT_WINDOW = 10
 
 
@@ -681,6 +686,11 @@ async def auto_tune_suspension(
                 "best_evaluated_ks": point["k_s"],
                 "best_evaluated_c": point["c"],
                 "best_evaluated_cost": point["cost"],
+                # The same three fields every other status carries, so a reader (and the page)
+                # finds the printed damper under one name whatever happened.
+                "damper_reported_ns_per_m": point["c"],
+                "damper_reported_is_chosen": True,
+                "optimiser_ns_per_m": None,
                 "metrics": metrics_of(point),
                 "bound_hits": hits,
                 "constraint_limited": bool(hits),
@@ -788,18 +798,111 @@ async def auto_tune_suspension(
     hits = edge_hits(point)
     note = constraint_note(point, hits)
     metrics = metrics_of(point)
+    # The damper is not identified by this objective, and that is now a measurement rather
+    # than a caveat. Hold the spring at the point the search returned and sweep the damper
+    # across its own bounds: every damper whose cost lands within AUTO_TUNE_FLAT_TOLERANCE
+    # of the best is a damper this objective cannot tell apart from the best. That interval
+    # is the answer, and the value the search returned is a point inside it, chosen.
+    damper_flat_region = None
+    damper_identified = False
+    damper_reported = None
+    try:
+        c_lo, c_hi = float(bounds[1][0]), float(bounds[1][1])
+        grid = [c_lo + (c_hi - c_lo) * i / 10.0 for i in range(11)]
+        scored = []
+        for c_probe in grid:
+            try:
+                scored.append((c_probe, float(evaluate(float(point["k_s"]), float(c_probe))["cost"])))
+            except Exception:
+                continue
+        if scored:
+            best_probe_cost = min(cost for _, cost in scored)
+            best_probe_c = min(scored, key=lambda pair: pair[1])[0]
+            inside = [c for c, cost in scored if cost <= best_probe_cost * (1.0 + AUTO_TUNE_FLAT_TOLERANCE)]
+            if inside:
+                damper_flat_region = [round(min(inside), 1), round(max(inside), 1)]
+                span = max(c_hi - c_lo, 1e-9)
+                damper_identified = (damper_flat_region[1] - damper_flat_region[0]) / span < 0.2
+                # The number the page shows is the number the sentence describes, and it is
+                # always inside the interval printed beside it. When the interval is wide the
+                # optimiser's own return can sit outside it, so it stops being what is shown:
+                # the midpoint is reported and named as chosen. When the interval is narrow the
+                # best point on the sweep is reported, which is inside the interval by
+                # construction.
+                damper_reported = (
+                    round((damper_flat_region[0] + damper_flat_region[1]) / 2.0, 1)
+                    if not damper_identified
+                    else round(float(best_probe_c), 1)
+                )
+                # keep the reported value inside the interval after rounding
+                damper_reported = min(max(damper_reported, damper_flat_region[0]), damper_flat_region[1])
+    except Exception:
+        damper_flat_region = None
+        damper_identified = False
+        damper_reported = None
+
+    if damper_flat_region is not None:
+        lo, hi = damper_flat_region
+        if lo == hi:
+            # The sweep separated the damper to a single value. Printing "2227 to 2227" reads as
+            # a range and is not one.
+            damper_statement = (
+                f"the objective separates dampers to a single value: {lo:.0f} Ns/m is the only "
+                f"damper within {AUTO_TUNE_FLAT_TOLERANCE * 100:.1f} percent of the best cost, and "
+                f"that is the damper shown, {damper_reported:.0f} Ns/m"
+            )
+        elif damper_identified:
+            damper_statement = (
+                f"the objective separates dampers: only {lo:.0f} to {hi:.0f} Ns/m comes within "
+                f"{AUTO_TUNE_FLAT_TOLERANCE * 100:.1f} percent of the best cost. The damper shown, "
+                f"{damper_reported:.0f} Ns/m, is the best point inside that interval"
+            )
+        else:
+            # Both edges are policy, not measurement: the floor clamp sets the bottom and the
+            # damper search bound sets the top, so on a flat objective the interval is simply the
+            # usable range. Saying the objective cannot tell these apart is true of the interval's
+            # contents but false as an account of why the interval ends where it does.
+            damper_statement = (
+                f"across the swept range the objective is flat to within "
+                f"{AUTO_TUNE_FLAT_TOLERANCE * 100:.1f} percent, so it does not determine the damper. "
+                f"The interval's lower edge ({lo:.0f} Ns/m) is the damping-ratio floor and its upper "
+                f"edge ({hi:.0f} Ns/m) is the damper search bound, so the interval shown is the "
+                f"usable range, not a measurement of the objective's resolution. The damper shown, "
+                f"{damper_reported:.0f} Ns/m, is a point inside it, chosen rather than optimised - "
+                "treat it as a starting point, not a recommendation"
+            )
+    else:
+        damper_statement = (
+            "the damper is start-dependent and this objective does not determine it: across "
+            "measured starts of 2050-4000 Ns/m the returned damper ranged 2136-3998 Ns/m, "
+            "tracking the start, so treat the damper value as a starting point, not a "
+            "recommendation"
+        )
+
     identification = {
         "damping_ratio": {
-            "identified": False,
-            "statement": (
-                "the damper is start-dependent and this objective does not determine it: "
-                "across measured starts of 2050-4000 Ns/m the returned damper ranged 2136-3998 "
-                "Ns/m, tracking the start, so treat the damper value as a starting point, not "
-                "a recommendation"
+            "identified": damper_identified,
+            "flat_region_ns_per_m": damper_flat_region,
+            # What sets each edge, so a consumer does not have to trust the sentence: when the
+            # objective separates dampers the edges are its own resolution, and when it does not
+            # they are the floor clamp and the search bound.
+            "flat_region_lower_edge": (
+                "objective_resolution" if damper_identified else "damping_ratio_floor"
             ),
+            "flat_region_upper_edge": (
+                "objective_resolution" if damper_identified else "damper_search_bound"
+            ),
+            # What the page prints, and what the statement describes. Inside the interval above
+            # in every case, which the optimiser's own return was not.
+            "chosen_ns_per_m": damper_reported if damper_reported is not None else round(float(point["c"]), 1),
+            "optimiser_ns_per_m": round(float(point["c"]), 1),
+            "flat_tolerance": AUTO_TUNE_FLAT_TOLERANCE,
+            "statement": damper_statement,
         },
         "spring_rate": {
             "identified": status != "budget_exhausted",
+            "at_constraint_edge": "spring_rate" in determined_params,
+            "constraint": "sag band soft edge" if "spring_rate" in determined_params else None,
             "statement": (
                 "the spring rate is set by the sag band's edge, which is a constraint rather "
                 "than an optimum" if "spring_rate" in determined_params else
@@ -834,6 +937,19 @@ async def auto_tune_suspension(
             or abs(point["c"] - float(req.params.c)) > 1.0
         ),
         "assumptions": assumptions,
+        # The damper the page shows, on every status. optimal_c means the converged optimum and
+        # best_evaluated_c means the best point a stopped search reached; those two keep their
+        # meanings and appear only on the paths where they are true. This one is the number the
+        # sentence in identification.damping_ratio describes, whatever path the run took, so a
+        # reader never has to work out which of the other two to believe.
+        "damper_reported_ns_per_m": (
+            damper_reported if damper_flat_region is not None and damper_reported is not None
+            else point["c"]
+        ),
+        "damper_reported_is_chosen": (
+            (not damper_identified) if damper_flat_region is not None else False
+        ),
+        "optimiser_ns_per_m": point["c"],
     }
     if status == "failed":
         body.pop("failure_type", None)
@@ -842,7 +958,16 @@ async def auto_tune_suspension(
 
     if status == "converged":
         body["optimal_ks"] = point["k_s"]
-        body["optimal_c"] = point["c"]
+        # The damper the page prints is the one the statement describes, which is inside the
+        # interval printed beside it. When the objective cannot separate dampers that is the
+        # interval's midpoint, chosen; the optimiser's own return travels separately so the
+        # provenance is not lost.
+        body["optimal_c"] = (
+            damper_reported if damper_flat_region is not None and damper_reported is not None
+            else point["c"]
+        )
+        if damper_flat_region is not None:
+            body["optimal_c_is_chosen"] = not damper_identified
         body["message"] = (
             f"Converged in {iterations} iterations: {point['k_s']:.0f} N/m and "
             f"{point['c']:.0f} Ns/m - {describe(point)}."
@@ -860,7 +985,14 @@ async def auto_tune_suspension(
 
     if status == "constraint_limited":
         body["best_evaluated_ks"] = point["k_s"]
-        body["best_evaluated_c"] = point["c"]
+        # Same rule as optimal_c: the damper the page prints is the one the statement
+        # describes, and it sits inside the interval printed beside it.
+        body["best_evaluated_c"] = (
+            damper_reported if damper_flat_region is not None and damper_reported is not None
+            else point["c"]
+        )
+        if damper_flat_region is not None:
+            body["best_evaluated_c_is_chosen"] = not damper_identified
         body["best_evaluated_cost"] = point["cost"]
         body["message"] = (
             f"{point['k_s']:.0f} N/m and {point['c']:.0f} Ns/m - {describe(point)}. "
@@ -872,7 +1004,10 @@ async def auto_tune_suspension(
 
     # budget_exhausted: a partial point, and it says so.
     body["best_evaluated_ks"] = point["k_s"]
-    body["best_evaluated_c"] = point["c"]
+    body["best_evaluated_c"] = (
+        damper_reported if damper_flat_region is not None and damper_reported is not None
+        else point["c"]
+    )
     body["best_evaluated_cost"] = point["cost"]
     body["failure_reason"] = {
         "kind": "budget_exhausted",

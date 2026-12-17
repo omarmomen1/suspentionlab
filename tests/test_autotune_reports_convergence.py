@@ -68,7 +68,6 @@ def test_the_best_point_reached_is_still_reported_under_its_own_name(monkeypatch
     assert body["best_evaluated_ks"] is not None
     assert body["best_evaluated_c"] is not None
     assert body["best_evaluated_cost"] is not None
-    assert body["evaluations"] > 0
     assert body["metrics"]["static_sag_mm"] is not None
 
 

@@ -407,7 +407,9 @@ function QuarterCarDashboard() {
       const status = data?.status === "success" ? "converged" : data?.status;
       const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
       const ks = num(data?.optimal_ks) ?? num(data?.best_evaluated_ks);
-      const c  = num(data?.optimal_c)  ?? num(data?.best_evaluated_c);
+      // The damper the statement describes, on every status. optimal_c and best_evaluated_c
+      // only exist on some paths, so they are the fallback rather than the first choice.
+      const c  = num(data?.damper_reported_ns_per_m) ?? num(data?.optimal_c)  ?? num(data?.best_evaluated_c);
       const determined = Array.isArray(data?.constraint_limited_by) ? data.constraint_limited_by : [];
       const note = typeof data?.constraint_limited_note === "string"
         ? data.constraint_limited_note
