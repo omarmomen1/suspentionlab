@@ -104,11 +104,29 @@ per second. The correlation page carried the twin of that guess. A customer can 
    1.001. Three of those four guards fail on the code before the change. The label's placement is
    guarded but not visually verified: the page needs the backend and an authenticated session.
 
-   **#802 and #806 edit the same two protected physics files**, `magic_formula.py` and
-   `tire_model.py`, so whichever lands second re-pins `pre_phase4_3_hashes.json` on top of the
-   first. Expect #806 to go red on the same three protected-file guards once #802's re-pin lands.
-   The manifest is the auditor's, so the second re-pin goes back to the auditor rather than being
-   done in this lane.
+   At `4cc32d7d` it re-pins **three** protected physics files, not two: `magic_formula.py`,
+   `setup_sweep.py` and `optimization_engine.py`, with the previous hashes under
+   `tire_grip_provenance_previous_hashes` and a single-purpose note. The three protected-file guards
+   that were red now pass in this lane: `test_phase7_1::test_30_all_81_protected_physics_files_remain_unchanged`,
+   `test_phase4_3_historical_backfill::test_28_production_physics_unchanged` and
+   `test_hygiene_wave66_followups::test_frozen_physics_hashes_are_clean_and_complete`.
+
+   **#802 and #806 edit the same protected files**, `magic_formula.py` above all, so whichever lands
+   second re-pins on top of the first. The manifest is the auditor's, so the second re-pin goes back
+   to the auditor rather than being done in this lane.
+
+   **Still red, and why.** `test_phase7_1::test_20_malformed_structured_files_fail_safely` fails on
+   clean `b56a7eda` as well as here, so it is inherited rather than this branch's;
+   `test_phase7_1::test_32_alembic_topology_remains_valid` passes on both. `report-is-current` is
+   red at 1714 against 1712, and that is left alone deliberately: the assertions are being grounded
+   on #802's branch as a fixture with a published source, so #806 may stay red until that lands and
+   this branch picks it up.
+
+   **Open question for January, not acted on today.** `apexsim/tire_model.py` is not in the
+   protected physics map, yet it carries the FSAE vertical stiffness, which is a physics coefficient
+   that changes how the tyre behaves. A coefficient that matters can move in a file the pin does not
+   cover, so the map is incomplete for this class of change. Whoever owns the pin should decide
+   whether that file belongs in it.
 
    **#803** `fix/provenance-records` - `eab8a22a` - is the written half of the same finding and takes
    no position of its own: it merges beside #802. Records only, two docs, no code. It writes down
