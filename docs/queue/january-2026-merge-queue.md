@@ -53,8 +53,11 @@ per second. The correlation page carried the twin of that guess. A customer can 
    provenance record claimed a published Pacejka set that the coefficients are not: nominal
    load 4000 N against the published 4850, pCy1 1.30 against 1.3507, pDy2 -0.10 against
    -0.18033, with the origin recorded nowhere. Both defaults now say the origin is not
-   recorded. Placed high because a false provenance claim in an exported report is
-   buyer-visible. It has not been through CI yet, so it is not ready either.
+   recorded. Placed high because of reach: an exported report that names a false source leaves the
+   building with his name on it and is read by someone else without him in the room, while a
+   disclosure sentence on a page is seen by whoever visits. Same defect class as the lap-sim
+   disclosure, different reach, and reach decides the order. It has not been through CI yet, so it
+   is not ready either.
 
 4. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
    card states what this run's lap is against the published reference and says why a quasi-steady
