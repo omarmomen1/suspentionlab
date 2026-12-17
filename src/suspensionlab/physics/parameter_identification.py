@@ -34,6 +34,11 @@ class IdentifiabilityState(str, Enum):
     PARTIALLY_IDENTIFIABLE = "PARTIALLY_IDENTIFIABLE"
     UNIDENTIFIABLE = "UNIDENTIFIABLE"
     CALIBRATION_FAILED = "CALIBRATION_FAILED"
+    #: The calibration may be sound, but the standard errors could not be computed, so
+    #: nothing here can say how well any parameter is determined. It is not
+    #: UNIDENTIFIABLE (that claims the data cannot identify it) and it is not
+    #: CALIBRATION_FAILED (that claims the fit failed). It is "we could not tell".
+    UNCERTAINTY_UNDETERMINED = "UNCERTAINTY_UNDETERMINED"
 
 
 @dataclass
@@ -55,16 +60,29 @@ class IdentifiedParameter:
     evidence_events: int = 100
 
     def to_dict(self) -> Dict[str, Any]:
+        def _num(value: float, digits: int):
+            """A number, or null when there is no number.
+
+            A standard error that was never computed is null, never a figure. NaN does
+            not survive JSON, and a plausible-looking replacement for it is how a
+            failure came back looking like a 5 percent result.
+            """
+            try:
+                f = float(value)
+            except (TypeError, ValueError):
+                return None
+            return round(f, digits) if math.isfinite(f) else None
+
         return {
             "parameter_name": self.parameter_name,
             "nominal_value": round(self.nominal_value, 2),
             "calibrated_value": round(self.calibrated_value, 2),
             "delta_pct": round(self.delta_pct, 2),
             "confidence": round(self.confidence, 3),
-            "std_error": round(self.std_error, 4),
-            "ci_95_lower": round(self.ci_95_lower, 2),
-            "ci_95_upper": round(self.ci_95_upper, 2),
-            "t_statistic": round(self.t_statistic, 2),
+            "std_error": _num(self.std_error, 4),
+            "ci_95_lower": _num(self.ci_95_lower, 2),
+            "ci_95_upper": _num(self.ci_95_upper, 2),
+            "t_statistic": _num(self.t_statistic, 2),
             "is_identifiable": self.is_identifiable,
             "identifiability_state": self.identifiability_state.value if hasattr(self.identifiability_state, "value") else str(self.identifiability_state),
             "units": self.units,
@@ -686,6 +704,7 @@ def identify_suspension_parameters(
     # Regularized Fisher inverse to handle parameter collinearity (e.g. k_s and MR)
     reg_lambda = 1e-6 * max(float(np.trace(F)), 1.0)
     F_reg = F + reg_lambda * np.eye(n_p)
+    uncertainty_error: Optional[str] = None
     try:
         cov_matrix = sigma_e2 * np.linalg.inv(F_reg)
         std_errors = np.sqrt(np.maximum(np.diag(cov_matrix), 0.0))
@@ -693,9 +712,16 @@ def identify_suspension_parameters(
         # value for ODE tolerance (rtol 1e-4) and regulariser/optimiser bias.
         if excitation_measured:
             std_errors = np.maximum(std_errors, 0.01 * np.abs(np.asarray(p_opt, dtype=float)))
-    except Exception:
-        cov_matrix = np.eye(n_p) * (0.05 ** 2)
-        std_errors = np.array([0.05 * abs(p) for p in p_opt])
+    except Exception as exc:
+        # The Fisher inverse failed, so the standard error was not computed. It is not
+        # five percent: that number used to be invented here, and because 5 percent sits
+        # under the 50 percent identifiability threshold, EVERY parameter came back
+        # IDENTIFIABLE at exactly 5 percent standard error whenever the inverse threw.
+        # The failure was rendered as the best possible result. Now nothing on this path
+        # claims a standard error, a confidence interval, or identifiability.
+        cov_matrix = None
+        std_errors = np.full(n_p, np.nan)
+        uncertainty_error = f"{type(exc).__name__}: {exc}"
 
     identified_list: List[IdentifiedParameter] = []
     conf_list = []
@@ -709,8 +735,9 @@ def identify_suspension_parameters(
         val_cal = float(p_opt[i])
         delta = ((val_cal - val_nom) / val_nom) * 100.0 if abs(val_nom) > 1e-9 else 0.0
         se = float(std_errors[i])
-        rel_se = se / max(abs(val_cal), 1e-6)
-        is_param_identifiable = bool(rel_se < 0.50 and np.isfinite(se))
+        se_known = bool(np.isfinite(se))
+        rel_se = (se / max(abs(val_cal), 1e-6)) if se_known else float("inf")
+        is_param_identifiable = bool(se_known and rel_se < 0.50)
 
         if is_param_identifiable:
             all_unidentifiable = False
@@ -725,12 +752,21 @@ def identify_suspension_parameters(
         r2_factor = max(0.0, min(1.0, float(holdout_r2)))
         base_conf = 0.60 * se_factor + 0.40 * r2_factor
         p_conf = round(float(np.clip(base_conf + session_boost, 0.05, 0.99)), 3)
-        if not is_param_identifiable:
+        if not se_known:
+            # No standard error, so no confidence figure. A floor here would be the same
+            # invented number in a different field.
+            p_conf = 0.0
+        elif not is_param_identifiable:
             p_conf = min(p_conf, 0.20)
         conf_list.append(p_conf)
 
         unit = "N/m" if "k_" in p_name else ("Ns/m" if p_name == "c" else "-")
-        param_state = IdentifiabilityState.IDENTIFIABLE if is_param_identifiable else IdentifiabilityState.UNIDENTIFIABLE
+        if not se_known:
+            param_state = IdentifiabilityState.UNCERTAINTY_UNDETERMINED
+        elif is_param_identifiable:
+            param_state = IdentifiabilityState.IDENTIFIABLE
+        else:
+            param_state = IdentifiabilityState.UNIDENTIFIABLE
 
         identified_list.append(IdentifiedParameter(
             parameter_name=p_name,
@@ -791,17 +827,36 @@ def identify_suspension_parameters(
             evidence_events=detected_events,
         ))
         any_unidentifiable = True
-        _n = len(cov_matrix)
-        _cov = np.zeros((_n + 2, _n + 2))
-        _cov[:_n, :_n] = cov_matrix
-        _ki = param_keys.index("k_s")
-        _cov[_n, _n] = cov_matrix[_ki][_ki] * kw_scale ** 2
-        _cov[_n, :_n] = cov_matrix[_ki, :] * kw_scale
-        _cov[:_n, _n] = cov_matrix[:, _ki] * kw_scale
-        _cov[_n + 1, _n + 1] = identified_list[-1].std_error ** 2
-        cov_matrix = _cov
+        if cov_matrix is None:
+            # No covariance was computed, so there is nothing to expand. Leaving it as
+            # None keeps the report from carrying a matrix of invented zeros.
+            _n = None
+        else:
+            _n = len(cov_matrix)
+        if _n is not None:
+            _cov = np.zeros((_n + 2, _n + 2))
+            _cov[:_n, :_n] = cov_matrix
+            _ki = param_keys.index("k_s")
+            _cov[_n, _n] = cov_matrix[_ki][_ki] * kw_scale ** 2
+            _cov[_n, :_n] = cov_matrix[_ki, :] * kw_scale
+            _cov[:_n, _n] = cov_matrix[:, _ki] * kw_scale
+            _cov[_n + 1, _n + 1] = identified_list[-1].std_error ** 2
+            cov_matrix = _cov
 
-    if all_unidentifiable:
+    if uncertainty_error is not None:
+        # Nothing downstream of a standard error may claim identifiability. The fit may be
+        # fine; the uncertainty was never computed, and that is the state.
+        overall_state = IdentifiabilityState.UNCERTAINTY_UNDETERMINED
+        overall_conf = 0.0
+        v_status = PhysicsValidityStatus.UNIDENTIFIABLE
+        is_valid = False
+        warnings = [
+            "Parameter uncertainty was not computed: the Fisher information inverse failed "
+            f"({uncertainty_error}). No parameter standard error, confidence interval or "
+            "identifiability claim is made for this run. The calibration may still be usable; "
+            "this report cannot say how well determined it is."
+        ]
+    elif all_unidentifiable:
         overall_state = IdentifiabilityState.UNIDENTIFIABLE
         overall_conf = 0.0
         v_status = PhysicsValidityStatus.UNIDENTIFIABLE
@@ -856,7 +911,7 @@ def identify_suspension_parameters(
         validation_r2=holdout_r2,
         generalization_gap=generalization_gap,
         fisher_condition_number=cond_num,
-        covariance_matrix=cov_matrix.tolist(),
+        covariance_matrix=(cov_matrix.tolist() if cov_matrix is not None else []),
         total_telemetry_samples=n_samples,
         train_samples=split_idx,
         holdout_samples=n_samples - split_idx,
@@ -865,6 +920,7 @@ def identify_suspension_parameters(
         evidence_summary=(
             f"Forward-ODE calibrated across {evidence_sessions} sessions with {detected_events} telemetry corner events "
             f"(Hold-out R² = {holdout_r2:.3f}, State = {overall_state.value})."
+            + (f" Uncertainty not computed: {uncertainty_error}." if uncertainty_error else "")
         ),
         identifiability_state=overall_state,
         optimizer_iterations=n_iters,
