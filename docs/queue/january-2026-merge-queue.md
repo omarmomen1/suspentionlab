@@ -56,6 +56,15 @@ per second. The correlation page carried the twin of that guess. A customer can 
    #795 and #799/#800 because those are buyer-visible defects. The gate was probed rather
    than trusted: one committed ungrounded assertion makes it exit 1 and name the file.
 
+   **The ceiling change is not certified here.** The counter is not reproducible locally: three
+   fresh checkouts of the same commit `b56a7eda` gave 1711, 1712 and 1717 depending on which
+   scanner copy was in the tree. That is an inconsistency, not a range, and nothing in this
+   document should be read as agreement with the 1711 the gate printed. CI's `report-is-current`
+   on `98df4c04` decides it. If CI measures 1712 rather than 1711, the 1712 to 1711 change comes
+   out of this PR, the number goes back to what CI measures, and the body stops claiming the third
+   clause caught a drift on its first run. The non-determinism itself is with the auditor, which
+   owns the counter.
+
 4. **#802** `fix/tire-provenance-label` - `50a0faa8`, opened 17 December. The tyre model's
    provenance record claimed a published Pacejka set that the coefficients are not: nominal
    load 4000 N against the published 4850, pCy1 1.30 against 1.3507, pDy2 -0.10 against
