@@ -49,7 +49,11 @@ from __future__ import annotations
 import argparse
 import ast
 import json
+import os
 import re
+import subprocess
+import sys
+import tempfile
 from collections import Counter, defaultdict
 from pathlib import Path
 
@@ -412,6 +416,131 @@ def write_doc(recs, files, path, commit, date):
     p.write_text(text.rstrip() + "\n\n" + table + "\n", encoding="utf-8")
 
 
+def _test_files():
+    """The test files to scan: the ones git knows about.
+
+    The scan used to walk the filesystem, so the number depended on whatever happened to be lying
+    in the tree: a probe test someone left behind, a file from a half-finished run, or a copy of
+    this scanner invoked from a different checkout (ROOT comes from this file's own location, not
+    from the working directory). The same commit then measured differently in different worktrees.
+    Reading the file list from git makes the count a property of the commit.
+    """
+    try:
+        out = subprocess.run(["git", "ls-files", "-z", "--", "tests"], cwd=ROOT,
+                             capture_output=True, text=True, check=True)
+    except Exception as exc:  # git missing, or not a repository
+        print(f"warning: cannot read the tracked file list ({exc}); the scan includes untracked "
+              "files, so this count may not be reproducible from the commit alone")
+        return sorted(TESTS.rglob("*.py"))
+    paths = [ROOT / rel for rel in out.stdout.split("\0") if rel.endswith(".py")]
+    return sorted(path for path in paths if path.is_file())
+
+
+def _tally(recs):
+    """The two numbers the delta gate compares, and where the ungrounded ones are."""
+    c = Counter(r["cls"] for r in recs)
+    u = sum(c.get(b, 0) for b in CEILING_BUCKETS)
+    per_file = Counter(r["file"] for r in recs if r["cls"] in CEILING_BUCKETS)
+    return {
+        "ungrounded": u,
+        "grounded": len(recs) - u,
+        "buckets": {b: c.get(b, 0) for b in CEILING_BUCKETS},
+        "per_file": dict(per_file),
+    }
+
+
+def delta_verdict(head, base, ceiling):
+    """The three clauses of the gate, as arithmetic, so they can be tested without a repo.
+
+    1. ungrounded may not rise above the merge base,
+    2. grounded may not fall below it, which is what stops a branch buying room by deleting
+       a grounded assertion to make space for an ungrounded one,
+    3. the documented ceiling must equal what the branch measures, so the ratchet tightens in
+       the same PR that lowers the count instead of relying on someone remembering to.
+    """
+    fails = []
+    if head["ungrounded"] > base["ungrounded"]:
+        fails.append(("ungrounded", head["ungrounded"] - base["ungrounded"],
+                      f"ungrounded assertions rose by {head['ungrounded'] - base['ungrounded']} "
+                      f"above the merge base ({base['ungrounded']} -> {head['ungrounded']})"))
+    if head["grounded"] < base["grounded"]:
+        fails.append(("grounded", base["grounded"] - head["grounded"],
+                      f"grounded assertions fell by {base['grounded'] - head['grounded']} "
+                      f"({base['grounded']} -> {head['grounded']}); a new ungrounded assertion "
+                      "cannot be paid for by deleting one that was grounded"))
+    if ceiling != head["ungrounded"]:
+        direction = "behind" if ceiling > head["ungrounded"] else "ahead of"
+        fails.append(("ceiling", abs(ceiling - head["ungrounded"]),
+                      f"the documented ceiling {ceiling} is {direction} the tree's "
+                      f"{head['ungrounded']} by {abs(ceiling - head['ungrounded'])}; "
+                      "update the number in the same PR that moved it"))
+    return fails
+
+
+def check_ceiling_delta(recs, path, base_ref):
+    """The delta gate: this branch may not make the traceability debt worse than its base."""
+    p = Path(path)
+    if not p.exists():
+        print(f"{path} is missing; it has to declare the ceiling")
+        return False
+    m = CEILING_RE.search(p.read_text(encoding="utf-8"))
+    if not m:
+        print(f"{path} has no parseable 'ungrounded ceiling: N' line, so the check cannot run")
+        return False
+    ceiling = int(m.group(1))
+
+    base_sha = subprocess.run(["git", "merge-base", "HEAD", base_ref], cwd=ROOT,
+                              capture_output=True, text=True)
+    if base_sha.returncode != 0:
+        print(f"cannot resolve the merge base with {base_ref}: {base_sha.stderr.strip()}")
+        return False
+    base_sha = base_sha.stdout.strip()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        wt = os.path.join(tmp, "base")
+        add = subprocess.run(["git", "worktree", "add", "--detach", wt, base_sha],
+                             cwd=ROOT, capture_output=True, text=True)
+        if add.returncode != 0:
+            print(f"cannot read the merge base tree: {add.stderr.strip()}")
+            return False
+        # Run this branch's scanner over the base tree, so both sides are measured by the same
+        # rules. The base tree's own copy may predate the flag.
+        import shutil
+        shutil.copy(Path(__file__).resolve(),
+                    os.path.join(wt, "scripts", "audit", "numeric_assertions.py"))
+        try:
+            out = subprocess.run([sys.executable, os.path.join(wt, "scripts", "audit",
+                                                               "numeric_assertions.py"),
+                                  "--tally-json"], cwd=wt, capture_output=True, text=True)
+            if out.returncode != 0:
+                print(f"the base tree's scanner failed: {out.stderr.strip()}")
+                return False
+            base = json.loads(out.stdout)
+        finally:
+            subprocess.run(["git", "worktree", "remove", "--force", wt], cwd=ROOT,
+                           capture_output=True, text=True)
+
+    head = _tally(recs)
+    fails = delta_verdict(head, base, ceiling)
+    parts = ", ".join(f"{b} {head['buckets'][b]}" for b in CEILING_BUCKETS)
+    print(f"delta gate against merge base {base_sha[:12]} ({base_ref})")
+    print(f"  base: ungrounded {base['ungrounded']}, grounded {base['grounded']}")
+    print(f"  head: ungrounded {head['ungrounded']} ({parts}), grounded {head['grounded']}")
+    print(f"  declared ceiling: {ceiling}")
+    if fails:
+        for _, _, message in fails:
+            print(f"  FAIL: {message}")
+        rose = {f: n for f, n in head["per_file"].items() if n > base["per_file"].get(f, 0)}
+        if rose:
+            print("  files that gained ungrounded assertions:")
+            for f, n in sorted(rose.items(), key=lambda kv: -kv[1]):
+                print(f"    {f}: {base['per_file'].get(f, 0)} -> {n}")
+        return False
+    print("  all three clauses hold: no rise above the base, no grounded assertion lost, "
+          "and the ceiling matches the tree")
+    return True
+
+
 def check_ceiling(recs, path):
     """True when the tree's ungrounded count is inside the ceiling the page declares.
 
@@ -448,12 +577,17 @@ def main():
     ap.add_argument("--write-doc", metavar="PATH", help="regenerate the committed bucket table")
     ap.add_argument("--check-ceiling", metavar="PATH",
                     help="fail when the tree exceeds the ceiling that page declares")
+    ap.add_argument("--check-ceiling-delta", nargs=2, metavar=("PATH", "BASE_REF"),
+                    help="fail when this branch makes the count worse than its merge base, or "
+                         "leaves the declared ceiling stale")
+    ap.add_argument("--tally-json", action="store_true",
+                    help="print only the gate's two numbers, for the delta check's base run")
     args = ap.parse_args()
 
     recs = []
     files = 0
     phys_files = set()
-    for p in sorted(TESTS.rglob("*.py")):
+    for p in _test_files():
         try:
             text = p.read_text(encoding="utf-8-sig", errors="replace")
             tree = ast.parse(text)
@@ -470,8 +604,19 @@ def main():
         r["cls"] = classify(r)
         r["physics"] = r["file"] in phys_files
 
+    if args.tally_json:
+        # The delta gate's base run needs the two numbers and nothing else on stdout.
+        print(json.dumps(_tally(recs)))
+        return 0
+
     if args.json:
         json.dump(recs, open("/tmp/numeric_assertions.json", "w"), indent=1)
+
+    if args.check_ceiling_delta:
+        path, base_ref = args.check_ceiling_delta
+        if not check_ceiling_delta(recs, path, base_ref):
+            raise SystemExit(1)
+        return 0
 
     if args.write_doc or args.check_ceiling:
         import subprocess
@@ -492,6 +637,7 @@ def main():
     c = Counter(r["cls"] for r in recs)
     cp = Counter(r["cls"] for r in phys)
 
+    print(f"tree scanned                  {ROOT}")
     print(f"test files scanned            {files}")
     print(f"files importing physics       {len(phys_files)}")
     print(f"numeric assertions, all       {len(recs)}")
