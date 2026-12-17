@@ -59,6 +59,15 @@ per second. The correlation page carried the twin of that guess. A customer can 
    disclosure, different reach, and reach decides the order. It has not been through CI yet, so it
    is not ready either.
 
+   **#803** `fix/provenance-records` - `eab8a22a` - is the written half of the same finding and takes
+   no position of its own: it merges beside #802. Records only, two docs, no code. It writes down
+   three provenance limits that were being rediscovered - k_delta 0.000451 is a recorded constant
+   whose fit is not in the repo, the tyre calibration base is 15.0 in the product and 20.0 in the
+   phase3c audit scripts so a factor on 20.0 needs 0.75 before it meets the product, and data/ was
+   never in the repository at all. `docs/phase3c1_calibration_provenance.md` is hash-pinned and is
+   untouched, which is the point: a pin that goes red because someone added an honest sentence
+   teaches everyone to read a red integrity check as noise.
+
 4. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
    card states what this run's lap is against the published reference and says why a quasi-steady
    model is expected to be optimistic; the disclosure names the flat-track assumption and its
