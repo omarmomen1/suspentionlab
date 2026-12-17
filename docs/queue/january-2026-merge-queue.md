@@ -186,6 +186,14 @@ avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anythin
 
 **A note on numbers in this document and in PR bodies.** Two bodies opened this week carried pass/fail counts that did not reproduce when re-run against the sha they claimed: #802's "106 across sixteen tire suites" is 129 across eighteen, and #807's "140 regression green" is 169 passed and 5 skipped across fourteen. Both are corrected in comments on the PRs, because the tooling here has no action that edits a PR body. Every count in this document now names the sha it was measured on; a count without one is not evidence.
 
+## #637, the pre-solve handling label: rebased and ready, one check owed
+
+**#637** `handling-label-before-solve` - **`4c1300ae7cb2f111de863bbe32a40842c31287f7`**, a merge of `origin/master` into `74663789` (the 11 December commit, off `922adad4`), pushed as a fast-forward. Clean merge, no conflicts, no reformatting. `origin/master` is merged in rather than cherry-picked, which is this repo's practice, and both files the PR touches had moved on master since it branched - `handlingBalance.ts` and `app/handling/page.tsx`, five commits including the car-naming strip and the Reset confirmation.
+
+Before the first solve the /handling hero read "Understeer at 1 G, RC from your K&C table" over a dash with every tile Not run - naming a data source when no solve had returned a notice and the workspace might have no table at all. `kusAtLimitHeroLabel` now takes whether a solve has returned a diagram; before it has, the label says the heights are not known yet and names no source, because the 1 G number is never quoted bare in that file - it swings about threefold across plausible roll-centre pairs, so a bare "Understeer at 1 G" would read as a property of the car. After a solve it is exactly `kusAtLimitLabel`, so both existing labels are unchanged.
+
+Verified on the merged tree: `frontend/tests/handlingBalance.test.ts` **17 tests, 17 passed**, call site intact at `app/handling/page.tsx:790`. **Owed: nobody has looked at the pre-solve rail on a screen, and it has never run against a deployed build.** Recorded on the PR as well, because the body cannot be edited from this lane's tooling.
+
 ## January items from the solver-claim audit
 
 Found while sweeping all 39 signed-in pages for solver, backend, implementation, C++, python, newton, native, scipy, kernel and transliteration. #810 fixes the copy; these three are not copy fixes and are recorded rather than acted on.
