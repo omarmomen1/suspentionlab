@@ -97,7 +97,18 @@ per second. The correlation page carried the twin of that guess. A customer can 
    cannot drift apart; the set stays `ASSUMED_DEFAULT` with that one coefficient recorded in
    `measured_coefficients`; the base set's two grip numbers now say their origin is not recorded;
    and `docs/calibration_retirement_s_tire_116.md` retires an s_tire of 1.16 that was fitted on a
-   20.0 base and applied to a 15.0 one, 23.2 against 17.4. Six guards pass. Not through CI yet.
+   20.0 base and applied to a 15.0 one, 23.2 against 17.4. It also labels the lap-sim grip level
+   1.38 as a calibration rather than a measurement, reading the figure from the constant, and fixes
+   two grip-scale bugs where a multiplier was applied as an absolute - a neutral sweep ran mu 1.0
+   against a 1.05 and 1.10 baseline, and a grip factor of exactly 1.0 took a different branch from
+   1.001. Three of those four guards fail on the code before the change. The label's placement is
+   guarded but not visually verified: the page needs the backend and an authenticated session.
+
+   **#802 and #806 edit the same two protected physics files**, `magic_formula.py` and
+   `tire_model.py`, so whichever lands second re-pins `pre_phase4_3_hashes.json` on top of the
+   first. Expect #806 to go red on the same three protected-file guards once #802's re-pin lands.
+   The manifest is the auditor's, so the second re-pin goes back to the auditor rather than being
+   done in this lane.
 
    **#803** `fix/provenance-records` - `eab8a22a` - is the written half of the same finding and takes
    no position of its own: it merges beside #802. Records only, two docs, no code. It writes down
