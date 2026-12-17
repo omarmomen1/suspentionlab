@@ -218,7 +218,7 @@ class KinematicsStudyService:
             "validation_report": val_report,
             "backend": getattr(curves, "active_backend", getattr(curves, "backend", "C++ (kinematics_core)")),
             "solver_version": getattr(curves, "solver_version", "2.1.0-simd"),
-            "native_library_version": getattr(curves, "native_library_version", "2.1.0"),
+            "native_library_version": getattr(curves, "native_library_version", "kinematics-core-v3.0-cpp20"),
             "build_identifier": getattr(curves, "build_identifier", "eigen-3.4.0-simd-x86_64"),
         }
 

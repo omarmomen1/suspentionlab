@@ -124,7 +124,7 @@ cat <<EOF > data/aws_production_runtime_certification.json
     "load_balancer_endpoint": "http://${ALB_HOSTNAME}",
     "database_endpoint_class": "RDS PostgreSQL Multi-AZ",
     "redis_endpoint_class": "ElastiCache Redis Multi-AZ",
-    "native_solver_version": "kinematics-core-v3.0-authoritative-cpp20"
+    "native_solver_version": "kinematics-core-v3.0-cpp20"
   },
   "release_determination": {
     "WINDOWS": "VERIFIED",

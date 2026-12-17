@@ -54,15 +54,15 @@ describe("what the chips may print", () => {
   });
 
   it("prints what the info call returned when it returned it", () => {
-    const read = { backend: "C++ (kinematics_core)", solver_version: "kinematics-core-v3.0-authoritative-cpp20", cpp_loaded: true };
+    const read = { backend: "C++ (kinematics_core)", solver_version: "kinematics-core-v3.0-cpp20", cpp_loaded: true };
     expect(solverChip(null, read, null)).toEqual({
       backend: "C++ (kinematics_core)",
-      version: "kinematics-core-v3.0-authoritative-cpp20",
+      version: "kinematics-core-v3.0-cpp20",
     });
   });
 
   it("prefers the solve's own provenance over the info call's", () => {
-    const read = { backend: "C++ (kinematics_core)", solver_version: "kinematics-core-v3.0-authoritative-cpp20", cpp_loaded: true };
+    const read = { backend: "C++ (kinematics_core)", solver_version: "kinematics-core-v3.0-cpp20", cpp_loaded: true };
     expect(
       solverChip({ active_backend: "python_reference", solver_version: "python-reference-v3.0" }, read, null),
     ).toEqual({ backend: "python_reference", version: "python-reference-v3.0" });
