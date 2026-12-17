@@ -640,10 +640,14 @@ class TireModelMetadata:
     parameter_hash: str = ""
     validity_range: ValidityRange = field(default_factory=ValidityRange)
     tire_definition: TireDefinition = field(default_factory=TireDefinition)
-    source: str = "Pacejka MF 5.2 Standard Parameter Set"
+    # The origin of the in-repo coefficient set is not recorded anywhere in this repository.
+    # It is a rounded road-tyre set: pCy1 1.30 against the published 1.3507, pDy2 -0.10 against
+    # -0.18033, Fz0 4000 N against 4850 N. Naming a published standard set here was a claim the
+    # coefficients do not support, which is worse than recording no origin at all.
+    source: str = "Origin not recorded: in-repo coefficient set, not a published Pacejka MF 5.2 parameter set"
     solver: str = "Analytical Closed-Form / JIT"
     backend: str = "Numba-JIT / High-Fidelity"
-    dataset_name: str = "Standard Reference Benchmark"
+    dataset_name: str = "In-repo generic road-tyre coefficient set (provenance not recorded)"
     known_limitations: List[str] = field(default_factory=lambda: [
         "Quasi-steady-state friction evaluation; high-frequency carcass acoustics (>50 Hz) omitted.",
         "Contact loss strictly enforced at Fz <= 0.",

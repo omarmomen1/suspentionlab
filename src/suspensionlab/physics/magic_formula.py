@@ -575,7 +575,9 @@ class PacejkaMF52TireModel(TireModelBase):
         self,
         coeffs: Optional[TireCoeffs] = None,
         definition: Optional[TireDefinition] = None,
-        source: str = "Pacejka MF 5.2 Calibrated Parameter Set",
+        # Same rule as TireModelMetadata.source: the coefficients are an in-repo generic road-tyre
+        # set whose origin is not recorded, so the default may not name a published set.
+        source: str = "Origin not recorded: in-repo coefficient set, not a published Pacejka MF 5.2 parameter set",
     ):
         self.coeffs = coeffs if coeffs is not None else TireCoeffs()
         self._definition = definition if definition is not None else TireDefinition()
