@@ -1,5 +1,7 @@
 # January 2026 merge queue
 
+**Where this document and a PR body disagree, this document is right.** A PR body cannot be edited by the lane that opened it - the tooling has create, list and comment, not edit - so a corrected figure reaches a PR as a comment and reaches this document as the corrected text. This is the record.
+
 **State as of 12:20 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
 services are deployed on it (studio `built_at 2026-12-17T07:16:41Z`, API `build_time 07:16:24Z`).
 Meter **491 of 500**, 9 minutes left. #793 was the day's one merge. #574 was rebased, checked and
@@ -40,6 +42,11 @@ per second. The correlation page carried the twin of that guess. A customer can 
    main auditor that owns the grounding standard, and a ceiling raised to admit four new assertions
    is the failure the ceiling exists to prevent. If it grounds them the count falls and #799 goes
    green on its own; if it rules them structural the table changes on its authority.
+
+   **Superseded clause, recorded rather than edited away:** #800's body says the numeric assertion ceiling is
+   "unchanged at 1712 of 1712". That was true at its own commit `d9f5348c`, and it was superseded by #804's
+   gate, which corrected the same counter to 1711 when the file list began coming from `git ls-files`. A stale
+   clause, not a wrong number: it is recorded here with both figures rather than recreated as a new PR.
 
    **#800 at `d9f5348c` is green on that job**: 1712 against 1712 by running the counter, 21 tests
    across the six autotune suites, the quarter-car frontend test 9 of 9. Its body was issued once, on
