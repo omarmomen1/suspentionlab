@@ -206,6 +206,36 @@ def test_optimal_c_stays_converged_only_and_the_partial_point_keeps_its_own_name
         assert body["best_evaluated_c"] == body["damper_reported_ns_per_m"], body["status"]
 
 
+def test_the_numbers_belong_to_the_damper_the_page_prints(monkeypatch):
+    """One panel, one damper: zeta must be the printed damper's zeta, not the optimiser's.
+
+    The model here is flat in the damper, so the search's return and the printed midpoint can be
+    far apart. Zeta is a function of the damper, so it is the number that shows which point the
+    panel is describing.
+    """
+    stub = SimpleNamespace(
+        success=True, fun=1.0, x=[28_000.0, 1_200.0], nit=1,
+        message="CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+    )
+    body = _run(stub, _damper_flat_interior_model, monkeypatch)
+
+    printed = body["damper_reported_ns_per_m"]
+    optimiser = body["optimiser_ns_per_m"]
+    assert abs(printed - optimiser) > 1.0, (printed, optimiser)
+    assert body["optimal_c"] == printed, body
+
+    # Derive the expectation from the payload's own spring rate: a stubbed minimiser never
+    # evaluates what it returns, so the point it reports is the one the seeding evaluated, and
+    # hardcoding a spring rate here would assert on the test's shape rather than the product's.
+    ks = body["optimal_ks"]
+
+    def zeta(c):
+        return round(optimize_routes.auto_tune_damping_ratio(c, ks, 300.0, 0.85), 4)
+
+    assert body["zeta"] == zeta(printed), (body["zeta"], zeta(printed), zeta(optimiser))
+    assert body["zeta"] != zeta(optimiser), "the panel still describes the optimiser's damper"
+
+
 def test_the_spring_says_when_a_constraint_edge_set_it(monkeypatch):
     body = _run(_stub_point(ks=20_000.0, c=2_400.0), _soft_model, monkeypatch)
     spring = body["identification"]["spring_rate"]
