@@ -80,8 +80,16 @@ per second. The correlation page carried the twin of that guess. A customer can 
    recorded. Placed high because of reach: an exported report that names a false source leaves the
    building with his name on it and is read by someone else without him in the room, while a
    disclosure sentence on a page is seen by whoever visits. Same defect class as the lap-sim
-   disclosure, different reach, and reach decides the order. It has not been through CI yet, so it
-   is not ready either.
+   disclosure, different reach, and reach decides the order.
+
+   **It is red, and the red is its own.** CI on `50a0faa8`: three guards fail because the change
+   edits two of the 82 protected physics files, `magic_formula.py` and `tire_model.py`, without
+   re-pinning them - `test_phase7_1_solver_interop_contract.py::test_30_all_81_protected_physics_files_remain_unchanged`,
+   `test_phase4_3_historical_backfill.py::test_28_production_physics_unchanged` and
+   `test_hygiene_wave66_followups.py::test_frozen_physics_hashes_are_clean_and_complete`. The fix is
+   the re-pin the auditor did on #798, with the previous hashes recorded. `report-is-current` is
+   also red at **1714 against 1712**, two over, from the two new guards' assertions, so this one
+   needs grounding or a reason next to the ceiling as well. `Measured data` went from 3 new to 10.
 
    **#806** `fix/fsae-vertical-rate-measured` - `e7bd4c41`, opened 17 December - belongs with the
    same tyre work. The FSAE set's VERTICAL_STIFFNESS moves from an assumed 130,000 N/m to a measured
