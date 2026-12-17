@@ -186,6 +186,16 @@ avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anythin
 
 **A note on numbers in this document and in PR bodies.** Two bodies opened this week carried pass/fail counts that did not reproduce when re-run against the sha they claimed: #802's "106 across sixteen tire suites" is 129 across eighteen, and #807's "140 regression green" is 169 passed and 5 skipped across fourteen. Both are corrected in comments on the PRs, because the tooling here has no action that edits a PR body. Every count in this document now names the sha it was measured on; a count without one is not evidence.
 
+## January items from the solver-claim audit
+
+Found while sweeping all 39 signed-in pages for solver, backend, implementation, C++, python, newton, native, scipy, kernel and transliteration. #810 fixes the copy; these three are not copy fixes and are recorded rather than acted on.
+
+- **/kinematics offers five geometry presets and none of them is a strut**, while the model status panel says Topology DOUBLE WISHBONE. A strut customer cannot select their own corner anywhere, so the one claim that is true of them is the one they cannot reproduce. A feature gap, not a false claim: struts are not exposed today, so the page is consistent now and stops being consistent the moment they are. It belongs with the strut exposure work.
+- **/report carries `SOLVER_LINEAGE` and `PHYSICS_VERSION` but no field that could carry a corner type** if a kinematics run ever produced a report. Latent, and it belongs with the same work rather than with a copy fix.
+- **/docs FAQ says "The RK45 ODE engine returns results in under 1 second".** Nobody has measured that on the Render host. It is an unverified performance claim, recorded here rather than reworded, because the honest fix is a measurement and the measurement is a January job.
+
+Direction of travel worth recording: the audit found **nothing** saying "two backends", "both implementations", "cross-check" or "identical results". The old "Results identical, computation slower" line is gone from the app. What is left is vagueness about which solver and which corner, which #810 fixes, not claims of agreement.
+
 ## Owed on the auditor's branch: the printed damper must be inside the region
 
 Found while reviewing #800, ruled on by Main, and deliberately not patched in the queue lane,
