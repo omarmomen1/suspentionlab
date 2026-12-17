@@ -47,6 +47,14 @@ per second. The correlation page carried the twin of that guess. A customer can 
    2227 that the code reports as 727, and a sentence promising the damper fields on every status
    including failed, which a failed run does not return. It cannot merge before #799 does.
 
+   **#805** `fix/autotune-metrics-v2` - `6e05dff0` - is the third of the stack, based on #800's
+   branch. The panel printed a damper and a damping ratio that describe different dampers: on the
+   app's own default preset it printed 727.0 Ns/m while reporting zeta 0.25, the ratio at the
+   optimiser's 1610.9; the zeta of the damper it printed is 0.1128. The numbers now come from the
+   printed damper, and RMS moves with them, 0.401307 to 0.331301. Measured on the real preset, not
+   on a stub, which is the only reason the sign of the error was caught: the stubs put the factor
+   at 2.18 with zeta too low, the real preset gives 2.22 with zeta too high.
+
    #799 is 80 commits behind master and gets rebased when the window opens, not before.
 
 3. **#804** `fix/numeric-assertion-delta-gate` - `98df4c04`, opened 17 December. A CI gate
@@ -56,14 +64,14 @@ per second. The correlation page carried the twin of that guess. A customer can 
    #795 and #799/#800 because those are buyer-visible defects. The gate was probed rather
    than trusted: one committed ungrounded assertion makes it exit 1 and name the file.
 
-   **The ceiling change is not certified here.** The counter is not reproducible locally: three
-   fresh checkouts of the same commit `b56a7eda` gave 1711, 1712 and 1717 depending on which
-   scanner copy was in the tree. That is an inconsistency, not a range, and nothing in this
-   document should be read as agreement with the 1711 the gate printed. CI's `report-is-current`
-   on `98df4c04` decides it. If CI measures 1712 rather than 1711, the 1712 to 1711 change comes
-   out of this PR, the number goes back to what CI measures, and the body stops claiming the third
-   clause caught a drift on its first run. The non-determinism itself is with the auditor, which
-   owns the counter.
+   **Certified by CI, at `0d88f453`.** The counter was not reproducible locally: three fresh
+   checkouts of one commit gave 1711, 1712 and 1717, which was an inconsistency rather than a
+   range. The cause was the scan walking the filesystem, so any untracked `.py` under `tests/` was
+   counted, and the scanner resolving its root from its own location rather than the working
+   directory. The file list now comes from `git ls-files`, the report prints which tree it scanned,
+   and a regression test drops an untracked probe in and asserts it is not listed. `report-is-current`
+   on `0d88f453` is green with the declared ceiling at 1711, which means CI measured the head at
+   1711: the drift was real and the 1712 was one stale.
 
 4. **#802** `fix/tire-provenance-label` - `50a0faa8`, opened 17 December. The tyre model's
    provenance record claimed a published Pacejka set that the coefficients are not: nominal
@@ -74,6 +82,14 @@ per second. The correlation page carried the twin of that guess. A customer can 
    disclosure sentence on a page is seen by whoever visits. Same defect class as the lap-sim
    disclosure, different reach, and reach decides the order. It has not been through CI yet, so it
    is not ready either.
+
+   **#806** `fix/fsae-vertical-rate-measured` - `e7bd4c41`, opened 17 December - belongs with the
+   same tyre work. The FSAE set's VERTICAL_STIFFNESS moves from an assumed 130,000 N/m to a measured
+   100,173, derived in the guard from the published 100.173 N/mm so the number and its citation
+   cannot drift apart; the set stays `ASSUMED_DEFAULT` with that one coefficient recorded in
+   `measured_coefficients`; the base set's two grip numbers now say their origin is not recorded;
+   and `docs/calibration_retirement_s_tire_116.md` retires an s_tire of 1.16 that was fitted on a
+   20.0 base and applied to a 15.0 one, 23.2 against 17.4. Six guards pass. Not through CI yet.
 
    **#803** `fix/provenance-records` - `eab8a22a` - is the written half of the same finding and takes
    no position of its own: it merges beside #802. Records only, two docs, no code. It writes down
