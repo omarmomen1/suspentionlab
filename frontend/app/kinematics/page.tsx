@@ -1775,7 +1775,7 @@ export default function KinematicsPage() {
                     <span className="w-2 h-2 rounded-full bg-signal inline-block" />
                     <span>
                       {((result?.active_backend || backendInfo.backend || "").toLowerCase().includes("cpp") || (result?.active_backend || backendInfo.backend || "").toLowerCase().includes("c++"))
-                        ? "Rigid-Body Kinematic Parity: C++ Newton-Raphson active."
+                        ? "Rigid-Body Kinematics: C++ Newton-Raphson active."
                         : "Rigid-Body Kinematics: Python reference solver active."}
                     </span>
                   </div>
