@@ -39,6 +39,11 @@ from typing import Optional, Tuple
 
 import numpy as np
 
+from suspensionlab.physics.steer_compliance import (
+    DEFAULT_STEER_COMPLIANCE_DEG_PER_KN,
+    compliance_understeer_deg_per_g,
+)
+
 
 # ─────────────────────────────────────────────────────────────────────────────
 # Cornering-stiffness provenance (Wave 13)
@@ -187,6 +192,11 @@ class BicycleModelParams:
     cog_dist_front: float = 1.35        # a [m]
     C_alpha_front:  float = GENERIC_C_ALPHA_FRONT   # N/rad
     C_alpha_rear:   float = GENERIC_C_ALPHA_REAR    # N/rad
+    #: Steer compliance, deg of extra front steer per kN of front axle lateral force.
+    #: Measurable only on a K&C rig, so it is carried as an assumption from the published
+    #: class-typical range (physics/steer_compliance.py). 0.0 reproduces the model without
+    #: the term exactly, which is how a caller that measured it says so.
+    steer_compliance_deg_per_kn: float = DEFAULT_STEER_COMPLIANCE_DEG_PER_KN
 
     @property
     def b(self) -> float:
@@ -244,12 +254,8 @@ class YawMomentAnalyzer:
     def __init__(self, params: BicycleModelParams):
         self.p = params
 
-    def understeer_gradient(self) -> float:
-        """Understeer gradient K_us [deg/g].
-
-        K_us > 0 : understeer (need more steer above characteristic speed)
-        K_us < 0 : oversteer (need less steer, unstable above critical speed)
-        K_us = 0 : neutral steer
+    def understeer_gradient_tyre_only(self) -> float:
+        """The tyre-plus-geometry part of K_us [deg/g], before steer compliance.
 
         From equilibrium: K_us = m/L * (b/C_αf - a/C_αr)  [rad/(m/s²)]
         Converted to deg/g: multiply by (180/π × g)
@@ -257,6 +263,27 @@ class YawMomentAnalyzer:
         p = self.p
         K_us_rad = p.mass / p.wheelbase * (p.b / p.C_alpha_front - p.a / p.C_alpha_rear)
         return K_us_rad * 9.81 * (180.0 / math.pi)  # deg/g
+
+    def compliance_understeer(self) -> float:
+        """Steer compliance's contribution to K_us [deg/g]."""
+        p = self.p
+        return compliance_understeer_deg_per_g(
+            p.mass, p.cog_dist_front, p.wheelbase, p.steer_compliance_deg_per_kn
+        ).deg_per_g
+
+    def understeer_gradient(self) -> float:
+        """Understeer gradient K_us [deg/g], including steer compliance.
+
+        K_us > 0 : understeer (need more steer above characteristic speed)
+        K_us < 0 : oversteer (need less steer, unstable above critical speed)
+        K_us = 0 : neutral steer
+
+        Two parts, and the split is deliberate: the tyre and geometry part is what
+        the tyre set and the car's dimensions produce, and the compliance part is
+        what the structure adds. Reporting only the sum hides which one is an
+        assumption.
+        """
+        return self.understeer_gradient_tyre_only() + self.compliance_understeer()
 
     def neutral_steer_speed(self) -> float:
         """Characteristic (neutral steer) speed [m/s].
@@ -267,7 +294,10 @@ class YawMomentAnalyzer:
         Returns math.inf for oversteer or neutral vehicles.
         """
         p = self.p
-        K_us_rad = p.mass / p.wheelbase * (p.b / p.C_alpha_front - p.a / p.C_alpha_rear)
+        # The total gradient, compliance included: a car that is neutral on tyres and
+        # geometry alone still has a finite characteristic speed once the structure
+        # adds understeer.
+        K_us_rad = self.understeer_gradient() * math.pi / (180.0 * 9.81)
         if K_us_rad <= 1e-9:
             return math.inf
         return math.sqrt(p.wheelbase / K_us_rad)
@@ -279,7 +309,7 @@ class YawMomentAnalyzer:
         Returns math.inf for understeer or neutral vehicles.
         """
         p = self.p
-        K_us_rad = p.mass / p.wheelbase * (p.b / p.C_alpha_front - p.a / p.C_alpha_rear)
+        K_us_rad = self.understeer_gradient() * math.pi / (180.0 * 9.81)
         if K_us_rad < -1e-9:
             return math.sqrt(p.wheelbase / (-K_us_rad))
         return math.inf

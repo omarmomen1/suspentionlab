@@ -134,7 +134,11 @@ def test_steady_state_bicycle_model_analytical_reference():
     # Convert to deg/G: K_us [deg/G] = K_us_analytical_rad * 9.81 * (180 / pi)
     K_us_analytical_deg_per_g = K_us_analytical_rad * 9.81 * (180.0 / np.pi)
 
-    # Compute non-linear handling diagram at 80 km/h
+    # Compute non-linear handling diagram at 80 km/h. Steer compliance is set to zero here
+    # because this test is the check of the solver against the pure bicycle reference; the
+    # compliance term has its own test (tests/test_steer_compliance_term.py) which pins that it
+    # is the coefficient times the front axle load and that 0.0 reproduces this model exactly.
+    p.steer_compliance_deg_per_kn = 0.0
     diag = compute_handling_diagram(p, speed_kph=80.0, max_ay_g=0.5, n_points=25)
     K_us_sim = diag["kus_linear_deg_per_g"]
 

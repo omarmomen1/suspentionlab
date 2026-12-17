@@ -501,6 +501,14 @@ class HandlingParamsSchema(BaseModel):
     C_l: float = Field(default=0.1, description="Lift coefficient [-]")
     C_d: float = Field(default=0.3, description="Drag coefficient [-]")
     frontal_area: float = Field(default=2.2, gt=0.0, description="Frontal area [m^2]")
+    # Steer compliance, deg of extra front steer per kN of front axle lateral force. Omitted,
+    # the model carries the published class-typical assumption and says so in the response's
+    # assumption notices. A caller with K&C data sends the coefficient it measured; 0.0 says
+    # the car has no compliance steer and reproduces the model without the term.
+    steer_compliance_deg_per_kn: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0,
+        description="Front steer compliance [deg/kN of front axle lateral force]",
+    )
     tire_coeffs: Optional[TireCoeffsSchema] = None
 
 class TelemetryDataSchema(BaseModel):
