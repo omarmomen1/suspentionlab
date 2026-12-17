@@ -39,5 +39,6 @@ name your constraints, and leave the rest of the schema alone.
 
 `tests/test_schema_drift_startup_vs_migrations.py` fails when the tables and
 columns the startup path registers and the ones this chain builds drift apart, and
-when a new table appears in the chain that nothing models. It needs a PostgreSQL
-URL and skips with that reason when it has none.
+when a new table appears in the chain that nothing models. The eleven tables above
+are listed there as allowed, not required: a migration that drops them does not fail
+that test. It needs a PostgreSQL URL and skips with that reason when it has none.
