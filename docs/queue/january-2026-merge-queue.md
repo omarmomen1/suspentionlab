@@ -1,9 +1,10 @@
 # January 2026 merge queue
 
-**State as of 11:25 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
+**State as of 12:20 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
 services are deployed on it (studio `built_at 2026-12-17T07:16:41Z`, API `build_time 07:16:24Z`).
 Meter **491 of 500**, 9 minutes left. #793 was the day's one merge. #574 was rebased, checked and
-**held** rather than spending the last of December's minutes on a guard fix that can wait.
+**held** rather than spending the last of December's minutes on a guard fix that can wait. Four
+more branches were pushed and opened during the day (#797, #798, #799, #800) and none merged.
 
 **Why nothing merges until January:** the December Render pipeline allowance is spent -
 **491 of 500 minutes**, 9 left, and it resets at the start of January. A merge costs two builds
@@ -23,31 +24,46 @@ per second. The correlation page carried the twin of that guess. A customer can 
 1. **#795** `fix/damper-anomaly-unit-ranking-and-bound` - `cdac4839`. First, because a live page is
    publishing a physical impossibility. This order stands: nothing has overtaken it, and a guard
    fix that unblocks a future action does not jump a defect a customer can see.
-2. **#574** `drift-guard/allow-dead-table-removal` - **`239d9a1a`**, rebased onto `b56a7eda` and
-   ready. Second in the queue and first of the guard work: it merges in the same first window as
-   #795, straight after it. The rebase was done on 17 December so that the first window after the
-   reset lands it without doing the work again. CI on `239d9a1a` is green apart from the two
-   inherited reds: `Measured data: 23 known (13 unclassified), 3 new` failed, and the
+2. **#799** `fix/auto-tune-ruled-objective-and-best-point` - `c11c95a8`, then **#800**
+   `fix/autotune-damper-flat-region` - `e8cd9373`. Stacked: #800's base branch IS #799's branch, so
+   #799 merges first. They are second because the live Auto-Tune returns a damper value with no
+   caveat at all: the identification dict and the `autotune-damper-note` testid exist only on
+   `c11c95a8`, and master has neither, so a buyer reads an optimised damper with nothing saying the
+   objective cannot tell dampers apart. That is the nothing-hidden rule unkept on a page people
+   read, which outranks a guard fix. Both are red on `report-is-current` at **1716 against the
+   1712 ceiling** (master is exactly 1712 and green); two of the four are in the new
+   `tests/test_autotune_ruled_statuses.py`, two across the other autotune test files it changed. The
+   ceiling was not raised. Ground them, do not widen it. #799 is 80 commits behind master and gets
+   rebased when the window opens, not before.
+3. **#797** `fix/lap-sim-states-what-its-time-is` - `2891c023`, opened 17 December. The reference
+   card states what this run's lap is against the published reference and says why a quasi-steady
+   model is expected to be optimistic; the disclosure names the flat-track assumption and its
+   direction and quotes no figure, because the old 3-4 second band was two errors cancelling rather
+   than a measurement. Unmerged: CI decides, and it is not spending a merge today.
+4. **#574** `drift-guard/allow-dead-table-removal` - **`239d9a1a`**, rebased onto `b56a7eda` and
+   ready, first of the guard work. The rebase was done on 17 December so that the first window
+   after the reset lands it without doing the work again. CI on `239d9a1a` is green apart from the
+   two inherited reds: `Measured data: 23 known (13 unclassified), 3 new` failed, and the
    quarantined legacy Playwright tail was still running when this was written, which is
-   non-blocking either way. Every other job was green, including Frontend Lint + Build. The
-   head it replaces, `94e49984`, had been rebased on the night of 16 December and was six commits
-   behind.
-3. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
+   non-blocking either way. Every other job was green, including Frontend Lint + Build. The head it
+   replaces, `94e49984`, had been rebased on the night of 16 December and was six commits behind.
+5. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
    `60534f12`. They are stacked: #796's base branch IS #791's branch, so #796 cannot merge first.
    #791 is currently red on the numeric ceiling and needs its four assertions grounded before either
    can land.
-4. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
-5. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
-6. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`
-7. **#790** `validation/giulia-reference-dataset` - `dc21233f`
-8. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
-9. **#794** `docs/january-merge-queue` - this document
-10. **#793** `guard/every-page-file-must-parse` - **MERGED** `b56a7eda` on 17 Dec, both services
+6. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
+7. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
+8. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`
+9. **#790** `validation/giulia-reference-dataset` - `dc21233f`
+10. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
+11. **#794** `docs/january-merge-queue` - this document
+12. **#798** `fix/failure-is-not-a-result` - `b18258fa`, opened 17 December. Two failure paths were
+    reporting a number where there was no number: parameter identification invented a covariance
+    that put every parameter at exactly 5 percent standard error and under the identifiability
+    threshold, and the kinematics sensitivity matrix substituted rows of zeros that read as measured
+    zeros. Both now report null with a stated reason and a new `UNCERTAINTY_UNDETERMINED` state.
+13. **#793** `guard/every-page-file-must-parse` - **MERGED** `b56a7eda` on 17 Dec, both services
     verified on it.
-11. **#797** `fix/lap-sim-states-what-its-time-is` - `7cd9e19c`, opened 17 December. The lap-sim
-    reference card now states what this run's lap is against the published reference instead of
-    leaving the two numbers side by side, and says why a quasi-steady model is expected to be
-    optimistic. Not merged: CI decides, and it is not spending a merge today.
 
 Anything based on `4f2fc552` needs a rebase onto whatever master is by then; the merge commits to
 avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anything older than
