@@ -16,7 +16,7 @@
  *   so on the number.
  */
 
-import { matchHeader, isKnownHeader, normalizeToken } from './channels.js';
+import { matchHeader, isKnownHeader, normalizeToken, splitHeaderUnit } from './channels.js';
 
 export class ParseError extends Error {
   constructor(code, message, detail = null) {
@@ -210,11 +210,14 @@ export function parseCsv(text, opts) {
   }
 
   const columns = header.cells.map((raw, i) => {
-    const stated = unitsRow ? unitsRow[i] : null;
-    const match = matchHeader(raw, index, stated && stated !== '' ? stated : null);
+    const fromUnitsRow = unitsRow && unitsRow[i] !== '' ? unitsRow[i] : null;
+    // The unit the file states can be in the header ("Speed (km/h)") or in the
+    // units row; whichever it is, the inventory shows it.
+    const statedUnit = fromUnitsRow ?? splitHeaderUnit(raw).unitRaw ?? null;
+    const match = matchHeader(raw, index, fromUnitsRow);
     return {
       raw,
-      statedUnit: stated && stated !== '' ? stated : null,
+      statedUnit,
       key: match.key,
       unit: match.unit,
       scale: match.scale,

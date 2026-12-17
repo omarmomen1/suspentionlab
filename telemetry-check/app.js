@@ -192,8 +192,21 @@ els.dropzone.addEventListener('drop', (event) => {
 window.addEventListener('dragover', (event) => event.preventDefault());
 window.addEventListener('drop', (event) => event.preventDefault());
 
+// Charts are sized from their container, so a rotation or a window resize has to
+// redraw them: otherwise a phone keeps the desktop geometry, scaled down to nothing.
+let resizeTimer = null;
+window.addEventListener('resize', () => {
+  if (!current || els.result.hidden) return;
+  clearTimeout(resizeTimer);
+  resizeTimer = setTimeout(() => {
+    renderEnvelope(current);
+    renderTrace(current);
+  }, 150);
+});
+
 for (const button of document.querySelectorAll('[data-reset]')) {
   button.addEventListener('click', () => {
+    current = null;
     showOnly('drop');
     setStatus('');
   });
@@ -201,7 +214,10 @@ for (const button of document.querySelectorAll('[data-reset]')) {
 
 /* ── rendering ───────────────────────────────────────────────────────────── */
 
+let current = null;
+
 function renderResult(result) {
+  current = result;
   const { meta, session } = result;
   els.resultFile.textContent = meta.name;
   els.resultSub.textContent = [
@@ -214,11 +230,11 @@ function renderResult(result) {
     .filter(Boolean)
     .join(' · ');
 
+  showOnly('result');
   renderSession(session);
   renderEnvelope(result);
   renderTrace(result);
   renderInventory(result);
-  showOnly('result');
   window.scrollTo({ top: 0, behavior: 'instant' in window ? 'instant' : 'auto' });
 }
 
@@ -243,10 +259,11 @@ function renderSession(session) {
   );
 }
 
-function envelopeSvg(env) {
-  const W = 760;
-  const H = 430;
-  const pad = 44;
+function envelopeSvg(env, width) {
+  const W = Math.max(320, width || 760);
+  const narrow = W < 520;
+  const H = narrow ? Math.round(W * 0.95) : 430;
+  const pad = narrow ? 26 : 44;
   const plot = Math.min(W - pad * 2, H - pad * 2);
   const cx = pad + (W - pad * 2) / 2;
   const cy = pad + (H - pad * 2) / 2;
@@ -256,7 +273,9 @@ function envelopeSvg(env) {
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Measured friction envelope: lateral acceleration against longitudinal acceleration' });
 
   // Rings, labelled up the 45 degree diagonal so they do not sit on either axis.
-  for (const ring of env.rings) {
+  // On a narrow screen the grid goes and the peaks stay: the numbers are what has
+  // to survive at 390, and the rings are the thing that can give.
+  for (const ring of narrow ? [] : env.rings) {
     svg.append(svgEl('circle', { class: 'ring', cx, cy, r: ring * scale }));
     const label = svgEl('text', {
       class: 'ring-label',
@@ -317,7 +336,10 @@ function envelopeSvg(env) {
   axisTitle.textContent = 'lateral g →';
   const vertTitle = svgEl('text', { class: 'tick', x: cx + 8, y: pad + 2 });
   vertTitle.textContent = 'longitudinal g';
-  svg.append(left, right, axisTitle, vertTitle);
+  svg.append(left, right);
+  // On a phone the axis titles would sit on top of the data, so the caption
+  // carries them instead.
+  if (!narrow) svg.append(axisTitle, vertTitle);
 
   return svg;
 }
@@ -331,8 +353,15 @@ function renderEnvelope(result) {
     els.envelopeNote.textContent = env.reason;
     return;
   }
-  els.envelopeChart.append(envelopeSvg(env));
-  els.envelopeCaption.textContent = `${fmt(env.plottedFrom, 0)} samples · ${fmt(env.coverage, 1)}% of the file carries both channels`;
+  els.envelopeChart.append(envelopeSvg(env, els.envelopeChart.clientWidth));
+  const narrow = els.envelopeChart.clientWidth < 520;
+  els.envelopeCaption.textContent = [
+    narrow ? 'lateral g across, longitudinal g up' : null,
+    `${fmt(env.plottedFrom, 0)} samples`,
+    `${fmt(env.coverage, 1)}% of the file carries both channels`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const numbers = [
     ['Peak lateral', fmt(env.peaks.lat, 2), 'g'],
     ['Peak longitudinal', fmt(env.peaks.lon, 2), 'g'],
@@ -354,11 +383,11 @@ function renderEnvelope(result) {
     : 'Every sample in the file is plotted.';
 }
 
-function traceSvg(trace) {
-  const W = 760;
-  const H = 250;
-  const padL = 52;
-  const padR = 16;
+function traceSvg(trace, width) {
+  const W = Math.max(320, width || 760);
+  const H = W < 520 ? 260 : 250;
+  const padL = W < 520 ? 44 : 52;
+  const padR = 12;
   const padT = 14;
   const padB = 30;
   const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': 'Speed over time' });
@@ -367,21 +396,32 @@ function traceSvg(trace) {
   const x = (t) => padL + ((t - trace.from) / span) * (W - padL - padR);
   const y = (v) => H - padB - (v / (vMax * 1.08)) * (H - padT - padB);
 
+  // Braking zones first and quiet: a tint behind the data, never the loudest mark.
   for (const zone of trace.braking) {
     svg.append(svgEl('rect', { class: 'brake-zone', x: x(zone.from), y: padT, width: Math.max(1, x(zone.to) - x(zone.from)), height: H - padT - padB }));
   }
 
-  let d = '';
-  for (const p of trace.points) {
-    const px = x(p.t).toFixed(1);
-    d += `M${px} ${y(p.min).toFixed(1)}L${px} ${y(p.max).toFixed(1)}`;
+  // One closed min/max band: the top edge is the highest sample in each pixel
+  // column, the bottom edge the lowest, so the shape of the lap survives the
+  // decimation. The upper edge is stroked, so the trace reads as a line.
+  if (trace.points.length > 0) {
+    const pts = trace.points;
+    let d = '';
+    for (let i = 0; i < pts.length; i += 1) d += `${i === 0 ? 'M' : 'L'}${x(pts[i].t).toFixed(1)} ${y(pts[i].max).toFixed(1)}`;
+    for (let i = pts.length - 1; i >= 0; i -= 1) d += `L${x(pts[i].t).toFixed(1)} ${y(pts[i].min).toFixed(1)}`;
+    d += 'Z';
+    svg.append(svgEl('path', { class: 'trace-band', d }));
+
+    let edge = '';
+    for (let i = 0; i < pts.length; i += 1) edge += `${i === 0 ? 'M' : 'L'}${x(pts[i].t).toFixed(1)} ${y(pts[i].max).toFixed(1)}`;
+    svg.append(svgEl('path', { class: 'trace-edge', d: edge }));
   }
-  svg.append(svgEl('path', { class: 'trace-band', d, stroke: 'currentColor', 'stroke-width': 1, style: 'color: var(--measured)' }));
+
   svg.append(svgEl('line', { class: 'axis', x1: padL, y1: H - padB, x2: W - padR, y2: H - padB }));
 
-  const yTop = svgEl('text', { class: 'tick', x: 8, y: y(trace.max) + 4 });
+  const yTop = svgEl('text', { class: 'tick', x: 4, y: y(trace.max) + 4 });
   yTop.textContent = `${Math.round(trace.max)} km/h`;
-  const yZero = svgEl('text', { class: 'tick', x: 8, y: H - padB });
+  const yZero = svgEl('text', { class: 'tick', x: 4, y: H - padB });
   yZero.textContent = '0';
   const xFrom = svgEl('text', { class: 'tick', x: padL, y: H - 10 });
   xFrom.textContent = `${fmt(trace.from, 1)} s`;
@@ -407,7 +447,7 @@ function renderTrace(result) {
     min: trace.min * 3.6,
     max: trace.max * 3.6,
   };
-  els.traceChart.append(traceSvg(kmh));
+  els.traceChart.append(traceSvg(kmh, els.traceChart.clientWidth));
   els.traceCaption.textContent = `km/h, converted from the unit in the file · ${trace.braking.length} braking zone${trace.braking.length === 1 ? '' : 's'}`;
   els.traceNote.textContent = `Braking zones ${trace.brakingRule}.`;
 }
@@ -415,16 +455,19 @@ function renderTrace(result) {
 function renderInventory(result) {
   const rows = result.channels.map((ch) => {
     const tr = el('tr');
-    tr.append(el('td', {}, ch.raw));
-    tr.append(el('td', {}, ch.key === 'time' ? 'time' : ch.key));
-    const unitCell = el('td', {}, ch.unit ?? '–');
+    tr.append(el('td', { 'data-label': 'Column' }, ch.raw));
+    tr.append(el('td', { 'data-label': 'Read as' }, ch.key === 'time' ? 'time' : ch.key));
+    // Show the unit the file stated and the unit the page reads it in, when they
+    // differ: "km/h → m/s" is the honest way to say a conversion happened.
+    const stated = ch.statedUnit && ch.statedUnit.toLowerCase() !== String(ch.unit ?? '').toLowerCase() ? ch.statedUnit : null;
+    const unitCell = el('td', { 'data-label': 'Unit' }, stated ? `${stated} → ${ch.unit}` : (ch.unit ?? '–'));
     if (!ch.unitStated && ch.key !== 'time') unitCell.append(el('span', { class: 'inline-note' }, ' (assumed)'));
     tr.append(unitCell);
-    tr.append(el('td', { class: 'num' }, fmt(ch.min, 3)));
-    tr.append(el('td', { class: 'num' }, fmt(ch.max, 3)));
-    tr.append(el('td', { class: 'num' }, fmt(ch.mean, 3)));
-    tr.append(el('td', { class: 'num' }, `${fmt(ch.coverage, 1)}%`));
-    const state = el('td');
+    tr.append(el('td', { class: 'num', 'data-label': 'Min' }, fmt(ch.min, 3)));
+    tr.append(el('td', { class: 'num', 'data-label': 'Max' }, fmt(ch.max, 3)));
+    tr.append(el('td', { class: 'num', 'data-label': 'Mean' }, fmt(ch.mean, 3)));
+    tr.append(el('td', { class: 'num', 'data-label': 'Present' }, `${fmt(ch.coverage, 1)}%`));
+    const state = el('td', { 'data-label': 'State' });
     const cls = ch.state === 'VALID' ? 'state-valid' : ch.state === 'DEAD' ? 'state-dead' : 'state-gappy';
     state.append(el('span', { class: `state ${cls}` }, ch.state.toLowerCase()));
     if (ch.note) state.append(el('span', { class: 'inline-note' }, ` ${ch.note}`));

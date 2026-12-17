@@ -182,8 +182,9 @@ h3 { font-size: 15px; margin: 0; }
 .chart .envelope { fill: none; stroke: var(--signal); stroke-width: 1.6; }
 .chart .peak { fill: var(--signal); }
 .chart .tick { fill: var(--ink-3); font-family: var(--font-mono); font-size: 9.5px; }
-.chart .trace-band { fill: var(--measured); opacity: 0.7; }
-.chart .brake-zone { fill: rgba(255, 92, 92, 0.1); }
+.chart .trace-band { fill: var(--measured); opacity: 0.22; stroke: none; }
+.chart .trace-edge { fill: none; stroke: var(--measured); stroke-width: 1.4; stroke-linejoin: round; }
+.chart .brake-zone { fill: rgba(255, 92, 92, 0.055); }
 
 .numbers { display: flex; gap: 28px; flex-wrap: wrap; margin-top: 16px; }
 .number-label {
@@ -239,7 +240,38 @@ h3 { font-size: 15px; margin: 0; }
 }
 .footer p { margin: 0 0 8px; max-width: 78ch; }
 
+/* The inventory restacks into one block per channel on a phone: a table that
+   clips its right-hand columns hides the numbers, which is the whole point. */
 @media (max-width: 620px) {
+  .table-wrap { overflow: visible; }
+  .inventory, .inventory tbody, .inventory tr, .inventory td { display: block; width: 100%; }
+  .inventory thead { display: none; }
+  .inventory tr {
+    border: 1px solid var(--hairline);
+    border-radius: 3px;
+    padding: 10px 12px;
+    margin-bottom: 10px;
+  }
+  .inventory td {
+    border: 0;
+    padding: 3px 0;
+    display: flex;
+    justify-content: space-between;
+    gap: 14px;
+    white-space: normal;
+    text-align: right;
+  }
+  .inventory td::before {
+    content: attr(data-label);
+    color: var(--ink-3);
+    font-family: var(--font-mono);
+    font-size: 10.5px;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    text-align: left;
+  }
+  .inventory td:first-child { font-size: 12.5px; }
+}
   .masthead { padding: 28px 16px 4px; }
   main { padding: 16px 16px 48px; }
   .dropzone { padding: 32px 16px; }
