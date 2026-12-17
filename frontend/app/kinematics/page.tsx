@@ -1415,7 +1415,7 @@ export default function KinematicsPage() {
           ),
         }}
         footer={{
-          build: result?.solver_version ? `kinematics ${result.solver_version}` : "kinematics 3.0",
+          build: result?.solver_version ?? null,
           inputHash: result?.input_sha256 ?? null,
           runAt: result?.run_id ?? null,
           acceptance: verdict.label ?? null,
@@ -1775,7 +1775,7 @@ export default function KinematicsPage() {
                     <span className="w-2 h-2 rounded-full bg-signal inline-block" />
                     <span>
                       {((result?.active_backend || backendInfo.backend || "").toLowerCase().includes("cpp") || (result?.active_backend || backendInfo.backend || "").toLowerCase().includes("c++"))
-                        ? "Rigid-Body Kinematic Parity: C++ Newton-Raphson active."
+                        ? "Rigid-Body Kinematics: C++ Newton-Raphson active."
                         : "Rigid-Body Kinematics: Python reference solver active."}
                     </span>
                   </div>
