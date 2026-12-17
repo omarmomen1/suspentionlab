@@ -45,9 +45,16 @@ vendors' own files beyond what the table says.
 
 ## Where the numbers come from
 
-`lib/channelContract.json` is a copy of the generated `frontend/lib/channelContract.json`
-(from `src/suspensionlab/physics/telemetry_dataset.py`). Run `node scripts/sync-contract.mjs`
-after regenerating it; a test fails if the two files differ.
+`lib/channelContract.js` is generated from `frontend/lib/channelContract.json`, itself
+generated from `src/suspensionlab/physics/telemetry_dataset.py`. Run
+`node scripts/sync-contract.mjs` after regenerating the contract; a test fails if the
+module and the generated JSON disagree.
+
+It is a JS module and not a JSON file on purpose. A JSON file would be fetched by the
+worker after the page had loaded, and the page says it makes no network request after
+load. A static import is part of the page, so that sentence is true and visible in a
+network panel. A test fails if `fetch`, `XMLHttpRequest`, `sendBeacon`, `new WebSocket`
+or a dynamic `import()` ever appears in the page's scripts.
 
 Matching is **exact** on the normalised header. There is no substring matching: that is
 how `damper_fl_temp` becomes a damper position. `lib/channels.js` carries two small
@@ -74,6 +81,7 @@ No build step. No npm install. The page is plain ES modules and a module worker.
   `frontend/app/globals.css`. No webfont request: a font fetch would tell a third party
   who visited.
 - `parse-worker.js` — reads the file off the main thread.
+- `lib/channelContract.js` — generated channel vocabulary, imported statically.
 - `lib/decode.js` — encoding detection (UTF-8, UTF-16LE from Excel, cp1252), refusals, caps.
 - `lib/csv.js` — delimiter, header-after-preamble, units row, decimal comma, missing values.
 - `lib/vbo.js` — `.vbo` sections, standard channels, `hhmmss` time with midnight rollover.

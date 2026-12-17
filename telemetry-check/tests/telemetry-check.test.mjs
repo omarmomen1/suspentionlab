@@ -8,10 +8,11 @@ import { parseTelemetryFile } from '../lib/parse.js';
 import { parseCsv } from '../lib/csv.js';
 import { buildIndex, matchHeader } from '../lib/channels.js';
 import { decodeBytes } from '../lib/decode.js';
+import { CONTRACT } from '../lib/channelContract.js';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
-const contract = JSON.parse(readFileSync(join(root, 'lib/channelContract.json'), 'utf8'));
+const contract = CONTRACT;
 const index = buildIndex(contract);
 const fixture = (name) => readFileSync(join(root, 'fixtures', name));
 
@@ -189,8 +190,33 @@ test('braking zones come from the data, and the trace covers the whole record', 
   assert.ok(r.trace.max > r.trace.min);
 });
 
-test('the contract copy in this page is the generated one', () => {
-  const page = readFileSync(join(root, 'lib/channelContract.json'), 'utf8');
-  const generated = readFileSync(join(root, '../frontend/lib/channelContract.json'), 'utf8');
-  assert.equal(page, generated, 'run node scripts/sync-contract.mjs after regenerating the contract');
+test('the contract module in this page is the generated one', () => {
+  const generated = JSON.parse(readFileSync(join(root, '../frontend/lib/channelContract.json'), 'utf8'));
+  assert.deepEqual(CONTRACT, generated, 'run node scripts/sync-contract.mjs after regenerating the contract');
+});
+
+// The page's promise is that nothing leaves the tab, so it must make no request
+// at all after loading. This pins that: no fetch, no XHR, no beacon, no socket,
+// and no dynamic import of a URL. A data file fetched by the worker would show up
+// in a network panel and make the sentence on the page false.
+test('the page makes no network request after load', () => {
+  const files = [
+    'app.js',
+    'parse-worker.js',
+    'lib/parse.js',
+    'lib/decode.js',
+    'lib/csv.js',
+    'lib/vbo.js',
+    'lib/compute.js',
+    'lib/channels.js',
+  ];
+  const banned = [/\bfetch\s*\(/, /\bXMLHttpRequest\b/, /\bsendBeacon\b/, /\bnew\s+WebSocket\b/, /\bimport\s*\(/];
+  for (const rel of files) {
+    const source = readFileSync(join(root, rel), 'utf8')
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/(^|\s)\/\/.*$/gm, '');
+    for (const pattern of banned) {
+      assert.equal(pattern.test(source), false, `${rel} contains ${pattern} outside a comment`);
+    }
+  }
 });
