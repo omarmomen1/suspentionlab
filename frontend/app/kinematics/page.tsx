@@ -1415,7 +1415,7 @@ export default function KinematicsPage() {
           ),
         }}
         footer={{
-          build: result?.solver_version ? `kinematics ${result.solver_version}` : "kinematics 3.0",
+          build: result?.solver_version ?? null,
           inputHash: result?.input_sha256 ?? null,
           runAt: result?.run_id ?? null,
           acceptance: verdict.label ?? null,
