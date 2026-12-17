@@ -27,7 +27,7 @@ Where each value comes from:
 
 - `apply_tire_calibration` hardcodes the base: `self.tire_coeffs.pKy1 = 15.0 * float(s_tire)`
   (`src/suspensionlab/physics/dynamic_lap_sim.py:847`).
-- `TireCoeffs` declares the nominal as 15.0 (`src/suspensionlab/physics/magic_formula.py:135`),
+- `TireCoeffs` declares the nominal as 15.0 (`src/suspensionlab/physics/magic_formula.py:141`),
   and so does `TireCoeffsSchema` (`src/suspensionlab/shared/models.py:384`).
 - The repo's own canonical tire file carries `PKY1 = -15.0`
   (`data/interop_artifacts/.../tire.tir`). The sign is the Pacejka convention;
@@ -108,3 +108,14 @@ The two Phase 3C audit scripts, and any artifact regenerated from them, still
 apply their scale to 20.0. Until they are changed to the nominal base, the
 published 3C.1/3C.2 numbers are not comparable with the rest of the suite, and
 re-certifying them would certify a stiffness the product cannot reach.
+
+## The conversion, written out
+
+A factor expressed on the 20.0 base is converted to the product's base by
+multiplying by 15.0 / 20.0 = 0.75; a product scale is expressed on the audit
+scripts' base by multiplying by 20.0 / 15.0 = 1.3333. Applying a Phase 3C factor
+to the product without that step makes the simulated tire a third too stiff.
+
+See `docs/repository_provenance_limits.md` for the list of scripts that produce
+factors on the 20.0 base, and for the two other constants in this repository
+that cannot be recomputed from it.
