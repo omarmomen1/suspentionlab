@@ -186,6 +186,26 @@ avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anythin
 
 **A note on numbers in this document and in PR bodies.** Two bodies opened this week carried pass/fail counts that did not reproduce when re-run against the sha they claimed: #802's "106 across sixteen tire suites" is 129 across eighteen, and #807's "140 regression green" is 169 passed and 5 skipped across fourteen. Both are corrected in comments on the PRs, because the tooling here has no action that edits a PR body. Every count in this document now names the sha it was measured on; a count without one is not evidence.
 
+## #358, the Evidence Graph Postgres guard: both halves proved, proof on #663
+
+**#358** `eb4d3236` - four commits, not two: `72c1e5e3` runs the four Evidence Graph suites on Postgres instead of SQLite, `eb4d3236` fails CI when they skip for want of Postgres, and the proof lives on `proof/358-revert-on-postgres` (#663) as `5e3ea0fb` and `4f338beb`.
+
+**The guard is proved on both conditions.** The skip condition was already exercised: with `DATABASE_URL` unset the four modules gave 21 passed and 86 skipped, 82 carrying "requires PostgreSQL", and `scripts/ci/check_postgres_suites_ran.py` named every one and exited 1. The absent-module condition had never been run and now has: the script driven directly on three synthetic junit files gives **exit 0** when all four modules ran and none skipped, **exit 1** naming each case and module when all four skipped, and **exit 1** naming `tests/test_phase4_3_historical_backfill.py` when one module is absent. The limit: that is the script driven directly, so it proves the logic and not that the workflow wires its exit code into the job.
+
+**The suite is proved to catch the bug it exists for.** Head `4f338beb077ba83fa2493b0928e59a63f003fd90`, run https://github.com/omarmomen1/suspentionlab/actions/runs/48959773641, five days ago, with the #354 fix reverted against real Postgres:
+
+- shard 2 of 4 - failed, "1138 passed, 166 skipped, 1 xfailed, 30 errors in 646.37s", errors in `tests/test_phase4_2_evidence_graph_traversal.py`
+- shard 3 of 4 - failed, "25 failed, 1022 passed, 164 skipped"
+- shard 4 of 4 - failed, "1062 passed, 176 skipped, 7 errors", 5 in `tests/test_phase4_4_ui_e2e_integration.py`
+- shard 1 - passed; aggregate: "the shard matrix finished 'failure', so the suite is not green"
+- error, identical everywhere: `sqlalchemy.exc.ProgrammingError: operator does not exist: integer = character varying`, on `investigation_code = $1::VARCHAR OR investigation_number = $2::VARCHAR` with `('INV-101', 'INV-101')`
+
+So #358 goes into the queue on its own merit. **#663 must not be closed until #358 lands** - it is the only thing carrying the proof.
+
+**A lesson recorded because it cost a wrong answer:** the proof was looked for in the commits and not in the Actions tab. "Neither commit carries a result" was true of the commits and false of the PR. The run record existed, dated, with the result in it. A proof not recorded where you looked is not a proof not recorded.
+
+**Unread red, noted rather than chased:** the Measured data workflow also failed on `4f338beb`, 29m 46s. It is on a branch that deliberately reverts the #354 fix, so it is plausibly a consequence rather than a separate finding - but nobody has opened the log, so it is a known unknown, not a clean result.
+
 ## #637, the pre-solve handling label: rebased and ready, one check owed
 
 **#637** `handling-label-before-solve` - **`4c1300ae7cb2f111de863bbe32a40842c31287f7`**, a merge of `origin/master` into `74663789` (the 11 December commit, off `922adad4`), pushed as a fast-forward. Clean merge, no conflicts, no reformatting. `origin/master` is merged in rather than cherry-picked, which is this repo's practice, and both files the PR touches had moved on master since it branched - `handlingBalance.ts` and `app/handling/page.tsx`, five commits including the car-naming strip and the Reset confirmation.
