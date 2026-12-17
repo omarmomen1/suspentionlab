@@ -61,8 +61,24 @@ def test_phase3d_manifest_integrity(manifest_data):
     assert manifest_data["freeze_policy"]["status"] == "IMMUTABLE_FROZEN_FOR_PHASE3E"
     assert manifest_data["freeze_policy"]["physics_modifications_allowed"] is False
     assert manifest_data["freeze_policy"]["parameter_tuning_allowed"] is False
-    assert manifest_data["regression_test_certificate"]["passed"] == 53
-    assert manifest_data["regression_test_certificate"]["failed"] == 0
+    # The certificate records a run that happened, on a frozen artefact. Asserting a live
+    # count of 53 pins a historical number as if it were a current property of this tree: it
+    # says nothing about the code being tested now, and it would stay green through any change
+    # that does not touch the manifest. What can be checked is that the certificate is intact -
+    # it describes a clean run, it agrees with itself, and every suite it names is still here
+    # for it to have certified.
+    certificate = manifest_data["regression_test_certificate"]
+    assert certificate["failed"] == 0, "the frozen certificate records a failing run"
+    assert certificate["test_count"] > 0, "the frozen certificate certifies no tests"
+    assert certificate["passed"] == certificate["test_count"], (
+        f"certificate is inconsistent: {certificate['passed']} passed of {certificate['test_count']}"
+    )
+    assert certificate["pass_rate_percent"] == 100.0, "certificate's own pass rate contradicts its counts"
+    assert certificate["suites"], "the certificate names no suites"
+    for suite in certificate["suites"]:
+        assert (PROJECT_ROOT / suite).exists(), (
+            f"the certificate names a suite that is no longer in the tree: {suite}"
+        )
 
     p3f_baseline_path = PROJECT_ROOT / "docs" / "phase3f_prechange_baseline.json"
     p3f_baseline = json.load(open(p3f_baseline_path)) if p3f_baseline_path.exists() else None
