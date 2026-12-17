@@ -42,6 +42,10 @@ describe("every source file the app ships parses", () => {
     expect(FILES.length).toBeGreaterThan(150);
   });
 
+  // Parsing every file takes about six seconds on a cold cache, which is over vitest's 5s
+  // default: without this the guard flakes on the machine that runs it, and a guard that flakes
+  // is a guard someone turns off. The work is bounded and local, so a generous timeout costs
+  // nothing but a slow failure when a file really is broken.
   it("has no syntactic error in any of them", () => {
     const failures: string[] = [];
     for (const file of FILES) {
@@ -62,5 +66,5 @@ describe("every source file the app ships parses", () => {
       }
     }
     expect(failures).toEqual([]);
-  });
+  }, 30_000);
 });

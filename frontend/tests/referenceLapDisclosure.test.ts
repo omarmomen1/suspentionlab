@@ -8,8 +8,8 @@ import { ReferenceLapDisclosure } from "../components/sim/ReferenceLapDisclosure
 
 /**
  * The lap-sim page shows a lap time for an assumed car, so the card has to say
- * how far that lap time sits from a real one. The test renders the disclosure
- * and reads it the way a visitor would, rather than matching the page source.
+ * how far that lap time can be trusted. The test renders the disclosure and reads
+ * it the way a visitor would, rather than matching the page source.
  */
 function visibleText(markup: string): string {
   return markup
@@ -22,22 +22,30 @@ function visibleText(markup: string): string {
 }
 
 describe("reference-lap disclosure", () => {
-  it("states the spread in both directions and the mechanism behind it", () => {
+  it("states the flat-track assumption and its direction, with no figure attached", () => {
     const text = visibleText(renderToStaticMarkup(React.createElement(ReferenceLapDisclosure)));
 
-    // The under direction, with its circuits.
-    expect(text).toMatch(/3\u20114 seconds under/i);
-    // The hyphen is non-breaking so the figure cannot be split from its unit at a wrap.
-    expect(text).not.toMatch(/3-4 seconds/);
-    expect(text).toMatch(/Spa and Silverstone/i);
-    // The over direction must be present: naming only the unflattering side is selective.
-    expect(text).toMatch(/about a second over at Monza/i);
-    // The mechanism, so the numbers cannot be read as an unbiased model.
-    expect(text).toMatch(/no thermal, wear, fuel-burn or driver modelling/i);
-    expect(text).toMatch(/optimistic wherever grip is the limit/i);
+    // The assumption, named: a per-corner demand against a per-axle capacity.
+    expect(text).toMatch(/flat-track assumption/i);
+    expect(text).toMatch(/each corner's demand is measured against the axle's capacity/i);
+    // Its direction, and that it is the optimistic one.
+    expect(text).toMatch(/the optimistic direction/i);
+    expect(text).toMatch(/quicker than a real car would manage/i);
+    // The figure is gone and stays gone. The band was two errors cancelling - a per-corner demand
+    // over a per-axle capacity is worth 13.2 s at Spa on its own - so no seconds figure belongs
+    // here, in digits or in words, and the copy says why it quotes none. Read the sentence, not the
+    // markup: the className carries numbers of its own.
+    const sentence = text.replace(/<[^>]*>/g, "");
+    // GT3 is the class name, not a figure: strip it and there must be no digit left at all.
+    expect(sentence.replace(/GT3/g, "")).not.toMatch(/\d/);
+    expect(sentence).not.toMatch(/\bseconds?\s+(under|over)\b/i);
+    expect(sentence).not.toMatch(/3\s*[\u2013-]\s*4/i);
+    expect(text).toMatch(/quotes no figure for it/i);
     // The cause, not a cause: the gap comes from the grip value the model runs, and the sub-models'
     // effect is stated as unquantified rather than as the explanation.
+    expect(text).toMatch(/optimistic wherever grip is the limit/i);
     expect(text).toMatch(/the cause is the grip value it runs/i);
+    expect(text).toMatch(/no thermal, wear, fuel-burn or driver modelling/i);
     expect(text).toMatch(/unquantified/i);
   });
 

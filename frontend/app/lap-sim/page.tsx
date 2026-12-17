@@ -2005,7 +2005,11 @@ export default function LapSimPage() {
         onPin={layers.pin}
         leftCards={
           <>
-            <ReferenceLapCard circuitId={selectedCircuitId} custom={trackInputTab !== "preset"} />
+            <ReferenceLapCard
+              circuitId={selectedCircuitId}
+              custom={trackInputTab !== "preset"}
+              simulatedSeconds={result?.lap_time_s ?? null}
+            />
             <VerdictRail
               // The rail is the card people read first, so it carries the same three states as the pill:
               // a run that states no verdict must not fall through to VERIFIED here either. NO_VERDICT is
