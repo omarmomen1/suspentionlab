@@ -418,6 +418,7 @@ def compute_hardpoint_sensitivity(
     jacobian_matrix: Dict[str, Dict[str, float]] = {}  # row: f"{hp}.{ax}", col: metric
     unit_matrix: Dict[str, str] = {}
     detailed_results: List[Dict[str, Any]] = []
+    row_statuses: Dict[str, Dict[str, Any]] = {}
 
     dh = float(step_size_mm)
 
@@ -439,6 +440,14 @@ def compute_hardpoint_sensitivity(
             hp_minus[hp_name][coord_idx] -= dh
             valid_minus, _ = HardpointSafetyValidator.validate(hp_minus)
 
+            # A perturbation that did not run is not a derivative of zero. Zero says "this
+            # hardpoint has no effect on this metric", which is a measurement; a solver
+            # failure or a perturbation outside the safe envelope says nothing at all. The
+            # two used to be the same number, and a failed row therefore read as "no effect"
+            # in the matrix and was silently dropped from the optimiser's ranking.
+            row_status = "COMPUTED"
+            row_reason: Optional[str] = None
+
             if valid_plus and valid_minus:
                 # Central difference: (f(p+dh) - f(p-dh)) / (2*dh)
                 try:
@@ -450,26 +459,33 @@ def compute_hardpoint_sensitivity(
                     }
                 except Exception as e:
                     logger.warning("Central difference failed for %s.%s: %s", hp_name, ax, e)
-                    sens_dict = {k: 0.0 for k in base_metrics}
+                    sens_dict = {k: None for k in base_metrics}
+                    row_status, row_reason = "FAILED", f"central difference raised {type(e).__name__}: {e}"
             elif valid_plus:
                 # Forward difference
+                row_status = "FORWARD_ONE_SIDED"
                 try:
                     m_plus = evaluate_sweep_metrics(hp_plus, z_min_mm=z_min_mm, z_max_mm=z_max_mm, n_steps=n_steps)
                     sens_dict = {k: (m_plus[k] - base_metrics[k]) / dh for k in base_metrics}
-                except Exception:
-                    sens_dict = {k: 0.0 for k in base_metrics}
+                except Exception as e:
+                    sens_dict = {k: None for k in base_metrics}
+                    row_status, row_reason = "FAILED", f"forward difference raised {type(e).__name__}: {e}"
             elif valid_minus:
                 # Backward difference
+                row_status = "BACKWARD_ONE_SIDED"
                 try:
                     m_minus = evaluate_sweep_metrics(hp_minus, z_min_mm=z_min_mm, z_max_mm=z_max_mm, n_steps=n_steps)
                     sens_dict = {k: (base_metrics[k] - m_minus[k]) / dh for k in base_metrics}
-                except Exception:
-                    sens_dict = {k: 0.0 for k in base_metrics}
+                except Exception as e:
+                    sens_dict = {k: None for k in base_metrics}
+                    row_status, row_reason = "FAILED", f"backward difference raised {type(e).__name__}: {e}"
             else:
-                sens_dict = {k: 0.0 for k in base_metrics}
+                sens_dict = {k: None for k in base_metrics}
+                row_status = "NOT_EVALUATED"
+                row_reason = "both perturbations fall outside the safe hardpoint envelope"
 
             for metric_key, s_val in sens_dict.items():
-                jacobian_matrix[row_key][metric_key] = float(s_val)
+                jacobian_matrix[row_key][metric_key] = float(s_val) if s_val is not None else None
                 spec = METRIC_DIMENSIONAL_SPEC.get(metric_key)
                 if spec:
                     unit_matrix[metric_key] = spec["derivative_unit"]
@@ -489,7 +505,10 @@ def compute_hardpoint_sensitivity(
                 "description": HARDPOINT_DESCRIPTIONS.get(hp_name, hp_name),
                 "step_size_mm": dh,
                 "sensitivities": sens_dict,
+                "status": row_status,
+                "reason": row_reason,
             })
+            row_statuses[row_key] = {"status": row_status, "reason": row_reason}
 
     return {
         "baseline_metrics": base_metrics,
@@ -499,6 +518,10 @@ def compute_hardpoint_sensitivity(
         "metric_dimensional_spec": METRIC_DIMENSIONAL_SPEC,
         "detailed_sensitivities": detailed_results,
         "step_size_mm": dh,
+        # Per row: COMPUTED, FORWARD_ONE_SIDED, BACKWARD_ONE_SIDED, NOT_EVALUATED or
+        # FAILED, with the reason. A null in jacobian_matrix means "not computed"; a
+        # zero means "computed, and it is zero". They are different facts.
+        "row_status": row_statuses,
     }
 
 
@@ -617,13 +640,26 @@ def evaluate_engineering_question(
     axis_map = {"X": 0, "Y": 1, "Z": 2}
 
     evaluated_candidates = []
+    not_ranked: List[Dict[str, Any]] = []
 
     for hp_name in candidates:
         if hp_name not in clean_hp:
             continue
         for ax in ["X", "Y", "Z"]:
             row_key = f"{hp_name}_{ax}"
-            sensitivity = jac.get(row_key, {}).get(obj_metric, 0.0)
+            sensitivity = jac.get(row_key, {}).get(obj_metric)
+
+            # A row that was not computed is not a row with zero effect. It is skipped,
+            # and the skip is recorded so a missing candidate has a reason on the page
+            # rather than disappearing.
+            if sensitivity is None:
+                row = sens_result.get("row_status", {}).get(row_key, {})
+                not_ranked.append({
+                    "row_key": row_key,
+                    "reason": row.get("reason") or "sensitivity was not computed",
+                    "status": row.get("status") or "NOT_EVALUATED",
+                })
+                continue
 
             # Skip tiny sensitivities
             if abs(sensitivity) < 1e-4:
@@ -737,6 +773,9 @@ def evaluate_engineering_question(
         "best_candidate": best_candidate,
         "evaluated_candidates": evaluated_candidates[:12],  # Top 12 candidates
         "total_evaluated": len(evaluated_candidates),
+        # Hardpoint/axis pairs left out of the ranking because their sensitivity was
+        # not computed, with the reason. Silence here used to mean "no effect".
+        "not_ranked": not_ranked,
     }
 
 

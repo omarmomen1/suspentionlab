@@ -173,7 +173,9 @@ export default function HardpointSensitivityMatrix({
     for (const col of PRIMARY_COLUMNS) {
       let maxAbs = 0;
       for (const rowKey of Object.keys(data.jacobian_matrix)) {
-        const val = data.jacobian_matrix[rowKey]?.[col] || 0;
+        const val = data.jacobian_matrix[rowKey]?.[col];
+        // A cell that was not computed has no magnitude and must not set the scale.
+        if (val === null || val === undefined) continue;
         if (Math.abs(val) > maxAbs) maxAbs = Math.abs(val);
       }
       res[col] = { maxAbs: maxAbs || 1e-6 };
@@ -181,7 +183,13 @@ export default function HardpointSensitivityMatrix({
     return res;
   }, [data]);
 
-  const getHeatmapColor = (val: number, col: string) => {
+  const getHeatmapColor = (val: number | null | undefined, col: string) => {
+    // Not computed is not zero. It gets its own treatment, with a dashed border and the
+    // text "n/c", so it reads as missing rather than as "no effect" at a glance and
+    // without relying on colour alone.
+    if (val === null || val === undefined) {
+      return "bg-red-500/10 text-red-300 border-dashed border-red-500/40";
+    }
     const ext = columnExtremes[col];
     if (!ext || ext.maxAbs === 0) return "bg-slate-800/40 text-slate-400";
     const norm = val / ext.maxAbs; // between -1 and +1
@@ -213,7 +221,9 @@ export default function HardpointSensitivityMatrix({
   const activeCellDetail = useMemo(() => {
     if (!selectedCell || !data || !data.jacobian_matrix) return null;
     const { rowKey, colKey } = selectedCell;
-    const gradient = data.jacobian_matrix[rowKey]?.[colKey] ?? 0;
+    const rawGradient = data.jacobian_matrix[rowKey]?.[colKey];
+    const gradient = rawGradient ?? null;
+    const rowStatus = data.row_status?.[rowKey];
     const { hp, axis } = parseRowKey(rowKey);
     const unit = data.metric_units?.[colKey] || "unit/mm";
     const baseline = data.baseline_metrics?.[colKey];
@@ -226,6 +236,7 @@ export default function HardpointSensitivityMatrix({
       hp,
       axis,
       gradient,
+      rowStatus,
       unit,
       baseline,
       metricName: info?.label || colKey,
@@ -433,9 +444,12 @@ export default function HardpointSensitivityMatrix({
 
                     {/* Gradient Cells */}
                     {PRIMARY_COLUMNS.map((col) => {
-                      const val = data.jacobian_matrix[rowKey]?.[col] ?? 0;
+                      const raw = data.jacobian_matrix[rowKey]?.[col];
+                      const computed = raw !== null && raw !== undefined;
+                      const val = computed ? raw : 0;
                       const isSelected = selectedCell?.rowKey === rowKey && selectedCell?.colKey === col;
-                      const colorClass = getHeatmapColor(val, col);
+                      const colorClass = getHeatmapColor(computed ? val : null, col);
+                      const rowStatus = data.row_status?.[rowKey];
 
                       // Formatter
                       let formatted = val.toFixed(4);
@@ -448,9 +462,13 @@ export default function HardpointSensitivityMatrix({
                           className={`p-2.5 text-right cursor-pointer transition border border-transparent hover:border-cyan-500/60 ${colorClass} ${
                             isSelected ? "ring-2 ring-cyan-400 ring-offset-1 ring-offset-slate-900" : ""
                           }`}
-                          title={`Click to inspect causal breakdown for ${hp} Δ${axis} → ${METRIC_DISPLAY_INFO[col]?.label}`}
+                          title={
+                            computed
+                              ? `Click to inspect causal breakdown for ${hp} Δ${axis} → ${METRIC_DISPLAY_INFO[col]?.label}`
+                              : `Not computed for ${hp} Δ${axis}: ${rowStatus?.reason || "the perturbation did not run"}`
+                          }
                         >
-                          {val > 0 ? `+${formatted}` : formatted}
+                          {computed ? (val > 0 ? `+${formatted}` : formatted) : "n/c"}
                         </td>
                       );
                     })}
@@ -491,25 +509,36 @@ export default function HardpointSensitivityMatrix({
                 </span>
               </div>
               <div className="mt-2 flex flex-wrap items-center gap-4 text-xs font-mono text-slate-300">
-                <div>
-                  <span className="text-zinc-400">Derivative ∂({activeCellDetail.kinematicSymbol})/∂p:</span>{" "}
-                  <span className={`font-bold text-sm ${activeCellDetail.gradient >= 0 ? "text-slate-300" : "text-cyan-400"}`}>
-                    {activeCellDetail.gradient >= 0 ? `+${activeCellDetail.gradient.toFixed(5)}` : activeCellDetail.gradient.toFixed(5)}{" "}
-                    {activeCellDetail.unit}
-                  </span>
-                </div>
-                {activeCellDetail.baseline !== undefined && (
-                  <div>
-                    <span className="text-zinc-400">Baseline Value:</span>{" "}
-                    <span className="text-slate-200 font-semibold">{activeCellDetail.baseline.toFixed(3)}</span>
+                {activeCellDetail.gradient === null ? (
+                  <div data-testid="sensitivity-not-computed">
+                    <span className="text-red-300 font-semibold">Not computed.</span>{" "}
+                    <span className="text-zinc-400">
+                      {activeCellDetail.rowStatus?.reason || "the perturbation did not run"}
+                    </span>
                   </div>
+                ) : (
+                  <>
+                    <div>
+                      <span className="text-zinc-400">Derivative ∂({activeCellDetail.kinematicSymbol})/∂p:</span>{" "}
+                      <span className={`font-bold text-sm ${activeCellDetail.gradient >= 0 ? "text-slate-300" : "text-cyan-400"}`}>
+                        {activeCellDetail.gradient >= 0 ? `+${activeCellDetail.gradient.toFixed(5)}` : activeCellDetail.gradient.toFixed(5)}{" "}
+                        {activeCellDetail.unit}
+                      </span>
+                    </div>
+                    {activeCellDetail.baseline !== undefined && (
+                      <div>
+                        <span className="text-zinc-400">Baseline Value:</span>{" "}
+                        <span className="text-slate-200 font-semibold">{activeCellDetail.baseline.toFixed(3)}</span>
+                      </div>
+                    )}
+                    <div>
+                      <span className="text-zinc-400">Expected 5mm Shift Effect:</span>{" "}
+                      <span className="text-slate-200 font-semibold">
+                        {(activeCellDetail.gradient * 5.0).toFixed(3)}
+                      </span>
+                    </div>
+                  </>
                 )}
-                <div>
-                  <span className="text-zinc-400">Expected 5mm Shift Effect:</span>{" "}
-                  <span className="text-slate-200 font-semibold">
-                    {(activeCellDetail.gradient * 5.0).toFixed(3)}
-                  </span>
-                </div>
               </div>
             </div>
 
