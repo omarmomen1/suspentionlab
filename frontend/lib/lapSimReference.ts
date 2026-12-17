@@ -85,6 +85,48 @@ export function formatReferenceTime(seconds: number | null): string {
   return `${m}:${s.toFixed(3).padStart(6, "0")}`;
 }
 
+/**
+ * Why the model is expected to be optimistic, in the one sentence the page can defend.
+ *
+ * It is a property of the model, not a measurement of it: a quasi-steady solver holds peak grip
+ * for the whole lap, has no tyre thermal model and no wear, so it never pays for a tyre going
+ * off. That is why a simulated lap can come out quicker than an outright record, and it is the
+ * claim the page was missing when it presented the baseline's times as realistic.
+ */
+export const OPTIMISM_NOTE =
+  "A quasi-steady model holds peak grip for the whole lap and carries no tyre thermal model and no wear, " +
+  "so it is expected to be optimistic: it never pays for a tyre going off.";
+
+/**
+ * What this run's lap is against the published reference, said out loud.
+ *
+ * Empty when there is nothing honest to compare: no run, or no published reference for the
+ * circuit. When there is a comparison, it names both numbers, the difference and its direction,
+ * and - when the simulation is the quicker of the two - says plainly that a simulated lap beating
+ * an outright record is the model being optimistic rather than the car being better. The last
+ * sentence keeps the old rule intact: this is a comparison of two numbers, not an error bar.
+ */
+export function comparisonFor(
+  simulatedSeconds: number | null,
+  circuitId: string,
+  custom = false,
+): string {
+  const ref = custom ? NONE : referenceFor(circuitId);
+  if (simulatedSeconds == null || ref.seconds == null) return "";
+  const delta = simulatedSeconds - ref.seconds;
+  const gap = Math.abs(delta).toFixed(2);
+  const direction = delta < 0 ? "faster than" : "slower than";
+  const optimism =
+    delta < 0
+      ? ` ${OPTIMISM_NOTE} A simulated lap quicker than the reference is the model being optimistic, not the car being better.`
+      : "";
+  return (
+    `This run laps it in ${formatReferenceTime(simulatedSeconds)}, ${gap} s ${direction} the reference lap above.` +
+    optimism +
+    " It is a comparison of two numbers, not a measured error bar."
+  );
+}
+
 export interface ReferenceCardModel {
   /** True when a published reference lap exists for this circuit. */
   hasReference: boolean;
@@ -96,13 +138,19 @@ export interface ReferenceCardModel {
   source: string;
   /** The note, with the reference caveat only when there is a reference to caveat. */
   note: string;
+  /** This run against the reference, or empty when there is nothing honest to compare. */
+  comparison: string;
 }
 
 /**
  * Everything the card renders, decided here rather than in JSX, so the test can assert on the
  * strings a reader actually sees: a card with no reference time must not mention one.
  */
-export function referenceCardFor(circuitId: string, custom = false): ReferenceCardModel {
+export function referenceCardFor(
+  circuitId: string,
+  custom = false,
+  simulatedSeconds: number | null = null,
+): ReferenceCardModel {
   const ref = custom ? NONE : referenceFor(circuitId);
   const hasReference = ref.seconds != null;
   return {
@@ -111,5 +159,6 @@ export function referenceCardFor(circuitId: string, custom = false): ReferenceCa
     label: hasReference ? ref.label : "",
     source: hasReference ? ref.source : "",
     note: noteFor(hasReference),
+    comparison: comparisonFor(simulatedSeconds, circuitId, custom),
   };
 }

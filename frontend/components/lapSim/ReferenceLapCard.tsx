@@ -7,6 +7,8 @@ export interface ReferenceLapCardProps {
   circuitId: string;
   /** True when the visitor is on a custom circuit, which has no published reference lap. */
   custom?: boolean;
+  /** This run's lap, so the card can say what it is against the reference rather than beside it. */
+  simulatedSeconds?: number | null;
 }
 
 /**
@@ -14,8 +16,12 @@ export interface ReferenceLapCardProps {
  * the simulated lap is not. The note sits in the same card as the number it qualifies, not at
  * the foot of the page, so the two are read together.
  */
-export default function ReferenceLapCard({ circuitId, custom = false }: ReferenceLapCardProps) {
-  const card = referenceCardFor(circuitId, custom);
+export default function ReferenceLapCard({
+  circuitId,
+  custom = false,
+  simulatedSeconds = null,
+}: ReferenceLapCardProps) {
+  const card = referenceCardFor(circuitId, custom, simulatedSeconds);
 
   return (
     <section data-testid="lap-sim-reference" className="rounded border border-hairline bg-panel">
@@ -41,6 +47,14 @@ export default function ReferenceLapCard({ circuitId, custom = false }: Referenc
         ) : (
           <p data-testid="lap-sim-reference-time" className="text-xs text-gray-400">
             {card.timeText}
+          </p>
+        )}
+        {card.comparison && (
+          <p
+            data-testid="lap-sim-reference-comparison"
+            className="mt-2 border-t border-hairline pt-2 text-xs leading-relaxed text-gray-300"
+          >
+            {card.comparison}
           </p>
         )}
         <p
