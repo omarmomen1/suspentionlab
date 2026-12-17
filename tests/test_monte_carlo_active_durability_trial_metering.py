@@ -227,10 +227,8 @@ async def test_each_solver_route_spends_exactly_one_evaluation_run(app_with_tria
 
     assert response.status_code in (200, 202), response.text
     assert await trial_count() == before_trial + 1
-    if route != "/api/v1/simulate/monte-carlo":
-        # Both counters, one press: the gap between them does not widen. Monte-carlo is the one route
-        # here that has no monthly meter at all, which is the next commit on this branch.
-        assert await monthly_count() == before_month + 1
+    # Both counters, one press: the gap between them does not widen.
+    assert await monthly_count() == before_month + 1
 
 
 @pytest.mark.asyncio
@@ -344,6 +342,35 @@ async def test_the_last_evaluation_run_is_spent_and_the_next_press_is_refused(ap
     assert refused.status_code == 403, refused.text
     assert await trial_count() == 50
     assert await job_count() == jobs_after_last, "a refused press enqueued a job"
+
+
+@pytest.mark.asyncio
+async def test_monte_carlo_refuses_at_the_monthly_cap(app_with_trial, monkeypatch):
+    """The monthly half of the same route.
+
+    Monte-carlo carried ``assert_can_run_job``, which is a concurrency gate, not a meter: it read no
+    counter and wrote none, so a paid account was unlimited here. It now refuses at the cap before
+    the body is parsed and charges one run once the job is accepted.
+    """
+    client, app, principal, seed, _trial, monthly_count, _jobs = app_with_trial
+    from suspensionlab.backend.services import simulation_service
+
+    async def _must_not_enqueue(*_args, **_kwargs):
+        raise AssertionError("a job was enqueued for a request the cap should have refused")
+
+    monkeypatch.setattr(
+        simulation_service.SimulationService, "enqueue_simulation", staticmethod(_must_not_enqueue)
+    )
+    await seed("PRO", trial_status="CONVERTED", expires_in_days=-30, trial_count=50, monthly=SIM_QUOTAS["PRO"])
+    _use(app, principal("PRO", trial_status="CONVERTED"))
+    before = await monthly_count()
+
+    with _no_redis():
+        response = await client.post("/api/v1/simulate/monte-carlo", json=ROUTES["/api/v1/simulate/monte-carlo"])
+
+    assert response.status_code == 402, response.text
+    assert f"({SIM_QUOTAS['PRO']}/{SIM_QUOTAS['PRO']} on the PRO plan" in response.json()["detail"]
+    assert await monthly_count() == before
 
 
 @pytest.mark.asyncio
