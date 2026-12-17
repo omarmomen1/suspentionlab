@@ -2060,6 +2060,13 @@ export default function LapSimPage() {
                 vehicle: {baselineDescription(baselineProfile)}. The vehicle sliders override it for the current
                 run. Replace it with a vehicle record and a logged lap before reading the lap time as yours.
               </p>
+              <p className="mb-2 text-xs text-zinc-400" data-testid="lapsim-grip-calibration">
+                Grip level {GT3_BASELINE_PROFILE.tire_mu} is calibrated, not measured: it is chosen so this
+                solver reproduces real GT3 lap times, and it absorbs what a quasi-steady solver omits - no
+                transient yaw, no relaxation length, an isothermal tyre, and a scalar mu(Fz) on a friction
+                ellipse with no shape factor, slip stiffness, camber or pressure scaling. Read it as the
+                calibration that makes this solver's times land, not as a friction coefficient anyone measured.
+              </p>
               <ReferenceLapDisclosure />
               <dl className="space-y-1 text-xs">
                 <div className="flex items-baseline justify-between gap-2">
