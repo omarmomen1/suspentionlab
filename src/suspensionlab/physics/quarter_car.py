@@ -234,7 +234,8 @@ class RoadProfile:
 
     profile_type : 'step' | 'sine' | 'pothole' | 'random' | 'impulse' | 'bump'
     amplitude    : bump height or sine amplitude [m]
-    frequency    : excitation frequency for sine input [Hz]
+    frequency    : excitation frequency [Hz]; drives the sine input and the bump's
+                   half period (1/(2f) seconds)
     duration     : total simulation time [s]
     """
     profile_type: Literal["step", "sine", "pothole", "random", "impulse", "iso8608", "bump"] = "step"
@@ -636,20 +637,31 @@ def _road_profile_fn(profile: Union[RoadProfile, CanonicalRoadProfile]):
             return out
 
     elif profile.profile_type == "bump":
-        # Single half-sine bump (positive, upward), t in [0.30, 0.65] s.
-        # Wave 5A: added so /half-car "Single Bump" requests validate and run
-        # (previously HTTP 422: 'bump' was not an accepted profile type).
+        # Single half-sine bump (positive, upward) starting at t = 0.30 s, one lobe of a
+        # sinusoid at the profile's own frequency: a half period is 1/(2f) seconds, so a
+        # 1 Hz bump lasts 0.5 s and a 2 Hz bump 0.25 s.
+        #
+        # Until this was fixed the window was hard-coded to 0.30-0.65 s and the frequency
+        # field was ignored, so the bump was always 1/0.7 = 1.43 Hz whatever frequency the
+        # caller asked for and a 1 Hz cam input could not be reproduced. 1.43 Hz is exactly
+        # the frequency that reproduces the old shape, for anyone re-running an old case.
+        bump_start = 0.30
+        bump_half_period = 0.5 / f
+        if not np.isfinite(bump_half_period) or bump_half_period <= 0.0:
+            raise ValueError(f"bump frequency must be positive and finite, got {f}")
+        bump_end = bump_start + bump_half_period
+
         def zr(t):
             t = np.asarray(t, dtype=float)
-            inside = (t >= 0.30) & (t <= 0.65)
+            inside = (t >= bump_start) & (t <= bump_end)
             out = np.zeros_like(t)
-            out[inside] = A * np.sin(np.pi * (t[inside] - 0.30) / 0.35)
+            out[inside] = A * np.sin(np.pi * (t[inside] - bump_start) / bump_half_period)
             return out
         def dzr(t):
             t = np.asarray(t, dtype=float)
-            inside = (t >= 0.30) & (t <= 0.65)
+            inside = (t >= bump_start) & (t <= bump_end)
             out = np.zeros_like(t)
-            out[inside] = A * (np.pi / 0.35) * np.cos(np.pi * (t[inside] - 0.30) / 0.35)
+            out[inside] = A * (np.pi / bump_half_period) * np.cos(np.pi * (t[inside] - bump_start) / bump_half_period)
             return out
 
     elif profile.profile_type == "random":

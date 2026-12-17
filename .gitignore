@@ -79,3 +79,4 @@ _audit_export/
 
 # Local ApexSim 2.0 import bundles & logs
 apexsim 2.0/
+src/suspensionlab/physics/kinematics_core.*.so
