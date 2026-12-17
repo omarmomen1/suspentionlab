@@ -25,6 +25,33 @@ Test files scanned: 513. Total numeric assertions: 5261.
 
 <!-- END GENERATED TABLE -->
 
+## How this number changes
+
+Owner: whoever is on the physics audit lane when a change moves the count.
+
+The ceiling is a ratchet, not a budget. It records the best the tree has ever been, and it has
+three clauses, checked by `scripts/audit/numeric_assertions.py --check-ceiling-delta <doc> <base-ref>`:
+
+1. Ungrounded assertions (citation + circular + ungrounded) may not rise above the merge base.
+2. Grounded assertions may not fall below the merge base. This is what stops a branch buying
+   room for a new ungrounded assertion by deleting one that was grounded.
+3. This number must equal what the branch measures. Down is automatic in the same PR that lowers
+   the count; up is never automatic.
+
+Raising it needs an entry here, in this format: date, PR, bucket, count, what the assertions are,
+why they cannot be grounded yet, and the owner's sign-off. Lowering it needs no entry, only the
+new number.
+
+The gate compares against the merge base, not against master's tip, so another branch's merges
+cannot turn this red. It prints the base SHA and both counts on the green path, so a reviewer can
+see what was measured.
+
+Scope: this counts numeric assertions in the Python test suite (`tests/**/*.py`). A numeric
+assertion in a `.ts`/`.tsx` test is not counted yet, and one in `src/` is out of scope on purpose:
+this metric is about test-time guards, where the failure mode is a test asserting a number it
+cannot justify, while production literals are covered by the frozen manifests and the artifact
+gate. Widening the scan to the frontend is its own change, with its own re-basing.
+
 ## The Gumroad plan change, and where its numbers come from
 
 `tests/test_gumroad_known_products.py` is new with the change that takes a buyer's plan from the
@@ -46,7 +73,7 @@ recorded store fact or asserts the value it was given.
 
 ## The declared ceiling
 
-    ungrounded ceiling: 1712
+    ungrounded ceiling: 1711
 
 What that number is: the assertions that are neither grounded nor structural. When it was
 declared it read citation 501 + circular 9 + ungrounded 1202 = 1712 on `40934740`, 8 Dec 2026.
