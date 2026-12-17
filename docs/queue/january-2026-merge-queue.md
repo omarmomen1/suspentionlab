@@ -41,7 +41,7 @@ per second. The correlation page carried the twin of that guess. A customer can 
    is the failure the ceiling exists to prevent. If it grounds them the count falls and #799 goes
    green on its own; if it rules them structural the table changes on its authority.
 
-   **#800 at `9bbe117e` is green on that job**: 1712 against 1712 by running the counter, 21 tests
+   **#800 at `d9f5348c` is green on that job**: 1712 against 1712 by running the counter, 21 tests
    across the six autotune suites, the quarter-car frontend test 9 of 9. Its body was issued once, on
    this head, after three rounds of checking claims against the code: the parse-worker request, a
    2227 that the code reports as 727, and a sentence promising the damper fields on every status
@@ -57,7 +57,7 @@ per second. The correlation page carried the twin of that guess. A customer can 
 
    #799 is 80 commits behind master and gets rebased when the window opens, not before.
 
-3. **#804** `fix/numeric-assertion-delta-gate` - `98df4c04`, opened 17 December. A CI gate
+3. **#804** `fix/numeric-assertion-delta-gate` - `0d88f453` (head moved from `98df4c04`), opened 17 December. A CI gate
    change, not a claim: the ceiling becomes a delta against the merge base with three clauses,
    so a PR is judged on what it adds rather than on the whole tree against a fixed wall. It
    sits near the front because it governs how everything behind it is judged, and behind
@@ -170,6 +170,14 @@ per second. The correlation page carried the twin of that guess. A customer can 
 Anything based on `4f2fc552` needs a rebase onto whatever master is by then; the merge commits to
 avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anything older than
 `9eee3d0e`. Master is `b56a7eda`.
+
+## Opened after this document was written (17 December, afternoon)
+
+- **#807** `fix/trial-budget-on-monte-carlo-active-durability` - **`beface5fab5bc1dd3f2443af2111e2434bac5145`**, two commits (`91e3401c`, `beface5f`), not to be squashed. Billing, so it sits with the trial work rather than in the visible-defect order above. Three solver routes did not spend the trial evaluation budget they are sold on and monte-carlo charged nothing for anybody. The baseline it turns green is measured, not quoted: on master **`b56a7eda9164dbe64e5ae0596db346187953cb5a`** the file is **11 failed, 8 passed of 19**, identical in two clean checkouts, and on `beface5f` it is **19 passed**. Quarter-car passes on master, so #759's fix holds.
+- **#808** `fix/macpherson-strut-parity` - **`c14aafe3de75f2d1f8cb7b18b09ba83adf646527`**, four commits off `b56a7eda`: the Python reference had no strut model and fabricated a short upper wishbone, the native roll centre was built off the kingpin instead of the strut axis, the bump profile ignored its frequency field, and the fourth commit untracks the stale `kinematics_core.cpython-310-x86_64-linux-gnu.so` that made the new parity guard red locally. The main auditor accepted all three physics commits and set three conditions on the body, all of which it carries: the 0.35 s to 0.25 s bump default stated plainly, the fact that nothing pins the old 0.30-0.65 window, and which CI job builds the extension the guard needs (`ci.yml:164`, pytest at `ci.yml:213`, same job).
+- **#809** `fix/manifest-integrity-asserts-the-certificate` - **`bc0c31b8c68bac6f1c560c9642dc2741c5b03de0`**, one commit. `test_phase3d_manifest_integrity` asserted a live count of 53 on a frozen certificate; it now asserts the certificate is intact instead. The file skips without the licensed dataset, so CI's dataset job is its first real run.
+
+**A note on numbers in this document and in PR bodies.** Two bodies opened this week carried pass/fail counts that did not reproduce when re-run against the sha they claimed: #802's "106 across sixteen tire suites" is 129 across eighteen, and #807's "140 regression green" is 169 passed and 5 skipped across fourteen. Both are corrected in comments on the PRs, because the tooling here has no action that edits a PR body. Every count in this document now names the sha it was measured on; a count without one is not evidence.
 
 ## Owed on the auditor's branch: the printed damper must be inside the region
 
