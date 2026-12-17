@@ -14,7 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from suspensionlab.physics.comfort_bands import comfort_band
 from suspensionlab.backend.database.core import get_db_dependency
-from suspensionlab.backend.security.auth import verify_api_key
+from suspensionlab.backend.security.auth import verify_api_key, UserContext
 from suspensionlab.backend.services.simulation_service import SimulationService
 from suspensionlab.physics.quarter_car import QuarterCarParams, RoadProfile, run_quarter_car_analysis
 
@@ -283,7 +283,11 @@ def _compute_durability(req: DurabilityRequest) -> DurabilityResult:
 
 
 @router.post("/durability", response_model=DurabilityResult)
-async def road_durability_analysis(req: DurabilityRequest):
+async def road_durability_analysis(
+    req: DurabilityRequest,
+    user: UserContext = Depends(verify_api_key),
+    db: AsyncSession = Depends(get_db_dependency),
+):
     """
     ISO 8608 Road Profile Durability Analyzer.
     Generates realistic stochastic road profiles and calculates:
@@ -294,9 +298,24 @@ async def road_durability_analysis(req: DurabilityRequest):
     """
     try:
         from suspensionlab.backend.core.solver_lock import run_locked
+        from suspensionlab.backend.services.trial_service import TrialService
+
+        # The evaluation allowance is a second budget, and this route was not spending it: a TRIAL
+        # account analysed here with `trials.simulation_run_count` unmoved while the monthly meter
+        # in front of the route advanced by one, so the 50-run evaluation had no ceiling on this
+        # page. Read the budget before the work - a refusal costs nothing - and record the run only
+        # once an answer exists, which is what full-car and half-car do beside their monthly meter.
+        trial_user = None
+        if getattr(user, "is_trial", False):
+            await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+            trial_user = user
 
         result = await asyncio.to_thread(run_locked, _compute_durability, req)
+        if trial_user is not None:
+            await TrialService.record_trial_usage(db, trial_user, action="simulate", delta=1)
         return result
+    except HTTPException:
+        raise
     except ValueError as e:
         raise HTTPException(status_code=422, detail=str(e))
     except Exception as e:
@@ -330,8 +349,16 @@ async def road_durability_analysis_async(
             payload=req.model_dump() if hasattr(req, "model_dump") else req.dict(),
             db=db,
             team_id=team_id,
+            # The principal itself, so the evaluation budget is spent here too. This route carried
+            # the monthly meter through inline_compute_guard and no trial charge.
+            user=user,
         )
         return {"job_id": job_id, "status": "PENDING"}
+    except HTTPException:
+        # A refusal the route already made - an expired trial, a spent budget - is the answer the
+        # caller needs. Without this the catch-all below turned it into a 500 and a generic
+        # "Failed to enqueue" sentence.
+        raise
     except Exception as e:
         logger.exception("Failed to enqueue durability job: %s", e)
         raise HTTPException(status_code=500, detail="Failed to enqueue durability analysis.")

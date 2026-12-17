@@ -23,7 +23,7 @@ router = APIRouter()
 async def simulate_monte_carlo(
     payload: MonteCarloRequest,
     user: Any = Depends(require_permission(Permission.SIMULATION_RUN)),
-    db: AsyncSession = Depends(get_db_dependency)
+    db: AsyncSession = Depends(get_db_dependency),
 ):
     from suspensionlab.backend.services.quota import assert_can_run_job
     await assert_can_run_job(user, db)
@@ -36,7 +36,11 @@ async def simulate_monte_carlo(
             job_type="MONTE_CARLO_QUARTER",
             payload=payload.model_dump(),
             db=db,
-            team_id=getattr(user, "team_id", None)
+            team_id=getattr(user, "team_id", None),
+            # The principal itself, so the evaluation budget is spent here too. `assert_can_run_job`
+            # is a concurrency gate, not a meter: before this, a TRIAL account ran monte-carlo
+            # without either counter moving.
+            user=user,
         )
         return JobResponse(job_id=job_id, status="PENDING")
     except HTTPException:

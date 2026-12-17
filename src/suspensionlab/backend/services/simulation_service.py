@@ -63,6 +63,7 @@ class SimulationService:
         db,
         team_id: str | None = None,
         organization_id: str | None = None,
+        user: Any = None,
     ) -> str:
         """Enqueues a simulation job and returns the job ID.
 
@@ -88,17 +89,31 @@ class SimulationService:
             except Exception:
                 pass
 
-        # ── Trial budget: NOT charged here, deliberately ──────────────────────
+        # ── Trial budget: spent by a caller that hands over the principal ──────
         # This block used to pass a plain dict to `assert_trial_access`, which reads ATTRIBUTES,
-        # so every field came back None and the check was a silent no-op. It is removed rather
-        # than left looking like a check.
+        # so every field came back None and the check was a silent no-op. It was removed rather
+        # than left looking like a check, and the removal left the three routes that reach this
+        # method - monte-carlo, active and durability - spending nothing from the evaluation
+        # budget: a TRIAL account solved there with `trials.simulation_run_count` unmoved while
+        # the monthly meter advanced by one, so every press widened the gap between the counters.
         #
-        # Turning it on is its own change with its own evidence: the four routes that reach this
-        # method govern trials differently - handling asserts trial access itself and carries
-        # require_plan(PRO), while durability, monte-carlo and active carry the monthly meter
-        # only - and `assert_trial_access` refuses a TRIAL principal outright when no trial row
-        # exists, which would change what those routes answer today. The quarter-car route,
-        # which is where the defect was measured, is fixed in execute_or_enqueue below.
+        # The charge is opt-in through `user` because not every caller owns it: handling asserts
+        # trial access itself and carries require_plan(PRO), so it passes nothing. A caller that
+        # passes the principal gets the same scoped check execute_or_enqueue runs for quarter-car:
+        # a trial account spends exactly one evaluation run and a refusal costs nothing, while an
+        # account that is not on a trial is never refused for a trial it has already left
+        # (`assert_trial_access` refuses any account that still carries a trial row, and a paid
+        # account whose row reads CONVERTED has `is_expired()` true).
+        #
+        # The increment is the conditional UPDATE, not read-add-write: two presses arriving
+        # together on the last remaining run would otherwise both pass the check and both record,
+        # which overshoots the 50-run ceiling the trial is sold on.
+        if user is not None and _is_trial_account(user, plan):
+            from suspensionlab.backend.services.trial_service import TrialService
+
+            trial = await TrialService.assert_trial_access(db, user, action="simulate", delta=1)
+            if trial:
+                await TrialService.record_trial_usage_atomic(db, user, action="simulate", delta=1)
 
         job_id = str(uuid.uuid4())
         
