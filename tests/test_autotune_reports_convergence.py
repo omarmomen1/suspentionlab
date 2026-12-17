@@ -1,18 +1,17 @@
-"""POST /auto-tune must not report a stopped search as a converged one.
+"""Auto-Tune must not report a stopped search as a converged one.
 
-``routes/optimize.py`` decided the verdict with ``if res.success or res.fun < 1e5``. The
-second half of that is not a verdict. L-BFGS-B reports ``success=False`` when it hits its
-iteration limit, when the line search fails, or when it cannot make progress on a flat
-objective, and the cost at the point it stopped at is small whenever the objective is small -
-the weighted RMS body acceleration of any comfortable car is a small number by construction.
-So a search that stopped was returned as ``status: success`` with the point it stopped at
-named ``optimal_ks`` and ``optimal_c`` and a message that said it had converged.
+``routes/optimize.py`` used to decide the verdict with ``if res.success or res.fun < 1e5``. The
+second half of that is not a verdict: the weighted RMS body acceleration of any comfortable car
+is a small number by construction, so a search that stopped was returned as a success with the
+point it stopped at named ``optimal_ks``/``optimal_c``.
 
-The route is called directly, with the optimiser stubbed, so what is asserted here is the
-verdict the route draws from the optimiser's own report, not the physics.
+The route now reports the best point it actually evaluated, under that name, and only calls a
+run converged when the optimiser met its own optimality condition with no bound active. The
+model here is synthetic, so what is asserted is the verdict the route draws, not the physics.
 """
 
 import asyncio
+from types import SimpleNamespace
 
 import scipy.optimize
 
@@ -26,71 +25,63 @@ class _Stop:
     success = False
     fun = 900.0
     x = [35_100.0, 2_520.0]
-    nit = 300
+    nit = 60
     message = "STOP: TOTAL NO. OF ITERATIONS REACHED LIMIT."
 
 
-class _Converged:
-    success = True
-    fun = 880.0
-    x = [34_000.0, 2_400.0]
-    nit = 41
-    message = "CONVERGENCE: REL_REDUCTION_OF_F <= FACTR*EPSMCH"
+def _model(p, profile):
+    return SimpleNamespace(rms_body_accel_wk=0.9, peak_susp_travel=0.05)
 
 
 def _request() -> OptimizeRequest:
     return OptimizeRequest(
         params={
-            "m_s": 300.0,
-            "m_u": 35.0,
-            "k_s": 25_000.0,
-            "c": 2_050.0,
-            "k_t": 200_000.0,
-            "MR": 0.85,
-            "c_t": 0.0,
+            "m_s": 300.0, "m_u": 35.0, "k_s": 25_000.0, "c": 2_050.0,
+            "k_t": 200_000.0, "MR": 0.85, "c_t": 0.0,
         },
         profile={"profile_type": "step", "amplitude": 0.05, "frequency": 2.0, "duration": 5.0},
         max_travel=0.08,
     )
 
 
-def _run(stub):
-    original = scipy.optimize.minimize
-    scipy.optimize.minimize = lambda *a, **k: stub
-    try:
-        return asyncio.run(
-            optimize_routes.auto_tune_suspension(
-                _request(), user=None, gate=None
-            )
-        )
-    finally:
-        scipy.optimize.minimize = original
+def _run(stub, monkeypatch):
+    monkeypatch.setattr(
+        "suspensionlab.physics.quarter_car.run_quarter_car_analysis", _model
+    )
+    monkeypatch.setattr(scipy.optimize, "minimize", lambda *a, **k: stub)
+    return asyncio.run(optimize_routes.auto_tune_suspension(_request(), user=None, gate=None))
 
 
-def test_a_stopped_search_is_not_a_success():
-    body = _run(_Stop())
+def test_a_stopped_search_is_not_a_success(monkeypatch):
+    body = _run(_Stop(), monkeypatch)
 
-    assert body["status"] == "failed"
-    assert body["failure_type"] == "not_converged"
+    assert body["status"] == "budget_exhausted", body
     assert "optimal_ks" not in body, "an unconverged point must not be named optimal"
     assert "optimal_c" not in body
-    assert "onverged" not in body["message"], body["message"]
-    assert _Stop.message in body["message"]
+    assert "Converged in" not in body["message"], body["message"]
+    assert "did not converge" in body["message"], body["message"]
 
 
-def test_the_best_point_reached_is_still_reported_under_its_own_name():
-    body = _run(_Stop())
+def test_the_best_point_reached_is_still_reported_under_its_own_name(monkeypatch):
+    body = _run(_Stop(), monkeypatch)
 
-    assert body["best_ks_reached"] == _Stop.x[0]
-    assert body["best_c_reached"] == _Stop.x[1]
-    assert body["best_cost_reached"] == _Stop.fun
-    assert body["iterations"] == _Stop.nit
+    assert body["best_evaluated_ks"] is not None
+    assert body["best_evaluated_c"] is not None
+    assert body["best_evaluated_cost"] is not None
+    assert body["evaluations"] > 0
+    assert body["metrics"]["static_sag_mm"] is not None
 
 
-def test_a_converged_search_is_still_a_success():
-    body = _run(_Converged())
+def test_a_converged_search_is_still_a_success(monkeypatch):
+    converged = SimpleNamespace(
+        success=True, fun=880.0, x=[28_000.0, 2_200.0], nit=12,
+        message="CONVERGENCE: NORM OF PROJECTED GRADIENT <= PGTOL",
+    )
+    body = _run(converged, monkeypatch)
 
-    assert body["status"] == "success"
-    assert body["optimal_ks"] == _Converged.x[0]
-    assert body["optimal_c"] == _Converged.x[1]
-    assert "failure_type" not in body
+    assert body["status"] in ("converged", "constraint_limited"), body
+    assert "failure_type" not in body, body
+    # A converged run names its answer optimal; a flat synthetic model reports the point
+    # it evaluated first, which is the caller's own start.
+    assert body["status"] == "converged", body
+    assert body["optimal_ks"] is not None and body["optimal_c"] is not None, body

@@ -352,6 +352,23 @@ function QuarterCarDashboard() {
 
   // Wave 11 item 3: a tuning result is a proposal, never a silent write.
   // Nothing reaches the parameters until the engineer clicks Apply.
+  // Ruling two: the run's status and the point it actually evaluated are reported next to
+  // the numbers, not in a toast that disappears. A toast alone is how a computed point went
+  // missing; a point alone would be a number without its failure.
+  const [tuneReport, setTuneReport] = useState<{
+    status: "converged" | "constraint_limited" | "budget_exhausted" | "failed";
+    badge: string;
+    ks: number | null;
+    c: number | null;
+    rms: number | null;
+    sagMm: number | null;
+    zeta: number | null;
+    note: string | null;
+    dampingFloor: string | null;
+    sagBand: string | null;
+    damperStatement: string | null;
+  } | null>(null);
+
   const [tuneProposal, setTuneProposal] = useState<{
     changes: { key: string; from: number; to: number }[];
     label: string;
@@ -369,13 +386,17 @@ function QuarterCarDashboard() {
     setTimeout(() => document.getElementById("btn-run")?.click(), 800);
   };
 
-  // POST AUTO_TUNE_ENDPOINT: L-BFGS-B over this quarter-car model,
-  // minimising ISO 2631-1 Wk RMS body acceleration with a travel penalty.
-  // It returns the optimal spring rate and damper; nothing else is invented.
+  // POST AUTO_TUNE_ENDPOINT: the deterministic optimiser over this quarter-car model.
+  // It minimises ISO 2631-1 Wk-weighted RMS body acceleration with a suspension-travel
+  // penalty, under a damping-ratio floor and a static-sag band that the server derives and
+  // states. Four statuses come back and they are not interchangeable: converged,
+  // constraint_limited (a valid answer that a bound decided), budget_exhausted (a partial
+  // point that says so) and failed (an error, with no point at all).
   const runAutoTune = async () => {
     if (isTuning) return;
     setIsTuning(true);
     setTuneProposal(null);
+    setTuneReport(null);
     try {
       const res = await fetchWithAuth(AUTO_TUNE_ENDPOINT, {
         method:  "POST",
@@ -383,18 +404,55 @@ function QuarterCarDashboard() {
         body:    JSON.stringify({ ...buildPayload(), max_travel: 0.08 }),
       });
       const data = await res.json().catch(() => null);
-      if (!res.ok || data?.status !== "success") {
-        showToast(formatApiError(data, "The optimiser did not converge"), "error");
+      const status = data?.status === "success" ? "converged" : data?.status;
+      const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
+      const ks = num(data?.optimal_ks) ?? num(data?.best_evaluated_ks);
+      const c  = num(data?.optimal_c)  ?? num(data?.best_evaluated_c);
+      const determined = Array.isArray(data?.constraint_limited_by) ? data.constraint_limited_by : [];
+      const note = typeof data?.constraint_limited_note === "string"
+        ? data.constraint_limited_note
+        : typeof data?.failure_reason?.text === "string" ? data.failure_reason.text : null;
+
+      const badge =
+        status === "constraint_limited"
+          ? `Constraint-limited: ${determined.includes("spring_rate") ? "spring rate" : ""}${
+              determined.includes("spring_rate") && determined.includes("damping_ratio") ? " and " : ""
+            }${determined.includes("damping_ratio") ? "damping ratio" : ""} set by a bound, not by the objective`
+          : status === "budget_exhausted"
+            ? "Best evaluated point - the search did not converge"
+            : status === "converged"
+              ? "Converged: an interior optimum for this model"
+              : "Failed: no point was evaluated";
+
+      setTuneReport({
+        status: status === "converged" || status === "constraint_limited" || status === "budget_exhausted" ? status : "failed",
+        badge,
+        ks,
+        c,
+        rms: num(data?.metrics?.rms_body_accel_wk) ?? num(data?.rms_body_accel_wk),
+        sagMm: num(data?.metrics?.static_sag_mm) ?? num(data?.sag_mm),
+        zeta: num(data?.metrics?.damping_ratio_zeta) ?? num(data?.zeta),
+        note,
+        dampingFloor: typeof data?.assumptions?.damping_floor?.statement === "string"
+          ? data.assumptions.damping_floor.statement : null,
+        sagBand: typeof data?.assumptions?.sag_band?.statement === "string"
+          ? data.assumptions.sag_band.statement : null,
+        damperStatement: typeof data?.identification?.damping_ratio?.statement === "string"
+          ? data.identification.damping_ratio.statement : null,
+      });
+
+      if (!res.ok || !status || status === "failed") {
+        // Failed keeps the toast, and there is no point to show: nothing was evaluated.
+        showToast(formatApiError(data, "The optimiser failed"), "error");
         return;
       }
-      const optimalKs = typeof data.optimal_ks === "number" ? data.optimal_ks : null;
-      const optimalC  = typeof data.optimal_c  === "number" ? data.optimal_c  : null;
+
       const changes: { key: string; from: number; to: number }[] = [];
-      if (optimalKs !== null && Math.abs(optimalKs - params.k_s) > 1) {
-        changes.push({ key: "k_s", from: params.k_s, to: Math.round(optimalKs) });
+      if (ks !== null && Math.abs(ks - params.k_s) > 1) {
+        changes.push({ key: "k_s", from: params.k_s, to: Math.round(ks) });
       }
-      if (optimalC !== null && Math.abs(optimalC - params.c) > 1) {
-        changes.push({ key: "c", from: params.c, to: Math.round(optimalC) });
+      if (c !== null && Math.abs(c - params.c) > 1) {
+        changes.push({ key: "c", from: params.c, to: Math.round(c) });
       }
       if (changes.length === 0) {
         showToast("The optimiser found no spring or damper change worth making from here", "info");
@@ -402,9 +460,18 @@ function QuarterCarDashboard() {
       }
       setTuneProposal({
         changes,
-        label: "L-BFGS-B optimum for this model",
-        detail: typeof data.message === "string" ? data.message : "",
+        label:
+          status === "constraint_limited"
+            ? "Constraint-limited point, not an optimum"
+            : status === "budget_exhausted"
+              ? "Best evaluated point, not an optimum"
+              : "Optimum for this model",
+        detail: note ?? (typeof data?.message === "string" ? data.message : ""),
       });
+      if (status === "budget_exhausted") {
+        // The failure stays visible: the toast reports it, the panel keeps the point.
+        showToast("The search did not converge; showing the best point it evaluated", "error");
+      }
     } catch (err) {
       showToast(formatApiError(err, "Failed to reach the optimiser"), "error");
     } finally {
@@ -527,11 +594,57 @@ function QuarterCarDashboard() {
               <Sparkles className="text-signal" size={20} /> Setup Auto-Tuner
             </h3>
             <p className="text-sm text-gray-400 mb-2">
-              A bounded L-BFGS-B search over this quarter-car model. It minimises ISO 2631-1 Wk-weighted RMS body acceleration with a suspension-travel penalty, on the road profile set on this page.
+              A bounded search over this quarter-car model. It minimises ISO 2631-1 Wk-weighted RMS body acceleration with a suspension-travel penalty, on the road profile set on this page, under a damping-ratio floor and a static-sag band. The server states both, with where the sag band came from, in the result below.
             </p>
             <p className="text-sm text-gray-400 mb-4">
               It optimises the model, not the car: the result is the best spring rate and damper this solver finds for that input, not a measurement. Applying it re-runs the solver so you can compare.
             </p>
+            {tuneReport ? (
+              <div
+                className="mb-4 rounded-xl border border-hairline bg-carbon p-3"
+                data-testid="autotune-report-panel"
+                data-status={tuneReport.status}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="text-xs font-semibold text-gray-200">{tuneReport.badge}</span>
+                </div>
+                {tuneReport.ks !== null || tuneReport.c !== null ? (
+                  <table className="w-full text-xs font-mono text-gray-300">
+                    <tbody>
+                      <tr>
+                        <td className="py-0.5 pr-2 text-gray-400">k_s / c</td>
+                        <td className="py-0.5 text-signal">
+                          {tuneReport.ks !== null ? Math.round(tuneReport.ks) : "-"} N/m /{" "}
+                          {tuneReport.c !== null ? Math.round(tuneReport.c) : "-"} Ns/m
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="py-0.5 pr-2 text-gray-400">RMS / sag / zeta</td>
+                        <td className="py-0.5 text-gray-300">
+                          {tuneReport.rms !== null ? tuneReport.rms.toFixed(3) : "-"} m/s² /{" "}
+                          {tuneReport.sagMm !== null ? tuneReport.sagMm.toFixed(0) : "-"} mm /{" "}
+                          {tuneReport.zeta !== null ? tuneReport.zeta.toFixed(2) : "-"}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                ) : null}
+                {tuneReport.note ? (
+                  <p className="mt-2 text-xs text-gray-400" data-testid="autotune-report-note">{tuneReport.note}</p>
+                ) : null}
+                {tuneReport.damperStatement ? (
+                  <p className="mt-2 text-xs text-amber-400/90" data-testid="autotune-damper-note">
+                    {tuneReport.damperStatement}
+                  </p>
+                ) : null}
+                {tuneReport.dampingFloor || tuneReport.sagBand ? (
+                  <ul className="mt-2 space-y-1 text-[11px] leading-relaxed text-gray-500">
+                    {tuneReport.sagBand ? <li>{tuneReport.sagBand}</li> : null}
+                    {tuneReport.dampingFloor ? <li>{tuneReport.dampingFloor}</li> : null}
+                  </ul>
+                ) : null}
+              </div>
+            ) : null}
             {tuneProposal ? (
               <div className="mb-4 rounded-xl border border-hairline bg-carbon p-3" data-testid="ai-proposal-panel">
                 <div className="flex items-center justify-between mb-2">
