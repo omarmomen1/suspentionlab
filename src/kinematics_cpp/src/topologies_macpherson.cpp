@@ -260,7 +260,15 @@ std::map<std::string, double> MacPherson::calculate_kinematics(
     double lca_mag = fv_lca.norm();
     if (lca_mag > 1e-6) fv_lca /= lca_mag;
 
-    Eigen::Vector3d strut_axis = ch_strut_top - bj_lower;
+    // The strut is a slider, not a link: the upright's strut mount can only move along
+    // the strut axis, so the front-view instant centre lies on the line through the top
+    // bearing perpendicular to the STRUT AXIS. Using the kingpin (top bearing to lower
+    // ball joint) here instead is a different line, and it moved the roll centre by
+    // 8 mm on a realistic corner (69.6 vs 77.7 mm) and flipped its sign on the repo's
+    // own MacPherson hardpoints. The strut axis is fixed in the upright, so take the
+    // current upright strut mount, not the neutral one.
+    Eigen::Vector3d strut_mount_world = r + A * up_strut_mount_;
+    Eigen::Vector3d strut_axis = ch_strut_top - strut_mount_world;
     strut_axis(0) = 0.0;
     double sa_mag = strut_axis.norm();
     if (sa_mag > 1e-6) strut_axis /= sa_mag;
@@ -300,7 +308,8 @@ std::map<std::string, double> MacPherson::calculate_kinematics(
     double sv_lca_mag = sv_lca.norm();
     if (sv_lca_mag > 1e-6) sv_lca /= sv_lca_mag;
 
-    Eigen::Vector3d sv_strut = ch_strut_top - bj_lower;
+    // Same correction in the side view: perpendicular to the strut axis, not the kingpin.
+    Eigen::Vector3d sv_strut = ch_strut_top - strut_mount_world;
     sv_strut(1) = 0.0;
     double sv_strut_mag = sv_strut.norm();
     if (sv_strut_mag > 1e-6) sv_strut /= sv_strut_mag;
