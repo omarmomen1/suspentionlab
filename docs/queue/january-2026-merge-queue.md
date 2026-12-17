@@ -1,8 +1,9 @@
 # January 2026 merge queue
 
-**State as of 09:18 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
+**State as of 11:25 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
 services are deployed on it (studio `built_at 2026-12-17T07:16:41Z`, API `build_time 07:16:24Z`).
-Meter **491 of 500**, 9 minutes left.
+Meter **491 of 500**, 9 minutes left. #793 was the day's one merge. #574 was rebased, checked and
+**held** rather than spending the last of December's minutes on a guard fix that can wait.
 
 **Why nothing merges until January:** the December Render pipeline allowance is spent -
 **491 of 500 minutes**, 9 left, and it resets at the start of January. A merge costs two builds
@@ -20,24 +21,58 @@ per second. The correlation page carried the twin of that guess. A customer can 
 ## Merge order
 
 1. **#795** `fix/damper-anomaly-unit-ranking-and-bound` - `cdac4839`. First, because a live page is
-   publishing a physical impossibility.
-2. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
+   publishing a physical impossibility. This order stands: nothing has overtaken it, and a guard
+   fix that unblocks a future action does not jump a defect a customer can see.
+2. **#574** `drift-guard/allow-dead-table-removal` - **`239d9a1a`**, rebased onto `b56a7eda` and
+   ready. Second in the queue and first of the guard work: it merges in the same first window as
+   #795, straight after it. The rebase was done on 17 December so that the first window after the
+   reset lands it without doing the work again. CI on `239d9a1a` is green apart from the two
+   inherited reds: `Measured data: 23 known (13 unclassified), 3 new` failed, and the
+   quarantined legacy Playwright tail was still running when this was written, which is
+   non-blocking either way. Every other job was green, including Frontend Lint + Build. The
+   head it replaces, `94e49984`, had been rebased on the night of 16 December and was six commits
+   behind.
+3. **#791** `fix/one-assumed-tyre-set` - `3e60a47`, then **#796** `fix/steer-compliance-term` -
    `60534f12`. They are stacked: #796's base branch IS #791's branch, so #796 cannot merge first.
    #791 is currently red on the numeric ceiling and needs its four assertions grounded before either
    can land.
-3. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
-4. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
-5. **#574** `drift-guard/allow-dead-table-removal` - `94e49984`
+4. **#784** `fix/claims-row-names-the-measured-data` - `5ca85c54`
+5. **#785** `fix/golf-replay-prints-its-configuration` - `7c550c1f`
 6. **#789** `fix/handling-yaw-reading-provenance` - `213cd985`
 7. **#790** `validation/giulia-reference-dataset` - `dc21233f`
 8. **#792** `docs/text-reading-tests-cannot-see-a-parse-error` - `fd4e91a2`
 9. **#794** `docs/january-merge-queue` - this document
 10. **#793** `guard/every-page-file-must-parse` - **MERGED** `b56a7eda` on 17 Dec, both services
     verified on it.
+11. **#797** `fix/lap-sim-states-what-its-time-is` - `7cd9e19c`, opened 17 December. The lap-sim
+    reference card now states what this run's lap is against the published reference instead of
+    leaving the two numbers side by side, and says why a quasi-steady model is expected to be
+    optimistic. Not merged: CI decides, and it is not spending a merge today.
 
 Anything based on `4f2fc552` needs a rebase onto whatever master is by then; the merge commits to
 avoid are `ad47ab62` (broken frontend build, repaired in `9eee3d0e`) and anything older than
 `9eee3d0e`. Master is `b56a7eda`.
+
+## What #574 proved, and what it did not
+
+The guard change was checked on the rebased tree rather than taken from the PR body. Two
+behaviours, both run on `239d9a1a`:
+
+- **Dropping `engineering_lessons` stays green.** It is not in the startup metadata (71 tables) and
+  it is one of the eleven grandfathers, and with #574's predicate the test passes on a chain
+  missing it. On that same chain the old predicate `KNOWN_CHAIN_ONLY_TABLES - extra` comes out as
+  `['engineering_lessons']`, so before #574 the guard really did go red on the correct future
+  action. A new chain-only table still fails, named: `new in the chain, no model: brand_new_table`.
+- **Removing an import still fails with `inline_solve_leases` named.** A real pytest run: with line
+  265 of `src/suspensionlab/backend/database/models/__init__.py` removed, the DB-free test failed
+  with `inline_solve_leases <- suspensionlab.backend.database.models.inline_solve_lease`.
+
+**What it did not prove:** the chain tests were run with the chain set supplied, not against a real
+migrated database. The alembic chain is PostgreSQL-only (`profile_revisions.params` is JSONB) and
+there was no server available to build one, so the real chain was never built. The predicate
+behaviour above is proved; a real `alembic upgrade head` was not part of it. Whoever takes the
+first January window should run the file against a database before merging, which is one command
+and costs nothing.
 
 ## Things that will otherwise be forgotten
 
