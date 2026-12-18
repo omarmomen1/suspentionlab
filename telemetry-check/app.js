@@ -262,7 +262,9 @@ function renderSession(session) {
 function envelopeSvg(env, width) {
   const W = Math.max(320, width || 760);
   const narrow = W < 520;
-  const H = narrow ? Math.round(W * 0.95) : 430;
+  // A g-g plot is a square: sizing the box off the width keeps the figure from
+  // sitting small in the middle of a wide panel.
+  const H = narrow ? Math.round(W * 0.95) : Math.max(420, Math.min(620, Math.round(W * 0.92)));
   const pad = narrow ? 26 : 44;
   const plot = Math.min(W - pad * 2, H - pad * 2);
   const cx = pad + (W - pad * 2) / 2;
