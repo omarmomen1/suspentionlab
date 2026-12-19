@@ -56,6 +56,12 @@
         <h2 id="error-title">That file could not be read</h2>
         <p id="error-message"></p>
         <p id="error-detail" class="muted"></p>
+        <p id="error-paid" class="paid-path" hidden>
+          This page reads CSV exports, and iRacing writes <code>.ibt</code>: export the session as CSV and it works
+          here. The written read takes the same CSV, and its own page says plainly that <code>.ibt</code>,
+          <code>.ld</code>, <code>.xrk</code> and <code>.drk</code> must be converted first:
+          <a href="https://www.fiverr.com/omarmomen176/analyze-iracing-telemetry-data" rel="noopener">order a written read on Fiverr</a>.
+        </p>
         <button type="button" class="button button-quiet" data-reset>Try another file</button>
       </section>
 
