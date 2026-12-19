@@ -314,3 +314,15 @@ h3 { font-size: 15px; margin: 0; }
   }
   .envelope-panel #envelope-note { grid-column: 1 / -1; }
 }
+
+/* One quiet line after the results, never before them: the free reading is the
+   whole point, and this is the only place the paid one appears. */
+.paid-path {
+  margin: 18px 0 0;
+  padding-top: 16px;
+  border-top: 1px solid var(--hairline);
+  color: var(--ink-2);
+  font-size: 13.5px;
+  max-width: 78ch;
+}
+.paid-path a { white-space: nowrap; }
