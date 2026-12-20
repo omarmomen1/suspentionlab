@@ -16,6 +16,7 @@ const els = {
   errorTitle: document.getElementById('error-title'),
   errorMessage: document.getElementById('error-message'),
   errorDetail: document.getElementById('error-detail'),
+  errorPaid: document.getElementById('error-paid'),
   resultFile: document.getElementById('result-file'),
   resultSub: document.getElementById('result-sub'),
   sessionCard: document.getElementById('session-card'),
@@ -109,11 +110,16 @@ function setStatus(text) {
   els.status.textContent = text ?? '';
 }
 
-function showError(error) {
+function showError(error, opts = {}) {
   els.errorTitle.textContent = error.code === 'refused-format' ? 'This page does not read that format' : 'That file could not be read';
   els.errorMessage.textContent = error.message ?? '';
   els.errorDetail.textContent = error.detail ?? '';
-  els.errorDetail.hidden = !error.detail;
+  // The iRacing case carries its own, more specific next step, so the generic
+  // "export it as CSV" line would only repeat it.
+  els.errorDetail.hidden = !error.detail || Boolean(opts.paid);
+  // One case gets a way forward rather than only a refusal: a simulator log the
+  // page will never read, where the paid read is the honest next step.
+  els.errorPaid.hidden = !opts.paid;
   showOnly('error');
   setStatus('');
 }
@@ -125,7 +131,10 @@ async function handleFile(file) {
   const ext = (file.name.match(/\.([a-z0-9]+)$/i)?.[1] ?? '').toLowerCase();
 
   if (REFUSE_EXTENSIONS[ext]) {
-    showError({ code: 'refused-format', message: REFUSE_EXTENSIONS[ext], detail: 'Export it as CSV from the tool that recorded it, then drop that CSV here.' });
+    showError(
+      { code: 'refused-format', message: REFUSE_EXTENSIONS[ext], detail: 'Export it as CSV from the tool that recorded it, then drop that CSV here.' },
+      { paid: ext === 'ibt' },
+    );
     return;
   }
   if (file.size > MAX_BYTES) {
@@ -262,7 +271,9 @@ function renderSession(session) {
 function envelopeSvg(env, width) {
   const W = Math.max(320, width || 760);
   const narrow = W < 520;
-  const H = narrow ? Math.round(W * 0.95) : 430;
+  // A g-g plot is a square: sizing the box off the width keeps the figure from
+  // sitting small in the middle of a wide panel.
+  const H = narrow ? Math.round(W * 0.95) : Math.max(420, Math.min(620, Math.round(W * 0.92)));
   const pad = narrow ? 26 : 44;
   const plot = Math.min(W - pad * 2, H - pad * 2);
   const cx = pad + (W - pad * 2) / 2;
