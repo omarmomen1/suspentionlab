@@ -2,11 +2,13 @@
 
 **Where this document and a PR body disagree, this document is right.** A PR body cannot be edited by the lane that opened it - the tooling has create, list and comment, not edit - so a corrected figure reaches a PR as a comment and reaches this document as the corrected text. This is the record.
 
-**State as of 12:20 EET, 17 December 2026.** Master is `b56a7eda` (#793 merged this morning); both
-services are deployed on it (studio `built_at 2026-12-17T07:16:41Z`, API `build_time 07:16:24Z`).
-Meter **491 of 500**, 9 minutes left. #793 was the day's one merge. #574 was rebased, checked and
-**held** rather than spending the last of December's minutes on a guard fix that can wait. Four
-more branches were pushed and opened during the day (#797, #798, #799, #800) and none merged.
+**State as of 05:30 EET, 20 December 2026.** Master is `f85933e4` (#801, the free telemetry page,
+merged 17 December on his authority). The API serves `f85933e4`; the studio serves `b56a7eda`,
+correctly, because the Render `buildFilter` watches only `frontend/**` and `render.yaml`. Meter
+**491 of 500** for December. He gave a standing grant at 05:22 on 20 December - "As long as ur
+sure just apply thr fixes" - which covers opening PRs for provable fixes and keeps this queue
+ordered; it does not change the merge rule (nothing to master without his word, one at a time)
+and it does not change the deploy freeze, which runs to 1 January.
 
 **Why nothing merges until January:** the December Render pipeline allowance is spent -
 **491 of 500 minutes**, 9 left, and it resets at the start of January. A merge costs two builds
@@ -14,10 +16,15 @@ more branches were pushed and opened during the day (#797, #798, #799, #800) and
 free on this public repository, and no workflow deploys to Render, which deploys on commits to
 master itself.
 
-## Priority change: #795 goes first
+## Priority change, 20 December: #812 goes first
 
-**#795 `fix/damper-anomaly-unit-ranking-and-bound`** (`cdac4839`) outranks everything else in this
-queue, including #793. /digital-twin was publishing a physical impossibility - five damper impacts
+**#812 `telemetry-check-paid-path`** - **`397cb8baaa1745aa689123f953d8ca3f7c6a9ce6`** - outranks everything, including #795. The live page at https://suspensionlab-telemetry.pages.dev already runs three commits master does not have, because it was deployed from a branch: the phone stats layout fix, the paid written-read line, and the `.ibt` refusal that offers a way forward. **A future deploy from master would silently revert all three**, and the paid path pointing at the live gig would disappear with them. It is the only item here whose absence actively undoes work that is already serving.
+
+Three commits, three files, all under `telemetry-check/` - `app.js` +19/-4, `index.html` +14/-1, `styles.css` +40/-3 - and no Render build, because the buildFilter watches only `frontend/**` and `render.yaml`. It supersedes branch `live-telemetry` at `9bb0db66`, which carries only the first of the three; that branch should be closed rather than left as a second path.
+
+## Then #795, the damper anomaly
+
+**#795 `fix/damper-anomaly-unit-ranking-and-bound`** (`cdac4839`) is second, and first among the buyer-visible defects. /digital-twin was publishing a physical impossibility - five damper impacts
 in the first 50 ms at 3.74 to 17.04 m/s - because the demo's 25 mm/s sine was being read as metres
 per second. The correlation page carried the twin of that guess. A customer can see this.
 
