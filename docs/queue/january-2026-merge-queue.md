@@ -11,10 +11,26 @@ ordered; it does not change the merge rule (nothing to master without his word, 
 and it does not change the deploy freeze, which runs to 1 January.
 
 **Why nothing merges until January:** the December Render pipeline allowance is spent -
-**491 of 500 minutes**, 9 left, and it resets at the start of January. A merge costs two builds
-(API and Studio, roughly 1-3 minutes each). Pushing a branch costs nothing: GitHub Actions is
-free on this public repository, and no workflow deploys to Render, which deploys on commits to
-master itself.
+**491 of 500 minutes**, 9 left, and it resets at the start of January. **A merge costs at least one
+build whatever it touches**, and two when it touches the frontend. Pushing a branch costs nothing:
+GitHub Actions is free on this public repository, and no workflow deploys to Render, which deploys
+on commits to master itself.
+
+**What each service actually watches, established 20 December after being got wrong.** The
+Blueprint's own header says "The API is not in this file", and the API block at the bottom of
+`render.yaml` is commented out - so the repository does not describe the API's deployment at all.
+
+- **Studio** (`suspensionlab-studio`, defined in `render.yaml`): `buildFilter` watches
+  `frontend/**` and `render.yaml` only. A backend-only or docs-only commit does not rebuild it.
+  Confirmed by observation: it still serves `b56a7eda` after merges that did not touch `frontend/`.
+- **API** (`suspensionlab-api-docker`, configured outside this repo): **watches everything.** The
+  #812 merge touched only `telemetry-check/` and the API rebuilt anyway - `/ready` reported
+  `cc19611` with `build_time 2026-12-20T03:24:55Z`, one minute after the commit.
+
+The wrong version of this costed #812 as free, on the reasoning that the one `buildFilter` in the
+file covered both services. It covers the one service the file defines. Any future claim of the
+form "this is safe because nothing watches it" has to name the service and where its configuration
+lives, or it is a guess about a file that does not mention the service at all.
 
 ## Priority change, 20 December: #812 goes first
 
