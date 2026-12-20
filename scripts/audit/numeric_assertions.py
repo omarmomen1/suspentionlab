@@ -364,6 +364,16 @@ END = "<!-- END GENERATED TABLE -->"
 # produced by the code under test, and a literal with nothing behind it.
 CEILING_BUCKETS = ("citation", "circular", "ungrounded")
 CEILING_RE = re.compile(r"ungrounded ceiling:\s*(\d+)")
+# Two counters, because one number lets growth in one kind hide inside a total.
+#   bare   - a literal with nothing behind it, or a value the code under test produced
+#            (ungrounded + circular). Charged tightly: every one of these is a number someone
+#            typed in and nothing checks.
+#   cited  - an assertion whose test or file names a source (citation). Bounded loosely: the
+#            source is a claim nothing verifies, but it is a claim somebody wrote down.
+BARE_BUCKETS = ("ungrounded", "circular")
+CITED_BUCKETS = ("citation",)
+BARE_RE = re.compile(r"bare-literal ceiling:\s*(\d+)")
+CITED_RE = re.compile(r"cited ceiling:\s*(\d+)")
 ORDER = ("structural", "echo", "self-consistency", "grounded-computed",
          "grounded-dataset", "grounded-arithmetic", "citation", "circular", "ungrounded")
 
@@ -396,6 +406,18 @@ def ungrounded_counts(recs):
     return c, sum(c.get(b, 0) for b in CEILING_BUCKETS)
 
 
+def two_counters(recs):
+    """(bare, cited): the two counts the gate reports every time it runs."""
+    c = Counter(r["cls"] for r in recs)
+    return (sum(c.get(b, 0) for b in BARE_BUCKETS), sum(c.get(b, 0) for b in CITED_BUCKETS))
+
+
+def worst_bare_files(recs, n=10):
+    """The files holding the most bare assertions: where the tight counter is growing."""
+    by_file = Counter(r["file"] for r in recs if r["cls"] in BARE_BUCKETS)
+    return by_file.most_common(n)
+
+
 def write_doc(recs, files, path, commit, date):
     """Regenerate the table and leave the declared ceiling, and the reason for it, alone."""
     p = Path(path)
@@ -413,33 +435,54 @@ def write_doc(recs, files, path, commit, date):
 
 
 def check_ceiling(recs, path):
-    """True when the tree's ungrounded count is inside the ceiling the page declares.
+    """True when the tree is inside every ceiling the page declares.
 
-    A stale table is not a failure: the table is what people read, the ceiling is what has to be
-    true. Only a tree that exceeds its own declared ceiling fails, and it says by how much and of
-    which buckets, so the message names the work rather than the file that happened to change.
+    Two counters are reported on every run, whether or not their ceilings are declared:
+    bare (ungrounded + circular) and cited (citation). The page declares up to three ceilings:
+
+        bare-literal ceiling: N   the tight one
+        cited ceiling: N          the loose one
+        ungrounded ceiling: N     the original combined cap (bare + cited), kept as a backstop
+
+    A ceiling that is not declared is not enforced, and the run says so. The check fails when
+    any declared ceiling is exceeded, and the message names which counter and by how much. A
+    stale table is not a failure: only a tree above a declared ceiling fails.
     """
     p = Path(path)
     if not p.exists():
         print(f"{path} is missing; it has to declare the ceiling")
         return False
-    m = CEILING_RE.search(p.read_text(encoding="utf-8"))
-    if not m:
-        print(f"{path} has no parseable 'ungrounded ceiling: N' line, so the check cannot run")
+    text = p.read_text(encoding="utf-8")
+    combined_m, bare_m, cited_m = CEILING_RE.search(text), BARE_RE.search(text), CITED_RE.search(text)
+    if not (combined_m or (bare_m and cited_m)):
+        print(f"{path} declares no ceiling ('ungrounded ceiling: N', or both 'bare-literal ceiling: N' "
+              "and 'cited ceiling: N'), so the check cannot run")
         return False
-    ceiling = int(m.group(1))
     c, total = ungrounded_counts(recs)
+    bare, cited = two_counters(recs)
+    ok = True
+
+    def line(name, value, m):
+        if m:
+            ceiling = int(m.group(1))
+            state = "within" if value <= ceiling else f"{value - ceiling} OVER"
+            print(f"  {name:22s} {value:5d}   ceiling {ceiling:5d}   {state}")
+            return value <= ceiling
+        print(f"  {name:22s} {value:5d}   no ceiling declared, not enforced")
+        return True
+
+    print(f"{path}: the two counters")
+    ok &= line("bare (tight)", bare, bare_m)
+    ok &= line("cited (loose)", cited, cited_m)
     parts = ", ".join(f"{b} {c.get(b, 0)}" for b in CEILING_BUCKETS)
-    if total > ceiling:
-        print(f"{path}: {total} assertions are neither grounded nor structural, which is "
-              f"{total - ceiling} over the declared ceiling of {ceiling}.")
-        print(f"  {parts} = {total}")
+    ok &= line("combined (backstop)", total, combined_m)
+    print(f"  ({parts})")
+    if not ok:
         print("  An assertion with nothing behind it needs a real expectation, or a written reason "
-              "next to the ceiling in this file.")
-        return False
-    print(f"{path}: {total} assertions neither grounded nor structural ({parts}) "
-          f"against a ceiling of {ceiling}.")
-    return True
+              "next to the ceiling in this file. Worst files in the bare counter:")
+        for f, n in worst_bare_files(recs, 5):
+            print(f"    {n:4d}  {f}")
+    return bool(ok)
 
 
 def main():
@@ -496,6 +539,12 @@ def main():
     print(f"files importing physics       {len(phys_files)}")
     print(f"numeric assertions, all       {len(recs)}")
     print(f"  in physics files            {len(phys)}")
+    print()
+    bare, cited = two_counters(recs)
+    print(f"the two counters: bare {bare} (ungrounded + circular), cited {cited} (citation)")
+    print("worst files in the bare counter:")
+    for f, n in worst_bare_files(recs):
+        print(f"  {n:4d}  {f}")
     print()
     print(f"  {'class':22s} {'all':>5s} {'physics':>8s}")
     for k in ("structural", "echo", "self-consistency", "grounded-computed",
