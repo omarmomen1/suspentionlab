@@ -41,7 +41,7 @@ import {
   SolverPointDiagnostic,
   formatApiError,
 } from "../../lib/api_client";
-import { solverChip } from "../../lib/solverProvenance";
+import { solverChip, type SolverInfoErrorKind } from "../../lib/solverProvenance";
 import {
   Play,
   Pause,
@@ -552,6 +552,9 @@ export default function KinematicsPage() {
   // Set when /kinematics/info was refused: the chip must not print a backend and a version
   // nobody read, which is what the defaults below would otherwise do.
   const [backendInfoError, setBackendInfoError] = useState<string | null>(null);
+  // Why the read failed, as far as the page can tell. A 402 means the account is out of
+  // runs rather than the service being down, and the chip says something different for it.
+  const [backendInfoErrorKind, setBackendInfoErrorKind] = useState<SolverInfoErrorKind>(null);
   const [backendInfo, setBackendInfo] = useState<{
     backend: string;
     cpp_loaded?: boolean;
@@ -568,6 +571,12 @@ export default function KinematicsPage() {
   });
 
   const [loading, setLoading] = useState<boolean>(false);
+  // One place decides what the chips print. backendInfo still holds the last identity that was
+  // actually read, so a quota refusal can name it instead of printing "unknown".
+  const chip = solverChip(result, backendInfo, backendInfoError, {
+    errorKind: backendInfoErrorKind,
+    lastKnown: backendInfo,
+  });
   const [mrField, setMrField] = useState<SteerGridResponse | null>(null);
   const [mrFieldBusy, setMrFieldBusy] = useState(false);
   const [mrWheelbase, setMrWheelbase] = useState<string>("");
@@ -850,6 +859,8 @@ export default function KinematicsPage() {
         const res = await fetchWithAuth("/api/v1/kinematics/info");
         if (!res.ok) {
           const d = await res.json().catch(() => ({} as any));
+          // Keep the status: 402 is the account being out of runs, not the service being down.
+          setBackendInfoErrorKind(res.status === 402 ? "quota" : "unavailable");
           throw new Error(
             typeof d?.detail === "string" ? d.detail : d?.detail?.message ?? d?.message ?? `HTTP ${res.status}`,
           );
@@ -863,6 +874,7 @@ export default function KinematicsPage() {
           solver_version: info.version || prev.solver_version,
         }));
         setBackendInfoError(null);
+        setBackendInfoErrorKind(null);
       } catch (err: any) {
         setBackendInfoError(formatApiError(err, "The solver's own info could not be read"));
       }
@@ -1266,7 +1278,7 @@ export default function KinematicsPage() {
                 </div>
                 <div className="flex items-baseline justify-between gap-2">
                   <dt className="text-gray-400">Solver</dt>
-                  <dd className="truncate font-mono text-gray-100">{solverChip(result, backendInfo, backendInfoError).backend}</dd>
+                  <dd className="truncate font-mono text-gray-100">{chip.backend}</dd>
                 </div>
               </dl>
             </StudioCard>
@@ -1444,14 +1456,19 @@ export default function KinematicsPage() {
                         : "bg-slate-900/40 text-slate-200 border border-slate-700/50"
                     }`}
                   >
-                    {solverChip(result, backendInfo, backendInfoError).backend}
+                    {chip.backend}
                   </span>
                 </div>
                 <div className="flex items-center gap-1.5 font-mono text-xs">
                   <span className="text-gray-400">Version:</span>
                   <span data-testid="solver-version-display" className="font-semibold text-gray-200">
-                    {solverChip(result, backendInfo, backendInfoError).version}
+                    {chip.version}
                   </span>
+                  {chip.note && (
+                    <span data-testid="solver-version-note" className="font-mono text-xs text-amber-300/90">
+                      ({chip.note})
+                    </span>
+                  )}
                 </div>
                 {backendInfoError && (
                   <span data-testid="solver-info-unread" className="font-mono text-xs text-amber-300/90">
