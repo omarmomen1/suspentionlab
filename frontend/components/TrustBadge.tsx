@@ -14,7 +14,7 @@ export interface TrustBadgeProps {
 }
 
 const truncate = (v: string, head = 8, tail = 4): string =>
-  v.length > head + tail + 3 ? `${v.slice(0, head)}...${v.slice(-tail)}` : v;
+  v.length > head + tail + 3 ? `${v.slice(0, head)}...${v.slice(v.length - tail)}` : v;
 
 /**
  * Wave 6: compact provenance "Trust Badge" (it states what the run recorded, it does not claim anything was verified) shown as a footer on solver
