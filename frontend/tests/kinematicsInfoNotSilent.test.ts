@@ -33,7 +33,7 @@ describe("a refused solver-info call says so", () => {
     // The two placeholders that made the "unknown" branch unreachable.
     expect(page).not.toContain('backend: "python_reference",\n    cpp_loaded: false');
     expect(page).not.toContain('solver_version: "3.0",\n  });');
-    expect(page).toContain("solverChip(result, backendInfo, backendInfoError)");
+    expect(page).toContain("solverChip(result, backendInfo, backendInfoError, {");
   });
 });
 
@@ -66,6 +66,38 @@ describe("what the chips may print", () => {
     expect(
       solverChip({ active_backend: "python_reference", solver_version: "python-reference-v3.0" }, read, null),
     ).toEqual({ backend: "python_reference", version: "python-reference-v3.0" });
+  });
+
+  it("names the last identity it read when the refusal is a quota, not an outage", () => {
+    // A 402 means the account is out of runs. The app knows which solver it is talking to
+    // and is choosing not to spend a call, so "unknown" would be both unhelpful and false.
+    const lastKnown = { backend: "C++ (kinematics_core)", solver_version: "kinematics-core-v3.0-cpp20", cpp_loaded: true };
+    expect(
+      solverChip(null, lastKnown, "Monthly simulation quota reached", {
+        errorKind: "quota",
+        lastKnown,
+      }),
+    ).toEqual({
+      backend: "C++ (kinematics_core)",
+      version: "kinematics-core-v3.0-cpp20",
+      note: "last known - quota reached",
+    });
+  });
+
+  it("still says unknown for a quota refusal with nothing read behind it", () => {
+    expect(
+      solverChip(null, unread, "Monthly simulation quota reached", { errorKind: "quota", lastKnown: unread }),
+    ).toEqual({ backend: UNREAD_SOLVER, version: UNREAD_SOLVER });
+  });
+
+  it("does not dress an outage up as a known identity", () => {
+    const lastKnown = { backend: "C++ (kinematics_core)", solver_version: "kinematics-core-v3.0-cpp20" };
+    expect(
+      solverChip(null, lastKnown, "The solver's own info could not be read", {
+        errorKind: "unavailable",
+        lastKnown,
+      }),
+    ).toEqual({ backend: UNREAD_SOLVER, version: UNREAD_SOLVER });
   });
 
   it("does not invent the half it is missing", () => {
