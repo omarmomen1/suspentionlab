@@ -19,6 +19,15 @@ describe("Wave 6 Trust Badge & Solver Provenance", () => {
     expect(src).toContain('data-testid="trust-badge"');
   });
 
+  it("truncates with a length-relative tail, so a tail of 0 does not repeat the whole value", () => {
+    // v.slice(-0) is v.slice(0), which is the entire string: the version printed as
+    // its first 20 characters, then "...", then the whole version again. The
+    // length-relative form gives an empty tail for 0 and the last N for anything else.
+    const src = read("components/TrustBadge.tsx");
+    expect(src).toContain("v.slice(v.length - tail)");
+    expect(src).not.toContain("v.slice(-tail)");
+  });
+
   it("renders nothing when no provenance fields are present", () => {
     const src = read("components/TrustBadge.tsx");
     expect(src).toMatch(/if \(!sv && !rid && !sha\) return null;/);
