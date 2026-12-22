@@ -35,7 +35,7 @@ from suspensionlab.backend.security.auth import _effective_user_plan
 from suspensionlab.shared.models import PlanTier
 
 from suspensionlab.backend.security.jwt_utils import TokenRevocationRegistry, is_jti_revoked
-from suspensionlab.backend.security.rate_limit import RateLimiter
+from suspensionlab.backend.security.rate_limit import RateLimiter, AccountRateLimiter
 from suspensionlab.backend.security.permissions import Permission, get_role_permissions
 from suspensionlab.backend.config import settings
 
@@ -376,7 +376,7 @@ class ForgotPasswordRequest(BaseModel):
     email: EmailStr
 
 
-@router.post("/forgot-password", dependencies=[Depends(RateLimiter("rate_limit_login"))])
+@router.post("/forgot-password", dependencies=[Depends(RateLimiter("rate_limit_auth_ip")), Depends(AccountRateLimiter("rate_limit_reset_account"))])
 async def forgot_password(req: ForgotPasswordRequest, request: Request, db: AsyncSession = Depends(get_db_dependency)):
     """Generate a signed, time-limited reset token and send via email.
 
@@ -407,7 +407,7 @@ async def forgot_password(req: ForgotPasswordRequest, request: Request, db: Asyn
     return {"status": "ok", "message": "If an account with that email exists, a reset link has been sent."}
 
 
-@router.post("/reset-password", dependencies=[Depends(RateLimiter("rate_limit_login"))])
+@router.post("/reset-password", dependencies=[Depends(RateLimiter("rate_limit_auth_ip")), Depends(AccountRateLimiter("rate_limit_reset_account", field="token"))])
 async def reset_password(req: ResetPasswordRequest, db: AsyncSession = Depends(get_db_dependency)):
     """Consume reset token, update password, and revoke all existing sessions."""
     payload = decode_password_reset_token(req.token)
@@ -550,7 +550,7 @@ async def change_password(
 
 # ─── Endpoints ────────────────────────────────────────────────────────────────
 
-@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(RateLimiter("rate_limit_login"))])
+@router.post("/register", response_model=AuthResponse, status_code=status.HTTP_201_CREATED, dependencies=[Depends(RateLimiter("rate_limit_register_ip")), Depends(AccountRateLimiter("rate_limit_register_account"))])
 async def register(request: Request, req: RegisterRequest, response: Response, db: AsyncSession = Depends(get_db_dependency)):
     """Create a new account with the 7-day, 50-run evaluation trial.
 
@@ -653,7 +653,7 @@ async def register(request: Request, req: RegisterRequest, response: Response, d
     )
 
 
-@router.post("/login", response_model=AuthResponse, dependencies=[Depends(RateLimiter("rate_limit_login"))])
+@router.post("/login", response_model=AuthResponse, dependencies=[Depends(RateLimiter("rate_limit_auth_ip")), Depends(AccountRateLimiter("rate_limit_login_account"))])
 async def login(request: Request, req: LoginRequest, response: Response, db: AsyncSession = Depends(get_db_dependency)):
     """Authenticate with email + password, returns JWT."""
     from suspensionlab.backend.security.rate_limit import check_progressive_penalty, record_login_failure
