@@ -25,11 +25,13 @@ The real files above were used to validate the parsers locally. They are **not**
 they are third-party data, and this repository is public. The committed fixtures are
 constructed, and they are test data, not a demo lap. The page ships no demo lap at all.
 
-So, in one line: **the `.vbo` parser is proved on one real Video VBOX log; the CSV path
-is proved on one public MoTeC export of two rows plus constructed fixtures; AiM's export
-is proved on the format only, not on a real export; the binary formats are refused by
-design.** One real export from each of MoTeC i2, AiM Race Studio 3 and a VBOX is still
-owed, and until they arrive nothing here should be called tested beyond what the table says.
+**In one sentence: the `.vbo` parser was run against one real Video VBOX log
+(`haruiz/apexai`, `telemetry-data/VBOX_files/VBOX0133.vbo`, 51,133 bytes, 113 samples at
+10 Hz) and the CSV path against one public two-row MoTeC export; both are third-party
+files, so neither is in this repository, which means the committed tests run on the
+constructed fixtures in `fixtures/` and a green suite proves the parsers against those
+fixtures only; AiM's export is proved on the format alone; the binary formats are refused
+by design.**
 
 ## What it does not do
 
