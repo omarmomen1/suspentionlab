@@ -69,6 +69,25 @@ Each arrived as a git bundle plus a patch from another agent's workspace, and ea
 - **#820 `premium/navbar-flat`** - **`0f5a6b92`**, one line in `Navbar.tsx`: the glass bar becomes `bg-carbon border-b border-hairline`. Both tokens exist in `frontend/app/globals.css`, and both are used widely on master, so neither is a class that silently does nothing. What moves is opacity (95% to fully opaque) and the loss of the blur; the border colour is unchanged at 0.08 alpha.
 - **#821 `premium/polish`** - **`a3c854aa`**, three files, five lines. **Not mergeable as it stands, and not merged.** `billing: "/ mo"` on the Pro card renders "$79 / mo" beside the price, which is the claim `frontend/tests/pricingHasNoMonthlyClaim.test.ts` exists to prevent (added `5f856050`, 15 December, because nothing in the Gumroad routes enforces an expiry). The guard asserts three literals and `"/ mo"` matches none of them, so it stays green while the claim returns. The landing copy change also turns `frontend/tests/uiV2Phase1.test.ts` red, which asserts the page still contains "401 auth_required" - measured at this head, 1 failed and 30 passed. Main's ruling: the pricing line is reverted on the branch and a corrected bundle is coming; **do not merge #821 until it arrives**.
 
+### #821 round eleven, and the two things a mechanical diff hides
+
+`b726ea8e` (eleven commits). Verified the same way - bundle against patch by tree, `f4ac2882` both
+sides - and two findings came out of it that a skim would have passed.
+
+**The current-plan border does not distinguish the most common case.** The card takes
+`border-signal` when it is the current plan, but the Pro card's own `color` is already
+`border-signal`, so for a Pro subscriber the outline is identical to what the card always has and
+only the white pill and the neutral CTA mark it. It distinguishes for Starter and Team, whose
+cards are `border-line`.
+
+**The token pass is a rename with one semantic consequence.** Every `prefix-[#hex]` literal that
+disappeared was checked against the token that replaced it: 189 of 212 line pairs are an exact
+same-value rename, and the remaining 23 are lines that gained colour in the pricing restyle rather
+than renamed anything. The consequence is `--color-emerald-300` and `--color-green-300` both
+becoming `#C8F04B`: **every success state anywhere in the app that uses `emerald-300` or
+`green-300` is now the accent lime.** That is a semantic change in a refactor's clothing, and both
+are being fixed rather than merged.
+
 ### 23 December, 07:20: the meter decides it - nothing merges before 1 January
 
 **Three build minutes left on the December allowance, and it resets on 1 January.** Main's ruling
