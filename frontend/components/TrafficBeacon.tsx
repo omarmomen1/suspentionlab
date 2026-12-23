@@ -24,7 +24,6 @@ export default function TrafficBeacon() {
     if (typeof window === "undefined" || typeof document === "undefined") return;
     // Automation flags itself. Its arrival is not a reader's.
     if ((navigator as Navigator & { webdriver?: boolean }).webdriver) return;
-    if (document.visibilityState === "prerender") return;
 
     const search = searchParams?.toString() ?? "";
     const key = `${pathname}?${search}`;
