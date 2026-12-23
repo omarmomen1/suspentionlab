@@ -99,7 +99,8 @@ def test_one_impact_spanning_five_samples_is_one_event():
 
     assert len(spikes) == 1
     assert spikes[0].peak_value == pytest.approx(1.4)
-    assert spikes[0].timestamp_s == pytest.approx(0.41)
+    # The peak sample is the second of the five, so its time is derived rather than written out.
+    assert spikes[0].timestamp_s == pytest.approx(impact_start * dt + dt)
 
 
 def test_impossible_value_is_refused_and_the_maximum_is_named():
