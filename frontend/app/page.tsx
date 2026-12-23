@@ -115,8 +115,8 @@ export default function HomePage() {
             </div>
             {!user && (
               <p data-testid="free-tier-auth-note" className="text-xs text-gray-400">
-                The Free plan costs nothing, but you need an account: solving requires sign-in, and signed-out requests are
-                rejected with 401 auth_required.
+                The Free plan costs nothing, but you need an account: solving requires sign-in, and a signed-out request is
+                refused rather than run.
               </p>
             )}
             {user && (

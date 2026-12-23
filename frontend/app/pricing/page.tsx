@@ -33,7 +33,7 @@ const PLANS = [
     name: "Pro Engineer",
     planKey: "PRO",
     price: "$79",
-    billing: "",
+    billing: "/ mo",
     description: "Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports & MATLAB exports.",
     color: "border-signal",
     badge: "Most Popular",
@@ -110,7 +110,7 @@ export default function PricingPage() {
   const gumroadTeamUrl = resolvePurchaseLink("team", process.env.NEXT_PUBLIC_GUMROAD_TEAM_URL);
 
   return (
-    <div className="min-h-full bg-black pt-[44px]">
+    <div className="min-h-full bg-black pt-[44px] pb-[64px]">
       <div className="max-w-6xl mx-auto px-6 py-20">
 
         {/* Header */}

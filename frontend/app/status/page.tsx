@@ -19,7 +19,7 @@ const SLO = [
 const SUPPORT_HOURS = "Monday–Friday, 09:00–18:00 EET, excluding public holidays. Email is the supported channel: omarmomen685@gmail.com";
 
 export default function StatusPage() {
-  const [probe, setProbe] = useState<Probe>({ state: "checking", latencyMs: null, checkedAt: null, detail: "Probing /health…" });
+  const [probe, setProbe] = useState<Probe>({ state: "checking", latencyMs: null, checkedAt: null, detail: "Checking the solving service…" });
 
   const check = useCallback(async () => {
     const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
