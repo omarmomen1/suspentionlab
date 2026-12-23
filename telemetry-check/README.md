@@ -25,11 +25,13 @@ The real files above were used to validate the parsers locally. They are **not**
 they are third-party data, and this repository is public. The committed fixtures are
 constructed, and they are test data, not a demo lap. The page ships no demo lap at all.
 
-So, in one line: **the `.vbo` parser and the CSV path are proved on real files; AiM's
-export is proved on the format only, not on a real export; the binary formats are
-refused by design.** One real export each from MoTeC i2, AiM Race Studio 3 and a VBOX
-is still owed, and until they arrive nothing here should be called tested on those
-vendors' own files beyond what the table says.
+**In one sentence: the `.vbo` parser was run against one real Video VBOX log
+(`haruiz/apexai`, `telemetry-data/VBOX_files/VBOX0133.vbo`, 51,133 bytes, 113 samples at
+10 Hz) and the CSV path against one public two-row MoTeC export; both are third-party
+files, so neither is in this repository, which means the committed tests run on the
+constructed fixtures in `fixtures/` and a green suite proves the parsers against those
+fixtures only; AiM's export is proved on the format alone; the binary formats are refused
+by design.**
 
 ## What it does not do
 
@@ -41,6 +43,9 @@ vendors' own files beyond what the table says.
   are deliberately not reused here.
 - No zero fill. A missing sample stays `NaN` and shows up as coverage, because a zero
   that was not measured reads as a measurement.
+- No report from a `.vbo`. The written report is produced from a CSV export. The `.vbo`
+  reader exists so the file can be inspected here, not so it can be ordered as-is; a
+  VBOX owner exports the log to CSV for the report.
 - No email capture, no analytics, no cookies, no third-party request of any kind.
 
 ## Where the numbers come from
