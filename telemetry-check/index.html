@@ -40,7 +40,7 @@
             <tbody>
               <tr><td>MoTeC <code>.ld</code>, <code>.ldx</code></td><td>Open in MoTeC i2, then <em>File &gt; Export &gt; CSV</em>, and drop that CSV here.</td></tr>
               <tr><td>AiM <code>.xrk</code>, <code>.xrz</code>, <code>.drk</code></td><td>Open in Race Studio 3, right-click the session, export as CSV, and drop that CSV here.</td></tr>
-              <tr><td>Racelogic <code>.vbo</code></td><td>Read directly. Nothing to convert.</td></tr>
+              <tr><td>Racelogic <code>.vbo</code></td><td>Read directly here, nothing to convert. The written report is produced from a CSV export, so export it to CSV for that.</td></tr>
               <tr><td>iRacing <code>.ibt</code></td><td>Not read. That is simulator data, not a logged car.</td></tr>
               <tr><td><code>.mat</code>, <code>.mldatx</code>, <code>.zip</code></td><td>Export the channels as CSV first, or unzip the archive.</td></tr>
             </tbody>
@@ -59,8 +59,8 @@
         <p id="error-paid" class="paid-path" hidden>
           This page reads CSV exports, and iRacing writes <code>.ibt</code>: export the session as CSV and it works
           here. The written read takes the same CSV, and its own page says plainly that <code>.ibt</code>,
-          <code>.ld</code>, <code>.xrk</code> and <code>.drk</code> must be converted first:
-          <a href="https://www.fiverr.com/omarmomen176/analyze-iracing-telemetry-data" rel="noopener">order a written read on Fiverr</a>.
+          <code>.ld</code>, <code>.xrk</code> and <code>.drk</code> must be converted first, so ask before ordering:
+          <a href="https://www.fiverr.com/omarmomen176/analyze-iracing-telemetry-data" rel="noopener">a written read on Fiverr</a>.
         </p>
         <button type="button" class="button button-quiet" data-reset>Try another file</button>
       </section>
@@ -137,7 +137,7 @@
 
         <p class="paid-path">
           The numbers above come from your file. A written read, with the assumptions, the limits, and what the data
-          cannot establish, is done by hand:
+          cannot establish, is done by hand from a CSV export:
           <a href="https://www.fiverr.com/omarmomen176/analyze-iracing-telemetry-data" rel="noopener">order a written read on Fiverr</a>.
         </p>
       </section>
