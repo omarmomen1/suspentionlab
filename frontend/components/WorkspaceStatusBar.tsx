@@ -100,22 +100,32 @@ export default function WorkspaceStatusBar() {
           <span className="text-white/20 shrink-0">|</span>
 
           {/* Active Vehicle */}
-          <div className="flex items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
+          <div className="flex flex-wrap items-center gap-1.5 text-gray-300 min-w-0" title={pageVehicle ? `${pageVehicle.name} (${pageVehicle.version}): ${pageVehicle.note}` : `Active Vehicle: ${vehicle.name}${vehicle.version === "default" ? " (default, no profile loaded)" : ` (${vehicle.version})`}`}>
             <Car size={12} className="text-signal shrink-0" />
             <span className="text-zinc-400 text-xs uppercase font-bold tracking-wider shrink-0">Vehicle:</span>
             {/* TruncatedLabel carries the whole value in its tooltip and its aria-label, and `full`
                 keeps the phone copy whole too: the row wraps, so a character budget here would cut
                 a string the reader can see the room for. From sm up the wide budget still applies,
                 which is what keeps the desktop row exactly as it was. */}
-            <TruncatedLabel
-              label="Active Vehicle"
-              value={shownVehicle.name}
-              max={20}
-              maxWide={64}
-              full
-              className="font-semibold text-white"
-            />
-            <span className="px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold shrink-0">
+            {/* The name gets a floor width so a long vehicle name wraps in words, not one word per
+                line, and the version chip can drop to the next line instead of squeezing it. */}
+            <span className="min-w-[9rem] flex-1">
+              <TruncatedLabel
+                label="Active Vehicle"
+                value={shownVehicle.name}
+                max={20}
+                maxWide={64}
+                full
+                className="font-semibold text-white"
+              />
+            </span>
+            {/* A page vehicle's version can be a whole sentence ("1320 kg / CG 0.42 m / track
+                1.62 m"). On a phone that ran past the right edge and was clipped mid-value; it now
+                ellipsises inside the row and keeps the whole string in its title. */}
+            <span
+              className="max-w-full truncate px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold"
+              title={shownVehicle.version}
+            >
               {shownVehicle.version}
             </span>
           </div>
