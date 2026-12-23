@@ -1,0 +1,20 @@
+{
+  "_comment": [
+    "Advisories the security gate reports but does not block on. Every entry is dated, reasoned and expires.",
+    "An entry accepts a RISK, not a package: the reason must say why the vulnerable path is unreachable",
+    "in this application, and it must be re-read when a fix ships. Removing an entry is the fix."
+  ],
+  "acceptances": [
+    {
+      "id": "GHSA-rr9w-vmjp-9cg9",
+      "aliases": ["CVE-2026-137940"],
+      "package": "pillow",
+      "version": "13.0.0",
+      "severity": "MODERATE",
+      "accepted_on": "2026-12-23",
+      "expires_on": "2027-03-31",
+      "source": "https://github.com/advisories/GHSA-RR9W-VMJP-9CG9",
+      "reason": "Unreachable path, not an unused package. pillow IS a runtime dependency here: it arrives via reportlab, which api/docs.py, services/report_pdf.py, services/report_pdf_visuals.py and visualization/telemetry_plots.py import to build PDFs. What nothing in this repository does is import PIL or ImageMath, open a TIFF, or run an ImageMath divide or modulo - and the defect needs a crafted mode-I TIFF fed to exactly that operator to trap. No patched version exists: the advisory lists patched versions as None and 13.0.0 is the newest release, so there is nothing to bump to. Re-read this entry the moment a fixed release appears, and remove it rather than extending it. If any PDF or export path ever starts drawing an image, this acceptance is void."
+    }
+  ]
+}
