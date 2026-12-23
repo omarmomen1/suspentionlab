@@ -88,6 +88,25 @@ becoming `#C8F04B`: **every success state anywhere in the app that uses `emerald
 `green-300` is now the accent lime.** That is a semantic change in a refactor's clothing, and both
 are being fixed rather than merged.
 
+### Merge order after the reset, and two branches that will collide
+
+**Order: #819, then #821. #820 is independent of both.** #819 is one mechanical substitution across
+35 files and resolves clean; #821 is the bigger diff and should absorb the conflicts on the later
+base rather than the other way round. The two are not independent: **eleven files are in both
+diffs**, and in several of them the same className strings are edited - the `hover:bg-[#d6f56e]`
+line #819 replaces with `hover:brightness-110` is the same line #821's token pass walks past.
+`auth/login`, `auth/register`, `evaluation` and `pricing` are the worst of the eleven. This is a
+sequencing fact, not a defect in either branch, and it should be settled before the reset rather
+than discovered on the day.
+
+**The green restore is coming out of #821.** The restore itself works - emerald and green return to
+a ramp anchored on `#4AD991` - but its provenance was wrong in the brief. The lime-on-green change
+did **not** arrive with #795; it is `29034057`, "fix(ui): purple/blue/teal scales neutral, green
+scales lime; chart palette has no green or amber", dated **2 December**, and the values are
+identical on master `cb7fcab` and on `ad4f51e2` before #795. So restoring green reverses a
+deliberate decision made by another lane, whose commit message states the intent. It is being
+pulled out of #821 and put to that lane as a question rather than merged over the top of them.
+
 ### 23 December, 07:20: the meter decides it - nothing merges before 1 January
 
 **Three build minutes left on the December allowance, and it resets on 1 January.** Main's ruling
