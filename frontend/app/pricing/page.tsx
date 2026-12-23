@@ -33,7 +33,7 @@ const PLANS = [
     name: "Pro Engineer",
     planKey: "PRO",
     price: "$79",
-    billing: "/ mo",
+    billing: "",
     description: "Full-Car, Damper LUTs, Telemetry Correlation, Setup Optimizer, PDF Reports & MATLAB exports.",
     color: "border-signal",
     badge: "Most Popular",

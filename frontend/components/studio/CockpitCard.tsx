@@ -30,6 +30,12 @@ function layout(count: number): { cols: 1 | 2 | 3; spanLast: boolean } {
   return { cols: 3, spanLast: false };
 }
 
+/**
+ * A value the studio has not produced yet is not a result. Colour carries meaning in this app,
+ * so "Not run" and "Not available" must not wear the accent colour that real results wear.
+ */
+const PLACEHOLDER = /^(not run|not available|not measured|n\/a|—|--|-)$/i;
+
 /** Long values shrink instead of wrapping: a value broken over two lines reads as two values. */
 function valueClass(value: string): string {
   if (value.length > 14) return "text-sm";
@@ -99,7 +105,11 @@ export default function CockpitCard({ numbers, emptyMessage }: CockpitCardProps)
                 />
               ) : null}
             </dt>
-            <dd className={`mt-1 flex flex-wrap items-baseline gap-x-1 font-mono leading-none tabular-nums ${TONE[n.tone ?? "ok"]} ${valueClass(n.value)}`}>
+            <dd
+              className={`mt-1 flex flex-wrap items-baseline gap-x-1 font-mono leading-none tabular-nums ${
+                PLACEHOLDER.test(n.value.trim()) ? "text-gray-500" : TONE[n.tone ?? "ok"]
+              } ${valueClass(n.value)}`}
+            >
               <span className="min-w-0 break-normal">{wrapAtUnderscores(n.value)}</span>
               {n.unit ? <span className="text-xs font-normal text-gray-500">{n.unit}</span> : null}
             </dd>
