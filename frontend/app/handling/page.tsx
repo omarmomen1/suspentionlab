@@ -1139,15 +1139,15 @@ the badge for where its current value came from. &quot;Roll
           )}
 
           {shownAssumptions.length > 0 && (
-            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
-              <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
+            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
+              <AlertTriangle size={14} className="text-gray-300 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-semibold text-signal">Assumption Notice: </span>
+                <span className="font-semibold text-white">Assumption Notice: </span>
                 <span>{shownAssumptions.join(" • ")}</span>
                 {assumptionNotices.map((n, i) => (
                   <p key={i} data-testid="handling-assumption-notice">
                     {n.figure && (
-                      <span className="mr-1.5 rounded bg-signal/10 px-1 font-mono text-xs leading-4 text-signal">{n.figure}</span>
+                      <span className="mr-1.5 rounded bg-white/5 px-1 font-mono text-xs leading-4 text-gray-200">{n.figure}</span>
                     )}
                     {n.message}
                   </p>
