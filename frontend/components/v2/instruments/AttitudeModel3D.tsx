@@ -37,7 +37,7 @@ export function AttitudeReadout({ result, index }: AttitudeModel3DProps) {
       <div><dt className="text-[#8a909a]">Heave (true)</dt><dd className="m-0" data-heave={a.heave_mm.toFixed(4)}>{a.heave_mm.toFixed(2)} mm</dd></div>
       <div><dt className="text-[#8a909a]">Roll (true)</dt><dd className="m-0" data-roll={a.roll_deg.toFixed(5)}>{a.roll_deg.toFixed(3)}°</dd></div>
       <div><dt className="text-[#8a909a]">Pitch (true)</dt><dd className="m-0" data-pitch={a.pitch_deg.toFixed(5)}>{a.pitch_deg.toFixed(3)}°</dd></div>
-      <div className="col-span-3 text-[#C8F04B]" data-testid="exaggeration-label">Model drawn with ×{ATTITUDE_EXAGGERATION} exaggeration. Signs follow the solver output.</div>
+      <div className="col-span-3 text-signal" data-testid="exaggeration-label">Model drawn with ×{ATTITUDE_EXAGGERATION} exaggeration. Signs follow the solver output.</div>
     </dl>
   );
 }

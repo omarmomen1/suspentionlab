@@ -267,7 +267,7 @@ export default function TerrainElevation3D({ trace }: { trace: TerrainTrace | nu
           to state, so the exaggeration line only appears when there is a real lift. */}
       {lifted ? (
         <>
-          <p className="text-xs text-[#C8F04B] m-0" data-testid="terrain-exaggeration">Height drawn ×{TERRAIN_Z_EXAGGERATION}.</p>
+          <p className="text-xs text-signal m-0" data-testid="terrain-exaggeration">Height drawn ×{TERRAIN_Z_EXAGGERATION}.</p>
           {readout}
         </>
       ) : (

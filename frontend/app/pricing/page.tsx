@@ -145,7 +145,7 @@ export default function PricingPage() {
             if (isCurrentPlan) {
               ctaText = "Current Plan — Launch Simulator";
               ctaHref = "/quarter-car";
-              ctaStyle = "bg-white/10 text-white border border-white/40 font-bold hover:bg-white/20";
+              ctaStyle = "bg-white/10 text-white border border-white/20 font-bold hover:bg-white/20";
             } else if (isEnterpriseUser) {
               ctaText = "Included in Team Pass";
               ctaHref = "/quarter-car";
@@ -163,7 +163,7 @@ export default function PricingPage() {
             return (
               <div
                 key={plan.name}
-                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-white/40" : plan.color} rounded-2xl p-8 flex flex-col`}
+                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-signal" : plan.color} rounded-2xl p-8 flex flex-col`}
               >
                 {isCurrentPlan ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">

@@ -20,7 +20,7 @@ export function WhyChainRows({ result }: { result: WhyChainResponse }) {
     <ol data-testid="why-chain" data-complete={result.chain_complete ? "1" : "0"} className="v2-num m-0 p-0 list-none text-xs text-zinc-200">
       {rows.map((r) => (
         <li key={r.link} data-link={r.link} data-status={r.status} className="border-t border-white/10 py-1">
-          <div className="flex gap-2"><span className="font-mono">{r.link}</span><span className={r.status === "NOT_MODELED" ? "text-[#d9534f]" : "text-[#C8F04B]"}>{r.status}</span></div>
+          <div className="flex gap-2"><span className="font-mono">{r.link}</span><span className={r.status === "NOT_MODELED" ? "text-[#d9534f]" : "text-signal"}>{r.status}</span></div>
           {r.status === "NOT_MODELED" ? (
             <div className="text-[#8a909a]">{r.reason ?? "no reason code"}</div>
           ) : (

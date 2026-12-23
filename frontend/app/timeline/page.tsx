@@ -57,9 +57,9 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   engineering_decision: "Decision Record",
 };
 
-const LIME = "text-[#C8F04B]";
+const LIME = "text-signal";
 const pill = (ok: boolean) =>
-  ok ? "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]" : "border-hairline bg-carbon text-gray-300";
+  ok ? "border-signal/40 bg-signal/10 text-signal" : "border-hairline bg-carbon text-gray-300";
 
 export default function TimelinePage() {
   const { vehicle } = useWorkspace();

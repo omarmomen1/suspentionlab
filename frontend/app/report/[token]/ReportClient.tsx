@@ -371,7 +371,7 @@ export default function ReportClient({ report }: { report: ReportData }) {
 
         {/* CTA */}
 
-        <div className="rounded-2xl border border-[#C8F04B]/20 bg-[#C8F04B]/5 p-6 text-center space-y-3 mt-6">
+        <div className="rounded-2xl border border-signal/20 bg-signal/5 p-6 text-center space-y-3 mt-6">
           <h3 className="text-lg font-bold text-white">Run your own suspension simulations</h3>
           <p className="text-sm text-gray-400">
             This analysis used a Spring Rate of {typeof p.k_s === "number" ? p.k_s.toLocaleString() : "..."} N/m and achieved ISO 2631-1 comfort rating: <strong className="text-white">{r.comfort_rating as string || "..."}</strong>.

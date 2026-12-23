@@ -234,11 +234,11 @@ function DurabilityDashboard() {
                 onClick={() => setRoadClass(rc.value)}
                 className={`rounded-lg border p-2.5 text-left transition-colors ${
                   roadClass === rc.value
-                    ? "border-[#C8F04B]/60 bg-[#C8F04B]/10"
+                    ? "border-signal/60 bg-signal/10"
                     : "border-[#222] hover:border-[#333]"
                 }`}
               >
-                <div className={`text-sm font-bold ${roadClass === rc.value ? "text-[#C8F04B]" : "text-zinc-200"}`}>{rc.value}</div>
+                <div className={`text-sm font-bold ${roadClass === rc.value ? "text-signal" : "text-zinc-200"}`}>{rc.value}</div>
                 <div className="mt-0.5 text-xs leading-tight text-zinc-400">{rc.desc}</div>
               </button>
             ))}
@@ -306,14 +306,14 @@ function DurabilityDashboard() {
                                 Schematic Proxy D (100k ref): <strong className="text-white">{damageSaturated ? ">= 1.0 (saturated, at or past reference)" : `${damageFraction.toFixed(3)}/1.0`}</strong>
                               </span>
                               <span className="text-sm font-bold text-white">{comp.life_index_label}</span>
-                              <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${worn ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]"}`}>
+                              <span className={`rounded-full border px-2 py-0.5 text-xs font-medium ${worn ? "border-red-500/40 bg-red-500/10 text-red-300" : "border-signal/40 bg-signal/10 text-signal"}`}>
                                 {comp.condition}
                               </span>
                             </div>
                           </div>
                           <div className="h-1.5 overflow-hidden rounded-full bg-[#1a1a1a]">
                             <div
-                              className={`h-full rounded-full transition-all duration-1000 ${worn ? "bg-red-500" : "bg-[#C8F04B]"}`}
+                              className={`h-full rounded-full transition-all duration-1000 ${worn ? "bg-red-500" : "bg-signal"}`}
                               style={{ width: `${barPct}%` }}
                             />
                           </div>

@@ -387,13 +387,13 @@ function SetupEngineeringInner() {
                                 <tr key={idx}>
                                   <td className="py-2 px-2 font-medium text-gray-100">{formatMetricName(String(d.metric))}</td>
                                   <td className="py-2 px-2 font-mono">{d.baseline !== undefined ? `${d.baseline}${unit}` : ""}</td>
-                                  <td className={`py-2 px-2 font-mono font-semibold ${good ? "text-[#C8F04B]" : "text-gray-200"}`}>{d.candidate !== undefined ? `${d.candidate}${unit}` : ""}</td>
+                                  <td className={`py-2 px-2 font-mono font-semibold ${good ? "text-signal" : "text-gray-200"}`}>{d.candidate !== undefined ? `${d.candidate}${unit}` : ""}</td>
                                   <td className="py-2 px-2 font-mono">{d.measured !== undefined ? `${d.measured}${unit}` : ""}</td>
-                                  <td className={`py-2 px-2 font-mono ${good ? "text-[#C8F04B]" : "text-gray-200"}`}>{d.delta_abs !== undefined ? `${d.delta_abs > 0 ? "+" : ""}${d.delta_abs}${unit}` : ""}</td>
-                                  <td className={`py-2 px-2 font-mono font-semibold ${good ? "text-[#C8F04B]" : "text-gray-200"}`}>{d.delta_pct !== undefined ? `${d.delta_pct > 0 ? "+" : ""}${Number(d.delta_pct).toFixed(1)}%` : ""}</td>
+                                  <td className={`py-2 px-2 font-mono ${good ? "text-signal" : "text-gray-200"}`}>{d.delta_abs !== undefined ? `${d.delta_abs > 0 ? "+" : ""}${d.delta_abs}${unit}` : ""}</td>
+                                  <td className={`py-2 px-2 font-mono font-semibold ${good ? "text-signal" : "text-gray-200"}`}>{d.delta_pct !== undefined ? `${d.delta_pct > 0 ? "+" : ""}${Number(d.delta_pct).toFixed(1)}%` : ""}</td>
                                   <td className="py-2 px-2 font-mono text-gray-400">{Array.isArray(d.ci_95) ? `[${d.ci_95[0]}${unit}, ${d.ci_95[1]}${unit}]` : ""}</td>
                                   <td className="py-2 px-2">
-                                    <span className={`rounded border px-2 py-0.5 text-xs ${good ? "border-[#C8F04B]/30 bg-[#C8F04B]/10 text-[#C8F04B]" : "border-white/10 bg-white/5 text-gray-300"}`}>
+                                    <span className={`rounded border px-2 py-0.5 text-xs ${good ? "border-signal/30 bg-signal/10 text-signal" : "border-white/10 bg-white/5 text-gray-300"}`}>
                                       {good ? "Beneficial" : d.validity_status || "Valid"}
                                     </span>
                                   </td>
@@ -415,7 +415,7 @@ function SetupEngineeringInner() {
                         {Object.entries(treatments).map(([key, val]: [string, any]) => (
                           <div key={key} className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
                             <span className="font-mono text-gray-300">{key}</span>
-                            <span className="font-mono font-semibold text-[#C8F04B]">
+                            <span className="font-mono font-semibold text-signal">
                               {typeof val === "object" && val !== null
                                 ? `${val.candidate ?? val.baseline}${typeof val.delta_pct === "number" ? ` (${val.delta_pct > 0 ? "+" : ""}${val.delta_pct}%)` : ""}`
                                 : String(val)}
@@ -451,7 +451,7 @@ function SetupEngineeringInner() {
                         {validation.is_zero_leakage !== undefined && (
                           <div className="flex items-baseline justify-between gap-2 border-b border-white/5 pb-1">
                             <span className="text-gray-300">Zero data leakage</span>
-                            <span className={`font-mono font-semibold ${validation.is_zero_leakage ? "text-[#C8F04B]" : "text-red-400"}`}>
+                            <span className={`font-mono font-semibold ${validation.is_zero_leakage ? "text-signal" : "text-red-400"}`}>
                               {validation.is_zero_leakage ? "Verified disjoint" : "Unverified"}
                             </span>
                           </div>
@@ -484,7 +484,7 @@ function SetupEngineeringInner() {
                 <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
                   <div className="rounded-lg border border-white/10 bg-white/5 p-3">
                     <div className="flex items-center gap-2">
-                      <CheckCircle2 size={14} className="text-[#C8F04B]" />
+                      <CheckCircle2 size={14} className="text-signal" />
                       <p className="text-xs font-bold uppercase tracking-[0.16em] text-zinc-300">Identifiable, eligible</p>
                     </div>
                     <ul className="mt-2 list-inside list-disc space-y-1 text-xs text-gray-300">
@@ -615,7 +615,7 @@ function SetupEngineeringInner() {
                                 <td className="py-2 px-2 font-mono">{pred !== undefined ? `${pred}${unit}` : ""}</td>
                                 <td className="py-2 px-2 font-mono">{pred !== undefined && err !== undefined ? `${(pred + err).toFixed(2)}${unit}` : ""}</td>
                                 <td className="py-2 px-2 font-mono">{err !== undefined ? `+${err}${unit}` : ""}</td>
-                                <td className={`py-2 px-2 font-mono font-semibold ${reconciliation.directional_agreement ? "text-[#C8F04B]" : "text-red-400"}`}>
+                                <td className={`py-2 px-2 font-mono font-semibold ${reconciliation.directional_agreement ? "text-signal" : "text-red-400"}`}>
                                   {reconciliation.directional_agreement ? "Match" : "Miss"}
                                 </td>
                               </tr>
@@ -646,7 +646,7 @@ function SetupEngineeringInner() {
                       onClick={() => handleDiagnose(mode)}
                       className={`rounded-lg border px-2.5 py-1 text-xs transition ${
                         selectedFailure === mode
-                          ? "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]"
+                          ? "border-signal/40 bg-signal/10 text-signal"
                           : "border-white/10 bg-white/5 text-gray-400 hover:text-white"
                       }`}
                     >
