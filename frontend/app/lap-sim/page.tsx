@@ -2168,7 +2168,7 @@ export default function LapSimPage() {
                       type="button"
                       onClick={() => handleSimulate()}
                       disabled={running}
-                      className="inline-flex items-center gap-1 rounded border border-signal bg-signal px-2.5 py-1 font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50"
+                      className="inline-flex items-center gap-1 rounded border border-signal bg-signal px-2.5 py-1 font-bold text-carbon hover:brightness-110 disabled:opacity-50"
                     >
                       <Play size={10} />
                       Simulate Custom Circuit
@@ -2276,7 +2276,7 @@ export default function LapSimPage() {
             </span>
             <Link
               href="/apexsim"
-              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:bg-[#d6f56e]"
+              className="rounded border border-signal bg-signal px-3 py-1 font-bold text-carbon hover:brightness-110"
             >
               Open ApexSim 2.0 Studio -&gt;
             </Link>
@@ -2635,7 +2635,7 @@ export default function LapSimPage() {
                               result.setup_surface!.optimal_setup.aero_balance_front_pct
                             )
                           }
-                          className="flex items-center gap-1 rounded-lg border border-signal bg-signal px-2 py-0.5 font-mono text-xs font-bold text-carbon transition-all hover:bg-[#d6f56e]"
+                          className="flex items-center gap-1 rounded-lg border border-signal bg-signal px-2 py-0.5 font-mono text-xs font-bold text-carbon transition-all hover:brightness-110"
                         >
                           <Zap size={10} />
                           Apply Optimal Balance (-{result.setup_surface.optimal_setup.time_gain_s.toFixed(2)}s)
@@ -2738,7 +2738,7 @@ export default function LapSimPage() {
                               Cancel
                             </button>
                           ) : (
-                            <button type="button" onClick={computeSurface} className="rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]">
+                            <button type="button" onClick={computeSurface} className="rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110">
                               Compute Setup Grid (21–51 s)
                             </button>
                           )}

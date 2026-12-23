@@ -888,7 +888,7 @@ export function ParameterTrustMap({
               <button
                 type="submit"
                 disabled={loading}
-                className="flex w-full items-center justify-center gap-1.5 rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-50"
+                className="flex w-full items-center justify-center gap-1.5 rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110 disabled:opacity-50"
                 data-testid="btn-query-trust"
               >
                 <Search className="h-3.5 w-3.5" />
@@ -1156,7 +1156,7 @@ export function ParameterTrustMap({
                 <button
                   onClick={handleRunSweep}
                   disabled={sweepLoading}
-                  className="px-3 py-1.5 text-xs font-semibold bg-signal hover:bg-[#d6f56e] text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3 py-1.5 text-xs font-semibold bg-signal hover:brightness-110 text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
                   data-testid="btn-run-sweep"
                 >
                   <Sliders className="w-3.5 h-3.5" />
@@ -1271,7 +1271,7 @@ export function ParameterTrustMap({
                 <button
                   onClick={handleRunIngest}
                   disabled={ingestLoading}
-                  className="px-3 py-1.5 text-xs font-semibold bg-signal hover:bg-[#d6f56e] text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
+                  className="px-3 py-1.5 text-xs font-semibold bg-signal hover:brightness-110 text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
                   data-testid="btn-run-ingest"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${ingestLoading ? "animate-spin" : ""}`} />
@@ -1371,7 +1371,7 @@ export function ParameterTrustMap({
                   <button
                     onClick={handleRunFleetSync}
                     disabled={fleetLoading}
-                    className="px-4 py-1.5 text-xs font-semibold bg-signal hover:bg-[#d6f56e] text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-4 py-1.5 text-xs font-semibold bg-signal hover:brightness-110 text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
                     data-testid="btn-run-fleet-sync"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${fleetLoading ? "animate-spin" : ""}`} />
@@ -1691,7 +1691,7 @@ export function ParameterTrustMap({
                     type="button"
                     onClick={() => fetchDecisionExposure(decisionId, decisionType, false)}
                     disabled={decisionLoading}
-                    className="px-3.5 py-1.5 text-xs font-semibold bg-signal hover:bg-[#d6f56e] text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3.5 py-1.5 text-xs font-semibold bg-signal hover:brightness-110 text-carbon rounded transition flex items-center gap-1.5 disabled:opacity-50"
                     data-testid="btn-assess-decision"
                   >
                     <Search className="w-3.5 h-3.5" />
@@ -2590,7 +2590,7 @@ export function ParameterTrustMap({
                   <button
                     onClick={() => fetchValidationPlans(validationDecisionId)}
                     disabled={validationLoading}
-                    className="px-3 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-[#d6f56e] text-carbon transition flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3 py-1.5 text-xs font-semibold rounded bg-signal hover:brightness-110 text-carbon transition flex items-center gap-1.5 disabled:opacity-50"
                     data-testid="btn-fetch-plans"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${validationLoading ? "animate-spin" : ""}`} />
@@ -3075,7 +3075,7 @@ export function ParameterTrustMap({
                       <button
                         onClick={() => handleExecuteReassessment(selectedPlan.id)}
                         disabled={reassessmentLoading}
-                        className="px-3 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-[#d6f56e] text-carbon font-bold transition flex items-center gap-1.5 disabled:opacity-50"
+                        className="px-3 py-1.5 text-xs font-semibold rounded bg-signal hover:brightness-110 text-carbon font-bold transition flex items-center gap-1.5 disabled:opacity-50"
                         data-testid="btn-execute-reassessment"
                       >
                         <RefreshCw className={`w-3.5 h-3.5 ${reassessmentLoading ? "animate-spin" : ""}`} />
@@ -3307,7 +3307,7 @@ export function ParameterTrustMap({
                       <button
                         onClick={handleCreateValidationPlan}
                         disabled={validationLoading}
-                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-[#d6f56e] text-carbon font-bold"
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-signal hover:brightness-110 text-carbon font-bold"
                         data-testid="btn-submit-new-plan"
                       >
                         Create Plan
@@ -3483,7 +3483,7 @@ export function ParameterTrustMap({
                   <button
                     onClick={() => fetchDossiers(validationDecisionId)}
                     disabled={dossierLoading}
-                    className="px-3 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-[#d6f56e] text-carbon transition flex items-center gap-1.5 disabled:opacity-50"
+                    className="px-3 py-1.5 text-xs font-semibold rounded bg-signal hover:brightness-110 text-carbon transition flex items-center gap-1.5 disabled:opacity-50"
                     data-testid="btn-fetch-dossiers"
                   >
                     <RefreshCw className={`w-3.5 h-3.5 ${dossierLoading ? "animate-spin" : ""}`} />
@@ -3893,7 +3893,7 @@ export function ParameterTrustMap({
                       <button
                         onClick={handleCompileDossier}
                         disabled={dossierLoading}
-                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-signal hover:bg-[#d6f56e] text-carbon font-bold"
+                        className="px-3.5 py-1.5 text-xs font-semibold rounded bg-signal hover:brightness-110 text-carbon font-bold"
                         data-testid="btn-submit-compile-dossier"
                       >
                         Compile Dossier

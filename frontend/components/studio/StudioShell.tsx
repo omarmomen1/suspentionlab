@@ -146,7 +146,7 @@ export default function StudioShell({
               disabled={primaryAction.disabled || primaryAction.loading}
               title={primaryAction.title}
               aria-busy={primaryAction.loading ? true : undefined}
-              className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1.5 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1.5 text-xs font-bold text-[#0C0F12] hover:brightness-110 disabled:opacity-50"
             >
               {primaryAction.loading ? <Loader2 size={12} className="animate-spin" /> : null}
               {primaryAction.label}

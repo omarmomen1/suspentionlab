@@ -73,7 +73,7 @@ export default function UserMenu() {
         </Link>
         <Link href="/auth/register"
           className="inline-flex min-h-[44px] items-center px-3 -my-2 text-xs bg-signal text-carbon font-bold rounded-lg border border-signal
-            hover:bg-[#d6f56e] transition-colors">
+            hover:brightness-110 transition-colors">
           Get Started
         </Link>
       </div>

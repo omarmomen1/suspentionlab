@@ -226,7 +226,7 @@ export default function ChangePasswordCard() {
         <button
           type="submit"
           disabled={busy}
-          className="px-3 py-1.5 rounded-lg bg-signal text-carbon text-xs font-bold hover:bg-[#d6f56e] disabled:opacity-60"
+          className="px-3 py-1.5 rounded-lg bg-signal text-carbon text-xs font-bold hover:brightness-110 disabled:opacity-60"
         >
           {busy ? "Changing..." : "Change password"}
         </button>

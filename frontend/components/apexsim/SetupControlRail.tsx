@@ -186,7 +186,7 @@ export default function SetupControlRail({
         data-testid="run-apexsim-btn"
         onClick={onRunSimulation}
         disabled={simLoading || !activeManifest || !canRunSolver}
-        className="w-full rounded border border-signal bg-signal px-4 py-2.5 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e] disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800/90 disabled:text-zinc-400"
+        className="w-full rounded border border-signal bg-signal px-4 py-2.5 text-sm font-bold text-carbon transition-colors hover:brightness-110 disabled:cursor-not-allowed disabled:border-zinc-700 disabled:bg-zinc-800/90 disabled:text-zinc-400"
       >
         {simLoading
           ? "Solving Lap..."
@@ -280,7 +280,7 @@ export default function SetupControlRail({
                     data-testid="parse-tir-btn"
                     onClick={onParseTir}
                     disabled={tirLoading || !tirText.trim()}
-                    className="flex-1 rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-40"
+                    className="flex-1 rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110 disabled:opacity-40"
                   >
                     {tirLoading ? "Parsing..." : "Parse .tir"}
                   </button>

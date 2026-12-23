@@ -134,7 +134,7 @@ export default function FlagshipApexSim() {
         </div>
         <Link
           href="/apexsim"
-          className="rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon transition-colors hover:bg-[#d6f56e]"
+          className="rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon transition-colors hover:brightness-110"
         >
           Open ApexSim 2.0 Studio
         </Link>

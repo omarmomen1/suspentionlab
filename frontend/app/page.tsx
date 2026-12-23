@@ -100,7 +100,7 @@ export default function HomePage() {
               input hash.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-1">
-              <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:bg-[#d6f56e]">
+              <Link href="/apexsim" className="rounded border border-signal bg-signal px-5 py-3 text-sm font-bold text-carbon transition-colors hover:brightness-110">
                 Open ApexSim 2.0 Studio -&gt;
               </Link>
               <Link href="/lap-sim" className="rounded border border-hairline bg-panel px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.06]">
@@ -282,7 +282,7 @@ export default function HomePage() {
                 <Link
                   href={t.href}
                   className={`mt-6 rounded border px-4 py-2.5 text-center text-sm font-bold transition-colors ${
-                    t.primary ? "border-signal bg-signal text-carbon hover:bg-[#d6f56e]" : "border-hairline text-white hover:bg-white/[0.06]"
+                    t.primary ? "border-signal bg-signal text-carbon hover:brightness-110" : "border-hairline text-white hover:bg-white/[0.06]"
                   }`}
                 >
                   {t.cta}
