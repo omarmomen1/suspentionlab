@@ -15,6 +15,18 @@ export type PlanRefusal = {
 const TRIAL_EXPIRED = /TRIAL_EXPIRED|evaluation period has expired|Your trial has expired/i;
 const NAMED_PLAN = /requires the (PRO|ENTERPRISE) plan/i;
 
+/*
+ * Two limits known at the time of writing, recorded here rather than fixed, because widening
+ * either changes behaviour on routes that have not been reviewed:
+ *
+ *   1. The matcher accepts only PRO and ENTERPRISE, but the backend also refuses with TEAM in two
+ *      routers. A TEAM refusal therefore falls through to the human error line on any page that
+ *      adopts this reader. Widen it before a second page uses it.
+ *   2. A FREE user whose evaluation has ended is shown the plan gate for whatever plan the route
+ *      names, which for an Enterprise route points them at the top tier first. Whether that is the
+ *      right ladder for someone who never bought anything is a product decision, not a copy fix.
+ */
+
 /**
  * @param raw the joined error text from the page's loaders
  * @param routePlan the plan this route itself requires, used when a trial-limit body names none
