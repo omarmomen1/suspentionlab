@@ -163,7 +163,7 @@ export default function PricingPage() {
             return (
               <div
                 key={plan.name}
-                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-emerald-500/50 shadow-[0_0_30px_rgba(16,185,129,0.15)]" : plan.color} rounded-2xl p-8 flex flex-col`}
+                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-emerald-500/50" : plan.color} rounded-2xl p-8 flex flex-col`}
               >
                 {isCurrentPlan ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">

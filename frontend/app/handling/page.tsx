@@ -1712,7 +1712,7 @@ the badge for where its current value came from. &quot;Roll
                   <button
                     onClick={createExperimentFromComparison}
                     disabled={isCreatingQuestion}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)] disabled:opacity-50 transition-all"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 disabled:opacity-50 transition-all"
                   >
                     <FlaskConical size={14} />
                     {isCreatingQuestion ? "Creating Experiment..." : "Create Experiment from Comparison"}
@@ -1872,7 +1872,7 @@ the badge for where its current value came from. &quot;Roll
                   </div>
                   <button
                     onClick={runSensitivitySweep}
-                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)]"
+                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110"
                   >
                     Calculate Sweep
                   </button>
