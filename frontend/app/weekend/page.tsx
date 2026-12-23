@@ -143,6 +143,7 @@ export default function WeekendPage() {
           <p className="text-xs text-gray-400">It ranks only the lap times and changes you enter. An objective with no entries says so. Nothing is estimated.</p>
         </VerdictRail>
       ) : undefined}
+      cockpitEmpty="No numbers yet. Build a plan to fill the cockpit."
       numbersColumn={rows.length ? { rows } : undefined}
       footer={{ runAt, acceptance: null }}
       mode={layers.mode}
@@ -155,9 +156,9 @@ export default function WeekendPage() {
         <StudioCard title="Entries" testId="weekend-inputs">
           <div className="grid gap-3 md:grid-cols-2">
             <label className="block space-y-1"><span className={lbl}>Outcomes (setup | objective | lap time s | laps | LOGGED or PREDICTION)</span>
-              <textarea aria-label="Outcomes" rows={8} className={box} value={form.outcomes} onChange={(e) => edit({ outcomes: e.target.value })} /></label>
+              <textarea aria-label="Outcomes" rows={8} className={box} placeholder="One row per line, pipe separated: setup | objective | lap time s | laps | logged or prediction" value={form.outcomes} onChange={(e) => edit({ outcomes: e.target.value })} /></label>
             <label className="block space-y-1"><span className={lbl}>Changes (change | lap time change s | garage minutes | confidence)</span>
-              <textarea aria-label="Changes" rows={8} className={box} value={form.changes} onChange={(e) => edit({ changes: e.target.value })} /></label>
+              <textarea aria-label="Changes" rows={8} className={box} placeholder="One row per line, pipe separated: change | lap time change s | garage minutes | confidence" value={form.changes} onChange={(e) => edit({ changes: e.target.value })} /></label>
           </div>
         </StudioCard>
         {err && <div role="alert" className="rounded border border-fault/50 bg-panel px-3 py-2 text-sm text-fault">{err}</div>}
