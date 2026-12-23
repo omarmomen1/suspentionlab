@@ -60,6 +60,15 @@ someone draws an image in a PDF. Reported-not-blocking is only honest if it is v
 report goes to the job summary and a second step raises an issue for anything reported and not
 accepted.
 
+### Four branches landed as PRs on 23 December, from bundles carried by other lanes
+
+Each arrived as a git bundle plus a patch from another agent's workspace, and each was verified rather than taken on description: `git bundle verify`, the bundle's tree against the patch applied to a clean checkout of `cb7fcab6`, and the diff read for what it actually touches. A bundle whose only ref is a branch does not answer to `HEAD`; it needs `git fetch <bundle> refs/heads/<branch>:refs/heads/<branch>`.
+
+- **#818 `feat/twin-lap-engine`** - **`86a79222`**, two commits. Adds `src/suspensionlab/physics/twin.py` (1149 lines, new), the `/api/v1/twin/analyse` and `/parameters` routes under `solver_gate`, the `/twin` page, and a self-generated bench pair labelled as a machinery check. **It adds a physics file and moves no recorded hash**: `pre_phase4_3_hashes.json` is untouched. Local: 34 passed across the twin tests, the solver-route guard and the three protected-physics guards. **It is three over the ceiling** - the counter reads 1715 against 1712, so `report-is-current` will be red and it is the branch's own red.
+- **#819 `premium/tokenize-lime`** - **`8cd9ae99`**, one commit, 35 files, all under `frontend/`. The second lime `#d6f56e` collapses into `hover:brightness-110`, so the signal token is the only lime: the hex appeared in 35 files on master and in **zero** on the branch. Class strings only, checked line by line. The swap is not pixel-identical by construction - a filter rather than a painted colour - and nobody has looked at it on a screen.
+- **#820 `premium/navbar-flat`** - **`0f5a6b92`**, one line in `Navbar.tsx`: the glass bar becomes `bg-carbon border-b border-hairline`. Both tokens exist in `frontend/app/globals.css`, and both are used widely on master, so neither is a class that silently does nothing. What moves is opacity (95% to fully opaque) and the loss of the blur; the border colour is unchanged at 0.08 alpha.
+- **#821 `premium/polish`** - **`a3c854aa`**, three files, five lines. **Not mergeable as it stands, and not merged.** `billing: "/ mo"` on the Pro card renders "$79 / mo" beside the price, which is the claim `frontend/tests/pricingHasNoMonthlyClaim.test.ts` exists to prevent (added `5f856050`, 15 December, because nothing in the Gumroad routes enforces an expiry). The guard asserts three literals and `"/ mo"` matches none of them, so it stays green while the claim returns. The landing copy change also turns `frontend/tests/uiV2Phase1.test.ts` red, which asserts the page still contains "401 auth_required" - measured at this head, 1 failed and 30 passed. Main's ruling: the pricing line is reverted on the branch and a corrected bundle is coming; **do not merge #821 until it arrives**.
+
 ### Merge order as of 23 December (this supersedes the order below, which is kept as written)
 
 1. **#817** `ci/severity-gate-and-accepted-advisories` - **`22a5d7d7`** - the gate fix above, on his
