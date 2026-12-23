@@ -182,6 +182,10 @@ function HandlingDashboard() {
   // solved run, a scroll position or an unsolved sweep survives the Compact/Full toggle.
   const visibility = panelVisibility(layers.mode, HANDLING_PANELS, layers.pinned, PANEL_FOR_TAB[activeTab]);
   const [toast, setToast] = useState<Toast | null>(null);
+  // The "values restored" line is a note about the inputs, not a result and not a warning.
+  // It used to be a full notice box stacked above the panels; it now sits behind a control so
+  // the assumption notice is the only notice competing with the numbers.
+  const [keptNoticeOpen, setKeptNoticeOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [telemetryData, setTelemetryData] = useState<any | null>(null);
 
@@ -1115,13 +1119,22 @@ the badge for where its current value came from. &quot;Roll
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
           {draftNotice && (
-            <div
-              data-testid="handling-kept-values"
-              role="status"
-              className="shrink-0 rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2"
-            >
-              <Info size={14} className="text-signal shrink-0 mt-0.5" />
-              <span>{draftNotice}</span>
+            <div data-testid="handling-kept-values" className="shrink-0 text-xs text-gray-400">
+              <button
+                type="button"
+                onClick={() => setKeptNoticeOpen((v) => !v)}
+                aria-expanded={keptNoticeOpen}
+                className="inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-left hover:text-gray-200 transition-colors"
+              >
+                <Info size={12} className="text-gray-500 shrink-0" />
+                <span>Earlier session on this browser</span>
+                <span className="text-signal">{keptNoticeOpen ? "Hide" : "Show"}</span>
+              </button>
+              {keptNoticeOpen && (
+                <p role="status" className="mt-1 pl-[18px] text-gray-300">
+                  {draftNotice}
+                </p>
+              )}
             </div>
           )}
 
