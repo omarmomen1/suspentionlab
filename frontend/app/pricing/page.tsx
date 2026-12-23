@@ -163,7 +163,7 @@ export default function PricingPage() {
             return (
               <div
                 key={plan.name}
-                className={`relative bg-surface-sunken border ${isCurrentPlan ? "border-signal" : plan.color} rounded-2xl p-8 flex flex-col`}
+                className={`relative bg-surface-sunken border ${isCurrentPlan ? "border-signal ring-1 ring-signal ring-offset-2 ring-offset-black" : plan.color} rounded-2xl p-8 flex flex-col`}
               >
                 {isCurrentPlan ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
