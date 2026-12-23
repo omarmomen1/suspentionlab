@@ -436,6 +436,7 @@ export default function TelemetrySessionsPage() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Choose a CSV and analyse it to fill the cockpit."
       numbersColumn={col.length ? { rows: col, title: "Session numbers" } : undefined}
       mode={layers.mode}
       onModeChange={layers.setMode}

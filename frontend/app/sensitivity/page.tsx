@@ -228,6 +228,7 @@ function SensitivitySweepDashboard() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Generate a surface to fill the cockpit."
       numbersColumn={solved ? { rows } : undefined}
       footer={{ build: "/simulate/sweep", runAt: ranAt, acceptance: null }}
       inventory={SENSITIVITY_INVENTORY}

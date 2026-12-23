@@ -410,6 +410,7 @@ function OptimizeContent() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Run the sweep to fill the cockpit."
       numbersColumn={{
         rows: [
           { label: "Spring rate range", value: `${ksMin.toLocaleString("en-US")} to ${ksMax.toLocaleString("en-US")}`, unit: "N/m" },

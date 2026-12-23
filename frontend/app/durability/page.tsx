@@ -206,6 +206,7 @@ function DurabilityDashboard() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Analyse a road class to fill the cockpit."
       numbersColumn={{
         note: result ? undefined : "Not run yet. The numbers appear after a solve; the inputs below are live now.",
         rows,
