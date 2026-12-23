@@ -45,7 +45,7 @@ function formatDay(day: string): string {
 function Stat({ label, value, note }: { label: string; value: string; note: string }) {
   return (
     <div className="border border-hairline bg-panel p-4">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-gray-400">{label}</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-400">{label}</p>
       <p className="mt-2 font-mono text-3xl text-gray-100">{value}</p>
       <p className="mt-2 text-xs leading-relaxed text-gray-400">{note}</p>
     </div>
@@ -110,7 +110,7 @@ export default function AdminTrafficPage() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-6 md:p-8">
       <header className="space-y-2">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-signal">Owner only</p>
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-signal">Owner only</p>
         <h1 className="text-2xl font-semibold text-gray-100">Traffic</h1>
         <p className="max-w-3xl text-sm leading-relaxed text-gray-400">
           Arrivals at pages in this app, reported by the pages themselves. A count of arrivals, not of people.
@@ -174,7 +174,7 @@ export default function AdminTrafficPage() {
           <section className="border border-hairline bg-panel">
             <h2 className="border-b border-hairline px-4 py-3 text-sm font-semibold text-gray-200">By day</h2>
             <table className="w-full text-left text-sm">
-              <thead className="text-[11px] uppercase tracking-[0.14em] text-gray-500">
+              <thead className="text-xs uppercase tracking-[0.14em] text-gray-500">
                 <tr>
                   <th className="px-4 py-2 font-medium">Day (UTC)</th>
                   <th className="px-4 py-2 font-medium">Views</th>
@@ -244,7 +244,7 @@ export default function AdminTrafficPage() {
             </h2>
             <div className="grid gap-6 p-4 md:grid-cols-2">
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-signal">Counted</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-signal">Counted</p>
                 <ul className="mt-2 space-y-2 text-sm leading-relaxed text-gray-300">
                   {summary.counts.map((line) => (
                     <li key={line} className="flex gap-2">
@@ -255,7 +255,7 @@ export default function AdminTrafficPage() {
                 </ul>
               </div>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-400">Not counted</p>
+                <p className="text-xs font-semibold uppercase tracking-[0.16em] text-amber-400">Not counted</p>
                 <ul className="mt-2 space-y-2 text-sm leading-relaxed text-gray-300">
                   {summary.does_not_count.map((line) => (
                     <li key={line} className="flex gap-2">
