@@ -32,6 +32,52 @@ file covered both services. It covers the one service the file defines. Any futu
 form "this is safe because nothing watches it" has to name the service and where its configuration
 lives, or it is a guess about a file that does not mention the service at all.
 
+## State as of 23 December: the freeze is lifted for code, and the merge word is per-PR no longer
+
+**Two of his decisions, both on 23 December, both in his own words.** At 01:48 he lifted the freeze
+for code work - "lift it" - so branches carry real changes again. At 01:49 he lifted the per-PR
+merge word: **"merge green PRs yourself, one at a time, and stop if one goes red."** The limits
+around it are unchanged and still his: inside the 8 rules and the app scope, and **anything that
+moves a recorded physics hash is not merged on this lane's judgement** - it goes back to him as a
+detailed pack for Neon, who owns the pin.
+
+**The Render allowance is the constraint that did not move.** Meter **493 of 500** minutes for
+December. The API service watches everything, so **every merge to master spends at least one build
+there**, and the allowance resets on 1 January rather than growing. Merging is now permitted and
+still costs minutes; that trade is his to make per merge, and this lane reports what each one spent.
+
+**Nothing is being bumped for the pillow advisory, and the gate is what changed.** `pip-audit`
+fails on any advisory at any severity, and the step that calls it is named "Block on
+CRITICAL/HIGH vulnerabilities in the pinned set" - the filter was in the name and never in the
+code. GHSA-rr9w-vmjp-9cg9 / CVE-2026-137940 on `pillow 13.0.0` is **MODERATE** and lists **no
+patched version**, with 13.0.0 the newest release, so there was nothing to bump to. `pip-audit` has
+no severity flag - unlike the Bandit step beside it - so the classifier looks each severity up from
+OSV, fails only on CRITICAL and HIGH, **fails closed when a severity cannot be established**, and
+fails on an expired or unmatched acceptance. The one acceptance is scoped to a **path**: pillow
+arrives via reportlab, which four modules import to build PDFs, and nothing imports `PIL` or
+`ImageMath` or opens a TIFF. "We do not use pillow" would have been false, and more false the day
+someone draws an image in a PDF. Reported-not-blocking is only honest if it is visible, so the
+report goes to the job summary and a second step raises an issue for anything reported and not
+accepted.
+
+### Merge order as of 23 December (this supersedes the order below, which is kept as written)
+
+1. **#817** `ci/severity-gate-and-accepted-advisories` - **`22a5d7d7`** - the gate fix above, on his
+   explicit sequencing: it lands before #815, because #815 is red only through this gate. Its
+   Security workflow is green at `22a5d7d7`, including the step that used to fail and the new
+   issue-raising step.
+2. **#815** `fix/anonymous-limits-per-account` - **`86215187`** - blocked until #817 lands, then it
+   re-runs and is judged on its own checks.
+3. **#813** `fix/trust-badge-truncate` - **`af1aa7e7`** - six tests, fail-before proved.
+4. **#814** `fix/solver-claims-scope-the-corner` - **`c030552d`** - stacked on #810's branch, so it
+   cannot merge before #810.
+5. Then the 20 December order below, from #795, with one exception: **#812 is merged** -
+   `cc196118` on master, verified rather than taken from the click, and the live telemetry page is
+   no longer ahead of master.
+
+**#816** `analytics/admin-traffic-page` - **`a430dcb1`** - is open and is not this lane's; recorded
+here so that a later reader does not find it unaccounted for.
+
 ## Priority change, 20 December: #812 goes first
 
 **#812 `telemetry-check-paid-path`** - **`397cb8baaa1745aa689123f953d8ca3f7c6a9ce6`** - outranks everything, including #795. The live page at https://suspensionlab-telemetry.pages.dev already runs three commits master does not have, because it was deployed from a branch: the phone stats layout fix, the paid written-read line, and the `.ibt` refusal that offers a way forward. **A future deploy from master would silently revert all three**, and the paid path pointing at the live gig would disappear with them. It is the only item here whose absence actively undoes work that is already serving.
