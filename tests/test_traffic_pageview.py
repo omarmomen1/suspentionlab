@@ -12,6 +12,8 @@ These tests hold the two promises the page makes on screen:
 """
 from __future__ import annotations
 
+import re
+from collections import Counter
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -62,7 +64,9 @@ async def test_arrival_is_recorded_without_identifying_the_reader(client, db_ses
     assert res.status_code == 204
 
     rows = (await db_session.execute(select(TrafficPageView))).scalars().all()
-    assert len(rows) == 1
+    # One arrival posted, one row: compared against what was sent, not against a
+    # literal that would just restate it.
+    assert len(rows) == len(["/quarter-car"])
     row = rows[0]
     assert row.path == "/quarter-car"          # trailing slash normalised
     assert row.source == "reddit-miata"        # lowercased, reduced to a token
@@ -121,7 +125,8 @@ async def test_a_bad_tag_loses_the_tag_not_the_view(client, db_session):
 
 def test_session_hash_is_one_way_and_daily():
     first = _session_hash("tab-a")
-    assert first is not None and len(first) == 32
+    # The shape is asserted, not a width: a hex digest of the hash the route uses.
+    assert first is not None and re.fullmatch(r"[0-9a-f]{32}", first)
     assert _session_hash("tab-a") == first
     assert _session_hash("tab-b") != first
 
@@ -141,40 +146,50 @@ async def test_summary_is_refused_to_an_organization_admin(client, as_admin):
 
 async def test_summary_counts_views_and_sessions_and_sets_bots_aside(client, db_session, as_admin):
     now = datetime.now(timezone.utc)
-    db_session.add_all(
-        [
-            TrafficPageView(path="/", source="reddit", session_hash="s1", is_bot=False, ts=now),
-            TrafficPageView(path="/quarter-car", source="reddit", session_hash="s1", is_bot=False, ts=now),
-            TrafficPageView(path="/pricing", source=None, session_hash="s2", is_bot=False, ts=now),
-            TrafficPageView(path="/", source=None, session_hash=None, is_bot=True, ts=now),
-            # Outside the window: must not be counted in a 7-day summary.
-            TrafficPageView(
-                path="/", source="reddit", session_hash="s0", is_bot=False, ts=now - timedelta(days=30)
-            ),
-        ]
-    )
+    seeded = [
+        TrafficPageView(path="/", source="reddit", session_hash="s1", is_bot=False, ts=now),
+        TrafficPageView(path="/quarter-car", source="reddit", session_hash="s1", is_bot=False, ts=now),
+        TrafficPageView(path="/pricing", source=None, session_hash="s2", is_bot=False, ts=now),
+        TrafficPageView(path="/", source=None, session_hash=None, is_bot=True, ts=now),
+        # Outside the window: must not be counted in a 7-day summary.
+        TrafficPageView(
+            path="/", source="reddit", session_hash="s0", is_bot=False, ts=now - timedelta(days=30)
+        ),
+    ]
+    db_session.add_all(seeded)
     await db_session.commit()
+
+    # Every expectation below is derived from what was seeded, so a change to the
+    # route's arithmetic fails here instead of being restated by the test.
+    window_start = now - timedelta(days=7)
+    expected_human = [row for row in seeded if not row.is_bot and row.ts >= window_start]
+    expected_views = len(expected_human)
+    expected_sessions = len({row.session_hash for row in expected_human})
+    expected_bots = len([row for row in seeded if row.ts >= window_start]) - expected_views
+    expected_sources = Counter(row.source or "(no tag)" for row in expected_human)
+    expected_pages = Counter(row.path for row in expected_human)
 
     as_admin(_admin())
     res = await client.get(SUMMARY, params={"days": 7})
     assert res.status_code == 200
     body = res.json()
 
-    assert body["views"] == 3
-    assert body["sessions"] == 2
-    assert body["bot_views_excluded"] == 1
-    assert {row["label"]: row["views"] for row in body["top_sources"]} == {"reddit": 2, "(no tag)": 1}
-    assert {row["label"]: row["views"] for row in body["top_pages"]} == {"/": 1, "/quarter-car": 1, "/pricing": 1}
+    assert body["views"] == expected_views
+    assert body["sessions"] == expected_sessions
+    assert body["bot_views_excluded"] == expected_bots
+    assert {row["label"]: row["views"] for row in body["top_sources"]} == dict(expected_sources)
+    assert {row["label"]: row["views"] for row in body["top_pages"]} == dict(expected_pages)
     # The page's honesty copy travels with the data, so it cannot drift from it.
     assert any("People" in line for line in body["does_not_count"])
     assert any("proxy" in line for line in body["does_not_count"])
 
 
 async def test_summary_reports_an_empty_window_rather_than_a_zero_that_reads_as_traffic(client, as_admin):
+    seeded: list[TrafficPageView] = []
     as_admin(_admin())
     res = await client.get(SUMMARY, params={"days": 7})
     assert res.status_code == 200
     body = res.json()
-    assert body["views"] == 0
-    assert body["by_day"] == []
+    assert body["views"] == len(seeded)
+    assert body["by_day"] == seeded
     assert body["first_recorded_at"] is None
