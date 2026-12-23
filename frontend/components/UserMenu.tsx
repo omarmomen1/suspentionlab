@@ -2,7 +2,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import Link from "next/link";
-import { Settings, LogOut, CreditCard, Key, ChevronDown, ShieldCheck } from "lucide-react";
+import { Settings, LogOut, CreditCard, Key, ChevronDown, ShieldCheck, Activity } from "lucide-react";
 import { planDisplayName } from "../lib/planNames";
 
 const PLAN_STYLES: Record<string, string> = {
@@ -161,6 +161,11 @@ export default function UserMenu() {
               { href: "/settings#billing",  icon: CreditCard,  label: "Billing & Plan" },
               { href: "/settings#api-keys", icon: Key,         label: "API Keys"       },
               { href: "/audit",             icon: ShieldCheck, label: "Audit Ledger"   },
+              /* Site traffic is the owner's alone. The entry does not exist for any
+                 other account, and the API refuses them even if they reach the URL. */
+              ...(user.is_admin
+                ? [{ href: "/admin/traffic", icon: Activity, label: "Traffic" }]
+                : []),
             ].map((item) => {
               const Icon = item.icon;
               return (

@@ -162,6 +162,12 @@ class Settings(BaseSettings):
     rate_limit_refresh: str = "60/minute"
     rate_limit_session: str = "300/minute"
     rate_limit_auth: str = "120/minute"
+    #: Page-view beacon. The limiter keys an unauthenticated request on
+    #: request.client.host, and every arrival reaches the API through the studio's
+    #: proxy, so this ceiling is GLOBAL, not per visitor: 120/minute would have
+    #: dropped real arrivals and shown a smaller number than the truth. It is set
+    #: far above plausible traffic and exists only so a script cannot fill the table.
+    rate_limit_pageview: str = "1200/minute"
 
     gumroad_product_permalink: str = "suspensionlab-pro"
     # Gumroad cannot convert a one-time product into a membership product, so
