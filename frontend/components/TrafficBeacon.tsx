@@ -7,9 +7,10 @@ import { buildPageViewPayload, getOrCreateSessionId, sendPageView, shouldTrackPa
 /**
  * Reports one page view per arrival to the admin traffic page.
  *
- * Mounted once in the root layout. It renders nothing, sets no cookie, keeps no
- * identifier beyond a tab-scoped random id in sessionStorage, and skips the
- * telemetry page entirely.
+ * Rendered by <TrafficBeaconGate>, which decides whether this page is counted
+ * at all; on an excluded path this component is never mounted. It renders
+ * nothing, sets no cookie and keeps no identifier beyond a tab-scoped random id
+ * in sessionStorage.
  */
 export default function TrafficBeacon() {
   const pathname = usePathname();
