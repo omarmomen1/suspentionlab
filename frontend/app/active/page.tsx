@@ -258,6 +258,7 @@ function ActiveSuspensionDashboard() {
           </p>
         </VerdictRail>
       }
+      cockpitEmpty="No numbers yet. Run Skyhook to fill the cockpit."
       numbersColumn={{ rows, title: "Numbers" }}
       footer={{ runAt, acceptance: null }}
       mode={layers.mode}

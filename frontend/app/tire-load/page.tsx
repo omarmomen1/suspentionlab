@@ -142,6 +142,7 @@ export default function TireLoadPage() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Plot the sensitivity to fill the cockpit."
       numbersColumn={res && req ? { rows } : undefined}
       footer={{ build: "tyre-load-sensitivity service", runAt: ranAt, acceptance: null }}
       inventory={TIRE_LOAD_INVENTORY}

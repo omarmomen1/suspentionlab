@@ -294,6 +294,7 @@ function ExperimentContent() {
           ) : null}
         </>
       }
+      cockpitEmpty="No numbers yet. Run the experiment to fill the cockpit."
       numbersColumn={{
         rows: [
           { label: "Parameter", value: selectedParamConfig.label },

@@ -292,6 +292,7 @@ function YawDynamicsDashboard() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Compute the MMM diagram to fill the cockpit."
       numbersColumn={{
         note: hasRun ? undefined : "Not run yet. The numbers appear after a solve; the inputs below are live now.",
         rows,

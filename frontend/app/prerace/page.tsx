@@ -221,6 +221,7 @@ export default function PreRacePage() {
           </StudioCard>
         </>
       ) : undefined}
+      cockpitEmpty="No numbers yet. Build a brief to fill the cockpit."
       numbersColumn={rows.length ? { rows, title: "Setup (candidate)" } : undefined}
       footer={{ runAt, acceptance: null }}
       mode={layers.mode}
