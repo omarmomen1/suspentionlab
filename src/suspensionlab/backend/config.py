@@ -150,6 +150,15 @@ class Settings(BaseSettings):
     rate_limit_simulate: str = "300/minute"
     rate_limit_checkout: str = "10/minute"
     rate_limit_login: str = "15/minute"
+    # Auth limits are per account, not per address: sixteen people signing up from one
+    # address is a normal morning, sixteen attempts on one account is an attack, and one
+    # address window cannot tell those apart at any number. The address limiters stay as
+    # flood brakes only, at numbers a busy morning cannot reach.
+    rate_limit_login_account: str = "10/15minute"
+    rate_limit_reset_account: str = "5/15minute"
+    rate_limit_register_account: str = "3/15minute"
+    rate_limit_auth_ip: str = "200/minute"
+    rate_limit_register_ip: str = "60/minute"
     rate_limit_refresh: str = "60/minute"
     rate_limit_session: str = "300/minute"
     rate_limit_auth: str = "120/minute"
