@@ -151,6 +151,9 @@ async def test_summary_counts_views_and_sessions_and_sets_bots_aside(client, db_
         TrafficPageView(path="/quarter-car", source="reddit", session_hash="s1", is_bot=False, ts=now),
         TrafficPageView(path="/pricing", source=None, session_hash="s2", is_bot=False, ts=now),
         TrafficPageView(path="/", source=None, session_hash=None, is_bot=True, ts=now),
+        # A crawler that did carry a tab id: it must not become a session on the
+        # card, which is why the session count carries the same filter as the views.
+        TrafficPageView(path="/", source=None, session_hash="bot-tab", is_bot=True, ts=now),
         # Outside the window: must not be counted in a 7-day summary.
         TrafficPageView(
             path="/", source="reddit", session_hash="s0", is_bot=False, ts=now - timedelta(days=30)
@@ -182,6 +185,23 @@ async def test_summary_counts_views_and_sessions_and_sets_bots_aside(client, db_
     # The page's honesty copy travels with the data, so it cannot drift from it.
     assert any("People" in line for line in body["does_not_count"])
     assert any("proxy" in line for line in body["does_not_count"])
+
+
+def test_pageview_ceiling_is_set_above_plausible_traffic():
+    """The ceiling is global, so it must never be the thing that loses an arrival.
+
+    An unauthenticated request is limited on request.client.host, and every
+    arrival reaches the API through the studio's proxy, so one ceiling is shared
+    by every visitor. An arrival it refuses is an arrival the page silently
+    under-counts, which is the one failure this dashboard must not have.
+    """
+    from suspensionlab.backend.config import settings
+    from suspensionlab.backend.security.rate_limit import parse_rate_limit
+
+    count, window_seconds = parse_rate_limit(settings.rate_limit_pageview)
+    assert count / window_seconds >= 10, (
+        "the page-view ceiling is shared by every visitor; keep it far above a busy second"
+    )
 
 
 async def test_summary_reports_an_empty_window_rather_than_a_zero_that_reads_as_traffic(client, as_admin):

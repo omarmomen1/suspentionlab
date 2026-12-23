@@ -238,11 +238,22 @@ async def traffic_summary(
         await db.execute(
             select(
                 func.count().label("all_rows"),
-                func.count(distinct(TrafficPageView.session_hash)).label("sessions"),
                 func.min(TrafficPageView.ts).label("first_ts"),
             ).where(TrafficPageView.ts >= since)
         )
     ).one()
+
+    # Sessions are tabs that read a page, so a crawler's tab is not one of them.
+    # Counted with the same filter as the views above, never from the unfiltered
+    # rows: a bot that carried a tab id would otherwise be a session on the card.
+    session_count = (
+        await db.execute(
+            select(func.count(distinct(TrafficPageView.session_hash))).where(
+                TrafficPageView.ts >= since,
+                TrafficPageView.is_bot.is_(False),
+            )
+        )
+    ).scalar()
 
     human_rows = sum(row[1] for row in by_day_rows)
     bot_rows = int(totals.all_rows or 0) - human_rows
@@ -251,7 +262,7 @@ async def traffic_summary(
         window_days=days,
         generated_at=datetime.now(timezone.utc).isoformat(),
         views=human_rows,
-        sessions=int(totals.sessions or 0),
+        sessions=int(session_count or 0),
         bot_views_excluded=max(bot_rows, 0),
         first_recorded_at=totals.first_ts.isoformat() if totals.first_ts else None,
         by_day=[
@@ -270,6 +281,7 @@ async def traffic_summary(
             "Visitors' addresses. The address our servers see is Render's proxy, not the reader, so none is recorded and none is shown. The audit log's address column has the same problem and is not used by this page.",
             "Referrers other than the tag. Our stack captures no referrer header, so an untagged arrival from a forum reads as (no tag).",
             "Crawlers and automation, counted separately and left out of every number above.",
+            "A number nobody can inflate. The endpoint that records an arrival answers any browser, so a script could post arrivals that never happened. Read the figures as a guide to what is being read, not as an audited count, and nothing is priced or billed from them.",
             "Anything before this shipped. Render's free plan keeps no request logs, so the record starts at the first deploy that carried this code.",
         ],
     )
