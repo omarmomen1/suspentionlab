@@ -69,6 +69,23 @@ Each arrived as a git bundle plus a patch from another agent's workspace, and ea
 - **#820 `premium/navbar-flat`** - **`0f5a6b92`**, one line in `Navbar.tsx`: the glass bar becomes `bg-carbon border-b border-hairline`. Both tokens exist in `frontend/app/globals.css`, and both are used widely on master, so neither is a class that silently does nothing. What moves is opacity (95% to fully opaque) and the loss of the blur; the border colour is unchanged at 0.08 alpha.
 - **#821 `premium/polish`** - **`a3c854aa`**, three files, five lines. **Not mergeable as it stands, and not merged.** `billing: "/ mo"` on the Pro card renders "$79 / mo" beside the price, which is the claim `frontend/tests/pricingHasNoMonthlyClaim.test.ts` exists to prevent (added `5f856050`, 15 December, because nothing in the Gumroad routes enforces an expiry). The guard asserts three literals and `"/ mo"` matches none of them, so it stays green while the claim returns. The landing copy change also turns `frontend/tests/uiV2Phase1.test.ts` red, which asserts the page still contains "401 auth_required" - measured at this head, 1 failed and 30 passed. Main's ruling: the pricing line is reverted on the branch and a corrected bundle is coming; **do not merge #821 until it arrives**.
 
+### 23 December, 07:20: the meter decides it - nothing merges before 1 January
+
+**Three build minutes left on the December allowance, and it resets on 1 January.** Main's ruling
+on that figure: **nothing merges until the reset unless he says otherwise.** That settles the
+question the earlier sections left open. The queue is parked, not stalled: every item is verified
+as far as verification goes without a deploy, and each one waits for the month.
+
+**#821 `premium/polish` is parked with one change owed.** The corrected bundle (`ed6501c3`, three
+commits) reverted the Pro cadence and moved the landing-copy guard test. The reverted line was the
+important part: `billing: "/ mo"` had put "$79 / mo" beside the price, which is the claim
+`frontend/tests/pricingHasNoMonthlyClaim.test.ts` exists to prevent. The remaining objection is
+narrower - the moved guard now also asserts `not.toContain("401 auth_required")`, and the status
+code it forbids is still the truth (`security/auth.py:601` still raises it). Dropping a true
+statement from the copy is a legitimate choice about jargon; forbidding the string in a test locks
+the vaguer wording in and would fail a future edit that restored an accurate, specific message.
+Main has asked for that clause to come out before it merges.
+
 ### Merge order as of 23 December (this supersedes the order below, which is kept as written)
 
 1. **#817** `ci/severity-gate-and-accepted-advisories` - **`22a5d7d7`** - the gate fix above, on his
