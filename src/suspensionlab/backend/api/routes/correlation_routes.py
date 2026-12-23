@@ -244,11 +244,9 @@ async def detect_events_endpoint(
     """
     try:
         events = await bounded_run(
-            functools.partial(
-                detect_all_vehicle_dynamics_events,
-                req.telemetry_data,
-                channel_units=req.channel_units,
-            )
+            detect_all_vehicle_dynamics_events,
+            req.telemetry_data,
+            channel_units=req.channel_units,
         )
 
         # Wave 5A: return the FULL sampled (ay, ax) point cloud for the G-G
