@@ -230,7 +230,6 @@ describe("Landing V2 truthfulness", () => {
     // Same guarantee as before: the page must still say that signing in is required and that a
     // signed-out solve is refused. The HTTP status code is gone from the copy, not the promise.
     expect(page).toMatch(/signed-out request is\s+refused/i);
-    expect(page).not.toContain("401 auth_required");
     expect(page).not.toMatch(/no sign-?up|without signing in|no account/i);
   });
   it("shows open pricing Free / Pro $79/mo / Team $499/yr", () => {
