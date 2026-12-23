@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState, useEffect } from "react";
+import PlanGate from "../../components/PlanGate";
+import { humanError, planRefusal } from "../../lib/planRefusal";
 import {
   Activity,
   AlertTriangle,
@@ -57,9 +59,10 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   engineering_decision: "Decision Record",
 };
 
-const LIME = "text-[#C8F04B]";
+
+const LIME = "text-signal";
 const pill = (ok: boolean) =>
-  ok ? "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]" : "border-hairline bg-carbon text-gray-300";
+  ok ? "border-signal/40 bg-signal/10 text-signal" : "border-hairline bg-carbon text-gray-300";
 
 export default function TimelinePage() {
   const { vehicle } = useWorkspace();
@@ -89,6 +92,9 @@ export default function TimelinePage() {
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
   const [loadError, setLoadError] = useState<string | null>(null);
+  // This route needs Enterprise. Pinned here on purpose rather than derived: the page knows
+  // its own requirement, and the API body is only trusted for naming it when it does.
+  const [refusal, setRefusal] = useState<ReturnType<typeof planRefusal>>(null);
   const loadData = async () => {
     setLoading(true);
     setLoadError(null);
@@ -123,7 +129,9 @@ export default function TimelinePage() {
     } catch (err: any) {
       errs.push(err?.message || "request failed");
     } finally {
-      setLoadError(errs.length ? errs.join(" | ") : null);
+      const joined = errs.length ? errs.join(" | ") : null;
+      setLoadError(joined);
+      setRefusal(joined ? planRefusal(joined, "ENTERPRISE") : null);
       setLoading(false);
     }
   };
@@ -183,8 +191,22 @@ export default function TimelinePage() {
   const feedPanel = (
     <div>
       <div className="mb-3 text-xs text-gray-400 font-mono">Displaying <strong className="text-white">{shownEvents.length}</strong> of {events.length} authenticated events</div>
-      {loadError && <p role="alert" className="mb-3 rounded border border-red-500/40 bg-panel p-2 text-xs text-red-300">Could not load: {loadError}</p>}
-      {shownEvents.length === 0 && !loading && !loadError && <p className="text-xs text-gray-400">No events recorded.</p>}
+      {refusal ? (
+        <div className="mb-3 space-y-2">
+          {refusal.reason === "trial_expired" && (
+            <p className="rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200">
+              Your evaluation period has ended. Engineering history and decision records are part of the{" "}
+              {refusal.plan === "ENTERPRISE" ? "Enterprise" : "Pro"} plan.
+            </p>
+          )}
+          <PlanGate required={refusal.plan} feature="Engineering history and decision records">
+            <span />
+          </PlanGate>
+        </div>
+      ) : loadError ? (
+        <p role="alert" className="mb-3 rounded border border-red-500/40 bg-panel p-2 text-xs text-red-300">Could not load: {humanError(loadError)}</p>
+      ) : null}
+      {shownEvents.length === 0 && !loading && !refusal && !loadError && <p className="text-xs text-gray-400">No events recorded.</p>}
       <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-2.5 before:top-3 before:w-0.5 before:bg-white/10">
         {shownEvents.map((ev) => {
           const isExpanded = expandedEventId === ev.id;

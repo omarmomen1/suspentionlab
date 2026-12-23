@@ -64,7 +64,7 @@ export default function ComparePanel({ current }: ComparePanelProps) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={false}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-line
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors"
       >
         <SplitSquareHorizontal size={13} className="text-[#0af]" /> Compare
@@ -101,11 +101,11 @@ export default function ComparePanel({ current }: ComparePanelProps) {
     <div
       role="region"
       aria-label="Setup Comparison Panel"
-      className="fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] bg-[#0a0a0c] border-l border-[#1e1e1e]
+      className="fixed inset-y-0 right-0 z-40 w-full sm:w-[440px] bg-[#0a0a0c] border-l border-line-soft
       flex flex-col shadow-2xl"
     >
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-[#1e1e1e] shrink-0">
+      <div className="flex items-center justify-between px-5 py-3 border-b border-line-soft shrink-0">
         <div className="flex items-center gap-2">
           <SplitSquareHorizontal size={14} className="text-[#0af]" />
           <span className="text-sm font-semibold text-white">Comparison Mode</span>
@@ -121,7 +121,7 @@ export default function ComparePanel({ current }: ComparePanelProps) {
       </div>
 
       {/* Set Baseline */}
-      <div className="px-5 py-3 border-b border-[#1e1e1e] shrink-0">
+      <div className="px-5 py-3 border-b border-line-soft shrink-0">
         {!baseline ? (
           <div className="text-center py-2">
             <p className="text-xs text-zinc-300 mb-2">Run a simulation first, then pin it as the baseline.</p>
@@ -132,7 +132,7 @@ export default function ComparePanel({ current }: ComparePanelProps) {
               📌 Pin Current as Baseline
             </button>
             <p className="text-xs text-zinc-400 my-3">— OR —</p>
-            <label className="px-4 py-1.5 bg-[#141416] border border-[#252525] text-gray-300 text-xs font-bold
+            <label className="px-4 py-1.5 bg-[#141416] border border-line text-gray-300 text-xs font-bold
                 rounded-lg hover:bg-[#1e1e20] transition-colors cursor-pointer inline-flex items-center gap-1.5">
               <Upload size={13} /> Import CSV Telemetry
               <input type="file" accept=".csv" className="hidden" onChange={(e) => {

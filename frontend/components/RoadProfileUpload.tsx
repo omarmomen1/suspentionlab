@@ -148,7 +148,7 @@ export default function RoadProfileUpload({ onLoad, onClear, loaded }: RoadProfi
           cursor-pointer transition-all ${
           dragging
             ? "border-signal/60 bg-signal/5"
-            : "border-[#252525] hover:border-[#3a3a3a] bg-[#0d0d0f]"
+            : "border-line hover:border-[#3a3a3a] bg-surface-sunken"
         }`}
       >
         <Upload size={20} className={dragging ? "text-signal" : "text-gray-400"} />

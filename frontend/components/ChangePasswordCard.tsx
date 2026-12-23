@@ -117,8 +117,8 @@ export default function ChangePasswordCard() {
   const [changed, setChanged] = useState<string | null>(null);
 
   const fieldClass = (field: ChangePasswordProblem["field"]) =>
-    `w-full px-3 py-2 rounded-lg bg-[#0d0d0f] border text-sm text-white placeholder:text-zinc-600 focus:outline-none ${
-      problem?.field === field ? "border-red-500/60" : "border-[#252525] focus:border-signal/50"
+    `w-full px-3 py-2 rounded-lg bg-surface-sunken border text-sm text-white placeholder:text-zinc-600 focus:outline-none ${
+      problem?.field === field ? "border-red-500/60" : "border-line focus:border-signal/50"
     }`;
 
   async function onSubmit(e: React.FormEvent) {
@@ -173,7 +173,7 @@ export default function ChangePasswordCard() {
   }
 
   return (
-    <div data-testid="change-password" className="p-4 rounded-xl bg-[#0d0d0f] border border-[#1e1e1e]">
+    <div data-testid="change-password" className="p-4 rounded-xl bg-surface-sunken border border-line-soft">
       <p className="text-xs font-bold text-white uppercase tracking-wider m-0">Change password</p>
       <p className="text-xs text-zinc-400 mt-1 mb-3 max-w-md">
         Changing it ends every session on this account, so anything else signed in has to sign in again.

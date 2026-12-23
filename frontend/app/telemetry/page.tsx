@@ -58,7 +58,7 @@ function StatusPill({ status }: { status?: string | null }) {
   const ok = status === "ACCEPTED";
   const warn = status === "ACCEPTED_WITH_WARNINGS";
   const cls = ok
-    ? "bg-[#C8F04B]/10 text-[#C8F04B] border-[#C8F04B]/40"
+    ? "bg-signal/10 text-signal border-signal/40"
     : warn
     ? "bg-panel text-gray-100 border-signal"
     : "bg-red-500/10 text-red-300 border-red-500/40";
@@ -436,6 +436,7 @@ export default function TelemetrySessionsPage() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Choose a CSV and analyse it to fill the cockpit."
       numbersColumn={col.length ? { rows: col, title: "Session numbers" } : undefined}
       mode={layers.mode}
       onModeChange={layers.setMode}

@@ -249,7 +249,7 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-line
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors"
       >
         <History size={13} aria-hidden="true" /> History
@@ -266,10 +266,10 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
           role="dialog"
           aria-modal="true"
           aria-label="Simulation History"
-          className="absolute top-full mt-2 left-0 z-50 w-[340px] max-w-[calc(100vw-2rem)] bg-[#0d0d0f]
-          border border-[#252525] rounded-xl shadow-2xl overflow-hidden"
+          className="absolute top-full mt-2 left-0 z-50 w-[340px] max-w-[calc(100vw-2rem)] bg-surface-sunken
+          border border-line rounded-xl shadow-2xl overflow-hidden"
         >
-          <div className="flex items-center justify-between px-4 py-2.5 border-b border-[#1e1e1e]">
+          <div className="flex items-center justify-between px-4 py-2.5 border-b border-line-soft">
             <h3 className="text-xs font-bold text-white">Simulation History</h3>
             <div className="flex items-center gap-3">
               {history.length > 0 && (
@@ -295,7 +295,7 @@ export default function SimHistory({ storageKey, onRestore, renderParams }: SimH
           {/* The panel is the surface that lies by omission: a heading that says History reads as
               account history to anyone who has used a real tool. One line says whose list this is,
               and when the entries were written by someone else it says whose they are. */}
-          <div className="border-b border-[#1e1e1e] bg-[#111113] px-4 py-2 space-y-1">
+          <div className="border-b border-line-soft bg-[#111113] px-4 py-2 space-y-1">
             <p
               data-testid="sim-history-browser-local"
               className="text-xs leading-snug text-zinc-400"

@@ -359,7 +359,7 @@ export default function CommandCenterWorkspace() {
 
               <Link
                 href="/investigate"
-                className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(200,240,75,0.25)]"
+                className="px-4 py-2 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5"
               >
                 <span>Investigation Room</span>
                 <ArrowRight size={14} />
@@ -771,7 +771,7 @@ export default function CommandCenterWorkspace() {
               </span>
               <button
                 onClick={() => setIsCreateModalOpen(true)}
-                className="px-3.5 py-1.5 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 shadow-[0_0_15px_rgba(200,240,75,0.25)] cursor-pointer"
+                className="px-3.5 py-1.5 rounded-xl bg-signal text-carbon font-bold font-mono text-xs hover:brightness-110 transition-all flex items-center gap-1.5 cursor-pointer"
               >
                 <Plus size={13} />
                 <span>NEW ENGINEERING QUESTION</span>
@@ -832,7 +832,7 @@ export default function CommandCenterWorkspace() {
                 href={step.href}
                 className={`p-3 rounded-2xl border transition-all flex flex-col justify-between ${
                   step.active
-                    ? "bg-black/30 border-signal/50 shadow-[0_0_15px_rgba(168,85,247,0.2)]"
+                    ? "bg-black/30 border-signal/50"
                     : "bg-white/[0.02] border-white/[0.06] hover:border-signal/40 hover:bg-white/[0.04]"
                 }`}
               >

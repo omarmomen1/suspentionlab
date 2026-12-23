@@ -100,7 +100,7 @@ export default function TraceManager({ currentResult, currentParams, traces, set
   if (!open) {
     return (
       <button onClick={() => setOpen(true)}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-line
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors">
         <SplitSquareHorizontal size={13} className="text-[#0af]" />
         Traces {traces.length > 0 && <span className="ml-1 bg-[#0af]/20 text-[#0af] px-1.5 py-0.5 rounded-full text-xs font-bold">{traces.length}</span>}
@@ -139,10 +139,10 @@ export default function TraceManager({ currentResult, currentParams, traces, set
   };
 
   return (
-    <div className="fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] bg-[#0a0a0c] border-l border-[#1e1e1e]
+    <div className="fixed inset-y-0 right-0 z-40 w-full sm:w-[340px] bg-[#0a0a0c] border-l border-line-soft
       flex flex-col shadow-2xl">
       {/* Header */}
-      <div className="flex items-center justify-between px-5 py-3 border-b border-[#1e1e1e] shrink-0">
+      <div className="flex items-center justify-between px-5 py-3 border-b border-line-soft shrink-0">
         <div className="flex items-center gap-2">
           <SplitSquareHorizontal size={14} className="text-[#0af]" />
           <span className="text-sm font-semibold text-white">Trace Manager</span>
@@ -157,7 +157,7 @@ export default function TraceManager({ currentResult, currentParams, traces, set
         </button>
       </div>
 
-      <div className="p-4 border-b border-[#1e1e1e] shrink-0 flex flex-col gap-2">
+      <div className="p-4 border-b border-line-soft shrink-0 flex flex-col gap-2">
         <button onClick={pinCurrent} disabled={!currentResult}
           className="w-full px-4 py-2 bg-[#0af]/10 border border-[#0af]/20 text-[#0af] text-xs font-bold
             rounded-lg hover:bg-[#0af]/20 transition-colors disabled:opacity-40">
@@ -166,11 +166,11 @@ export default function TraceManager({ currentResult, currentParams, traces, set
         <div className="flex gap-2">
           <button onClick={() => setDeltaMode(!deltaMode)} disabled={traces.length === 0}
             className={`flex-1 px-3 py-1.5 border text-xs font-bold rounded-lg transition-colors disabled:opacity-40
-              ${deltaMode ? 'bg-[#ff3366]/20 border-[#ff3366]/30 text-[#ff3366]' : 'bg-[#141416] border-[#252525] text-gray-300 hover:text-white'}`}>
+              ${deltaMode ? 'bg-[#ff3366]/20 border-[#ff3366]/30 text-[#ff3366]' : 'bg-[#141416] border-line text-gray-300 hover:text-white'}`}>
             {deltaMode ? 'Δ Curves Active' : 'Show Δ Curves'}
           </button>
           <button onClick={exportAllTraces} disabled={!currentResult && traces.length === 0}
-            className="px-3 py-1.5 bg-[#141416] border border-[#252525] text-gray-300 text-xs font-bold
+            className="px-3 py-1.5 bg-[#141416] border border-line text-gray-300 text-xs font-bold
               rounded-lg hover:text-white transition-colors disabled:opacity-40" title="Export All Traces JSON">
             Export
           </button>
@@ -183,8 +183,8 @@ export default function TraceManager({ currentResult, currentParams, traces, set
         )}
         
         {traces.map(t => (
-          <div key={t.id} className="bg-[#141416] border border-[#252525] rounded-xl p-3 flex flex-col gap-2">
-            <div className="flex items-center justify-between gap-2 border-b border-[#1e1e1e] pb-2">
+          <div key={t.id} className="bg-[#141416] border border-line rounded-xl p-3 flex flex-col gap-2">
+            <div className="flex items-center justify-between gap-2 border-b border-line-soft pb-2">
               <div className="flex items-center gap-2 flex-1 min-w-0">
                 <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: t.color }} />
                 {editingId === t.id ? (
@@ -194,7 +194,7 @@ export default function TraceManager({ currentResult, currentParams, traces, set
                     onChange={(e) => setEditName(e.target.value)}
                     onBlur={() => saveName(t.id)}
                     onKeyDown={(e) => e.key === "Enter" && saveName(t.id)}
-                    className="bg-[#0d0d0f] border border-[#2a2a2a] rounded px-1.5 py-0.5 text-xs text-white w-full focus:outline-none focus:border-[#0af]"
+                    className="bg-surface-sunken border border-[#2a2a2a] rounded px-1.5 py-0.5 text-xs text-white w-full focus:outline-none focus:border-[#0af]"
                   />
                 ) : (
                   <span className="text-xs font-semibold text-gray-300 truncate cursor-pointer hover:text-white transition-colors" onClick={() => startEditing(t)}>

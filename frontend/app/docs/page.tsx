@@ -51,13 +51,13 @@ export default function DocsPage() {
             ))}
           </nav>
           <Link href="/docs/aero-model"
-            className="mt-6 block p-3 bg-[#111113] border border-[#1e1e1e] rounded-xl hover:border-[#333] transition-colors">
+            className="mt-6 block p-3 bg-[#111113] border border-line-soft rounded-xl hover:border-[#333] transition-colors">
             <p className="text-xs font-bold text-white">Aero model disclosure</p>
             <p className="mt-1 text-xs text-zinc-400 leading-relaxed">
               What the aero model evaluates, and what its numbers may not be claimed to be.
             </p>
           </Link>
-          <div className="mt-8 p-3 bg-[#111113] border border-[#1e1e1e] rounded-xl">
+          <div className="mt-8 p-3 bg-[#111113] border border-line-soft rounded-xl">
             <p className="text-xs text-zinc-300 mb-2">Need more help?</p>
             <a href="mailto:omarmomen685@gmail.com"
               className="inline-flex items-center gap-2 px-6 py-3 bg-[#1e1e20] border border-[#333] text-sm font-medium text-white rounded-xl hover:bg-[#252528] transition-colors">
@@ -89,7 +89,7 @@ export default function DocsPage() {
                 { step: "2", title: "Select a road profile", desc: "Choose from Step, Sine, Pothole, Random (ISO 8608), or Impulse. Or upload your own CSV measured data." },
                 { step: "3", title: "Run & analyse",         desc: "Click Run Solver. The RK45 ODE engine returns results in <1 second. Check the KPI ribbon and plots." },
               ].map((s) => (
-                <div key={s.step} className="bg-[#111113] border border-[#1e1e1e] rounded-xl p-5">
+                <div key={s.step} className="bg-[#111113] border border-line-soft rounded-xl p-5">
                   <div className="w-7 h-7 rounded-full bg-signal/10 text-signal text-xs font-bold
                     flex items-center justify-center mb-3">
                     {s.step}
@@ -106,10 +106,10 @@ export default function DocsPage() {
             <h2 className="text-2xl font-semibold text-white mb-6 flex items-center gap-2">
               <Settings2 size={20} className="text-signal" /> Input Parameters
             </h2>
-            <div className="overflow-hidden rounded-xl border border-[#1e1e1e]">
+            <div className="overflow-hidden rounded-xl border border-line-soft">
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="bg-[#111113] border-b border-[#1e1e1e]">
+                  <tr className="bg-[#111113] border-b border-line-soft">
                     <th className="px-5 py-3 text-left text-xs font-bold text-zinc-300 uppercase tracking-wider">Symbol</th>
                     <th className="px-5 py-3 text-left text-xs font-bold text-zinc-300 uppercase tracking-wider">Name</th>
                     <th className="px-5 py-3 text-left text-xs font-bold text-zinc-300 uppercase tracking-wider">Unit</th>
@@ -119,7 +119,7 @@ export default function DocsPage() {
                 </thead>
                 <tbody>
                   {PARAMS.map((p, i) => (
-                    <tr key={p.param} className={`border-b border-[#111113] ${i % 2 === 0 ? "bg-[#0a0a0c]" : "bg-[#0d0d0f]"}`}>
+                    <tr key={p.param} className={`border-b border-[#111113] ${i % 2 === 0 ? "bg-[#0a0a0c]" : "bg-surface-sunken"}`}>
                       <td className="px-5 py-3 font-mono text-signal text-xs font-bold">{p.param}</td>
                       <td className="px-5 py-3 text-white text-xs font-medium">{p.name}</td>
                       <td className="px-5 py-3 text-zinc-400 text-xs font-mono">{p.unit}</td>
@@ -139,7 +139,7 @@ export default function DocsPage() {
             </h2>
             <div className="space-y-4">
               {KPIs.map((kpi) => (
-                <div key={kpi.name} className="bg-[#111113] border border-[#1e1e1e] rounded-xl p-5 flex gap-5">
+                <div key={kpi.name} className="bg-[#111113] border border-line-soft rounded-xl p-5 flex gap-5">
                   <div className="shrink-0 w-28">
                     <p className="text-xs font-bold text-zinc-300 uppercase tracking-wider mb-1">Target</p>
                     <p className="text-xs font-bold text-emerald-400 font-mono">{kpi.good}</p>
@@ -184,7 +184,7 @@ export default function DocsPage() {
                   eqs: [] },
               ].map((m) => (
                 <Link key={m.name} href={m.href}
-                  className="bg-[#111113] border border-[#1e1e1e] rounded-xl p-5 hover:border-[#333] transition-colors group">
+                  className="bg-[#111113] border border-line-soft rounded-xl p-5 hover:border-[#333] transition-colors group">
                   <div className="flex items-center justify-between mb-2">
                     <h3 className="text-sm font-bold text-white">{m.name}</h3>
                     <div className="flex items-center gap-2">
@@ -227,7 +227,7 @@ export default function DocsPage() {
                 { method: "GET",  path: "/profiles",           desc: "List all vehicle profiles belonging to the authenticated user." },
                 { method: "POST", path: "/billing/checkout",   desc: "Create a Gumroad Checkout Session. Returns a URL to redirect the user to." },
               ].map((ep) => (
-                <div key={ep.path} className="flex gap-4 items-start bg-[#111113] border border-[#1e1e1e] rounded-xl px-5 py-3">
+                <div key={ep.path} className="flex gap-4 items-start bg-[#111113] border border-line-soft rounded-xl px-5 py-3">
                   <span className={`text-xs font-black tracking-wider px-2 py-1 rounded font-mono shrink-0 mt-0.5 ${
                     ep.method === "GET" ? "bg-blue-950 text-blue-400" : "bg-green-950 text-green-400"
                   }`}>
@@ -258,7 +258,7 @@ export default function DocsPage() {
                 { q: "What does the Motion Ratio (MR) do?",
                   a: "MR accounts for suspension geometry between the wheel and the spring/damper. An MR of 0.8 means the spring compresses 0.8 mm for every 1 mm of wheel travel. The effective spring rate at the wheel is k_s × MR²." },
               ].map((faq) => (
-                <div key={faq.q} className="border-b border-[#1e1e1e] pb-5">
+                <div key={faq.q} className="border-b border-line-soft pb-5">
                   <h3 className="text-sm font-semibold text-white mb-2">{faq.q}</h3>
                   <p className="text-sm text-zinc-400 leading-relaxed">{faq.a}</p>
                 </div>

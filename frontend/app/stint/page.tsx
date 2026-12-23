@@ -176,6 +176,7 @@ export default function StintPage() {
           <p className="text-xs text-gray-400">{o.stops_worth_it ? "Stopping pays on the rates you entered." : "A stop does not pay on the rates you entered."}</p>
         </VerdictRail>
       ) : undefined}
+      cockpitEmpty="No numbers yet. Build a stint plan to fill the cockpit."
       numbersColumn={result && rows.length > 0 ? { rows } : undefined}
       footer={{ runAt, acceptance: null }}
       mode={layers.mode}

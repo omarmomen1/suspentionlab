@@ -23,7 +23,7 @@ export function ParamSection({ title, children, defaultOpen = true }: { title: s
         onClick={() => setIsOpen(!isOpen)}
         aria-expanded={isOpen}
         aria-controls={sectionId}
-        className="w-full text-xs font-bold text-gray-400 uppercase tracking-[0.16em] pb-1.5 border-b border-[#1e1e1e] cursor-pointer hover:text-white transition-colors flex justify-between items-center text-left"
+        className="w-full text-xs font-bold text-gray-400 uppercase tracking-[0.16em] pb-1.5 border-b border-line-soft cursor-pointer hover:text-white transition-colors flex justify-between items-center text-left"
       >
         <span>{title}</span>
         <span aria-hidden="true" className="text-xs transform transition-transform duration-200" style={{ rotate: isOpen ? '0deg' : '-90deg' }}>▼</span>
@@ -166,7 +166,7 @@ export function ParameterInput({
               ? "border-red-500/50 focus:border-red-500 focus:ring-1 focus:ring-red-500/50 text-red-100"
               : pending
                 ? "border-amber-400/70 focus:border-amber-400 focus:ring-1 focus:ring-amber-400/50"
-                : "border-[#252525] focus:border-signal/60 focus:ring-1 focus:ring-signal/50"
+                : "border-line focus:border-signal/60 focus:ring-1 focus:ring-signal/50"
           }`}
         />
         {pending && (

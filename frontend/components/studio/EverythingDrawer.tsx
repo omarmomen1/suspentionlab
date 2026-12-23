@@ -61,7 +61,7 @@ export default function EverythingDrawer({
                       type="button"
                       aria-label={`${isPinned(pinned, item.id) ? "Unpin" : "Pin"} ${item.label}`}
                       onClick={() => onPin(item.id)}
-                      className="text-zinc-500 hover:text-[#C8F04B]"
+                      className="text-zinc-500 hover:text-signal"
                     >
                       {isPinned(pinned, item.id) ? <PinOff size={12} /> : <Pin size={12} />}
                     </button>

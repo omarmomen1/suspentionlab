@@ -795,7 +795,7 @@ export default function EvaluationPage() {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-3 border-t border-red-500/20 font-sans">
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#222]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#222]">
                 <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
                   <Gauge size={12} className="text-signal" /> CURRENT USAGE
                 </div>
@@ -806,7 +806,7 @@ export default function EvaluationPage() {
                 </div>
               </div>
 
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#222]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#222]">
                 <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
                   <CheckCircle2 size={12} className="text-signal" /> WHAT REMAINS AVAILABLE
                 </div>
@@ -822,7 +822,7 @@ export default function EvaluationPage() {
                 </ul>
               </div>
 
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#222]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#222]">
                 <div className="text-gray-400 font-bold uppercase tracking-wider text-xs mb-2 flex items-center gap-1.5">
                   <Mail size={12} className="text-signal" /> HOW TO REQUEST CONTINUATION
                 </div>
@@ -1445,7 +1445,7 @@ export default function EvaluationPage() {
             </button>
             <button
               onClick={() => setActiveTab("vehicle")}
-              className="px-5 py-2.5 bg-[#17171b] border border-[#26262a] text-xs font-bold rounded-xl hover:text-white flex items-center gap-2"
+              className="px-5 py-2.5 bg-surface-raised border border-[#26262a] text-xs font-bold rounded-xl hover:text-white flex items-center gap-2"
             >
               Step 3: Compare Setup A vs Setup B
             </button>
@@ -1476,27 +1476,27 @@ export default function EvaluationPage() {
             </div>
 
             <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-3 text-xs">
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-xs text-zinc-400 uppercase">Sprung Mass (Corner)</div>
                 <div className="text-base font-bold text-white mt-0.5">50.0 kg</div>
               </div>
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-xs text-zinc-400 uppercase">Unsprung Mass</div>
                 <div className="text-base font-bold text-white mt-0.5">10.5 kg</div>
               </div>
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-xs text-zinc-400 uppercase">Wheelbase</div>
                 <div className="text-base font-bold text-white mt-0.5">1,530 mm</div>
               </div>
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-xs text-zinc-400 uppercase">Track Width (F/R)</div>
                 <div className="text-base font-bold text-white mt-0.5">1200 / 1180 mm</div>
               </div>
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-xs text-zinc-400 uppercase">Weight Dist (F/R)</div>
                 <div className="text-base font-bold text-white mt-0.5">46% / 54%</div>
               </div>
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-xs text-zinc-400 uppercase">Motion Ratio</div>
                 <div className="text-base font-bold text-white mt-0.5">0.92</div>
               </div>
@@ -1521,7 +1521,7 @@ export default function EvaluationPage() {
                   <select
                     value={selectedSetupA}
                     onChange={(e) => setSelectedSetupA(e.target.value)}
-                    className="bg-[#17171b] border border-[#252528] rounded-lg px-2.5 py-1.5 text-white"
+                    className="bg-surface-raised border border-[#252528] rounded-lg px-2.5 py-1.5 text-white"
                   >
                     {setups.map((s) => (
                       <option key={s.id} value={s.name}>
@@ -1535,7 +1535,7 @@ export default function EvaluationPage() {
                   <select
                     value={selectedSetupB}
                     onChange={(e) => setSelectedSetupB(e.target.value)}
-                    className="bg-[#17171b] border border-[#252528] rounded-lg px-2.5 py-1.5 text-white"
+                    className="bg-surface-raised border border-[#252528] rounded-lg px-2.5 py-1.5 text-white"
                   >
                     {setups.map((s) => (
                       <option key={s.id} value={s.name}>
@@ -1550,7 +1550,7 @@ export default function EvaluationPage() {
             {/* Comparison Matrix Table */}
             <div className="overflow-x-auto border border-[#252528] rounded-xl">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#17171b] text-gray-400 font-mono text-xs uppercase border-b border-[#252528]">
+                <thead className="bg-surface-raised text-gray-400 font-mono text-xs uppercase border-b border-[#252528]">
                   <tr>
                     <th className="p-3">Parameter / KPI</th>
                     <th className="p-3 text-signal">{setupA?.name}</th>
@@ -1667,7 +1667,7 @@ export default function EvaluationPage() {
                   type="text"
                   value={hypothesisText}
                   onChange={(e) => setHypothesisText(e.target.value)}
-                  className="w-full bg-[#17171b] border border-[#252528] rounded-xl px-3.5 py-2.5 text-xs text-white"
+                  className="w-full bg-surface-raised border border-[#252528] rounded-xl px-3.5 py-2.5 text-xs text-white"
                 />
               </div>
 
@@ -1701,7 +1701,7 @@ export default function EvaluationPage() {
             {workspace?.experiment_history && workspace.experiment_history.length > 0 ? (
               <div className="space-y-4">
                 {workspace.experiment_history.map((exp) => (
-                  <div key={exp.id} className="bg-[#17171b] border border-[#252528] rounded-xl p-4 text-xs space-y-3">
+                  <div key={exp.id} className="bg-surface-raised border border-[#252528] rounded-xl p-4 text-xs space-y-3">
                     <div className="flex items-center justify-between">
                       <span className="font-mono font-bold text-signal">{exp.simulation_run_id}</span>
                       <span className="text-xs text-zinc-400">
@@ -1768,7 +1768,7 @@ export default function EvaluationPage() {
             <div className="pt-3 flex flex-wrap gap-3 border-t border-[#222]">
               <button
                 onClick={() => setActiveTab("vehicle")}
-                className="px-5 py-2.5 bg-[#17171b] border border-[#26262a] text-xs font-bold rounded-xl hover:text-white flex items-center gap-2 cursor-pointer"
+                className="px-5 py-2.5 bg-surface-raised border border-[#26262a] text-xs font-bold rounded-xl hover:text-white flex items-center gap-2 cursor-pointer"
               >
                 Next Step: Compare Setups A vs B <ArrowRight size={14} />
               </button>
@@ -1804,11 +1804,11 @@ export default function EvaluationPage() {
             </p>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs font-mono">
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-gray-400 text-xs uppercase font-bold">Objective 1</div>
                 <div className="text-white font-bold mt-1">Minimize RMS Body Acceleration (m/s²)</div>
               </div>
-              <div className="bg-[#17171b] p-3 rounded-xl border border-[#252528]">
+              <div className="bg-surface-raised p-3 rounded-xl border border-[#252528]">
                 <div className="text-gray-400 text-xs uppercase font-bold">Objective 2</div>
                 <div className="text-white font-bold mt-1">Minimize Peak Tire Load Variation (N)</div>
               </div>
@@ -1860,7 +1860,7 @@ export default function EvaluationPage() {
               {/* Frontier Points Table */}
               <div className="overflow-x-auto border border-[#252528] rounded-xl">
                 <table className="w-full text-xs text-left font-mono">
-                  <thead className="bg-[#17171b] text-gray-400 text-xs uppercase border-b border-[#252528]">
+                  <thead className="bg-surface-raised text-gray-400 text-xs uppercase border-b border-[#252528]">
                     <tr>
                       <th className="p-3">Rank</th>
                       <th className="p-3">Spring k_s (N/m)</th>
@@ -1938,7 +1938,7 @@ export default function EvaluationPage() {
                   value={decQuestionTitle}
                   onChange={(e) => setDecQuestionTitle(e.target.value)}
                   placeholder="Enter the question this decision answers (required)"
-                  className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-3 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#252528] bg-surface-raised px-3 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
                 />
               )}
               <p className="text-xs text-zinc-400">The record stores only what you enter below. Nothing is pre-filled.</p>
@@ -1951,7 +1951,7 @@ export default function EvaluationPage() {
                     value={decSetupName}
                     onChange={(e) => setDecSetupName(e.target.value)}
                     placeholder="e.g. Setup B - High Roll Stiffness"
-                    className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-3 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                    className="mt-1 w-full rounded-lg border border-[#252528] bg-surface-raised px-3 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
                   />
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1968,7 +1968,7 @@ export default function EvaluationPage() {
                         value={val}
                         onChange={(e) => setter(e.target.value)}
                         placeholder="0"
-                        className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                        className="mt-1 w-full rounded-lg border border-[#252528] bg-surface-raised px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
                       />
                     </label>
                   ))}
@@ -1982,7 +1982,7 @@ export default function EvaluationPage() {
                   onChange={(e) => setDecReason(e.target.value)}
                   rows={3}
                   placeholder="Why this option, in your own words, referencing the evidence you actually ran."
-                  className="mt-1 w-full rounded-lg border border-[#252528] bg-[#17171b] px-3 py-2 text-gray-200 placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                  className="mt-1 w-full rounded-lg border border-[#252528] bg-surface-raised px-3 py-2 text-gray-200 placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
                 />
               </label>
 
@@ -1995,19 +1995,19 @@ export default function EvaluationPage() {
                       value={t.parameter}
                       onChange={(e) => setDecTradeoffs(decTradeoffs.map((x, j) => (j === i ? { ...x, parameter: e.target.value } : x)))}
                       placeholder="parameter, e.g. tire_load_variation"
-                      className="rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                      className="rounded-lg border border-[#252528] bg-surface-raised px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
                     />
                     <input
                       type="number"
                       value={t.delta_pct}
                       onChange={(e) => setDecTradeoffs(decTradeoffs.map((x, j) => (j === i ? { ...x, delta_pct: e.target.value } : x)))}
                       placeholder="delta %"
-                      className="rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
+                      className="rounded-lg border border-[#252528] bg-surface-raised px-2.5 py-2 font-mono text-white placeholder:text-zinc-500 focus:border-signal/60 focus:outline-none"
                     />
                     <select
                       value={t.status}
                       onChange={(e) => setDecTradeoffs(decTradeoffs.map((x, j) => (j === i ? { ...x, status: e.target.value } : x)))}
-                      className="rounded-lg border border-[#252528] bg-[#17171b] px-2.5 py-2 font-mono text-white focus:border-signal/60 focus:outline-none"
+                      className="rounded-lg border border-[#252528] bg-surface-raised px-2.5 py-2 font-mono text-white focus:border-signal/60 focus:outline-none"
                     >
                       <option value="IMPROVEMENT">IMPROVEMENT</option>
                       <option value="ACCEPTABLE_REGRESSION">ACCEPTABLE_REGRESSION</option>
@@ -2107,7 +2107,7 @@ export default function EvaluationPage() {
           </div>
 
           {/* Time Scrubber */}
-          <div className="space-y-2 bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+          <div className="space-y-2 bg-surface-raised p-4 rounded-xl border border-[#252528]">
             <div className="flex items-center justify-between text-xs font-mono">
               <span className="text-gray-400">Scrub Time Slice: t = {currentTelemPoint?.time.toFixed(2)}s / 5.00s</span>
               <span className="text-signal font-bold">
@@ -2128,49 +2128,49 @@ export default function EvaluationPage() {
 
           {/* Synchronized Channel Gauges */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Vehicle Speed</div>
               <div className="text-xl font-bold text-white mt-1">
                 {currentTelemPoint?.vehicle_speed_kmh} km/h
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Lateral Accel</div>
               <div className="text-xl font-bold text-signal mt-1">
                 {currentTelemPoint?.lateral_accel_g} G
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Steering Angle</div>
               <div className="text-xl font-bold text-white mt-1">
                 {currentTelemPoint?.steering_angle_deg}°
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Outer Tire Normal Load</div>
               <div className="text-xl font-bold text-red-400 mt-1">
                 {currentTelemPoint?.tire_load_fl_n} N
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">FL Susp Travel</div>
               <div className="text-xl font-bold text-white mt-1">
                 {currentTelemPoint?.susp_travel_fl_mm} mm
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Damper Velocity</div>
               <div className="text-xl font-bold text-signal mt-1">
                 {currentTelemPoint?.damper_velocity_fl_mms} mm/s
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Wheel Speed (FL)</div>
               <div className="text-xl font-bold text-white mt-1">
                 {currentTelemPoint?.wheel_speed_fl_rpm} RPM
               </div>
             </div>
-            <div className="bg-[#17171b] p-4 rounded-xl border border-[#252528]">
+            <div className="bg-surface-raised p-4 rounded-xl border border-[#252528]">
               <div className="text-xs text-zinc-400 uppercase">Yaw Rate</div>
               <div className="text-xl font-bold text-white mt-1">
                 {currentTelemPoint?.yaw_rate_degs} °/s
@@ -2200,7 +2200,7 @@ export default function EvaluationPage() {
             {simResult ? (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 pt-2">
                 {Object.entries(simResult).map(([kpiKey, val]) => (
-                  <div key={kpiKey} className="bg-[#17171b] p-3.5 rounded-xl border border-[#252528]">
+                  <div key={kpiKey} className="bg-surface-raised p-3.5 rounded-xl border border-[#252528]">
                     <div className="text-xs text-gray-400 uppercase font-bold truncate">
                       {kpiKey.replace(/_/g, " ")}
                     </div>
@@ -2310,7 +2310,7 @@ export default function EvaluationPage() {
                   placeholder="e.g. Does reducing rear roll stiffness improve throttle traction?"
                   value={customQuestionTitle}
                   onChange={(e) => setCustomQuestionTitle(e.target.value)}
-                  className="w-full bg-[#17171b] border border-[#26262a] rounded-xl px-3 py-2 text-white text-xs"
+                  className="w-full bg-surface-raised border border-[#26262a] rounded-xl px-3 py-2 text-white text-xs"
                 />
               </div>
 
@@ -2321,7 +2321,7 @@ export default function EvaluationPage() {
                   placeholder="Describe vehicle operating conditions, track corners, and targeted tradeoffs..."
                   value={customQuestionText}
                   onChange={(e) => setCustomQuestionText(e.target.value)}
-                  className="w-full bg-[#17171b] border border-[#26262a] rounded-xl p-3 text-white text-xs"
+                  className="w-full bg-surface-raised border border-[#26262a] rounded-xl p-3 text-white text-xs"
                 />
               </div>
 
@@ -2330,7 +2330,7 @@ export default function EvaluationPage() {
                 <select
                   value={customQuestionSeverity}
                   onChange={(e) => setCustomQuestionSeverity(e.target.value)}
-                  className="w-full bg-[#17171b] border border-[#26262a] rounded-xl px-3 py-2 text-white text-xs"
+                  className="w-full bg-surface-raised border border-[#26262a] rounded-xl px-3 py-2 text-white text-xs"
                 >
                   <option value="">Unrated</option>
                   <option value="CRITICAL">CRITICAL</option>

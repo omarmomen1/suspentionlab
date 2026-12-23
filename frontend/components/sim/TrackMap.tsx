@@ -455,8 +455,8 @@ export default function TrackMap({
       {/* Top Header & Colormap Mode Buttons */}
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#1e1e22]">
         <div className="flex items-center gap-2">
-          <div className="w-6 h-6 rounded-md bg-[#C8F04B]/15 border border-[#C8F04B]/40 flex items-center justify-center shadow-sm">
-            <MapPin size={13} className="text-[#C8F04B]" />
+          <div className="w-6 h-6 rounded-md bg-signal/15 border border-signal/40 flex items-center justify-center shadow-sm">
+            <MapPin size={13} className="text-signal" />
           </div>
           <div>
             <div className="flex items-center gap-2">
@@ -479,7 +479,7 @@ export default function TrackMap({
             onClick={() => setColorMode("bottleneck")}
             className={`px-2.5 py-1 text-xs font-bold rounded transition-all cursor-pointer ${
               colorMode === "bottleneck"
-                ? "bg-[#C8F04B] text-black shadow-md"
+                ? "bg-signal text-black shadow-md"
                 : "text-zinc-400 hover:text-white"
             }`}
           >
@@ -527,11 +527,11 @@ export default function TrackMap({
       {bottleneckStats && colorMode === "bottleneck" && (
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 bg-[#111114] p-2 rounded-lg border border-[#1e1e22]">
           {/* Power % */}
-          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-[#C8F04B]/10 border border-[#C8F04B]/30">
-            <div className="w-2.5 h-2.5 rounded-full bg-[#C8F04B] shadow-sm shadow-[#C8F04B]/50" />
+          <div className="flex items-center gap-2 px-2.5 py-1.5 rounded bg-signal/10 border border-signal/30">
+            <div className="w-2.5 h-2.5 rounded-full bg-signal shadow-sm shadow-[#C8F04B]/50" />
             <div className="min-w-0">
               <div className="text-xs text-zinc-400 font-mono uppercase">Power %</div>
-              <div className="text-xs font-black text-[#C8F04B] font-mono leading-none mt-0.5">
+              <div className="text-xs font-black text-signal font-mono leading-none mt-0.5">
                 {bottleneckStats.powerPct.toFixed(1)}%
               </div>
             </div>
@@ -768,7 +768,7 @@ export default function TrackMap({
                 type="button"
                 onClick={() => setRightPanelMode("gg")}
                 className={`px-2 py-0.5 text-xs font-bold rounded transition-all cursor-pointer ${
-                  rightPanelMode === "gg" ? "bg-[#C8F04B] text-black shadow" : "text-zinc-400 hover:text-white"
+                  rightPanelMode === "gg" ? "bg-signal text-black shadow" : "text-zinc-400 hover:text-white"
                 }`}
               >
                 G-G Circle

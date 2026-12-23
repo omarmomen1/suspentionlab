@@ -53,7 +53,7 @@ export interface StudioShellProps {
 }
 
 const TONE: Record<string, string> = {
-  ok: "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]",
+  ok: "border-signal/40 bg-signal/10 text-signal",
   warn: "border-signal/60 bg-carbon text-signal",
   bad: "border-red-500/40 bg-red-500/10 text-red-300",
   idle: "border-white/15 bg-white/5 text-zinc-400",
@@ -146,7 +146,7 @@ export default function StudioShell({
               disabled={primaryAction.disabled || primaryAction.loading}
               title={primaryAction.title}
               aria-busy={primaryAction.loading ? true : undefined}
-              className="inline-flex items-center gap-1.5 bg-[#C8F04B] px-3 py-1.5 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
+              className="inline-flex items-center gap-1.5 bg-signal px-3 py-1.5 text-xs font-bold text-[#0C0F12] hover:bg-[#d6f56e] disabled:opacity-50"
             >
               {primaryAction.loading ? <Loader2 size={12} className="animate-spin" /> : null}
               {primaryAction.label}

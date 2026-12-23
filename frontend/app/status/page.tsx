@@ -19,7 +19,7 @@ const SLO = [
 const SUPPORT_HOURS = "Monday–Friday, 09:00–18:00 EET, excluding public holidays. Email is the supported channel: omarmomen685@gmail.com";
 
 export default function StatusPage() {
-  const [probe, setProbe] = useState<Probe>({ state: "checking", latencyMs: null, checkedAt: null, detail: "Probing /health…" });
+  const [probe, setProbe] = useState<Probe>({ state: "checking", latencyMs: null, checkedAt: null, detail: "Checking the solving service…" });
 
   const check = useCallback(async () => {
     const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
@@ -96,6 +96,7 @@ export default function StatusPage() {
             </button>
           </div>
           <p className="text-sm mt-2 leading-relaxed">{probe.detail}</p>
+          <p className="text-xs mt-1 font-mono opacity-60">Endpoint: /health</p>
           {probe.checkedAt && (
             <p className="text-xs mt-2 opacity-80 font-mono">Last checked {new Date(probe.checkedAt).toLocaleString()}</p>
           )}

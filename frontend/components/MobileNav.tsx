@@ -100,7 +100,7 @@ export default function MobileNav({ defaultOpen = false }: { defaultOpen?: boole
             onClick={() => setOpen(false)}
           />
           {/* Panel */}
-          <div className="absolute left-0 top-0 h-full w-[280px] bg-[#0d0d0f] border-r border-white/10 shadow-2xl overflow-y-auto custom-scrollbar">
+          <div className="absolute left-0 top-0 h-full w-[280px] bg-surface-sunken border-r border-white/10 shadow-2xl overflow-y-auto custom-scrollbar">
             <div className="flex items-center justify-between px-4 h-[44px] border-b border-white/8">
               <span className="text-xs font-bold text-white tracking-tight">
                 Suspension<span className="text-signal">Lab</span>

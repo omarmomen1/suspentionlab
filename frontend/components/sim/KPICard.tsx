@@ -31,7 +31,7 @@ const BORDERS: Record<Status, string> = {
   good: "border-signal/40 bg-black/30",
   warn: "border-signal/40 bg-black/30",
   bad: "border-red-900/40 bg-red-950/10",
-  neutral: "border-[#252525]",
+  neutral: "border-line",
 };
 
 export function formatKpiValue(val: number | string): string {
@@ -50,7 +50,7 @@ export default function KPICard({
   label, value, unit, sub, status = "neutral", color,
 }: KPICardProps) {
   const valueClass = color ? "" : COLOURS[status];
-  const borderClass = color ? "border-[#252525]" : BORDERS[status];
+  const borderClass = color ? "border-line" : BORDERS[status];
   const displayValue = formatKpiValue(value);
 
   return (

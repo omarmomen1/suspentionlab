@@ -487,12 +487,12 @@ function SetupSensitivityContent() {
                             strokeLinecap="round" />
                         </svg>
                         <div className="absolute inset-0 flex flex-col items-center justify-center">
-                          <span className="text-xl font-bold text-[#C8F04B]">{fmt(balance * 100, 1)}%</span>
+                          <span className="text-xl font-bold text-signal">{fmt(balance * 100, 1)}%</span>
                           <span className="text-xs text-zinc-300">front</span>
                         </div>
                       </div>
                       <div className="text-center text-xs leading-relaxed text-zinc-400">
-                        <span className="text-[#C8F04B]">● </span> Front &nbsp;
+                        <span className="text-signal">● </span> Front &nbsp;
                         <span className="text-gray-400">● </span> Rear
                       </div>
                       <div className="rounded-full bg-white/5 px-2 py-0.5 text-xs font-medium text-gray-200">
@@ -643,7 +643,7 @@ function SetupSensitivityContent() {
                           <div className="flex items-center gap-1.5">
                             {ok !== undefined && (
                               ok
-                                ? <CheckCircle size={10} className="text-[#C8F04B]" />
+                                ? <CheckCircle size={10} className="text-signal" />
                                 : <AlertCircle size={10} className="text-red-500" />
                             )}
                             <span className="font-mono text-xs text-white">{value}</span>

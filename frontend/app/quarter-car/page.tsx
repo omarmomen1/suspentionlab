@@ -687,8 +687,8 @@ function QuarterCarDashboard() {
           ],
           allInputs: (
             <div className="space-y-4">
-        <div className="w-full lg:w-60 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
+        <div className="w-full lg:w-60 lg:shrink-0 bg-[#111113] border border-line-soft rounded-xl overflow-y-auto custom-scrollbar">
+          <div className="px-4 py-3 border-b border-line-soft sticky top-0 bg-surface-sunken z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
               <Settings2 size={13} className="text-signal" /> Parameters
             </h2>
@@ -726,7 +726,7 @@ function QuarterCarDashboard() {
               <div className="flex justify-between items-center gap-2">
                 <label htmlFor="qcar-road-profile" className="text-xs text-gray-400 flex-1">Profile</label>
                 <select id="qcar-road-profile" aria-label="Road Profile Type" value={params.road_profile} onChange={(e) => setParams({ ...params, road_profile: e.target.value })}
-                  className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-[7.5rem]
+                  className="bg-[#0d0d0d] border border-line text-xs rounded-lg px-2 py-1.5 text-white w-[7.5rem]
                     focus:outline-none focus:border-signal/60 focus:ring-1 focus:ring-signal/15">
                   {ROAD_PROFILES.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}
                 </select>
@@ -746,7 +746,7 @@ function QuarterCarDashboard() {
                       aria-label="ISO 8608 Road Class"
                       value={params.iso_class}
                       onChange={(e) => setParams({ ...params, iso_class: e.target.value as IsoClass })}
-                      className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-[7.5rem] focus:outline-none focus:border-signal/60">
+                      className="bg-[#0d0d0d] border border-line text-xs rounded-lg px-2 py-1.5 text-white w-[7.5rem] focus:outline-none focus:border-signal/60">
                       {ISO_CLASSES.map((cls) => (
                         <option key={cls} value={cls}>Class {cls}</option>
                       ))}
@@ -755,7 +755,7 @@ function QuarterCarDashboard() {
                   <ParameterInput label="Speed" val={params.speed_mps} unit="m/s" step={5} min={1} onChange={(v) => setParams({ ...params, speed_mps: v })} />
                 </>
               )}
-              <div className="pt-2 border-t border-[#1e1e1e]">
+              <div className="pt-2 border-t border-line-soft">
                 <span className="text-xs text-gray-400 block mb-1.5">Custom Road CSV</span>
                 <RoadProfileUpload
                   loaded={customRoad}
@@ -814,7 +814,7 @@ function QuarterCarDashboard() {
                       <span>Static Defl.</span>
                       <span className="text-gray-400">{staticDeflMm !== null && Number.isFinite(staticDeflMm) ? `${staticDeflMm.toFixed(1)} mm` : "Not available"}</span>
                     </div>
-                    <div className="pt-1 border-t border-[#1e1e1e] text-xs text-zinc-300 leading-tight">
+                    <div className="pt-1 border-t border-line-soft text-xs text-zinc-300 leading-tight">
                       k_w = k_s × MR²&nbsp;&nbsp;|&nbsp;&nbsp;MR = spring travel / wheel travel
                     </div>
                   </div>
@@ -852,7 +852,7 @@ function QuarterCarDashboard() {
             const fu = validGeom ? (1 / (2 * Math.PI)) * Math.sqrt((kw + params.k_t) / params.m_u) : null;
             const zeta = kw > 0 && cw > 0 ? cw / (2 * Math.sqrt(kw * params.m_s)) : null;
             return (
-              <div className="bg-[#111113] border border-[#1e1e1e] rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0 font-mono text-xs">
+              <div className="bg-[#111113] border border-line-soft rounded-xl px-4 py-2 flex flex-wrap items-center justify-between gap-3 shrink-0 font-mono text-xs">
                 <span className="text-xs uppercase tracking-wider text-zinc-300 font-semibold">
                   Analytical Preview (Uncoupled 1-DOF: k_w / m_s)
                 </span>
@@ -880,7 +880,7 @@ function QuarterCarDashboard() {
 
           {/* Empty state (only when no results and no active validation/sim error) */}
           {!hasResults && !isRunning && !effectiveError && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl p-6 flex flex-col items-center justify-center gap-4">
+            <div className="flex-1 bg-[#111113] border border-line-soft rounded-xl p-6 flex flex-col items-center justify-center gap-4">
               <div className="w-16 h-16 rounded-2xl bg-signal/5 border border-signal/15 flex items-center justify-center">
                 <Activity size={32} strokeWidth={1} className="text-signal/50" />
               </div>
@@ -893,7 +893,7 @@ function QuarterCarDashboard() {
                 </p>
                 <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-4 mt-4">
                   {["Transmissibility", "Bode Magnitude + Phase", "PSD", "Phase Portrait", "F-V Diagram"].map((t) => (
-                    <span key={t} className="text-xs text-zinc-300 bg-[#141416] border border-[#252525] px-2 py-1 rounded-lg">{t}</span>
+                    <span key={t} className="text-xs text-zinc-300 bg-[#141416] border border-line px-2 py-1 rounded-lg">{t}</span>
                   ))}
                 </div>
               </div>
@@ -907,10 +907,10 @@ function QuarterCarDashboard() {
             <div className="flex flex-col gap-3 flex-1 overflow-hidden">
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 shrink-0">
                 {[1, 2, 3, 4, 5].map((i) => (
-                  <div key={i} className="h-16 bg-[#141416] border border-[#1e1e1e] rounded-xl animate-pulse" />
+                  <div key={i} className="h-16 bg-[#141416] border border-line-soft rounded-xl animate-pulse" />
                 ))}
               </div>
-              <div className="flex-1 min-h-0 bg-[#111113] border border-[#1e1e1e] rounded-xl flex items-center justify-center relative overflow-hidden">
+              <div className="flex-1 min-h-0 bg-[#111113] border border-line-soft rounded-xl flex items-center justify-center relative overflow-hidden">
                 <div className="absolute inset-0 bg-gradient-to-b from-[#111113] to-[#0a0a0c] animate-pulse" />
                 <div className="flex flex-col items-center gap-3 z-10">
                   <Loader2 size={36} className="text-signal animate-spin" />
@@ -989,7 +989,7 @@ function QuarterCarDashboard() {
               <PlotTabs tabs={TABS} activeTab={activeTab} onChange={setActiveTab} />
 
               {/* Plot area */}
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-[480px]">
+              <div className="flex-1 bg-[#111113] border border-line-soft rounded-xl overflow-hidden min-h-[480px]">
 
                 {/* ── TAB 0: TIME DOMAIN — 2×2 grid ── */}
 
@@ -1438,7 +1438,7 @@ function QuarterCarDashboard() {
                             return (
                               <div key={range}
                                 className={`flex items-center justify-between px-3 py-2 rounded-lg border text-xs font-mono
-                                  ${active ? "border-signal/40 bg-signal/5 text-signal" : "border-[#1e1e1e] text-zinc-300"}`}>
+                                  ${active ? "border-signal/40 bg-signal/5 text-signal" : "border-line-soft text-zinc-300"}`}>
                                 <span>{range} m/s²</span>
                                 <span className={active ? "font-bold" : ""}>{label}</span>
                                 {active && <RefreshCw size={11} className="text-signal" />}

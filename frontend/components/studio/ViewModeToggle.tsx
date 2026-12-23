@@ -33,7 +33,7 @@ export default function ViewModeToggle({ mode, onChange, className = "" }: ViewM
             data-testid={`view-mode-${option.value}`}
             onClick={() => onChange(option.value)}
             className={`px-3 py-1 text-xs font-medium transition-colors ${
-              active ? "bg-[#C8F04B] text-[#0B0F12]" : "text-zinc-400 hover:text-zinc-100"
+              active ? "bg-signal text-[#0B0F12]" : "text-zinc-400 hover:text-zinc-100"
             }`}
           >
             {option.label}

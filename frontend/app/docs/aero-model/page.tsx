@@ -35,7 +35,7 @@ export default function AeroModelDisclosurePage() {
         <div className="mt-6 space-y-6">
           <MarkdownDoc source={source} />
         </div>
-        <p className="mt-10 border-t border-[#1e1e1e] pt-4 text-xs leading-relaxed text-zinc-500">
+        <p className="mt-10 border-t border-line-soft pt-4 text-xs leading-relaxed text-zinc-500">
           This page is generated from the repository document of the same name. If a figure here and a
           figure in the product disagree, the document is the one that was checked against the solver.
         </p>

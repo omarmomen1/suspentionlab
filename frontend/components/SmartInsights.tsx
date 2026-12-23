@@ -73,7 +73,7 @@ const SEVERITY_CONFIG = {
     label: "Good",
   },
   info: {
-    bg: "bg-[#141416] border-[#252525]",
+    bg: "bg-[#141416] border-line",
     text: "text-gray-400",
     icon: <Info size={13} />,
     label: "Note",
@@ -330,7 +330,7 @@ export default function SmartInsights({ result, onApplyRecommendation }: SmartIn
 
   if (!result) {
     return (
-      <div className="flex flex-col items-center justify-center h-full text-center p-8 bg-[#111113] border border-[#1e1e1e] rounded-xl">
+      <div className="flex flex-col items-center justify-center h-full text-center p-8 bg-[#111113] border border-line-soft rounded-xl">
         <Zap size={24} className="text-zinc-300 mb-2" />
         <p className="text-xs text-zinc-400 font-medium">Run simulation to generate engineering insights</p>
         <p className="text-xs text-zinc-300 mt-1">Evaluates ISO 2631 comfort, Dixon damping bands, and frequency separation automatically</p>
@@ -340,7 +340,7 @@ export default function SmartInsights({ result, onApplyRecommendation }: SmartIn
 
   return (
     <div className="flex flex-col gap-3 h-full overflow-y-auto custom-scrollbar pr-1">
-      <div className="flex items-center gap-3 shrink-0 bg-[#141416] border border-[#252525] rounded-xl px-4 py-2.5">
+      <div className="flex items-center gap-3 shrink-0 bg-[#141416] border border-line rounded-xl px-4 py-2.5">
         <div className="flex items-center gap-1.5">
           <Zap size={12} className="text-signal" />
           <span className="text-xs font-bold tracking-[0.2em] text-zinc-300 uppercase">Auto Engineering Analysis</span>

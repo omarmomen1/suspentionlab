@@ -175,7 +175,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
               type="button"
               onClick={() => setShowTable(!showTable)}
               aria-expanded={showTable}
-              className="px-3 py-1.5 rounded-lg bg-[#141416] border border-[#252525] text-xs font-semibold text-gray-300 hover:text-white transition-colors"
+              className="px-3 py-1.5 rounded-lg bg-[#141416] border border-line text-xs font-semibold text-gray-300 hover:text-white transition-colors"
             >
               {showTable ? "Chart View" : "Data Table"}
             </button>
@@ -184,7 +184,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
             onClick={run}
             disabled={loading}
             className="flex items-center gap-2 px-4 py-2 bg-signal text-carbon text-xs font-bold rounded-lg
-              hover:brightness-110 transition-all shadow-[0_0_16px_rgba(200,240,75,0.2)]
+              hover:brightness-110 transition-all
               disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
           >
             {loading ? (
@@ -243,7 +243,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
         <div className="flex flex-col gap-4">
           {/* Controls & Baseline Bar: KPI Selector + Baseline KPIs */}
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-[#0d0d0f] border border-[#1e1e1e] rounded-xl p-3">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-surface-sunken border border-line-soft rounded-xl p-3">
               <div className="flex items-center gap-2 flex-wrap">
                 <span className="text-xs font-bold uppercase tracking-widest text-gray-400">Target KPI:</span>
                 {/* KPI selector */}
@@ -257,8 +257,8 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
                       style={activeKpi === key ? { borderColor: KPI_COLORS[key], color: KPI_COLORS[key] } : {}}
                       className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-all ${
                         activeKpi === key
-                          ? "bg-[#18181c] shadow-[0_0_10px_rgba(255,255,255,0.05)]"
-                          : "bg-[#111113] border-[#1e1e1e] text-gray-400 hover:text-gray-200"
+                          ? "bg-[#18181c]"
+                          : "bg-[#111113] border-line-soft text-gray-400 hover:text-gray-200"
                       }`}
                     >
                       {label}
@@ -282,8 +282,8 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
                     onClick={() => setActiveKpi(key)}
                     className={`text-left rounded-xl p-3 flex flex-col gap-1 transition-all border ${
                       isSelected
-                        ? "bg-[#161619] border-signal/50 shadow-[0_0_12px_rgba(200,240,75,0.12)]"
-                        : "bg-[#111113] border-[#1e1e1e] hover:border-[#2d2d32]"
+                        ? "bg-[#161619] border-signal/50"
+                        : "bg-[#111113] border-line-soft hover:border-[#2d2d32]"
                     }`}
                   >
                     <div className="flex items-center justify-between w-full">
@@ -303,13 +303,13 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
 
           {/* Table or Chart View */}
           {showTable ? (
-            <div className="bg-[#0d0d0f] border border-[#1e1e1e] rounded-xl p-4 overflow-x-auto">
+            <div className="bg-surface-sunken border border-line-soft rounded-xl p-4 overflow-x-auto">
               <h3 className="text-xs font-bold text-white mb-3">
                 Sensitivity Ranking for {data.kpi_labels[activeKpi]} (±{data.perturbation_pct}% Perturbation)
               </h3>
               <table className="w-full text-left text-xs font-mono border-collapse">
                 <thead>
-                  <tr className="border-b border-[#252525] text-gray-400">
+                  <tr className="border-b border-line text-gray-400">
                     <th className="py-2 px-3">Parameter</th>
                     <th className="py-2 px-3 text-right">Sensitivity d(KPI)/d(param)</th>
                     <th className="py-2 px-3 text-right">Physical Direction</th>
@@ -339,7 +339,7 @@ export default function SensitivityTornado({ payload, authHeader }: Props) {
               </table>
             </div>
           ) : (
-            <div className="w-full bg-[#0d0d0f] border border-[#1e1e1e] rounded-xl p-3 min-h-[460px] h-[480px]">
+            <div className="w-full bg-surface-sunken border border-line-soft rounded-xl p-3 min-h-[460px] h-[480px]">
               <Plot
                 data={buildTornadoTraces()}
                 layout={{

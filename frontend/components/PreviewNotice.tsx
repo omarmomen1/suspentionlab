@@ -34,9 +34,9 @@ export default function PreviewNotice() {
       <p className="min-w-0 flex-1">
         <span
           aria-hidden
-          className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-[#C8F04B] align-middle"
+          className="mr-2 inline-block h-1.5 w-1.5 rounded-full bg-signal align-middle"
         />
-        <span className="font-medium text-[#C8F04B]">Preview build.</span>{" "}
+        <span className="font-medium text-signal">Preview build.</span>{" "}
         Under active development, running on free hosting, so solves can be slow.
       </p>
       <button

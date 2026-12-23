@@ -403,7 +403,7 @@ function ReportContent() {
     ["Vibration dose value", metrics["Vibration Dose Value (VDV)"]],
     ["Comfort category", comfortCategory],
   ] as [string, unknown][]).filter(([, v]) => v !== null && v !== undefined && String(v).trim() !== "").map(([label, v]) => ({ label, value: String(v) }));
-  const refs: [string, string][] = [["Vehicle", hasText(report.vehicle_ref) ? String(report.vehicle_ref) : "NOT SET"], ["Track", hasText(report.track_ref) ? String(report.track_ref) : "NOT SET"], ["Setup", hasText(report.setup_ref) ? String(report.setup_ref) : "NOT SET"], ...(hasText(report.run_id) ? [["Run", String(report.run_id)] as [string, string]] : [])];
+  const refs: [string, string][] = ([["Vehicle", report.vehicle_ref], ["Track", report.track_ref], ["Setup", report.setup_ref], ["Run", report.run_id]] as [string, unknown][]).filter(([, v]) => hasText(v)).map(([k, v]) => [k, String(v)]);
   const btn = "inline-flex items-center gap-1.5 rounded border border-hairline px-2.5 py-1 text-xs font-semibold text-gray-200 hover:text-signal";
   const sel = "rounded border border-hairline bg-carbon px-2 py-1 font-mono text-xs text-gray-200 focus:border-signal focus:outline-none";
 
@@ -411,7 +411,7 @@ function ReportContent() {
     <StudioShell
       pageId="report"
       title={report.title || "Engineering Decision and Compliance Report"}
-      subtitle={[hasText(report.doc_id) ? report.doc_id : "NOT SET", ...refs.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ")}
+      subtitle={[hasText(report.doc_id) ? String(report.doc_id) : "", ...refs.map(([k, v]) => `${k}: ${v}`)].filter(Boolean).join(" · ") || undefined}
       status={{ label: String(report.status), tone: isApproved ? "ok" : isRejected ? "bad" : "idle" }}
       numbers={numbers}
       primaryAction={isApproved ? undefined : { label: "Sign and approve", onClick: () => handleOpenApprovalModal("APPROVED") }}

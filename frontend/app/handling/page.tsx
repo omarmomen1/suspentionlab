@@ -182,6 +182,10 @@ function HandlingDashboard() {
   // solved run, a scroll position or an unsolved sweep survives the Compact/Full toggle.
   const visibility = panelVisibility(layers.mode, HANDLING_PANELS, layers.pinned, PANEL_FOR_TAB[activeTab]);
   const [toast, setToast] = useState<Toast | null>(null);
+  // The "values restored" line is a note about the inputs, not a result and not a warning.
+  // It used to be a full notice box stacked above the panels; it now sits behind a control so
+  // the assumption notice is the only notice competing with the numbers.
+  const [keptNoticeOpen, setKeptNoticeOpen] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [telemetryData, setTelemetryData] = useState<any | null>(null);
 
@@ -877,8 +881,8 @@ function HandlingDashboard() {
           ],
           allInputs: (
             <div className="space-y-4">
-        <div className="w-full lg:w-64 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
+        <div className="w-full lg:w-64 lg:shrink-0 bg-[#111113] border border-line-soft rounded-xl overflow-y-auto custom-scrollbar">
+          <div className="px-4 py-3 border-b border-line-soft sticky top-0 bg-surface-sunken z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
               <Settings2 size={13} className="text-signal" /> Vehicle Parameters
             </h2>
@@ -905,7 +909,7 @@ the badge for where its current value came from. &quot;Roll
                 <select
                   value={params.maneuver_type}
                   onChange={(e) => setParams({ ...params, maneuver_type: e.target.value })}
-                  className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-signal/60 w-full"
+                  className="bg-[#0d0d0d] border border-line text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-signal/60 w-full"
                 >
                   <option value="step_steer">Step Steer (J-Turn 3°)</option>
                   <option value="ramp_steer">Ramp Steer (Transient)</option>
@@ -916,7 +920,7 @@ the badge for where its current value came from. &quot;Roll
             </ParamSection>
 
             <ParamSection title="Roll Stiffness & ARB">
-              <div className="bg-[#0d0d0f] border border-[#252525] rounded-lg px-2.5 py-2 flex items-center justify-between">
+              <div className="bg-surface-sunken border border-line rounded-lg px-2.5 py-2 flex items-center justify-between">
                 <div>
                   <div className="text-xs text-gray-300 font-medium">
                     Front Roll Stiffness %
@@ -1085,7 +1089,7 @@ the badge for where its current value came from. &quot;Roll
             aria-modal="true"
             aria-labelledby="handling-reset-title"
             data-testid="handling-reset-confirm"
-            className="w-full max-w-md rounded-xl border border-[#252525] bg-[#0d0d0f] p-5 shadow-2xl"
+            className="w-full max-w-md rounded-xl border border-line bg-surface-sunken p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="handling-reset-title" className="text-sm font-semibold text-white">Reset the car?</h2>
@@ -1115,26 +1119,35 @@ the badge for where its current value came from. &quot;Roll
           {/* The export target. PDF export captures this node, so it wraps everything on screen. */}
           <div id="sim-report" className="flex flex-1 flex-col gap-3 min-w-0">
           {draftNotice && (
-            <div
-              data-testid="handling-kept-values"
-              role="status"
-              className="shrink-0 rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2"
-            >
-              <Info size={14} className="text-signal shrink-0 mt-0.5" />
-              <span>{draftNotice}</span>
+            <div data-testid="handling-kept-values" className="shrink-0 text-xs text-gray-400">
+              <button
+                type="button"
+                onClick={() => setKeptNoticeOpen((v) => !v)}
+                aria-expanded={keptNoticeOpen}
+                className="inline-flex items-center gap-1.5 rounded px-1 py-0.5 text-left hover:text-gray-200 transition-colors"
+              >
+                <Info size={12} className="text-gray-500 shrink-0" />
+                <span>Earlier session on this browser</span>
+                <span className="text-signal">{keptNoticeOpen ? "Hide" : "Show"}</span>
+              </button>
+              {keptNoticeOpen && (
+                <p role="status" className="mt-1 pl-[18px] text-gray-300">
+                  {draftNotice}
+                </p>
+              )}
             </div>
           )}
 
           {shownAssumptions.length > 0 && (
-            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-signal/40 bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
-              <AlertTriangle size={14} className="text-signal shrink-0 mt-0.5" />
+            <div data-testid="handling-assumptions-warning" role="status" className="shrink-0 rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200 flex items-start gap-2">
+              <AlertTriangle size={14} className="text-gray-300 shrink-0 mt-0.5" />
               <div className="space-y-0.5">
-                <span className="font-semibold text-signal">Assumption Notice: </span>
+                <span className="font-semibold text-white">Assumption Notice: </span>
                 <span>{shownAssumptions.join(" • ")}</span>
                 {assumptionNotices.map((n, i) => (
                   <p key={i} data-testid="handling-assumption-notice">
                     {n.figure && (
-                      <span className="mr-1.5 rounded bg-signal/10 px-1 font-mono text-xs leading-4 text-signal">{n.figure}</span>
+                      <span className="mr-1.5 rounded bg-white/5 px-1 font-mono text-xs leading-4 text-gray-200">{n.figure}</span>
                     )}
                     {n.message}
                   </p>
@@ -1698,12 +1711,12 @@ the badge for where its current value came from. &quot;Roll
                 {/* Header Controls for Setup Comparison */}
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-[#222] gap-2">
                   <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-[#252525] text-xs font-semibold">
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-line text-xs font-semibold">
                       <span className="w-2 h-2 rounded-full bg-emerald-400" />
                       {comparisonData.setup_a_name}
                     </div>
                     <span className="text-zinc-400 font-bold">vs</span>
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-[#252525] text-xs font-semibold">
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-line text-xs font-semibold">
                       <span className="w-2 h-2 rounded-full bg-signal" />
                       {comparisonData.setup_b_name}
                     </div>
@@ -1712,7 +1725,7 @@ the badge for where its current value came from. &quot;Roll
                   <button
                     onClick={createExperimentFromComparison}
                     disabled={isCreatingQuestion}
-                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)] disabled:opacity-50 transition-all"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 disabled:opacity-50 transition-all"
                   >
                     <FlaskConical size={14} />
                     {isCreatingQuestion ? "Creating Experiment..." : "Create Experiment from Comparison"}
@@ -1793,7 +1806,7 @@ the badge for where its current value came from. &quot;Roll
                     </h3>
                     <div className="space-y-2">
                       {comparisonData.what_changed.map((item: any, i: number) => (
-                        <div key={i} className="flex justify-between items-center text-xs p-2 bg-[#0c0c0f] rounded border border-[#1e1e1e]">
+                        <div key={i} className="flex justify-between items-center text-xs p-2 bg-[#0c0c0f] rounded border border-line-soft">
                           <span className="text-gray-300">{item.parameter}</span>
                           <div className="flex items-center gap-2 font-mono">
                             <span className="text-gray-400">{item.setup_a}</span>
@@ -1872,7 +1885,7 @@ the badge for where its current value came from. &quot;Roll
                   </div>
                   <button
                     onClick={runSensitivitySweep}
-                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110 shadow-[0_0_15px_rgba(156,163,175,0.2)]"
+                    className="px-4 py-1.5 rounded-lg bg-signal text-carbon font-bold text-xs hover:brightness-110"
                   >
                     Calculate Sweep
                   </button>
@@ -1974,7 +1987,7 @@ the badge for where its current value came from. &quot;Roll
               </button>
             </div>
 
-            <div className="p-3 bg-[#0c0c0f] border border-[#1e1e1e] rounded-lg">
+            <div className="p-3 bg-[#0c0c0f] border border-line-soft rounded-lg">
               <div className="text-xs text-gray-400 font-semibold mb-1">VALIDATION STATUS NOTICE</div>
               <p className="text-xs text-signal font-sans leading-relaxed">{validityData.summary}</p>
               <p className="mt-1.5 text-xs text-gray-400 font-sans leading-relaxed">{KUS_TIRE_CAVEAT}</p>

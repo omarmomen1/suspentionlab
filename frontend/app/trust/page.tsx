@@ -53,7 +53,7 @@ export default function TrustPage() {
           {CONTROLS.map((c) => {
             const Icon = c.icon;
             return (
-              <div key={c.name} className="rounded-2xl border border-[#1e1e1e] bg-[#111113] p-5">
+              <div key={c.name} className="rounded-2xl border border-line-soft bg-[#111113] p-5">
                 <Icon size={18} className="text-signal mb-3" />
                 <h3 className="text-sm font-semibold">{c.name}</h3>
                 <p className="text-xs text-zinc-400 mt-2 leading-relaxed">{c.evidence}</p>
@@ -76,7 +76,7 @@ export default function TrustPage() {
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           {REGIONS.map((r) => (
-            <div key={r.id} className="rounded-2xl border border-[#1e1e1e] bg-[#111113] p-5">
+            <div key={r.id} className="rounded-2xl border border-line-soft bg-[#111113] p-5">
               <p className="text-sm font-semibold">{r.label}</p>
               <p className="text-xs text-zinc-400 mt-2">{r.detail}</p>
               <p className="text-xs font-mono text-zinc-300 mt-3">{r.id}</p>
@@ -87,7 +87,7 @@ export default function TrustPage() {
 
       {/* Reporting + CTA */}
       <section className="max-w-4xl mx-auto px-6 pb-24">
-        <div className="rounded-2xl border border-[#1e1e1e] bg-[#111113] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-line-soft bg-[#111113] p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h2 className="text-sm font-semibold">Responsible disclosure</h2>
             <p className="text-xs text-zinc-400 mt-1 flex items-center gap-1.5">

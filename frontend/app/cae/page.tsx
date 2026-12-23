@@ -240,6 +240,7 @@ function CaeContent() {
           </StudioCard>
         </>
       }
+      cockpitEmpty="No numbers yet. Import a trace to fill the cockpit."
       numbersColumn={{
         rows: [
           ...(finite(sampleCount) ? [{ label: "Samples", value: String(sampleCount) }] : []),

@@ -342,7 +342,7 @@ function HalfCarDashboard() {
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="half-car-road-profile" className="flex-1 text-xs text-gray-400">Profile type</label>
                 <select id="half-car-road-profile" aria-label="Road profile type" value={params.road_profile} onChange={(e) => setParams({ ...params, road_profile: e.target.value })}
-                  className="w-32 rounded border border-[#252525] bg-[#0d0d0d] px-2 py-1.5 text-xs text-white focus:border-[#C8F04B]/60 focus:outline-none">
+                  className="w-32 rounded border border-line bg-[#0d0d0d] px-2 py-1.5 text-xs text-white focus:border-signal/60 focus:outline-none">
                   <option value="step">Step</option>
                   <option value="sine">Sine Wave</option>
                   {/* canonical Wave 5A enum for the single half-sine bump */}
@@ -365,7 +365,7 @@ function HalfCarDashboard() {
       inventory={HALF_CAR_INVENTORY}
     >
       {toast && (
-        <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-2xl ${toast.type === "success" ? "border-[#C8F04B]/40 bg-[#C8F04B]/10 text-[#C8F04B]" : "border-red-500/40 bg-red-500/10 text-red-300"}`}>
+        <div role="alert" aria-live="polite" className={`fixed top-14 right-4 z-50 flex items-center gap-3 rounded-xl border px-4 py-3 text-sm font-medium shadow-2xl ${toast.type === "success" ? "border-signal/40 bg-signal/10 text-signal" : "border-red-500/40 bg-red-500/10 text-red-300"}`}>
           {toast.msg} <button onClick={() => setToast(null)} className="ml-1 opacity-50 hover:opacity-100">x</button>
         </div>
       )}
@@ -453,9 +453,9 @@ function HalfCarDashboard() {
                 <div className="flex flex-col justify-center gap-4 p-5">
                   <p className="text-xs font-bold uppercase tracking-widest text-zinc-300">Pitch center geometry</p>
                   <div className="space-y-3 font-mono text-xs">
-                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Static pitch center</span><span className="text-[#C8F04B]">Analytic</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Static pitch center</span><span className="text-signal">Analytic</span></div>
                     <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Wheelbase (L)</span><span className="text-white">{params.L} m</span></div>
-                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front weight bias</span><span className="text-[#C8F04B]">{params.weight_dist}%</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Front weight bias</span><span className="text-signal">{params.weight_dist}%</span></div>
                     <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Olcott bounce ratio</span><span className="text-gray-400">{((params.k_sf * (params.L - params.L * params.weight_dist / 100.0) ** 2) / (params.k_sr * (params.L * params.weight_dist / 100.0) ** 2)).toFixed(2)}</span></div>
                   </div>
                 </div>
@@ -487,8 +487,8 @@ function HalfCarDashboard() {
                 <div className="flex flex-col justify-center gap-4 p-5">
                   <p className="text-xs font-bold uppercase tracking-widest text-zinc-300">State-space eigenvalues</p>
                   <div className="space-y-3 font-mono text-xs">
-                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Heave mode</span><span className="text-[#C8F04B]">{r.f_n_heave.toFixed(2)} Hz</span></div>
-                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Pitch mode</span><span className="text-[#C8F04B]">{r.f_n_pitch.toFixed(2)} Hz</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Heave mode</span><span className="text-signal">{r.f_n_heave.toFixed(2)} Hz</span></div>
+                    <div className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">Pitch mode</span><span className="text-signal">{r.f_n_pitch.toFixed(2)} Hz</span></div>
                     {hopRows(r, { short: true }).map((row) => (
                       <div key={row.label} className="flex items-center justify-between border-b border-[#1a1a1a] pb-2"><span className="text-zinc-300">{row.label}</span><span className="text-white">{row.value} {row.unit}</span></div>
                     ))}

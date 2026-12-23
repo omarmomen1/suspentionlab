@@ -612,7 +612,7 @@ function FullCarDashboard() {
                     showToast(`Loaded 7-DOF preset: ${found.name}`, "success");
                   }
                 }}
-                className="w-full bg-[#0d0d0f] border border-[#252525] rounded-lg px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-signal/60"
+                className="w-full bg-surface-sunken border border-line rounded-lg px-2.5 py-1.5 text-xs font-medium text-white focus:outline-none focus:border-signal/60"
               >
                 {FULL_CAR_PRESETS.map((p) => (
                   <option key={p.id} value={p.id}>
@@ -665,14 +665,14 @@ function FullCarDashboard() {
       >
         <div className="flex-1 flex flex-col gap-3 min-w-0 overflow-hidden">
           {!results && !isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
+            <div className="flex-1 bg-[#111113] border border-line-soft rounded-xl flex flex-col items-center justify-center gap-4">
               <div className="w-16 h-16 rounded-2xl bg-signal/5 border border-signal/15 flex items-center justify-center"><Activity size={32} strokeWidth={1} className="text-signal/60" /></div>
               <div className="text-center"><p className="text-sm font-semibold text-gray-400 mb-1">Configure parameters and click <span className="text-signal">Run Solver</span></p><p className="text-xs text-gray-400">7-DOF full car · LTI State-Space · Pitch & Roll</p></div>
             </div>
           )}
 
           {isRunning && (
-            <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl flex flex-col items-center justify-center gap-4">
+            <div className="flex-1 bg-[#111113] border border-line-soft rounded-xl flex flex-col items-center justify-center gap-4">
               <div className="w-10 h-10 border-2 border-signal/20 border-t-signal rounded-full animate-spin" />
               <div className="text-center">
                 <p className="text-sm font-medium text-gray-300 mb-1" role="status" aria-live="polite" data-testid="solve-progress">
@@ -759,7 +759,7 @@ function FullCarDashboard() {
                       className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-all ${
                         activeTab === i
                           ? "bg-signal text-carbon border border-signal"
-                          : "bg-[#111113] border border-[#1e1e1e] text-gray-400 hover:text-white hover:border-[#2a2a2a]"
+                          : "bg-[#111113] border border-line-soft text-gray-400 hover:text-white hover:border-[#2a2a2a]"
                       }`}
                     >
                       <Icon size={12} aria-hidden="true" /> {tab.label}
@@ -768,7 +768,7 @@ function FullCarDashboard() {
                 })}
               </div>
 
-              <div className="flex-1 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-hidden min-h-0">
+              <div className="flex-1 bg-[#111113] border border-line-soft rounded-xl overflow-hidden min-h-0">
                 {/* ── TAB 0: FOOTPRINTS & ATTITUDE (Primary View) ── */}
                 {(() => {
                   const n = Array.isArray(r.time) ? r.time.length : 0;

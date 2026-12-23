@@ -74,7 +74,7 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="bg-[#111113] border border-[#252525] rounded-2xl p-8 shadow-2xl">
+    <div className="bg-[#111113] border border-line rounded-2xl p-8 shadow-2xl">
       <h1 className="text-xl font-bold text-white mb-1">Welcome back</h1>
       <p className="text-sm text-zinc-400 mb-6">Sign in to your SuspensionLab account</p>
 
@@ -88,7 +88,7 @@ export default function LoginPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@company.com"
-            className="w-full bg-[#0d0d0f] border border-[#252525] rounded-xl px-3.5 py-2.5 text-sm text-white
+            className="w-full bg-surface-sunken border border-line rounded-xl px-3.5 py-2.5 text-sm text-white
               placeholder:text-zinc-400 focus:outline-none focus:border-signal/60 focus:ring-1
               focus:ring-signal/15 transition-all"
           />
@@ -109,7 +109,7 @@ export default function LoginPage() {
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               placeholder="••••••••"
-              className="w-full bg-[#0d0d0f] border border-[#252525] rounded-xl px-3.5 py-2.5 text-sm text-white
+              className="w-full bg-surface-sunken border border-line rounded-xl px-3.5 py-2.5 text-sm text-white
                 placeholder:text-gray-400 focus:outline-none focus:border-signal/60 focus:ring-1
                 focus:ring-signal/15 transition-all pr-12"
             />
@@ -168,7 +168,7 @@ export default function LoginPage() {
       {process.env.NODE_ENV === "development" && (
         <button type="button" onClick={() => { setEmail("james@company.com"); setPassword("admin123!"); }}
           className="mt-4 w-full py-1.5 text-xs text-zinc-300 hover:text-gray-500 border border-dashed
-            border-[#1e1e1e] rounded-lg transition-colors">
+            border-line-soft rounded-lg transition-colors">
           [DEV] Fill demo credentials (james@company.com)
         </button>
       )}
