@@ -881,8 +881,8 @@ function HandlingDashboard() {
           ],
           allInputs: (
             <div className="space-y-4">
-        <div className="w-full lg:w-64 lg:shrink-0 bg-[#111113] border border-[#1e1e1e] rounded-xl overflow-y-auto custom-scrollbar">
-          <div className="px-4 py-3 border-b border-[#1e1e1e] sticky top-0 bg-[#0d0d0f] z-10">
+        <div className="w-full lg:w-64 lg:shrink-0 bg-[#111113] border border-line-soft rounded-xl overflow-y-auto custom-scrollbar">
+          <div className="px-4 py-3 border-b border-line-soft sticky top-0 bg-surface-sunken z-10">
             <h2 className="text-xs font-semibold text-gray-300 flex items-center gap-2">
               <Settings2 size={13} className="text-signal" /> Vehicle Parameters
             </h2>
@@ -909,7 +909,7 @@ the badge for where its current value came from. &quot;Roll
                 <select
                   value={params.maneuver_type}
                   onChange={(e) => setParams({ ...params, maneuver_type: e.target.value })}
-                  className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-signal/60 w-full"
+                  className="bg-[#0d0d0d] border border-line text-xs rounded-lg px-2 py-1.5 text-white focus:outline-none focus:border-signal/60 w-full"
                 >
                   <option value="step_steer">Step Steer (J-Turn 3°)</option>
                   <option value="ramp_steer">Ramp Steer (Transient)</option>
@@ -920,7 +920,7 @@ the badge for where its current value came from. &quot;Roll
             </ParamSection>
 
             <ParamSection title="Roll Stiffness & ARB">
-              <div className="bg-[#0d0d0f] border border-[#252525] rounded-lg px-2.5 py-2 flex items-center justify-between">
+              <div className="bg-surface-sunken border border-line rounded-lg px-2.5 py-2 flex items-center justify-between">
                 <div>
                   <div className="text-xs text-gray-300 font-medium">
                     Front Roll Stiffness %
@@ -1089,7 +1089,7 @@ the badge for where its current value came from. &quot;Roll
             aria-modal="true"
             aria-labelledby="handling-reset-title"
             data-testid="handling-reset-confirm"
-            className="w-full max-w-md rounded-xl border border-[#252525] bg-[#0d0d0f] p-5 shadow-2xl"
+            className="w-full max-w-md rounded-xl border border-line bg-surface-sunken p-5 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <h2 id="handling-reset-title" className="text-sm font-semibold text-white">Reset the car?</h2>
@@ -1711,12 +1711,12 @@ the badge for where its current value came from. &quot;Roll
                 {/* Header Controls for Setup Comparison */}
                 <div className="flex flex-wrap items-center justify-between pb-3 border-b border-[#222] gap-2">
                   <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-[#252525] text-xs font-semibold">
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-line text-xs font-semibold">
                       <span className="w-2 h-2 rounded-full bg-emerald-400" />
                       {comparisonData.setup_a_name}
                     </div>
                     <span className="text-zinc-400 font-bold">vs</span>
-                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-[#252525] text-xs font-semibold">
+                    <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#141416] border border-line text-xs font-semibold">
                       <span className="w-2 h-2 rounded-full bg-signal" />
                       {comparisonData.setup_b_name}
                     </div>
@@ -1806,7 +1806,7 @@ the badge for where its current value came from. &quot;Roll
                     </h3>
                     <div className="space-y-2">
                       {comparisonData.what_changed.map((item: any, i: number) => (
-                        <div key={i} className="flex justify-between items-center text-xs p-2 bg-[#0c0c0f] rounded border border-[#1e1e1e]">
+                        <div key={i} className="flex justify-between items-center text-xs p-2 bg-[#0c0c0f] rounded border border-line-soft">
                           <span className="text-gray-300">{item.parameter}</span>
                           <div className="flex items-center gap-2 font-mono">
                             <span className="text-gray-400">{item.setup_a}</span>
@@ -1987,7 +1987,7 @@ the badge for where its current value came from. &quot;Roll
               </button>
             </div>
 
-            <div className="p-3 bg-[#0c0c0f] border border-[#1e1e1e] rounded-lg">
+            <div className="p-3 bg-[#0c0c0f] border border-line-soft rounded-lg">
               <div className="text-xs text-gray-400 font-semibold mb-1">VALIDATION STATUS NOTICE</div>
               <p className="text-xs text-signal font-sans leading-relaxed">{validityData.summary}</p>
               <p className="mt-1.5 text-xs text-gray-400 font-sans leading-relaxed">{KUS_TIRE_CAVEAT}</p>

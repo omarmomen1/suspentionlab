@@ -45,7 +45,7 @@ export default function TelemetryUploader({ onParsed, onClear, hasData }: Teleme
   };
 
   return (
-    <div className="flex flex-col gap-1.5 mt-2 p-2 bg-[#0d0d0f] border border-[#252525] rounded-lg">
+    <div className="flex flex-col gap-1.5 mt-2 p-2 bg-surface-sunken border border-line rounded-lg">
       <div className="flex justify-between items-center">
         <label className="text-xs text-gray-400 flex items-center gap-1.5 font-semibold">
           <Activity size={12} className={hasData ? "text-blue-400" : "text-zinc-400"} />

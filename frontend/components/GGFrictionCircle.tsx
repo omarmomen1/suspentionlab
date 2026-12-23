@@ -22,7 +22,7 @@ export default function GGFrictionCircle({ maxG, latG, longG, points }: GGFricti
       <div
         role="region"
         aria-label="G-G Friction Circle"
-        className="w-full h-full flex items-center justify-center bg-[#0d0d0f] rounded-xl border border-white/10 p-4 text-center"
+        className="w-full h-full flex items-center justify-center bg-surface-sunken rounded-xl border border-white/10 p-4 text-center"
       >
         <span className="text-xs font-mono text-neutral-400">
           G-G friction circle: not available - this dataset has no lateral or longitudinal G channel.
@@ -51,7 +51,7 @@ export default function GGFrictionCircle({ maxG, latG, longG, points }: GGFricti
     <div
       role="region"
       aria-label="G-G Friction Circle"
-      className="w-full h-full flex flex-col items-center justify-center bg-[#0d0d0f] rounded-xl border border-white/10 p-2 relative"
+      className="w-full h-full flex flex-col items-center justify-center bg-surface-sunken rounded-xl border border-white/10 p-2 relative"
     >
       <span className="sr-only">
         G-G Friction Circle: Current Lateral acceleration is {lat.toFixed(2)} g, Longitudinal acceleration is {long.toFixed(2)} g. Resultant acceleration {currentTotalG.toFixed(2)} g ({exploitationPct}% of {maxG.toFixed(2)} g tire limit).

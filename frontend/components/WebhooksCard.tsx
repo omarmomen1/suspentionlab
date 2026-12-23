@@ -126,7 +126,7 @@ export default function WebhooksCard() {
           onChange={(e) => setUrl(e.target.value)}
           placeholder="https://your-pipeline.example.com/hooks/suspensionlab"
           aria-label="Webhook receiver URL"
-          className="flex-1 bg-[#0d0d0f] border border-[#252525] rounded-xl px-3 py-2 text-sm text-white
+          className="flex-1 bg-surface-sunken border border-line rounded-xl px-3 py-2 text-sm text-white
             placeholder:text-zinc-300 focus:outline-none focus:border-signal/60 transition-all"
         />
         <button onClick={create} disabled={busy || !url.trim()}
@@ -148,7 +148,7 @@ export default function WebhooksCard() {
         <ul className="space-y-2">
           {endpoints.map((ep) => (
             <li key={ep.id}
-              className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-[#252525] bg-[#0d0d0f]">
+              className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl border border-line bg-surface-sunken">
               <div className="min-w-0">
                 <p className="text-sm text-white truncate">{ep.url}</p>
                 <p className="text-xs text-zinc-300">

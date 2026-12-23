@@ -202,7 +202,7 @@ export default function PDFExport({
         disabled={exporting || disabled}
         aria-disabled={exporting || disabled}
         title={disabled ? disabledReason : undefined}
-        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
+        className="flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-line
           hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors text-white disabled:opacity-40 shadow-sm"
       >
         {exporting

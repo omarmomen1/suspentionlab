@@ -34,7 +34,7 @@ export default function PlotBox({
     <div
       role="region"
       aria-label={title || "Simulation chart"}
-      className={`bg-[#0f0f11] border border-[#1e1e1e] rounded-xl p-2 h-full min-h-0 overflow-hidden relative flex flex-col ${className}`}
+      className={`bg-[#0f0f11] border border-line-soft rounded-xl p-2 h-full min-h-0 overflow-hidden relative flex flex-col ${className}`}
     >
       {/* Screen reader summary / accessible non-visual description */}
       {description && (
@@ -98,7 +98,7 @@ export default function PlotBox({
           <h4 className="text-xs font-bold text-white mb-2">{title || "Chart Data Summary"}</h4>
           <table className="w-full text-left text-xs font-mono border-collapse">
             <thead>
-              <tr className="border-b border-[#252525] text-gray-400">
+              <tr className="border-b border-line text-gray-400">
                 <th className="py-1 px-2">Metric</th>
                 <th className="py-1 px-2 text-right">Value</th>
               </tr>

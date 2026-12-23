@@ -66,7 +66,7 @@ export default function PlotTabs({ tabs, activeTab, onChange }: PlotTabsProps) {
             className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold whitespace-nowrap transition-all ${
               active
                 ? "bg-signal/15 text-signal border border-signal/40"
-                : "bg-[#141416] text-gray-400 border border-[#252525] hover:text-white hover:border-[#3a3a3a]"
+                : "bg-[#141416] text-gray-400 border border-line hover:text-white hover:border-[#3a3a3a]"
             }`}
             aria-selected={active}
             role="tab"

@@ -88,7 +88,7 @@ export default function DynoDayReport() {
       {/* Printable report panel */}
       {report && (
         <div className="space-y-3">
-          <div id="dyno-report" className="rounded-xl border border-slate-800 bg-[#0d0d0f] p-6 space-y-5">
+          <div id="dyno-report" className="rounded-xl border border-slate-800 bg-surface-sunken p-6 space-y-5">
             <header className="flex items-start justify-between border-b border-slate-800 pb-4">
               <div>
                 <p className="text-xs uppercase tracking-[0.2em] text-signal font-bold">SuspensionLab Pro</p>

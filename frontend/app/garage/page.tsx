@@ -46,7 +46,7 @@ const VEHICLE_META: Record<string, { label: string; color: string; href: string 
 
 function SkeletonCard() {
   return (
-    <div className="bg-[#111113] border border-[#1e1e1e] rounded-xl p-5 flex flex-col h-[160px] animate-pulse">
+    <div className="bg-[#111113] border border-line-soft rounded-xl p-5 flex flex-col h-[160px] animate-pulse">
       <div className="h-5 bg-[#222] rounded w-3/4 mb-2" />
       <div className="h-3 bg-[#1a1a1a] rounded w-1/2 mb-4" />
       <div className="flex-1 bg-[#0d0d0d] rounded-lg" />

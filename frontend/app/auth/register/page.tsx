@@ -36,14 +36,14 @@ function passwordStrength(p: string): number {
 }
 
 const INPUT_BASE =
-  "w-full bg-[#0d0d0f] border rounded-xl px-3.5 py-2.5 text-sm text-white " +
+  "w-full bg-surface-sunken border rounded-xl px-3.5 py-2.5 text-sm text-white " +
   "placeholder:text-gray-400 focus:outline-none focus:ring-1 transition-all";
 
 /** The box turns red when its own sentence is showing, and nothing else changes. */
 function inputClass(hasError: boolean, extra = ""): string {
   const border = hasError
     ? "border-red-800/70 focus:border-red-700 focus:ring-red-900/30"
-    : "border-[#252525] focus:border-signal/60 focus:ring-signal/15";
+    : "border-line focus:border-signal/60 focus:ring-signal/15";
   return `${INPUT_BASE} ${border} ${extra}`.trim();
 }
 
@@ -134,7 +134,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="bg-[#111113] border border-[#252525] rounded-2xl p-8 shadow-2xl">
+    <div className="bg-[#111113] border border-line rounded-2xl p-8 shadow-2xl">
       <h1 className="text-xl font-bold text-white mb-2 text-center">Create your account</h1>
       {/* What a new account actually gets, before the person has to ask. Both numbers are the
           server's own defaults: DEFAULT_TRIAL_DAYS and DEFAULT_SIMULATION_LIMIT in

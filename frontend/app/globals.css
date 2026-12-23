@@ -29,6 +29,12 @@
   --color-fault: #FF5C5C;
   --color-measured: #57C8DC;
   --color-hairline: rgba(255, 255, 255, 0.10);
+  /* Surface and line shades that were written as literals in components. Same values as before,
+     named here so a later consolidation is one edit per role instead of a hunt through 15 files. */
+  --color-surface-sunken: #0D0D0F;
+  --color-surface-raised: #17171B;
+  --color-line-soft: #1E1E1E;
+  --color-line: #252525;
   --font-display: var(--font-archivo), 'Archivo', var(--font-inter), system-ui, sans-serif;
   --color-black: #090B10;
 
@@ -514,7 +520,7 @@
       border-color: rgba(255, 255, 255, 0.16);
     }
 
-    /* 5. Single Brand Lime Signal Accent (#C8F04B, hover #D6F56E, ink #0C0F12) */
+    /* 5. Single Brand Lime Signal Accent (#C8F04B, hover #C8F04B, ink #0C0F12) */
     .bg-\[\#f2a900\] {
       background-color: #C8F04B;
     }
@@ -543,7 +549,7 @@
       border-color: color-mix(in oklab, #C8F04B 40%, transparent);
     }
     .hover\:bg-\[\#ffb914\]:hover {
-      background-color: #D6F56E;
+      background-color: #C8F04B;
     }
     .group:hover .group-hover\:fill-\[\#f2a900\] {
       fill: #C8F04B;
@@ -557,7 +563,7 @@
       color: #0C0F12;
     }
     :is(button, a, [role="button"], [role="tab"], input[type="submit"], .cursor-pointer):is(.bg-ansys-yellow, .bg-ansys-gold, .bg-signal, .bg-\[\#f2a900\]):not(:disabled):hover {
-      background-color: #D6F56E;
+      background-color: #C8F04B;
       color: #0C0F12;
       filter: none;
     }

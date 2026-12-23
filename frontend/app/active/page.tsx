@@ -43,7 +43,7 @@ type Status = "good" | "warn" | "bad" | "neutral";
 
 function KPICard({ label, value, unit, sub, status = "neutral" }: { label: string; value: number | string; unit?: string; sub?: string; status?: Status; }) {
   const colours: Record<Status, string> = { good: "text-signal", warn: "text-zinc-200", bad: "text-red-400", neutral: "text-white" };
-  const borders: Record<Status, string> = { good: "border-signal/30 bg-signal/5", warn: "border-white/20 bg-white/5", bad: "border-red-900/40 bg-red-950/10", neutral: "border-[#252525]" };
+  const borders: Record<Status, string> = { good: "border-signal/30 bg-signal/5", warn: "border-white/20 bg-white/5", bad: "border-red-900/40 bg-red-950/10", neutral: "border-line" };
   return (
     <div className={`bg-[#141416] border ${borders[status]} rounded-xl p-3 flex flex-col gap-0.5`}>
       <span className="text-xs font-bold tracking-[0.16em] text-zinc-300 uppercase">{label}</span>
@@ -59,7 +59,7 @@ function KPICard({ label, value, unit, sub, status = "neutral" }: { label: strin
 function ParamSection({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <div className="space-y-2">
-      <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-[0.16em] pb-1.5 border-b border-[#1e1e1e]">
+      <h3 className="text-xs font-bold text-zinc-300 uppercase tracking-[0.16em] pb-1.5 border-b border-line-soft">
         {title}
       </h3>
       {children}
@@ -75,7 +75,7 @@ function ParameterInput({ label, val, unit, step = 1, min, hint, onChange }: { l
         <label htmlFor={inputId} className="text-xs text-gray-400 flex-1 min-w-0 leading-tight">{label}</label>
         <div className="relative shrink-0">
           <input id={inputId} aria-label={`${label} (${unit})`} type="number" step={step} value={val} min={min} onChange={(e) => onChange(Number(e.target.value))}
-            className="bg-[#0d0d0d] border border-[#252525] text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none focus:border-signal/60 focus:ring-1 focus:ring-signal/15 transition-all"
+            className="bg-[#0d0d0d] border border-line text-xs rounded-lg px-2 py-1.5 text-white w-28 text-right pr-9 focus:outline-none focus:border-signal/60 focus:ring-1 focus:ring-signal/15 transition-all"
           />
           <span className="absolute right-2 top-1/2 -translate-y-1/2 text-xs text-gray-400 pointer-events-none">{unit}</span>
         </div>

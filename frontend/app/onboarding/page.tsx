@@ -25,7 +25,7 @@ function buildSteps(plan: string | undefined) {
               ["Half Car",    "4-DOF pitch coupling"],
               ["Full Car",    "7-DOF roll dynamics"],
             ].map(([name, desc]) => (
-              <div key={name} className="bg-[#0d0d0f] border border-[#252525] rounded-xl p-3 text-left">
+              <div key={name} className="bg-surface-sunken border border-line rounded-xl p-3 text-left">
                 <p className="text-xs font-bold text-white mb-0.5">{name}</p>
                 <p className="text-xs text-zinc-400 leading-relaxed">{desc}</p>
               </div>

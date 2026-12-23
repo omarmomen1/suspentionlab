@@ -83,7 +83,7 @@ export default function DataExport({
           disabled={exporting || disabled || !results}
           aria-disabled={exporting || disabled || !results}
           title={disabled ? disabledReason : undefined}
-          className={`flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-[#252525]
+          className={`flex items-center gap-1.5 px-3 py-1.5 bg-[#141416] border border-line
             hover:bg-[#1e1e20] rounded-lg text-xs font-medium transition-colors disabled:opacity-40 ${className}`}>
           {exporting
             ? <><Loader2 size={13} className="animate-spin" /> Generating .m…</>

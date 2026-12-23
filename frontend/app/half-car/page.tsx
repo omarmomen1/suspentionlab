@@ -342,7 +342,7 @@ function HalfCarDashboard() {
               <div className="flex items-center justify-between gap-2">
                 <label htmlFor="half-car-road-profile" className="flex-1 text-xs text-gray-400">Profile type</label>
                 <select id="half-car-road-profile" aria-label="Road profile type" value={params.road_profile} onChange={(e) => setParams({ ...params, road_profile: e.target.value })}
-                  className="w-32 rounded border border-[#252525] bg-[#0d0d0d] px-2 py-1.5 text-xs text-white focus:border-signal/60 focus:outline-none">
+                  className="w-32 rounded border border-line bg-[#0d0d0d] px-2 py-1.5 text-xs text-white focus:border-signal/60 focus:outline-none">
                   <option value="step">Step</option>
                   <option value="sine">Sine Wave</option>
                   {/* canonical Wave 5A enum for the single half-sine bump */}

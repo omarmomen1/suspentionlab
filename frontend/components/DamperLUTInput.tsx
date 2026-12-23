@@ -122,7 +122,7 @@ export default function DamperLUTInput({ label, onApply, onClear, isActive }: Da
       </div>
 
       {isOpen && !isActive && (
-        <div className="bg-[#0d0d0f] border border-[#252525] rounded-lg p-2.5 mt-1 space-y-2 animate-in fade-in slide-in-from-top-1">
+        <div className="bg-surface-sunken border border-line rounded-lg p-2.5 mt-1 space-y-2 animate-in fade-in slide-in-from-top-1">
           <div className="flex justify-between items-center">
             <span className="text-xs font-mono text-gray-400 uppercase tracking-widest">CSV (Velocity, Force)</span>
             <button
@@ -141,7 +141,7 @@ export default function DamperLUTInput({ label, onApply, onClear, isActive }: Da
             value={csvText}
             onChange={(e) => setCsvText(e.target.value)}
             placeholder={"-1.5, -4000\n-1.0, -3000\n0.0, 0\n1.0, 3000\n1.5, 4000"}
-            className="w-full h-24 bg-[#141416] border border-[#1e1e1e] rounded p-2 text-xs font-mono text-gray-300 focus:outline-none focus:border-signal/50"
+            className="w-full h-24 bg-[#141416] border border-line-soft rounded p-2 text-xs font-mono text-gray-300 focus:outline-none focus:border-signal/50"
           />
           {error && <p role="alert" aria-live="polite" className="text-xs text-red-400 font-medium leading-tight">{error}</p>}
           <div className="flex justify-end gap-2 pt-1">

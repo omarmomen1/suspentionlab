@@ -104,10 +104,10 @@ export default function UserMenu() {
         <div
           id="user-account-menu"
           role="menu"
-          className="absolute right-0 top-full mt-2 w-56 bg-[#0d0d0f] border border-[#252525]
+          className="absolute right-0 top-full mt-2 w-56 bg-surface-sunken border border-line
             rounded-xl shadow-2xl overflow-hidden z-50">
           {/* User info */}
-          <div className="px-4 py-3 border-b border-[#1e1e1e]">
+          <div className="px-4 py-3 border-b border-line-soft">
             <p className="text-xs font-semibold text-white truncate">{user.name || user.email}</p>
             <p className="text-xs text-gray-400 truncate mt-0.5">{user.email}</p>
             <span className={`mt-1.5 inline-flex text-xs font-bold uppercase tracking-wider
@@ -118,7 +118,7 @@ export default function UserMenu() {
 
           {/* Simulation usage meter (Tier A4) */}
           {usage && (
-            <div className="px-4 py-2.5 border-b border-[#1e1e1e]">
+            <div className="px-4 py-2.5 border-b border-line-soft">
               <div className="flex items-center justify-between text-xs text-zinc-400 mb-1">
                 <span>{usage.meter === "trial" ? "Trial runs used" : "Sims this month"}</span>
                 {typeof usage.sims_used === "number" ? (
@@ -173,7 +173,7 @@ export default function UserMenu() {
             })}
           </div>
 
-          <div className="border-t border-[#1e1e1e] py-1">
+          <div className="border-t border-line-soft py-1">
             <button onClick={() => {
               // Signing out on a protected page left the reader on that page's URL with the
               // anonymous header over it. Sign-out ends with a sign-in page, not with the page the

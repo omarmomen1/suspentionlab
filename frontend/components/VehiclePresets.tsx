@@ -137,7 +137,7 @@ export default function VehiclePresets({ onSelect }: VehiclePresetsProps) {
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-[#141416] border border-[#252525]
+        className="w-full flex items-center justify-center gap-1.5 px-3 py-2 bg-[#141416] border border-line
           hover:bg-[#1e1e20] hover:border-signal/30 rounded-lg text-xs font-bold transition-all shadow-sm"
       >
         <Zap size={14} className="text-signal" /> Vehicle Library
@@ -151,7 +151,7 @@ export default function VehiclePresets({ onSelect }: VehiclePresetsProps) {
           aria-label="Vehicle Preset Library"
           ref={dialogRef}
         >
-          <div className="w-full max-w-[360px] bg-[#0d0d0f] border border-[#252525] rounded-xl shadow-2xl overflow-hidden relative">
+          <div className="w-full max-w-[360px] bg-surface-sunken border border-line rounded-xl shadow-2xl overflow-hidden relative">
             <button 
               type="button"
               onClick={() => setOpen(false)}
@@ -160,7 +160,7 @@ export default function VehiclePresets({ onSelect }: VehiclePresetsProps) {
             >
               <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
             </button>
-            <div className="px-4 py-3 border-b border-[#1e1e1e]">
+            <div className="px-4 py-3 border-b border-line-soft">
               <h3 className="text-sm font-bold text-white flex items-center gap-2">
                 <Zap size={14} className="text-signal" />
                 Vehicle Preset Library

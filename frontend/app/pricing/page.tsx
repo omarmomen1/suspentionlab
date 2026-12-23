@@ -14,7 +14,7 @@ const PLANS = [
     price: "Free",
     billing: "forever",
     description: "3D Kinematics & Quarter-Car Preview. Free account required.",
-    color: "border-[#252525]",
+    color: "border-line",
     badge: null,
     features: [
       "3D Kinematics & Quarter-Car Preview",
@@ -57,7 +57,7 @@ const PLANS = [
     price: "$499",
     billing: "per seat / year",
     description: "Engineering Memory, Shared Reports & FMI Co-Sim.",
-    color: "border-[#252525]",
+    color: "border-line",
     badge: null,
     features: [
       "Everything in Pro Engineer",
@@ -163,7 +163,7 @@ export default function PricingPage() {
             return (
               <div
                 key={plan.name}
-                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-signal" : plan.color} rounded-2xl p-8 flex flex-col`}
+                className={`relative bg-surface-sunken border ${isCurrentPlan ? "border-signal" : plan.color} rounded-2xl p-8 flex flex-col`}
               >
                 {isCurrentPlan ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
@@ -260,7 +260,7 @@ export default function PricingPage() {
           <h2 className="text-2xl font-semibold text-white text-center mb-10">Frequently asked questions</h2>
           <div className="space-y-6">
             {FAQS.map((faq) => (
-              <div key={faq.q} className="border-b border-[#1e1e1e] pb-6">
+              <div key={faq.q} className="border-b border-line-soft pb-6">
                 <h3 className="text-sm font-semibold text-white mb-2">{faq.q}</h3>
                 <p className="text-sm text-zinc-400 leading-relaxed">{faq.a}</p>
               </div>
@@ -269,7 +269,7 @@ export default function PricingPage() {
         </div>
 
         {/* Bottom CTA */}
-        <div className="mt-20 text-center bg-[#0d0d0f] border border-[#1e1e1e] rounded-2xl p-12">
+        <div className="mt-20 text-center bg-surface-sunken border border-line-soft rounded-2xl p-12">
           <h2 className="text-3xl font-semibold text-white mb-3">Still have questions?</h2>
           <p className="text-zinc-400 mb-8">Our team of engineers is happy to walk you through the right plan for your use case.</p>
           <Link href="mailto:omarmomen685@gmail.com"
