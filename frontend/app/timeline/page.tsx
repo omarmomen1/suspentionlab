@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import PlanGate from "../../components/PlanGate";
+import { humanError, planRefusal } from "../../lib/planRefusal";
 import {
   Activity,
   AlertTriangle,
@@ -58,27 +59,6 @@ const EVENT_TYPE_LABELS: Record<string, string> = {
   engineering_decision: "Decision Record",
 };
 
-/**
- * The API answers failures with an RFC 7807 body. A page must never print that at a reader, so
- * the detail sentence is pulled out of the JSON and the rest is dropped.
- */
-function humanError(raw: string): string {
-  return raw
-    .split(" | ")
-    .map((part) => {
-      const detail = part.match(/"detail"\s*:\s*"([^"]+)"/)?.[1];
-      const head = part.split(":")[0]?.trim();
-      const body = (detail ?? "").replace(/\s*Upgrade at \/pricing to unlock it\.?/i, "").trim();
-      if (body) return head ? `${head}: ${body}` : body;
-      return part.replace(/\s*:\s*\{[\s\S]*$/, "").trim() || "request failed";
-    })
-    .join(" · ");
-}
-
-/** True when the only thing standing in the way is the plan, which a plan gate should say. */
-function needsPlan(raw: string): boolean {
-  return /requires the [A-Z]+ plan/i.test(raw);
-}
 
 const LIME = "text-signal";
 const pill = (ok: boolean) =>
@@ -112,7 +92,9 @@ export default function TimelinePage() {
   const [isSubmittingApproval, setIsSubmittingApproval] = useState(false);
 
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [planRequired, setPlanRequired] = useState(false);
+  // This route needs Enterprise. Pinned here on purpose rather than derived: the page knows
+  // its own requirement, and the API body is only trusted for naming it when it does.
+  const [refusal, setRefusal] = useState<ReturnType<typeof planRefusal>>(null);
   const loadData = async () => {
     setLoading(true);
     setLoadError(null);
@@ -149,7 +131,7 @@ export default function TimelinePage() {
     } finally {
       const joined = errs.length ? errs.join(" | ") : null;
       setLoadError(joined);
-      setPlanRequired(joined ? needsPlan(joined) : false);
+      setRefusal(joined ? planRefusal(joined, "ENTERPRISE") : null);
       setLoading(false);
     }
   };
@@ -209,16 +191,22 @@ export default function TimelinePage() {
   const feedPanel = (
     <div>
       <div className="mb-3 text-xs text-gray-400 font-mono">Displaying <strong className="text-white">{shownEvents.length}</strong> of {events.length} authenticated events</div>
-      {planRequired ? (
-        <div className="mb-3">
-          <PlanGate required="ENTERPRISE" feature="Engineering history and decision records">
+      {refusal ? (
+        <div className="mb-3 space-y-2">
+          {refusal.reason === "trial_expired" && (
+            <p className="rounded border border-hairline bg-panel px-3 py-2 text-xs text-gray-200">
+              Your evaluation period has ended. Engineering history and decision records are part of the{" "}
+              {refusal.plan === "ENTERPRISE" ? "Enterprise" : "Pro"} plan.
+            </p>
+          )}
+          <PlanGate required={refusal.plan} feature="Engineering history and decision records">
             <span />
           </PlanGate>
         </div>
       ) : loadError ? (
         <p role="alert" className="mb-3 rounded border border-red-500/40 bg-panel p-2 text-xs text-red-300">Could not load: {humanError(loadError)}</p>
       ) : null}
-      {shownEvents.length === 0 && !loading && !planRequired && !loadError && <p className="text-xs text-gray-400">No events recorded.</p>}
+      {shownEvents.length === 0 && !loading && !refusal && !loadError && <p className="text-xs text-gray-400">No events recorded.</p>}
       <div className="relative space-y-4 pl-6 before:absolute before:bottom-3 before:left-2.5 before:top-3 before:w-0.5 before:bg-white/10">
         {shownEvents.map((ev) => {
           const isExpanded = expandedEventId === ev.id;
