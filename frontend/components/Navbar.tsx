@@ -216,7 +216,7 @@ export default function Navbar() {
 
   return (
     <nav
-      className="w-full h-[52px] bg-[rgba(10,10,12,0.95)] backdrop-blur-xl border-b border-white/[0.08] fixed top-0 z-50 px-2 sm:px-6 select-none"
+      className="w-full h-[52px] bg-carbon border-b border-hairline fixed top-0 z-50 px-2 sm:px-6 select-none"
       ref={navRef}
       aria-label="Main Navigation"
     >
