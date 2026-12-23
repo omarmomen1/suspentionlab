@@ -125,6 +125,7 @@ export default function WorkspaceStatusBar() {
             <span
               className="max-w-full truncate px-1.5 py-0.2 rounded bg-white/5 border border-white/10 text-xs text-signal font-bold"
               title={shownVehicle.version}
+              aria-label={shownVehicle.version}
             >
               {shownVehicle.version}
             </span>
