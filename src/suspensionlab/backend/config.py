@@ -153,6 +153,9 @@ class Settings(BaseSettings):
     rate_limit_refresh: str = "60/minute"
     rate_limit_session: str = "300/minute"
     rate_limit_auth: str = "120/minute"
+    #: Page-view beacon. One visitor opening pages is a handful of requests a
+    #: minute at most; the ceiling is here so a script cannot fill the table.
+    rate_limit_pageview: str = "120/minute"
 
     gumroad_product_permalink: str = "suspensionlab-pro"
     # Gumroad cannot convert a one-time product into a membership product, so

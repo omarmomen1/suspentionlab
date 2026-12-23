@@ -264,6 +264,16 @@ app.include_router(gumroad_billing_router)
 app.include_router(session_router, prefix="/api/v1")
 app.include_router(device_session_router, prefix="/api/v1")
 
+# Page-view measurement (admin-only traffic page). The public route records an
+# arrival and nothing about the person; the admin route is the only reader and
+# refuses every account except the global admin.
+from suspensionlab.backend.api.routes.traffic_routes import (
+    public_router as traffic_public_router,
+    admin_router as traffic_admin_router,
+)
+app.include_router(traffic_public_router, prefix="/api/v1", dependencies=[Depends(RateLimiter("rate_limit_pageview"))])
+app.include_router(traffic_admin_router, prefix="/api/v1")
+
 
 from suspensionlab.backend.api.routes.api_key_routes import router as api_key_router
 app.include_router(api_key_router, prefix="/api/v1", dependencies=protected)

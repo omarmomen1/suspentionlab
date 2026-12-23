@@ -13,6 +13,7 @@ import PromptModalHost from "../components/sim/ModalHost";
 import NavigationProgressBar from "../components/NavigationProgressBar";
 import Navbar from "../components/Navbar";
 import PreviewNotice from "../components/PreviewNotice";
+import TrafficBeacon from "../components/TrafficBeacon";
 
 // V2 type system. Archivo for headings (variable width axis is not requested, so the
 // standard Archivo face is the fallback for "Archivo Expanded"), Inter for UI text,
@@ -45,6 +46,12 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
               </a>
               <Suspense fallback={null}>
                 <NavigationProgressBar />
+              </Suspense>
+              {/* One page view per arrival, counted by our own API. Sets no cookie,
+                  keeps no identifier beyond a tab-scoped id, and never runs on the
+                  telemetry page. */}
+              <Suspense fallback={null}>
+                <TrafficBeacon />
               </Suspense>
               <CommandPalette />
               <PromptModalHost />
