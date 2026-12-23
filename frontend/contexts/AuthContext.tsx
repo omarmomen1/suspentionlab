@@ -464,26 +464,18 @@ function ReAuthModal() {
       role="dialog"
       aria-modal="true"
       aria-label="Session expired"
-      style={{
-        position: "fixed", inset: 0, zIndex: 9999,
-        background: "rgba(0,0,0,0.6)", display: "flex",
-        alignItems: "center", justifyContent: "center",
-      }}
+      className="fixed inset-0 z-[9999] flex items-center justify-center bg-carbon/80 p-4"
     >
       <form
         onSubmit={submit}
-        style={{
-          background: "#111827", color: "#e5e7eb", borderRadius: 12,
-          padding: 24, width: 360, maxWidth: "90vw",
-          boxShadow: "0 20px 50px rgba(0,0,0,0.5)",
-        }}
+        className="w-[360px] max-w-[90vw] rounded-xl border border-hairline bg-panel p-6"
       >
-        <h2 style={{ margin: "0 0 8px", fontSize: 18 }}>Session expired</h2>
-        <p style={{ margin: "0 0 16px", fontSize: 14, color: "#9ca3af" }}>
+        <h2 className="text-base font-semibold text-white">Session expired</h2>
+        <p className="mt-2 mb-4 text-sm leading-relaxed text-gray-400">
           Your work is still here. Re-enter your email and password to continue where you left off.
         </p>
-        <label style={{ display: "block", fontSize: 13, marginBottom: 12 }}>
-          <span style={{ display: "block", marginBottom: 4 }}>Email</span>
+        <label className="mb-3 block text-xs">
+          <span className="mb-1 block font-semibold text-gray-400">Email</span>
           <input
             id="reauth-email"
             type="email"
@@ -491,11 +483,11 @@ function ReAuthModal() {
             readOnly={emailLocked}
             onChange={(ev) => setTypedEmail(ev.target.value)}
             autoComplete="username"
-            style={{ width: "100%", padding: 8, borderRadius: 6, border: "1px solid #374151", background: "#1f2937", color: emailLocked ? "#9ca3af" : "#e5e7eb" }}
+            className={`w-full rounded-lg border border-hairline bg-carbon px-3 py-2 text-sm focus:border-signal focus:outline-none ${emailLocked ? "text-gray-500" : "text-gray-100"}`}
           />
         </label>
-        <label style={{ display: "block", fontSize: 13, marginBottom: 12 }}>
-          <span style={{ display: "block", marginBottom: 4 }}>Password</span>
+        <label className="mb-3 block text-xs">
+          <span className="mb-1 block font-semibold text-gray-400">Password</span>
           <input
             id="reauth-password"
             type="password"
@@ -503,22 +495,22 @@ function ReAuthModal() {
             onChange={(e) => setPassword(e.target.value)}
             autoFocus
             required
-            style={{ width: "100%", padding: 8, borderRadius: 6, border: "1px solid #374151", background: "#1f2937", color: "#e5e7eb" }}
+            className="w-full rounded-lg border border-hairline bg-carbon px-3 py-2 text-sm text-gray-100 focus:border-signal focus:outline-none"
           />
         </label>
-        {error && <p role="alert" style={{ color: "#f87171", fontSize: 13, margin: "0 0 12px" }}>{error}</p>}
-        <div style={{ display: "flex", gap: 8, justifyContent: "flex-end" }}>
+        {error && <p role="alert" className="mb-3 text-xs text-red-400">{error}</p>}
+        <div className="flex justify-end gap-2">
           <button
             type="button"
             onClick={() => logout()}
-            style={{ padding: "8px 14px", borderRadius: 6, border: "1px solid #374151", background: "transparent", color: "#9ca3af", cursor: "pointer" }}
+            className="rounded-lg border border-hairline px-3.5 py-2 text-xs font-semibold text-gray-200 hover:border-signal hover:text-signal"
           >
             Sign out
           </button>
           <button
             type="submit"
             disabled={busy || !password}
-            style={{ padding: "8px 14px", borderRadius: 6, border: "none", background: "#2563eb", color: "#fff", cursor: "pointer", opacity: busy ? 0.6 : 1 }}
+            className="rounded-lg bg-signal px-3.5 py-2 text-xs font-bold text-carbon hover:brightness-110 disabled:opacity-60"
           >
             {busy ? "Signing in..." : "Continue"}
           </button>
