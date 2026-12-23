@@ -25,6 +25,7 @@ Two mechanisms:
 from __future__ import annotations
 
 import asyncio
+import functools
 import logging
 import os
 import threading
@@ -87,7 +88,7 @@ def _run_marked(fn: Callable[..., Any], *args: Any) -> Any:
 
 
 async def bounded_run(fn: Callable[..., Any], *args: Any, timeout: float | None = None,
-                      model: str | None = None) -> Any:
+                      model: str | None = None, **kwargs: Any) -> Any:
     """
     Run a blocking callable on the fixed-size compute pool with an optional timeout.
 
@@ -98,6 +99,11 @@ async def bounded_run(fn: Callable[..., Any], *args: Any, timeout: float | None 
 
     (#28) Records solver outcomes to Prometheus physics observability when a
     model name is supplied.
+
+    Extra keyword arguments are forwarded to ``fn``. A caller that needs to pass one - a unit
+    map, a flag - hands the solver itself and the keywords here, rather than wrapping it in a
+    ``functools.partial`` first: the route-coverage guard follows the callable argument of this
+    wrapper, and a partial hides the solver's name from it.
     """
     from suspensionlab.backend.observability import (
         record_solver_outcome, SIMULATION_CANCELLATIONS_TOTAL,
@@ -111,13 +117,19 @@ async def bounded_run(fn: Callable[..., Any], *args: Any, timeout: float | None 
 
     if _on_pool_thread():
         # Already inside the pool: run inline rather than queue behind ourselves.
-        return fn(*args)
+        return fn(*args, **kwargs)
 
     loop = asyncio.get_running_loop()
-    if is_serialized(model):
-        future = loop.run_in_executor(_compute_pool, _run_marked, run_locked, fn, *args)
+    if kwargs:
+        target: Callable[..., Any] = functools.partial(fn, *args, **kwargs)
+        args_for_pool: tuple = ()
     else:
-        future = loop.run_in_executor(_compute_pool, _run_marked, fn, *args)
+        target = fn
+        args_for_pool = args
+    if is_serialized(model):
+        future = loop.run_in_executor(_compute_pool, _run_marked, run_locked, target, *args_for_pool)
+    else:
+        future = loop.run_in_executor(_compute_pool, _run_marked, target, *args_for_pool)
     try:
         if timeout is not None:
             result = await asyncio.wait_for(future, timeout=timeout)
