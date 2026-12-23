@@ -1012,7 +1012,7 @@ export default function EvaluationPage() {
               type="button"
               onClick={handleRunSimulation}
               disabled={simulating || isExpired || simsUsed >= simsLimit}
-              className="w-full rounded border border-signal bg-signal py-2 font-mono text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400"
+              className="w-full rounded border border-signal bg-signal py-2 font-mono text-xs font-bold text-carbon hover:brightness-110 disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400"
             >
               {simulating ? "Executing ODE Solution..." : "Run Simulation"}
             </button>
@@ -1049,7 +1049,7 @@ export default function EvaluationPage() {
             </div>
             <a
               href="mailto:omarmomen685@gmail.com?subject=Trial%20Extension%20Request"
-              className="shrink-0 cursor-pointer self-start rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon hover:bg-[#d6f56e] sm:self-auto"
+              className="shrink-0 cursor-pointer self-start rounded border border-signal bg-signal px-4 py-2 text-xs font-bold text-carbon hover:brightness-110 sm:self-auto"
             >
               REQUEST EXTENDED EVALUATION
             </a>
@@ -1127,7 +1127,7 @@ export default function EvaluationPage() {
                     <div className="mt-3 flex gap-2">
                       <a
                         href="mailto:omarmomen685@gmail.com?subject=SuspensionLab%20PRO%20Evaluation%20Continuation"
-                        className="flex items-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e]"
+                        className="flex items-center gap-1.5 rounded bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110"
                       >
                         <Mail size={12} /> Contact Engineering Team
                       </a>
@@ -2278,7 +2278,7 @@ export default function EvaluationPage() {
             <button
               onClick={handleSubmitFeedback}
               disabled={submittingFeedback || (!feedbackValuable.trim() && !feedbackPrevented.trim())}
-              className="flex cursor-pointer items-center gap-2 rounded border border-signal bg-signal px-6 py-2.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed"
+              className="flex cursor-pointer items-center gap-2 rounded border border-signal bg-signal px-6 py-2.5 text-xs font-bold text-carbon hover:brightness-110 disabled:border-white/15 disabled:bg-white/10 disabled:text-zinc-400 disabled:cursor-not-allowed"
             >
               {submittingFeedback ? "Saving Feedback..." : "Submit Engineering Feedback"} <ArrowRight size={14} />
             </button>

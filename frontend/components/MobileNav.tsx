@@ -183,7 +183,7 @@ export default function MobileNav({ defaultOpen = false }: { defaultOpen?: boole
                       className={`flex items-center justify-center gap-2 w-full px-3 py-2.5 rounded-lg text-xs font-bold transition-colors border border-signal ${
                         pathname === STUDIO_PRICING_CTA.href
                           ? "bg-signal text-carbon"
-                          : "bg-signal text-carbon hover:bg-[#d6f56e]"
+                          : "bg-signal text-carbon hover:brightness-110"
                       }`}
                     >
                       <Sparkles size={13} className="shrink-0" />

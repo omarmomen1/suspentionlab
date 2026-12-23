@@ -89,7 +89,7 @@ export default function ForgotPasswordPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full flex justify-center py-2 px-4 border border-signal rounded-md shadow-sm text-sm font-bold text-carbon bg-signal hover:bg-[#d6f56e] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-signal focus:ring-offset-zinc-900 disabled:opacity-50 transition-colors"
+          className="w-full flex justify-center py-2 px-4 border border-signal rounded-md shadow-sm text-sm font-bold text-carbon bg-signal hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-signal focus:ring-offset-zinc-900 disabled:opacity-50 transition-colors"
         >
           {loading ? "Sending..." : "Send Reset Link"}
         </button>

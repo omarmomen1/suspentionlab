@@ -135,7 +135,7 @@ export default function TelemetryDiagnosisPanel({
               type="submit"
               data-testid="run-diagnose-btn"
               disabled={loading || !csvText.trim() || Boolean(clientSizeError)}
-              className="rounded border border-signal bg-signal px-4 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-40"
+              className="rounded border border-signal bg-signal px-4 py-1.5 text-xs font-bold text-carbon hover:brightness-110 disabled:opacity-40"
             >
               {loading ? "Diagnosing..." : "Run Residual Diagnosis"}
             </button>

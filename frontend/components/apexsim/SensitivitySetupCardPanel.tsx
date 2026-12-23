@@ -154,7 +154,7 @@ export default function SensitivitySetupCardPanel({
               type="submit"
               data-testid="run-sensitivity-btn"
               disabled={loading}
-              className="w-full rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:bg-[#d6f56e] disabled:opacity-40"
+              className="w-full rounded border border-signal bg-signal px-3 py-1.5 text-xs font-bold text-carbon hover:brightness-110 disabled:opacity-40"
             >
               {loading ? "Computing Jacobian..." : "Compute Setup Card"}
             </button>
