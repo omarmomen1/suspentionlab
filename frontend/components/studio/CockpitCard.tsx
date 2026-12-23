@@ -73,7 +73,7 @@ export default function CockpitCard({ numbers, emptyMessage }: CockpitCardProps)
           <h2 className="text-xs font-semibold uppercase tracking-wide text-gray-400">Cockpit</h2>
         </header>
         <p data-testid="studio-cockpit-empty" className="px-3 py-4 text-xs text-gray-400">
-          {emptyMessage ?? "No numbers yet. Run the solver to fill the cockpit."}
+          {emptyMessage ?? "No numbers yet."}
         </p>
       </section>
     );

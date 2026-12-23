@@ -22,7 +22,7 @@ export function formatRunAt(value: string): string {
 
 export default function StudioFooter({ provenance, build, inputHash, runAt }: StudioFooterProps) {
   const items: Array<{ key: string; label: string; value: string; mono?: boolean }> = [];
-  if (build) items.push({ key: "build", label: "build", value: build, mono: true });
+  if (build) items.push({ key: "build", label: build.trim().startsWith("/") ? "endpoint" : "build", value: build, mono: true });
   if (inputHash) items.push({ key: "hash", label: "input hash", value: inputHash, mono: true });
   if (runAt) items.push({ key: "run", label: "run", value: formatRunAt(runAt), mono: true });
   return (

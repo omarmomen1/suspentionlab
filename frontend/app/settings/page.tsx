@@ -314,7 +314,7 @@ export default function SettingsPage() {
             <button
               type="button"
               onClick={logout}
-              className="w-full rounded border border-hairline bg-carbon px-3 py-2 text-xs font-semibold text-red-400 hover:border-red-500/50"
+              className="w-full rounded border border-hairline bg-carbon px-3 py-2 text-xs font-semibold text-gray-200 hover:border-signal hover:text-signal"
             >
               Sign Out
             </button>
