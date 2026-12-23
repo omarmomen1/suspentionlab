@@ -88,6 +88,32 @@ becoming `#C8F04B`: **every success state anywhere in the app that uses `emerald
 `green-300` is now the accent lime.** That is a semantic change in a refactor's clothing, and both
 are being fixed rather than merged.
 
+### #821 stops at eighteen commits, to be reviewed whole after the reset
+
+`3df71c7e`, eighteen commits. Main's ruling on 23 December: **it stops here and is reviewed as a
+whole after the reset** - it was growing through the night, and a branch that keeps absorbing
+changes is not reviewable commit by commit. **Do not merge it before 1 January whatever else
+happens.**
+
+Two things from the last two rounds that belong in the record rather than in a chat log.
+
+**The handling assumption notice went neutral, and the rule it cites is not his words.**
+`3df71c7e` moves that notice off the lime accent: hairline border, grey icon, white heading, chips
+on a faint white wash, with both testids and `role="status"` intact and the copy untouched. The
+commit says "Omar's rule, in his own words from the Nov 27 audit". The rule is real
+(`knowledge/preferences/design/suspensionlab-visual-design.md`) but its provenance is
+**"Instinct's pick, he said 'go with ur pick' (Dec 2 ~11:03am)"** - it was our proposal that he
+accepted. The Nov 27 quote was about orange and lemon on one page. The change stays; the message
+is being rewritten. A commit that puts our suggestion in his mouth is how a later reader ends up
+defending something he never asked for.
+
+**And one recorded preference points the other way.** The same file records that he called white
+text on a solid lime box "very eye hurting" and approved "dark card + lime border + light text" -
+so a lime border on a dark card is a treatment he has liked on a notice. This commit removes it
+from this one. Both can be right - one was about contrast, this one about reserving the accent for
+controls - but if he asks why the lime border went, the honest answer is the neutral-warnings rule
+he accepted on 2 December, not "his own words".
+
 ### Merge order after the reset, and two branches that will collide
 
 **Order: #819, then #821. #820 is independent of both.** #819 is one mechanical substitution across
