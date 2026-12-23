@@ -145,7 +145,7 @@ export default function PricingPage() {
             if (isCurrentPlan) {
               ctaText = "Current Plan — Launch Simulator";
               ctaHref = "/quarter-car";
-              ctaStyle = "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-bold hover:bg-emerald-500/30";
+              ctaStyle = "bg-white/10 text-white border border-white/40 font-bold hover:bg-white/20";
             } else if (isEnterpriseUser) {
               ctaText = "Included in Team Pass";
               ctaHref = "/quarter-car";
@@ -163,11 +163,11 @@ export default function PricingPage() {
             return (
               <div
                 key={plan.name}
-                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-emerald-500/50" : plan.color} rounded-2xl p-8 flex flex-col`}
+                className={`relative bg-[#0d0d0f] border ${isCurrentPlan ? "border-white/40" : plan.color} rounded-2xl p-8 flex flex-col`}
               >
                 {isCurrentPlan ? (
                   <div className="absolute -top-3 left-1/2 -translate-x-1/2">
-                    <span className="px-3 py-1 bg-emerald-500 text-black text-xs font-bold uppercase tracking-wider rounded-full">
+                    <span className="px-3 py-1 bg-white text-carbon text-xs font-bold uppercase tracking-wider rounded-full">
                       Your Active Plan
                     </span>
                   </div>
@@ -181,7 +181,7 @@ export default function PricingPage() {
 
                 <div className="mb-6">
                   <div className="flex items-center gap-2 mb-3">
-                    <Icon size={16} className={isCurrentPlan ? "text-emerald-400" : "text-signal"} />
+                    <Icon size={16} className="text-signal" />
                     <span className="text-xs font-bold text-zinc-400 uppercase tracking-widest">{plan.name}</span>
                   </div>
                   <div className="flex items-end gap-1.5 mb-2">
@@ -196,7 +196,7 @@ export default function PricingPage() {
                 <ul className="space-y-3 mb-8 flex-1">
                   {plan.features.map((f) => (
                     <li key={f} className="flex items-start gap-2.5">
-                      <Check size={14} className="text-emerald-500 mt-0.5 shrink-0" />
+                      <Check size={14} className="text-signal mt-0.5 shrink-0" />
                       <span className="text-sm text-gray-300">{f}</span>
                     </li>
                   ))}
@@ -246,8 +246,8 @@ export default function PricingPage() {
                 )}
 
                 {plan.planKey === "ENTERPRISE" && (
-                  <div className="mt-4 p-3 rounded-xl bg-purple-950/30 border border-purple-500/20 text-xs text-purple-200 text-center leading-relaxed">
-                    <span className="font-semibold text-purple-300">University Formula Student (FSAE / Formula Bharat / FSG) teams:</span> Use code <span className="font-mono font-bold text-signal">FSAE50</span> at checkout for 50% academic sponsorship ($249/yr).
+                  <div className="mt-4 p-3 rounded-xl bg-panel border border-hairline text-xs text-gray-300 text-center leading-relaxed">
+                    <span className="font-semibold text-white">University Formula Student (FSAE / Formula Bharat / FSG) teams:</span> Use code <span className="font-mono font-bold text-signal">FSAE50</span> at checkout for 50% academic sponsorship ($249/yr).
                   </div>
                 )}
               </div>
