@@ -244,6 +244,84 @@ class AccountRateLimiter:
         )
 
 
+def _session_digest(value) -> str | None:
+    """The session a request carries, digested so the secret never becomes a key.
+
+    A refresh token is a bearer secret. Writing it into a Redis key, or into the audit line a
+    violation produces, would put a live credential somewhere it must never be, so the key is
+    the digest and the token itself goes nowhere.
+    """
+    if not isinstance(value, str):
+        return None
+    token = value.strip()
+    if not token:
+        return None
+    import hashlib
+    return "sess:" + hashlib.sha256(token.encode("utf-8")).hexdigest()[:32]
+
+
+async def _session_from_request(request: Request, cookie: str, field: str) -> str | None:
+    """The session digest for a request: the cookie first, then the body older bundles send.
+
+    `await request.body()` caches on the Request, so the route still parses the same body
+    afterwards. A request carrying neither is the address brake's business, never a shared
+    bucket's: refusing every visitor because one caller had no cookie is the defect this
+    replaces.
+    """
+    digest = _session_digest(request.cookies.get(cookie))
+    if digest:
+        return digest
+    try:
+        body = await request.body()
+    except Exception:
+        return None
+    if not body:
+        return None
+    try:
+        import json
+        payload = json.loads(body)
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+    return _session_digest(payload.get(field))
+
+
+class SessionRateLimiter:
+    """Limit a request against the session it carries rather than the address it came from.
+
+    /refresh is the route every returning visitor takes, and the browser sends it with the
+    HttpOnly refresh cookie after a 401. Keyed on the address it is one window shared by every
+    visitor behind the studio's proxy, and refreshes arrive in clusters because access tokens
+    issued together expire together - so the sixty-first person in a burst loses their session
+    to somebody else's traffic. Keyed on the session, a visitor's refresh rate is their own.
+
+    The address limiter stays mounted beside this one as the flood brake. Both run, and either
+    can refuse.
+    """
+
+    def __init__(
+        self,
+        limit_config_key: str,
+        cookie: str = "sl_refresh_token",
+        field: str = "refresh_token",
+    ):
+        self.limit_config_key = limit_config_key
+        self.cookie = cookie
+        self.field = field
+
+    async def __call__(self, request: Request, response: Response):
+        limit_str = getattr(settings, self.limit_config_key, "10/15minute")
+        limit_count, window_seconds = parse_rate_limit(limit_str)
+        session = await _session_from_request(request, self.cookie, self.field)
+        if not session:
+            return True
+        redis_key = f"rate_limit:{self.limit_config_key}:{session}"
+        return await _enforce(
+            request, response, self.limit_config_key, limit_count, window_seconds, redis_key, None
+        )
+
+
 async def record_login_failure(request: Request, email: str):
     from suspensionlab.backend.core import redis_client
     async_redis_conn = redis_client.get_async_redis_conn()
