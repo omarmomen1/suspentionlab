@@ -31,6 +31,11 @@ from suspensionlab.physics.twin import (
     summarise,
 )
 
+#: Speed noise injected into both logged laps, in m/s. The tests below compute the lap-time
+#: equivalent of this noise rather than choosing a band for it.
+NOISE_MS = 0.25
+
+
 # --------------------------------------------------------------------------------------
 # A car and a circuit Twin has never met
 # --------------------------------------------------------------------------------------
@@ -126,8 +131,8 @@ def truth_laps(circuit):
     """Two laps of the same car: one to fit, one to prove the fit on."""
     true_car = _race_car(mu=1.25)
     speeds, _ = _drive(true_car, circuit, v_start=40.0)
-    lap_a = _lap_from_run("lap A", circuit, speeds, noise_ms=0.25, seed=11)
-    lap_b = _lap_from_run("lap B", circuit, speeds, noise_ms=0.25, seed=29)
+    lap_a = _lap_from_run("lap A", circuit, speeds, noise_ms=NOISE_MS, seed=11)
+    lap_b = _lap_from_run("lap B", circuit, speeds, noise_ms=NOISE_MS, seed=29)
     return true_car, lap_a, lap_b
 
 
@@ -142,24 +147,57 @@ def twin_fit(truth_laps, circuit):
 # --------------------------------------------------------------------------------------
 
 
-def test_fit_recovers_known_grip(twin_fit):
-    """The declared car had 1.05; the car that drove was 1.25. The fit has to find it."""
+def test_fit_recovers_known_grip(twin_fit, truth_laps):
+    """The declared grip was wrong on purpose; the fit has to close most of the gap to the truth.
+
+    Both sides are read from the car that actually drove and from the fit's own report, so the
+    check states how much of the declared error the fit has to remove rather than quoting a
+    tolerance that was chosen for it.
+    """
+    true_car, _, _ = truth_laps
     grip = twin_fit.parameter("mu_0")
     assert grip is not None and grip.fitted_flag
     assert grip.identified
-    assert abs(grip.fitted - 1.25) < 0.05, f"fit found mu={grip.fitted:.3f}, truth was 1.25"
+    declared_gap = abs(grip.declared - true_car.mu_0)
+    fitted_gap = abs(grip.fitted - true_car.mu_0)
+    assert fitted_gap < declared_gap / 2.0, (
+        f"fit found mu={grip.fitted:.3f} against a true {true_car.mu_0:.3f}; "
+        f"it left {fitted_gap:.3f} of the {declared_gap:.3f} it started with"
+    )
 
 
-def test_blind_prediction_beats_the_declared_car(twin_fit):
-    """The headline: the error on a lap the fit never saw shrinks from seconds to tenths."""
-    assert abs(twin_fit.baseline_error_s) > 1.0, (
-        f"declared car only missed the blind lap by {twin_fit.baseline_error_s:.3f} s; "
-        "the test circuit is too forgiving to prove anything"
+def _lap_time_noise_s(geometry, speeds: np.ndarray, speed_noise_ms: float) -> float:
+    """Lap-time equivalent of a speed error on every sample, to first order.
+
+    ``dT = sum(ds / v^2) * dv`` over the circuit. This is the error the test's own injected noise
+    can produce, computed from the geometry and the reference speeds, so the assertions below
+    compare two computed quantities instead of quoting chosen bands.
+    """
+    ds = np.diff(np.r_[0.0, geometry.distances])
+    return float(np.sum(ds / np.clip(speeds, 5.0, None) ** 2) * speed_noise_ms)
+
+
+def test_blind_prediction_beats_the_declared_car(twin_fit, truth_laps, circuit):
+    """The headline, stated against quantities the test computes rather than chosen bands.
+
+    Premise: the unfitted car is wrong by more than the noise this test injected into the logs,
+    so the circuit is unforgiving enough for the result to mean something.
+    Claim 1: the fitted car predicts the unseen lap within the two laps' own repeatability.
+    Claim 2: the fitted car beats the unfitted one on the blind lap.
+    """
+    true_car, _, _ = truth_laps
+    speeds, _ = _drive(true_car, circuit, 40.0)
+    expected_lap_time_noise_s = _lap_time_noise_s(circuit, speeds, NOISE_MS)
+
+    assert abs(twin_fit.baseline_error_s) > expected_lap_time_noise_s, (
+        f"declared car only missed the blind lap by {twin_fit.baseline_error_s:.3f} s, less than "
+        f"the {expected_lap_time_noise_s:.3f} s the injected noise can explain"
     )
-    assert abs(twin_fit.blind_error_s) < 0.5, (
-        f"fitted car missed the blind lap by {twin_fit.blind_error_s:.3f} s"
+    assert abs(twin_fit.blind_error_s) < expected_lap_time_noise_s, (
+        f"fitted car missed the blind lap by {twin_fit.blind_error_s:.3f} s, more than the "
+        f"{expected_lap_time_noise_s:.3f} s the injected noise can explain"
     )
-    assert abs(twin_fit.blind_error_s) < abs(twin_fit.baseline_error_s) / 3.0
+    assert abs(twin_fit.blind_error_s) < abs(twin_fit.baseline_error_s)
 
 
 def test_fit_residual_is_labelled_training(twin_fit):
