@@ -146,7 +146,7 @@ function Stat({
     tone === "good" ? "text-verified" : tone === "bad" ? "text-fault" : tone === "signal" ? "text-signal" : "text-white";
   return (
     <div className="rounded border border-hairline bg-panel px-4 py-3" data-testid={testId}>
-      <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-gray-500">{label}</div>
+      <div className="text-xs font-semibold uppercase tracking-[0.16em] text-gray-500">{label}</div>
       <div className={`mt-1 font-[var(--font-display)] text-2xl font-bold tabular-nums ${toneClass}`}>
         {value}
         {unit ? <span className="ml-1 text-sm font-medium text-gray-500">{unit}</span> : null}
@@ -165,7 +165,7 @@ function BasisChip({ basis, identified }: { basis: string; identified: boolean }
   const label = !identified && basis === "declared" ? "refused" : basis.toUpperCase();
   const cls = !identified && basis === "declared" ? "border-fault/40 text-fault" : map[basis] ?? map.declared;
   return (
-    <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold uppercase tracking-[0.12em] ${cls}`}>
+    <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-xs font-semibold uppercase tracking-[0.12em] ${cls}`}>
       {label}
     </span>
   );
@@ -292,7 +292,7 @@ export default function TwinPage() {
   const layout = useMemo(
     () =>
       darkLayout({
-        height: 300,
+        height: 280,
         margin: { l: 56, r: 16, t: 8, b: 40 },
         xaxis: { title: { text: "distance (m)", font: { size: 10 } }, gridcolor: "rgba(255,255,255,0.05)" },
         yaxis: { title: { text: "speed (km/h)", font: { size: 10 } }, gridcolor: "rgba(255,255,255,0.05)" },
@@ -305,9 +305,9 @@ export default function TwinPage() {
 
   return (
     <main className="mx-auto max-w-[1180px] px-6 pb-16 pt-6">
-      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline pb-5">
+      <header className="flex flex-wrap items-start justify-between gap-4 border-b border-hairline pb-4">
         <div>
-          <div className="flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-gray-500">
+          <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.18em] text-gray-500">
             <span>Flagship 02</span>
             <span className="text-gray-700">/</span>
             <span>Twin</span>
@@ -322,7 +322,7 @@ export default function TwinPage() {
         <div className="flex flex-col items-end gap-2">
           <span
             data-testid="twin-state"
-            className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-[10px] font-bold uppercase tracking-[0.14em] ${
+            className={`inline-flex items-center gap-1.5 rounded border px-2 py-1 text-xs font-bold uppercase tracking-[0.14em] ${
               state === "verified"
                 ? "border-verified/50 text-verified"
                 : state === "refused"
@@ -365,7 +365,7 @@ export default function TwinPage() {
         </div>
       ) : null}
 
-      <section className="mt-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <section className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Stat
           label="Reference lap"
           value={result ? fmt(result.reference_lap.lap_time_s, 3) : "—"}
@@ -401,24 +401,31 @@ export default function TwinPage() {
       </section>
 
       <div className="mt-3 grid gap-3 lg:grid-cols-[1.6fr_1fr]">
-        <StudioCard title="Blind lap · speed trace" aside={<span className="text-[10px] uppercase tracking-[0.12em] text-gray-500">never used to fit</span>}>
+        <StudioCard title="Blind lap · speed trace" aside={<span className="text-xs uppercase tracking-[0.12em] text-gray-500">never used to fit</span>}>
           {result ? (
-            <Plot data={traceData} layout={layout} config={{ displayModeBar: false }} style={{ width: "100%", height: 300 }} />
+            <Plot data={traceData} layout={layout} config={{ displayModeBar: false }} style={{ width: "100%", height: 280 }} />
           ) : (
-            <div className="flex h-[300px] items-center justify-center text-xs text-gray-500">
+            <div className="flex h-[280px] items-center justify-center text-xs text-gray-500">
               {running ? "Fitting the model to the reference lap…" : "No run yet"}
             </div>
           )}
         </StudioCard>
 
         <StudioCard title="What the two laps could see">
-          <div className="space-y-0.5">
+          <div className="max-h-[318px] space-y-0.5 overflow-y-auto pr-1">
             {result ? (
-              result.parameters.map((p) => (
+              [...result.parameters]
+                .sort(
+                  (a, b) =>
+                    Number(b.fitted_flag) - Number(a.fitted_flag) ||
+                    Number(a.identified) - Number(b.identified) ||
+                    a.label.localeCompare(b.label),
+                )
+                .map((p) => (
                 <div key={p.name} className="flex items-center justify-between gap-2 border-b border-hairline/50 py-[3px] last:border-0">
                   <div className="min-w-0">
-                    <div className="truncate text-[11px] leading-tight text-gray-200">{p.label}</div>
-                    <div className="text-[9.5px] leading-tight text-gray-500">
+                    <div className="truncate text-xs leading-tight text-gray-200">{p.label}</div>
+                    <div className="text-xs leading-tight text-gray-500">
                       {p.fitted_flag ? `fitted ${fmt(p.fitted, 3)}` : `declared ${fmt(p.declared, 3)}`}
                       {p.lap_time_span_s !== null ? ` · lap-time span ${fmt(p.lap_time_span_s, 3)} s` : ""}
                     </div>
@@ -437,7 +444,7 @@ export default function TwinPage() {
         <StudioCard title="What-if · a setup change, priced against the blind error">
           <div className="flex flex-wrap items-end gap-2">
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-[0.12em] text-gray-500">Parameter</span>
+              <span className="text-xs uppercase tracking-[0.12em] text-gray-500">Parameter</span>
               <select
                 value={param}
                 onChange={(e) => {
@@ -456,7 +463,7 @@ export default function TwinPage() {
               </select>
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-[10px] uppercase tracking-[0.12em] text-gray-500">New value</span>
+              <span className="text-xs uppercase tracking-[0.12em] text-gray-500">New value</span>
               <input
                 value={value}
                 onChange={(e) => setValue(e.target.value)}
@@ -474,7 +481,7 @@ export default function TwinPage() {
               Evaluate
             </button>
             {result && !result.may_answer_what_ifs ? (
-              <span className="text-[11px] text-fault">Blocked: blind error above the limit.</span>
+              <span className="text-xs text-fault">Blocked: blind error above the limit.</span>
             ) : null}
           </div>
 
@@ -493,7 +500,7 @@ export default function TwinPage() {
                     {signed(whatIf.delta_s)} s
                   </span>
                   <span
-                    className={`text-[10px] font-bold uppercase tracking-[0.14em] ${
+                    className={`text-xs font-bold uppercase tracking-[0.14em] ${
                       whatIf.verdict === "claim"
                         ? "text-verified"
                         : whatIf.verdict === "marginal"
@@ -541,10 +548,10 @@ export default function TwinPage() {
             </div>
           </dl>
           {pair ? (
-            <p className="mt-3 border-t border-hairline pt-2 text-[11px] leading-snug text-gray-500">
+            <p className="mt-2 border-t border-hairline pt-2 text-xs leading-snug text-gray-500">
               {pair.note}{" "}
               <Link href="/digital-twin" className="text-measured underline-offset-2 hover:underline">
-                Digital Twin (state observer)
+                Digital Twin
               </Link>{" "}
               is a different feature.
             </p>
@@ -553,7 +560,7 @@ export default function TwinPage() {
       </div>
 
       {result?.warnings?.length ? (
-        <ul className="mt-3 space-y-1 rounded border border-warning/30 bg-warning/5 px-3 py-2 text-[11px] text-warning">
+        <ul className="mt-3 space-y-1 rounded border border-warning/30 bg-warning/5 px-3 py-2 text-xs text-warning">
           {result.warnings.map((w) => (
             <li key={w}>{w}</li>
           ))}
