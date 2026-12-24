@@ -132,6 +132,7 @@ SOLVER_ROUTE_MANIFEST: dict[str, dict[str, str]] = {
         "road_durability_analysis": "quota dependency at the include_router call for durability_routes, refuses before the body is parsed",
         "road_durability_analysis_async": "quota dependency at the include_router call for durability_routes, refuses before the body is parsed",
         "run_lap_sim": "quota dependency on the handler (simulation_quota_admission), refuses before the body is parsed",
+        "twin_analyse": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
         "sensitivity_analysis": "quota dependency at the include_router call for sensitivity, refuses before the body is parsed",
         "setup_sensitivity": "quota dependency on the handler (solver_gate), refuses before the body is parsed",
         "simulate_active": "quota dependency on the handler (simulation_quota_admission), refuses before the body is parsed",

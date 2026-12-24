@@ -291,6 +291,10 @@ from suspensionlab.backend.api.routes.lap_sim_routes import router as lap_sim_ro
 app.include_router(lap_sim_router, prefix="/api/v1")
 app.include_router(lap_sim_router)
 
+from suspensionlab.backend.api.routes.twin_lap_routes import router as twin_lap_router
+app.include_router(twin_lap_router, prefix="/api/v1")
+app.include_router(twin_lap_router)
+
 from suspensionlab.backend.api.routes.kinematics_routes import router as kinematics_router
 app.include_router(kinematics_router, prefix="/api/v1", dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
 app.include_router(kinematics_router, dependencies=[Depends(inline_compute_guard), Depends(RateLimiter("rate_limit_simulate"))])
