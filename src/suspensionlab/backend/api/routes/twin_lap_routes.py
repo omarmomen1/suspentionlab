@@ -23,6 +23,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field, model_validator
 
 from suspensionlab.backend.api.routes.solver_gate import solver_gate
+from suspensionlab.backend.security.auth import verify_api_key
 from suspensionlab.physics.twin import (
     BLIND_ERROR_REFUSAL_S,
     FIT_PARAMETERS,
@@ -113,7 +114,7 @@ class TwinAnalyseRequest(BaseModel):
     what_ifs: List[WhatIfRequest] = Field(default_factory=list)
 
 
-@router.get("/parameters")
+@router.get("/parameters", dependencies=[Depends(verify_api_key)])
 def twin_parameters() -> Dict[str, Any]:
     """The catalogue a client needs to build the parameter table and the what-if form."""
     return {
