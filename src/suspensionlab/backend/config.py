@@ -160,6 +160,13 @@ class Settings(BaseSettings):
     rate_limit_auth_ip: str = "200/minute"
     rate_limit_register_ip: str = "60/minute"
     rate_limit_refresh: str = "60/minute"
+    # /refresh is keyed on the session, not the address: the browser sends it with an
+    # HttpOnly cookie and every visitor behind the studio's proxy shares one address, so an
+    # address window is one window for everybody and a burst of refreshes locks out the
+    # person behind it. Ten in fifteen minutes is generous for one session - a browser
+    # refreshes after a 401, not on a timer - and the 60/minute address limit above stays
+    # mounted beside it as the flood brake.
+    rate_limit_refresh_session: str = "10/15minute"
     rate_limit_session: str = "300/minute"
     rate_limit_auth: str = "120/minute"
 
