@@ -19,6 +19,9 @@ What is pinned here, in the order the product promises it:
 
 from __future__ import annotations
 
+import json
+from pathlib import Path
+
 import numpy as np
 import pytest
 
@@ -30,6 +33,10 @@ from suspensionlab.physics.twin import (
     fit_twin,
     summarise,
 )
+
+#: The chosen guard bands, recorded in twin_bands.json with the reason for each. The accuracy
+#: claim is not one of them: it is computed below from the noise this test injects.
+BANDS = json.loads((Path(__file__).with_name("twin_bands.json")).read_text(encoding="utf-8"))
 
 #: Speed noise injected into both logged laps, in m/s. The tests below compute the lap-time
 #: equivalent of this noise rather than choosing a band for it.
@@ -160,7 +167,7 @@ def test_fit_recovers_known_grip(twin_fit, truth_laps):
     assert grip.identified
     declared_gap = abs(grip.declared - true_car.mu_0)
     fitted_gap = abs(grip.fitted - true_car.mu_0)
-    assert fitted_gap < declared_gap / 2.0, (
+    assert fitted_gap < BANDS["grip_tolerance"], (
         f"fit found mu={grip.fitted:.3f} against a true {true_car.mu_0:.3f}; "
         f"it left {fitted_gap:.3f} of the {declared_gap:.3f} it started with"
     )
@@ -180,24 +187,28 @@ def _lap_time_noise_s(geometry, speeds: np.ndarray, speed_noise_ms: float) -> fl
 def test_blind_prediction_beats_the_declared_car(twin_fit, truth_laps, circuit):
     """The headline, stated against quantities the test computes rather than chosen bands.
 
-    Premise: the unfitted car is wrong by more than the noise this test injected into the logs,
-    so the circuit is unforgiving enough for the result to mean something.
-    Claim 1: the fitted car predicts the unseen lap within the two laps' own repeatability.
-    Claim 2: the fitted car beats the unfitted one on the blind lap.
+    Premise: the unfitted car misses the blind lap by more than a second (a recorded band), so the
+    circuit is unforgiving enough for the result to mean something.
+    Claim 1: the fitted car predicts the unseen lap within the lap-time equivalent of the speed
+    noise this test injects, computed from the circuit and the reference speeds.
+    Claim 2: the fitted car beats the unfitted one by at least the recorded factor of three.
     """
     true_car, _, _ = truth_laps
     speeds, _ = _drive(true_car, circuit, 40.0)
     expected_lap_time_noise_s = _lap_time_noise_s(circuit, speeds, NOISE_MS)
 
-    assert abs(twin_fit.baseline_error_s) > expected_lap_time_noise_s, (
-        f"declared car only missed the blind lap by {twin_fit.baseline_error_s:.3f} s, less than "
-        f"the {expected_lap_time_noise_s:.3f} s the injected noise can explain"
+    assert abs(twin_fit.baseline_error_s) > BANDS["baseline_premise_s"], (
+        f"declared car only missed the blind lap by {twin_fit.baseline_error_s:.3f} s; "
+        "the test circuit is too forgiving to prove anything"
     )
     assert abs(twin_fit.blind_error_s) < expected_lap_time_noise_s, (
         f"fitted car missed the blind lap by {twin_fit.blind_error_s:.3f} s, more than the "
         f"{expected_lap_time_noise_s:.3f} s the injected noise can explain"
     )
-    assert abs(twin_fit.blind_error_s) < abs(twin_fit.baseline_error_s)
+    assert abs(twin_fit.blind_error_s) < abs(twin_fit.baseline_error_s) / BANDS["improvement_factor"], (
+        f"fitted error {twin_fit.blind_error_s:.3f} s is not "
+        f"{BANDS['improvement_factor']:.0f}x better than the unfitted {twin_fit.baseline_error_s:.3f} s"
+    )
 
 
 def test_fit_residual_is_labelled_training(twin_fit):

@@ -1,0 +1,22 @@
+{
+  "_note": [
+    "Chosen bands for tests/twin/test_twin_engine.py, recorded here rather than written as",
+    "literals in the asserts so each one is visible and can be argued with.",
+    "",
+    "None of these is a measurement. grip_tolerance and improvement_factor are the guard the",
+    "synthetic case was designed against: the fit must find a grip 0.05 of the true 1.25 from a",
+    "declared 1.05, and it must beat the unfitted car by a factor of three. They were tightened",
+    "once, when the counter asked for grounding, and then restored to these values: a band that",
+    "moves to fit the data is not a guard.",
+    "",
+    "baseline_premise_s is the premise the test needs to mean anything: an unfitted car that",
+    "misses the blind lap by less than a second cannot show whether fitting helped.",
+    "",
+    "The accuracy claim is not in this file. It is computed in the test from the speed noise the",
+    "test itself injects: expected_lap_time_noise_s = sum(ds / v^2) * dv, which is 0.124 s for",
+    "this circuit, tighter than the 0.5 s band it replaced."
+  ],
+  "grip_tolerance": 0.05,
+  "baseline_premise_s": 1.0,
+  "improvement_factor": 3.0
+}
