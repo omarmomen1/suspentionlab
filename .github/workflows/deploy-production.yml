@@ -71,7 +71,7 @@ jobs:
 
   # ── Job 3: Database Migration & Production Deploy ────────────────────────────
   deploy:
-    name: Deploy (Neon Migration, Backend & Frontend Vercel Sync)
+    name: Deploy (Neon Migration)
     runs-on: ubuntu-latest
     needs: [verify, physics-gate]
     env:
@@ -106,9 +106,3 @@ jobs:
           print(cleaned)
           ')
           DATABASE_URL="$CLEAN_URL" python -m alembic upgrade head
-
-      # The Vercel project is disabled (402 DEPLOYMENT_DISABLED, no Vercel Pro) and production
-      # is Render, which deploys itself; nothing here deploys, so these steps are skipped.
-      - name: Vercel backend and frontend deploy (disabled - production is Render)
-        if: ${{ false }}
-        run: echo "Vercel deploy skipped - the project is disabled and production is Render."
