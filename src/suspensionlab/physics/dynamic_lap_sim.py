@@ -1060,9 +1060,10 @@ class DynamicLapSimulator:
         v_def_rr = v_s_rr - st.v_u_rr
 
         # ── 2. Suspension Corner Forces (Spring + Damper + Anti-Roll Bar) ─────
-        # ARB acts across wheel pairs (FL-FR, RL-RR)
-        arb_f = p.k_arb_front_nm * (def_fl - def_fr)
-        arb_r = p.k_arb_rear_nm * (def_rl - def_rr)
+        # ARB acts across wheel pairs (FL-FR, RL-RR). k_arb_*_nm is a wheel rate [N/m];
+        # the differential rate is 0.5 * the wheel rate, so K_phi = 0.5 * k * tw^2.
+        arb_f = 0.5 * p.k_arb_front_nm * (def_fl - def_fr)
+        arb_r = 0.5 * p.k_arb_rear_nm * (def_rl - def_rr)
 
         F_susp_fl = p.k_spring_front_nm * def_fl + p.c_damper_front_nsm * v_def_fl + arb_f
         F_susp_fr = p.k_spring_front_nm * def_fr + p.c_damper_front_nsm * v_def_fr - arb_f
