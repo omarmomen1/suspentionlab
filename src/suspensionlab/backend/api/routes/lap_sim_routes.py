@@ -166,6 +166,34 @@ class MassPropertiesInput(BaseModel):
     track_front:    Optional[float] = None   # m
     track_rear:     Optional[float] = None   # m
 
+    @model_validator(mode="after")
+    def _refuse_impossible_geometry(self):
+        """Refuse a mass or geometry that cannot describe a car, naming the field.
+
+        ``MassProperties.__post_init__`` already refuses these, but ``_build_vehicle``
+        constructs the dataclass and then assigns the request's values onto it, so every bound
+        is bypassed by assignment. Measured on master cb7fcab: a total mass of -100 kg, a
+        wheelbase of -1 m, a CoG 2.3 m behind the rear axle and a CoG height of -1 m each
+        returned 200 with a completed lap.
+
+        Impossibilities only. How heavy, how long or how high a real car may be is a modelling
+        question and is not bounded here.
+        """
+        for field_name, value in (
+            ("mass_props.total_mass", self.total_mass),
+            ("mass_props.wheelbase", self.wheelbase),
+            ("mass_props.cog_dist_front", self.cog_dist_front),
+            ("mass_props.track_front", self.track_front),
+            ("mass_props.track_rear", self.track_rear),
+        ):
+            if value is not None and value <= 0.0:
+                raise ValueError(f"{field_name} must be greater than 0, got {value!r}")
+        if self.h_cog is not None and self.h_cog < 0.0:
+            raise ValueError(
+                f"mass_props.h_cog must be greater than or equal to 0 m (a centre of gravity "
+                f"cannot be below the road), got {self.h_cog!r}")
+        return self
+
 
 class AeroMapInput(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
@@ -264,6 +292,17 @@ class VehicleInput(BaseModel):
     use_coupling: bool = False   # enable ride-height/aero coupling iteration
     tire_model:   Optional[str]  = None   # QUASI_STEADY or DYNAMIC
     tire_model_type: Optional[str] = None
+
+    @model_validator(mode="after")
+    def _refuse_impossible_legacy_mass(self):
+        """The legacy ``mass`` scalar is a vehicle mass, so it obeys the same bound.
+
+        It is applied by assignment in ``_build_vehicle`` (``mp.total_mass = v.mass``), which is
+        the same path that steps around ``MassProperties.__post_init__``.
+        """
+        if self.mass is not None and self.mass <= 0.0:
+            raise ValueError(f"mass must be greater than 0 kg, got {self.mass!r}")
+        return self
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -377,6 +416,18 @@ def _build_vehicle(vehicle_input: Optional[VehicleInput]) -> LapSimVehicle:
         if s.motion_ratio_rear  is not None: sc.motion_ratio_rear  = s.motion_ratio_rear
         if s.ride_height_front  is not None: sc.ride_height_front  = s.ride_height_front
         if s.ride_height_rear   is not None: sc.ride_height_rear   = s.ride_height_rear
+
+    # The CoG has to sit between the axles: the solver's rear-axle distance is
+    # wheelbase - cog_dist_front, so a CoG at or beyond the wheelbase makes that distance zero
+    # or negative and the car laps anyway. Checked on the effective geometry rather than on the
+    # fields that were sent, because a short wheelbase with the default CoG position is the same
+    # impossible car as a CoG position past the rear axle.
+    if float(mp.cog_dist_front) >= float(mp.wheelbase):
+        raise HTTPException(
+            422,
+            "Invalid vehicle parameters: mass_props.cog_dist_front must be less than the "
+            f"wheelbase (cog_dist_front = {mp.cog_dist_front!r} m, wheelbase = "
+            f"{mp.wheelbase!r} m), so the centre of gravity sits between the axles")
 
     # A drag area is the product of the two aero numbers, and the solver divides by it. Check it
     # here so a vehicle problem is reported as a vehicle problem: before this, a negative frontal
