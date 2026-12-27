@@ -253,7 +253,6 @@ const routes = [
   { route: "/handling", name: "Handling & Yaw Dynamics", components: ["GGFrictionCircle", "BicycleTrajectoryPlot", "TireSlipPlots"], dynamicDataKB: 850 },
   { route: "/sensitivity", name: "Sensitivity Tornado", components: ["SensitivityTornadoChart", "SobolIndicesTable"], dynamicDataKB: 520 },
   { route: "/durability", name: "Durability & Damage", components: ["RainflowHistogram", "SNStressPlot", "DamageAccumulationBar"], dynamicDataKB: 920 },
-  { route: "/ai-engineer", name: "AI Setup Intelligence", components: ["ChatThread", "SetupRecommendationDiff", "TelemetryGauges"], dynamicDataKB: 310 },
   { route: "/report", name: "DynoDay / Engineering Report", components: ["DynoDayReport", "ModelValidity", "PDFExportHost"], dynamicDataKB: 1500 }
 ];
 
