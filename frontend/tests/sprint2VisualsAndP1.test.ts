@@ -13,12 +13,6 @@ describe("Sprint 2 Visuals & P0/P1 Frontend Fixes", () => {
     expect(src).toContain("<LandingHero3D />");
   });
 
-  it("TerrainElevation3D uses a larger high-contrast viewport", () => {
-    const terrSrc = readFrontend("components/v2/instruments/TerrainElevation3D.tsx");
-    expect(terrSrc).toContain("h-[360px] lg:h-[420px]");
-    expect(terrSrc).not.toContain("h-[240px]");
-  });
-
   it("Full-Car defaults to Footprints & Attitude at index 0 with lime tab styling", () => {
     const fcSrc = readFrontend("app/full-car/page.tsx");
     const tabsMatch = fcSrc.match(/const TABS = \[\s*\{ label: "([^"]+)"/);

@@ -14,10 +14,10 @@ The live paths, and which link each test covers:
     Covered here: the last two links, with the page's own numbers.
 
   lap sim
-    lib/lapSimVehicle.buildLapSimVehicle  (flat payload, FSAE EV and GT3 baseline)
-      The v1 /lap-sim page that sent this payload was removed on 2026-12-27; the
-      payload shape and its two profiles are kept here because the normalizer and
-      vehicle-assembly tests below still run on them. No page reaches this path now.
+    no page reaches this path any more. The v1 /lap-sim page and its payload
+    builder (frontend/lib/lapSimVehicle.ts) were removed on 2026-12-27. The
+    payload shape and its two profiles are kept here because the normalizer and
+    vehicle-assembly tests below still run on them.
       -> POST /api/v1/lap-sim/simulate
       -> physics/lap_sim._normalize_to_vehicle_params   [tested directly]
       -> lap_sim_routes._build_vehicle -> LapSimVehicle -> wheel_loads
@@ -113,7 +113,7 @@ LIVE_FULLCAR = {
 
 
 def _lap_sim_payload(cfg: dict) -> dict:
-    """The exact dict lib/lapSimVehicle.buildLapSimVehicle sends."""
+    """The exact dict the removed lib/lapSimVehicle.buildLapSimVehicle sent."""
     return {
         "total_mass": cfg["mass"],
         "wheelbase_m": cfg["wheelbase"],

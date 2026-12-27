@@ -16,7 +16,6 @@ describe("Sprint 1 Fixes — Frontend Verification", () => {
       "components/UserMenu.tsx",
       "components/MobileNav.tsx",
       "components/engineering/ExperimentButton.tsx",
-      "components/sim/LapDeltaView.tsx",
       "app/quarter-car/page.tsx",
       "app/kinematics/page.tsx",
       "app/optimize/page.tsx",

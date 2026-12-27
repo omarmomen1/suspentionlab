@@ -7,7 +7,6 @@ import FourFootprintsSVG from "../components/v2/instruments/FourFootprintsSVG";
 import MotionRatioField from "../components/v2/instruments/MotionRatioField";
 import { WhyChainRows } from "../components/v2/instruments/WhyChainPanel";
 import { AttitudeReadout, LG_MIN_PX } from "../components/v2/instruments/AttitudeModel3D";
-import { TerrainReadout, ElevationProfile2D, terrainReadout, TERRAIN_DISCLAIMER } from "../components/v2/instruments/TerrainElevation3D";
 import {
   cornerLoadsAt, maxCornerLoadN, attitudeAt, exaggeratedPose, mrFieldCells, whyChainLevers, whyChainRows,
   type SteerGridResponse, type WhyChainResponse,
@@ -170,20 +169,6 @@ describe("WhyChainPanel", () => {
   });
 });
 
-describe("Terrain readout", () => {
-  it("shows the coarse-station disclaimer for a real profile and flat for z = 0", () => {
-    const html = renderToStaticMarkup(h(TerrainReadout, { trace: { z_m: [418, 424, 419], vertical_g: [0, 0.2, -0.1], compression_mm: [1, 2, 3] } }));
-    expect(html).toContain(TERRAIN_DISCLAIMER);
-    expect(html).toContain("-0.100 to 0.200 g");
-    const flat = renderToStaticMarkup(h(TerrainReadout, { trace: { z_m: [0, 0, 0], vertical_g: [0, 0, 0], compression_mm: [1, 1, 1] } }));
-    expect(flat).toContain("Not available");
-    expect(flat).not.toContain("Flat track");
-    expect(flat).not.toContain("data-testid=\"terrain-readout\"");
-    expect(renderToStaticMarkup(h(TerrainReadout, { trace: {} }))).toContain("Not available");
-    expect(terrainReadout({ z_m: [1, 2, 3] })!.vg).toBeNull();
-  });
-});
-
 describe("Ackermann gating and narrow-screen fallback", () => {
   const grid = fx("phase4_steer_grid.json") as SteerGridResponse;
   it("shows no Ackermann table when wheelbase_mm was not supplied", () => {
@@ -200,11 +185,6 @@ describe("Ackermann gating and narrow-screen fallback", () => {
   });
   it("lg breakpoint is 1024 px", () => {
     expect(LG_MIN_PX).toBe(1024);
-  });
-  it("2D elevation profile renders real samples and nothing for a flat z", () => {
-    const ok = renderToStaticMarkup(h(ElevationProfile2D, { trace: { s_m: [0, 10, 20], z_m: [418, 424, 419] } }));
-    expect(ok).toContain("terrain-2d-profile");
-    expect(renderToStaticMarkup(h(ElevationProfile2D, { trace: { s_m: [0, 10], z_m: [0, 0] } }))).toBe("");
   });
 });
 

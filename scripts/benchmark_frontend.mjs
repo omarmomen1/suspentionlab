@@ -251,7 +251,6 @@ const routes = [
   { route: "/half-car", name: "Half-Car Pitch/Bounce", components: ["KPIRibbon", "PitchBouncePlots", "ParameterControls"], dynamicDataKB: 680 },
   { route: "/full-car", name: "Full-Car 7-DOF", components: ["FourCornerKPIs", "Chassis3D", "FullCarPlotly"], dynamicDataKB: 1200 },
   { route: "/handling", name: "Handling & Yaw Dynamics", components: ["GGFrictionCircle", "BicycleTrajectoryPlot", "TireSlipPlots"], dynamicDataKB: 850 },
-  { route: "/lap-sim", name: "Lap Time Simulation", components: ["TrackMap2D", "SpeedElevationProfile", "GGLimitEnvelopes"], dynamicDataKB: 2400 },
   { route: "/sensitivity", name: "Sensitivity Tornado", components: ["SensitivityTornadoChart", "SobolIndicesTable"], dynamicDataKB: 520 },
   { route: "/durability", name: "Durability & Damage", components: ["RainflowHistogram", "SNStressPlot", "DamageAccumulationBar"], dynamicDataKB: 920 },
   { route: "/ai-engineer", name: "AI Setup Intelligence", components: ["ChatThread", "SetupRecommendationDiff", "TelemetryGauges"], dynamicDataKB: 310 },

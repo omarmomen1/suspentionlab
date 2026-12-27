@@ -143,11 +143,6 @@ describe("DifferenceRibbon and EnvelopePlot", () => {
     expect(html.toLowerCase()).toContain("optimis");
     expect(html).not.toMatch(/Usage by Phase/i);
   });
-  it("LapDeltaView keeps the >10% mismatch guard", () => {
-    const s = read("components/sim/LapDeltaView.tsx");
-    expect(s).toMatch(/incompatible/i);
-    expect(s).toContain("DifferenceRibbon");
-  });
 });
 
 describe("verdictStatus", () => {
