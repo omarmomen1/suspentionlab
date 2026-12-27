@@ -80,6 +80,10 @@ export function mapResultToV2(res: unknown): V2Status {
   if (!res || typeof res !== "object") return "NOT_RUN";
   const o = res as Record<string, unknown>;
   if (o.lap_completed === false) return "FAILED";
+  // A completed lap whose solver never closed the cyclic boundary is not a verified result,
+  // whatever status the endpoint reports alongside it: the numbers on screen came out of an
+  // iteration that did not converge.
+  if (o.solver_converged === false) return "FAILED";
   for (const k of ["status", "outcome", "validity_status", "physical_status"]) {
     if (typeof o[k] === "string" && o[k]) return mapBackendStatusToV2(o[k]);
   }
