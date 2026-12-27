@@ -31,8 +31,10 @@ export const PROVENANCE_LABEL: Record<NumberProvenance, string> = {
   MEASURED: "MEASURED",
   DERIVED: "DERIVED",
   PUBLISHED_REF: "PUBLISHED",
-  USER_INPUT: "YOURS",
-  ASSUMED_DEFAULT: "ASSUMED",
+  // "YOURS" alone read as if the number were verified. It is not: it is a value the
+  // owner supplied, and nothing here measures it.
+  USER_INPUT: "YOURS, UNVERIFIED",
+  ASSUMED_DEFAULT: "ASSUMED DEFAULT",
   REFERENCE_ESTIMATE: "ESTIMATE",
 };
 

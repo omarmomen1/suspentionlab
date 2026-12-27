@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { useWorkspace } from "../../contexts/WorkspaceContext";
+import { DEFAULT_VEHICLE_ID, useWorkspace } from "../../contexts/WorkspaceContext";
 import PlanGate from "../PlanGate";
 import {
   mapWorkspaceToApexSimOverrides,
@@ -25,7 +25,11 @@ export interface SetupControlRailProps {
   onSelectVehicle: (id: string) => void;
   onSelectTrack: (id: string) => void;
   onChangeOverride: (key: string, value: number) => void;
-  onApplyBatchOverrides: (batch: Record<string, number>, sourceLabel?: string) => void;
+  onApplyBatchOverrides: (
+    batch: Record<string, number>,
+    sourceLabel?: string,
+    origin?: "user" | "workspace"
+  ) => void;
   onResetOverrides: () => void;
   onTirTextChange: (text: string) => void;
   onParseTir: () => void;
@@ -90,10 +94,15 @@ export default function SetupControlRail({
   const [tirOpen, setTirOpen] = useState(true);
 
   const handleLoadWorkspaceVehicle = () => {
-    const mapped = mapWorkspaceToApexSimOverrides(wsVehicle, wsSetup);
+    // The owner's own car is user input; the built-in example is not. Stamping the
+    // example as user input would make placeholder numbers read as theirs.
+    // The built-in starting car is not the owner's; anything else in the garage is.
+    const ownerSupplied = wsVehicle?.id !== undefined && wsVehicle.id !== DEFAULT_VEHICLE_ID;
+    const mapped = mapWorkspaceToApexSimOverrides(wsVehicle, wsSetup, ownerSupplied);
     onApplyBatchOverrides(
       mapped,
-      `Workspace Vehicle: ${wsVehicle?.name || "Active"} / ${wsSetup?.name || "Setup"}`
+      `Workspace Vehicle: ${wsVehicle?.name || "Active"} / ${wsSetup?.name || "Setup"}`,
+      ownerSupplied ? "user" : "workspace"
     );
   };
 

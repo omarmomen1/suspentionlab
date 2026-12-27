@@ -661,11 +661,11 @@ export default function ApexSimStudioPage() {
                 setOverrideOrigins((prev) => ({ ...prev, [k]: "user" }));
                 setOverrides((prev) => ({ ...prev, [k]: v }));
               }}
-              onApplyBatchOverrides={(batch, sourceLabel) => {
+              onApplyBatchOverrides={(batch, sourceLabel, origin) => {
                 if (sourceLabel) setOverrideSource(sourceLabel);
                 setOverrideOrigins((prev) => {
                   const next = { ...prev };
-                  for (const key of Object.keys(batch)) next[key] = "workspace";
+                  for (const key of Object.keys(batch)) next[key] = origin ?? "workspace";
                   return next;
                 });
                 setOverrides((prev) => ({ ...prev, ...batch }));

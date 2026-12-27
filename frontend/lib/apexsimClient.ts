@@ -540,6 +540,7 @@ export function applySetupOverridesToManifest(
 }
 
 export interface WorkspaceVehicleLike {
+  id?: string;
   name?: string;
   mass_kg?: number;
   wheelbase_m?: number;
@@ -627,14 +628,20 @@ export const WORKSPACE_DAMPER_RATE_REFERENCE = "unresolved" as const;
  * Maps active Workspace vehicle & setup parameters into ApexSim SI overrides.
  *
  * Only values are mapped here. The backend does not relabel them: an override
- * keeps the preset quantity's own provenance (apexsim/router.py L307), so a
- * value taken from the active setup still reads as the preset's ASSUMED_DEFAULT.
+ * keeps the preset quantity's own provenance (apexsim/router.py L307), so the
+ * caller has to say where each value came from. `ownerSupplied` says the active
+ * workspace vehicle is the owner's own car rather than the built-in example, and
+ * the caller stamps those keys USER_INPUT; anything else stays ASSUMED_DEFAULT.
+ * A value the owner supplied is user input, not a default, and the tier is not a
+ * claim of measurement: USER_INPUT cannot clear PROVISIONAL or reach a certified
+ * tier, because nothing here verifies a number, it only records who typed it.
  * The rebound rate is no longer derived from a ratio: it is set equal to bump, a
  * convention, and the setup sheet's own rebound rate replaces it.
  */
 export function mapWorkspaceToApexSimOverrides(
   vehicle: WorkspaceVehicleLike | null | undefined,
-  setup: WorkspaceSetupLike | null | undefined
+  setup: WorkspaceSetupLike | null | undefined,
+  ownerSupplied: boolean = false
 ): Record<string, number> {
   const out: Record<string, number> = {};
   if (vehicle) {
