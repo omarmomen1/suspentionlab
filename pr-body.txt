@@ -1,0 +1,32 @@
+feat(validation): every declared number carries what stands behind it
+
+He asked why validation stopped. The honest answer is that it stalled on data we do not
+hold, but that is not a report. This is the work instead: every number the app declares,
+checked against the four sets we do hold, and the ones that are assumptions now say so.
+
+What the four sets support, re-run today on master:
+
+- NHTSA Civic: 19 measured-only checks pass (wheel-load sum 11217 vs 11220 N, lateral
+  transfer 3917 vs 3917 N, longitudinal 1098 vs 1098 N, static front share 0.604).
+- Stanford Golf at Thunderhill (SHA-256 matches the pinned hash): yaw rate r 0.98 and long
+  speed r 0.99 at 5 s, so gross motion tracks. Lateral acceleration does not: r 0.03 at
+  0.5 s with NRMSE 1.02, no better than the mean, and the shipped baseline that reaches
+  that number is in-sample fitted to this same lap.
+- KIT inner drum: Mz errors are 15-38% of peak at 4000-6000 N and 84-105% at 1250 N; at
+  4000 N they are about one repeat pair apart (17.4 Nm), so that load is unresolved
+  rather than validated.
+- Published 235/60 R16 set: all 59 checked keys match what is shipped, one documented
+  radius disagreement. Transmission verified, not truth.
+- PoliTo SC24: not in the repository and not re-checkable from it; the Dec 10 comparison
+  was a private one-off, which the report says plainly.
+
+In the app: lib/numberLedger.ts holds one row per declared number (180 across 38 routes:
+22 measured, 61 derived, 44 counts, 53 simulations, 0 published). The cockpit marks a
+number SIM when the ledger says it is a simulation and the page has not given it its own
+provenance, and a strip at the top of each affected route says how many and expands to
+the measurement that would close each one. A test fails when a number appears with no
+row, when a row names a number that no longer exists, or when a simulation has no
+closing measurement.
+
+No physics changed and no expected value moved.
+
