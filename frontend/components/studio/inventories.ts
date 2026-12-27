@@ -121,62 +121,6 @@ export const KINEMATICS_INVENTORY: StudioItem[] = [
   ...KINEMATICS_DETAILS,
 ];
 
-
-/**
- * Lap Sim, the legacy QSS lap studio (app/lap-sim/page.tsx).
- * Numbers are declared in cockpit order: the first four are the headline numbers.
- */
-export const LAPSIM_NUMBERS: StudioItem[] = [
-  item("lapsim.number.lap_time", "Lap time", "number", 1),
-  item("lapsim.number.top_speed", "Top speed", "number", 1),
-  item("lapsim.number.max_lat_g", "Max cornering", "number", 1),
-  item("lapsim.number.max_braking_g", "Max braking", "number", 1),
-  item("lapsim.number.sectors", "Sector times S1/S2/S3", "number", 3),
-  item("lapsim.number.front_lltd", "Front LLTD", "number", 3),
-  item("lapsim.number.min_ride_height", "Min ride height F/R", "number", 3),
-  item("lapsim.number.energy", "Mechanical energy", "number", 3),
-  item("lapsim.number.bottoming", "Bottoming events", "number", 3),
-];
-
-export const LAPSIM_PANELS: StudioItem[] = [
-  item("lapsim.panel.trackmap", "Track Map & Sectors", "panel", 2),
-  item("lapsim.panel.traces", "Telemetry Traces", "panel", 2),
-  item("lapsim.panel.surface", "Setup Response Surface", "panel", 2),
-  // The name is true at every width: a 3D terrain view at lg and up, a 2D elevation profile below it.
-  // It used to say "3D", which was a lie at any width under the lg breakpoint where the canvas is
-  // not mounted. A static label in an inventory cannot know the viewport, so the label stops
-  // claiming a form factor rather than growing a second copy of the threshold.
-  item("lapsim.panel.terrain", "Terrain Elevation", "panel", 2),
-  item("lapsim.panel.envelope", "GG Envelope", "panel", 2),
-  item("lapsim.panel.delta", "Setup A vs B Delta", "panel", 2),
-  item("lapsim.panel.opportunities", "Corner Opportunity Finder", "panel", 2),
-  item("lapsim.panel.architect", "Custom Track Architect", "panel", 2),
-];
-
-export const LAPSIM_DETAILS: StudioItem[] = [
-  item("lapsim.action.run", "Run lap simulation", "action", 1),
-  item("lapsim.action.pin_baseline", "Pin as baseline (Setup A)", "action", 3),
-  item("lapsim.action.compute_surface", "Compute setup grid", "action", 3),
-  item("lapsim.action.apply_optimal", "Apply optimal balance", "action", 3),
-  item("lapsim.control.track_input", "Track input: preset / architect / CSV", "control", 3),
-  item("lapsim.control.circuit", "Championship circuit selector", "control", 3),
-  item("lapsim.control.elevation", "Include elevation (Spa)", "control", 3),
-  item("lapsim.control.overrides_lock", "Manual overrides lock", "control", 3),
-  item("lapsim.control.csv_upload", "Upload CSV / GPX / KML telemetry", "control", 3),
-  item("lapsim.control.sample_csv", "Sample MoTeC CSV", "control", 3),
-  item("lapsim.control.vehicle_sliders", "Vehicle, aero and suspension setup sliders", "control", 3),
-  item("lapsim.control.architect_segments", "Architect segment editor", "control", 3),
-  item("lapsim.detail.legacy_banner", "Legacy QSS notice and ApexSim 2.0 link", "detail", 3),
-  item("lapsim.detail.solver_warnings", "Solver warnings and truthfulness banners", "detail", 3),
-  item("lapsim.detail.next_step", "Next step link", "detail", 3),
-];
-
-export const LAPSIM_INVENTORY: StudioItem[] = [
-  ...LAPSIM_NUMBERS,
-  ...LAPSIM_PANELS,
-  ...LAPSIM_DETAILS,
-];
-
 /**
  * Telemetry & Correlation Cockpit (app/correlation/page.tsx).
  */

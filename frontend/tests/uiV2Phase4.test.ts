@@ -218,8 +218,7 @@ describe("One WebGL canvas per route", () => {
     expect(canvasUsers("app/full-car/page.tsx").filter((p) => /3D$/.test(p))).toEqual(["../../components/v2/instruments/AttitudeModel3D"]);
     expect(src).toMatch(/ssr: false/);
   });
-  it("lap-sim mounts one 3D component; kinematics adds none beyond its existing one", () => {
-    expect(canvasUsers("app/lap-sim/page.tsx").filter((p) => /3D$/.test(p))).toEqual(["../../components/v2/instruments/TerrainElevation3D"]);
+  it("kinematics mounts no 3D component of its own", () => {
     expect(read("app/kinematics/page.tsx")).not.toMatch(/from "@react-three/);
     expect(read("components/v2/instruments/MotionRatioField.tsx")).not.toMatch(/three/i);
     expect(read("components/v2/instruments/FourFootprintsSVG.tsx")).not.toMatch(/three/i);

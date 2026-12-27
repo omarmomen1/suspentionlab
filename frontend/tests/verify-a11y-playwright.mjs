@@ -20,7 +20,6 @@ const ROUTES = [
   "/active",
   "/handling",
   "/kinematics",
-  "/lap-sim",
   "/digital-twin",
   "/garage",
   "/pricing",

@@ -46,7 +46,7 @@ describe("Enterprise Cleanup — Typography, Lime Sweep & Security Headers", () 
 
   it("provides distinct <title> metadata layout.tsx on all key studio routes", () => {
     const routes = [
-      "quarter-car", "kinematics", "full-car", "half-car", "lap-sim", "handling",
+      "quarter-car", "kinematics", "full-car", "half-car", "handling",
       "optimize", "compare", "durability", "nvh", "yaw-dynamics", "experiment",
       "garage", "settings", "onboarding", "docs", "evaluation", "timeline",
     ];

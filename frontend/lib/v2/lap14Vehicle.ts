@@ -19,7 +19,7 @@
  * route still builds the car from those defaults.
  */
 export const LAP14_VEHICLE = {
-  name: "Lap-sim default car",
+  name: "Backend default car",
   version: "800 kg",
   note: "values are set by the backend, not the workspace vehicle",
 } as const;

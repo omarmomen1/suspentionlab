@@ -14,15 +14,9 @@
 import { describe, expect, it } from "vitest";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import fs from "node:fs";
-import path from "node:path";
-
 import NumbersColumn from "../components/studio/NumbersColumn";
 import { aeroAssumptionNote } from "../lib/lapSimNumbersNote";
 import { numbersNote } from "../lib/lapSimNumbersNote";
-
-const root = path.resolve(__dirname, "..");
-const read = (rel: string) => fs.readFileSync(path.join(root, rel), "utf-8");
 
 function text(html: string): string {
   return html
@@ -167,24 +161,6 @@ describe("what the Numbers column says about figures that are not a lap's", () =
     expect(numbersNote({ converged: true, completed: true, cyclic: true, ...FACTS })).toBeUndefined();
   });
 
-  it("labels the numbers once, not twice", () => {
-    // Lane B's branch added a "Numbers describe: a non-cyclic run, not a lap" row. The sentence
-    // above the rows already says it, so the row is gone rather than stacked under a second label.
-    const page = read("app/lap-sim/page.tsx");
-    expect(page).not.toContain("Numbers describe");
-    expect(page).toContain("cyclic: result.lap_is_cyclic");
-  });
-
-  it("is wired to the run's own verdicts, not to the banner's conditions", () => {
-    const page = read("app/lap-sim/page.tsx");
-    // The note used to be gated on `lapNotConverged && !lapIncomplete`, which is why the worst run
-    // was the bare one. It now takes both verdicts and decides for itself.
-    expect(page).toContain("numbersNote({");
-    // A boolean verdict or null: the page must not turn "no verdict" into "did not converge".
-    expect(page).toContain('typeof result.solver_converged === "boolean" ? result.solver_converged : null');
-    expect(page).toContain("completed: result.lap_completed !== false");
-    expect(page).not.toMatch(/note:\s*\n?\s*result && lapNotConverged && !lapIncomplete/);
-  });
 });
 
 describe("the aero figures say they are assumptions", () => {

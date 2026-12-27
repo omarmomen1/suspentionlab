@@ -1,5 +1,9 @@
 # Enterprise deep audit (consolidated): Pass 1, Passes 2/3, and the scoped security/physics audit
 
+> **Note (2026-12-27):** the v1 lap simulator page (`/lap-sim`, `frontend/app/lap-sim/page.tsx`) was removed
+> from the product. ApexSim 2.0 at `/apexsim` is the lap surface, and both `/lap-sim` and `/lapsim` redirect
+> there. References to that page below are kept as the record of what this document audited.
+
 One consolidated audit file, as requested Nov 28. Audit only: no source files were changed to produce any part of this document, and nothing was executed against production by the code passes.
 
 Contents and bases:
